@@ -274,7 +274,7 @@ private struct LANReceivedSection: View {
                 Button(L10n.text("Don't Add")) { session.decline() }.buttonStyle(.bordered)
                 Button { Task { await session.add(store) } } label: {
                     HStack(spacing: 8) {
-                        if session.adding { ProgressView().controlSize(.small) }
+                        if session.adding { ProgressView().appControlSize(.small) }
                         Text(session.adding ? L10n.text("Importing…") : L10n.text("Add"))
                     }
                     .frame(maxWidth: .infinity)
