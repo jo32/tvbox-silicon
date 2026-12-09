@@ -3572,3 +3572,7 @@
 "Made “%@”" = "建立了「%@」";
 "Adding to the playlist…" = "正在加入歌單…";
 "Added to the playlist" = "加入了歌單";
+
+"CarPlay Long Lines" = "CarPlay 長歌詞";
+"Scrolling" = "滾動";
+"Full Line" = "整行";
