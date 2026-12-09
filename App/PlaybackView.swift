@@ -670,6 +670,10 @@ import CoreAudio
     @ObservationIgnored private var relayAddress: (url: URL, address: URL)?
     @ObservationIgnored private var relayedForAirPlay: URL?
     @ObservationIgnored private var airPlayRelay: Task<Void, Never>?
+    @ObservationIgnored private var airPlayRestore: Task<Void, Never>?
+    @ObservationIgnored private var airPlayRestoreID: UUID?
+    @ObservationIgnored private var wasOnAirPlay = false
+    @ObservationIgnored private var restoreAfterAirPlay = false
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
@@ -1109,7 +1113,9 @@ import CoreAudio
     private func retryDirectHLS(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
         guard canRetryDirectHLS, let adapter = proxy, adapter.serves(url), let upstream = proxyOrigin else { return false }
         let position = player.currentTime().seconds
+        let paused = player.timeControlStatus == .paused
         if pendingResume == nil, !isLive, position.isFinite, position > 1 { pendingResume = position; exactResume = true }
+        recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: true, at: ProcessInfo.processInfo.systemUptime)
         canRetryDirectHLS = false
         rungTried = true; rung = "hls-direct"; retrying(via: "hls-direct")
         proxy = nil; proxyOrigin = nil
@@ -1866,12 +1872,15 @@ import CoreAudio
                     Diagnostics.shared.record(.info, "player", "route outputs=\(outputs) external=\(self.player.isExternalPlaybackActive) "
                         + "allowed=\(self.player.allowsExternalPlayback) reach=\(reach)")
                 }
-                self.followAirPlay()
+                self.airPlayRouteChanged()
             }
         }
-        externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { player, _ in
+        externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
             let active = player.isExternalPlaybackActive
-            Task { @MainActor in Diagnostics.shared.record(.info, "player", "external playback active=\(active)") }
+            Task { @MainActor [weak self] in
+                Diagnostics.shared.record(.info, "player", "external playback active=\(active)")
+                self?.restoreLocalHLSAfterAirPlay()
+            }
         }
         #if DEBUG
         let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
@@ -2301,6 +2310,7 @@ import CoreAudio
         let relayed = relayAddress.flatMap { $0.url == url ? $0.address : nil }
         relayAddress = nil
         attached = (channel, url, activeGeneration); relayedForAirPlay = relayed == nil ? nil : url
+        if Self.airPlayRoute { wasOnAirPlay = true }
         #else
         let relayed: URL? = nil
         #endif
@@ -2345,6 +2355,63 @@ import CoreAudio
     }
 
     #if os(iOS)
+    /// Restore optional HLS filtering once AirPlay has actually handed playback back to this device.
+    private func airPlayRouteChanged() {
+        let onAirPlay = Self.airPlayRoute
+        if onAirPlay {
+            wasOnAirPlay = true; restoreAfterAirPlay = false
+            airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
+            followAirPlay()
+        } else {
+            if wasOnAirPlay { restoreAfterAirPlay = true }
+            wasOnAirPlay = false
+            restoreLocalHLSAfterAirPlay()
+        }
+    }
+
+    private func restoreLocalHLSAfterAirPlay() {
+        guard restoreAfterAirPlay, !Self.airPlayRoute, !player.isExternalPlaybackActive, airPlayRestore == nil,
+              let attached, attached.generation == generation, let currentItem = item, player.currentItem === currentItem else { return }
+        let (channel, url, active) = attached
+        // Only the optional filter for a directly reachable on-demand HLS URL; other adapters have their own lifecycle.
+        guard AdSkip.enabled, !isLive, proxy == nil, ["http", "https"].contains(url.scheme),
+              url.pathExtension.lowercased() == "m3u8", channel.url.scheme != DownloadLibrary.scheme,
+              CastRelay.airPlayReach(url) == .direct else { restoreAfterAirPlay = false; return }
+        restoreAfterAirPlay = false
+        let id = UUID()
+        airPlayRestoreID = id
+        airPlayRestore = Task { [weak self] in
+            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: url) ?? [:]) { $1 })
+            let address: URL
+            do { address = try await adapter.start(url: url, patience: .adFiltering) }
+            catch {
+                await adapter.stop()
+                guard let self, self.airPlayRestoreID == id else { return }
+                self.airPlayRestore = nil; self.airPlayRestoreID = nil
+                return
+            }
+            guard let self, !Task.isCancelled, self.airPlayRestoreID == id, self.generation == active,
+                  self.item === currentItem, self.player.currentItem === currentItem, self.attached?.url == url,
+                  !Self.airPlayRoute, !self.player.isExternalPlaybackActive, AdSkip.enabled, self.proxy == nil else {
+                if let self, self.airPlayRestoreID == id { self.airPlayRestore = nil; self.airPlayRestoreID = nil }
+                await adapter.stop(); return
+            }
+            self.airPlayRestore = nil; self.airPlayRestoreID = nil
+            let position = self.player.currentTime().seconds
+            let paused = currentItem.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
+            if self.pendingResume == nil, position.isFinite, position > 1 {
+                self.pendingResume = position; self.exactResume = true
+            }
+            self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.detachItem(); self.observation = nil
+            self.proxy = adapter; self.proxyOrigin = url; self.canRetryDirectHLS = true
+            self.renewLive(adapter, channel: channel, generation: active)
+            if self.automatic == url { self.automatic = address }
+            self.externalSubtitles.playing(address)
+            self.configure(channel, url: address, generation: active)
+        }
+    }
+
     /// AirPlay chosen while a stream served on this device's loopback plays (a repackaged file, a download, a plugin's
     /// proxy), or such a stream opened while AirPlay is on. The receiver can't reach that address, so it had only the
     /// sound (#1941, #2034). The stream opens again where it was from `CastRelay`, which serves it to the local network,
@@ -3339,6 +3406,8 @@ import CoreAudio
         recoveryPause.clear()
         #if os(iOS)
         airPlayRelay?.cancel(); airPlayRelay = nil
+        airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
+        wasOnAirPlay = false; restoreAfterAirPlay = false
         attached = nil; relayAddress = nil; relayedForAirPlay = nil
         #endif
         chat?.stop(); chat = nil
@@ -4054,6 +4123,8 @@ extension PlaybackSession {
         watch(upcoming.item, channel: channel, url: upcoming.prepared.url, generation: activeGeneration)
         #if os(iOS)
         airPlayRelay?.cancel(); airPlayRelay = nil
+        airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
+        wasOnAirPlay = Self.airPlayRoute; restoreAfterAirPlay = false
         attached = (channel, upcoming.prepared.url, activeGeneration); relayedForAirPlay = nil
         followAirPlay()
         #endif
