@@ -317,6 +317,7 @@ struct MusicMacMenu: View {
     @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
     @Binding var showsLyricsPicker: Bool
+    @State private var showsLyricsLook = false
     var body: some View {
         let music = store.music
         Menu {
@@ -357,6 +358,9 @@ struct MusicMacMenu: View {
                     Label(L10n.text("Chinese Script"), systemImage: "character")
                 }
             }
+            // The lyrics window over other apps (#5169), and the lyrics' look (#4604); both also in Music Settings.
+            MusicFloatingLyricsMenuItems()
+            Button { showsLyricsLook = true } label: { Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette") }
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
@@ -377,6 +381,7 @@ struct MusicMacMenu: View {
         .accessibilityLabel(L10n.text("More"))
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
+        .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
     }
 }
 

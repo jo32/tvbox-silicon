@@ -218,7 +218,8 @@ private struct MusicTVContent: View {
                 if showsLyrics, let lyrics = music.lyrics, !lyrics.lines.isEmpty {
                     HStack(alignment: .center, spacing: 100) {
                         MusicTVSong(music: music, art: 400, alignment: .leading)
-                        MusicLyricLines(lyrics: lyrics, current: music.currentLyric, size: 44, translationSize: 26)
+                        MusicLyricLines(lyrics: lyrics, current: music.currentLyric, size: 44 * MusicLyricsLook.shared.scale,
+                                        translationSize: 26 * MusicLyricsLook.shared.scale)
                             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
                                                          .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
                                                  startPoint: .top, endPoint: .bottom))

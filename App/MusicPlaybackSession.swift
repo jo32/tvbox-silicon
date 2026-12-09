@@ -74,6 +74,14 @@ typealias MusicTrack = TVCore.MusicTrack
             reloadAutomaticLyrics()
         }
     }
+    /// The listener's own lyrics server (#2026); off until an address is saved.
+    var lyricsAPISettings = MusicLyricsAPISettings.load() {
+        didSet {
+            guard lyricsAPISettings != oldValue else { return }
+            lyricsAPISettings.save()
+            reloadAutomaticLyrics()
+        }
+    }
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
     var presentsPlayer = false {
@@ -1020,7 +1028,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask?.cancel()
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
-        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
         let track = selection.track, platform = selection.candidate.platform, revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
@@ -1135,7 +1143,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsTask?.cancel()
         lyricsLoading = true
         let songID = track.id, revision = lyricsChoiceRevision
-        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings)
+        let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
         lyricsTask = Task {
             var lyrics = await self.chosenLyrics(for: songID)
             if lyrics == nil, !MusicSourceSong.guesses(for: track).isEmpty {

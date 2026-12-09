@@ -21,6 +21,8 @@ struct MusicNowPlayingScreen: View {
     @State private var showsSongInfo = false
     @State private var showsSkip = false
     @State private var showsLyricsPicker = false
+    /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
+    @State private var showsLyricsLook = false
     /// The lyrics' timing over the lines, from the menu; it hides itself again.
     @State private var showsTiming = false
     /// The song's music video, once found (#3715).
@@ -102,6 +104,7 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
+        .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -321,6 +324,10 @@ struct MusicNowPlayingScreen: View {
                         Label(L10n.text("Chinese Script"), systemImage: "character")
                     }
                 }
+                Button { showsLyricsLook = true } label: {
+                    Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette")
+                }
+                .accessibilityIdentifier("music.lyricsLook.open")
                 Divider()
             }
             if music.sourceStream != nil {
