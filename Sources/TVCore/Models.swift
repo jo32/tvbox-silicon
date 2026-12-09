@@ -441,6 +441,9 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var guideID: String? = nil
     /// Provider-declared history support for this address, saved with favorites.
     public var catchup: ChannelCatchup? = nil
+    /// The live playlist (`LiveSource.id`) this channel was favorited from, saved with a favorite so removing
+    /// that playlist hides it (#5655). Nil for rooms and favorites saved before this was kept.
+    public var playlistID: String? = nil
     /// A finite programme generated from a catchup declaration; never a live-room or automatic next-channel item.
     public var replay: ProgrammeReplay? = nil
     /// The original line used to request another interval of this replay, including after it is restored.
@@ -463,7 +466,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, playlistID, replay, replaySource }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -478,6 +481,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         alternates = try values.decodeIfPresent([ChannelLine].self, forKey: .alternates) ?? []
         guideID = try values.decodeIfPresent(String.self, forKey: .guideID)
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
+        playlistID = try values.decodeIfPresent(String.self, forKey: .playlistID)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
         replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
     }
