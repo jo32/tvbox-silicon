@@ -164,6 +164,19 @@ public struct Account: Codable, Sendable, Equatable {
         public var shown: Bool
     }
 
+    /// How others see the person in a title's audience (yingxia-accounts src/social.ts); nil from a server from before.
+    public var social: Social?
+
+    public struct Social: Codable, Sendable, Equatable {
+        /// The picture others see: the uploaded one, else Telegram's public one (through the server); nil for neither.
+        public var avatar: URL?
+        /// Whether what they watch (titles matched on TMDB) shows in those titles' audiences.
+        public var sharing: Bool
+        /// Whether their profile lists what they watched (nil from a server from before: shown).
+        public var history: Bool?
+        public var showsHistory: Bool { history ?? true }
+    }
+
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
     /// Telegram's public profile picture, when its identity has a public username.
     public var telegramAvatar: URL? {
@@ -419,6 +432,51 @@ public enum AccountService {
     public static func setSupporterShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/supporter", json: try JSONEncoder().encode(["shown": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    // The person in titles' audiences (yingxia-accounts src/social.ts).
+
+    /// Uploads the viewer's own picture (a JPEG `ProfileAvatar.prepare` made), so others see it in audiences.
+    public static func uploadAvatar(_ jpeg: Data, token: String) async throws -> Account {
+        var request = URLRequest(url: base.appending(path: "v1/me/avatar"), timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.httpBody = jpeg
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200..<300: return try JSONDecoder().decode(SupporterBody.self, from: data).account
+        case 401: throw Failure.signedOut
+        case 429: throw Failure.tooMany
+        case 503: throw Failure.unavailable
+        default: throw Failure.failed
+        }
+    }
+
+    public static func removeAvatar(token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/avatar", method: "DELETE", token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Shares what the person watches in titles' audiences, or stops (which also forgets what was shared).
+    public static func setSharing(_ sharing: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["sharing": sharing]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Whether the profile others open lists what they watched; off keeps them in audiences.
+    public static func setHistoryShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["history": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// A title matched on TMDB was watched: `work` is `movie:<id>` or `tv:<show id>`, `progress` in percent.
+    public static func reportWatched(work: String, progress: Double, season: Int?, episode: Int?, token: String) async throws {
+        var object: [String: Any] = ["work": work, "progress": (min(100, max(0, progress)) * 10).rounded() / 10]
+        if let season { object["season"] = season }
+        if let episode { object["episode"] = episode }
+        _ = try await call("v1/me/watched", json: try JSONSerialization.data(withJSONObject: object), token: token)
     }
 
     // Yingxia Pro on TestFlight (yingxia-accounts src/tfapp.ts).

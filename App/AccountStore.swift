@@ -211,6 +211,26 @@ import TVCore
         SupporterList.shared.forget()
     }
 
+    // MARK: Audiences (yingxia-accounts src/social.ts)
+
+    /// The picture picked on the member card goes to the server too, so others see it in titles' audiences.
+    func uploadAvatar(_ jpeg: Data) async throws {
+        keep(try await withSession(busy: false) { try await AccountService.uploadAvatar(jpeg, token: $0) })
+    }
+
+    func removeAvatar() async throws {
+        keep(try await withSession(busy: false) { try await AccountService.removeAvatar(token: $0) })
+    }
+
+    /// Settings › Account's switch: share what you watch in titles' audiences; off also removes what was shared.
+    func setSharing(_ sharing: Bool) async throws {
+        keep(try await withSession { try await AccountService.setSharing(sharing, token: $0) })
+    }
+
+    func setHistoryShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
+    }
+
     // MARK: Yingxia Pro on TestFlight (Settings › Account › Join Yingxia Pro on TestFlight)
 
     /// Runs a call with the session; a session the server no longer knows signs out here too.

@@ -166,6 +166,9 @@ import CoreAudio
     @ObservationIgnored private var traktPlayback: TraktPlayback?
     @ObservationIgnored private var traktSession = TraktScrobbleSession()
     @ObservationIgnored var scrobblesToTrakt = false
+    /// The same TMDB match for the title's audience (App/WatchAudience.swift), whether or not Trakt is signed in; main
+    /// profile only, like Trakt.
+    @ObservationIgnored private var audiencePlayback: TraktPlayback?
     /// The Emby, Jellyfin or Plex item playing (#3658), which hears how far playback got, and the reports sent so far.
     @ObservationIgnored private var serverItem: MediaServerItem?
     @ObservationIgnored private var serverSession = MediaServerReportSession()
@@ -3386,7 +3389,7 @@ import CoreAudio
         }
         saveHistory()
         scrobble(.closed)
-        traktPlayback = nil; traktSession = TraktScrobbleSession()
+        traktPlayback = nil; traktSession = TraktScrobbleSession(); audiencePlayback = nil
         serverItem = nil; serverSession = MediaServerReportSession()
         discardUpcoming()
         upcomingAttempted = false; skipsToUpcoming = false; advanced = nil
@@ -3476,6 +3479,7 @@ import CoreAudio
         case .ended: reportToServer(.ended, item: item)
         case .closed: reportToServer(.closed, item: item)
         }
+        reportToAudience(event, item: item)
         guard scrobblesToTrakt, Trakt.isAvailable, let playback = traktPlayback,
               let item = item ?? self.item, item.status == .readyToPlay else { return }
         let length = item.duration.seconds
@@ -3484,6 +3488,16 @@ import CoreAudio
         guard let progress = TraktScrobble.progress(position: time, duration: length),
               let action = traktSession.next(event, progress: progress) else { return }
         TraktScrobbler.shared.report(action, playback, progress: progress)
+    }
+
+    /// Shares that the viewer watches this title, in its audience (App/WatchAudience.swift): at a pause, the end or
+    /// closing (at most every two minutes while it plays on), once a little of it was watched.
+    private func reportToAudience(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        guard event != .playing, let playback = audiencePlayback, let item = item ?? self.item, item.status == .readyToPlay else { return }
+        let length = item.duration.seconds
+        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
+        guard let progress = TraktScrobble.progress(position: time, duration: length) else { return }
+        WatchAudienceReporter.shared.report(playback, progress: progress, final: event != .paused)
     }
 
     /// The video's TMDB match key, as the online intro and outro lookup uses it. Debug builds: `-qaTraktItem movie:603`
@@ -3573,6 +3587,7 @@ import CoreAudio
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
+        audiencePlayback = live || !scrobblesToTrakt ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
         serverSession = MediaServerReportSession()
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
