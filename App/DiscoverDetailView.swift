@@ -331,6 +331,8 @@ struct DiscoverDetailView: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
             ratings(size: 15)
+            // Who watched it: the latest faces, opening the Audience page.
+            AudienceRow(item: followItem)
             if model.loading, details == nil { ProgressView().padding(10) }
         }
         .padding(.horizontal, 20).padding(.bottom, 0)
@@ -1470,6 +1472,7 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
+                    AudienceRow(item: followItem).focusSection()
                     if model.loading, details == nil { ProgressView() }
                 }.frame(maxWidth: 1150, alignment: .leading)
             }

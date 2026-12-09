@@ -46,6 +46,7 @@ struct AccountView: View {
                 feedbackSection(account)
                 contributeSection(account)
                 if accounts.proAvailable, account.supporter?.paid == true { supporterSection(account) }
+                if let social = account.social { sharingSection(social) }
                 if accounts.telegramLogin != nil { telegramSection } else { methodsSection(account) }
                 endSection
             } else {
@@ -130,6 +131,12 @@ struct AccountView: View {
         let id = Profiles.shared.current.id
         guard (try? ProfileAvatar.save(jpeg, profileID: id)) != nil else { return }
         Task { avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value }
+        // Saved for others too: their audiences show it (yingxia-accounts src/social.ts). The main profile's only,
+        // as the account is the main profile's.
+        guard Profiles.shared.current.isMain else { return }
+        Task {
+            do { try await accounts.uploadAvatar(jpeg) } catch { show(error) }
+        }
     }
     #endif
 
@@ -249,7 +256,7 @@ struct AccountView: View {
         return MemberCard(name: account.displayName, providers: account.identities.map(\.provider),
                           points: account.points?.total ?? account.feedback.points, tier: tier,
                           memberSince: account.identities.map(\.created).min().map { Date(timeIntervalSince1970: $0) },
-                          avatarURL: account.telegramAvatar, customAvatar: customAvatar, avatarActions: avatarActions)
+                          avatarURL: account.social?.avatar ?? account.telegramAvatar, customAvatar: customAvatar, avatarActions: avatarActions)
     }
 
     /// Long-pressing the card's picture sets the viewer's own (#4038); not on Apple TV, which has no photos to pick.
@@ -261,6 +268,9 @@ struct AccountView: View {
                                  remove: avatar == nil ? nil : {
                                      ProfileAvatar.remove(profileID: Profiles.shared.current.id)
                                      avatar = nil
+                                     if Profiles.shared.current.isMain {
+                                         Task { do { try await accounts.removeAvatar() } catch { show(error) } }
+                                     }
                                  })
         #endif
     }
@@ -385,6 +395,30 @@ struct AccountView: View {
             }
             .disabled(accounts.busy)
             #endif
+        }
+    }
+
+    /// Whether the titles they watch show them in those titles' audiences (Discover's covers, the Audience page).
+    @ViewBuilder private func sharingSection(_ social: Account.Social) -> some View {
+        let sharing = Binding(get: { social.sharing }, set: { on in setSharing(on) })
+        SettingsGroup(title: L10n.text("Audience"),
+                      footer: L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
+            #else
+            Toggle(isOn: sharing) {
+                Label { Text(L10n.text("Share What I Watch")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .teal) }
+            }
+            .disabled(accounts.busy)
+            #endif
+        }
+    }
+
+    private func setSharing(_ sharing: Bool) {
+        error = nil
+        notice = nil
+        Task {
+            do { try await accounts.setSharing(sharing) } catch { show(error) }
         }
     }
 
