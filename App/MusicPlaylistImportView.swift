@@ -334,7 +334,7 @@ struct MusicPlaylistImportView: View {
         VStack(spacing: 18) {
             PlaylistArtwork(playlist: playlist, size: MusicLayout.art * 2)
             Text(L10n.text("Saved to My Playlists")).font(.title3.weight(.semibold))
-            Text(L10n.text("“%@” · %lld songs", playlist.name, playlist.tracks.count)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            Text(playlist.tracks.count == 1 ? L10n.text("“%@” · 1 song", playlist.name) : L10n.text("“%@” · %lld songs", playlist.name, playlist.tracks.count)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             HStack(spacing: 12) {
                 RouteLink { MusicPlaylistView(id: playlist.id) } label: {
                     Label(L10n.text("Open Playlist"), systemImage: "music.note.list").padding(.horizontal, 8)
