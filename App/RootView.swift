@@ -87,6 +87,11 @@ struct RootView: View {
         Binding(get: { sectionPaths.path(for: store.section).path },
                 set: { sectionPaths.path(for: store.section).path = $0 })
     }
+    /// One page back in the section on screen, for `MacSwipeBack`.
+    private func swipeBack() {
+        let stack = sectionPaths.path(for: store.section)
+        if !stack.path.isEmpty { stack.path.removeLast() }
+    }
     @State private var nowPlayingShown = false
     @State private var hidesToolbar = false
     #if os(macOS)
@@ -155,6 +160,14 @@ struct RootView: View {
                     // A page the assistant opened, for the section on screen.
                     .agentPages(accepts: { $0 == store.section }) { sectionPaths.path(for: store.section).path.append($0) }
                     .overlay { ThemedTitleBand() }
+                    // A two-finger swipe right goes back a page, as in Safari (#1132): the stack has no
+                    // such gesture of its own on the Mac. Not while a video or Now Playing is up, where
+                    // a sideways swipe scrubs instead.
+                    .background {
+                        MacSwipeBack(enabled: !detailPath.wrappedValue.isEmpty && store.playing == nil
+                                        && !(store.music.presentsPlayer && store.music.track != nil),
+                                     goBack: swipeBack)
+                    }
             }
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
             // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
@@ -881,6 +894,87 @@ private struct MacRouteDestinations: ViewModifier {
         #else
         content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
         #endif
+    }
+}
+#endif
+
+#if os(macOS)
+/// Two fingers swiped right over the detail column go back one page (#1132), the way Safari and Finder
+/// do: macOS SwiftUI's `NavigationStack` never turns that scroll into a pop, so the folder pages in
+/// Cloud Files (an Emby library among them) could only be left by the toolbar's Back arrow. The events
+/// are watched, not taken from the page: a gesture that starts up and down still scrolls, and one over
+/// a sideways strip or a text field is still theirs. `SwipeBackTracker` decides when a swipe counts.
+private struct MacSwipeBack: NSViewRepresentable {
+    var enabled: Bool
+    var goBack: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.enabled = enabled
+        view.goBack = goBack
+        return view
+    }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.enabled = enabled
+        view.goBack = goBack
+    }
+
+    final class MonitorView: NSView {
+        var enabled = false
+        var goBack: () -> Void = {}
+        private var monitor: Any?
+        private var tracker = SwipeBackTracker()
+
+        // The page above takes every click; this view only sizes the area a swipe counts in.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+            } else if monitor == nil {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                    self?.handle(event) ?? event
+                }
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
+            // a modifier makes it a zoom or the like, which stays the page's.
+            guard enabled, event.window === window, event.hasPreciseScrollingDeltas,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                  bounds.contains(convert(event.locationInWindow, from: nil)),
+                  !belongsToPage(event)
+            else { return event }
+            switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                                 directionInverted: event.isDirectionInvertedFromDevice,
+                                 starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
+                                 momentum: !event.momentumPhase.isEmpty) {
+            case .ignore:
+                return event
+            case .sideways:
+                return nil
+            case .back:
+                goBack()
+                return nil
+            }
+        }
+
+        /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.
+        /// The page's own scroll view only scrolls up and down, so it does not count.
+        private func belongsToPage(_ event: NSEvent) -> Bool {
+            var view = window?.contentView?.hitTest(event.locationInWindow)
+            while let current = view {
+                if current is NSTextField || current is NSTextView { return true }
+                if let scroll = current as? NSScrollView, let document = scroll.documentView,
+                   document.frame.width > scroll.contentView.bounds.width + 1 { return true }
+                view = current.superview
+            }
+            return false
+        }
     }
 }
 #endif
