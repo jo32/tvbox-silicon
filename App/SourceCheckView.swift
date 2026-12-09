@@ -55,7 +55,10 @@ struct SourceCheckView: View {
         let check = store.sourceCheck
         let failing = check.failing
         let shown = failing.filter { !isHidden($0) }
-        page(check: check, failing: failing, shown: shown)
+        // A source hidden here sinks below the ones still needing a decision, so hiding has a visible effect and a
+        // long list keeps the actionable sources at the top instead of leaving greyed-out rows mixed in (#5745).
+        let ordered = shown + failing.filter { isHidden($0) }
+        page(check: check, failing: ordered, shown: shown)
             .confirmationDialog(L10n.text("Hide %lld Sources?", shown.count), isPresented: $confirmsHiding, titleVisibility: .visible) {
                 Button(L10n.text("Hide These")) { setHidden(shown, true) }
                 Button(L10n.text("Cancel"), role: .cancel) {}
