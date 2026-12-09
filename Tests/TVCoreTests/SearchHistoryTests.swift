@@ -24,3 +24,9 @@ import Testing
     #expect(SearchHistory.decode(Data()) == [])
     #expect(SearchHistory.decode(Data("nope".utf8)) == [])
 }
+
+@Test func searchHistoryForgetsOneKeepingTheOrder() {
+    #expect(SearchHistory.removing("庆余年", from: ["三体", "庆余年", "繁花"]) == ["三体", "繁花"])
+    #expect(SearchHistory.removing("没搜过", from: ["三体"]) == ["三体"])
+    #expect(SearchHistory.removing("三体", from: ["三体"]) == [])
+}

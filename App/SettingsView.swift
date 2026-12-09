@@ -1271,6 +1271,10 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 IconStylePicker()
+                // Which sites' scores a title shows (#5393): all of them until some are turned off.
+                FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
+                    .accessibilityIdentifier("settings.ratingSources")
+                    .settingsAnchor(.ratingSources)
                 Toggle(isOn: $showsMediaBadges) {
                     FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"), subtitle: MediaBadgeSetting.note)
                 }
@@ -1529,6 +1533,17 @@ struct FormSettingsView: View {
             }
             #else
             Section {
+                HStack(spacing: 14) {
+                    AppMark(size: FormMetrics.hero)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
+                        if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
+                        Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
                 if updates.available.isEmpty, Updates.channel != .none {
                     LabeledContent {
                         Button { Task { await updates.check(manual: true) } } label: {
@@ -1730,20 +1745,10 @@ struct FormSettingsView: View {
             Text(L10n.text("General"))
         }
         #else
-        // The app leads, like the account card in Settings; a waiting release sits right under it.
-        Section {
-            HStack(spacing: 14) {
-                AppMark(size: FormMetrics.hero)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
-                    if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
-                    Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
-                }
-                .lineLimit(1)
-            }
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-            if let title = updates.availableTitle {
+        // As on iOS, the app's name and version sit in About at the bottom (#5511); only a waiting
+        // release leads here.
+        if let title = updates.availableTitle {
+            Section {
                 Button(action: updates.show) {
                     LabeledContent {
                         NewBadge()
@@ -1837,6 +1842,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case appearance
     case iconStyle
     case mediaBadges
+    /// Which sites' scores show (#5393), on the Appearance page.
+    case ratingSources
     case playback
     case playURL
     case editTabBar
@@ -1923,7 +1930,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .language, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -1949,7 +1956,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2254,6 +2261,9 @@ private extension FormSettingsView {
             keywords: ["icon", "icons", "kubai", "symbols", "sf symbols", "图标", "图标样式", "圖示", "アイコン", "아이콘"])
         add(.mediaBadges, title: L10n.text("Media Badges"), section: secGeneral,
             keywords: ["badge", "badges", "4k", "hdr", "dolby", "atmos", "徽章", "媒体徽章", "杜比", "バッジ", "배지"])
+        add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
+            keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
+                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -2939,6 +2949,10 @@ struct AppearanceSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 IconStylePicker()
+                // Which sites' scores a title shows (#5393): all of them until some are turned off.
+                FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
+                    .accessibilityIdentifier("settings.ratingSources")
+                    .settingsAnchor(.ratingSources)
             }
             // iOS can't reopen an app itself: the change shows the next time Yingxia opens.
             SettingsGroup(footer: language == AppLanguage.launched ? nil : L10n.text("Close Yingxia and open it again to use the new language.")) {
@@ -2989,6 +3003,7 @@ struct AppearanceSettingsView: View {
     }
 }
 #endif
+
 
 /// The two switches that send something off the device, each with what it sends.
 struct PrivacySettingsView: View {
@@ -3103,6 +3118,31 @@ struct AddSubscriptionSheet: View {
         Task {
             await store.importSubscription()
             if store.importError == nil { dismiss() }
+        }
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Settings › Appearance › Rating Sources (#5393): the sites a title's page and the posters behind it take scores
+/// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
+struct RatingSitesView: View {
+    @State private var hidden = RatingSites.hidden()
+    var body: some View {
+        SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
+            SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
+                ForEach(RatingSites.Kind.allCases) { kind in
+                    Toggle(isOn: Binding(get: { !hidden.contains(kind.rawValue) },
+                                         set: { on in
+                                             if on { hidden.remove(kind.rawValue) } else { hidden.insert(kind.rawValue) }
+                                             RatingSites.save(hidden)
+                                         })) {
+                        FormLabel(symbol: "star.fill", tint: kind.tint, title: kind.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
+                }
+            }
         }
     }
 }

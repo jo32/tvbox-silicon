@@ -2375,7 +2375,11 @@ private struct SiteRecentSearches: View {
         #else
         let shown = focused
         #endif
-        if shown { RecentSearches(history: SearchHistory.decode(historyData), clear: { historyData = Data() }, pick: pick) }
+        if shown {
+            let past = SearchHistory.decode(historyData)
+            RecentSearches(history: past, clear: { historyData = Data() },
+                           remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }, pick: pick)
+        }
     }
 }
 #endif

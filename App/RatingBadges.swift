@@ -1,6 +1,77 @@
 import SwiftUI
 import TVCore
 
+/// Which sites' scores the app shows (#5393): every site it knows, until the viewer turns one off in Settings ›
+/// Appearance › Rating Sources. Kept in the defaults as the names turned off, so a site added later starts on.
+enum RatingSites {
+    static let key = "ratings.hidden"
+
+    /// The sites a viewer chooses between, in the order the badges put them.
+    enum Kind: String, CaseIterable, Identifiable {
+        case douban, bangumi, imdb, tmdb, trakt, tomatoes, metascore, letterboxd
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .douban: L10n.text("Douban")
+            case .bangumi: L10n.text("Bangumi")
+            case .imdb: L10n.text("IMDb")
+            case .tmdb: L10n.text("TMDB")
+            case .trakt: L10n.text("Trakt")
+            // Both of Rotten Tomatoes' meters, which share a site: the critics' and the audience's.
+            case .tomatoes: L10n.text("Rotten Tomatoes")
+            case .metascore: L10n.text("Metacritic")
+            case .letterboxd: L10n.text("Letterboxd")
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .douban: .green
+            case .bangumi: .pink
+            case .imdb: .yellow
+            case .tmdb: .blue
+            case .trakt: .red
+            case .tomatoes: .orange
+            case .metascore: .indigo
+            case .letterboxd: .teal
+            }
+        }
+    }
+
+    static func kind(of site: RatingValue.Site) -> Kind {
+        switch site {
+        case .douban: .douban
+        case .bangumi: .bangumi
+        case .imdb: .imdb
+        case .tmdb: .tmdb
+        case .trakt: .trakt
+        case .tomatometer, .popcornmeter: .tomatoes
+        case .metacritic: .metascore
+        case .letterboxd: .letterboxd
+        }
+    }
+
+    static func hidden(in defaults: UserDefaults = .standard) -> Set<String> {
+        Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
+    }
+
+    static func save(_ hidden: Set<String>, in defaults: UserDefaults = .standard) {
+        defaults.set(hidden.sorted().joined(separator: ","), forKey: key)
+    }
+
+    static func isOn(_ kind: Kind, in defaults: UserDefaults = .standard) -> Bool {
+        !hidden(in: defaults).contains(kind.rawValue)
+    }
+
+    /// The scores left once the viewer's choices are applied.
+    static func shown(_ values: [RatingValue], in defaults: UserDefaults = .standard) -> [RatingValue] {
+        let hidden = hidden(in: defaults)
+        guard !hidden.isEmpty else { return values }
+        return values.filter { !hidden.contains(kind(of: $0.site).rawValue) }
+    }
+}
+
 /// One site's score as every rating in the app shows it: the site's logo, then the score. The logos are the sites' own
 /// marks as vector art in Assets.xcassets/Ratings (sources in Docs/THIRD_PARTY_NOTICES.md); nothing is fetched.
 struct RatingValue: Hashable, Identifiable {
@@ -39,7 +110,7 @@ struct RatingValue: Hashable, Identifiable {
         if let letterboxd = external?.letterboxd {
             values.append(RatingValue(site: .letterboxd, score: decimal(letterboxd.rating), name: L10n.text("Letterboxd")))
         }
-        return values
+        return RatingSites.shown(values)
     }
 
     /// What a poster card has room for: Douban, Bangumi's for anime, then IMDb (else TMDB), then Trakt; a title with
@@ -52,6 +123,8 @@ struct RatingValue: Hashable, Identifiable {
         if let imdb = external?.imdb { values.append(RatingValue(site: .imdb, score: decimal(imdb.rating), name: L10n.text("IMDb"))) }
         else if let tmdb = tmdb.flatMap(Self.tmdb) { values.append(tmdb) }
         if let trakt = external?.trakt { values.append(.trakt(trakt)) }
+        // The viewer's own choice first, as the cards' two places are filled from what is left (#5393).
+        values = RatingSites.shown(values)
         if values.count < 2 {
             let others = all(tmdb: nil, douban: nil, external: external).filter { value in
                 ![.imdb, .trakt, .douban].contains(value.site) && !values.contains(value)

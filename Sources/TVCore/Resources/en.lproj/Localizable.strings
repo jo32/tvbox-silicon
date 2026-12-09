@@ -1378,6 +1378,8 @@
 "Enter a valid range, from lowest to highest." = "Enter a valid range, from lowest to highest.";
 "Popularity ↓" = "Popularity ↓";
 "Popularity ↑" = "Popularity ↑";
+"Rating Sources" = "Rating Sources";
+"Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "Scores from the sites left on, in this order. Turning one off leaves the others as they are.";
 "Rating ↓" = "Rating ↓";
 "Rating ↑" = "Rating ↑";
 "Newest First" = "Newest First";

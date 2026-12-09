@@ -116,10 +116,31 @@ struct NovelExploreBrowse: View {
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
     private var revision: Int { store.exploreRevisions[source.key, default: 0] }
     /// The source's explore lists with the pinned ones first, in pin order.
-    private var orderedLists: [NovelExploreKind] { appStore.pinnedTabs.arrange(lists, scope: listPinScope, id: \.id) }
+    private var orderedLists: [(key: String, kind: NovelExploreKind)] {
+        appStore.pinnedTabs.arrange(entries, scope: listPinScope, id: \.key)
+    }
 
     private var lists: [NovelExploreKind] { (kinds ?? []).filter { !$0.url.isEmpty } }
-    private var current: NovelExploreKind? { lists.first { $0.id == selected } ?? orderedLists.first }
+    /// The lists with an identity each: a repeated entry (each filter dimension's 全部) is its own chip (#5462).
+    private var entries: [(key: String, kind: NovelExploreKind)] {
+        zip(NovelExploreKind.keys(lists), lists).map { (key: $0.0, kind: $0.1) }
+    }
+    /// The rows the source lays out, when it lays out more than one: headings and `layout_wrapBefore`
+    /// kinds start rows, so filter dimensions stop running together in one strip. Grouped rows keep the
+    /// source's order — pinning would pull a kind out of its dimension — so pins apply only to the single
+    /// row a source without dimensions gets, heading or not, as before.
+    private var groupedEntries: [(heading: String?, entries: [(key: String, kind: NovelExploreKind)])]? {
+        let groups = NovelExploreKind.groups(kinds ?? [])
+        guard groups.count > 1 else { return nil }
+        var rest = entries[...]
+        return groups.map { group in
+            defer { rest = rest.dropFirst(group.kinds.count) }
+            return (heading: group.heading, entries: Array(rest.prefix(group.kinds.count)))
+        }
+    }
+    private var current: (key: String, kind: NovelExploreKind)? {
+        entries.first { $0.key == selected } ?? (groupedEntries == nil ? orderedLists.first : entries.first)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
@@ -127,8 +148,8 @@ struct NovelExploreBrowse: View {
             if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
-                NovelBookGrid(id: source.key + current.id) { page in
-                    try await NovelBooks.shared.explore(source.key, url: current.url, page: page)
+                NovelBookGrid(id: source.key + current.key) { page in
+                    try await NovelBooks.shared.explore(source.key, url: current.kind.url, page: page)
                 }
                 .id(revision)
             } else if let failure {
@@ -168,15 +189,28 @@ struct NovelExploreBrowse: View {
                     }
                 }
             }
-            if lists.count > 1 {
+            if let groupedEntries {
+                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
+                    if let heading = group.heading {
+                        Text(heading).font(.headline).foregroundStyle(.secondary)
+                    }
+                    ChipRow {
+                        HStack(spacing: 10) {
+                            ForEach(group.entries, id: \.key) { entry in
+                                Chip(title: entry.kind.title, selected: entry.key == current?.key) { selected = entry.key }
+                            }
+                        }
+                    }
+                }
+            } else if lists.count > 1 {
                 ChipRow {
                     HStack(spacing: 10) {
-                        ForEach(orderedLists) { kind in
-                            let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: kind.id)
-                            Chip(title: kind.title, selected: kind.id == current?.id, symbol: pinned ? "pin.fill" : nil) { selected = kind.id }
+                        ForEach(orderedLists, id: \.key) { entry in
+                            let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: entry.key)
+                            Chip(title: entry.kind.title, selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
                                 .pinTabMenu(pinned: pinned) {
-                                    appStore.pinnedTabs.toggle(scope: listPinScope, id: kind.id)
-                                    if !pinned { selected = kind.id }
+                                    appStore.pinnedTabs.toggle(scope: listPinScope, id: entry.key)
+                                    if !pinned { selected = entry.key }
                                 }
                         }
                     }
@@ -209,9 +243,18 @@ struct NovelExploreBrowse: View {
                 }
                 Spacer(minLength: 0)
             }
-            if lists.count > 1 {
-                SourceStrip(items: orderedLists.map { .init(id: $0.id, name: $0.title, pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.id)) },
-                            selection: current?.id ?? "", select: { selected = $0 },
+            if let groupedEntries {
+                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
+                    if let heading = group.heading {
+                        Text(heading).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    SourceStrip(items: group.entries.map { .init(id: $0.key, name: $0.kind.title) },
+                                selection: current?.key ?? "", select: { selected = $0 })
+                        .environment(\.glassControls, false)
+                }
+            } else if lists.count > 1 {
+                SourceStrip(items: orderedLists.map { .init(id: $0.key, name: $0.kind.title, pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.key)) },
+                            selection: current?.key ?? "", select: { selected = $0 },
                             actions: { id in AnyView(PinTabButton(pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: id)) {
                                 appStore.pinnedTabs.toggle(scope: listPinScope, id: id)
                                 if appStore.pinnedTabs.contains(scope: listPinScope, id: id) { selected = id }
