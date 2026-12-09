@@ -4,6 +4,23 @@ import TVCore
 import UIKit
 #endif
 
+/// Shows `content` only while the search field is in use (#5030). The state is read here, in a view inside the
+/// page: a view that applies `.searchable` itself never sees `isSearching` turn on. The Mac's field lives in the
+/// window's toolbar and reports no searching, so there the row stays, as a source's page does.
+private struct WhileSearching<Content: View>: View {
+    @ViewBuilder let content: Content
+    #if !os(macOS)
+    @Environment(\.isSearching) private var isSearching
+    #endif
+    var body: some View {
+        #if os(macOS)
+        content
+        #else
+        if isSearching { content }
+        #endif
+    }
+}
+
 /// Music: search songs, albums or playlists by name (and artist), and play from the best channel
 /// found. With no search, the page offers to continue where listening stopped, then shelves of
 /// charts, playlists and new albums as Discover has for video, then what played recently.
@@ -35,38 +52,21 @@ struct MusicView: View {
 
     private var history: [String] { SearchHistory.decode(historyData) }
 
-    /// The search field's own state, which the past searches heed: they sit over the page only while it is in use
-    /// (#5030). The Mac's field lives in the window's toolbar, where the system reports no searching, so it keeps the
-    /// row as it was (as a source's page does).
-    #if !os(macOS)
-    @Environment(\.isSearching) private var isSearching
-    #endif
-
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
         guard Incognito.remembers else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
-    /// Whether the row of past searches belongs on the page now. On the Mac it always does, as the field is always
-    /// there; elsewhere it waits for a tap in the field (#5030).
-    private var showsPastSearches: Bool {
-        #if os(macOS)
-        true
-        #else
-        isSearching
-        #endif
-    }
-
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
     /// typing it (#1362). Shown while the field is empty and in use, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty, showsPastSearches {
-            RecentSearches(history: history, clear: { historyData = Data() }) { item in
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
+            WhileSearching { RecentSearches(history: history, clear: { historyData = Data() }) { item in
                 query = item
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
-            }
+            } }
         }
     }
 
