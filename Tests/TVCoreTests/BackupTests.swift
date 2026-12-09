@@ -72,6 +72,27 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         return document
     }
 
+    @Test func aBookListAddedFromAFileComesBackFromTheBackup() async throws {
+        // #5633: only the list's address was saved; a file's address cannot be downloaded on a new install.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "backup-books-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let text = #"[{"bookSourceUrl":"https://book.example","bookSourceName":"书","searchUrl":"/s?q={{key}}","ruleSearch":{}}]"#
+        let address = ImportedFiles.address(named: "书源.json")
+        let old = NovelSources(root: folder.appending(path: "old"))
+        try old.add(address, data: Data(text.utf8), name: "我的书源")
+        try old.add(URL(string: "https://books.example/list.json")!, data: Data(text.utf8))
+        var document = BackupDocument(device: "test", appVersion: "1.9.0")
+        document.bookLists = BackupSources.bookLists(of: old)
+        #expect(document.bookLists.map(\.text) == [text, nil])
+        document.bookLists.removeLast()
+        let read = try BackupDocument.decode(document.encoded())
+        let fresh = NovelSources(root: folder.appending(path: "new"))
+        var report = BackupReport()
+        await BackupSources.restoreBooks(read, mode: .merge, report: &report, books: fresh)
+        #expect(report.sources == 1 && report.failed.isEmpty)
+        #expect(fresh.lists.map(\.name) == ["我的书源"] && fresh.sources(in: address).count == 1)
+    }
+
     @Test func roundTrip() throws {
         let document = sample()
         let read = try BackupDocument.decode(document.encoded())

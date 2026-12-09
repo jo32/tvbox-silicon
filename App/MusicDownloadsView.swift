@@ -9,6 +9,8 @@ struct MusicDownloadsView: View {
     var embedded = false
     @State private var confirmsDeleteAll = false
     @State private var exportRequest: CachedExportRequest?
+    /// Several saved songs at once (#2022): deleted, added to a playlist, queued or liked together.
+    @State private var picker = MusicSongPicker(.downloads)
     private var library: MusicDownloadLibrary { .shared }
 
     /// Most recently saved first.
@@ -31,6 +33,7 @@ struct MusicDownloadsView: View {
                 Button(L10n.text("Delete Cached Items"), role: .destructive) { library.remove(library.items.map(\.id)) }
             }
             .cachedExport($exportRequest)
+            .musicPickerBar(picker, tracks: tracks)
             #if DEBUG
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.
             .task(id: tracks.first?.id) {
@@ -53,7 +56,11 @@ struct MusicDownloadsView: View {
         let pending = library.pending
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                #if os(tvOS)
+                if picker.active { MusicPickerBar(picker: picker, tracks: tracks).padding(.bottom, 20) } else { header(tracks).padding(.bottom, 20) }
+                #else
                 header(tracks).padding(.bottom, 20)
+                #endif
                 if library.items.isEmpty {
                     EmptyResults(symbol: "arrow.down.circle", title: L10n.text("No Cached Songs"),
                                  message: L10n.text("Cache a song, album or playlist from its menu to listen without a connection."))
@@ -86,7 +93,7 @@ struct MusicDownloadsView: View {
                         SectionHeader(title: L10n.text(library.collections.isEmpty ? "Cached" : "Songs")).padding(.top, 24).padding(.bottom, 8)
                     }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        MusicTrackRow(track: track, export: exportAction(track)) {
+                        MusicTrackRow(track: track, picker: picker, pickable: tracks, export: exportAction(track)) {
                             store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
                         }
                     }
@@ -155,6 +162,7 @@ struct MusicDownloadsView: View {
                         .controlButton()
                         .help(L10n.text("Delete Cached Items"))
                 }
+                if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().help(L10n.text("Select")) }
             }
             .fixedSize()
             .tvFocusSection()

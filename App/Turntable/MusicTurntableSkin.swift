@@ -494,6 +494,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             .frame(width: 190, alignment: .leading)
             transport(music, size: 17, play: 46)
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
+            MusicLikeCurrentButton(size: 15, frame: 30, off: .primary)
             lyricsButton(size: 15)
             recordsButton(size: 15)
             deckButton(size: 15)
@@ -537,6 +538,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             .frame(width: 150, alignment: .leading)
             transport(music, size: 17, play: 44)
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
+            MusicLikeCurrentButton(size: 16, frame: 36, off: .white.opacity(0.55))
             repeatButton(music)
             TurntableRoutePicker().frame(width: 32, height: 32)
         }
@@ -559,11 +561,14 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
 
     private func phonePanel(_ music: MusicPlaybackSession) -> some View {
         VStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(music.track?.title ?? "").font(.system(size: 21, weight: .bold)).lineLimit(1)
-                Text(MusicSkinParts.byline(music.track)).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(music.track?.title ?? "").font(.system(size: 21, weight: .bold)).lineLimit(1)
+                    Text(MusicSkinParts.byline(music.track)).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                MusicLikeCurrentButton(size: 20, frame: 40, off: .white.opacity(0.8)) { Circle().fill(.clear).glassSurface(.regular, in: Circle()) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             MusicScrubber()
             transport(music, size: 26, play: 72)
             HStack {

@@ -693,6 +693,31 @@ import VideoToolbox
         #expect(Remux.session(url)?.abandoned == 0)
     }
 
+    /// A read given up for another segment (a seek) left its error on the reader, and FFmpeg reports a reader's old
+    /// error in place of the end of the file. The last segment then failed every time it was asked for, and the
+    /// film never reached its end (#5148).
+    @Test func theLastSegmentIsMadeAfterAnAbandonedRead() async throws {
+        // The last segment as it is made with no read given up before it.
+        let plain = try await Remux.open(try Remux.fileSource(fixture("remux-long.mkv")))
+        let count = try await playlist(plain, track: 0).segments.count
+        #expect(count >= 8)
+        let whole = try await fetch(plain.deletingLastPathComponent().appending(path: "0-\(count - 1).m4s"))
+        Remux.stop(plain)
+        #expect(!whole.isEmpty)
+
+        let source = TricklingSource(try Remux.fileSource(fixture("remux-long.mkv")))
+        let url = try await Remux.open(source)
+        defer { Remux.stop(url) }
+        let folder = url.deletingLastPathComponent()
+        _ = try await fetch(folder.appending(path: "0-0.m4s"))
+        // The next segment is being made ahead, in the middle of a read, when AVPlayer jumps to the end.
+        source.watch()
+        for _ in 0..<100 where source.furthest == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        let last = try? await fetch(folder.appending(path: "0-\(count - 1).m4s"))
+        #expect(Remux.session(url)?.abandoned == 1)
+        #expect(last == whole)
+    }
+
     @Test func segmentsAreMadeAheadForAMinute() {
         let bounds = (0...600).map { Int64($0) * 6_000_000 }
         #expect(RemuxSession.makesAhead(1, latest: 0, bounds: bounds))

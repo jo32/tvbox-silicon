@@ -3574,3 +3574,20 @@
 "Made “%@”" = "「%@」を作成しました";
 "Adding to the playlist…" = "プレイリストに追加しています…";
 "Added to the playlist" = "プレイリストに追加しました";
+
+/* Music library: several songs at once, liked artists, Liked Songs order */
+"New Playlist…" = "新規プレイリスト…";
+"Move to Playlist" = "プレイリストに移動";
+"Select" = "選択";
+"%lld Selected" = "%lld 曲を選択中";
+"Delete %lld Songs" = "%lld 曲を削除";
+"This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
+"Date Added" = "追加日";
+"Unknown Artist" = "不明なアーティスト";
+"Unknown Album" = "不明なアルバム";
+"All Artists" = "すべてのアーティスト";
+"Liked Artists" = "好きなアーティスト";
+"%lld artists" = "%lld 組のアーティスト";
+"No Liked Artists" = "好きなアーティストはいません";
+"Like an artist on their page, and they wait here." = "アーティストのページで「好き」にすると、ここに並びます。";
+"By %@" = "%@順";

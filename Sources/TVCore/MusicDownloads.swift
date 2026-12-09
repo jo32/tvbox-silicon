@@ -242,11 +242,22 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     private func resolve(_ id: String, run: UUID) async throws -> Channel {
         guard let track = item(id: id)?.track else { throw CancellationError() }
         let preferences = MusicPreferences.load()
-        let selection = try await MusicResolver(preferences: preferences).select(track, preference: preferences.quality)
+        let resolver = MusicResolver(preferences: preferences), selection: MusicPlaybackSelection
+        do {
+            selection = try await resolver.select(track, preference: preferences.quality)
+        } catch MusicProviderError.noChannels where resolver.hasChannels {
+            // LX Music sources were asked and had nothing for this song: said as the player says it, not as
+            // "none of your subscriptions lists music channels", which sent listeners looking for a subscription (#5175).
+            throw NoSourceCouldPlay()
+        }
         guard running[id]?.run == run else { throw CancellationError() }
         update(id) { $0.candidate = selection.candidate; $0.probe = selection.probe }
         Diagnostics.shared.record(.info, "music", "download \(selection.candidate.provider.rawValue) \(selection.probe.format.label)")
         return Channel(name: track.title, url: selection.stream.url, headers: selection.stream.headers)
+    }
+
+    private struct NoSourceCouldPlay: LocalizedError {
+        var errorDescription: String? { L10n.text("No LX Music source could play it.") }
     }
 
     private func apply(_ note: TransferNote, to id: String, run: UUID) {

@@ -22,7 +22,8 @@ struct MusicPlayerScreen: View {
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
                         music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
-                        video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, music.lyricsScript.rawValue]
+                        video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, music.lyricsScript.rawValue,
+                        String(music.track.map { store.favorites.contains(.music($0)) } ?? false)]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
             .ignoresSafeArea()
@@ -84,6 +85,13 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: UIImage(systemName: "backward.end.fill")) { _ in music.previous() })
             items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: UIImage(systemName: "forward.end.fill"),
                                   attributes: next == nil ? [.disabled] : []) { _ in music.next() })
+        }
+        // Like, beside Previous and Next: the song kept in Liked Songs without leaving the player (#5519).
+        if let track = music.track {
+            let favorites = store.favorites
+            let liked = favorites.contains(.music(track))
+            items.append(UIAction(title: L10n.text(liked ? "Unlike" : "Like"), image: UIImage(systemName: liked ? "heart.fill" : "heart"),
+                                  state: liked ? .on : .off) { _ in favorites.toggle(.music(track)) })
         }
         // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
         if let queue = music.queue, !queue.tracks.isEmpty, music.offersRepeat {

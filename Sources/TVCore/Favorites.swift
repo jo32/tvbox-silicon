@@ -159,6 +159,9 @@ struct FavoriteDocument: Codable {
     /// case would make an older build, or another device on one, fail to read the whole list.
     public private(set) var musicCollections: [MusicCollection] = []
     private static let collectionsKey = "favoriteMusicCollections"
+    /// Artists liked from their pages, newest first (#5389). Kept apart from `items` for the same reason as the albums.
+    public private(set) var musicArtists: [MusicLikedArtist] = []
+    private static let artistsKey = "favoriteMusicArtists"
     /// Fuller copies of liked songs, by song ID: the cover and other catalogs' IDs found when one played (#3865). A song
     /// liked from a list that gave it no cover kept none, and only its one catalog's channels, for good. Kept on this
     /// device beside the list and not synced: a changed item takes a new sync stamp, and other devices then move it to
@@ -167,11 +170,17 @@ struct FavoriteDocument: Codable {
     private static let widenedKey = "favoriteMusicWidened"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    /// Called after the listener likes or unlikes an album or playlist (#4851), and an artist (#5389), for iCloud sync.
+    @ObservationIgnored public var onCollectionsChange: (@MainActor () -> Void)?
+    @ObservationIgnored public var onArtistsChange: (@MainActor () -> Void)?
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
+        }
+        if let data = defaults.data(forKey: Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
+            musicArtists = saved
         }
         if let data = defaults.data(forKey: Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
@@ -254,13 +263,20 @@ struct FavoriteDocument: Codable {
     }
 
     /// The lists a backup restored, in their order (#3049).
-    public func restore(_ items: [FavoriteItem], collections: [MusicCollection]) {
+    public func restore(_ items: [FavoriteItem], collections: [MusicCollection], artists: [MusicLikedArtist]? = nil) {
         var seen = Set<String>(), seenCollections = Set<String>()
         self.items = items.filter { seen.insert($0.key).inserted }
         musicCollections = collections.filter { seenCollections.insert($0.id).inserted }
         persist()
-        if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+        persistCollections()
         onChange?()
+        onCollectionsChange?()
+        if let artists {
+            var seenArtists = Set<String>()
+            musicArtists = artists.filter { seenArtists.insert($0.id).inserted }
+            persistArtists()
+            onArtistsChange?()
+        }
     }
 
     public func items(_ kind: FavoriteKind) -> [FavoriteItem] { items.filter { $0.kind == kind } }
@@ -317,7 +333,94 @@ struct FavoriteDocument: Codable {
     public func toggle(_ collection: MusicCollection) {
         if let index = musicCollections.firstIndex(where: { $0.id == collection.id }) { musicCollections.remove(at: index) }
         else { musicCollections.insert(collection, at: 0) }
+        persistCollections()
+        onCollectionsChange?()
+    }
+
+    private func persistCollections() {
         if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+    }
+
+    private func persistArtists() {
+        if let data = try? JSONEncoder().encode(musicArtists) { defaults.set(data, forKey: Self.artistsKey) }
+    }
+
+    // MARK: Several songs at once (#2022, #4486)
+
+    /// Likes the songs not liked yet, at the top in the order given: one save and one sync for all of them.
+    /// Returns how many were added.
+    @discardableResult public func like(_ tracks: [MusicTrack]) -> Int {
+        var seen = Set<String>()
+        let added = tracks.map { FavoriteItem.music($0) }.filter { item in !contains(item) && seen.insert(item.key).inserted }
+        guard !added.isEmpty else { return 0 }
+        items.insert(contentsOf: added, at: 0)
+        persist()
+        onChange?()
+        return added.count
+    }
+
+    /// Unlikes these songs at once. Returns how many were removed.
+    @discardableResult public func unlike(_ tracks: [MusicTrack]) -> Int {
+        let keys = Set(tracks.map { FavoriteItem.music($0).key })
+        let before = items.count
+        items.removeAll { keys.contains($0.key) }
+        guard items.count != before else { return 0 }
+        persist()
+        onChange?()
+        return before - items.count
+    }
+
+    // MARK: Liked artists (#5389)
+
+    public func contains(artist name: String) -> Bool {
+        let id = MusicLikedArtist.key(name)
+        return musicArtists.contains { $0.id == id }
+    }
+
+    /// Likes an artist, to the top, or unlikes them.
+    public func toggle(artist: MusicLikedArtist) {
+        if let index = musicArtists.firstIndex(where: { $0.id == artist.id }) { musicArtists.remove(at: index) }
+        else { musicArtists.insert(artist, at: 0) }
+        persistArtists()
+        onArtistsChange?()
+    }
+
+    /// A liked artist's picture, once their page has found one; one save, no sync stamp of its own beyond the change.
+    public func setArtwork(_ artwork: URL, forArtist name: String) {
+        let id = MusicLikedArtist.key(name)
+        guard let index = musicArtists.firstIndex(where: { $0.id == id }), musicArtists[index].artwork != artwork else { return }
+        musicArtists[index].artwork = artwork
+        persistArtists()
+        onArtistsChange?()
+    }
+
+    // MARK: iCloud sync of liked albums, playlists and artists (#4851, #5389)
+
+    public var collectionSyncValues: [String: MusicCollection] {
+        Dictionary(musicCollections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    public var artistSyncValues: [String: MusicLikedArtist] {
+        Dictionary(musicArtists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Liked albums and playlists merged with other devices': the newest change first, as `adopt` orders favorites.
+    public func adoptCollections(_ synced: [CloudSyncItem<MusicCollection>]) {
+        musicCollections = Self.newestFirst(synced, local: musicCollections.map(\.id))
+        persistCollections()
+    }
+
+    public func adoptArtists(_ synced: [CloudSyncItem<MusicLikedArtist>]) {
+        musicArtists = Self.newestFirst(synced, local: musicArtists.map(\.id))
+        persistArtists()
+    }
+
+    private static func newestFirst<Value>(_ synced: [CloudSyncItem<Value>], local: [String]) -> [Value] {
+        let rank = Dictionary(local.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        return synced.sorted { lhs, rhs in
+            if lhs.stamp != rhs.stamp { return lhs.stamp > rhs.stamp }
+            return (rank[lhs.id] ?? Int.max, lhs.id) < (rank[rhs.id] ?? Int.max, rhs.id)
+        }.map(\.value)
     }
 
     private func persist() {
