@@ -1,0 +1,72 @@
+{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "type": "navidrome",
+        "serverVersion": "0.65.0 (b2debbb3)",
+        "openSubsonic": true,
+        "starred2": {
+            "song": [
+                {
+                    "id": "59BotEewBqMTCDlOlXbGHA",
+                    "parent": "2qROBcZFsw39nfNIF3vtAh",
+                    "isDir": false,
+                    "title": "Middle A",
+                    "album": "Sine Waves",
+                    "artist": "Test Tone Ensemble",
+                    "track": 2,
+                    "year": 2021,
+                    "genre": "Test Tone",
+                    "coverArt": "mf-59BotEewBqMTCDlOlXbGHA",
+                    "size": 436419,
+                    "contentType": "audio/mpeg",
+                    "suffix": "mp3",
+                    "starred": "2026-12-09T11:53:11.968299+08:00",
+                    "duration": 18,
+                    "bitRate": 192,
+                    "path": "Test Tone Ensemble/Sine Waves/02 - Middle A.mp3",
+                    "created": "2026-12-09T11:52:46.468218+08:00",
+                    "albumId": "2qROBcZFsw39nfNIF3vtAh",
+                    "artistId": "4hBPBW6pW8J8vhXq3cHCNT",
+                    "type": "music",
+                    "bpm": 0,
+                    "comment": "",
+                    "sortName": "middle a",
+                    "mediaType": "song",
+                    "musicBrainzId": "",
+                    "isrc": [],
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "replayGain": {},
+                    "channelCount": 1,
+                    "samplingRate": 44100,
+                    "bitDepth": 0,
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayArtist": "Test Tone Ensemble",
+                    "albumArtists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayAlbumArtist": "Test Tone Ensemble",
+                    "contributors": [],
+                    "displayComposer": "",
+                    "explicitStatus": "",
+                    "groupings": [],
+                    "works": [],
+                    "movements": []
+                }
+            ]
+        }
+    }
+}

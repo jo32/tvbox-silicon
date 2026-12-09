@@ -585,6 +585,7 @@ struct MusicSettingsView: View {
         #if os(tvOS)
         // A page like Settings' own, over the whole screen: a tvOS sheet is a small card that cut the
         // channels off. Quality steps through its choices; Menu closes the page.
+        ScrollViewReader { proxy in
         TVSettingsSubpage(symbol: "slider.horizontal.3", title: L10n.text("Music Settings")) {
             TVSettingsSection(footer: Self.qualityNote) {
                 TVSettingsAction(title: L10n.text("Audio Quality"), value: music.preferences.quality.name) {
@@ -626,6 +627,7 @@ struct MusicSettingsView: View {
             MusicLyricsServerSection { editingLyricsServer = true }
             MusicLXSourcesSection()
             MusicExtensionsSection()
+            MusicServersSection()
         }
         .fullScreenCover(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         .fullScreenCover(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }
@@ -638,8 +640,18 @@ struct MusicSettingsView: View {
             if UserDefaults.standard.bool(forKey: "qaLyricsServer") { editingLyricsServer = true }
         }
         #endif
+        #if DEBUG
+        // `-qaMusicSettingsScroll 1` scrolls down to Music Servers for screenshots.
+        .task {
+            guard UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") != nil else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            proxy.scrollTo("music.settings.servers", anchor: .center)
+        }
+        #endif
+        }
         #else
         MusicSheet(title: L10n.text("Music Settings"), symbol: "slider.horizontal.3") {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Picker(L10n.text("Audio Quality"), selection: $music.preferences.quality) {
@@ -713,10 +725,21 @@ struct MusicSettingsView: View {
                 MusicLyricsServerSection { editingLyricsServer = true }
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
+                MusicServersSection()
+                MusicLocalFoldersSection()
             }
             #if os(macOS)
             .formStyle(.grouped)
             #endif
+            #if DEBUG
+            // `-qaMusicSettingsScroll <id>` scrolls to a row for screenshots, such as `music.settings.addFolder`.
+            .task {
+                guard let id = UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo(id, anchor: .bottom)
+            }
+            #endif
+            }
         }
         .sheet(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         .sheet(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }

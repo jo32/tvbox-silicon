@@ -54,7 +54,9 @@ import Foundation
         var backup = ProfileBackup(id: profile.id, name: profile.name)
         backup.subscriptions = subscriptions
         backup.importedFiles = Self.importedTexts(subscriptions.map(\.address))
-        backup.favorites = favorites.items
+        backup.favorites = favorites.items.filter { !$0.isOwnSong }
+        let own = favorites.items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
+        if !own.isEmpty { backup.ownSongs = own; backup.favoritesOrder = favorites.items.map(\.key) }
         backup.musicCollections = favorites.musicCollections
         backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
@@ -80,7 +82,10 @@ import Foundation
     public func restore(_ backup: ProfileBackup, subscriptions local: [SubscriptionEntry], mode: BackupMode) -> [SubscriptionEntry] {
         // A file the list names arrives before the list does, so loading it finds the file.
         ImportedFiles.adopt(backup.importedFiles)
-        favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: backup.favorites, key: \.key),
+        // Own songs come back among the others where they were; a backup without them leaves this device's.
+        let saved = backup.ownSongs.map { Favorites.interleave(backup.favorites.filter { !$0.isOwnSong }, own: $0.map { .music($0) }, order: backup.favoritesOrder ?? []) }
+            ?? Favorites.interleave(backup.favorites, own: favorites.items.filter(\.isOwnSong), order: favorites.items.map(\.key))
+        favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: saved, key: \.key),
                           collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id),
                           artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
