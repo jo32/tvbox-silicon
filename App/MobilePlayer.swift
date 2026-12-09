@@ -1181,7 +1181,9 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                if verticalSizeClass == .compact && showsTransport { Color.clear.frame(width: 0, height: 22) } else {
+                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                }
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1223,7 +1225,13 @@ struct MobilePlayerView: View {
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+            VStack(alignment: .leading, spacing: 4) {
+                PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+                if verticalSizeClass == .compact && showsTransport {
+                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1).truncationMode(.tail).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 4)
+                }
+            }
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
