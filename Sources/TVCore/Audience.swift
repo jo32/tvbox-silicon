@@ -18,13 +18,16 @@ public enum Audience {
         public var progress: Double?
         public var season: Int?
         public var episode: Int?
-        /// Pro or Core: the page rings their picture in gold.
-        public var pro: Bool?
+        /// "pro", "core" or "member" (Pro wins for someone who is both): Pro is marked in gold with a crown, Core in
+        /// violet with sparkles, as on the member card.
+        public var tier: String?
+        public var isPro: Bool { tier == "pro" }
+        public var isCore: Bool { tier == "core" }
 
         public init(id: String? = nil, name: String, avatar: URL?, last: Double? = nil, progress: Double? = nil, season: Int? = nil,
-                    episode: Int? = nil, pro: Bool? = nil) {
+                    episode: Int? = nil, tier: String? = nil) {
             self.id = id; self.name = name; self.avatar = avatar; self.last = last; self.progress = progress
-            self.season = season; self.episode = episode; self.pro = pro
+            self.season = season; self.episode = episode; self.tier = tier
         }
 
         /// The name, or a stand-in for an account without one.

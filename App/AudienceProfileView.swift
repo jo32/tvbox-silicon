@@ -52,7 +52,8 @@ struct AudienceProfileView: View {
         let tier: MemberCard.Tier = switch profile?.tier {
         case "pro": .pro(until: profile?.tierUntil.map { Date(timeIntervalSince1970: $0) })
         case "core": .core(until: profile?.tierUntil.map { Date(timeIntervalSince1970: $0) })
-        default: person.pro == true && profile == nil ? .pro(until: nil) : .member
+        // Until the profile comes, the tier the list gave.
+        default: profile != nil ? .member : person.isPro ? .pro(until: nil) : person.isCore ? .core(until: nil) : .member
         }
         return MemberCard(name: profile.map { Audience.Person(name: $0.name, avatar: nil).shownName } ?? person.shownName,
                           providers: profile?.providers ?? [], points: profile?.points.total ?? 0, tier: tier,

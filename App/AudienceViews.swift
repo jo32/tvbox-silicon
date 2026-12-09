@@ -16,6 +16,11 @@ struct AudienceAvatar: View {
                       foreground: .white, background: Self.gradient(person.shownName))
     }
 
+    /// Gold for Pro, violet for Core (the member card's colours); nil for everyone else.
+    static func tierStyle(_ person: Audience.Person) -> AnyShapeStyle? {
+        person.isPro ? AnyShapeStyle(MemberCard.gold) : person.isCore ? AnyShapeStyle(MemberCard.violet) : nil
+    }
+
     /// The same two colours for the same name on every launch (`hashValue` changes between launches).
     static func gradient(_ name: String) -> LinearGradient {
         let seed = name.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value }
@@ -26,22 +31,42 @@ struct AudienceAvatar: View {
     }
 }
 
-/// The latest three pictures, overlapping, the newest in front; a "+N" circle tucked behind when more people watched.
+/// Three pictures, overlapping, the newest in front; a "+N" pill tucked behind when more people watched. When the
+/// summary has more than three people, the stack keeps turning: every few seconds the next one comes in at the front
+/// and the one at the back goes, round and round (the newest three first, then the rest).
 struct AudienceStack: View {
     let summary: Audience.Summary
     var size: CGFloat = 22
     /// The thin ring that keeps overlapping pictures apart.
     var ring: Color = .white
+    @State private var turn = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var shown: [Audience.Person] { Array(summary.people.prefix(3)) }
-    private var more: Int { max(0, summary.count - shown.count) }
+    private static let interval = 2.8
+    private var people: [Audience.Person] { summary.people }
+    private var shown: [(key: String, person: Audience.Person)] {
+        let count = people.count
+        let indices: [Int]
+        if count > 3 {
+            // The order they come in: the newest three back to front, then the rest; the window shows three of it.
+            let order = [2, 1, 0] + Array(3..<count)
+            indices = (0..<3).map { order[(turn + 2 - $0) % count] }
+        } else {
+            indices = Array(people.indices)
+        }
+        return indices.map { (people[$0].id ?? "\($0):\(people[$0].name)", people[$0]) }
+    }
+    private var more: Int { max(0, summary.count - min(3, people.count)) }
     private var ringWidth: CGFloat { max(1.2, size * 0.07) }
 
     var body: some View {
         HStack(spacing: -size * 0.34) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, person in
-                AudienceAvatar(person: person, size: size)
-                    .padding(ringWidth).background(ring, in: Circle())
+            let shown = shown
+            ForEach(Array(shown.enumerated()), id: \.element.key) { index, item in
+                // Pro and Core people are ringed in their colour instead of the plain ring.
+                AudienceAvatar(person: item.person, size: size)
+                    .padding(ringWidth).background(AudienceAvatar.tierStyle(item.person) ?? AnyShapeStyle(ring), in: Circle())
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
                     .zIndex(Double(shown.count - index))
             }
             if more > 0 {
@@ -59,6 +84,16 @@ struct AudienceStack: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("People who watched: %lld", summary.count))
+        .task(id: people.count) {
+            guard people.count > 3 else { return }
+            // Each stack starts at a moment of its own, so a row of covers doesn't turn in step. Off screen the task
+            // ends, so only the covers in view ever redraw.
+            try? await Task.sleep(for: .seconds(Self.interval * Double.random(in: 0.6...1.6)))
+            while !Task.isCancelled {
+                if !reduceMotion { withAnimation(.spring(duration: 0.55, bounce: 0.25)) { turn += 1 } }
+                try? await Task.sleep(for: .seconds(Self.interval))
+            }
+        }
     }
 
     static func moreText(_ count: Int) -> String {
@@ -149,7 +184,7 @@ struct AudienceRow: View {
 }
 
 /// One person on the Audience page: their picture ringed with how far they got (gold for Pro, a check once finished),
-/// their name, the episode or share of the movie, and when.
+/// their name, the episode or share of the movie, and when. Core is violet with sparkles instead.
 struct AudiencePersonCell: View {
     let person: Audience.Person
     let isShow: Bool
@@ -161,8 +196,8 @@ struct AudiencePersonCell: View {
 
     private var progress: Double { min(1, max(0, (person.progress ?? 0) / 100)) }
     private var tint: AnyShapeStyle {
-        person.pro == true ? AnyShapeStyle(MemberCard.gold)
-            : AnyShapeStyle(LinearGradient(colors: [Color(red: 0.45, green: 0.7, blue: 1), Color(red: 0.3, green: 0.9, blue: 0.85)],
+        AudienceAvatar.tierStyle(person)
+            ?? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.45, green: 0.7, blue: 1), Color(red: 0.3, green: 0.9, blue: 0.85)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
@@ -180,7 +215,7 @@ struct AudiencePersonCell: View {
                 if person.finished {
                     Image(systemName: "checkmark")
                         .font(.system(size: avatar * 0.15, weight: .black))
-                        .foregroundStyle(person.pro == true ? MemberCard.ink : .black)
+                        .foregroundStyle(person.isPro ? MemberCard.ink : person.isCore ? MemberCard.violetInk : .black)
                         .frame(width: avatar * 0.3, height: avatar * 0.3)
                         .background(tint, in: Circle())
                         .overlay { Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1) }
@@ -188,8 +223,10 @@ struct AudiencePersonCell: View {
                 }
             }
             HStack(spacing: 3) {
-                if person.pro == true {
+                if person.isPro {
                     Image(systemName: "crown.fill").font(.system(size: name * 0.7)).foregroundStyle(MemberCard.gold)
+                } else if person.isCore {
+                    Image(systemName: "sparkles").font(.system(size: name * 0.75, weight: .semibold)).foregroundStyle(MemberCard.violet)
                 }
                 Text(person.shownName).font(.system(size: name, weight: .semibold)).lineLimit(1)
             }

@@ -76,21 +76,10 @@ struct AudienceView: View {
         .animation(.spring(duration: 0.45), value: count)
     }
 
-    /// Up to seven faces in a gently fanned row, the newest in the middle and in front.
     private var faces: some View {
-        let shown = Array(people.prefix(7))
-        let order = shown.indices.sorted { abs($0 - shown.count / 2) < abs($1 - shown.count / 2) }
-        return HStack(spacing: -Metrics.face * 0.3) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, person in
-                let rank = order.firstIndex(of: index) ?? index
-                AudienceAvatar(person: person, size: Metrics.face * (1 - Double(rank) * 0.07))
-                    .padding(2.5).background(.white.opacity(0.9), in: Circle())
-                    .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-                    .zIndex(Double(10 - rank))
-            }
-        }
-        .padding(.top, 6)
-        .accessibilityHidden(true)
+        AudienceFan(people: people, face: Metrics.face)
+            .padding(.top, 6)
+            .accessibilityHidden(true)
     }
 
     private func section(_ group: Bucket) -> some View {
@@ -193,5 +182,53 @@ struct AudienceView: View {
         static let count: CGFloat = 54, caption: CGFloat = 12, heading: CGFloat = 20, face: CGFloat = 50, cell: CGFloat = 96
         static let cellGap: CGFloat = 14, sectionGap: CGFloat = 30
         #endif
+    }
+}
+
+/// Up to seven faces in a gently fanned row, the biggest in the middle. With more people than that, every couple of
+/// seconds one face makes way for someone not shown yet, so the row keeps turning through the audience.
+struct AudienceFan: View {
+    let people: [Audience.Person]
+    let face: CGFloat
+    /// Which people sit in the seven places (indices into `people`).
+    @State private var places: [Int] = []
+    @State private var upcoming = 0
+    @State private var lastPlace = -1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let capacity = 7, interval = 2.2
+
+    var body: some View {
+        let shown = places.isEmpty || places.contains(where: { $0 >= people.count }) ? Array(people.indices.prefix(Self.capacity)) : places
+        let order = shown.indices.sorted { abs($0 - shown.count / 2) < abs($1 - shown.count / 2) }
+        HStack(spacing: -face * 0.3) {
+            ForEach(Array(shown.enumerated()), id: \.element) { place, index in
+                let person = people[index]
+                let rank = order.firstIndex(of: place) ?? place
+                AudienceAvatar(person: person, size: face * (1 - Double(rank) * 0.07))
+                    .padding(2.5).background(AudienceAvatar.tierStyle(person) ?? AnyShapeStyle(.white.opacity(0.9)), in: Circle())
+                    .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    .zIndex(Double(10 - rank))
+            }
+        }
+        .task(id: people.count) {
+            if places.isEmpty || places.contains(where: { $0 >= people.count }) {
+                places = Array(people.indices.prefix(Self.capacity))
+                upcoming = places.count
+            }
+            guard people.count > Self.capacity else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.interval))
+                guard !Task.isCancelled, !reduceMotion else { continue }
+                var place = Int.random(in: 0..<places.count)
+                if place == lastPlace { place = (place + 1) % places.count }
+                var index = upcoming % people.count
+                while places.contains(index) { index = (index + 1) % people.count }
+                upcoming = index + 1
+                lastPlace = place
+                withAnimation(.spring(duration: 0.6, bounce: 0.3)) { places[place] = index }
+            }
+        }
     }
 }
