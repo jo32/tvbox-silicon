@@ -127,6 +127,10 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
   Discover page). The assistant is told to recommend titles through it, never from memory alone.
 - Live, music, novels, manga: search, open, play. `music_search` finds songs, an artist's songs, albums or playlists
   (`kind`); `music_open` opens an album or playlist page; `music_play` plays track ids or a whole album/playlist.
+  The viewer's own playlists (My Playlists): `music_playlists` lists them (or one's songs), `music_playlist_create`
+  (change) makes one from track ids and/or an album or catalog playlist, `music_playlist_add` (change) adds songs;
+  `music_open` and `music_play` take a `playlist_id` too. "Make me a playlist of rainy-day songs" = `music_search` each
+  song, then one `music_playlist_create` with the best matches.
 
 Cards: every search (videos, Discover, music, novels, manga, live channels with a query, settings), history and
 favorites hand back `AgentCard`s under `_cards`; the conversation keeps them for the viewer and leaves them out of

@@ -1239,8 +1239,11 @@ struct MobilePlayerView: View {
     private enum PictureShortcuts { case none, size, both }
 
     /// The buttons share one glass capsule with the options menu (`chromeGroup`), so none has glass of its own.
-    private func toolbar(_ shortcuts: PictureShortcuts = .both) -> some View {
-        HStack(spacing: 0) {
+    ///
+    /// Boxed, with its larger groups boxed inside: as one type, the row's buttons made a generic type deep enough that a
+    /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
+    private func toolbar(_ shortcuts: PictureShortcuts = .both) -> AnyView {
+        AnyView(HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
             if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {
@@ -1281,7 +1284,7 @@ struct MobilePlayerView: View {
             // Keep the shortcuts on full-screen players, upright included: a portrait short left in Fill is
             // cropped, and the one-tap switch back to Fit was only reachable after turning the phone sideways.
             // Both menus stay available in Options too. Upright they give way when the row is full (`screenTopRow`).
-            if !inline, shortcuts != .none {
+            if !inline, shortcuts != .none { AnyView(Group {
                 if showsPictureSizeButton {
                     Button { videoFill = videoFill.nextSize } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.playerGlyph).frame(width: 24, height: 24)
@@ -1303,8 +1306,8 @@ struct MobilePlayerView: View {
                     .accessibilityValue(pictureAspect.title)
                     .accessibilityIdentifier("player.pictureAspectButton")
                 }
-            }
-            if showsDanmakuButton {
+            }) }
+            if showsDanmakuButton { AnyView(Group {
                 Menu {
                     Group {
                         Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), systemImage: "text.bubble") }
@@ -1327,11 +1330,11 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Danmaku"))
                 .accessibilityIdentifier("player.danmakuMenu")
                 .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
-            }
+            }) }
             if showsSubtitlesButton { subtitlesButton }
             // Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't.
             // Only on a phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
-            if !inline, showsRotateButton, PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact {
+            if !inline, showsRotateButton, PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact { AnyView(Group {
                 let landscape = verticalSizeClass == .compact
                 Button {
                     decidedCacheOrientation = true
@@ -1342,12 +1345,12 @@ struct MobilePlayerView: View {
                 .chromeButton()
                 .accessibilityLabel(L10n.text(landscape ? "Rotate to Portrait" : "Rotate to Landscape"))
                 .accessibilityIdentifier("player.rotate")
-            }
+            }) }
             // A live room's qualities are stream addresses fetched on the spot (#679), and a stalled one asks for
             // them often — a menu dug out of the options each time wears thin (#3269). One button beside the rest,
             // the way a TV player already has one (`PlayerView`). A video's qualities stay in the options menu,
             // where they change once and stay.
-            if session.isLive, menuFreeze?.qualities ?? (session.qualities.count > 1) {
+            if session.isLive, menuFreeze?.qualities ?? (session.qualities.count > 1) { AnyView(Group {
                 Menu {
                     QualityPicker(session: session)
                 } label: {
@@ -1357,8 +1360,8 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Quality"))
                 .accessibilityIdentifier("player.qualityMenu")
                 .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
-            }
-        }
+            }) }
+        })
     }
 
     /// Whether the options have the smoothing, upscaling or SDR to HDR switches (iPhone and iPad on OS 26).

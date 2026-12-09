@@ -54,8 +54,11 @@ import Foundation
         var backup = ProfileBackup(id: profile.id, name: profile.name)
         backup.subscriptions = subscriptions
         backup.importedFiles = Self.importedTexts(subscriptions.map(\.address))
-        backup.favorites = favorites.items
+        backup.favorites = favorites.items.filter { !$0.isOwnSong }
+        let own = favorites.items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
+        if !own.isEmpty { backup.ownSongs = own; backup.favoritesOrder = favorites.items.map(\.key) }
         backup.musicCollections = favorites.musicCollections
+        backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
         backup.history = history.entries
         backup.followedShows = followedShows.shows
@@ -79,8 +82,12 @@ import Foundation
     public func restore(_ backup: ProfileBackup, subscriptions local: [SubscriptionEntry], mode: BackupMode) -> [SubscriptionEntry] {
         // A file the list names arrives before the list does, so loading it finds the file.
         ImportedFiles.adopt(backup.importedFiles)
-        favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: backup.favorites, key: \.key),
-                          collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id))
+        // Own songs come back among the others where they were; a backup without them leaves this device's.
+        let saved = backup.ownSongs.map { Favorites.interleave(backup.favorites.filter { !$0.isOwnSong }, own: $0.map { .music($0) }, order: backup.favoritesOrder ?? []) }
+            ?? Favorites.interleave(backup.favorites, own: favorites.items.filter(\.isOwnSong), order: favorites.items.map(\.key))
+        favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: saved, key: \.key),
+                          collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id),
+                          artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
         followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
         followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
@@ -157,7 +164,7 @@ public enum BackupSources {
             BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)))
         }
         let books = NovelSources.shared
-        document.bookLists = books.lists.map { BackupBookList(address: $0.address, name: $0.name) }
+        document.bookLists = bookLists(of: books)
         var switches: [String: Bool] = [:]
         for source in books.all {
             let on = books.isEnabled(source)
@@ -249,12 +256,24 @@ public enum BackupSources {
         if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
     }
 
-    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
-        let books = NovelSources.shared
+    /// The book source lists for a backup: each list's address and name, and the text of a list added from a file.
+    static func bookLists(of books: NovelSources) -> [BackupBookList] {
+        books.lists.map { list in
+            BackupBookList(address: list.address, name: list.name,
+                           text: ImportedFiles.isImported(list.address.absoluteString) ? text(books.file(list.address)) : nil)
+        }
+    }
+
+    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, books: NovelSources = .shared) async {
         let listed = Set(books.lists.map(\.address))
         for list in document.bookLists where !listed.contains(list.address) {
             do {
-                _ = try await books.refresh(list.address, name: list.name)
+                // A list added from a file comes back from its text in the backup; the others are downloaded again.
+                if let text = list.text {
+                    try books.add(list.address, data: Data(text.utf8), name: list.name)
+                } else {
+                    _ = try await books.refresh(list.address, name: list.name)
+                }
                 report.sources += 1
             } catch {
                 report.failed.append(list.name ?? NovelSources.title(of: list.address))

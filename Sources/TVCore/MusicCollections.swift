@@ -93,7 +93,12 @@ public enum MusicAlbumLookup {
 
     /// The album from an ID the song carries, without a request.
     public static func known(_ track: MusicTrack) -> MusicCollection? {
-        guard canLook(track), let title = track.album, let ids = track.albumIDs,
+        // A song of the listener's own server or folder opens its album there, never a catalog's.
+        if canLook(track), let title = track.album, let platform = [MusicPlatform.server, .local].first(where: { track.albumIDs?[$0] != nil }),
+           let id = track.albumIDs?[platform] {
+            return MusicCollection(kind: .album, platform: platform, collectionID: id, title: title, subtitle: track.artistLine, artwork: track.artwork)
+        }
+        guard canLook(track), !track.isOwn, let title = track.album, let ids = track.albumIDs,
               let platform = platforms.first(where: { ids[$0] != nil }), let id = ids[platform] else { return nil }
         return MusicCollection(kind: .album, platform: platform, collectionID: id, title: title,
                                subtitle: track.artistLine, artwork: track.artwork)
@@ -102,7 +107,7 @@ public enum MusicAlbumLookup {
     /// The album, from an ID the song carries, or else the first catalog whose album search lists it.
     public static func find(_ track: MusicTrack, in sources: [any MusicCollectionSource]) async -> MusicCollection? {
         if let known = known(track) { return known }
-        guard canLook(track), let title = track.album else { return nil }
+        guard canLook(track), !track.isOwn, let title = track.album else { return nil }
         let query = ([title] + track.artists.prefix(1)).joined(separator: " ")
         for platform in platforms {
             guard let source = sources.first(where: { $0.platform == platform }),

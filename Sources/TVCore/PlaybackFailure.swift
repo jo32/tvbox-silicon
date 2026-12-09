@@ -26,6 +26,28 @@ public struct PlaybackFailure: Equatable, Sendable {
         return true
     }
 
+    /// Whether nothing listens on the loopback port of `url` right now: a connection to it is refused at once. False for
+    /// any other address, and when the port answers or can't be asked. A source's renewed link that still names such a
+    /// port is the same dead server (#5538, #5047).
+    public static func loopbackPortRefuses(_ url: URL) async -> Bool {
+        guard isLoopbackRefusal(url, errorCode: NSURLErrorCannotConnectToHost),
+              let number = in_port_t(exactly: url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)) else { return false }
+        return await Task.detached {
+            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { return false }
+            defer { close(descriptor) }
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = number.bigEndian
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            return result != 0 && errno == ECONNREFUSED
+        }.value
+    }
+
     public init(kind: Kind, message: String, details: String? = nil, symbol: String = "play.slash.fill") {
         self.kind = kind
         self.message = message

@@ -1225,8 +1225,7 @@ private struct MangaReaderChrome: View {
         // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
         #if os(macOS)
-        .ignoresSafeArea(.container, edges: .top)
-        .background { ReaderHidesWindowButtons() }
+        .modifier(ReaderBarsInTitleBar())
         #endif
     }
 
@@ -1287,7 +1286,7 @@ private struct MangaReaderChrome: View {
         }
         #if os(macOS)
         // Up in the title bar, lined up with the bottom bar. Under the 52 pt title bar the top bar sat much further
-        // from the top edge than the bottom bar sits from the bottom.
+        // from the top edge than the bottom bar sits from the bottom. In full screen it stays below (`ReaderBarsInTitleBar`).
         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10)
         #else
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -1511,22 +1510,55 @@ private struct MangaChapterPicker: View {
 }
 
 #if os(macOS)
-/// Hides the window's close, minimise and zoom buttons while a reader's controls are up, so its top bar can sit in the
-/// title bar lined up with the bottom bar: with the toolbar hidden, macOS fades them in when the pointer comes near, over
-/// the bar's close button. The reader's own close button, Esc and Command-W still close it; the buttons come back with it.
-/// Used by the manga and novel readers.
-struct ReaderHidesWindowButtons: NSViewRepresentable {
+/// Puts a reader's controls up in the window's title bar, lined up with the bottom bar, and hides the window's close,
+/// minimise and zoom buttons while they are up: with the toolbar hidden, macOS fades those in when the pointer comes near,
+/// over the bar's close button. The reader's own close button, Esc and Command-W still close it; the buttons come back
+/// with it. Not in full screen: there the strip at the top of the screen belongs to the menu bar and the title bar that
+/// drop down, a click on it never reaches the reader, and its close button did nothing (#5530). So in full screen the
+/// controls keep to the safe area, below that strip. Used by the manga and novel readers.
+struct ReaderBarsInTitleBar: ViewModifier {
+    @State private var fullScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            .ignoresSafeArea(.container, edges: fullScreen ? [] : .top)
+            .background { ReaderWindowProbe(fullScreen: $fullScreen) }
+    }
+}
+
+private struct ReaderWindowProbe: NSViewRepresentable {
+    @Binding var fullScreen: Bool
+
     func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ probe: Probe, context: Context) {}
+    func updateNSView(_ probe: Probe, context: Context) {
+        probe.changed = { [binding = $fullScreen] value in if binding.wrappedValue != value { binding.wrappedValue = value } }
+    }
 
     final class Probe: NSView {
         private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        var changed: ((Bool) -> Void)?
+        private var watchers: [NSObjectProtocol] = []
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             super.viewWillMove(toWindow: newWindow)
             show(true, in: window)
             show(false, in: newWindow)
+            watchers.forEach(NotificationCenter.default.removeObserver)
+            watchers = []
+            guard let newWindow else { return }
+            // As the change starts, so the bar moves with the window and is never left under the strip.
+            for (name, value) in [(NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, false)] {
+                watchers.append(NotificationCenter.default.addObserver(forName: name, object: newWindow, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.changed?(value) }
+                })
+            }
+            let now = newWindow.styleMask.contains(.fullScreen)
+            // After this pass: the view is being put in its window while SwiftUI updates.
+            DispatchQueue.main.async { [weak self] in self?.changed?(now) }
         }
+
         private func show(_ shown: Bool, in window: NSWindow?) {
             for kind in Self.kinds { window?.standardWindowButton(kind)?.isHidden = !shown }
         }

@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.45",
+          "buildVersion": "84",
+          "date": "2026-12-09",
+          "localizedDescription": "• 无损音轨保持无损\n• 更整洁的“现在观看”\n• 小说阅读器\n• 音乐\n• 播放器\n• 其他修复\n\n• Lossless Sound Stays Lossless\n• A Tidier Watch Now\n• Novel Reader\n• Music\n• Player\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.45/Yingxia-1.8.45-ios.ipa",
+          "size": 214091951,
+          "sha256": "fb18200e39c6ed0cb1d50199a30be9d84b240b1217244cbe383fdf5b9adc8418",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.44",
           "buildVersion": "83",
           "date": "2026-12-08",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.41/Yingxia-1.8.41-ios.ipa",
           "size": 200604450,
           "sha256": "abe70e3181b379fb0ae2aee36c5e5d5f7b6248b2d9badc8a203a6a0bef0144ee",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.40",
-          "buildVersion": "79",
-          "date": "2026-12-04",
-          "localizedDescription": "• Anime4K 与 Waifu2x 超分\n• 小组件和 Apple TV 顶部推荐\n• 漫画：离线阅读与更多\n• 本机翻译字幕\n• Plex 登录与进度同步\n• 从其他设备添加\n• 按你的方式安排“现在观看”\n• 检测并整理点播源\n• 更多改进\n\n• Anime4K and Waifu2x Upscaling\n• Widgets and Top Shelf\n• Comics: Offline Reading and More\n• Translate Subtitles on Your Device\n• Plex Sign-In and Synced Progress\n• Add from Another Device\n• Watch Now Your Way\n• Check and Tidy Your Sources\n• More Improvements",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.40/Yingxia-1.8.40-ios.ipa",
-          "size": 199924893,
-          "sha256": "c0df3e068826bf00daef74834a0ae91c11edc12dde644a4e7bfbfa7b9552ff27",
           "minOSVersion": "17.0"
         }
       ],
