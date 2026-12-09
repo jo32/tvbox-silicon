@@ -158,7 +158,7 @@ struct BreathingDots: View {
         }
     }
 
-    private var dots: some View {
+    @ViewBuilder private var dots: some View {
         // About six dots across, and one noise cell to a little more than the mark, so it shows a patch or two at once.
         let grid = HeroDotGrid(box: CGSize(width: size, height: size), pitch: Float(size) / 5.5, noiseScale: Float(size) * 0.55)
         let ink = color ?? (colorScheme == .dark ? .white : Color(white: 0.1))

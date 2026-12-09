@@ -411,7 +411,7 @@ struct BreathingField: View {
         if DotShaders.supported { field }
     }
 
-    private var field: some View {
+    @ViewBuilder private var field: some View {
         let tuning = self.tuning ?? .current(pattern)
         GeometryReader { proxy in
             let box = CGSize(width: proxy.size.width / shrink, height: proxy.size.height / shrink)
