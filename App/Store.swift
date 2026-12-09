@@ -45,7 +45,9 @@ import TVCore
     private(set) var resumingHistoryID: String?
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
-    var subscription: Subscription?
+       var subscription: Subscription?
+    private var subscriptionsLoaded = false
+    private var loadedLiveChannels: [Channel] = []
     /// The address being typed in to add a subscription.
     var subscriptionAddress: String
     /// What to call the subscription being added; empty shows where it lives instead.
@@ -111,7 +113,7 @@ import TVCore
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
     func watchFavorite(_ channel: Channel) {
-        watch(channel, in: LiveLineup(title: L10n.text("Favorites"), channels: favorites.liveChannels))
+        watch(channel, in: LiveLineup(title: L10n.text("Favorites"), channels: visibleLiveChannels))
     }
     /// The guide of the list the channel was picked from.
     func guide(for channel: Channel) -> LiveGuide? {
@@ -285,23 +287,36 @@ import TVCore
     var continueWatching: [PlaybackHistoryEntry] { visibleHistory.filter { !$0.isWatched } }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
-    /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
-    /// source to check and pass through.
+    /// Display-only, so re-enabling restores the titles. A live favorite from a removed playlist is hidden
+    /// the same way (#5655); music and cloud favorites have no subscription source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
-        guard let config = subscription else { return favorites.items }
-        // One lookup set per call, not a CatalogClient per favorite: the pages read this several times per update.
-        let present = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
+              // One lookup set per call, not a CatalogClient per favorite: the pages read this several times per update.
+        let present = subscription.map { config in
+            Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
+        }
+        let playlists = subscriptionsLoaded ? Set(allLiveSources.map(\.id)) : nil
         return favorites.items.filter { item in
             switch item {
-            case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
-            case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            case .video(let video): present?.contains("\(video.origin.absoluteString)|\(video.sourceKey)") ?? true
+            case .episode(let episode): present?.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)") ?? true
+            case .live(let channel): LiveCatalog.isRoomAddress(channel.url) || (channel.playlistID.flatMap { playlists?.contains($0) } ?? (playlists == nil))
             default: true
             }
         }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorite live channels whose playlist is still there (#5655).
+    func adoptPlaylist(of channels: [Channel], sourceID: String) {
+        loadedLiveChannels.removeAll { $0.playlistID == sourceID }
+        loadedLiveChannels.append(contentsOf: channels)
+        guard subscriptionsLoaded else { return }
+        favorites.adoptPlaylist(of: loadedLiveChannels, existingPlaylists: Set(allLiveSources.map(\.id)))
+    }
+    var visibleLiveChannels: [Channel] {
+        visibleFavorites(.live).compactMap { if case .live(let channel) = $0 { return channel }; return nil }
+    }
     /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
     var visibleKinds: [FavoriteKind] {
         let present = Set(visibleFavorites.map(\.kind))
@@ -1383,7 +1398,9 @@ import TVCore
         let enabled = subscriptions.filter(\.enabled).compactMap { documents[$0.address] }
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
-        subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+              subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+        subscriptionsLoaded = true
+        favorites.adoptPlaylist(of: loadedLiveChannels, existingPlaylists: Set(allLiveSources.map(\.id)))
         HostRedirects.shared.update(subscription?.hostRedirects ?? [])
         EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
