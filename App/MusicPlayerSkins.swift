@@ -840,11 +840,16 @@ private struct GlassDotField: View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: pitch, noiseScale: noiseScale)
             // Only the dots move: the blurred cover is drawn once, outside the clock (inside it, it was blurred again each frame).
+            // Where the shaders cannot run (#5551) the cover shows through a plain dim mask instead of the dots.
             paint(proxy.size).mask {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
-                    let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
-                    Rectangle()
-                        .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
+                if DotShaders.supported {
+                    TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || reduceMotion)) { context in
+                        let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing)
+                        Rectangle()
+                            .colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)), foot: false, dotSize: 0.3, glow: 0.3))
+                    }
+                } else {
+                    Rectangle().fill(.white.opacity(0.35))
                 }
             }
         }

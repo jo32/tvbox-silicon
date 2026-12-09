@@ -124,7 +124,9 @@ enum LoadingStyle: String, CaseIterable, Identifiable {
     case dots, classic
     static let key = "loadingStyle"
     var id: String { rawValue }
-    static var isClassic: Bool { UserDefaults.standard.string(forKey: key) == classic.rawValue }
+    /// Classic as chosen, or as forced where the dot shaders cannot run (`DotShaders`, #5551): every place
+    /// the dots went already asks this, so the whole app falls back together. The stored choice is untouched.
+    static var isClassic: Bool { !DotShaders.supported || UserDefaults.standard.string(forKey: key) == classic.rawValue }
 
     var title: String {
         switch self {
@@ -405,6 +407,11 @@ struct BreathingField: View {
     @State private var clockTime: Double = 0
 
     var body: some View {
+        // Where the shaders cannot run the field is simply absent (the Settings previews go blank there too).
+        if DotShaders.supported { field }
+    }
+
+    @ViewBuilder private var field: some View {
         let tuning = self.tuning ?? .current(pattern)
         GeometryReader { proxy in
             let box = CGSize(width: proxy.size.width / shrink, height: proxy.size.height / shrink)
@@ -444,7 +451,7 @@ struct DotLeave: ViewModifier {
     func body(content: Content) -> some View {
         // The design's curve, as on the heroes: fast in, a long settle.
         let eased = Float(HeroCoverLook.ease(progress)), kind = Float(reveal.index)
-        let seconds = Float(progress * duration), on = progress > 0
+        let seconds = Float(progress * duration), on = progress > 0 && DotShaders.supported
         let pitch = Float(tuning.pitch), noise = Float(tuning.noiseScale)
         return content.visualEffect { view, proxy in
             let frame = Float(DotTuning.frameScale(proxy.size.width))
