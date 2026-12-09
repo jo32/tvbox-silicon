@@ -3761,3 +3761,6 @@
 "The server's Subsonic API version doesn't work with Yingxia." = "The server's Subsonic API version doesn't work with Yingxia.";
 "No music server answered at this address. Check the address and port." = "No music server answered at this address. Check the address and port.";
 "The server answered with an error (%lld)." = "The server answered with an error (%lld).";
+
+/* Music servers and local music (#4817, #4860) */
+"Enter this server's password again in Music Settings." = "Enter this server's password again in Music Settings.";

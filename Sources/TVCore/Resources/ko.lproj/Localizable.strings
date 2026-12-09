@@ -3761,3 +3761,6 @@
 "The server's Subsonic API version doesn't work with Yingxia." = "이 서버의 Subsonic API 버전은 Yingxia에서 사용할 수 없습니다.";
 "No music server answered at this address. Check the address and port." = "이 주소에서 응답하는 음악 서버가 없습니다. 주소와 포트를 확인하십시오.";
 "The server answered with an error (%lld)." = "서버에서 오류를 반환했습니다(%lld).";
+
+/* Music servers and local music (#4817, #4860) */
+"Enter this server's password again in Music Settings." = "음악 설정에서 이 서버의 암호를 다시 입력하십시오.";

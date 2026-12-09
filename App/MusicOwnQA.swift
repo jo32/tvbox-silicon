@@ -16,11 +16,13 @@ import TVCore
     static func setUp() async {
         guard !didSetUp else { return }
         didSetUp = true
-        if let spec = defaults.string(forKey: "qaMusicServer"), MusicServerLibrary.shared.servers.isEmpty {
+        // QA's Keychain is kept in memory: a server saved by an earlier run has lost its password, and signs in again.
+        let saved = MusicServerLibrary.shared.servers.first
+        if let spec = defaults.string(forKey: "qaMusicServer"), saved.map({ MusicServerLibrary.shared.client($0.id) == nil }) ?? true {
             let parts = spec.components(separatedBy: "|")
             if parts.count == 3 {
                 do {
-                    try await MusicServerLibrary.shared.save(MusicServer(name: "", address: parts[0], username: parts[1]), password: parts[2])
+                    try await MusicServerLibrary.shared.save(saved ?? MusicServer(name: "", address: parts[0], username: parts[1]), password: parts[2])
                 } catch {
                     Diagnostics.shared.record(.warning, "music", "qa server: \(error)")
                 }

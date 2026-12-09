@@ -3761,3 +3761,6 @@
 "The server's Subsonic API version doesn't work with Yingxia." = "此伺服器的 Subsonic API 版本不適用於映匣。";
 "No music server answered at this address. Check the address and port." = "此位址沒有音樂伺服器回應。請檢查位址和連接埠。";
 "The server answered with an error (%lld)." = "伺服器傳回錯誤（%lld）。";
+
+/* Music servers and local music (#4817, #4860) */
+"Enter this server's password again in Music Settings." = "請在「音樂設定」中重新輸入此伺服器的密碼。";

@@ -37,8 +37,14 @@ enum MusicServerSection: String, CaseIterable, Hashable {
 
     var client: SubsonicClient? { MusicServerLibrary.shared.client(serverID) }
 
+    /// Why a server can't be asked: removed, or its password is no longer on this device.
+    static func missing(_ serverID: String) -> String {
+        MusicServerLibrary.shared.server(serverID) == nil ? L10n.text("This server was removed.")
+            : L10n.text("Enter this server's password again in Music Settings.")
+    }
+
     func load(_ section: MusicServerSection, again: Bool = false) async {
-        guard let client else { error = L10n.text("This server was removed."); return }
+        guard let client else { error = Self.missing(serverID); return }
         switch section {
         case .recent, .albums: if albums[section] != nil && !again { return }
         case .artists: if artists != nil && !again { return }
@@ -305,7 +311,8 @@ struct MusicServerArtistView: View {
     }
 
     private func load() async {
-        guard albums == nil, let client = MusicServerLibrary.shared.client(serverID) else { return }
+        guard albums == nil else { return }
+        guard let client = MusicServerLibrary.shared.client(serverID) else { error = MusicServerPageModel.missing(serverID); return }
         do {
             var id = artistID
             if id == nil {

@@ -86,15 +86,27 @@ struct MusicLocalView: View {
                 }
             }
             .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                MusicOwnPlayButtons(tracks: songs ?? [], source: Self.title)
+            // A phone's width takes Play and Shuffle with their names; Rescan and Add Folder then show their symbols.
+            ViewThatFits(in: .horizontal) {
+                actions(titled: true)
+                actions(titled: false)
+            }
+        }
+    }
+
+    private func actions(titled: Bool) -> some View {
+        let own = MusicOwnModel.shared
+        return HStack(spacing: 10) {
+            MusicOwnPlayButtons(tracks: songs ?? [], source: Self.title)
+            Group {
                 Button { Task { await own.scanLocal(force: true) } } label: { Label(L10n.text("Rescan"), systemImage: "arrow.clockwise") }
                     .controlButton().disabled(own.scan != nil)
                 Button { picking = true } label: { Label(L10n.text("Add Folder"), systemImage: "folder.badge.plus") }
                     .controlButton()
             }
-            .fixedSize()
+            .labelStyle(TitledLabelStyle(titled: titled))
         }
+        .fixedSize()
     }
 
     @ViewBuilder private func content(_ songs: [MusicTrack]) -> some View {
@@ -151,6 +163,14 @@ struct MusicLocalView: View {
 
     private func add(_ url: URL) {
         do { try MusicOwnModel.shared.addFolder(url) } catch { failure = error.localizedDescription }
+    }
+}
+
+/// A label with its title, or its symbol alone (the title still read by VoiceOver).
+private struct TitledLabelStyle: LabelStyle {
+    let titled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if titled { Label(configuration) } else { Label(configuration).labelStyle(.iconOnly) }
     }
 }
 
