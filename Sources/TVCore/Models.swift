@@ -356,16 +356,25 @@ public struct Subscription: Codable, Sendable {
         guard !sites.isEmpty || !lives.isEmpty else { throw TVError.invalidConfiguration }
         return Subscription(origin: origin, importedAt: Date(), sites: sites, lives: lives, raw: raw)
     }
-    /// An M3U playlist, or a TXT one that opens with a `group,#genre#` header or a `name,url` channel,
-    /// with at least one channel. A malformed JSON configuration never qualifies.
+    /// An M3U playlist, or a TXT one whose first channel line is a `group,#genre#` header or a `name,url`
+    /// channel, with at least one channel. A malformed JSON configuration never qualifies. Decoded and
+    /// scanned as the loader reads it (#5505): a GBK list, or one opening with comment or update lines the
+    /// parser skips, imports bare just as it plays inside a configuration's `lives[]`.
     static func isLivePlaylist(_ data: Data, origin: URL) -> Bool {
-        guard let text = String(data: data, encoding: .utf8),
-              let first = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
-                .lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }) else { return false }
-        let parts = first.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        let playlist = first.hasPrefix("#EXTM3U") || first.hasPrefix("#EXTINF:")
-            || (parts.count == 2 && (parts[1] == "#genre#" || parts[1].contains("://")))
-        return playlist && (try? Playlist.parse(text, origin: origin)) != nil
+        let text = Playlist.text(data)
+        let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
+            .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(50)
+        for line in lines {
+            if line.hasPrefix("#EXTM3U") || line.hasPrefix("#EXTINF:") {
+                return (try? Playlist.parse(text, origin: origin)) != nil
+            }
+            // Lines the parser skips — comments, and lines with no comma to split a name from an address.
+            if line.hasPrefix("#") || !line.contains(",") { continue }
+            let parts = line.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            let playlist = parts.count == 2 && (parts[1] == "#genre#" || parts[1].contains("://"))
+            return playlist && (try? Playlist.parse(text, origin: origin)) != nil
+        }
+        return false
     }
 }
 
