@@ -1077,6 +1077,13 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
+    // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
+    @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     /// The language picked here, "" for the system's.
     @State private var language = AppLanguage.launched
     #endif
@@ -1385,6 +1392,49 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsStyle")
                 .settingsAnchor(.playbackRow("controlsStyle"))
+                // The controls stay up instead of fading while a video plays, as on iPhone and iPad.
+                Toggle(isOn: $keepsControlsVisible) {
+                    FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.keepControlsVisible")
+                .settingsAnchor(.playbackRow("keepControls"))
+                // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
+                Picker(selection: $controlsHideDelay) {
+                    Text(L10n.text("Default")).tag(0.0)
+                    ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
+                }
+                .accessibilityIdentifier("settings.controlsHideDelay")
+                .settingsAnchor(.playbackRow("controlsHideDelay"))
+                // The desktop player's skip buttons step by this much.
+                Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
+                    ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
+                } label: {
+                    FormLabel(symbol: SkipInterval.symbol(forward: true, seconds: skipInterval), tint: .blue,
+                              title: L10n.text("Skip Interval"))
+                }
+                .accessibilityIdentifier("settings.skipInterval")
+                .settingsAnchor(.playbackRow("skipInterval"))
+                // Holding the right arrow key plays at this speed until it is let go.
+                Picker(selection: $holdSpeed) {
+                    Text(L10n.text("Off")).tag(SpeedBoost.off)
+                    ForEach(SpeedBoost.startRates, id: \.self) { Text($0.formatted(.number.precision(.fractionLength(0...2))) + "×").tag($0) }
+                } label: {
+                    FormLabel(symbol: "forward.fill", tint: .orange, title: L10n.text("Touch and Hold Speed"),
+                              subtitle: L10n.text("Hold the right arrow key to play at this speed."))
+                }
+                .accessibilityIdentifier("settings.holdSpeed")
+                .settingsAnchor(.playbackRow("holdSpeed"))
+                // Ad segments are cut in the proxy unless this is off, as on iPhone and iPad; a source
+                // cut wrongly can be let through here instead of on another device.
+                Toggle(isOn: $skipsAds) {
+                    FormLabel(symbol: "forward.end.fill", tint: .red, title: L10n.text("Skip Ad Segments"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.skipAds")
+                .settingsAnchor(.playbackRow("skipAds"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -1533,17 +1583,6 @@ struct FormSettingsView: View {
             }
             #else
             Section {
-                HStack(spacing: 14) {
-                    AppMark(size: FormMetrics.hero)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
-                        if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
-                        Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
-                    }
-                    .lineLimit(1)
-                }
-                .padding(.vertical, 6)
-                .accessibilityElement(children: .combine)
                 if updates.available.isEmpty, Updates.channel != .none {
                     LabeledContent {
                         Button { Task { await updates.check(manual: true) } } label: {
@@ -1745,10 +1784,20 @@ struct FormSettingsView: View {
             Text(L10n.text("General"))
         }
         #else
-        // As on iOS, the app's name and version sit in About at the bottom (#5511); only a waiting
-        // release leads here.
-        if let title = updates.availableTitle {
-            Section {
+        // The app leads, like the account card in Settings; a waiting release sits right under it.
+        Section {
+            HStack(spacing: 14) {
+                AppMark(size: FormMetrics.hero)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
+                    if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
+                    Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
+                }
+                .lineLimit(1)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            if let title = updates.availableTitle {
                 Button(action: updates.show) {
                     LabeledContent {
                         NewBadge()
@@ -2387,6 +2436,16 @@ private extension FormSettingsView {
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
+        add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
+            keywords: ["controls", "visible", "hide", "控件", "常显"])
+        add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
+            keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
+        add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
+            keywords: ["skip", "seek", "interval", "快进", "快退", "间隔"])
+        add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
+            keywords: ["hold", "arrow", "speed", "boost", "长按", "倍速"])
+        add(.playbackRow("skipAds"), title: L10n.text("Skip Ad Segments"), section: secPlayback,
+            keywords: ["ads", "advert", "skip", "广告", "跳过"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -3958,6 +4017,9 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
+    // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
+    @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
 
     var body: some View {
         TVSettingsLayout {
@@ -4026,6 +4088,10 @@ struct TVSettingsView: View {
                     .onChange(of: receivesPlayOn) { _, on in
                         if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() }
                     }
+                TVSettingsToggle(title: L10n.text("Skip Ad Segments"), isOn: $skipsAds)
+                    .accessibilityIdentifier("settings.skipAds")
+                TVSettingsToggle(title: L10n.text("Keep Controls Visible"), isOn: $keepsControlsVisible)
+                    .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
