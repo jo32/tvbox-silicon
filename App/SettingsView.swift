@@ -3003,30 +3003,6 @@ struct AppearanceSettingsView: View {
 }
 #endif
 
-#if !os(tvOS)
-/// Settings › Appearance › Rating Sources (#5393): the sites a title's page and the posters behind it take scores
-/// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
-struct RatingSitesView: View {
-    @State private var hidden = RatingSites.hidden()
-    var body: some View {
-        SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
-            SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
-                ForEach(RatingSites.Kind.allCases) { kind in
-                    Toggle(isOn: Binding(get: { !hidden.contains(kind.rawValue) },
-                                         set: { on in
-                                             if on { hidden.remove(kind.rawValue) } else { hidden.insert(kind.rawValue) }
-                                             RatingSites.save(hidden)
-                                         })) {
-                        FormLabel(symbol: "star.fill", tint: kind.tint, title: kind.title)
-                    }
-                    .settingsSwitch()
-                    .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
-                }
-            }
-        }
-    }
-}
-#endif
 
 /// The two switches that send something off the device, each with what it sends.
 struct PrivacySettingsView: View {
@@ -3141,6 +3117,31 @@ struct AddSubscriptionSheet: View {
         Task {
             await store.importSubscription()
             if store.importError == nil { dismiss() }
+        }
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Settings › Appearance › Rating Sources (#5393): the sites a title's page and the posters behind it take scores
+/// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
+struct RatingSitesView: View {
+    @State private var hidden = RatingSites.hidden()
+    var body: some View {
+        SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
+            SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
+                ForEach(RatingSites.Kind.allCases) { kind in
+                    Toggle(isOn: Binding(get: { !hidden.contains(kind.rawValue) },
+                                         set: { on in
+                                             if on { hidden.remove(kind.rawValue) } else { hidden.insert(kind.rawValue) }
+                                             RatingSites.save(hidden)
+                                         })) {
+                        FormLabel(symbol: "star.fill", tint: kind.tint, title: kind.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
+                }
+            }
         }
     }
 }
