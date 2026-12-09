@@ -1,0 +1,24 @@
+{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "type": "navidrome",
+        "serverVersion": "0.65.0 (b2debbb3)",
+        "openSubsonic": true,
+        "playlists": {
+            "playlist": [
+                {
+                    "id": "6lTwnS9XV2aabuZ8v7Ze38",
+                    "name": "QA Mix",
+                    "songCount": 1,
+                    "duration": 18,
+                    "owner": "admin",
+                    "created": "2026-12-09T11:53:11.976875+08:00",
+                    "changed": "2026-12-09T11:53:11.977097+08:00",
+                    "coverArt": "pl-6lTwnS9XV2aabuZ8v7Ze38",
+                    "readonly": false
+                }
+            ]
+        }
+    }
+}

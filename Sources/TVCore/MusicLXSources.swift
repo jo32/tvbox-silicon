@@ -57,7 +57,7 @@ public enum LXSourceKey {
         case .netease: "wy"
         case .kuwo: "kw"
         case .migu: "mg"
-        case .ext: ""
+        case .ext, .server, .local: ""
         }
     }
 
@@ -89,7 +89,7 @@ public enum LXSourceKey {
             }
         case .qq: info["strMediaMid"] = .string(songID)
         case .kuwo: info["rid"] = .string(songID)
-        case .netease, .ext: break
+        case .netease, .ext, .server, .local: break
         }
         info["name"] = .string(track?.title ?? "")
         info["singer"] = .string(track?.artists.joined(separator: "、") ?? "")

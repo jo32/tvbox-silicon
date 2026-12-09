@@ -219,8 +219,23 @@ struct FavoriteDocument: Codable {
     public func contains(_ item: FavoriteItem) -> Bool { items.contains { $0.matches(item) } }
 
     public func toggle(_ item: FavoriteItem) {
-        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index) }
-        else { items.insert(item, at: 0) }
+        let removed: Bool
+        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index); removed = true }
+        else { items.insert(item, at: 0); removed = false }
+        persist()
+        onChange?()
+        if case .music(let track) = item { Self.musicToggled?(track, !removed) }
+    }
+
+    /// Called after the listener likes (true) or unlikes a song: a song of their own server is starred there (#4817).
+    @ObservationIgnored public static var musicToggled: (@MainActor (MusicTrack, Bool) -> Void)?
+
+    /// Likes or unlikes a song as its server's stars say, without `musicToggled`, which would star it back.
+    public func setLiked(_ track: MusicTrack, _ liked: Bool) {
+        let item = FavoriteItem.music(track)
+        let index = items.firstIndex { $0.matches(item) }
+        guard liked != (index != nil) else { return }
+        if let index { items.remove(at: index) } else { items.insert(item, at: 0) }
         persist()
         onChange?()
     }
