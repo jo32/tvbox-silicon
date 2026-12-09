@@ -225,6 +225,24 @@ struct FavoriteDocument: Codable {
         onChange?()
     }
 
+       /// A favorite whose playlist was removed, found again in another playlist that is still there, moves to
+    /// that playlist instead of staying hidden while its heart shows in the new list (#5655).
+    public func adoptPlaylist(of channels: [Channel], existingPlaylists: Set<String>) {
+        let found = Dictionary(channels.filter { $0.playlistID.map(existingPlaylists.contains) == true && !LiveCatalog.isRoomAddress($0.url) }.map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        var changed = false
+        items = items.map { item in
+            guard case .live(let channel) = item, !LiveCatalog.isRoomAddress(channel.url),
+                  channel.playlistID.map({ !existingPlaylists.contains($0) }) ?? false,
+                  let next = found[channel.id] else { return item }
+            changed = true
+            return .live(next)
+        }
+        guard changed else { return }
+        persist()
+        onChange?()
+    }
+
     /// Every item by its key, as iCloud sync compares them.
     public var syncValues: [String: FavoriteItem] { Dictionary(items.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) }
 
