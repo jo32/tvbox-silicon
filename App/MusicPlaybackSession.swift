@@ -753,11 +753,14 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         #endif
-        guard next.source == nil, !next.isOwn, !SleepTimer.shared.endsWithItem, MusicDownloadLibrary.shared.localSelection(for: next) == nil else { return }
+        guard next.source == nil, !SleepTimer.shared.endsWithItem, MusicDownloadLibrary.shared.localSelection(for: next) == nil else { return }
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = MusicStreamCache()
         prepareTask = Task { [weak self] in
             let started = Date()
-            let selection = try? await resolver.select(next, preference: preference, cache: cache)
+            // A song of the listener's own server or folder: its address there, so a crossfade can reach it too.
+            let selection: MusicPlaybackSelection?
+            if next.isOwn { selection = (try? await MusicOwnPlayback.selection(for: next)) ?? nil }
+            else { selection = try? await resolver.select(next, preference: preference, cache: cache) }
             guard let self, !Task.isCancelled, self.preparedFor == next.id else { return }
             self.prepareTask = nil
             // Nothing found now: the song is searched for again when it starts, and fails or is skipped then as before.
