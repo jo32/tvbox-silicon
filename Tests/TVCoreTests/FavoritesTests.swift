@@ -54,6 +54,33 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(Favorites(defaults: defaults).items.count == 1)
 }
 
+@Test func channelPlaylistIDSurvivesSaving() throws {
+    var saved = channel("First")
+    saved.playlistID = "List|https://example.com/list.m3u"
+    let decoded = try JSONDecoder().decode(Channel.self, from: JSONEncoder().encode(saved))
+    #expect(decoded.playlistID == saved.playlistID)
+    #expect(try JSONDecoder().decode(Channel.self, from: JSONEncoder().encode(channel("Old"))).playlistID == nil)
+}
+
+@Test @MainActor func adoptPlaylistMovesOldAndRemovedFavorites() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let favorites = Favorites(defaults: defaults)
+    var removed = channel("First")
+    removed.playlistID = "removed"
+    favorites.toggle(.live(removed))
+    var secondOld = channel("Second")
+    secondOld.playlistID = "removed"
+    favorites.toggle(.live(secondOld))
+    var first = channel("First")
+    first.playlistID = "new"
+    var second = channel("Second")
+    second.playlistID = "new"
+    favorites.adoptPlaylist(of: [first, second], existingPlaylists: ["new"])
+    #expect(favorites.liveChannels.map(\.playlistID) == ["new", "new"])
+}
+
 @Test @MainActor func togglingAFavoriteInsertsItFirstAndRemovesTheSameItem() throws {
     let suite = "favorites." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
