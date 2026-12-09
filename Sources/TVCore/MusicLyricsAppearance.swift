@@ -81,7 +81,10 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
 
     public static func load(_ defaults: UserDefaults = .standard) -> Self {
         func color(_ key: String) -> MusicLyricsColor? { defaults.string(forKey: key).flatMap(MusicLyricsColor.init(hex:)) }
-        func number(_ key: String, _ fallback: Double) -> Double { (defaults.object(forKey: key) as? NSNumber)?.doubleValue ?? fallback }
+        func number(_ key: String, _ fallback: Double) -> Double {
+            // double(forKey:) also reads a launch argument's text, as other settings do.
+            defaults.object(forKey: key) == nil ? fallback : defaults.double(forKey: key)
+        }
         return Self(font: defaults.string(forKey: fontKey) ?? "", scale: number(scaleKey, standardScale),
                     lineSpacing: number(spacingKey, 1), sungColor: color(sungColorKey), upcomingColor: color(upcomingColorKey),
                     highlightColor: color(highlightColorKey), showsNextLine: defaults.bool(forKey: nextLineKey))
@@ -123,7 +126,7 @@ public struct MusicFloatingLyricsSettings: Equatable, Sendable {
 
     public static func load(_ defaults: UserDefaults = .standard) -> Self {
         Self(enabled: defaults.bool(forKey: enabledKey), locked: defaults.bool(forKey: lockedKey),
-             twoLines: defaults.object(forKey: twoLinesKey) as? Bool ?? true)
+             twoLines: defaults.object(forKey: twoLinesKey) == nil ? true : defaults.bool(forKey: twoLinesKey))
     }
 
     public func save(_ defaults: UserDefaults = .standard) {

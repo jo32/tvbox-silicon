@@ -244,7 +244,7 @@ struct MusicFloatingLyricsView: View {
     }
 
     func start(_ store: Store) {
-        guard self.store == nil, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        guard self.store == nil, AVPictureInPictureController.isPictureInPictureSupported() || Self.qaCardPath != nil else { return }
         self.store = store
         layer.videoGravity = .resizeAspect
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -269,6 +269,9 @@ struct MusicFloatingLyricsView: View {
         guard frame != drawn else { return }
         let playingChanged = drawn?.content.playing != frame.content.playing
         drawn = frame
+        #if DEBUG
+        Self.qaWriteCard(frame)
+        #endif
         if let sample = Self.sample(frame) {
             if layer.status == .failed { layer.flush() }
             layer.enqueue(sample)
@@ -323,6 +326,24 @@ struct MusicFloatingLyricsView: View {
     @objc private func cameBack() {
         if controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
     }
+
+    #if DEBUG
+    /// `-qaPictureLyricsCard <path.png>` writes each card drawn to that file, as the simulator has no Picture in Picture.
+    private static var qaCardPath: String? { UserDefaults.standard.string(forKey: "qaPictureLyricsCard") }
+    private static func qaWriteCard(_ frame: Frame) {
+        guard let path = qaCardPath else { return }
+        let width = Int(pixels.width), height = Int(pixels.height)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return }
+        draw(frame, in: context, size: pixels)
+        guard let image = context.makeImage() else { return }
+        try? UIImage(cgImage: image).pngData()?.write(to: URL(fileURLWithPath: path))
+    }
+    #else
+    private static var qaCardPath: String? { nil }
+    #endif
 
     // MARK: Drawing
 
