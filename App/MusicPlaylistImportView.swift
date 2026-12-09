@@ -411,7 +411,7 @@ private struct MusicImportRow: View {
         HStack(spacing: MusicLayout.gap) {
             Group {
                 if item.match.state == .pending {
-                    if matching { ProgressView().controlSize(.small) } else { Image(systemName: Self.symbol(.pending)) }
+                    if matching { ProgressView().appControlSize(.small) } else { Image(systemName: Self.symbol(.pending)) }
                 } else {
                     Image(systemName: Self.symbol(item.match.state))
                 }
