@@ -3572,3 +3572,7 @@
 "Made “%@”" = "「%@」を作成しました";
 "Adding to the playlist…" = "プレイリストに追加しています…";
 "Added to the playlist" = "プレイリストに追加しました";
+
+"CarPlay Long Lines" = "CarPlay 長い歌詞";
+"Scrolling" = "スクロール";
+"Full Line" = "全文";
