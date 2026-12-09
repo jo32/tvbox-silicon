@@ -247,7 +247,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     @State private var topInset: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
-    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
 
     var body: some View {
         let music = store.music
@@ -613,7 +613,9 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             #endif
             case "pause": music.pause()
             // `deck` puts the other record player on the stage.
-            case "deck": deck = deck == .classic ? .walnut : .classic
+            case "deck":
+                let all = TurntableDeck.allCases
+                deck = all[((all.firstIndex(of: deck) ?? 0) + 1) % all.count]
             // `turn` turns the deck round by 120° in steps, as a scroll would.
             case "turn":
                 for _ in 0..<24 {
@@ -640,6 +642,7 @@ extension TurntableDeck {
         switch self {
         case .classic: L10n.text("Classic")
         case .walnut: L10n.text("Walnut")
+        case .graphite: L10n.text("Graphite")
         }
     }
 }
@@ -1039,7 +1042,7 @@ struct MusicTurntableTV: View {
     @State private var director = TurntableDirector()
     @State private var tint = Color(white: 0.24)
     /// The transport bar's Record Player menu sets it (MusicPlayerScreen).
-    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
 
     /// The room the stage keeps clear: the title-safe edge at the top, AVKit's transport bar at the foot.
     private static let top: CGFloat = 80
