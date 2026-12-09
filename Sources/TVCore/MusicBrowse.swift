@@ -93,6 +93,8 @@ public enum MusicBrowse {
         guard !loading else { return }
         let stale = refresh || loadedAt.map { now.timeIntervalSince($0) > Self.lifetime } == true
         let wanted = sources.indices.filter { stale || answers[$0] == nil }
+        for index in answers.keys where !wanted.contains(index) { answers[index] = shufflingPlaylists(answers[index] ?? []) }
+        if !answers.isEmpty { sections = MusicBrowse.merge(sources.indices.compactMap { answers[$0] }) }
         guard !wanted.isEmpty else { return }
         loading = true
         defer { loading = false }
@@ -104,7 +106,7 @@ public enum MusicBrowse {
             }
             for await (index, answer) in group {
                 guard let answer, !answer.isEmpty || sources[index].mayBeEmpty else { failed = true; continue }
-                answers[index] = answer
+                answers[index] = shufflingPlaylists(answer)
                 sections = MusicBrowse.merge(sources.indices.compactMap { answers[$0] })
             }
         }
@@ -113,6 +115,10 @@ public enum MusicBrowse {
         incomplete = failed
         // The clock runs from the last time every catalog was asked, not from a retry of one.
         if wanted.count == sources.count { loadedAt = now }
+    }
+
+    private func shufflingPlaylists(_ sections: [MusicBrowseSection]) -> [MusicBrowseSection] {
+        sections.map { var section = $0; if section.id == MusicBrowse.playlists { section.collections.shuffle() }; return section }
     }
 
     /// Fetches `platform`'s shelves again, the others staying: after music extensions were added or turned off.
