@@ -371,18 +371,20 @@ struct FavoriteDocument: Codable {
         items.insert(contentsOf: added, at: 0)
         persist()
         onChange?()
+        for case .music(let track) in added { Self.musicToggled?(track, true) }
         return added.count
     }
 
     /// Unlikes these songs at once. Returns how many were removed.
     @discardableResult public func unlike(_ tracks: [MusicTrack]) -> Int {
         let keys = Set(tracks.map { FavoriteItem.music($0).key })
-        let before = items.count
+        let removed = items.filter { keys.contains($0.key) }
+        guard !removed.isEmpty else { return 0 }
         items.removeAll { keys.contains($0.key) }
-        guard items.count != before else { return 0 }
         persist()
         onChange?()
-        return before - items.count
+        for case .music(let track) in removed { Self.musicToggled?(track, false) }
+        return removed.count
     }
 
     // MARK: Liked artists (#5389)
