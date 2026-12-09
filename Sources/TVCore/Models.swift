@@ -455,6 +455,9 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         }
     }
     public var displayGroup: String { group.isEmpty ? L10n.text("Ungrouped") : group }
+    /// The subscription this channel was favorited from (#5655): removing that subscription removes the channel
+    /// from favorites too. Nil for a channel favorited before this, or from a place no subscription owns.
+    public var origin: URL? = nil
     public var id: String { group + "|" + name + "|" + url.absoluteString }
     public init(name: String, group: String = "", url: URL, logo: URL? = nil, headers: [String: String] = [:], skipScope: String? = nil,
                 historyContext: PlaybackHistoryContext? = nil, resumePosition: Double? = nil, subtitles: [ExternalSubtitle] = [],
@@ -463,7 +466,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource, origin }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -480,5 +483,6 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
         replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
+        origin = try values.decodeIfPresent(URL.self, forKey: .origin)
     }
 }

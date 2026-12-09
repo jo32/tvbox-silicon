@@ -252,12 +252,34 @@ struct FavoriteDocument: Codable {
             switch item {
             case .video(let video): return .video(move(video))
             case .episode(var episode): episode.video = move(episode.video); return .episode(episode)
+            case .live(var channel):
+                guard channel.origin?.absoluteString == old.absoluteString else { return item }
+                changed = true
+                channel.origin = new
+                return .live(channel)
             default: return item
             }
         }
         guard changed else { return }
         var seen = Set<String>()
         items = next.filter { seen.insert($0.key).inserted }
+        persist()
+        onChange?()
+    }
+
+    /// Removes the live channels a removed subscription left in favorites (#5655): a channel only that subscription
+    /// listed, so it can't be found again once the subscription is gone. Channels favorited from a playlist the app
+    /// reached another way keep their favorites.
+    public func removeLiveChannels(from addresses: Set<String>) {
+        let gone = addresses.filter { !$0.isEmpty }
+        guard !gone.isEmpty else { return }
+        let kept = items.filter { item in
+            if case .live(let channel) = item, let origin = channel.origin,
+               gone.contains(origin.absoluteString) { return false }
+            return true
+        }
+        guard kept.count != items.count else { return }
+        items = kept
         persist()
         onChange?()
     }

@@ -96,7 +96,12 @@ public struct HTTPClient: Sendable {
         // Every guide the header names, in order (#3810): the next one answers when one is down.
         let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
         let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
-        return (try Playlist.parse(text, origin: finalURL, headers: source.headers), guide)
+        // Stamped with the subscription's own address, not the redirect's: removing that subscription is what
+        // removes these channels from favorites (#5655).
+        let channels = try Playlist.parse(text, origin: finalURL, headers: source.headers).map { channel in
+            var channel = channel; channel.origin = source.url; return channel
+        }
+        return (channels, guide)
     }
 
     /// A live source's playlist, also one that Android TVBox players serve from their own local server

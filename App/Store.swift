@@ -1000,6 +1000,8 @@ import TVCore
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
             if persistsChanges { try? FileManager.default.removeItem(at: file(for: entry)); removeImportedFile(entry.address) }
         }
+        // A live channel only that subscription listed can't be found again once it is gone (#5655).
+        favorites.removeLiveChannels(from: Set(removed.map(\.address)))
         saveSubscriptionList()
         rebuildSubscription()
     }
