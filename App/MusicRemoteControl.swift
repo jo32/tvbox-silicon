@@ -48,7 +48,8 @@ extension Store {
         }
         update()
         observe()
-     }
+    }
+     
 
     /// What the Now Playing info depends on. The position is read when it is written, not
     /// watched: the system runs the clock on from the elapsed time and the rate.
