@@ -1699,11 +1699,9 @@ struct PosterCard: View {
                 .background {
                     if titleRows != nil {
                         GeometryReader { proxy in
-                            // Before the grid is laid out, iOS 17 can hand out a frame that is not a number: turning
-                            // that into a row number stopped the app (#5635, #5612). Such a pass has no row yet.
-                            let top = proxy.frame(in: .named(PosterTitleRows.space)).minY
-                            if top.isFinite, abs(top) < 1_000_000_000 {
-                                let row = Int(top.rounded())
+                            // No row while the place is not a number: iOS 17 gives one that is not finite before the
+                            // grid is laid out, and `Int` of that stops the app (#5622, #5635).
+                            if let row = Int(exactly: proxy.frame(in: .named(PosterTitleRows.space)).minY.rounded()) {
                                 Color.clear.preference(key: PosterTitleRows.self, value: [row: proxy.size.height])
                                     .onAppear { titleRow = row }
                                     .onChange(of: row) { _, row in titleRow = row }
