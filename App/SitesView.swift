@@ -1735,9 +1735,15 @@ struct HiddenSourcesEditor: View {
     @Environment(\.dismiss) private var dismiss
     /// Groups folded away, by group id (#2282): a long subscription list no longer has to be scrolled through.
     @State private var collapsed = Set<String>()
+ @State private var pendingRemoval: String?
 
     private func isHidden(_ site: Site) -> Bool {
         store.subscription.map { store.hiddenSources.contains(site, origin: $0.origin) } ?? false
+    }
+    private func checkAllHidden(_ group: SourceGroup) {
+        if case .subscription(let address) = group.kind, !group.sites.isEmpty, group.sites.allSatisfy(isHidden) {
+            pendingRemoval = address
+        }
     }
     private func setHidden(_ sites: [Site], _ hidden: Bool) {
         guard let config = store.subscription else { return }
@@ -1779,13 +1785,13 @@ struct HiddenSourcesEditor: View {
                             .accessibilityAddTraits(.isHeader)
                         HStack(spacing: 16) {
                             TVSettingsAction(title: L10n.text("Show All")) { setHidden(group.sites, false) }.disabled(hidden.isEmpty)
-                            TVSettingsAction(title: L10n.text("Hide All")) { setHidden(group.sites, true) }.disabled(hidden.count == group.sites.count)
+                            TVSettingsAction(title: L10n.text("Hide All")) { setHidden(group.sites, true); checkAllHidden(group) }.disabled(hidden.count == group.sites.count)
                         }
                         .focusSection()
                         ForEach(group.sites) { site in
                             let shown = !isHidden(site)
                             let label = SourceLabel(site.name)
-                            Button { setHidden([site], shown) } label: {
+                            Button { setHidden([site], shown); if shown { checkAllHidden(group) } } label: {
                                 TVSettingsRowLabel(title: label.parts[0], detail: label.parts.count > 1 ? label.parts.dropFirst().joined(separator: " · ") : nil, value: shown ? nil : L10n.text("Hidden")) {
                                     Image(systemName: shown ? "checkmark.circle.fill" : "circle").font(.system(size: 30))
                                 }
@@ -1799,6 +1805,10 @@ struct HiddenSourcesEditor: View {
                 .glassRowInsets()
             }
             .screenTitle(L10n.text("Hide or Show Sources"))
+            .confirmationDialog(L10n.text("Delete Subscription"), isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }), presenting: pendingRemoval) { address in
+                Button(L10n.text("Delete Subscription"), role: .destructive) { store.removeSubscription(address: address); pendingRemoval = nil }
+                Button(L10n.text("Cancel"), role: .cancel) { pendingRemoval = nil }
+            } message: { _ in Text(L10n.text("All sources in this subscription are hidden. Delete the subscription?")) }
             .screenBackdrop()
         }
         .frame(width: 1100, height: 800)
@@ -1831,7 +1841,7 @@ struct HiddenSourcesEditor: View {
                         if !folded {
                             ForEach(group.sites) { site in
                                 let shown = !isHidden(site)
-                                Button { setHidden([site], shown) } label: { HiddenSourceRow(site: site, shown: shown) }
+                                Button { setHidden([site], shown); if shown { checkAllHidden(group) } } label: { HiddenSourceRow(site: site, shown: shown) }
                                     .buttonStyle(.plain)
                                     .accessibilityAddTraits(shown ? [.isSelected] : [])
                                     .accessibilityIdentifier("sources.hidden.row." + site.key)
@@ -1856,7 +1866,7 @@ struct HiddenSourcesEditor: View {
                             .accessibilityLabel(L10n.text(group.title))
                             Spacer(minLength: 8)
                             Button(L10n.text("Show All")) { setHidden(group.sites, false) }.disabled(hidden.isEmpty)
-                            Button(L10n.text("Hide All")) { setHidden(group.sites, true) }.disabled(hidden.count == group.sites.count)
+                            Button(L10n.text("Hide All")) { setHidden(group.sites, true); checkAllHidden(group) }.disabled(hidden.count == group.sites.count)
                         }
                         .buttonStyle(.borderless)
                         .textCase(nil)
@@ -1869,6 +1879,10 @@ struct HiddenSourcesEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .navigationTitle(L10n.text("Hide or Show Sources"))
+            .confirmationDialog(L10n.text("Delete Subscription"), isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }), presenting: pendingRemoval) { address in
+                Button(L10n.text("Delete Subscription"), role: .destructive) { store.removeSubscription(address: address); pendingRemoval = nil }
+                Button(L10n.text("Cancel"), role: .cancel) { pendingRemoval = nil }
+            } message: { _ in Text(L10n.text("All sources in this subscription are hidden. Delete the subscription?")) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold)
