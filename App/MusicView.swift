@@ -183,9 +183,8 @@ struct MusicView: View {
         .tabTitle(L10n.text("Music"))
         #if !os(tvOS)
         .toolbar {
-            // One group: Player Style beside Music Settings.
+            // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
             ToolbarItemGroup {
-                if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton() }
                 RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
