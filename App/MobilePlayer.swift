@@ -1217,7 +1217,7 @@ struct MobilePlayerView: View {
     }
 
     /// The time and battery at the start of the full-screen buttons (#996): on iPad, and on an iPhone held sideways.
-    private var statusBadge: Bool { showsStatus && !inline && !upright }
+    private var statusBadge: Bool { showsStatus && !inline && !upright && playingOn == nil }
     /// On an iPhone held upright, at the end of the title's row.
     private var titleStatus: Bool { showsStatus && !inline && upright }
     private var upright: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
