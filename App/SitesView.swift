@@ -413,6 +413,7 @@ struct SitesView: View {
             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
+                    MovePinnedSourceButton(site: site, origin: config.origin)
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
                     SourceFolderMenu(site: site, newFolder: newFolder)
@@ -827,6 +828,7 @@ struct SourceSearchMatches: View {
         .tileButton()
         .contextMenu {
             PinSourceButton(site: site, origin: config.origin)
+            MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
         }
@@ -1305,6 +1307,28 @@ struct PinSourceButton: View {
         Button { store.pinnedSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(pinned ? "Unpin source" : "Pin source"), systemImage: pinned ? "pin.slash" : "pin")
         }.accessibilityIdentifier("source.pin." + site.key)
+    }
+}
+
+struct MovePinnedSourceButton: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    var body: some View {
+        if store.pinnedSources.contains(site, origin: origin) {
+            Button { store.pinnedSources.move(site, origin: origin, by: -1) } label: {
+                Label(L10n.text("Move Up"), systemImage: "arrow.up")
+            }
+            Button { store.pinnedSources.move(site, origin: origin, by: 1) } label: {
+                Label(L10n.text("Move Down"), systemImage: "arrow.down")
+            }
+            Button { store.pinnedSources.move(site, origin: origin, by: -Int.max) } label: {
+                Label(L10n.text("Move to Top"), systemImage: "arrow.up.to.line")
+            }
+            Button { store.pinnedSources.move(site, origin: origin, by: Int.max) } label: {
+                Label(L10n.text("Move to Bottom"), systemImage: "arrow.down.to.line")
+            }
+        }
     }
 }
 

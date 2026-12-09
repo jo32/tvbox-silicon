@@ -275,6 +275,22 @@ extension FavoriteItem {
         if case .music(let track) = item { Self.musicToggled?(track, !removed) }
     }
 
+    /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
+    /// `channelIDs` is the fallback for older favorites saved before channels carried their source (#5655). Only
+    /// favorites with no source are matched by address, so a channel re-liked from another source is left alone.
+    public func removeLive(sourceIDs: Set<String> = [], channelIDs: Set<String> = []) {
+        guard !sourceIDs.isEmpty || !channelIDs.isEmpty else { return }
+        let before = items.count
+        items.removeAll { item in
+            guard case .live(let channel) = item else { return false }
+            if let sourceID = channel.sourceID { return sourceIDs.contains(sourceID) }
+            return channelIDs.contains(channel.id)
+        }
+        guard items.count != before else { return }
+        persist()
+        notifyChange()
+    }
+
     /// Called after the listener likes (true) or unlikes a song: a song of their own server is starred there (#4817).
     @ObservationIgnored public static var musicToggled: (@MainActor (MusicTrack, Bool) -> Void)?
 
