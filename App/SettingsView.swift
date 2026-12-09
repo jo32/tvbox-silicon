@@ -806,9 +806,13 @@ enum KubaiSymbols {
     static let tinted: [String: [Color: String]] = [
         "arrow.down.right.and.arrow.up.left": [.yellow: "k-minimize-yellow"],
         "arrow.up.arrow.down": [.teal: "k-arrow-up-down-teal"],
+        "camera.fill": [.green: "k-camera-green"],
+        "circle.dotted": [.indigo: "k-circle-indigo"],
         "circle.lefthalf.filled": [.cyan: "k-moon-cyan"],
         "dock.rectangle": [.mint: "k-panel-bottom-mint"],
-        "house.fill": [.green: "k-home-green"]
+        "house.fill": [.green: "k-home-green"],
+        "lock.fill": [.blue: "k-lock-blue"],
+        "slider.horizontal.3": [.orange: "k-sliders-orange", .teal: "k-sliders-teal"]
     ]
 
     static func artwork(_ symbol: String, tint: Color) -> String? { tinted[symbol]?[tint] ?? settings[symbol] }
@@ -2720,7 +2724,7 @@ struct PlaybackSettingsView: View {
                     Text(L10n.text("Left")).tag(LockButtonSide.left)
                     Text(L10n.text("Right")).tag(LockButtonSide.right)
                 } label: {
-                    FormLabel(symbol: "lock.fill", tint: .gray, title: L10n.text("Lock Button"))
+                    FormLabel(symbol: "lock.fill", tint: .blue, title: L10n.text("Lock Button"))
                 }
                 .accessibilityIdentifier("settings.lockSide")
                 .settingsAnchor(.playbackRow("lockSide"))
@@ -2809,7 +2813,7 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("buttonRotate"))
                 }
                 Toggle(isOn: $showsSaveFrameButton) {
-                    FormLabel(symbol: "camera.fill", tint: .gray, title: L10n.text("Save Frame"))
+                    FormLabel(symbol: "camera.fill", tint: .green, title: L10n.text("Save Frame"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
