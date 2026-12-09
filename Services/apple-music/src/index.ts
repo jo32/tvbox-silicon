@@ -3,8 +3,9 @@
 //   GET /v1/identify?title=&artist=&duration=&storefront=   the catalog song that is this recording, or null
 //   GET /v1/artist?name=&storefront=                        the artist's picture, notes, top songs and albums, or null
 //   GET /v1/album?title=&artist=&storefront=                the album's notes, label, genres and tracks, or null
+//   GET /v1/playlist?id=pl.xxx&storefront=                  a public playlist's name, curator, cover and songs, or null
 import { AppleMusic, UpstreamError } from "./apple.ts";
-import { album, artist, identify, STOREFRONTS } from "./catalog.ts";
+import { album, artist, identify, playlist, STOREFRONTS } from "./catalog.ts";
 import { currentToken } from "./token.ts";
 
 interface Env {
@@ -19,23 +20,24 @@ const DAY = 86400;
 const MAX_TEXT = 200;
 
 export interface Input {
-  kind: "identify" | "artist" | "album";
+  kind: "identify" | "artist" | "album" | "playlist";
   storefront: string;
   title: string;
   artists: string[];
   duration: number | null;
   name: string;
+  id: string;
 }
 
 /// The request's question, or null when it is not one this Worker answers.
 export function readInput(url: URL): Input | null {
   const kind = url.pathname.replace(/^\/v1\//, "");
-  if (kind !== "identify" && kind !== "artist" && kind !== "album") return null;
+  if (kind !== "identify" && kind !== "artist" && kind !== "album" && kind !== "playlist") return null;
   const params = url.searchParams;
   const storefront = params.get("storefront") ?? "cn";
   if (!STOREFRONTS.has(storefront)) return null;
   const field = (key: string) => (params.get(key) ?? "").trim();
-  const title = field("title"), name = field("name");
+  const title = field("title"), name = field("name"), id = field("id");
   const artists = params.getAll("artist").map((a) => a.trim()).filter(Boolean).slice(0, 4);
   if ([title, name, ...artists].some((value) => value.length > MAX_TEXT)) return null;
   const seconds = params.get("duration");
@@ -44,7 +46,9 @@ export function readInput(url: URL): Input | null {
   if (kind === "identify" && !title) return null;
   if (kind === "artist" && !name) return null;
   if (kind === "album" && !title) return null;
-  return { kind, storefront, title, artists, duration, name };
+  // A catalog playlist (pl.<hex>) or a listener's shared one (pl.u-<letters>).
+  if (kind === "playlist" && !/^pl\.(?:u-)?[A-Za-z0-9]{6,64}$/.test(id)) return null;
+  return { kind, storefront, title, artists, duration, name, id: kind === "playlist" ? id : "" };
 }
 
 export async function answer(apple: AppleMusic, input: Input): Promise<unknown> {
@@ -52,6 +56,7 @@ export async function answer(apple: AppleMusic, input: Input): Promise<unknown> 
     case "identify": return { song: await identify(apple, input.storefront, { title: input.title, artists: input.artists, duration: input.duration }) };
     case "artist": return { artist: await artist(apple, input.storefront, input.name) };
     case "album": return { album: await album(apple, input.storefront, input.title, input.artists[0] ?? "") };
+    case "playlist": return { playlist: await playlist(apple, input.storefront, input.id) };
   }
 }
 
