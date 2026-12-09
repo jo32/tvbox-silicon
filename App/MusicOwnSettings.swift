@@ -63,6 +63,10 @@ import TVCore
 /// user name and password, then Connect.
 struct MusicServersSection: View {
     @State private var draft = MusicServerDraft()
+    #if DEBUG
+    /// `-qaMusicSettingsScroll` focuses Server Address, which scrolls the page down to this section.
+    @FocusState private var qaFocused: Bool
+    #endif
     var body: some View {
         let own = MusicOwnModel.shared
         TVSettingsSection(title: L10n.text("Music Servers"), footer: [draft.message, MusicServerDraft.note, MusicServerDraft.cellularNote].compactMap { $0 }.joined(separator: "\n\n")) {
@@ -76,6 +80,9 @@ struct MusicServersSection: View {
                 TVSettingsAction(title: L10n.text("Remove “%@”", server.displayName), destructive: true) { MusicServerLibrary.shared.remove(server.id) }
             }
             TVSettingsField(title: L10n.text("Server Address"), text: $draft.address, emptyValue: "http://192.168.1.2:4533")
+                #if DEBUG
+                .focused($qaFocused)
+                #endif
             TVSettingsField(title: L10n.text("User Name"), text: $draft.username)
             TVSettingsField(title: L10n.text("Password"), text: $draft.password, secret: true)
             TVSettingsAction(title: L10n.text("Connect"), busy: draft.busy) {
@@ -83,6 +90,13 @@ struct MusicServersSection: View {
             }
             .disabled(!draft.canSave)
         }
+        #if DEBUG
+        .task {
+            guard UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") != nil else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            qaFocused = true
+        }
+        #endif
     }
 }
 #else
