@@ -258,8 +258,9 @@ public struct MusicPreparedSelection: Sendable {
         self.trackID = trackID; self.selection = selection; self.cache = cache; self.preparedAt = preparedAt
     }
 
-    /// Whether the song at `position` of `duration` seconds is close enough to its end.
-    public static func isDue(position: Double, duration: Double?) -> Bool {
+    /// Whether the song at `position` of `duration` seconds is close enough to its end: within `lead` seconds of it
+    /// (longer with crossfade on).
+    public static func isDue(position: Double, duration: Double?, lead: Double = MusicPreparedSelection.lead) -> Bool {
         guard let duration, duration > 0, position.isFinite else { return false }
         return duration - position <= lead
     }
