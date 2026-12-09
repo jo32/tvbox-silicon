@@ -489,12 +489,9 @@ struct MusicQualityMenu: View {
             }
             .pickerStyle(.menu)
         } label: {
-            Label {
-                Text(L10n.text("Audio Quality"))
-                Text(format.map { $0.codec == .unknown ? L10n.text("Quality to be confirmed") : $0.label } ?? L10n.text("Quality to be confirmed"))
-            } icon: {
-                Image(systemName: music.changingQuality ? "hourglass" : "waveform")
-            }
+            // A label and a second line, as Skip intro / outro: a menu shows the line under the title.
+            Label(L10n.text("Audio Quality"), systemImage: music.changingQuality ? "hourglass" : "waveform")
+            Text(format.map { $0.codec == .unknown ? L10n.text("Quality to be confirmed") : $0.label } ?? L10n.text("Quality to be confirmed"))
         }
         .accessibilityIdentifier("music.quality")
     }
@@ -505,12 +502,8 @@ struct MusicSoundMenuButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label {
-                Text(L10n.text("Sound…"))
-                Text(MusicSoundController.shared.summary)
-            } icon: {
-                Image(systemName: "slider.vertical.3")
-            }
+            Label(L10n.text("Sound…"), systemImage: "slider.vertical.3")
+            Text(MusicSoundController.shared.summary)
         }
         .accessibilityIdentifier("music.sound")
     }
