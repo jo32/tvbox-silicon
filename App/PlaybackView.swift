@@ -688,6 +688,11 @@ import CoreAudio
     private var rescues = 0
     /// An episode resolved again by its source, for a fresh link when the one playing expires; set for catalog episodes.
     var renewLink: (@MainActor (Channel) async -> Channel?)?
+    /// Starts the episode's plugin afresh, for one whose own local playback server stays dead (`recoverLoopback`).
+    var restartPlugin: (@MainActor (Channel) async -> Bool)?
+    /// When a plugin was last started afresh for its dead local server. Kept across lines: every line of such a source
+    /// names the same server.
+    private var pluginRestarted: ContinuousClock.Instant?
     /// Fresh links for the episodes playing and queued (`LinkRenewal`), by address.
     private var linkRenewals: [URL: LinkRenewal] = [:]
     /// Whether the episode's link was read by this device after AVPlayer gave up on it, and how (`rescueLink`).
@@ -1197,8 +1202,20 @@ import CoreAudio
                 // Give a waking plugin server a brief beat, then ask the source for a fresh playback link.
                 try? await Task.sleep(for: .milliseconds(500))
                 guard self.generation == active, !Task.isCancelled else { return }
-                let renewed = await self.renewLink?(channel)
+                var renewed = await self.renewLink?(channel)
                 guard self.generation == active, !Task.isCancelled else { return }
+                // The source answered with a loopback port nothing listens on: its plugin still names the server the
+                // system took. Started afresh, the plugin opens its server again; then it is asked once more.
+                if let link = renewed, self.pluginRestarted.map({ $0.duration(to: .now) > .seconds(60) }) ?? true,
+                   await PlaybackFailure.loopbackPortRefuses(link.url) {
+                    guard self.generation == active, !Task.isCancelled else { return }
+                    self.pluginRestarted = .now
+                    let restarted = await self.restartPlugin?(channel) ?? false
+                    Diagnostics.shared.record(.warning, "player", "renewed link names a dead loopback port=\(link.url.port ?? 0); plugin restarted=\(restarted)")
+                    guard self.generation == active, !Task.isCancelled else { return }
+                    if restarted { renewed = await self.renewLink?(channel) }
+                    guard self.generation == active, !Task.isCancelled else { return }
+                }
                 if let renewed, await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "loopback renew prepare") { return }
                 let fallbackError = NSError(domain: NSURLErrorDomain, code: code)
                 if self.tryNextLine(after: fallbackError) { return }
