@@ -88,3 +88,42 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     await model.load(now: start.addingTimeInterval(MusicBrowseModel.lifetime + 1))
     #expect(qq.calls == 2 && netease.calls == 3)
 }
+
+/// A catalog with ranked charts and twenty recommended playlists.
+private final class ShelvedBrowse: MusicBrowseSource, @unchecked Sendable {
+    let platform: MusicPlatform
+    var fails = false
+    var calls = 0
+    init(_ platform: MusicPlatform) { self.platform = platform }
+    func browseSections() async throws -> [MusicBrowseSection] {
+        calls += 1
+        if fails { throw MusicProviderError.invalidResponse("down") }
+        return [MusicBrowseSection(id: MusicBrowse.charts, title: "Top Charts", collections: (0..<5).map { list(platform, "c\($0)") }),
+                MusicBrowseSection(id: MusicBrowse.playlists, title: "Playlists", collections: (0..<20).map { list(platform, "p\($0)") })]
+    }
+}
+
+@MainActor @Test func recommendedPlaylistsShuffleEachVisit() async {
+    let qq = ShelvedBrowse(.qq), netease = ShelvedBrowse(.netease)
+    netease.fails = true
+    let model = MusicBrowseModel(sources: [qq, netease])
+    let start = Date()
+    func shelf(_ id: String) -> [String] { model.sections.first { $0.id == id }?.collections.map(\.id) ?? [] }
+    let qqCharts = (0..<5).map { "qq:playlist:c\($0)" }, qqLists = Set((0..<20).map { "qq:playlist:p\($0)" })
+    await model.load(now: start)
+    var orders: Set<[String]> = [shelf(MusicBrowse.playlists)]
+    for visit in 1...5 {
+        await model.load(now: start.addingTimeInterval(Double(visit) * 60))
+        let lists = shelf(MusicBrowse.playlists)
+        #expect(lists.count == 20 && Set(lists) == qqLists)
+        #expect(shelf(MusicBrowse.charts) == qqCharts)
+        orders.insert(lists)
+    }
+    #expect(qq.calls == 1 && netease.calls == 6)
+    #expect(orders.count > 1)
+    netease.fails = false
+    await model.load(refresh: true, now: start.addingTimeInterval(600))
+    let lists = shelf(MusicBrowse.playlists)
+    #expect(qq.calls == 2 && lists.count == 40)
+    #expect(lists.enumerated().allSatisfy { $0.element.hasPrefix($0.offset.isMultiple(of: 2) ? "qq:" : "netease:") })
+}
