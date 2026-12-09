@@ -63,6 +63,8 @@ struct MusicLocalView: View {
             #endif
             await own.scanLocal()
             #if DEBUG
+            // The search's list comes after a short pause (`load`).
+            if MusicOwnQA.plays { try? await Task.sleep(for: .seconds(1)) }
             if MusicOwnQA.plays, let songs, !songs.isEmpty { store.music.play(MusicOwnPlayButtons.queue(songs, start: 0, source: Self.title)) }
             #endif
         }

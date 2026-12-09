@@ -63,13 +63,9 @@ import TVCore
 /// user name and password, then Connect.
 struct MusicServersSection: View {
     @State private var draft = MusicServerDraft()
-    #if DEBUG
-    /// `-qaMusicSettingsScroll` focuses Server Address, which scrolls the page down to this section.
-    @FocusState private var qaFocused: Bool
-    #endif
     var body: some View {
         let own = MusicOwnModel.shared
-        TVSettingsSection(title: L10n.text("Music Servers"), footer: [draft.message, MusicServerDraft.note, MusicServerDraft.cellularNote].compactMap { $0 }.joined(separator: "\n\n")) {
+        TVSettingsSection(title: L10n.text("Music Servers"), footer: [draft.message, MusicServerDraft.note].compactMap { $0 }.joined(separator: "\n\n")) {
             ForEach(own.servers) { server in
                 TVSettingsAction(title: server.displayName, value: server.quality.name) {
                     var changed = server
@@ -80,9 +76,6 @@ struct MusicServersSection: View {
                 TVSettingsAction(title: L10n.text("Remove “%@”", server.displayName), destructive: true) { MusicServerLibrary.shared.remove(server.id) }
             }
             TVSettingsField(title: L10n.text("Server Address"), text: $draft.address, emptyValue: "http://192.168.1.2:4533")
-                #if DEBUG
-                .focused($qaFocused)
-                #endif
             TVSettingsField(title: L10n.text("User Name"), text: $draft.username)
             TVSettingsField(title: L10n.text("Password"), text: $draft.password, secret: true)
             TVSettingsAction(title: L10n.text("Connect"), busy: draft.busy) {
@@ -90,13 +83,7 @@ struct MusicServersSection: View {
             }
             .disabled(!draft.canSave)
         }
-        #if DEBUG
-        .task {
-            guard UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") != nil else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            qaFocused = true
-        }
-        #endif
+        .id("music.settings.servers")
     }
 }
 #else
@@ -121,23 +108,24 @@ struct MusicServersSection: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("music.settings.server.\(server.id)")
             }
+            // The sheet hangs off this one row: a Form spreads a Section's modifiers over every row in it.
             Button(L10n.text("Add Server…")) { editing = MusicServerDraft() }
                 .accessibilityIdentifier("music.settings.addServer")
                 .id("music.settings.addServer")
+                .sheet(item: $editing) { MusicServerEditor(draft: $0) }
+                #if DEBUG
+                .task {
+                    // After Music Settings has come up, and the QA server is in (MusicView's own task adds it).
+                    guard MusicOwnQA.opensEditor else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    editing = MusicServerDraft(MusicOwnModel.shared.servers.first)
+                }
+                #endif
         } header: {
             Text(L10n.text("Music Servers"))
         } footer: {
             Text(MusicServerDraft.note)
         }
-        .sheet(item: $editing) { MusicServerEditor(draft: $0) }
-        #if DEBUG
-        .task {
-            if MusicOwnQA.opensEditor {
-                await MusicOwnQA.setUp()
-                editing = MusicServerDraft(MusicOwnModel.shared.servers.first)
-            }
-        }
-        #endif
     }
 }
 
@@ -239,9 +227,17 @@ struct MusicLocalFoldersSection: View {
                     }
                 }
             }
+            // The importer hangs off this one row: a Form spreads a Section's modifiers over every row in it.
             Button(L10n.text("Add Folder…")) { picking = true }
                 .accessibilityIdentifier("music.settings.addFolder")
                 .id("music.settings.addFolder")
+                .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+                    switch result {
+                    case .success(let url):
+                        do { try own.addFolder(url); failure = nil } catch { failure = error.localizedDescription }
+                    case .failure(let error): failure = error.localizedDescription
+                    }
+                }
             HStack {
                 Button(L10n.text("Rescan")) { Task { await own.scanLocal(force: true) } }.disabled(own.scan != nil)
                 if let scan = own.scan {
@@ -254,13 +250,6 @@ struct MusicLocalFoldersSection: View {
             Text(L10n.text("Local Music"))
         } footer: {
             Text(MusicLocalView.emptyMessage)
-        }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url):
-                do { try own.addFolder(url); failure = nil } catch { failure = error.localizedDescription }
-            case .failure(let error): failure = error.localizedDescription
-            }
         }
     }
 }
