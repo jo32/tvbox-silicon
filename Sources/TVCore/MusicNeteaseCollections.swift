@@ -16,19 +16,29 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
             let json = try await neteaseJSON(URL(string: "https://music.163.com/api/v1/album/\(collection.collectionID)")!)
             return (json["songs"]?.array ?? json[path: "album", "songs"]?.array ?? []).compactMap(Self.track)
         case .playlist:
-            let json = try await neteaseJSON(MusicHTTP.url("https://music.163.com/api/v6/playlist/detail", [("id", collection.collectionID), ("n", "1000")]))
-            var tracks = (json[path: "playlist", "tracks"]?.array ?? []).compactMap(Self.track)
-            // Long playlists list only their first tracks in full, the rest by ID.
-            let listed = Set(tracks.compactMap { $0.ids[.netease] })
-            let missing = (json[path: "playlist", "trackIds"]?.array ?? []).compactMap { $0["id"]?.string }.filter { !listed.contains($0) }
-            let wanted = Array(missing.prefix(max(0, MusicCollections.trackLimit - tracks.count)))
-            for start in stride(from: 0, to: wanted.count, by: 200) {
-                let ids = wanted[start..<min(wanted.count, start + 200)]
-                let url = MusicHTTP.url("https://music.163.com/api/song/detail/", [("ids", "[" + ids.joined(separator: ",") + "]")])
-                tracks += (try await neteaseJSON(url)["songs"]?.array ?? []).compactMap(Self.track)
-            }
-            return Array(tracks.prefix(MusicCollections.trackLimit))
+            return try await playlist(collection.collectionID, limit: MusicCollections.trackLimit).tracks
         }
+    }
+
+    /// A playlist's details (name, cover, `trackCount`) and its first `limit` songs in order: an album page's queue, or
+    /// an imported playlist (#3121), which may hold thousands.
+    func playlist(_ id: String, limit: Int) async throws -> (detail: JSONValue?, tracks: [MusicTrack]) {
+        let json = try await neteaseJSON(MusicHTTP.url("https://music.163.com/api/v6/playlist/detail", [("id", id), ("n", "1000")]))
+        var tracks = (json[path: "playlist", "tracks"]?.array ?? []).compactMap(Self.track)
+        // Long playlists list only their first tracks in full (ten without an account), the rest by ID.
+        let listed = Set(tracks.compactMap { $0.ids[.netease] })
+        let missing = (json[path: "playlist", "trackIds"]?.array ?? []).compactMap { $0["id"]?.string }.filter { !listed.contains($0) }
+        let wanted = Array(missing.prefix(max(0, limit - tracks.count)))
+        for start in stride(from: 0, to: wanted.count, by: 200) {
+            try Task.checkCancellation()
+            let ids = wanted[start..<min(wanted.count, start + 200)]
+            let url = MusicHTTP.url("https://music.163.com/api/song/detail/", [("ids", "[" + ids.joined(separator: ",") + "]")])
+            let found = (try await neteaseJSON(url)["songs"]?.array ?? []).compactMap(Self.track)
+            // The details come back in any order: keep the playlist's.
+            let byID = Dictionary(found.compactMap { track in track.ids[.netease].map { ($0, track) } }) { first, _ in first }
+            tracks += ids.compactMap { byID[$0] }
+        }
+        return (json["playlist"], Array(tracks.prefix(limit)))
     }
 
     func neteaseJSON(_ url: URL) async throws -> JSONValue {
