@@ -317,6 +317,8 @@ struct MusicMacMenu: View {
     @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
     @Binding var showsLyricsPicker: Bool
+    @State private var showsLyricsLook = false
+    @State private var showsSound = false
     var body: some View {
         let music = store.music
         Menu {
@@ -334,6 +336,9 @@ struct MusicMacMenu: View {
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
             }
+            // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
+            if music.offersQuality { MusicQualityMenu() }
+            MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
@@ -357,6 +362,9 @@ struct MusicMacMenu: View {
                     Label(L10n.text("Chinese Script"), systemImage: "character")
                 }
             }
+            // The lyrics window over other apps (#5169), and the lyrics' look (#4604); both also in Music Settings.
+            MusicFloatingLyricsMenuItems()
+            Button { showsLyricsLook = true } label: { Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette") }
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
@@ -375,8 +383,10 @@ struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
+        .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
     }
 }
 
@@ -543,6 +553,7 @@ struct MusicMacNowPlaying: View {
                 Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            MusicLikeCurrentButton(size: 13, frame: 30, off: .white) { Circle().fill(.white.opacity(0.14)) }
             menu.background(.white.opacity(0.14), in: Circle())
         }
     }

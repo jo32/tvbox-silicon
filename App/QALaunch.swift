@@ -98,6 +98,8 @@ enum QALaunch {
                 || UserDefaults.standard.string(forKey: "qaPlayChannel") != nil else { return }
         if UserDefaults.standard.bool(forKey: "qaResetHistory") { store.playbackHistory.clear() }
         #if os(macOS)
+        // `-qaAppearance dark|light`: the app in that appearance whatever the Mac's, for screenshots of both.
+        if let look = UserDefaults.standard.string(forKey: "qaAppearance") { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
         // `-qaWindowSnapshot <png> [-qaWindowSize 1230x830] [-qaSnapshotDelay 20]`: draws the main window into a PNG
         // itself, for a Mac with no display or no screen-recording permission.
         if let path = UserDefaults.standard.string(forKey: "qaWindowSnapshot") {
@@ -471,6 +473,13 @@ enum QALaunch {
         } else if section == self.section, page == "plex-link" {
             // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
+        } else if section == self.section, page == "music-sound" {
+            // Music Settings › Sound: `-qaSection settings -qaPage music-sound [-qaSound '<json>']`.
+            #if os(iOS)
+            MusicSoundForm().navigationTitle(L10n.text("Sound")).navigationBarTitleDisplayMode(.inline)
+            #else
+            MusicSoundView()
+            #endif
         } else if section == self.section, page == "loading-animation" {
             // Settings › Playback › Loading Animation.
             LoadingAnimationSettingsView()
@@ -720,7 +729,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

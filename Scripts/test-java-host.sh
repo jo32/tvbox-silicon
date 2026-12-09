@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 JDK="${JAVA_HOME:-$(/usr/libexec/java_home -v 19)}"
 mkdir -p build/host-tests
-"$JDK/bin/javac" -cp 'build/JavaHost/host.jar:build/JavaHost/lib/*' -d build/host-tests Tests/Java/HostCompatibilityTest.java Tests/Java/PluginLoadingTest.java Tests/Java/CloudDriveBridgeTest.java Tests/Java/NativeLibrariesTest.java Tests/Java/PhiMemoryTest.java Tests/Java/LazyDexTest.java Tests/Java/HandlerLifetimeTest.java Tests/Java/PluginWindowsTest.java Tests/Java/PreparationProgressTest.java Tests/Java/ConversionResumeTest.java Tests/Java/ConvertAheadTest.java Tests/Java/RequestCancellationTest.java Tests/Java/RequestStopTest.java Tests/Java/FillArrayDataTest.java Tests/Java/LongStringTest.java Tests/Java/FieldConstantTest.java Tests/Java/SuperSelfCallTest.java Tests/Java/InterfaceDefaultMethodTest.java Tests/Java/PluginClassLookupTest.java Tests/Java/GuestLoadClass.java Tests/Java/SuperclassMergeTest.java Tests/Java/FongMiSdkTest.java Tests/Java/RuntimeUnloadTest.java
+"$JDK/bin/javac" -cp 'build/JavaHost/host.jar:build/JavaHost/lib/*' -d build/host-tests Tests/Java/HostCompatibilityTest.java Tests/Java/PluginLoadingTest.java Tests/Java/CloudDriveBridgeTest.java Tests/Java/NativeLibrariesTest.java Tests/Java/PhiMemoryTest.java Tests/Java/LazyDexTest.java Tests/Java/HandlerLifetimeTest.java Tests/Java/PluginWindowsTest.java Tests/Java/PreparationProgressTest.java Tests/Java/ConversionResumeTest.java Tests/Java/ConvertAheadTest.java Tests/Java/RequestCancellationTest.java Tests/Java/RequestStopTest.java Tests/Java/FillArrayDataTest.java Tests/Java/LongStringTest.java Tests/Java/FieldConstantTest.java Tests/Java/SuperSelfCallTest.java Tests/Java/InterfaceDefaultMethodTest.java Tests/Java/PluginClassLookupTest.java Tests/Java/GuestLoadClass.java Tests/Java/SuperclassMergeTest.java Tests/Java/FongMiSdkTest.java Tests/Java/RuntimeUnloadTest.java Tests/Java/AddressSpaceTest.java
 "$JDK/bin/java" --add-opens java.base/java.lang=ALL-UNNAMED -Djava.io.tmpdir=/private/tmp -cp 'build/host-tests:build/JavaHost/host.jar:build/JavaHost/lib/*' HostCompatibilityTest
 
 "$JDK/bin/java" --add-opens java.base/java.lang=ALL-UNNAMED -Djava.io.tmpdir=/private/tmp -cp 'build/host-tests:build/JavaHost/host.jar:build/JavaHost/lib/*' PluginLoadingTest
@@ -43,3 +43,4 @@ mkdir -p build/host-tests
 
 "$JDK/bin/java" -XX:+UseSerialGC -cp 'build/host-tests:build/JavaHost/host.jar:build/JavaHost/lib/*' RuntimeUnloadTest
 "$JDK/bin/java" -Dtvbox.ownSignInPollMillis=50 -cp 'build/host-tests:build/JavaHost/host.jar:build/JavaHost/lib/*' RequestStopTest
+"$JDK/bin/java" --enable-native-access=ALL-UNNAMED -cp 'build/host-tests:build/JavaHost/host.jar:build/JavaHost/lib/*' AddressSpaceTest

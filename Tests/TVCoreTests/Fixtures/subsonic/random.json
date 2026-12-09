@@ -1,0 +1,187 @@
+{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "type": "navidrome",
+        "serverVersion": "0.65.0 (b2debbb3)",
+        "openSubsonic": true,
+        "randomSongs": {
+            "song": [
+                {
+                    "id": "7oBovFrVIZL4RQ3pejSUp7",
+                    "parent": "02baCSvpGcSkwRrldhAOxq",
+                    "isDir": false,
+                    "title": "Third Beep",
+                    "album": "Gentle Beeps",
+                    "artist": "Quiet Signals",
+                    "track": 3,
+                    "year": 2019,
+                    "genre": "Test Tone",
+                    "coverArt": "mf-7oBovFrVIZL4RQ3pejSUp7",
+                    "size": 229298,
+                    "contentType": "audio/mp4",
+                    "suffix": "m4a",
+                    "duration": 14,
+                    "bitRate": 127,
+                    "path": "Quiet Signals/Gentle Beeps/03 - Third Beep.m4a",
+                    "created": "2026-12-09T11:52:46.475236+08:00",
+                    "albumId": "02baCSvpGcSkwRrldhAOxq",
+                    "artistId": "1p1hWgtfxuZ3hH1uJpTGfp",
+                    "type": "music",
+                    "bpm": 0,
+                    "comment": "",
+                    "sortName": "third beep",
+                    "mediaType": "song",
+                    "musicBrainzId": "",
+                    "isrc": [],
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "replayGain": {},
+                    "channelCount": 1,
+                    "samplingRate": 44100,
+                    "bitDepth": 16,
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "1p1hWgtfxuZ3hH1uJpTGfp",
+                            "name": "Quiet Signals"
+                        }
+                    ],
+                    "displayArtist": "Quiet Signals",
+                    "albumArtists": [
+                        {
+                            "id": "1p1hWgtfxuZ3hH1uJpTGfp",
+                            "name": "Quiet Signals"
+                        }
+                    ],
+                    "displayAlbumArtist": "Quiet Signals",
+                    "contributors": [],
+                    "displayComposer": "",
+                    "explicitStatus": "",
+                    "groupings": [],
+                    "works": [],
+                    "movements": []
+                },
+                {
+                    "id": "0maoSj4n7uDFTkIVi2ViF1",
+                    "parent": "02baCSvpGcSkwRrldhAOxq",
+                    "isDir": false,
+                    "title": "First Beep",
+                    "album": "Gentle Beeps",
+                    "artist": "Quiet Signals",
+                    "track": 1,
+                    "year": 2019,
+                    "genre": "Test Tone",
+                    "coverArt": "mf-0maoSj4n7uDFTkIVi2ViF1",
+                    "size": 252252,
+                    "contentType": "audio/mp4",
+                    "suffix": "m4a",
+                    "duration": 14,
+                    "bitRate": 141,
+                    "path": "Quiet Signals/Gentle Beeps/01 - First Beep.m4a",
+                    "created": "2026-12-09T11:52:46.477965+08:00",
+                    "albumId": "02baCSvpGcSkwRrldhAOxq",
+                    "artistId": "1p1hWgtfxuZ3hH1uJpTGfp",
+                    "type": "music",
+                    "bpm": 0,
+                    "comment": "",
+                    "sortName": "first beep",
+                    "mediaType": "song",
+                    "musicBrainzId": "",
+                    "isrc": [],
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "replayGain": {},
+                    "channelCount": 1,
+                    "samplingRate": 44100,
+                    "bitDepth": 16,
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "1p1hWgtfxuZ3hH1uJpTGfp",
+                            "name": "Quiet Signals"
+                        }
+                    ],
+                    "displayArtist": "Quiet Signals",
+                    "albumArtists": [
+                        {
+                            "id": "1p1hWgtfxuZ3hH1uJpTGfp",
+                            "name": "Quiet Signals"
+                        }
+                    ],
+                    "displayAlbumArtist": "Quiet Signals",
+                    "contributors": [],
+                    "displayComposer": "",
+                    "explicitStatus": "",
+                    "groupings": [],
+                    "works": [],
+                    "movements": []
+                },
+                {
+                    "id": "4UKQAGf4OpBbbSLfZ4tvrT",
+                    "parent": "2qROBcZFsw39nfNIF3vtAh",
+                    "isDir": false,
+                    "title": "Low Hum",
+                    "album": "Sine Waves",
+                    "artist": "Test Tone Ensemble",
+                    "track": 1,
+                    "year": 2021,
+                    "genre": "Test Tone",
+                    "coverArt": "mf-4UKQAGf4OpBbbSLfZ4tvrT",
+                    "size": 484066,
+                    "contentType": "audio/mpeg",
+                    "suffix": "mp3",
+                    "duration": 20,
+                    "bitRate": 192,
+                    "path": "Test Tone Ensemble/Sine Waves/01 - Low Hum.mp3",
+                    "created": "2026-12-09T11:52:46.470654+08:00",
+                    "albumId": "2qROBcZFsw39nfNIF3vtAh",
+                    "artistId": "4hBPBW6pW8J8vhXq3cHCNT",
+                    "type": "music",
+                    "bpm": 0,
+                    "comment": "",
+                    "sortName": "low hum",
+                    "mediaType": "song",
+                    "musicBrainzId": "",
+                    "isrc": [],
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "replayGain": {},
+                    "channelCount": 1,
+                    "samplingRate": 44100,
+                    "bitDepth": 0,
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayArtist": "Test Tone Ensemble",
+                    "albumArtists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayAlbumArtist": "Test Tone Ensemble",
+                    "contributors": [],
+                    "displayComposer": "",
+                    "explicitStatus": "",
+                    "groupings": [],
+                    "works": [],
+                    "movements": []
+                }
+            ]
+        }
+    }
+}

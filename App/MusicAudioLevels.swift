@@ -1,7 +1,7 @@
 import AVFoundation
-import MediaToolbox
 import Accelerate
 import os
+import TVCore
 
 /// How loud the song is as it plays, read from the player's own audio: a processing tap on the playing item's audio track
 /// keeps one level every 50 ms of the song, keyed by the song's time, so a jump back finds what was heard there. It reads
@@ -41,51 +41,18 @@ import os
         return levels.map { $0 ?? 0 }
     }
 
+    /// The level store reads `item` through its one tap, which Sound's processing shares (MusicSoundController).
     private func attach(_ item: AVPlayerItem?) {
         guard let item, item !== tapped else { return }
         tapped = item
         let store = MusicLevelStore()
         self.store = store
-        Task { [weak self] in
-            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
-                  let self, self.tapped === item, let tap = Self.tap(store) else { return }
-            let input = AVMutableAudioMixInputParameters(track: track)
-            input.audioTapProcessor = tap
-            let mix = AVMutableAudioMix()
-            mix.inputParameters = [input]
-            item.audioMix = mix
-        }
-    }
-
-    nonisolated private static func tap(_ store: MusicLevelStore) -> MTAudioProcessingTap? {
-        let client = Unmanaged.passRetained(store)
-        var callbacks = MTAudioProcessingTapCallbacks(
-            version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: client.toOpaque(),
-            init: { _, clientInfo, storage in storage.pointee = clientInfo },
-            finalize: { tap in Unmanaged<MusicLevelStore>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release() },
-            prepare: { tap, _, format in
-                Unmanaged<MusicLevelStore>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().prepare(format.pointee)
-            },
-            unprepare: nil,
-            process: { tap, frames, _, buffers, framesOut, flagsOut in
-                var range = CMTimeRange()
-                guard MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, &range, framesOut) == noErr else { return }
-                Unmanaged<MusicLevelStore>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                    .add(buffers, frames: Int(framesOut.pointee), start: range.start.seconds)
-            })
-        var tap: MTAudioProcessingTap?
-        guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &tap) == noErr,
-              let tap else {
-            client.release()
-            return nil
-        }
-        return tap
+        MusicSoundController.shared.listen(to: item, with: store)
     }
 }
 
 /// One song's levels: written on the audio thread, read on the main one.
-final class MusicLevelStore: @unchecked Sendable {
+final class MusicLevelStore: MusicAudioListener, @unchecked Sendable {
     /// Each 50 ms's level (0-1), and the loudest RMS so far, which a new level is measured against. A level is kept as it
     /// was measured: measured again against a later, louder peak, the bars already played shrank while you watched.
     private struct Heard: Sendable { var levels: [Int: Float] = [:]; var loudest: Float = 0 }

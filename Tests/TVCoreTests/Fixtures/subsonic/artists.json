@@ -1,0 +1,68 @@
+{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "type": "navidrome",
+        "serverVersion": "0.65.0 (b2debbb3)",
+        "openSubsonic": true,
+        "artists": {
+            "index": [
+                {
+                    "name": "Q",
+                    "artist": [
+                        {
+                            "id": "1p1hWgtfxuZ3hH1uJpTGfp",
+                            "name": "Quiet Signals",
+                            "coverArt": "ar-1p1hWgtfxuZ3hH1uJpTGfp_afecdf72802fb428",
+                            "albumCount": 1,
+                            "artistImageUrl": "http://127.0.0.1:4590/share/img/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImFyLTFwMWhXZ3RmeHVaM2hIMXVKcFRHZnBfYWZlY2RmNzI4MDJmYjQyOCIsImlzcyI6Ik5EIn0.FtgM-_-up-hjIb1NuTiJQb_MrvtYiZomleA-CUPbLUY?size=600",
+                            "musicBrainzId": "",
+                            "sortName": "quiet signals",
+                            "roles": [
+                                "artist",
+                                "maincredit",
+                                "albumartist"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "T",
+                    "artist": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble",
+                            "albumCount": 2,
+                            "musicBrainzId": "",
+                            "sortName": "test tone ensemble",
+                            "roles": [
+                                "artist",
+                                "maincredit",
+                                "albumartist"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "[Unknown]",
+                    "artist": [
+                        {
+                            "id": "6QiT23Pg8GAJHZop58uMKH",
+                            "name": "[Unknown Artist]",
+                            "albumCount": 1,
+                            "musicBrainzId": "",
+                            "sortName": "[unknown artist]",
+                            "roles": [
+                                "artist",
+                                "maincredit",
+                                "albumartist"
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "lastModified": 1796788387000,
+            "ignoredArticles": "The El La Los Las Le Les Os As O A"
+        }
+    }
+}

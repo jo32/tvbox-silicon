@@ -4,7 +4,8 @@ import TVCore
 
 /// A singer's side is independent of text direction: CoreText still sweeps Hebrew/Arabic right to left.
 enum MusicLyricAlignment: Hashable {
-    case leading, trailing
+    /// Centre is for the floating lyrics window (#5169); a singer's side is only ever leading or trailing.
+    case leading, trailing, center
 
     init(line: MusicLyricLine, primaryAgent: String?) {
         if let agent = line.agent, !agent.isEmpty, let primaryAgent, agent != primaryAgent {
@@ -31,10 +32,12 @@ enum MusicLyricAlignment: Hashable {
         UserDefaults.standard.bool(forKey: "musicAlignsDuetLyrics") ? MusicLyricAlignment(line: line, primaryAgent: primaryAgent) : .leading
     }
 
-    var horizontal: HorizontalAlignment { self == .trailing ? .trailing : .leading }
-    var frame: Alignment { self == .trailing ? .trailing : .leading }
-    var text: TextAlignment { self == .trailing ? .trailing : .leading }
-    var anchor: UnitPoint { self == .trailing ? .trailing : .leading }
+    var horizontal: HorizontalAlignment { switch self { case .leading: .leading; case .trailing: .trailing; case .center: .center } }
+    var frame: Alignment { switch self { case .leading: .leading; case .trailing: .trailing; case .center: .center } }
+    var text: TextAlignment { switch self { case .leading: .leading; case .trailing: .trailing; case .center: .center } }
+    var anchor: UnitPoint { switch self { case .leading: .leading; case .trailing: .trailing; case .center: .center } }
+    /// CoreText's flush factor.
+    var flush: CGFloat { switch self { case .leading: 0; case .trailing: 1; case .center: 0.5 } }
 }
 
 /// Pronunciation lines (romaji, pinyin) under the lyrics. They are read and kept with the lyrics, and shown only when
@@ -58,18 +61,24 @@ struct MusicLyricRow: View {
 
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
+        // The listener's colours and face (#4604), when set; otherwise the style's own, as before.
+        let look = MusicLyricsLook.shared
+        // A sung colour alone leaves the other lines in the style's own faded colour, not the sung one faded.
+        let lit = look.sung(color)
+        let rest = look.upcomingOverride ?? (look.appearance.sungColor == nil ? nil : color.opacity(0.32))
+        let lighted = active || !synced
         VStack(alignment: alignment.horizontal, spacing: 4) {
             MusicLyricText(line: line, fontSize: fontSize * scale, active: active, synced: synced,
-                           color: color, music: music, alignment: alignment)
+                           color: lit, music: music, alignment: alignment, dim: rest, highlight: look.highlight)
             if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization)
-                    .font(.system(size: auxiliarySize * scale, weight: .medium))
-                    .foregroundStyle(color.opacity(active || !synced ? 0.8 : 0.32))
+                    .font(look.font(size: auxiliarySize * scale, weight: .medium))
+                    .foregroundStyle(lighted ? lit.opacity(0.8) : rest.map { $0.opacity(0.8) } ?? color.opacity(0.32))
             }
             if showsTranslation, let translation = line.translation, !translation.isEmpty {
                 Text(translation)
-                    .font(.system(size: auxiliarySize * scale, weight: .semibold))
-                    .foregroundStyle(color.opacity(active || !synced ? translationOpacity.lit : translationOpacity.dim))
+                    .font(look.font(size: auxiliarySize * scale, weight: .semibold))
+                    .foregroundStyle(lighted ? lit.opacity(translationOpacity.lit) : rest.map { $0.opacity(0.8) } ?? color.opacity(translationOpacity.dim))
             }
         }
         .multilineTextAlignment(alignment.text)
@@ -93,20 +102,24 @@ struct MusicLyricSheetRow: View {
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
         let quiet = active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary)
+        // The listener's colours and face (#4604), when set; otherwise the sheet's own, as before.
+        let look = MusicLyricsLook.shared
+        let sung = look.appearance.sungColor.map(Color.init), rest = look.upcomingOverride
         VStack(alignment: alignment.horizontal, spacing: 4) {
             if active, line.words?.isEmpty == false {
-                MusicLyricText(line: line, fontSize: fontSize * scale, active: true, synced: true, color: .primary,
-                               music: music, alignment: alignment)
+                MusicLyricText(line: line, fontSize: fontSize * scale, active: true, synced: true, color: sung ?? .primary,
+                               music: music, alignment: alignment, highlight: look.highlight)
             } else {
                 Text(line.text.isEmpty ? "♪" : line.text)
-                    .font(.system(size: fontSize * scale, weight: active ? .bold : .semibold))
-                    .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary.opacity(synced ? 0.6 : 1)))
+                    .font(look.font(size: fontSize * scale, weight: active ? .bold : .semibold))
+                    .foregroundStyle(active ? (sung.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
+                                     : (rest.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary.opacity(synced ? 0.6 : 1))))
             }
             if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
-                Text(romanization).font(.system(size: auxiliarySize * scale)).foregroundStyle(quiet)
+                Text(romanization).font(look.font(size: auxiliarySize * scale, weight: .regular)).foregroundStyle(quiet)
             }
             if let translation = line.translation, !translation.isEmpty {
-                Text(translation).font(.system(size: auxiliarySize * scale)).foregroundStyle(quiet)
+                Text(translation).font(look.font(size: auxiliarySize * scale, weight: .regular)).foregroundStyle(quiet)
             }
         }
         .multilineTextAlignment(alignment.text)
@@ -125,6 +138,11 @@ struct MusicLyricText: View {
     let color: Color
     let music: MusicPlaybackSession
     var alignment: MusicLyricAlignment = .leading
+    /// The other lines' colour, when the listener picked one; otherwise `color` faded, as before.
+    var dim: Color? = nil
+    /// The listener's word-by-word colour: the line being sung shows in `color` and the words sung turn this colour.
+    /// Without one, the line is `color` faded and the words sung turn `color`, as before.
+    var highlight: Color? = nil
     @State private var width: CGFloat = 0
     @State private var drawing: MusicLyricDrawing?
 
@@ -133,9 +151,11 @@ struct MusicLyricText: View {
         var size: CGFloat
         var width: CGFloat
         var alignment: MusicLyricAlignment
+        var face: String
     }
 
     var body: some View {
+        let look = MusicLyricsLook.shared
         if synced, let words = line.words, !words.isEmpty {
             Group {
                 if active {
@@ -152,16 +172,17 @@ struct MusicLyricText: View {
             .frame(height: drawing?.height ?? fontSize * 1.4)
             .frame(maxWidth: .infinity, alignment: alignment.frame)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .task(id: LayoutKey(line: line, size: fontSize, width: width, alignment: alignment)) {
+            .task(id: LayoutKey(line: line, size: fontSize, width: width, alignment: alignment, face: look.faceKey)) {
                 guard width > 0 else { return }
-                drawing = MusicLyricDrawing(line: line, fontSize: fontSize, width: width, alignment: alignment)
+                drawing = MusicLyricDrawing(line: line, fontSize: fontSize, width: width, alignment: alignment,
+                                            font: look.face == .standard ? nil : look.face.boldFont(size: fontSize))
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line.text)
         } else {
             Text(line.text.isEmpty ? "♪" : line.text)
-                .font(.system(size: fontSize, weight: .bold))
-                .foregroundStyle(color.opacity(active || !synced ? 1 : 0.32))
+                .font(look.font(size: fontSize, weight: .bold))
+                .foregroundStyle(active || !synced ? color : dim ?? color.opacity(0.32))
                 .frame(maxWidth: .infinity, alignment: alignment.frame)
         }
     }
@@ -170,9 +191,11 @@ struct MusicLyricText: View {
         Canvas { context, _ in
             guard let drawing else { return }
             let resolved = color.resolve(in: context.environment)
+            let idle = dim?.resolve(in: context.environment).cgColor
+            let sweep = highlight?.resolve(in: context.environment).cgColor
             context.withCGContext { cg in
                 drawing.draw(in: cg, time: time, active: active,
-                             color: resolved.cgColor, reduceMotion: reduceMotion)
+                             color: resolved.cgColor, dim: idle, sweep: sweep, reduceMotion: reduceMotion)
             }
         }
     }
@@ -210,11 +233,12 @@ struct MusicLyricDrawing {
     private let fragments: [Fragment]
     private let wordWidths: [CGFloat]
 
-    init(line: MusicLyricLine, fontSize: CGFloat, width: CGFloat, alignment: MusicLyricAlignment = .leading) {
+    /// `font` is the listener's face (#4604); nil is the system's bold face, as before.
+    init(line: MusicLyricLine, fontSize: CGFloat, width: CGFloat, alignment: MusicLyricAlignment = .leading, font: CTFont? = nil) {
         self.width = max(1, width)
         self.fontSize = fontSize
         words = line.words ?? []
-        let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil)
+        let font = font ?? CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil)
             ?? CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
         let text = NSAttributedString(string: line.text, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -236,7 +260,7 @@ struct MusicLyricDrawing {
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             _ = CTLineGetTypographicBounds(shaped, &ascent, &descent, &leading)
             let row = rows.count
-            let x = CGFloat(CTLineGetPenOffsetForFlush(shaped, alignment == .trailing ? 1 : 0, Double(self.width)))
+            let x = CGFloat(CTLineGetPenOffsetForFlush(shaped, alignment.flush, Double(self.width)))
             rows.append(Row(line: shaped, top: top, x: x, ascent: ascent, descent: descent))
             // Caret offsets at a bidi boundary have two positions. Use the shaped glyph runs to
             // keep an RTL word's sweep inside its own glyphs, even in an otherwise LTR sentence.
@@ -305,13 +329,18 @@ struct MusicLyricDrawing {
     }
 
     /// No retained animation state: the same playback time always produces the same highlight, even after seeking.
-    func draw(in context: CGContext, time: Double, active: Bool, color: CGColor, reduceMotion: Bool) {
+    /// `dim` colours a line not being sung (default: `color` faded). With a `sweep` colour the line being sung shows in
+    /// `color` and its words turn `sweep` as they are sung; without one it shows faded and they turn `color`, as before.
+    func draw(in context: CGContext, time: Double, active: Bool, color: CGColor, dim idle: CGColor? = nil,
+              sweep: CGColor? = nil, reduceMotion: Bool) {
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: 0, y: height)
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity
-        let dim = color.copy(alpha: color.alpha * 0.32) ?? color
+        let faded = color.copy(alpha: color.alpha * 0.32) ?? color
+        let dim = active ? (sweep == nil ? faded : color) : (idle ?? faded)
+        let color = sweep ?? color
         context.setTextDrawingMode(.fill)
         if !active {
             context.setFillColor(dim)

@@ -1,0 +1,95 @@
+{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "type": "navidrome",
+        "serverVersion": "0.65.0 (b2debbb3)",
+        "openSubsonic": true,
+        "artist": {
+            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+            "name": "Test Tone Ensemble",
+            "albumCount": 2,
+            "musicBrainzId": "",
+            "sortName": "test tone ensemble",
+            "roles": [
+                "artist",
+                "maincredit",
+                "albumartist"
+            ],
+            "album": [
+                {
+                    "id": "2qROBcZFsw39nfNIF3vtAh",
+                    "name": "Sine Waves",
+                    "artist": "Test Tone Ensemble",
+                    "artistId": "4hBPBW6pW8J8vhXq3cHCNT",
+                    "coverArt": "al-2qROBcZFsw39nfNIF3vtAh_7abacae04dc1c890",
+                    "songCount": 3,
+                    "duration": 54,
+                    "created": "2026-12-09T11:52:46.46655+08:00",
+                    "year": 2021,
+                    "genre": "Test Tone",
+                    "userRating": 0,
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "musicBrainzId": "",
+                    "isCompilation": false,
+                    "sortName": "sine waves",
+                    "discTitles": [],
+                    "originalReleaseDate": {},
+                    "releaseDate": {},
+                    "releaseTypes": [],
+                    "recordLabels": [],
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayArtist": "Test Tone Ensemble",
+                    "explicitStatus": "",
+                    "version": ""
+                },
+                {
+                    "id": "6DMSX2E0Dpciu69yxnetBP",
+                    "name": "Lossless Tones",
+                    "artist": "Test Tone Ensemble",
+                    "artistId": "4hBPBW6pW8J8vhXq3cHCNT",
+                    "coverArt": "al-6DMSX2E0Dpciu69yxnetBP_ac95b18328edad31",
+                    "songCount": 2,
+                    "duration": 37,
+                    "created": "2026-12-09T11:52:46.456085+08:00",
+                    "year": 2023,
+                    "genre": "Test Tone",
+                    "userRating": 0,
+                    "genres": [
+                        {
+                            "name": "Test Tone"
+                        }
+                    ],
+                    "musicBrainzId": "",
+                    "isCompilation": false,
+                    "sortName": "lossless tones",
+                    "discTitles": [],
+                    "originalReleaseDate": {},
+                    "releaseDate": {},
+                    "releaseTypes": [],
+                    "recordLabels": [],
+                    "moods": [],
+                    "artists": [
+                        {
+                            "id": "4hBPBW6pW8J8vhXq3cHCNT",
+                            "name": "Test Tone Ensemble"
+                        }
+                    ],
+                    "displayArtist": "Test Tone Ensemble",
+                    "explicitStatus": "",
+                    "version": ""
+                }
+            ]
+        }
+    }
+}

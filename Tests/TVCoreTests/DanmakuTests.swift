@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import TVCore
 
@@ -21,6 +22,32 @@ struct DanmakuTests {
         #expect(comments.map(\.text) == ["前方高能", "top"])
         #expect(comments[0].time == 61.5 && comments[0].position == .scroll && comments[0].color == 0xFF0000)
         #expect(comments[1].position == .top)
+    }
+
+    @Test func aRefusedVideoIsNotAskedOnAndAnAnsweredOneIsNotAskedAgain() async {
+        // #5639: every segment of a long video at once, on every opening, made the service refuse; the refusal read as no comments.
+        #expect(BilibiliDanmaku.isRefusal(Data(#"{"code":-352,"message":"-352","ttl":1}"#.utf8)))
+        #expect(!BilibiliDanmaku.isRefusal(Data(element(ms: 1_000, mode: 1, color: 0, text: "a"))) && !BilibiliDanmaku.isRefusal(Data()))
+        let asked = OSAllocatedUnfairLock(initialState: [Int]())
+        let one = Danmaku(time: 1, position: .scroll, text: "a")
+        // Refused in the first few: the rest of the 24 segments are left alone, and nothing is kept.
+        let refused = await BilibiliDanmaku.load(cid: "test-refused", duration: 24 * 360) { index in
+            asked.withLock { $0.append(index) }
+            return index == 2 ? .refused : .comments([one])
+        }
+        #expect(refused.count == BilibiliDanmaku.wave - 1 && asked.withLock { $0.sorted() } == Array(1...BilibiliDanmaku.wave))
+        asked.withLock { $0 = [] }
+        let again = await BilibiliDanmaku.load(cid: "test-refused", duration: 24 * 360) { index in
+            asked.withLock { $0.append(index) }
+            return .comments([Danmaku(time: Double(24 - index), position: .scroll, text: "b")])
+        }
+        #expect(again.count == 24 && again.map(\.time) == again.map(\.time).sorted() && asked.withLock { $0.count } == 24)
+        // Answered in full: opening the same video again asks for nothing.
+        let kept = await BilibiliDanmaku.load(cid: "test-refused", duration: 24 * 360) { _ in
+            Issue.record("asked again")
+            return .refused
+        }
+        #expect(kept.count == 24)
     }
 
     @Test func layoutKeepsCommentsApartAndDropsWhatDoesNotFit() {

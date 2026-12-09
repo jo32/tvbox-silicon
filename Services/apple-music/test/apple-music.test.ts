@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AppleMusic } from "../src/apple.ts";
-import { album, artist, baseTitle, identify, pickSong, plain, song, splitArtists } from "../src/catalog.ts";
+import { album, artist, baseTitle, identify, pickSong, plain, playlist, song, splitArtists } from "../src/catalog.ts";
 import { answer, readInput } from "../src/index.ts";
 import { developerToken, LIFETIME } from "../src/token.ts";
 
@@ -88,12 +88,35 @@ test("an album needs its title and one of its artists, and brings its notes, lab
   assert.deepEqual([found?.id, found?.label, found?.notes, found?.genres, found?.tracks[0].isrc], ["7", "JVR Music", "经典。", ["华语流行"], "TW9"]);
 });
 
-test("only the three questions, with bounded inputs, are read", async () => {
+test("only the four questions, with bounded inputs, are read", async () => {
   const read = (s: string) => readInput(new URL(`https://w${s}`));
   assert.deepEqual(read("/v1/identify?title=%E6%99%B4%E5%A4%A9&artist=%E5%91%A8%E6%9D%B0%E4%BC%A6&duration=269"),
-    { kind: "identify", storefront: "cn", title: "晴天", artists: ["周杰伦"], duration: 269, name: "" });
+    { kind: "identify", storefront: "cn", title: "晴天", artists: ["周杰伦"], duration: 269, name: "", id: "" });
   for (const bad of ["/v1/catalog/cn/search?term=x", "/v1/identify", "/v1/identify?title=x&storefront=zz", "/v1/identify?title=x&duration=-1",
-    "/v1/identify?title=x&duration=abc", `/v1/artist?name=${"x".repeat(201)}`, "/v1/artist", "/v1/album?artist=x"]) assert.equal(read(bad), null, bad);
+    "/v1/identify?title=x&duration=abc", `/v1/artist?name=${"x".repeat(201)}`, "/v1/artist", "/v1/album?artist=x",
+    "/v1/playlist", "/v1/playlist?id=123", "/v1/playlist?id=pl.x/../y", "/v1/playlist?id=pl.f4d106fed2bd41149aaacabb233eb5eb&storefront=zz"]) assert.equal(read(bad), null, bad);
   const { apple } = fake({ "/v1/catalog/jp/search": { results: {} } });
   assert.deepEqual(await answer(apple, read("/v1/identify?title=x&storefront=jp")!), { song: null });
+});
+
+test("a playlist brings its details and every song, a hundred at a time", async () => {
+  const songs = (from: number, count: number) => Array.from({ length: count }, (_, i) => entry(String(from + i), `Song ${from + i}`, "周杰伦", 200));
+  const { apple, asked } = fake({
+    "/v1/catalog/us/playlists/pl.f4d106fed2bd41149aaacabb233eb5eb": { data: [{ id: "pl.f4d106fed2bd41149aaacabb233eb5eb", type: "playlists",
+      attributes: { name: "Today's Hits", curatorName: "Apple Music", artwork: { url: "https://is1.mzstatic.com/p/{w}x{h}cc.jpg" } },
+      relationships: { tracks: { data: songs(0, 100), next: "/v1/catalog/us/playlists/pl.f4d106fed2bd41149aaacabb233eb5eb/tracks?offset=100" } } }] },
+    "/v1/catalog/us/playlists/pl.f4d106fed2bd41149aaacabb233eb5eb/tracks": { data: songs(100, 50) },
+  });
+  const input = readInput(new URL("https://w/v1/playlist?id=pl.f4d106fed2bd41149aaacabb233eb5eb&storefront=us"))!;
+  assert.equal(input.kind, "playlist");
+  const found = (await answer(apple, input)) as { playlist: Awaited<ReturnType<typeof playlist>> };
+  assert.equal(found.playlist?.name, "Today's Hits");
+  assert.equal(found.playlist?.curator, "Apple Music");
+  assert.equal(found.playlist?.trackCount, 150);
+  assert.equal(found.playlist?.tracks[120].title, "Song 120");
+  assert.equal(asked[1].searchParams.get("offset"), "100");
+  // The second page held fewer than a hundred and no next: no third request.
+  assert.equal(asked.length, 2);
+  const { apple: none } = fake({});
+  assert.equal(await playlist(none, "us", "pl.u-AbCdEf123"), null);
 });
