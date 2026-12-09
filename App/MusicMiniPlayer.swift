@@ -103,6 +103,9 @@ struct MusicMiniPlayer: View {
                 swipe = moves ? width : width / 4
             }
             .onEnded { drag in
+                if (drag.translation.height < -40 || (drag.translation.height < -10 && drag.predictedEndTranslation.height < -160 && abs(drag.predictedEndTranslation.height) > abs(drag.predictedEndTranslation.width))), abs(drag.translation.height) > abs(drag.translation.width) * 1.2 {
+                    music.presentsPlayer = true
+                }
                 let width = drag.translation.width
                 if abs(width) > 60, abs(width) > abs(drag.translation.height) * 2 {
                     if width < 0 { if music.canAdvance { music.next() } }
