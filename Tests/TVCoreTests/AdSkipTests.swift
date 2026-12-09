@@ -45,7 +45,6 @@ private let ad = "https://ads.other.example/a/"
 
 /// Playlists that are not cut, each for its own reason.
 @Test(arguments: [
-    ("no discontinuities", playlist([run(film, prefix: "seg", count: 40), run(ad, prefix: "ad", count: 2)])),
     ("live", playlist([run(ad, prefix: "ad", count: 2), run(film, prefix: "seg", count: 40, discontinuity: true)], ended: false)),
     ("master", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n#EXT-X-ENDLIST\n"),
     // Ten minutes from elsewhere is not an ad.
@@ -89,6 +88,47 @@ func anotherFolderIsARunWhereverItIsNamed(_ promo: String) {
     let (result, segments) = try cut(text)
     #expect(segments == 18 && result.runs == 2)
     #expect(!result.text.contains("RCP0FQBQ"))
+}
+
+@Test func randomlyNamedFilmSegmentsDoNotLetARepeatedAdWin() throws {
+    // 8K playlist shape: every film segment has a fresh random name, so the film must not shatter into one
+    // family per segment while the repeated ad (same 6 names, three times) holds more time than any one of
+    // them and gets taken for the film. family() now ignores the file name entirely.
+    func randomNamed(_ count: Int, discontinuity: Bool) -> [String] {
+        var lines = discontinuity ? ["#EXT-X-DISCONTINUITY"] : []
+        for index in 0..<count {
+            let name = String(format: "%08X", index * 2654435761 % 4294967295)
+            lines += ["#EXTINF:3,", "\(film)\(name).ts"]
+        }
+        return lines
+    }
+    let adDir = "https://cdn.film.example/20261009/"
+    let text = playlist([run(adDir, prefix: "a", count: 6, seconds: 2.9333),
+                         randomNamed(320, discontinuity: true),
+                         run(adDir, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         randomNamed(320, discontinuity: true),
+                         run(adDir, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         randomNamed(323, discontinuity: true)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 18 && result.runs == 3)
+    #expect(!result.text.contains("/20261009/"))
+}
+
+@Test func fingerprintAdsWithoutAnyDiscontinuityAreCutByFamilyChange() throws {
+    // iQIYI-style: 5 fingerprint segments from /stream/ in the middle, 0 discontinuity tags in the whole file.
+    // Runs are split where the family changes, and the same guards decide.
+    let stream = "https://cdn.film.example/stream/"
+    var lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:10", "#EXT-X-MEDIA-SEQUENCE:0"]
+    for index in 0..<60 { lines += ["#EXTINF:3,", "\(film)seg\(String(format: "%04d", index)).ts"] }
+    for index in 0..<4 { lines += ["#EXTINF:4.0,", "\(stream)f\(index).ts"] }
+    lines += ["#EXTINF:1.566667,", "\(stream)f4.ts"]
+    for index in 60..<120 { lines += ["#EXTINF:3,", "\(film)seg\(String(format: "%04d", index)).ts"] }
+    lines += ["#EXT-X-ENDLIST"]
+    let text = lines.joined(separator: "\n")
+    let (result, segments) = try cut(text)
+    #expect(segments == 5 && result.runs == 1)
+    #expect(abs(result.seconds - 17.566667) < 0.01)
+    #expect(!result.text.contains("/stream/"))
 }
 
 @Test func hashNamedSegmentsOfOneFolderAreOneFamily() throws {
