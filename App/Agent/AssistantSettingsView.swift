@@ -287,15 +287,10 @@ struct AssistantSettingsView: View {
             }
 
             SettingsCardSection {
-                Picker(selection: $model.model) {
-                    Text(L10n.text("Automatic")).tag(String?.none)
-                    ForEach(model.models) { Text($0.name).tag(String?.some($0.id)) }
-                    // The saved one, while the list hasn't loaded.
-                    if let picked = model.model, !model.models.contains(where: { $0.id == picked }) {
-                        Text(picked).tag(String?.some(picked))
-                    }
-                } label: {
-                    FormLabel(symbol: "cpu", tint: .gray, title: L10n.text("Model"))
+                // A page of its own, with a field to search it by (#5486): a Qwen account lists a hundred and
+                // thirty-six models, and a picker opens at the top of them.
+                FormLink(symbol: "cpu", tint: .gray, title: L10n.text("Model"), value: model.modelTitle) {
+                    AssistantModelList(model: model)
                 }
                 .accessibilityIdentifier("assistant.model")
                 Toggle(isOn: $asks) {
@@ -476,6 +471,61 @@ private struct AssistantModelPage: View {
 #endif
 
 #if !os(tvOS)
+/// Settings › Assistant › Model, on the iPhone, iPad and Mac: the server's models in a list that a search narrows
+/// (#5486). The picker this replaces scrolled from the first model down; a server with a hundred and thirty-six of
+/// them made finding one a long drag.
+private struct AssistantModelList: View {
+    let model: AssistantSettingsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    /// The models the field leaves: by name, or by the id a server's own page shows.
+    private var found: [AgentModelInfo] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return model.models }
+        return model.models.filter {
+            $0.name.localizedCaseInsensitiveContains(text) || $0.id.localizedCaseInsensitiveContains(text)
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                row(L10n.text("Automatic"), id: nil)
+            } footer: {
+                if model.models.isEmpty {
+                    Text(L10n.text("Test the connection to list the server's models."))
+                }
+            }
+            if !found.isEmpty {
+                Section {
+                    ForEach(found) { row($0.name, id: $0.id) }
+                }
+            }
+        }
+        .navigationTitle(L10n.text("Model"))
+        .searchable(text: $query, prompt: Text(L10n.text("Search")))
+        .task { await model.loadModels() }
+    }
+
+    private func row(_ title: String, id: String?) -> some View {
+        Button {
+            model.model = id
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Text(title).foregroundStyle(.primary).lineLimit(1)
+                Spacer(minLength: 8)
+                if model.model == id {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Shows OpenAI's sign-in page in the system's web sign-in sheet while `ChatGPTSignIn` waits for the answer on its
 /// loopback listener, then closes it. Closing the sheet stops the sign-in.
 @MainActor final class AssistantWebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
