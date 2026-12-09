@@ -196,3 +196,35 @@ private func cut(_ text: String) throws -> (result: AdSkip.Result, segments: Int
     for _ in 0..<5 { repeated += [run(ad, prefix: "ad", count: 1, discontinuity: true), run(film, prefix: "seg", count: 40, discontinuity: true)] }
     #expect(AdSkip.clean(playlist(repeated), origin: origin)?.runs == 5)
 }
+
+@Test func bainennjiaowaFixedAdAtEveryBreakGoes() throws {
+    // 白嫩娇娃, measured 2026-12-09 from three real videos (204 s / 1020 s / 3082 s): the same ad block at
+    // the start, in the middle and at the end — 6 segments, 17.6 s each, from /20261119/eklZ2YH9/1000kb/hls/,
+    // on the same host as the film (/20240710/IcgBUeaq/2000kb/hls/) but another folder, each run after a
+    // discontinuity (4 in the file). The film time is scaled to the middle video's share so the 15% guard holds:
+    // the 204 s video carries the same 52.8 s of ads, 25.9% of it, and the guard leaves it whole.
+    let ad = "https://cdn.film.example/20261119/eklZ2YH9/1000kb/hls/"
+    let filmPath = "https://cdn.film.example/20240710/IcgBUeaq/2000kb/hls/"
+    let text = playlist([run(ad, prefix: "a", count: 6, seconds: 2.9333),
+                         run(filmPath, prefix: "seg", count: 70, seconds: 3, discontinuity: true),
+                         run(ad, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true),
+                         run(filmPath, prefix: "seg", count: 50, seconds: 3, discontinuity: true),
+                         run(ad, prefix: "a", count: 6, seconds: 2.9333, discontinuity: true)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 18 && result.runs == 3)
+    #expect(abs(result.seconds - 52.8) < 0.01)
+    #expect(result.host == "cdn.film.example")
+    #expect(!result.text.contains("eklZ2YH9"))
+    #expect(result.text.components(separatedBy: "seg").count - 1 == 120)
+    #expect(result.text.components(separatedBy: "#EXT-X-DISCONTINUITY").count - 1 == 1)
+}
+
+@Test func aPlainFilmWithNoAdsIsLeftAlone() {
+    // The same film folder with no ad runs: discontinuities of its own are not a reason to cut anything.
+    let filmPath = "https://cdn.film.example/20240710/IcgBUeaq/2000kb/hls/"
+    let split = playlist([run(filmPath, prefix: "seg", count: 60, seconds: 3),
+                          run(filmPath, prefix: "seg", count: 60, seconds: 3, discontinuity: true)])
+    #expect(AdSkip.clean(split, origin: origin) == nil)
+    let single = playlist([run(filmPath, prefix: "seg", count: 120, seconds: 3)])
+    #expect(AdSkip.clean(single, origin: origin) == nil)
+}
