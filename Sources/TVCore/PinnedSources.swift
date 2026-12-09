@@ -18,7 +18,19 @@ import Observation
     public var isEmpty: Bool { keys.isEmpty }
     public func toggle(_ site: Site, origin: URL) {
         let key = key(site, origin: origin)
-        if keys.contains(key) { keys.removeAll { $0 == key } } else { keys.insert(key, at: 0) }
+        if keys.contains(key) { keys.removeAll { $0 == key } } else { keys.append(key) }
+        defaults.set(keys, forKey: "pinnedSources.v1")
+        revision += 1
+        onChange?()
+    }
+
+    public func move(_ site: Site, origin: URL, by offset: Int) {
+        let pinnedKey = key(site, origin: origin)
+        guard let index = keys.firstIndex(of: pinnedKey) else { return }
+        let target = min(max(index + min(max(offset, -keys.count), keys.count), 0), keys.count - 1)
+        guard target != index else { return }
+        keys.remove(at: index)
+        keys.insert(pinnedKey, at: target)
         defaults.set(keys, forKey: "pinnedSources.v1")
         revision += 1
         onChange?()
