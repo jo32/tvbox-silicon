@@ -1533,6 +1533,17 @@ struct FormSettingsView: View {
             }
             #else
             Section {
+                HStack(spacing: 14) {
+                    AppMark(size: FormMetrics.hero)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
+                        if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
+                        Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
                 if updates.available.isEmpty, Updates.channel != .none {
                     LabeledContent {
                         Button { Task { await updates.check(manual: true) } } label: {
@@ -1734,20 +1745,10 @@ struct FormSettingsView: View {
             Text(L10n.text("General"))
         }
         #else
-        // The app leads, like the account card in Settings; a waiting release sits right under it.
-        Section {
-            HStack(spacing: 14) {
-                AppMark(size: FormMetrics.hero)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
-                    if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
-                    Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
-                }
-                .lineLimit(1)
-            }
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-            if let title = updates.availableTitle {
+        // As on iOS, the app's name and version sit in About at the bottom (#5511); only a waiting
+        // release leads here.
+        if let title = updates.availableTitle {
+            Section {
                 Button(action: updates.show) {
                     LabeledContent {
                         NewBadge()
