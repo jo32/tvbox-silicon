@@ -65,7 +65,7 @@ struct MusicPlaylistImportView: View {
             // `-qaImportText "…"` fills the box and starts, for screenshots.
             if initial.isEmpty, let sample = UserDefaults.standard.string(forKey: "qaImportText") { initial = sample }
             // `-qaImportDemo review|matching|choice|saved` shows made-up results, with no request.
-            if let demo = UserDefaults.standard.string(forKey: "qaImportDemo") {
+            if let demo = UserDefaults.standard.string(forKey: "qaImportDemo"), demo != "input" {
                 let (playlist, matches) = MusicImportQADemo.make()
                 session.showForQA(playlist, matches: demo == "matching" ? matches.enumerated().map { $0 < 7 ? $1 : .pending } : matches,
                                   finished: demo != "matching")
@@ -185,35 +185,40 @@ struct MusicPlaylistImportView: View {
     }
 
     private func header(_ playlist: MusicImportedPlaylist) -> some View {
-        HStack(alignment: .top, spacing: MusicLayout.gap) {
-            MusicArtwork(url: playlist.cover, size: MusicLayout.art * 1.75, symbol: "music.note.list")
-            VStack(alignment: .leading, spacing: 10) {
-                TextField(L10n.text("Playlist Name"), text: $name, prompt: Text(defaultName(playlist)))
-                    .font(.title3.weight(.semibold))
-                    #if !os(tvOS)
-                    .textFieldStyle(.plain)
-                    #endif
-                    .accessibilityIdentifier("music.import.name")
-                Text(summary(playlist)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).monospacedDigit()
-                let count = session.tracksToSave.count
-                HStack(spacing: 10) {
-                    Button { Task { await save(playlist) } } label: {
-                        Label(L10n.text("Save %lld Songs", count), systemImage: "checkmark").padding(.horizontal, 6).monospacedDigit()
-                    }
-                    .controlButton(prominent: true)
-                    .disabled(count == 0 || session.isWorking || saving)
-                    .accessibilityIdentifier("music.import.save")
-                    if session.isWorking {
-                        Button { session.cancel() } label: { Text(L10n.text("Stop")).padding(.horizontal, 6) }.controlButton()
-                    } else {
-                        Button { session = MusicPlaylistImportSession(); filter = nil; name = "" } label: { Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6) }
-                            .controlButton()
-                    }
-                    if saving { ProgressView() }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: MusicLayout.gap) {
+                MusicArtwork(url: playlist.cover, size: MusicLayout.art * 1.75, symbol: "music.note.list")
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField(L10n.text("Playlist Name"), text: $name, prompt: Text(defaultName(playlist)))
+                        .font(.title3.weight(.semibold))
+                        #if !os(tvOS)
+                        .textFieldStyle(.plain)
+                        #endif
+                        .accessibilityIdentifier("music.import.name")
+                    Text(summary(playlist)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).monospacedDigit()
                 }
-                .fixedSize()
             }
+            let count = session.tracksToSave.count
+            HStack(spacing: 10) {
+                Button { Task { await save(playlist) } } label: {
+                    Label(L10n.text("Save %lld Songs", count), systemImage: "checkmark").padding(.horizontal, 6).monospacedDigit()
+                }
+                .controlButton(prominent: true)
+                .disabled(count == 0 || session.isWorking || saving)
+                .accessibilityIdentifier("music.import.save")
+                if session.isWorking {
+                    Button { session.cancel() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill").padding(.horizontal, 6) }.controlButton()
+                } else {
+                    Button { session = MusicPlaylistImportSession(); filter = nil; name = "" } label: {
+                        Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6)
+                    }
+                    .controlButton()
+                }
+                if saving { ProgressView() }
+            }
+            .lineLimit(1)
         }
+        .onAppear { if name.isEmpty { name = playlist.name } }
         .tvFocusSection()
     }
 
@@ -393,7 +398,7 @@ private struct MusicImportRow: View {
                     .foregroundStyle(item.included || item.match.state == .pending ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 Text(item.song.artistLine.isEmpty ? " " : item.song.artistLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 if let track = item.match.track, item.song.track == nil {
-                    Label(MusicImportRow.line(track), systemImage: "arrow.turn.down.right")
+                    Label(MusicImportRow.line(track, for: item.song), systemImage: "arrow.turn.down.right")
                         .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -418,8 +423,18 @@ private struct MusicImportRow: View {
 
     /// "晴天 · 周杰伦 · QQ Music"
     static func line(_ track: MusicTrack) -> String {
-        let platform = MusicPlatform.allCases.first { track.ids[$0] != nil }
-        return ([track.title, track.artistLine] + [platform?.name].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
+        ([track.title, track.artistLine] + [platform(track)].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The catalog song picked for `song`: only its catalog when it carries the same names, else its names too.
+    static func line(_ track: MusicTrack, for song: MusicImportSong) -> String {
+        let same = MusicPlaylistMatching.fold(track.title) == MusicPlaylistMatching.fold(song.title)
+            && MusicPlaylistMatching.fold(track.artistLine) == MusicPlaylistMatching.fold(song.artistLine)
+        return same ? (platform(track) ?? line(track)) : line(track)
+    }
+
+    static func platform(_ track: MusicTrack) -> String? {
+        MusicPlatform.allCases.first { track.ids[$0] != nil }?.name
     }
 }
 
