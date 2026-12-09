@@ -67,7 +67,6 @@ enum MusicTime {
 struct MusicNowPlaying: View {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(MusicLyricsStyle.fontSizeKey) private var lyricsFontSize = MusicLyricsStyle.standardScale
     @State private var showsChannels = false
     @State private var showsLyrics = false
     @State private var showsSkip = false
@@ -77,8 +76,13 @@ struct MusicNowPlaying: View {
     @State private var scrubOrigin: (position: Double, x: CGFloat)?
     #if os(tvOS)
     private let art: CGFloat = 96
+    /// The line being sung at .subheadline's size, and the next line's.
+    private static let lineSize: CGFloat = 29
+    private static let nextLineSize: CGFloat = 25
     #else
     private let art: CGFloat = 52
+    private static let lineSize: CGFloat = 15
+    private static let nextLineSize: CGFloat = 13
     #endif
 
     var body: some View {
@@ -144,18 +148,38 @@ struct MusicNowPlaying: View {
         queue.tracks.count > 1 ? "\(queue.index + 1)/\(queue.tracks.count)" : nil
     }
 
-    /// The line being sung, shown as it changes.
+    /// The line being sung, shown as it changes; with Show Next Line on (#4848), the line coming under it.
     @ViewBuilder private func lyricLine(_ music: MusicPlaybackSession) -> some View {
-        if let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, !lyrics.lines[index].text.isEmpty {
-            Button { showsLyrics = true } label: {
-                Text(lyrics.lines[index].text)
-                    .font(.subheadline.weight(.medium)).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id(index)
-                    .transition(.opacity)
+        let look = MusicLyricsLook.shared
+        if let lyrics = music.lyrics, lyrics.synced {
+            let shown = lyrics.preview(current: music.currentLyric, showsNext: look.showsNextLine)
+            if shown.current != nil || shown.next != nil {
+                Button { showsLyrics = true } label: {
+                    VStack(alignment: .leading, spacing: 2 * look.lineSpacing) {
+                        if let index = shown.current {
+                            Text(lyrics.lines[index].text)
+                                .font(look.face == .standard && look.scale == 1 ? .subheadline.weight(.medium)
+                                      : look.font(size: Self.lineSize * look.scale, weight: .medium))
+                                .foregroundStyle(look.appearance.sungColor.map { AnyShapeStyle(Color($0)) } ?? AnyShapeStyle(.primary))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(index)
+                                .transition(.opacity)
+                        }
+                        if let next = shown.next {
+                            Text(lyrics.lines[next].text)
+                                .font(look.font(size: Self.nextLineSize * look.scale, weight: .regular))
+                                .foregroundStyle(look.upcomingOverride.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id("next-\(next)")
+                                .transition(.opacity)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .animation(.easeInOut(duration: 0.25), value: shown.current)
             }
-            .buttonStyle(.plain)
-            .animation(.easeInOut(duration: 0.25), value: index)
         }
     }
 
@@ -252,7 +276,8 @@ struct MusicNowPlaying: View {
         Menu {
             Button { showsLyrics = true } label: { Label(L10n.text("Lyrics"), systemImage: "quote.bubble") }
             // Lyrics text size (#2888): the same scale both lyrics renderers read.
-            Picker(L10n.text("Lyrics Text Size"), selection: $lyricsFontSize) {
+            Picker(L10n.text("Lyrics Text Size"), selection: Binding(get: { MusicLyricsLook.shared.appearance.scale },
+                                                                     set: { MusicLyricsLook.shared.appearance.scale = $0 })) {
                 ForEach(MusicLyricsStyle.scales, id: \.self) { scale in
                     Text(MusicLyricsStyle.title(scale)).tag(scale)
                 }
@@ -332,7 +357,7 @@ struct MusicNowPlaying: View {
 struct MusicLyricsView: View {
     @Environment(Store.self) private var store
     @State private var showsPicker = false
-    @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
+    private var fontScale: CGFloat { MusicLyricsLook.shared.scale }
     #if os(tvOS)
     private var size: CGFloat { CGFloat(38 * fontScale) }
     private var translationSize: CGFloat { CGFloat(26 * fontScale) }
@@ -381,9 +406,10 @@ struct MusicLyricsView: View {
 /// Lyrics text size, as a scale of the standard sizes (#2888), following the danmaku font-size
 /// setting's pattern (DanmakuStyle.fontSizeKey). Whether jo32 wants another setting is his call.
 enum MusicLyricsStyle {
-    static let fontSizeKey = "lyricsFontSize"
-    static let standardScale = 1.0
-    static let scales = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]
+    static let fontSizeKey = MusicLyricsAppearance.scaleKey
+    static let standardScale = MusicLyricsAppearance.standardScale
+    /// Wider since the lyrics options (#4604): 70% to 200%.
+    static let scales = MusicLyricsAppearance.scales
     static func title(_ scale: Double) -> String { "\(Int((scale * 100).rounded()))%" }
 }
 
@@ -424,7 +450,7 @@ struct MusicLyricLines: View {
         let activeIndices = store.music.currentLyricIndices
         let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: size * 0.8) {
+            LazyVStack(alignment: .leading, spacing: size * 0.8 * MusicLyricsLook.shared.lineSpacing) {
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     let active = activeIndices.contains(index)
                     let wordTimed = lyrics.synced && line.words?.isEmpty == false
@@ -536,6 +562,8 @@ struct MusicSettingsView: View {
     @Environment(Store.self) private var store
     // Present from the page root: Form sections are flattened into multiple rows.
     @State private var editingLyricsMirror = false
+    @State private var editingLyricsLook = false
+    @State private var editingLyricsServer = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     #elseif os(iOS)
@@ -580,11 +608,26 @@ struct MusicSettingsView: View {
                     }
                 }
             }
+            // The lyrics' face, size, colours and next line (#4604, #4848), with a preview.
+            TVSettingsSection(title: L10n.text("Lyrics")) {
+                TVSettingsAction(title: L10n.text("Lyrics Appearance"), value: Self.lookValue) { editingLyricsLook = true }
+                    .accessibilityIdentifier("music.lyricsLook.open")
+            }
             MusicOnlineLyricsSection { editingLyricsMirror = true }
+            MusicLyricsServerSection { editingLyricsServer = true }
             MusicLXSourcesSection()
             MusicExtensionsSection()
         }
         .fullScreenCover(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
+        .fullScreenCover(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }
+        .fullScreenCover(isPresented: $editingLyricsServer) { MusicLyricsServerEditor() }
+        #if DEBUG
+        // `-qaLyricsLook 1` opens Lyrics Appearance, `-qaLyricsServer 1` My Lyrics Server, for screenshots.
+        .task {
+            if UserDefaults.standard.bool(forKey: "qaLyricsLook") { editingLyricsLook = true }
+            if UserDefaults.standard.bool(forKey: "qaLyricsServer") { editingLyricsServer = true }
+        }
+        #endif
         #else
         MusicSheet(title: L10n.text("Music Settings"), symbol: "slider.horizontal.3") {
             Form {
@@ -622,6 +665,23 @@ struct MusicSettingsView: View {
                         }
                     }
                 }
+                // The lyrics' face, size, colours, next line and floating lyrics (#4604, #4848, #5169), with a preview.
+                Section {
+                    Button { editingLyricsLook = true } label: {
+                        HStack {
+                            Text(L10n.text("Lyrics Appearance"))
+                            Spacer()
+                            Text(Self.lookValue).foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("music.lyricsLook.open")
+                } header: {
+                    Text(L10n.text("Lyrics"))
+                } footer: {
+                    Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
+                }
                 #if os(iOS)
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
@@ -632,6 +692,7 @@ struct MusicSettingsView: View {
                 }
                 #endif
                 MusicOnlineLyricsSection { editingLyricsMirror = true }
+                MusicLyricsServerSection { editingLyricsServer = true }
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
             }
@@ -640,7 +701,21 @@ struct MusicSettingsView: View {
             #endif
         }
         .sheet(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
+        .sheet(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }
+        .sheet(isPresented: $editingLyricsServer) { MusicLyricsServerEditor() }
+        #if DEBUG
+        // `-qaLyricsLook 1` opens Lyrics Appearance, `-qaLyricsServer 1` My Lyrics Server, for screenshots.
+        .task {
+            if UserDefaults.standard.bool(forKey: "qaLyricsLook") { editingLyricsLook = true }
+            if UserDefaults.standard.bool(forKey: "qaLyricsServer") { editingLyricsServer = true }
+        }
         #endif
+        #endif
+    }
+
+    /// Default while every lyrics option is the style's own, Custom otherwise.
+    private static var lookValue: String {
+        MusicLyricsLook.shared.appearance.isStandard ? L10n.text("Default") : L10n.text("Custom")
     }
 
     private func key(_ provider: MusicProviderID, music: MusicPlaybackSession) -> Binding<String> {

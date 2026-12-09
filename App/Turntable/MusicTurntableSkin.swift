@@ -1131,7 +1131,8 @@ struct MusicTurntableTV: View {
     /// The lyrics in the shelf's place, on the left; the deck keeps to the right.
     @ViewBuilder private func lyricsColumn(_ music: MusicPlaybackSession, size: CGSize) -> some View {
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
-            MusicLyricLines(lyrics: lyrics, current: music.currentLyric, size: 40, translationSize: 24)
+            MusicLyricLines(lyrics: lyrics, current: music.currentLyric, size: 40 * MusicLyricsLook.shared.scale,
+                            translationSize: 24 * MusicLyricsLook.shared.scale)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16),
                                              .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
