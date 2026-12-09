@@ -816,7 +816,9 @@ import TVCore
             saveSubscriptionList()
             rebuildSubscription()
         } catch {
-            Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")", error)
+            // A picked file's copy: its kind, which the error alone doesn't tell.
+            let file = ImportedFiles.shape(of: typed).map { " " + $0 } ?? ""
+            Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")\(file)", error)
             importError = L10n.text("Import failed: %@", error.localizedDescription)
         }
     }
@@ -1630,6 +1632,13 @@ import TVCore
             if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "renew episode \(catalog.client.reportContext) flag=\(episode.flag)", error) }
             return nil
         }
+    }
+
+    /// Starts the plugin behind the episode `channel` plays afresh (`CatalogClient.restartPlugin`). False when there is
+    /// nothing to restart.
+    func restartPlugin(for channel: Channel) async -> Bool {
+        guard channel.historyContext != nil, let catalog = catalog(for: channel) else { return false }
+        return await catalog.client.restartPlugin()
     }
 
     /// Resolves the episode after `channel` while it plays, when it lasts `nextAheadLength` or less, once per episode.

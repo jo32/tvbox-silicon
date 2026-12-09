@@ -95,6 +95,36 @@ public enum ImportedFiles {
         return try result.get()
     }
 
+    /// What kind of file the copy behind `address` is, for the diagnostic line of an import that failed: its extension
+    /// and what its first bytes look like, nothing of its content or name. Nil for any other address. A file that isn't
+    /// a subscription fails as "the data isn't in the correct format" whatever it is, which alone doesn't say what
+    /// people pick (error group a4bc0d19c6fe).
+    public static func shape(of address: String) -> String? {
+        guard let url = URL(string: address), url.host()?.lowercased() == host, let file = file(for: url) else { return nil }
+        let ext = url.pathExtension.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8)
+        guard let data = try? Data(contentsOf: file) else { return "ext=\(ext.isEmpty ? "-" : String(ext)) looks=missing" }
+        return "ext=\(ext.isEmpty ? "-" : String(ext)) looks=\(looks(data))"
+    }
+
+    /// A coarse name for a file's content from its first bytes.
+    static func looks(_ data: Data) -> String {
+        let head = [UInt8](data.prefix(4096))
+        guard !head.isEmpty else { return "empty" }
+        if head.starts(with: [0x50, 0x4B]) { return "zip" }
+        if head.starts(with: [0x1F, 0x8B]) { return "gzip" }
+        if head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF]) { return "utf16" }
+        if head.contains(0) { return "binary" }
+        // The cut may fall inside a character: up to three bytes less still reads as UTF-8 when the file is.
+        guard let text = (0...3).lazy.compactMap({ String(data: Data(head.dropLast($0)), encoding: .utf8) }).first else { return "other-encoding" }
+        let body = text.drop { $0.isWhitespace || $0 == "\u{FEFF}" }
+        if body.hasPrefix("{") || body.hasPrefix("[") { return "json" }
+        if body.hasPrefix("<") { return "markup" }
+        if body.hasPrefix("#EXTM3U") || body.hasPrefix("#EXTINF") { return "playlist" }
+        if text.contains(#/\b(var|let|const)\s+rule\s*=/#) { return "rule-script" }
+        if text.contains(#/\b(function|import|def|class)\b/#) { return "script" }
+        return "text"
+    }
+
     /// Deletes the copy behind an address on the reserved host; any other address is left alone.
     public static func remove(_ address: String) {
         guard let url = URL(string: address), let file = file(for: url) else { return }

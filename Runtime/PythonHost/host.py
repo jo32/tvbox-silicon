@@ -810,6 +810,8 @@ def handle(text):
         if request.get('command') == 'cancel':
             cancellation.cancel(str(request.get('request') or ''))
             return '{}'
+        if request.get('command') == 'restart':
+            return json.dumps({'result': restart(str(request.get('profile') or ''))})
         if request.get('command'):
             return '{}'
         use_system_proxy(request.get('proxy'))
@@ -851,6 +853,32 @@ def handle(text):
     except (Exception, SystemExit, RequestStopped) as error:
         response = envelope(error)
     return json.dumps(response, ensure_ascii=False)
+
+
+def restart(profile):
+    """Closes the spider of the source with this profile (its sessions are `<profile>-<script digest>`) when no request
+    uses it, so the source's next request opens it afresh: its script runs again from the top, and with it a local server
+    the script keeps by itself. The app asks after a play link on such a server was refused: iOS and tvOS take a suspended
+    app's listening sockets, and the script's server then stays dead while the spider goes on answering with its address
+    (issue #5538). True when a spider was closed."""
+    closing = []
+    with _slots_lock:
+        for key, slot in list(_slots.items()):
+            if not profile or not key.startswith(profile + '-') or slot.users or not slot.lock.acquire(blocking=False):
+                continue
+            try:
+                del _slots[key]
+                if slot.session:
+                    closing.append(slot.session)
+                    slot.session = None
+            finally:
+                slot.lock.release()
+    for session in closing:
+        try:
+            session.close()
+        except Exception as error:
+            log('PY_RESTART_CLOSE_FAILED', error)
+    return bool(closing)
 
 
 def _retire(keep):
