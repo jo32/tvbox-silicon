@@ -64,14 +64,34 @@ public actor HLSProxy {
         /// The stream's own start (the Mac plays every HLS stream through the proxy): up to 45 s in all, a second
         /// request for the first playlist after 10 s.
         case opening
+        /// iOS and tvOS use the proxy for ad filtering when the address actually serves HLS. A failed first request
+        /// returns to the native path within AVPlayer's usual opening window.
+        case adFiltering
         /// A retry after AVPlayer already gave up on the stream (it waited up to 20 s): up to 30 s in all, a second
         /// request after 8 s, and any failure of the first playlist is thrown, so the player reports the first
         /// failure and moves on to the next line.
         case retry
         /// Identify a replay response without delaying normal HLS playback or fetching its renditions.
         case probe
-        var budget: Duration { self == .opening ? .seconds(45) : self == .retry ? .seconds(30) : .seconds(18) }
-        var hedge: Duration { self == .opening ? .seconds(10) : self == .retry ? .seconds(8) : .seconds(6) }
+        /// A selected rendition timed out on the initial proxy. Warm up renditions with the original opening budget.
+        case retryRenditions
+        var budget: Duration {
+            switch self {
+            case .opening, .retryRenditions: .seconds(45)
+            case .adFiltering: .seconds(2)
+            case .probe: .seconds(18)
+            case .retry: .seconds(30)
+            }
+        }
+        var hedge: Duration {
+            switch self {
+            case .opening, .retryRenditions: .seconds(10)
+            case .adFiltering: .seconds(1)
+            case .probe: .seconds(6)
+            case .retry: .seconds(8)
+            }
+        }
+        var prefetchesRenditions: Bool { self == .retry || self == .retryRenditions }
     }
 
     public nonisolated let stats = Stats()
@@ -87,8 +107,11 @@ public actor HLSProxy {
     private var keys: [URL: String] = [:]
     private var base: URL?
     private var startup: CheckedContinuation<Void, Error>?
-    /// Playlists fetched before AVPlayer asked for them, each served once while fresh.
+    /// Startup responses and renewed playlists, each served once while fresh.
     private var prefetched: [String: (reply: Upstream, at: Date)] = [:]
+    private var opening: (deadline: ContinuousClock.Instant, patience: Patience)?
+    private var requestedPlaylists: Set<String> = []
+    private var openingRequests: [String: Task<Upstream, Error>] = [:]
     /// A fresh address of the stream, and the headers it is asked with, for a live playlist whose reload was refused.
     public typealias Renew = @Sendable () async -> (url: URL, headers: [String: String])?
     private var renew: Renew?
@@ -112,7 +135,7 @@ public actor HLSProxy {
     private var retired: [String] = []
     static let retiredLimit = 512
     static let playlistLimit = 16 << 20
-    /// How much of a segment is looked at before it is passed on: enough to find a picture put before it.
+    /// How far to look for MPEG-TS when a segment starts with an image.
     static let headLimit = 64 << 10
     #if DEBUG
     private var qaDropped = false
@@ -127,20 +150,26 @@ public actor HLSProxy {
     /// Renewals are at least `LiveHLSRenewal.cooldown` apart and at most `LiveHLSRenewal.limit`; nothing is polled.
     public func renewsLive(with renew: Renew?, cooldown: Duration = LiveHLSRenewal.cooldown) { self.renew = renew; self.cooldown = cooldown }
 
-    /// The loopback address of `url`'s playlist, once that playlist (and a master playlist's variants) is in: AVPlayer's
-    /// own wait for it starts only then.
+    /// The loopback address of `url`'s playlist once its first response is in. Normal startup lets AVPlayer select
+    /// its own renditions. Recovery warms them up before giving AVPlayer a stream it already timed out on.
     public func start(url: URL, patience: Patience = .opening) async throws -> URL {
-        try await bind()
+        do { try await bind() }
+        catch { stop(); throw error }
         let address = register(url, kind: .playlist)
         root = address.lastPathComponent
         let clock = ContinuousClock()
         let deadline = clock.now + patience.budget
+        opening = (deadline, patience)
         let started = clock.now
         do {
             let first = try await firstPlaylist(url, until: deadline, hedge: patience.hedge)
             guard (200..<300).contains(first.status) || patience == .opening else { throw Failure.status(first.status) }
+            if patience == .adFiltering, !Self.startsPlaylist(first.data), HLSSanitizer.text(first.data) == nil {
+                throw Failure.notPlaylist("non-HLS response")
+            }
+            if patience.prefetchesRenditions { await prefetchVariants(of: first, until: deadline) }
+            try Task.checkCancellation()
             prefetched[address.lastPathComponent] = (first, .now)
-            if patience != .probe { await prefetchVariants(of: first, until: deadline) }
             let seconds = (clock.now - started).components.seconds
             if seconds > 15 { repaired("slow-playlist", host: url.host(), detail: "seconds=\(seconds)") }
         } catch {
@@ -208,6 +237,8 @@ public actor HLSProxy {
     }
     public func stop() {
         listener?.cancel(); listener = nil; routes.removeAll(); keys.removeAll(); prefetched.removeAll()
+        opening = nil; requestedPlaylists.removeAll()
+        openingRequests.values.forEach { $0.cancel() }; openingRequests.removeAll()
         windows.removeAll(); renewedKeys.removeAll(); renewing?.cancel(); renewing = nil; renew = nil
         listed.removeAll(); retired.removeAll()
         startup?.resume(throwing: CancellationError()); startup = nil
@@ -378,8 +409,7 @@ public actor HLSProxy {
         }
     }
 
-    /// A master playlist's variants and renditions are what AVPlayer asks for next; fetched now, while it waits for
-    /// nothing, a slow server holds up only the start, and never past `deadline`.
+    /// On recovery, warm up the master playlist's first renditions before AVPlayer starts its own timeout.
     private func prefetchVariants(of master: Upstream, until deadline: ContinuousClock.Instant) async {
         guard (200..<300).contains(master.status), let text = HLSSanitizer.text(master.data) else { return }
         let playlist = HLSSanitizer.sanitize(text).text
@@ -431,16 +461,54 @@ public actor HLSProxy {
         let head = fields[0] == "HEAD"
         let range = text.components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix("range: bytes=") }
             .map { String($0.drop { $0 != "=" }.dropFirst()) }
-        if let early = prefetched.removeValue(forKey: key), Date().timeIntervalSince(early.at) < 20 {
+        guard key.hasSuffix(".m3u8") else { await relay(connection, url: url, range: range, head: head); return }
+        if let early = prefetched[key], Date().timeIntervalSince(early.at) < 20 {
+            if !head { prefetched[key] = nil }
+            requestedPlaylists.insert(key)
             respond(connection, reply: early.reply, url: url, range: range, head: head, key: key); return
         }
-        guard key.hasSuffix(".m3u8") else { await relay(connection, url: url, range: range, head: head); return }
+        prefetched[key] = nil
         do {
-            var reply = try await fetchPlaylist(url)
+            var reply = try await requestedPlaylist(url, key: key, head: head)
+            guard routes[key] != nil else { connection.cancel(); return }
             if refused(reply, key: key), let renewed = await renewed(key) { reply = renewed }
             respond(connection, reply: reply, url: routes[key] ?? url, range: range, head: head, key: key)
         }
         catch { fail(connection, url: url, error) }
+    }
+
+    /// A selected rendition's first HEAD and GET share the startup download. A HEAD alone leaves the reply
+    /// available for the first GET, while a live playlist's later reloads use the ordinary request policy.
+    private func requestedPlaylist(_ url: URL, key: String, head: Bool) async throws -> Upstream {
+        if let pending = openingRequests[key] {
+            let reply = try await pending.value
+            if !head { prefetched[key] = nil }
+            return reply
+        }
+        guard requestedPlaylists.insert(key).inserted else {
+            return try await fetchPlaylist(url)
+        }
+        let task = Task {
+            defer { openingRequests[key] = nil }
+            let reply: Upstream
+            if let opening {
+                // On mobile AVPlayer's own wait starts after the root was fetched. A slow root must not take
+                // time away from the rendition AVPlayer chooses next.
+                let deadline = opening.patience == .adFiltering ? ContinuousClock.now + opening.patience.budget : opening.deadline
+                if opening.patience == .adFiltering || deadline - .now > .seconds(2) {
+                    reply = try await firstPlaylist(url, until: deadline, hedge: opening.patience.hedge)
+                } else {
+                    reply = try await fetchPlaylist(url)
+                }
+            } else {
+                reply = try await fetchPlaylist(url)
+            }
+            try Task.checkCancellation()
+            if head { prefetched[key] = (reply, .now) }
+            return reply
+        }
+        openingRequests[key] = task
+        return try await task.value
     }
 
     // MARK: Live renewal
@@ -595,8 +663,7 @@ public actor HLSProxy {
         return text
     }
 
-    /// A segment, passed on as it comes. Its first 64 KB are looked at first: a picture before the MPEG-TS is dropped
-    /// (and the length told AVPlayer shortened by as much), and a playlist under a segment's name is served as one.
+    /// A segment, passed on as it comes. Only an image prefix needs the full inspection window.
     private func relay(_ connection: NWConnection, url: URL, range: String?, head: Bool) async {
         // A segment's byte range (`#EXT-X-BYTERANGE`) is asked of the server: not the whole file each time.
         let forwarded = range == nil || range == "0-" ? nil : range.map { "bytes=" + $0 }
@@ -613,9 +680,11 @@ public actor HLSProxy {
         var first = Data()
         var ended = false
         do {
-            while first.count < Self.headLimit {
+            var prefixLimit = 1024
+            while first.count < prefixLimit {
                 guard let byte = try await iterator.next() else { ended = true; break }
                 first.append(byte)
+                if first.count == 12, MediaPayload.imagePrefixLimit(first) != nil { prefixLimit = Self.headLimit }
             }
         } catch { stream.task.cancel(); fail(connection, url: url, error); return }
         stats.received(first.count, from: host)
@@ -822,6 +891,15 @@ public actor HLSProxy {
             if onDemandPlaylist, error.domain == "CoreMediaErrorDomain", error.code == -12718 { return true }
             if error.domain == "CoreMediaErrorDomain", error.code == -16845, error.localizedDescription.contains("HTTP 400") { return true }
             if error.domain == NSURLErrorDomain, error.code == NSURLErrorUnsupportedURL { return true }
+            current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
+    public static func playlistTimedOut(_ error: Error?) -> Bool {
+        var current = error as NSError?
+        while let error = current {
+            if ["CoreMediaErrorDomain", NSOSStatusErrorDomain].contains(error.domain), [-12884, -16839].contains(error.code) { return true }
             current = error.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return false

@@ -36,7 +36,9 @@ public enum AdSkip {
 
     /// The playlist without its ad runs, or nil when it has none (or isn't a finished media playlist the rule applies to).
     public static func clean(_ text: String, origin: URL) -> Result? {
-        guard text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-STREAM-INF") else { return nil }
+        guard text.contains("#EXT-X-ENDLIST"), text.contains("#EXT-X-DISCONTINUITY"), !text.contains("#EXT-X-STREAM-INF") else {
+            return nil
+        }
         var header: [String] = [], tail: [String] = [], segments: [Segment] = []
         var pending: [String] = [], duration = 0.0, discontinuity = false, started = false
         for line in text.components(separatedBy: .newlines) {
@@ -111,42 +113,5 @@ public enum AdSkip {
     static func family(_ url: URL) -> String {
         let name = url.lastPathComponent.replacingOccurrences(of: "[0-9a-fA-F]{6,}|[0-9]+", with: "#", options: .regularExpression)
         return "\(url.host() ?? "")|\(url.deletingLastPathComponent().path)|\(name)"
-    }
-
-    /// The address to open so the playlist's ads are cut (`LiveRepair`'s loader does it), or nil when the video's playlist
-    /// has none, can't be read in a few seconds, or is not one this applies to. A master playlist is judged by its first
-    /// variant; the loader then cleans each variant it is asked for.
-    public static func route(_ url: URL, headers: [String: String]) async -> URL? {
-        guard enabled else { return nil }
-        func fetch(_ address: URL) async -> (String, URL)? {
-            var request = URLRequest(url: address, timeoutInterval: 6)
-            headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-            // Read as it comes, and no more than 4 MB: an .m3u8 address that sends an endless MPEG-TS stream (IPTV
-            // relays) would otherwise be held whole, growing until the system ends the app, before AVPlayer starts.
-            guard let (stream, response) = try? await URLSession.shared.bytes(for: request) else { return nil }
-            defer { stream.task.cancel() }
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
-            var data = Data()
-            do {
-                for try await byte in stream {
-                    data.append(byte)
-                    if data.count == 1024, HLSProxy.binary(data) != nil { return nil }
-                    if data.count >= 4 << 20 { return nil }
-                }
-            } catch { return nil }
-            return (String(decoding: data, as: UTF8.self), response.url ?? address)
-        }
-        guard var (text, origin) = await fetch(url), text.hasPrefix("#EXTM3U") || text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else { return nil }
-        if text.contains("#EXT-X-STREAM-INF") {
-            let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let marker = lines.firstIndex(where: { $0.hasPrefix("#EXT-X-STREAM-INF") }),
-                  let variant = lines[(marker + 1)...].first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
-                  let address = URL(string: variant, relativeTo: origin)?.absoluteURL,
-                  let next = await fetch(address) else { return nil }
-            (text, origin) = next
-        }
-        guard let result = clean(text, origin: origin) else { return nil }
-        Diagnostics.shared.record(.info, "player", "ads found runs=\(result.runs) seconds=\(Int(result.seconds)) host=\(result.host)")
-        return LiveRepair.address(url, headers: headers, skipsAds: true)
     }
 }
