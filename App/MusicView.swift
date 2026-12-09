@@ -1027,6 +1027,13 @@ struct MusicCollectionView: View {
         .screenBackdrop()
         .screenTitle(collection.title)
         .musicPickerBar(picker, tracks: tracks)
+        #if DEBUG
+        // `-qaSelect <n>` picks the first n songs once they're loaded, for screenshots.
+        .onChange(of: tracks.count) {
+            let count = UserDefaults.standard.integer(forKey: "qaSelect")
+            if count > 0, !picker.active, !tracks.isEmpty { picker.begin(); for track in tracks.prefix(count) { picker.toggle(track) } }
+        }
+        #endif
         #if os(macOS)
         // The header already names it in large type.
         .toolbar(removing: .title)

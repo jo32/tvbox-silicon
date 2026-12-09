@@ -98,6 +98,8 @@ enum QALaunch {
                 || UserDefaults.standard.string(forKey: "qaPlayChannel") != nil else { return }
         if UserDefaults.standard.bool(forKey: "qaResetHistory") { store.playbackHistory.clear() }
         #if os(macOS)
+        // `-qaAppearance dark|light`: the app in that appearance whatever the Mac's, for screenshots of both.
+        if let look = UserDefaults.standard.string(forKey: "qaAppearance") { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
         // `-qaWindowSnapshot <png> [-qaWindowSize 1230x830] [-qaSnapshotDelay 20]`: draws the main window into a PNG
         // itself, for a Mac with no display or no screen-recording permission.
         if let path = UserDefaults.standard.string(forKey: "qaWindowSnapshot") {

@@ -164,8 +164,8 @@ struct MusicPickerBar: View {
                     Label(L10n.text(all ? "Deselect All" : "Select All"), systemImage: all ? "circle" : "checkmark.circle")
                 }
                 .controlButton()
+                // Named, not only drawn: Apple TV has no tooltips to tell the symbols apart.
                 MusicPickerActions(picker: picker, tracks: tracks)
-                    .labelStyle(.iconOnly)
                     .menuStyle(.button)
                     .controlButton()
             }

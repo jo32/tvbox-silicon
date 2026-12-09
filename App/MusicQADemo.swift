@@ -41,6 +41,8 @@ import UniformTypeIdentifiers
         QAFrameGaps.start()
         #endif
         seedLibrary(store)
+        // `-qaPlaylistPrompt 1` asks for a new playlist's name, as New Playlist… does (#3551).
+        if UserDefaults.standard.bool(forKey: "qaPlaylistPrompt") { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) }
         let count = count
         guard count > 0 else { return }
         prepare(count)
