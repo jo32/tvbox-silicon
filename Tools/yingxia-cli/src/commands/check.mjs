@@ -36,13 +36,14 @@ const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', pyth
 export default async function check(argv) {
     const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], alias: { v: 'verbose' } });
     const dev = device(options), sandbox = sandboxMode(options);
+    const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
+    if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
     const sub = await openSubscription(positional[0], { api: options.api, ext: options.ext });
     const runtimes = (options.runtime ?? []).map(r => { if (!RUNTIME[r]) throw new Error(`unknown runtime ${r}`); return RUNTIME[r]; });
     const sites = selectSites(sub.config, { only: options.only ?? [], keys: options.site ?? [], runtimes: [] });
     await sniffSites(sites, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
-    const workers = Math.max(1, Number(options.workers ?? (dev === 'mac' ? 4 : 2)));
     if (!options.json) {
         out(bold(`Checking ${chosen.length} source${chosen.length === 1 ? '' : 's'}`) + dim(` · device ${dev} · ${workers} at a time`));
         warnUnsandboxed(sandboxKind(), sandbox);
