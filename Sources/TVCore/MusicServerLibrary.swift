@@ -181,16 +181,16 @@ public final class MusicServerLibrary: @unchecked Sendable {
         }
     }
 
-    /// Brings the server's starred songs and Liked Songs together (`MusicServerStars`): stars and unstars on the
-    /// server what changed here, and answers what to like and unlike here. `liked` are the server's songs in Liked Songs.
+    /// Brings the server's starred songs and Liked Songs together (`MusicServerStars`): stars on the server what was
+    /// liked here, and answers what to like and unlike here. `liked` are the server's songs in Liked Songs.
     public func syncStars(_ serverID: String, liked: [MusicTrack]) async throws -> (like: [MusicTrack], unlike: Set<String>) {
         guard let client = client(serverID) else { throw MusicProviderError.authRequired }
         let starred = try await client.starred().songs
         let byRef = Dictionary(starred.compactMap { track in track.ids[.server].map { ($0, track) } }, uniquingKeysWith: { first, _ in first })
         let plan = MusicServerStars.reconcile(server: Set(byRef.keys), liked: Set(liked.compactMap { $0.ids[.server] }), known: knownStars(serverID))
-        for ref in plan.star.union(plan.unstar) {
+        for ref in plan.star {
             guard let id = MusicServerRef.decode(ref)?.id else { continue }
-            try? await client.star(id, plan.star.contains(ref))
+            try? await client.star(id, true)
         }
         setKnown(serverID, plan.known)
         return (plan.likeHere.compactMap { byRef[$0] }, plan.unlikeHere)

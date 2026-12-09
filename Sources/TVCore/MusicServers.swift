@@ -420,26 +420,25 @@ public enum MusicServerScrobble {
 
 /// Liked Songs and a server's starred songs kept as one (#4817). `known` is what the server had starred when last
 /// asked, so a change on either side since then can be told from one on the other: starred elsewhere since is liked
-/// here, unstarred elsewhere is unliked here, and a like or unlike here that didn't reach the server is sent again.
+/// here, unstarred elsewhere is unliked here, and a like here that didn't reach the server is sent again.
+/// A sync never unstars: a starred song missing from Liked Songs may be another profile's, or Liked Songs from
+/// before a reset, and unliking here is sent the moment it happens (`MusicServerLibrary.setStarred`).
 public enum MusicServerStars {
     public struct Plan: Equatable, Sendable {
         public var likeHere: Set<String> = []
         public var unlikeHere: Set<String> = []
         public var star: Set<String> = []
-        public var unstar: Set<String> = []
         /// What the server has starred once the plan is carried out.
         public var known: Set<String> = []
     }
 
     public static func reconcile(server: Set<String>, liked: Set<String>, known: Set<String>) -> Plan {
         var plan = Plan()
-        for id in server.subtracting(liked) {
-            if known.contains(id) { plan.unstar.insert(id) } else { plan.likeHere.insert(id) }
-        }
+        for id in server.subtracting(liked) where !known.contains(id) { plan.likeHere.insert(id) }
         for id in liked.subtracting(server) {
             if known.contains(id) { plan.unlikeHere.insert(id) } else { plan.star.insert(id) }
         }
-        plan.known = server.subtracting(plan.unstar).union(plan.star)
+        plan.known = server.union(plan.star)
         return plan
     }
 }

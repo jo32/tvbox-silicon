@@ -127,14 +127,13 @@ import Testing
 
     @Test func starsAndLikesMeet() {
         // Starred elsewhere since → liked here; unstarred elsewhere → unliked here; liked here and never starred → star;
-        // unliked here while the server still has it from before → unstar.
+        // starred before and not in Liked Songs (another profile's, or unliked offline) → left alone, never unstarred.
         let plan = MusicServerStars.reconcile(server: ["new", "both", "unlikedHere"], liked: ["both", "likedHere", "unstarredThere"],
                                               known: ["both", "unlikedHere", "unstarredThere"])
         #expect(plan.likeHere == ["new"])
         #expect(plan.unlikeHere == ["unstarredThere"])
         #expect(plan.star == ["likedHere"])
-        #expect(plan.unstar == ["unlikedHere"])
-        #expect(plan.known == ["new", "both", "likedHere"])
+        #expect(plan.known == ["new", "both", "unlikedHere", "likedHere"])
         #expect(MusicServerStars.reconcile(server: ["a"], liked: ["a"], known: []) == MusicServerStars.Plan(known: ["a"]))
     }
 
