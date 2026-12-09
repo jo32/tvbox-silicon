@@ -225,6 +225,22 @@ struct FavoriteDocument: Codable {
         onChange?()
     }
 
+    /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
+    /// `channelIDs` is the fallback for older favorites saved before channels carried their source (#5655). Only
+    /// favorites with no source are matched by address, so a channel re-liked from another source is left alone.
+    public func removeLive(sourceIDs: Set<String> = [], channelIDs: Set<String> = []) {
+        guard !sourceIDs.isEmpty || !channelIDs.isEmpty else { return }
+        let before = items.count
+        items.removeAll { item in
+            guard case .live(let channel) = item else { return false }
+            if let sourceID = channel.sourceID { return sourceIDs.contains(sourceID) }
+            return channelIDs.contains(channel.id)
+        }
+        guard items.count != before else { return }
+        persist()
+        onChange?()
+    }
+
     /// Every item by its key, as iCloud sync compares them.
     public var syncValues: [String: FavoriteItem] { Dictionary(items.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) }
 

@@ -439,6 +439,9 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var alternates: [ChannelLine] = []
     /// The playlist's `tvg-id` (or `tvg-name`) for the channel, to find it in a program guide (#802). Saved.
     public var guideID: String? = nil
+    /// The live source this channel was loaded from, so favorites can be cleaned when that source is removed (#5655).
+    /// Saved with a favorite; older favorites have none and are matched by their address instead.
+    public var sourceID: String? = nil
     /// Provider-declared history support for this address, saved with favorites.
     public var catchup: ChannelCatchup? = nil
     /// A finite programme generated from a catchup declaration; never a live-room or automatic next-channel item.
@@ -450,6 +453,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         [self] + alternates.map {
             var line = Channel(name: name, group: group, url: $0.url, logo: logo, headers: $0.headers)
             line.guideID = guideID
+            line.sourceID = sourceID
             line.catchup = $0.catchup
             return line
         }
@@ -463,7 +467,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, sourceID, catchup, replay, replaySource }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -477,6 +481,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         resumePosition = try values.decodeIfPresent(Double.self, forKey: .resumePosition)
         alternates = try values.decodeIfPresent([ChannelLine].self, forKey: .alternates) ?? []
         guideID = try values.decodeIfPresent(String.self, forKey: .guideID)
+        sourceID = try values.decodeIfPresent(String.self, forKey: .sourceID)
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
         replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
