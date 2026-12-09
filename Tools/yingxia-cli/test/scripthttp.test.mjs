@@ -32,6 +32,40 @@ for (const method of ['HEAD', 'HEADER', 'GET', 'POST']) {
     });
 }
 
+for (const [status, method] of [[301, 'POST'], [302, 'POST'], [303, 'POST'], [303, 'PUT'], [307, 'POST'], [308, 'POST']]) {
+    test(`HTTP ${status} redirects ${method} with headers matching its body`, async t => {
+        const requests = [];
+        const server = http.createServer(async (req, res) => {
+            let body = '';
+            for await (const chunk of req) body += chunk;
+            requests.push({ path: req.url, method: req.method, body, headers: Object.fromEntries(
+                Object.entries(req.headers).filter(([name]) => name.startsWith('content-') || name === 'x-source')) });
+            if (req.url === '/redirect') res.writeHead(status, { Location: '/middle' }).end();
+            else if (req.url === '/middle') res.writeHead(307, { Location: '/target' }).end();
+            else res.end('target');
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => { server.closeAllConnections(); server.close(); });
+        const url = `http://127.0.0.1:${server.address().port}/redirect`;
+        const headers = { 'cOnTeNt-TyPe': 'text/plain', 'Content-Length': '7', 'CONTENT-Encoding': 'identity',
+            'content-language': 'en', 'Content-Location': '/payload', 'X-Source': 'fixture' };
+        const init = { method, headers, body: 'payload' };
+        const native = await fetch(url, init);
+        assert.equal(await native.text(), 'target');
+        const expected = requests.splice(0);
+        const dropsBody = status !== 307 && status !== 308;
+        assert.equal(expected[1].method, dropsBody ? 'GET' : method);
+        assert.equal(expected[1].body, dropsBody ? '' : 'payload');
+        assert.equal(expected[1].headers['content-type'], dropsBody ? undefined : 'text/plain');
+        const answer = JSON.parse(await perform(JSON.stringify({ url, ...init })));
+        assert.equal(answer.code, 200);
+        assert.equal(answer.content, 'target');
+        assert.equal(answer.url, url.replace('/redirect', '/target'));
+        assert.deepEqual(requests, expected);
+    });
+}
+
 test('HTTP racers cancel a pending loser after another request wins', async t => {
     let requests = 0, closed;
     const loserClosed = new Promise(resolve => { closed = resolve; });

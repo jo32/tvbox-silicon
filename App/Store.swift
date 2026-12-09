@@ -998,6 +998,7 @@ import TVCore
     func removeSubscriptions(_ addresses: Set<String>) {
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
+        let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
@@ -1005,6 +1006,27 @@ import TVCore
         }
         saveSubscriptionList()
         rebuildSubscription()
+        pruneLiveFavorites(from: removedLiveSources)
+    }
+    /// Removing a live subscription must not leave its channels in Favorites: their addresses still play, so a stale
+    /// heart keeps working with no visible source (#5655).
+    private func pruneLiveFavorites(from removed: [LiveSource]) {
+        // A playlist another subscription still lists keeps its favorites.
+        let remaining = Set(allLiveSources.map(\.id))
+        let sources = removed.filter { !remaining.contains($0.id) }
+        guard !sources.isEmpty else { return }
+        favorites.removeLive(sourceIDs: Set(sources.map(\.id)))
+        Task { @MainActor in
+            var channelIDs = Set<String>()
+            for source in sources {
+                guard let playlist = try? await HTTPClient().playlist(source) else { continue }
+                for channel in playlist.channels {
+                    channelIDs.insert(channel.id)
+                    for line in channel.lines { channelIDs.insert(line.id) }
+                }
+            }
+            favorites.removeLive(channelIDs: channelIDs)
+        }
     }
     /// Moves subscriptions to another place, as a drag in Arrange Subscriptions does (#1184).
     func moveSubscriptions(fromOffsets source: IndexSet, toOffset destination: Int) {

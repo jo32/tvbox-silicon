@@ -356,16 +356,25 @@ public struct Subscription: Codable, Sendable {
         guard !sites.isEmpty || !lives.isEmpty else { throw TVError.invalidConfiguration }
         return Subscription(origin: origin, importedAt: Date(), sites: sites, lives: lives, raw: raw)
     }
-    /// An M3U playlist, or a TXT one that opens with a `group,#genre#` header or a `name,url` channel,
-    /// with at least one channel. A malformed JSON configuration never qualifies.
+    /// An M3U playlist, or a TXT one whose first channel line is a `group,#genre#` header or a `name,url`
+    /// channel, with at least one channel. A malformed JSON configuration never qualifies. Decoded and
+    /// scanned as the loader reads it (#5505): a GBK list, or one opening with comment or update lines the
+    /// parser skips, imports bare just as it plays inside a configuration's `lives[]`.
     static func isLivePlaylist(_ data: Data, origin: URL) -> Bool {
-        guard let text = String(data: data, encoding: .utf8),
-              let first = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
-                .lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }) else { return false }
-        let parts = first.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        let playlist = first.hasPrefix("#EXTM3U") || first.hasPrefix("#EXTINF:")
-            || (parts.count == 2 && (parts[1] == "#genre#" || parts[1].contains("://")))
-        return playlist && (try? Playlist.parse(text, origin: origin)) != nil
+        let text = Playlist.text(data)
+        let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
+            .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(50)
+        for line in lines {
+            if line.hasPrefix("#EXTM3U") || line.hasPrefix("#EXTINF:") {
+                return (try? Playlist.parse(text, origin: origin)) != nil
+            }
+            // Lines the parser skips — comments, and lines with no comma to split a name from an address.
+            if line.hasPrefix("#") || !line.contains(",") { continue }
+            let parts = line.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            let playlist = parts.count == 2 && (parts[1] == "#genre#" || parts[1].contains("://"))
+            return playlist && (try? Playlist.parse(text, origin: origin)) != nil
+        }
+        return false
     }
 }
 
@@ -439,6 +448,9 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var alternates: [ChannelLine] = []
     /// The playlist's `tvg-id` (or `tvg-name`) for the channel, to find it in a program guide (#802). Saved.
     public var guideID: String? = nil
+    /// The live source this channel was loaded from, so favorites can be cleaned when that source is removed (#5655).
+    /// Saved with a favorite; older favorites have none and are matched by their address instead.
+    public var sourceID: String? = nil
     /// Provider-declared history support for this address, saved with favorites.
     public var catchup: ChannelCatchup? = nil
     /// A finite programme generated from a catchup declaration; never a live-room or automatic next-channel item.
@@ -450,6 +462,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         [self] + alternates.map {
             var line = Channel(name: name, group: group, url: $0.url, logo: logo, headers: $0.headers)
             line.guideID = guideID
+            line.sourceID = sourceID
             line.catchup = $0.catchup
             return line
         }
@@ -463,7 +476,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, catchup, replay, replaySource }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, sourceID, catchup, replay, replaySource }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -477,6 +490,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         resumePosition = try values.decodeIfPresent(Double.self, forKey: .resumePosition)
         alternates = try values.decodeIfPresent([ChannelLine].self, forKey: .alternates) ?? []
         guideID = try values.decodeIfPresent(String.self, forKey: .guideID)
+        sourceID = try values.decodeIfPresent(String.self, forKey: .sourceID)
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
         replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
