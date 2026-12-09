@@ -151,23 +151,8 @@ public struct MusicPlaylistReader: Sendable {
 
     // MARK: - Requests
 
-    func get(_ url: URL, agent: String = MusicHTTP.userAgent, headers: [String: String] = [:], limit: Int = pageLimit) async throws -> MusicHTTPResponse {
-        var request = MusicHTTP.request(url, timeout: Self.timeout, headers: headers)
-        request.setValue(agent, forHTTPHeaderField: "User-Agent")
-        let transport = self.transport, sent = request
-        let response = try await MusicHTTP.withTimeout(Self.timeout) { try await transport.send(sent, limit: limit) }
-        switch response.status {
-        case 200..<300: return response
-        case 404, 410: throw MusicPlaylistImportError.notFound
-        case 429: throw MusicProviderError.rateLimited(until: response.retryAfter())
-        default: throw MusicProviderError.invalidResponse("HTTP \(response.status)")
-        }
-    }
-
     func json(_ url: URL, agent: String = MusicHTTP.userAgent, headers: [String: String] = [:]) async throws -> JSONValue {
-        var request = MusicHTTP.request(url, timeout: Self.timeout, headers: headers)
-        request.setValue(agent, forHTTPHeaderField: "User-Agent")
-        return try await MusicHTTP.json(transport, request, timeout: Self.timeout)
+        try Self.decode(try await get(url, agent: agent, headers: headers))
     }
 
     func postJSON(_ url: URL, body: Data, agent: String = MusicHTTP.userAgent, headers: [String: String] = [:]) async throws -> JSONValue {
@@ -175,7 +160,33 @@ public struct MusicPlaylistReader: Sendable {
         request.setValue(agent, forHTTPHeaderField: "User-Agent")
         request.httpMethod = "POST"
         request.httpBody = body
-        return try await MusicHTTP.json(transport, request, timeout: Self.timeout)
+        return try Self.decode(try await send(request))
+    }
+
+    /// A long playlist's page may be several megabytes, more than the catalogs' JSON limit; a missing playlist is a
+    /// 404, not a broken answer.
+    func get(_ url: URL, agent: String = MusicHTTP.userAgent, headers: [String: String] = [:], limit: Int = pageLimit) async throws -> MusicHTTPResponse {
+        var request = MusicHTTP.request(url, timeout: Self.timeout, headers: headers)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        return try await send(request, limit: limit)
+    }
+
+    private func send(_ request: URLRequest, limit: Int = pageLimit) async throws -> MusicHTTPResponse {
+        let transport = self.transport
+        let response = try await MusicHTTP.withTimeout(Self.timeout) { try await transport.send(request, limit: limit) }
+        switch response.status {
+        case 200..<300:
+            if response.truncated { throw MusicProviderError.invalidResponse("answer too large") }
+            return response
+        case 404, 410: throw MusicPlaylistImportError.notFound
+        case 429: throw MusicProviderError.rateLimited(until: response.retryAfter())
+        default: throw MusicProviderError.invalidResponse("HTTP \(response.status)")
+        }
+    }
+
+    private static func decode(_ response: MusicHTTPResponse) throws -> JSONValue {
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: response.body) else { throw MusicProviderError.invalidResponse("not JSON") }
+        return value
     }
 
     /// "3:52", "1:02:03" or "00:04:30" in seconds.

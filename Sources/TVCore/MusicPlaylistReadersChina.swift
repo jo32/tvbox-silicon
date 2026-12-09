@@ -38,7 +38,7 @@ extension MusicPlaylistReader {
     // MARK: Kuwo
 
     func readKuwo(_ id: String) async throws -> MusicImportedPlaylist {
-        var songs: [MusicImportSong] = [], info: JSONValue?
+        var songs: [MusicImportSong] = [], info: JSONValue?, seen = Set<String>()
         for page in 0..<50 where songs.count < limit {
             try Task.checkCancellation()
             let url = MusicHTTP.url("https://nplserver.kuwo.cn/pl.svc", [
@@ -48,7 +48,8 @@ extension MusicPlaylistReader {
             let json = try await json(url)
             guard json["result"]?.string == "ok", json["title"] != nil else { throw MusicPlaylistImportError.notFound }
             info = info ?? json
-            let found = Self.kuwoSongs(json)
+            // A server that ignores the page number sends the first page again: that ends the list.
+            let found = Self.kuwoSongs(json).filter { seen.insert($0.track?.id ?? "").inserted }
             songs += found
             if found.isEmpty || songs.count >= json["total"]?.int ?? 0 { break }
         }
@@ -81,13 +82,13 @@ extension MusicPlaylistReader {
     func readMigu(_ id: String) async throws -> MusicImportedPlaylist {
         let info = try await json(MusicHTTP.url("https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/v2.0", [("playlistId", id)]), agent: Self.phoneAgent)
         guard info["code"]?.string == "000000", let data = info["data"], let title = data["title"]?.string else { throw MusicPlaylistImportError.notFound }
-        var songs: [MusicImportSong] = []
+        var songs: [MusicImportSong] = [], seen = Set<String>()
         for page in 1...60 where songs.count < limit {
             try Task.checkCancellation()
             let json = try await json(MusicHTTP.url("https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListSongs.do", [
                 ("musicListId", id), ("pageNo", String(page)), ("pageSize", "100"),
             ]), agent: Self.phoneAgent)
-            let found = Self.miguSongs(json)
+            let found = Self.miguSongs(json).filter { seen.insert($0.track?.id ?? "").inserted }
             songs += found
             if found.isEmpty || songs.count >= json["totalCount"]?.int ?? 0 { break }
         }
@@ -131,12 +132,12 @@ extension MusicPlaylistReader {
                                   agent: Self.phoneAgent, headers: ["mid": time, "Referer": "https://m3ws.kugou.com/share/index.php", "dfid": "-", "clienttime": time])
         guard let data = info["data"], let name = data["specialname"]?.string else { throw MusicPlaylistImportError.notFound }
         let total = data["songcount"]?.int
-        var songs: [MusicImportSong] = []
+        var songs: [MusicImportSong] = [], seen = Set<String>()
         for page in 1...40 where songs.count < limit {
             try Task.checkCancellation()
             let params = "specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=300&global_collection_id=\(collection)&userid=0&page=\(page)&type=1&area_code=1&appid=1005"
             let json = try await json(URL(string: "https://pubsongscdn.kugou.com/v2/get_other_list_file?\(params)&signature=\(Self.kugouSignature(params))")!)
-            let found = Self.kugouSongs(json)
+            let found = Self.kugouSongs(json).filter { seen.insert("\($0.title)|\($0.artistLine)|\($0.duration ?? 0)").inserted }
             songs += found
             if found.isEmpty || songs.count >= total ?? json[path: "data", "count"]?.int ?? 0 { break }
         }

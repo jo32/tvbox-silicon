@@ -248,13 +248,16 @@ public actor MusicPlaylistMatcher {
 
     private let reader: MusicPlaylistReader
     private let matcher: MusicPlaylistMatcher
-    private var task: Task<Void, Never>?
+    /// Ended when the page goes away and the session with it: the task holds the session only weakly.
+    @ObservationIgnored nonisolated(unsafe) private var task: Task<Void, Never>?
     static let concurrency = 3
     static let flushInterval: Duration = .milliseconds(300)
 
     public init(reader: MusicPlaylistReader = MusicPlaylistReader(), matcher: MusicPlaylistMatcher = MusicPlaylistMatcher()) {
         self.reader = reader; self.matcher = matcher
     }
+
+    deinit { task?.cancel() }
 
     public func count(_ state: MusicImportMatchState) -> Int { items.reduce(0) { $0 + ($1.match.state == state ? 1 : 0) } }
 
@@ -266,19 +269,26 @@ public actor MusicPlaylistMatcher {
     public func start(_ input: String) {
         task?.cancel()
         phase = .reading; playlist = nil; items = []; done = 0; stopped = false
-        task = Task { [reader] in
+        task = Task { [weak self, reader, matcher] in
+            let songs: [MusicImportSong]
             do {
                 let playlist = try await reader.read(input)
-                guard !Task.isCancelled else { return }
-                self.playlist = playlist
-                self.items = playlist.songs.map { Item(song: $0, match: .pending, included: false) }
-                self.phase = .matching
-                await self.matchAll(playlist.songs)
-                if !Task.isCancelled { self.phase = .finished }
+                guard !Task.isCancelled, let session = self else { return }
+                session.playlist = playlist
+                session.items = playlist.songs.map { Item(song: $0, match: .pending, included: false) }
+                session.phase = .matching
+                songs = playlist.songs
             } catch {
                 guard !Task.isCancelled, !(error is CancellationError) else { return }
-                self.phase = .failed(error.localizedDescription)
+                self?.phase = .failed(error.localizedDescription)
+                return
             }
+            await Self.match(songs, with: matcher) { [weak self] results in
+                guard let self else { return false }
+                self.apply(results)
+                return true
+            }
+            if !Task.isCancelled { self?.phase = .finished }
         }
     }
 
@@ -292,8 +302,9 @@ public actor MusicPlaylistMatcher {
         }
     }
 
-    private func matchAll(_ songs: [MusicImportSong]) async {
-        let matcher = self.matcher
+    /// Matches `songs` a few at a time, handing results over in batches; `deliver` answers false once nobody listens.
+    private static func match(_ songs: [MusicImportSong], with matcher: MusicPlaylistMatcher,
+                              deliver: @MainActor ([(Int, MusicImportMatch)]) -> Bool) async {
         var waiting: [(Int, MusicImportMatch)] = []
         var flushed = ContinuousClock.now
         await withTaskGroup(of: (Int, MusicImportMatch).self) { group in
@@ -307,12 +318,13 @@ public actor MusicPlaylistMatcher {
                 if Task.isCancelled { group.cancelAll(); break }
                 waiting.append(result)
                 if ContinuousClock.now - flushed >= Self.flushInterval {
-                    apply(waiting); waiting.removeAll(keepingCapacity: true); flushed = .now
+                    if !deliver(waiting) { group.cancelAll(); return }
+                    waiting.removeAll(keepingCapacity: true); flushed = .now
                 }
                 if next < songs.count { add() }
             }
         }
-        apply(waiting.filter { $0.1.state != .pending })
+        _ = deliver(waiting.filter { $0.1.state != .pending })
     }
 
     /// Results reach the list a batch at a time, so a long playlist isn't redrawn for every song.
@@ -341,6 +353,17 @@ public actor MusicPlaylistMatcher {
         guard items.indices.contains(id), items[id].match.track != nil || !included else { return }
         items[id].included = included
     }
+
+    #if DEBUG
+    /// A finished (or half-finished) review without any request, for screenshots (`-qaImportDemo`).
+    public func showForQA(_ playlist: MusicImportedPlaylist, matches: [MusicImportMatch], finished: Bool) {
+        task?.cancel(); task = nil
+        self.playlist = playlist
+        items = zip(playlist.songs, matches).map { Item(song: $0, match: $1, included: $1.track != nil && $1.state != .notFound) }
+        done = matches.filter { $0.state != .pending }.count
+        phase = finished ? .finished : .matching
+    }
+    #endif
 
     /// Every unsure song in or out at once.
     public func includeUnsure(_ included: Bool) {
