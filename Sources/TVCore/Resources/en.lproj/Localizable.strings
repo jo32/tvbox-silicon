@@ -1126,6 +1126,7 @@
 "Start Speed" = "Start Speed";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes.";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.";
+"Hold the right arrow key to play at this speed." = "Hold the right arrow key to play at this speed.";
 "Slide sideways to change the speed, or down to keep it" = "Slide sideways to change the speed, or down to keep it";
 "Slowed down to keep up with the connection" = "Slowed down to keep up with the connection";
 "This video plays at up to %@" = "This video plays at up to %@";
