@@ -54,6 +54,19 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(Favorites(defaults: defaults).items.count == 1)
 }
 
+@Test @MainActor func removingLiveSourcesDropsTheirFavoritesOnly() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let favorites = Favorites(defaults: defaults)
+    var gone = channel("Gone", url: "https://example.com/gone.m3u8"); gone.sourceID = "removed"
+    var kept = channel("Kept", url: "https://example.com/kept.m3u8"); kept.sourceID = "other"
+    let legacy = channel("Legacy", url: "https://example.com/legacy.m3u8"), legacyKept = channel("LegacyKept", url: "https://example.com/legacykept.m3u8")
+    for item in [gone, kept, legacy, legacyKept] { favorites.toggle(.live(item)) }
+    favorites.removeLive(sourceIDs: ["removed"], channelIDs: [legacy.id])
+    #expect(Set(favorites.liveChannels.map(\.name)) == ["Kept", "LegacyKept"])
+}
+
 @Test @MainActor func togglingAFavoriteInsertsItFirstAndRemovesTheSameItem() throws {
     let suite = "favorites." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

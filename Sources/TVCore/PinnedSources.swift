@@ -24,6 +24,18 @@ import Observation
         onChange?()
     }
 
+    public func move(_ site: Site, origin: URL, by offset: Int) {
+        let pinnedKey = key(site, origin: origin)
+        guard let index = keys.firstIndex(of: pinnedKey) else { return }
+        let target = min(max(index + min(max(offset, -keys.count), keys.count), 0), keys.count - 1)
+        guard target != index else { return }
+        keys.remove(at: index)
+        keys.insert(pinnedKey, at: target)
+        defaults.set(keys, forKey: "pinnedSources.v1")
+        revision += 1
+        onChange?()
+    }
+
     /// Keys saved under a subscription's old address, moved to its new one (#982).
     public func moveOrigin(from old: URL, to new: URL) {
         let next = EpisodeSkipSettings.rescope(keys, from: old, to: new)

@@ -21,6 +21,9 @@ struct MusicNowPlayingScreen: View {
     @State private var showsSongInfo = false
     @State private var showsSkip = false
     @State private var showsLyricsPicker = false
+    /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
+    @State private var showsLyricsLook = false
+    @State private var showsSound = false
     /// The lyrics' timing over the lines, from the menu; it hides itself again.
     @State private var showsTiming = false
     /// The song's music video, once found (#3715).
@@ -57,6 +60,8 @@ struct MusicNowPlayingScreen: View {
         }
         .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
         .modifier(MusicSkinRefusalToast())
+        // Add to Playlist › New Playlist… asks for its name here, over the root's (#3551).
+        .musicPlaylistPrompts()
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -100,6 +105,8 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
+        .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
+        .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -319,6 +326,10 @@ struct MusicNowPlayingScreen: View {
                         Label(L10n.text("Chinese Script"), systemImage: "character")
                     }
                 }
+                Button { showsLyricsLook = true } label: {
+                    Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette")
+                }
+                .accessibilityIdentifier("music.lyricsLook.open")
                 Divider()
             }
             if music.sourceStream != nil {
@@ -326,6 +337,9 @@ struct MusicNowPlayingScreen: View {
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
             }
+            // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
+            if music.offersQuality { MusicQualityMenu() }
+            MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             // Listening chapters play faster or slower (#2540); songs have no speed.

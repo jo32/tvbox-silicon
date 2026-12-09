@@ -314,16 +314,20 @@ public struct MusicLyricsLoader: Sendable {
     /// Looks up a track no lyrics catalog lists, such as a music extension's own song, by title and artist (#1058).
     let companions: MusicCompanionFinder?
     let online: MusicOnlineTTMLSource?
-    public init(sources: [any MusicLyricsSource], companions: MusicCompanionFinder? = nil) {
-        self.sources = sources; self.companions = companions; self.online = nil
+    /// The listener's own lyrics server (#2026), when one is set and switched on.
+    let api: MusicLyricsAPISource?
+    public init(sources: [any MusicLyricsSource], companions: MusicCompanionFinder? = nil, api: MusicLyricsAPISource? = nil) {
+        self.sources = sources; self.companions = companions; self.online = nil; self.api = api
     }
     public init(transport: MusicTransport = URLSessionMusicTransport(),
-                onlineSettings: MusicOnlineTTMLSettings = .load(), onlineCache: MusicOnlineTTMLCache = .shared) {
+                onlineSettings: MusicOnlineTTMLSettings = .load(), onlineCache: MusicOnlineTTMLCache = .shared,
+                apiSettings: MusicLyricsAPISettings = .load()) {
         let sources: [any MusicLyricsSource] = [QQMusicCatalog(transport: transport), NeteaseMusicCatalog(transport: transport)]
         let catalogs = MusicSearchModel.defaultCatalogs(transport: transport).filter { catalog in sources.contains { $0.platform == catalog.platform } }
         self.sources = sources
         self.companions = MusicCompanionFinder(catalogs: catalogs)
         self.online = MusicOnlineTTMLSource(settings: onlineSettings, transport: transport, cache: onlineCache)
+        self.api = apiSettings.isActive ? MusicLyricsAPISource(settings: apiSettings, transport: transport) : nil
     }
 
     /// With a callback, catalog lyrics are reported while online TTML loads. The callback runs at most once,
@@ -356,8 +360,14 @@ public struct MusicLyricsLoader: Sendable {
     private enum LoadResult: Sendable { case online(MusicLyrics?), catalog(MusicLyrics?) }
 
     /// Separate from the catalog load so the player can show catalog lyrics while the optional TTML is fetched.
+    /// Word-timed TTML wins; the listener's own lyrics server (#2026) is asked at the same time and comes next,
+    /// ahead of the catalogs' lyrics, which its timed lyrics replace once it answers. Untimed text from it never
+    /// replaces timed lyrics, so it is left out here.
     public func onlineLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {
-        await online?.lyrics(for: track, playing: platform)
+        guard let api else { return await online?.lyrics(for: track, playing: platform) }
+        async let own = api.lyrics(for: track, playing: platform)
+        if let ttml = await online?.lyrics(for: track, playing: platform) { return ttml }
+        return await own.flatMap { $0.synced ? $0 : nil }
     }
 
     public func catalogLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {

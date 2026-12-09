@@ -495,6 +495,25 @@ private struct SourcesProvider: MusicStreamAlternatives {
     await #expect(throws: MusicProviderError.upstreamRisk) { try await nothing.select(track, preference: .losslessPreferred) }
 }
 
+@Test func aSongWhoseOwnCatalogHasNoChannelIsLookedUpInTheOthers() async throws {
+    // #5297: with the QQ Music channels turned off, a QQ Music song failed at once ("no resource") although the
+    // NetEase channel that had been playing it through the lookup was still on.
+    let track = qqTrack("倒强", ["五月天"], duration: 271.2, id: "qqmid")
+    let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { id in
+        #expect(id == "386175")
+        return stream("/flac/16/44100/271.3")
+    }
+    let netease = FakeCatalog(platform: .netease) { _ in [neteaseTrack("倒强", ["五月天"], duration: 271.0, id: "386175")] }
+    let resolver = MusicResolver(routes: .test, providers: [gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [netease]))
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "386175")
+    // No same recording there: still "no resource", as before.
+    let nothing = MusicResolver(routes: .test, providers: [gd], prober: MusicProber(transport: audioTransport(), inspector: nil), health: MusicHealth(file: nil),
+                                companions: MusicCompanionFinder(catalogs: [FakeCatalog(platform: .netease) { _ in [neteaseTrack("倒强", ["别人"], duration: 271, id: "1")] }]))
+    await #expect(throws: MusicProviderError.noResource) { try await nothing.select(track, preference: .losslessPreferred) }
+}
+
 @Test func anExtensionSongFindsItsLyricsThroughACatalog() async throws {
     // #1058: a music extension's song lists only its .ext id, so no lyrics catalog was ever asked.
     let track = MusicTrack(platform: .ext, songID: "listenify:42", title: "无悔当下", artists: ["梦涵"], duration: 233)

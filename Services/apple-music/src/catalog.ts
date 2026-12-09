@@ -149,3 +149,39 @@ export async function album(apple: AppleMusic, storefront: string, title: string
     copyright: text(a.copyright), tracks: list(entry.relationships?.tracks?.data, song),
   };
 }
+
+export interface Playlist {
+  id: string;
+  name: string;
+  curator: string | null;
+  artwork: string | null;
+  /// Songs read: all of them up to `PLAYLIST_LIMIT`.
+  trackCount: number;
+  tracks: Song[];
+}
+
+/// The most songs read from one playlist: ten requests of a hundred.
+export const PLAYLIST_LIMIT = 1000;
+
+/// A public playlist for Import Playlist in Music: its details carry the first hundred songs, the rest come a hundred
+/// at a time from its tracks.
+export async function playlist(apple: AppleMusic, storefront: string, id: string): Promise<Playlist | null> {
+  const detail = await apple.get(`/catalog/${storefront}/playlists/${encodeURIComponent(id)}`);
+  const entry = detail?.data?.[0];
+  const a = entry?.attributes;
+  if (!entry?.id || !text(a?.name)) return null;
+  const first = entry.relationships?.tracks;
+  const tracks = list(first?.data, song);
+  let next: string | null = text(first?.next);
+  for (let offset = tracks.length; next && tracks.length < PLAYLIST_LIMIT && offset < PLAYLIST_LIMIT; offset += 100) {
+    const page = await apple.get(`/catalog/${storefront}/playlists/${encodeURIComponent(id)}/tracks`, { limit: 100, offset });
+    const found = list(page?.data, song);
+    if (found.length === 0) break;
+    tracks.push(...found);
+    next = text(page?.next);
+  }
+  return {
+    id: String(entry.id), name: a.name.trim(), curator: text(a.curatorName), artwork: text(a.artwork?.url),
+    trackCount: Math.min(tracks.length, PLAYLIST_LIMIT), tracks: tracks.slice(0, PLAYLIST_LIMIT),
+  };
+}

@@ -118,27 +118,65 @@ public enum DanmakuSource {
 enum BilibiliDanmaku {
     static let segment = 360.0
 
+    /// How many segments are asked for at once. All of a long video's at once (24 for two hours), again on every
+    /// opening, made the service refuse the lot after two or three openings: it answers `{"code":-352}` with status
+    /// 200, which read as "no comments", so the same video had comments one time and none the next (#5639).
+    static let wave = 4
+    /// One segment's answer: its comments (none past the end of the video), or the service refusing to answer.
+    enum Segment: Sendable { case comments([Danmaku]), refused }
+
+    /// The comments of the videos opened last, so that opening one again asks for nothing. Only complete answers.
+    nonisolated(unsafe) private static var kept: [(cid: String, comments: [Danmaku])] = []
+    private static let lock = NSLock()
+
     static func load(cid: String, duration: Double?, session: URLSession) async -> [Danmaku] {
+        await load(cid: cid, duration: duration) { await fetch(cid: cid, index: $0, session: session) }
+    }
+
+    static func load(cid: String, duration: Double?, fetch: @escaping @Sendable (Int) async -> Segment) async -> [Danmaku] {
+        if let known = lock.withLock({ kept.first { $0.cid == cid }?.comments }) { return known }
         // Unknown length: try the first hour; segments past the end come back empty.
         let count = max(1, min(60, Int(((duration ?? 3600) / segment).rounded(.up))))
-        let segments = await withTaskGroup(of: [Danmaku].self) { group in
-            for index in 1...count {
-                group.addTask { await fetch(cid: cid, index: index, session: session) }
+        var all: [Danmaku] = [], refused = false, next = 1
+        // A few at a time, in order, and no further once the service refuses: asking on only keeps it refusing.
+        while next <= count, !refused, !Task.isCancelled {
+            let indexes = next...min(count, next + wave - 1)
+            next += wave
+            let replies = await withTaskGroup(of: Segment.self) { group in
+                for index in indexes { group.addTask { await fetch(index) } }
+                return await group.reduce(into: [Segment]()) { $0.append($1) }
             }
-            return await group.reduce(into: [[Danmaku]]()) { $0.append($1) }
+            for reply in replies {
+                switch reply {
+                case .comments(let comments): all += comments
+                case .refused: refused = true
+                }
+            }
         }
-        let all = segments.flatMap { $0 }.sorted { $0.time < $1.time }
-        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)")
+        all.sort { $0.time < $1.time }
+        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)\(refused ? " refused" : "")")
+        if !refused, !all.isEmpty, !Task.isCancelled {
+            lock.withLock {
+                kept.removeAll { $0.cid == cid }
+                kept.append((cid, all))
+                if kept.count > 6 { kept.removeFirst() }
+            }
+        }
         return all
     }
 
-    private static func fetch(cid: String, index: Int, session: URLSession) async -> [Danmaku] {
+    private static func fetch(cid: String, index: Int, session: URLSession) async -> Segment {
         var components = URLComponents(string: "https://api.bilibili.com/x/v2/dm/web/seg.so")!
         components.queryItems = [URLQueryItem(name: "type", value: "1"), URLQueryItem(name: "oid", value: cid), URLQueryItem(name: "segment_index", value: String(index))]
         var request = URLRequest(url: components.url!, timeoutInterval: 15)
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
-        return parse(data)
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return .comments([]) }
+        return isRefusal(data) ? .refused : .comments(parse(data))
+    }
+
+    /// A refusal is a short JSON object in place of the protobuf reply, which never starts with `{`.
+    static func isRefusal(_ data: Data) -> Bool {
+        data.first == UInt8(ascii: "{") && data.count < 512
     }
 
     /// `DmSegMobileReply { repeated DanmakuElem elems = 1; }`, where DanmakuElem has progress (2, ms),

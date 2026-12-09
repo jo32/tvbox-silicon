@@ -120,3 +120,110 @@ struct MusicLyricsMirrorEditor: View {
         dismiss()
     }
 }
+
+/// The listener's own lyrics server (#2026), such as LrcApi: asked by title, artist, album and length. Off by default.
+struct MusicLyricsServerSection: View {
+    @Environment(Store.self) private var store
+    let edit: () -> Void
+
+    private var enabled: Binding<Bool> {
+        Binding(get: { store.music.lyricsAPISettings.enabled }, set: { store.music.lyricsAPISettings.enabled = $0 })
+    }
+    private var address: String {
+        URLComponents(string: store.music.lyricsAPISettings.address)?.host ?? L10n.text("Not Set")
+    }
+    private var hasAddress: Bool { !store.music.lyricsAPISettings.address.isEmpty }
+    static var note: String {
+        L10n.text("Asks your own lyrics server, such as LrcApi, for each song's lyrics. It receives the song's title, artist, album and length. Timed lyrics from it replace the catalogs' lyrics; word-timed TTML still comes first.")
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        TVSettingsSection(title: L10n.text("My Lyrics Server"), footer: Self.note) {
+            TVSettingsToggle(title: L10n.text("Use My Lyrics Server"), isOn: enabled).disabled(!hasAddress)
+            TVSettingsAction(title: L10n.text("Server Address"), value: address) { edit() }
+                .accessibilityIdentifier("music.lyricsServer.address")
+        }
+        #else
+        Section {
+            Toggle(L10n.text("Use My Lyrics Server"), isOn: enabled).settingsSwitch().disabled(!hasAddress)
+                .accessibilityIdentifier("music.lyricsServer.enabled")
+            Button { edit() } label: {
+                HStack {
+                    Text(L10n.text("Server Address"))
+                    Spacer()
+                    Text(address).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .accessibilityIdentifier("music.lyricsServer.address")
+        } header: {
+            Text(L10n.text("My Lyrics Server"))
+        } footer: {
+            Text(Self.note)
+        }
+        #endif
+    }
+}
+
+struct MusicLyricsServerEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var valid: Bool { trimmed.isEmpty || MusicLyricsAPISettings.isValidAddress(trimmed) }
+    private var note: String {
+        L10n.text("An HTTPS address, such as https://example.com/lyrics. The song is sent as the title, artist, album and duration query items, or where {title}, {artist}, {album} and {duration} appear in the address. The server answers with LRC or TTML text, or JSON holding it.")
+    }
+    private var invalid: String { L10n.text("Enter an HTTPS address, or leave it empty.") }
+
+    var body: some View {
+        Group {
+            #if os(tvOS)
+            TVSettingsSubpage(symbol: "server.rack", title: L10n.text("My Lyrics Server")) {
+                TVSettingsSection(footer: note) {
+                    TVSettingsField(title: L10n.text("Server Address"), text: $draft, emptyValue: L10n.text("Not Set"))
+                        .accessibilityIdentifier("music.lyricsServer.field")
+                    TVSettingsAction(title: L10n.text("Save")) { save() }.disabled(!valid)
+                }
+                if !valid {
+                    TVSettingsSection { Text(invalid).foregroundStyle(.secondary) }
+                }
+            }
+            #else
+            MusicSheet(title: L10n.text("My Lyrics Server"), symbol: "server.rack") {
+                Form {
+                    Section {
+                        TextField(L10n.text("Server Address"), text: $draft)
+                            .accessibilityIdentifier("music.lyricsServer.field")
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            #endif
+                        if !valid {
+                            Text(invalid).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } footer: { Text(note) }
+                    Section {
+                        Button(L10n.text("Save")) { save() }.disabled(!valid)
+                            .accessibilityIdentifier("music.lyricsServer.save")
+                    }
+                }
+                #if os(macOS)
+                .formStyle(.grouped)
+                #endif
+            }
+            #endif
+        }
+        .onAppear { draft = store.music.lyricsAPISettings.address }
+    }
+
+    private func save() {
+        guard valid else { return }
+        store.music.lyricsAPISettings.address = trimmed
+        // A server set for the first time is used at once; one removed stops being asked.
+        store.music.lyricsAPISettings.enabled = !trimmed.isEmpty
+        dismiss()
+    }
+}

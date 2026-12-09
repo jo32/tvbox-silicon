@@ -217,6 +217,12 @@ struct RootView: View {
         .alert(L10n.text("Unable to Complete"), isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button(L10n.text("OK"), role: .cancel) { store.error = nil }
         } message: { Text(store.error ?? "") }
+        #if os(iOS)
+        // Now Playing covers this on iPhone and iPad, so it asks while it is open.
+        .musicPlaylistPrompts(active: !store.music.presentsPlayer)
+        #else
+        .musicPlaylistPrompts()
+        #endif
     }
 
     #if !os(macOS)

@@ -242,11 +242,27 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     private func resolve(_ id: String, run: UUID) async throws -> Channel {
         guard let track = item(id: id)?.track else { throw CancellationError() }
         let preferences = MusicPreferences.load()
-        let selection = try await MusicResolver(preferences: preferences).select(track, preference: preferences.quality)
+        // A song of the listener's own server downloads the original file from there.
+        let resolver = MusicResolver(preferences: preferences), selection: MusicPlaybackSelection
+        do {
+            if let own = try await MusicOwnPlayback.selection(for: track, download: true) {
+                selection = own
+            } else {
+                selection = try await resolver.select(track, preference: preferences.quality)
+            }
+        } catch MusicProviderError.noChannels where resolver.hasChannels {
+            // LX Music sources were asked and had nothing for this song: said as the player says it, not as
+            // "none of your subscriptions lists music channels", which sent listeners looking for a subscription (#5175).
+            throw NoSourceCouldPlay()
+        }
         guard running[id]?.run == run else { throw CancellationError() }
         update(id) { $0.candidate = selection.candidate; $0.probe = selection.probe }
         Diagnostics.shared.record(.info, "music", "download \(selection.candidate.provider.rawValue) \(selection.probe.format.label)")
         return Channel(name: track.title, url: selection.stream.url, headers: selection.stream.headers)
+    }
+
+    private struct NoSourceCouldPlay: LocalizedError {
+        var errorDescription: String? { L10n.text("No LX Music source could play it.") }
     }
 
     private func apply(_ note: TransferNote, to id: String, run: UUID) {
@@ -322,7 +338,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     private nonisolated static func saveArtwork(_ url: URL?) async {
         guard let url else { return }
         let file = artworkFile(for: url)
-        guard !FileManager.default.fileExists(atPath: file.path), let data = try? await HTTPClient().get(url).0 else { return }
+        guard !FileManager.default.fileExists(atPath: file.path) else { return }
+        let fetched: Data? = MusicOwnArtwork.handles(url) ? await MusicOwnArtwork.data(for: url) : try? await HTTPClient().get(url).0
+        guard let data = fetched else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }

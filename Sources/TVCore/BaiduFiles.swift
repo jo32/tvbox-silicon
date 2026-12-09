@@ -34,6 +34,9 @@ actor BaiduFiles {
     private var jar = CookieJar()
     /// Whether the sign-in it was asked for is an SVIP, and when it was asked.
     private var membership: (cookie: String, svip: Bool, asked: Date)?
+    /// The names of the cookies the last request carried and of those its answer set, for the diagnostic line of a
+    /// request Baidu answered as not signed in (#5520). Names only.
+    private var lastCookies: (sent: [String], set: [String]) = ([], [])
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Int) async throws -> Void)? = nil) {
@@ -140,7 +143,10 @@ actor BaiduFiles {
                 let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
                 let code = Self.number(answer["errno"]) ?? -1
                 Diagnostics.shared.record(.info, "files", "baidu streaming \(quality) status=\(status) errno=\(code)")
-                if Self.signedOut(code) { throw CloudFilesError.signInRequired(name) }
+                if Self.signedOut(code) {
+                    Diagnostics.shared.record(.info, "files", "baidu streaming refused: cookies sent=\(lastCookies.sent.sorted().joined(separator: ",")) set=\(lastCookies.set.sorted().joined(separator: ","))")
+                    throw CloudFilesError.signInRequired(name)
+                }
                 // Asked to wait first; asked once per quality, so a token that never works doesn't loop.
                 if code == 133, let offered = answer["adToken"] as? String, !offered.isEmpty, token != offered {
                     token = offered
@@ -252,9 +258,10 @@ actor BaiduFiles {
         var request = build(url, method, body, jar.header)
         var visited = Set([url.absoluteString])
         for _ in 0..<Self.redirectLimit {
+            let sent = jar.cookieNames
             let (data, response) = try await session.data(for: request)
             let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
-            jar.update(http)
+            lastCookies = (sent, jar.update(http))
             guard (300..<400).contains(http.statusCode),
                   let location = http.value(forHTTPHeaderField: "Location"),
                   let next = URL(string: location, relativeTo: http.url ?? request.url) else {
