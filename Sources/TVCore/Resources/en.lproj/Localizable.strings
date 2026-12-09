@@ -3673,6 +3673,7 @@
 
 /* Music › Sound: equalizer, effects, volume leveling, crossfade, quality (#1861, #4396, #4407, #4480, #4882) */
 "%@ Hz" = "%@ Hz";
+"%@ kHz" = "%@ kHz";
 "%lld sec" = "%lld sec";
 "Already playing in that quality." = "Already playing in that quality.";
 "Bass Boost" = "Bass Boost";

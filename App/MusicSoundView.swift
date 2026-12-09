@@ -14,6 +14,11 @@ struct MusicSoundView: View {
 }
 
 enum MusicSoundText {
+    /// A band's name: "31 Hz" ... "1 kHz" ... "16 kHz".
+    static func band(_ index: Int) -> String {
+        let label = MusicEqualizerDesign.labels[index]
+        return label.hasSuffix("K") ? L10n.text("%@ kHz", String(label.dropLast())) : L10n.text("%@ Hz", label)
+    }
     static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
     static func decibels(_ value: Double) -> String { value == 0 ? "0 dB" : String(format: "%+.1f dB", value) }
     static func effect(_ value: Double, neutral: Double = 0) -> String { value == neutral ? L10n.text("Off") : percent(value) }
@@ -111,7 +116,7 @@ struct MusicEqualizerGraph: View {
             VStack {
                 ForEach(bands.indices, id: \.self) { band in
                     Slider(value: Binding(get: { bands[band] }, set: { onChange?(band, $0) }), in: -12...12, step: 0.5) {
-                        Text(L10n.text("%@ Hz", MusicEqualizerDesign.labels[band]))
+                        Text(MusicSoundText.band(band))
                     }
                     .accessibilityValue(MusicSoundText.decibels(bands[band]))
                 }
@@ -312,7 +317,7 @@ struct MusicSoundTVPage: View {
                     }
                     .glassRow()
                     ForEach(MusicEqualizerDesign.frequencies.indices, id: \.self) { band in
-                        MusicSoundStepper(title: L10n.text("%@ Hz", MusicEqualizerDesign.labels[band]),
+                        MusicSoundStepper(title: MusicSoundText.band(band),
                                           value: Binding(get: { sound.settings.curve.bands[band] }, set: { sound.setBand(band, to: $0) }),
                                           range: -12...12, step: 1, text: MusicSoundText.decibels)
                             .focused($focusedBand, equals: band)
