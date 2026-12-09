@@ -45,7 +45,7 @@ import TVCore
     private(set) var resumingHistoryID: String?
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
-     var subscription: Subscription?
+         var subscription: Subscription?
     private var subscriptionsLoaded = false
     private var loadedLiveChannels: [Channel] = []
     /// The address being typed in to add a subscription.
