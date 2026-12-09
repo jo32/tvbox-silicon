@@ -398,19 +398,38 @@ struct AccountView: View {
         }
     }
 
-    /// Whether the titles they watch show them in those titles' audiences (Discover's covers, the Audience page).
+    /// Whether the titles they watch show them in those titles' audiences (Discover's covers, the Audience page), and
+    /// whether their profile lists them (only while sharing: off already hides everything).
     @ViewBuilder private func sharingSection(_ social: Account.Social) -> some View {
         let sharing = Binding(get: { social.sharing }, set: { on in setSharing(on) })
-        SettingsGroup(title: L10n.text("Audience"),
-                      footer: L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")) {
+        let history = Binding(get: { social.showsHistory }, set: { on in setHistoryShown(on) })
+        let footer = L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")
+            + (social.sharing ? "\n\n" + L10n.text("People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.") : "")
+        SettingsGroup(title: L10n.text("Audience"), footer: footer) {
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
+            if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
             #else
             Toggle(isOn: sharing) {
                 Label { Text(L10n.text("Share What I Watch")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .teal) }
             }
             .disabled(accounts.busy)
+            if social.sharing {
+                Toggle(isOn: history) {
+                    Label { Text(L10n.text("Show History on My Profile")) } icon: { SettingsIcon(symbol: "clock.arrow.circlepath", tint: .indigo) }
+                }
+                .disabled(accounts.busy)
+                .accessibilityIdentifier("account.audience.history")
+            }
             #endif
+        }
+    }
+
+    private func setHistoryShown(_ shown: Bool) {
+        error = nil
+        notice = nil
+        Task {
+            do { try await accounts.setHistoryShown(shown) } catch { show(error) }
         }
     }
 

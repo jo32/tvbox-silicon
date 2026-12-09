@@ -93,10 +93,12 @@ public enum Audience {
         public var memberSince: Double?
         public var providers: [String]
         public var points: Points
-        public var watched: WatchedList
+        /// False when they hide what they watched; `watched` is nil then.
+        public var history: Bool?
+        public var watched: WatchedList?
     }
 
-    public enum ProfileFailure: Error { case notShared }
+    public enum ProfileFailure: Error { case notShared, historyHidden }
 
     /// A person's public profile; `ProfileFailure.notShared` once they stopped sharing (or there is no such person).
     public static func profile(_ id: String, session: URLSession = .shared) async throws -> Profile {
@@ -122,6 +124,7 @@ public enum Audience {
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(History.self, from: data)
         case 404: throw ProfileFailure.notShared
+        case 403: throw ProfileFailure.historyHidden
         default: throw AccountService.Failure.failed
         }
     }

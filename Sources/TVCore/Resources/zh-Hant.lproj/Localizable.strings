@@ -3796,3 +3796,6 @@
 "Recently Watched" = "最近看過";
 "See All (%lld)" = "全部（%lld）";
 "Titles watched: %lld" = "看過的作品：%lld";
+"Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
+"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
+"%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";

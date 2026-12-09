@@ -172,6 +172,9 @@ public struct Account: Codable, Sendable, Equatable {
         public var avatar: URL?
         /// Whether what they watch (titles matched on TMDB) shows in those titles' audiences.
         public var sharing: Bool
+        /// Whether their profile lists what they watched (nil from a server from before: shown).
+        public var history: Bool?
+        public var showsHistory: Bool { history ?? true }
     }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
@@ -459,6 +462,12 @@ public enum AccountService {
     /// Shares what the person watches in titles' audiences, or stops (which also forgets what was shared).
     public static func setSharing(_ sharing: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["sharing": sharing]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Whether the profile others open lists what they watched; off keeps them in audiences.
+    public static func setHistoryShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["history": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 

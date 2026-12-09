@@ -18,7 +18,13 @@ struct AudienceProfileView: View {
                 card.frame(maxWidth: .infinity)
                 if let profile {
                     stats(profile.points)
-                    if !profile.watched.items.isEmpty { watched(profile.watched) }
+                    if let list = profile.watched {
+                        if !list.items.isEmpty { watched(list) }
+                    } else if profile.history == false {
+                        Label(L10n.text("%@ keeps their watch history private.", person.shownName), systemImage: "eye.slash")
+                            .font(.system(size: Metrics.heading * 0.7, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                            .frame(maxWidth: .infinity).padding(.top, 10)
+                    }
                 } else if gone {
                     message(L10n.text("This person no longer shares what they watch."))
                 } else if failed {
@@ -237,6 +243,7 @@ struct AudienceHistoryView: View {
     @State private var loading = false
     @State private var failed = false
     @State private var gone = false
+    @State private var hidden = false
 
     #if os(tvOS)
     private let poster: CGFloat = 200, gap: CGFloat = 40, gutter: CGFloat = 80
@@ -258,6 +265,9 @@ struct AudienceHistoryView: View {
                 }
                 if gone {
                     Text(L10n.text("This person no longer shares what they watch.")).foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity)
+                } else if hidden {
+                    Label(L10n.text("%@ keeps their watch history private.", name), systemImage: "eye.slash").foregroundStyle(.white.opacity(0.7))
                         .frame(maxWidth: .infinity)
                 } else if failed {
                     Button(L10n.text("Try Again")) { Task { await loadMore() } }.frame(maxWidth: .infinity)
@@ -292,6 +302,9 @@ struct AudienceHistoryView: View {
             failed = false
         } catch Audience.ProfileFailure.notShared {
             gone = true; next = nil
+        } catch Audience.ProfileFailure.historyHidden {
+            // They hid it since the profile was opened.
+            hidden = true; next = nil
         } catch {
             failed = true
         }

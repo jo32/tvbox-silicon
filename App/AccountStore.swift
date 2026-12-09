@@ -227,6 +227,10 @@ import TVCore
         keep(try await withSession { try await AccountService.setSharing(sharing, token: $0) })
     }
 
+    func setHistoryShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
+    }
+
     // MARK: Yingxia Pro on TestFlight (Settings › Account › Join Yingxia Pro on TestFlight)
 
     /// Runs a call with the session; a session the server no longer knows signs out here too.
