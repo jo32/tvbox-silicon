@@ -37,16 +37,19 @@ struct TurntableInputs: Equatable, Sendable {
 /// in walnut wood with a turned-metal platter (turntable-walnut.glb, built by Design/turntable/walnut.py). Both play
 /// the same records from the same shelf; the viewer picks one in the player.
 enum TurntableDeck: String, CaseIterable, Sendable {
-    case classic, walnut
+    case classic, walnut, graphite
 
     /// The viewer's pick (UserDefaults).
     static let key = "music.turntable.deck"
+
+    /// The deck on the stage until the viewer picks another: the wooden one.
+    static let standard = TurntableDeck.walnut
 
     /// The deck's own model in the app; nil for the one in turntable.glb, which also holds the record and the sleeve.
     var resource: String? {
         switch self {
         case .classic: nil
-        case .walnut: "turntable-walnut"
+        case .walnut, .graphite: "turntable-walnut"
         }
     }
 
@@ -74,7 +77,7 @@ enum TurntableDeck: String, CaseIterable, Sendable {
         case .classic:
             Shape(discCenter: SIMD3(-0.00831, 0.06398, 0.0074), armRaised: -4.5, armLowered: -0.511, leadInYaw: -10.502, runOutSwing: 16,
                   reach: 40, low: SIMD3(-0.205, 0, -0.2), high: SIMD3(0.205, 0.12, 0.19))
-        case .walnut:
+        case .walnut, .graphite:
             // Its pivot stands further from the platter, so the arm swings further round to reach the record: three
             // times as far to the lead-in. With no lid to wait for either, the arm moves that much more briskly, or the
             // needle would be slow to the record.
@@ -332,7 +335,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             }
         }
         sleeveTemplate.enumerateHierarchy { item, _ in item.castsShadow = false }
-        if kind == .walnut {
+        if kind != .classic {
             dressWalnut()
             // No smoked lid over the record here: its label, lit directly, is toned down so a pale cover doesn't glare.
             label?.multiply.contents = CGColor(gray: 0.5, alpha: 1)
@@ -918,16 +921,31 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             for material in item.geometry?.materials ?? [] {
                 switch material.name {
                 case "Walnut veneer":
-                    if let grain = Self.walnutGrain() {
+                    // One model, two finishes: oiled dark walnut, or smooth satin graphite metal.
+                    if kind == .walnut, let grain = Self.woodGrain() {
                         material.diffuse.contents = grain
                         material.diffuse.wrapS = .repeat
                         material.diffuse.wrapT = .repeat
                         material.diffuse.mipFilter = .linear
                         material.diffuse.maxAnisotropy = 8
+                        // Oiled, not lacquered: a soft reflection, and the grain as faint relief (a grey picture is read as heights).
+                        material.roughness.contents = NSNumber(value: 0.55)
+                        material.normal.contents = grain
+                        material.normal.intensity = 0.3
+                        material.normal.wrapS = .repeat
+                        material.normal.wrapT = .repeat
+                        material.normal.mipFilter = .linear
+                        // A top this broad and bare mirrors the softbox overhead, which washes it pale. A PBR material has
+                        // no dial for how much it reflects, so the whole of it is toned down after the lighting.
+                        material.multiply.contents = CGColor(srgbRed: 0.52, green: 0.50, blue: 0.48, alpha: 1)
+                    } else if kind == .graphite, let body = Self.graphiteBody() {
+                        material.diffuse.contents = body
+                        material.diffuse.wrapS = .repeat
+                        material.diffuse.wrapT = .repeat
+                        material.roughness.contents = NSNumber(value: 0.34)
+                        material.metalness.contents = NSNumber(value: 0.9)
+                        material.multiply.contents = CGColor(srgbRed: 0.78, green: 0.80, blue: 0.84, alpha: 1)
                     }
-                    // A top this broad and bare mirrors the softbox overhead, which washes it pale. A PBR material has
-                    // no dial for how much it reflects, so the whole of it is toned down, to walnut's brown, after the lighting.
-                    material.multiply.contents = CGColor(srgbRed: 0.47, green: 0.45, blue: 0.43, alpha: 1)
                 case "Turned platter", "Turned base", "Turned button":
                     guard let sheen else { continue }
                     material.diffuse.contents = sheen
@@ -946,7 +964,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     /// Oiled walnut: brown boards with fine dark grain running along the picture (the model's UVs lay it along each
     /// face), in slow waves the lines share so they stay side by side, and a few broader bands of lighter and darker wood.
     /// It repeats across its width.
-    static func walnutGrain() -> CGImage? {
+    static func woodGrain() -> CGImage? {
         let side = 1024
         guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
@@ -958,7 +976,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
             return CGFloat((seed >> 33) & 0xFFFF) / 65535
         }
         let s = CGFloat(side)
-        context.setFillColor(CGColor(srgbRed: 0.40, green: 0.31, blue: 0.24, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: 0.22, green: 0.12, blue: 0.065, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: s, height: s))
         func wave(_ x: CGFloat) -> CGFloat {
             let t = x / s * 2 * .pi
@@ -980,20 +998,32 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         for _ in 0..<26 {
             let light = random() > 0.5
             line(at: random() * s, width: 14 + random() * 46,
-                 color: light ? CGColor(srgbRed: 0.50, green: 0.41, blue: 0.33, alpha: 0.08 + random() * 0.12)
-                              : CGColor(srgbRed: 0.24, green: 0.17, blue: 0.12, alpha: 0.08 + random() * 0.14), sway: 1)
+                 color: light ? CGColor(srgbRed: 0.31, green: 0.18, blue: 0.09, alpha: 0.08 + random() * 0.12)
+                              : CGColor(srgbRed: 0.11, green: 0.055, blue: 0.025, alpha: 0.09 + random() * 0.14), sway: 1)
         }
         for _ in 0..<520 {
             let dark = random() > 0.3
             line(at: random() * s, width: 0.6 + random() * 2.2,
-                 color: dark ? CGColor(srgbRed: 0.20, green: 0.14, blue: 0.10, alpha: 0.08 + random() * 0.24)
-                             : CGColor(srgbRed: 0.56, green: 0.47, blue: 0.38, alpha: 0.05 + random() * 0.13), sway: 0.85 + random() * 0.3)
+                 color: dark ? CGColor(srgbRed: 0.06, green: 0.03, blue: 0.013, alpha: 0.10 + random() * 0.24)
+                             : CGColor(srgbRed: 0.36, green: 0.22, blue: 0.12, alpha: 0.05 + random() * 0.13), sway: 0.85 + random() * 0.3)
         }
-        context.setFillColor(CGColor(srgbRed: 0.16, green: 0.11, blue: 0.08, alpha: 0.30))
+        context.setFillColor(CGColor(srgbRed: 0.48, green: 0.29, blue: 0.13, alpha: 0.28))
         for _ in 0..<2600 {
             let x = random() * s, y = random() * s
             context.fill(CGRect(x: x, y: y + wave(x), width: 5 + random() * 16, height: 0.8))
         }
+        return context.makeImage()
+    }
+
+    /// Satin graphite metal, as smooth as the vinyl-deck model's: one soft grey with the faintest drift in tone, so the
+    /// reflections carry the shape and nothing reads as a printed pattern.
+    static func graphiteBody() -> CGImage? {
+        let side = 256
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(CGColor(srgbRed: 0.50, green: 0.51, blue: 0.53, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
         return context.makeImage()
     }
 
