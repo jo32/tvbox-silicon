@@ -543,6 +543,7 @@ struct MusicMacNowPlaying: View {
                 Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            MusicLikeCurrentButton(size: 13, frame: 30, off: .white) { Circle().fill(.white.opacity(0.14)) }
             menu.background(.white.opacity(0.14), in: Circle())
         }
     }
