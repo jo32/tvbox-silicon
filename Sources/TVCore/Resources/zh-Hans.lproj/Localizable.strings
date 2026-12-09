@@ -3773,3 +3773,7 @@
 "1 album or playlist" = "1 个专辑或歌单";
 "Delete 1 Song" = "删除 1 首歌曲";
 "“%@” · 1 song" = "“%@” · 1 首歌曲";
+"Auto Update Subscriptions" = "自动刷新订阅源";
+"On Launch" = "打开软件时";
+"Every 3 Days" = "每 3 天";
+"Every 7 Days" = "每 7 天";
