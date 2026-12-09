@@ -16,6 +16,10 @@ struct MusicPlaylistImportView: View {
     @State private var saving = false
     @State private var saved: MusicPlaylist?
     @State private var started = false
+    /// On Apple TV the focused control goes away as the page moves on (Import, then Stop, then Save); focus is put on
+    /// the next one, or it falls back to the sidebar.
+    @FocusState private var focus: ImportFocus?
+    private enum ImportFocus: Hashable { case text, cancel, save, stop, startOver, open }
     #if DEBUG
     @State private var qaChoice: Int?
     #endif
@@ -53,6 +57,9 @@ struct MusicPlaylistImportView: View {
         .musicPlayerInset()
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
+        .onChange(of: focusTarget) { _, target in
+            Task { try? await Task.sleep(for: .milliseconds(150)); focus = target }
+        }
         #endif
         #if DEBUG
         .navigationDestination(item: $qaChoice) { MusicImportChoiceView(id: $0, session: session) }
@@ -76,6 +83,17 @@ struct MusicPlaylistImportView: View {
             }
             #endif
             if !initial.isEmpty { text = initial; start() }
+        }
+    }
+
+    /// Where Apple TV's focus belongs in the page's current state.
+    private var focusTarget: ImportFocus {
+        if saved != nil { return .open }
+        switch session.phase {
+        case .idle, .failed: return .text
+        case .reading: return .cancel
+        case .matching: return .stop
+        case .finished: return session.tracksToSave.isEmpty ? .startOver : .save
         }
     }
 
@@ -104,6 +122,7 @@ struct MusicPlaylistImportView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     .onSubmit(start)
+                    .focused($focus, equals: .text)
                     .accessibilityIdentifier("music.import.text")
                 #if !os(tvOS)
                 HStack {
@@ -162,6 +181,7 @@ struct MusicPlaylistImportView: View {
             ProgressView()
             Text(L10n.text("Reading the playlist…")).font(.headline)
             Button { session.cancel() } label: { Text(L10n.text("Cancel")).padding(.horizontal, 8) }.controlButton()
+                .focused($focus, equals: .cancel)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 60)
         .tvFocusSection()
@@ -206,14 +226,17 @@ struct MusicPlaylistImportView: View {
                 }
                 .controlButton(prominent: true)
                 .disabled(count == 0 || session.isWorking || saving)
+                .focused($focus, equals: .save)
                 .accessibilityIdentifier("music.import.save")
                 if session.isWorking {
                     Button { session.cancel() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill").padding(.horizontal, 6) }.controlButton()
+                        .focused($focus, equals: .stop)
                 } else {
                     Button { session = MusicPlaylistImportSession(); filter = nil; name = "" } label: {
                         Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6)
                     }
                     .controlButton()
+                    .focused($focus, equals: .startOver)
                 }
                 if saving { ProgressView() }
             }
@@ -317,6 +340,7 @@ struct MusicPlaylistImportView: View {
                     Label(L10n.text("Open Playlist"), systemImage: "music.note.list").padding(.horizontal, 8)
                 }
                 .controlButton(prominent: true)
+                .focused($focus, equals: .open)
                 Button {
                     saved = nil; text = ""; session = MusicPlaylistImportSession(); filter = nil
                 } label: { Label(L10n.text("Import Another"), systemImage: "plus").padding(.horizontal, 8) }
