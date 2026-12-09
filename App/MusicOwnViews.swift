@@ -160,7 +160,7 @@ struct MusicOwnLinks: View {
         if own.showsLocal {
             RouteLink { MusicLocalView() } label: {
                 MusicOwnLinkLabel(symbol: "folder.fill", tint: Brand.amber, title: MusicLocalView.title,
-                                  detail: own.scan.map { L10n.text("Indexing… %lld songs found", $0.found) } ?? L10n.text("%lld songs", own.localSongs))
+                                  detail: own.scan.map { L10n.text("Indexing… %lld songs found", $0.found) } ?? MusicCount.songs(own.localSongs))
             }
             .glassRow()
             .accessibilityIdentifier("music.local")

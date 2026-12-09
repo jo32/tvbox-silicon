@@ -41,7 +41,7 @@ struct MusicLikedArtistsLink: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MusicLikedArtistsView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                    Text(L10n.text("%lld artists", count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(MusicCount.artists(count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)

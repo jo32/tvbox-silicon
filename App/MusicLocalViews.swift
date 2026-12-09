@@ -87,7 +87,7 @@ struct MusicLocalView: View {
                         Text(scan.toRead > 0 ? L10n.text("Reading %lld of %lld songs…", scan.read, scan.toRead) : L10n.text("Indexing… %lld songs found", scan.found))
                     }
                 } else {
-                    Text([L10n.text("%lld songs", own.localSongs), own.folders.map(\.name).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([MusicCount.songs(own.localSongs), own.folders.map(\.name).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
                         .lineLimit(2)
                 }
             }
@@ -138,7 +138,7 @@ struct MusicLocalView: View {
             if artists.isEmpty { EmptyResults(symbol: "music.mic", title: L10n.text("No Artists")) }
             ForEach(artists) { artist in
                 MusicOwnArtistRow(name: artist.name.isEmpty ? L10n.text("Unknown Artist") : artist.name,
-                                  detail: L10n.text("%lld songs", artist.songs)) {
+                                  detail: MusicCount.songs(artist.songs)) {
                     MusicLocalArtistView(name: artist.name)
                 }
             }
@@ -191,7 +191,7 @@ struct MusicLocalArtistView: View {
                     #if os(macOS)
                     Text(title).font(.largeTitle.weight(.bold))
                     #endif
-                    Text(L10n.text("%lld songs", tracks?.count ?? 0)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Text(MusicCount.songs(tracks?.count ?? 0)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         MusicOwnPlayButtons(tracks: tracks ?? [], source: title)
                         if !picker.active, tracks?.isEmpty == false { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }

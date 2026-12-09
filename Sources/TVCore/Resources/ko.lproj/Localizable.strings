@@ -3764,3 +3764,9 @@
 
 /* Music servers and local music (#4817, #4860) */
 "Enter this server's password again in Music Settings." = "음악 설정에서 이 서버의 암호를 다시 입력하십시오.";
+"1 song" = "1곡";
+"1 playlist" = "플레이리스트 1개";
+"1 album" = "앨범 1개";
+"1 artist" = "아티스트 1명";
+"1 album or playlist" = "앨범 또는 플레이리스트 1개";
+"Delete 1 Song" = "1곡 삭제";

@@ -169,7 +169,7 @@ struct MusicPlaylistImportView: View {
         } else if !trimmed.isEmpty, !MusicPlaylistLinks.hasLink(trimmed) {
             let count = MusicPlaylistText.songs(from: trimmed, limit: 10_000).count
             if count > 0 {
-                Label(L10n.text("%lld songs", count), systemImage: "list.bullet").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+                Label(MusicCount.songs(count), systemImage: "list.bullet").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
             }
         }
     }
@@ -253,7 +253,7 @@ struct MusicPlaylistImportView: View {
     private func summary(_ playlist: MusicImportedPlaylist) -> String {
         var parts = [playlist.service.name]
         if let owner = playlist.owner, !owner.isEmpty { parts.append(owner) }
-        parts.append(L10n.text("%lld songs", playlist.songs.count))
+        parts.append(MusicCount.songs(playlist.songs.count))
         return parts.joined(separator: " · ")
     }
 

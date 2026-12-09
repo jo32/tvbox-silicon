@@ -550,7 +550,7 @@ struct MusicCollectionHeader: View {
 
     private var details: String {
         [L10n.text(collection.kind == .album ? "Album" : "Playlist"), collection.year,
-         collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.platform.name]
+         collection.trackCount.map { MusicCount.songs($0) }, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
