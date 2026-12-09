@@ -142,7 +142,7 @@ struct MusicDownloadsView: View {
             #if os(macOS)
             if !embedded { Text(Self.title).font(.largeTitle.weight(.bold)) }
             #endif
-            Text([L10n.text("%lld songs", tracks.count), DownloadFormat.size(library.size)].joined(separator: " · "))
+            Text([MusicCount.songs(tracks.count), DownloadFormat.size(library.size)].joined(separator: " · "))
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Group {
@@ -262,7 +262,7 @@ struct MusicDownloadedCollectionView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
-                    Text([collection.subtitle, L10n.text("%lld songs", tracks.count)].compactMap { $0 }.joined(separator: " · "))
+                    Text([collection.subtitle, MusicCount.songs(tracks.count)].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
@@ -318,7 +318,7 @@ private struct MusicDownloadedTile: View {
         let saved = MusicDownloadLibrary.shared.items(in: entry).filter { $0.status == .completed }.count
         #if os(tvOS)
         RouteLink { MusicDownloadedCollectionView(id: entry.id) } label: {
-            WatchNowTVCover(title: collection.title, detail: L10n.text("%lld songs", saved), poster: collection.artwork,
+            WatchNowTVCover(title: collection.title, detail: MusicCount.songs(saved), poster: collection.artwork,
                             square: true, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
         }
         .cardButton()
@@ -330,7 +330,7 @@ private struct MusicDownloadedTile: View {
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(collection.title).font(Self.titleFont).foregroundStyle(.primary).lineLimit(1)
-                    Text(L10n.text("%lld songs", saved)).font(Self.subtitleFont).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(MusicCount.songs(saved)).font(Self.subtitleFont).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .frame(width: size, alignment: .leading)
@@ -480,7 +480,7 @@ struct MusicDownloadsLink: View {
     }
 
     private func details(_ library: MusicDownloadLibrary) -> String {
-        var parts = [L10n.text("%lld songs", library.completed.count)]
+        var parts = [MusicCount.songs(library.completed.count)]
         // Failed songs wait for Retry on the page; only those on their way count here.
         let running = library.pending.filter { $0.status != .failed }.count
         if running > 0 { parts.append(L10n.text("%lld caching", running)) }
@@ -496,8 +496,8 @@ struct MusicDownloadMenuItems: View {
     var body: some View {
         let library = MusicDownloadLibrary.shared
         let saved = tracks.compactMap { library.item(for: $0) }
-        if tracks.contains(where: { $0.source != nil }) {
-            // A source's episode (#289) downloads from its video page.
+        if tracks.contains(where: { $0.source != nil || $0.ids[.local] != nil }) {
+            // A source's episode (#289) downloads from its video page; a local song is a file here already.
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {

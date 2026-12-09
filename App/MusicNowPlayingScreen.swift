@@ -23,6 +23,7 @@ struct MusicNowPlayingScreen: View {
     @State private var showsLyricsPicker = false
     /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
     @State private var showsLyricsLook = false
+    @State private var showsSound = false
     /// The lyrics' timing over the lines, from the menu; it hides itself again.
     @State private var showsTiming = false
     /// The song's music video, once found (#3715).
@@ -105,6 +106,7 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
+        .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
     }
 
@@ -335,6 +337,9 @@ struct MusicNowPlayingScreen: View {
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
             }
+            // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
+            if music.offersQuality { MusicQualityMenu() }
+            MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             // Listening chapters play faster or slower (#2540); songs have no speed.

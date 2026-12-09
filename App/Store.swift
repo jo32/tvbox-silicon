@@ -393,7 +393,9 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
-        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        favorites = profileFavorites
+        MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
@@ -521,6 +523,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
@@ -1172,9 +1175,12 @@ import TVCore
         sync.register("musicPlaylists", current: { playlists.syncValues() }, apply: { playlists.adopt($0) })
         sync.register("musicCollections", current: { favorites.collectionSyncValues }, apply: { favorites.adoptCollections($0) })
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
+        // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
+        sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
         playlists.onChange = { sync.changed("musicPlaylists") }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
+        favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }

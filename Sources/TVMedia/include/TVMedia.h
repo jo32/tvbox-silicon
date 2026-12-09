@@ -5,6 +5,8 @@
 #include <stdint.h>
 // The module's umbrella header: the styled subtitle renderer (libass) is part of it.
 #include "TVSubtitles.h"
+// Music's equalizer, effects and loudness meter.
+#include "MusicSound.h"
 
 /// Repackages a media file AVPlayer can't open (MKV, AVI, FLV, WMV, RMVB, ...) into fragmented MP4, one HLS
 /// segment at a time, with FFmpeg. Video and audio that Apple devices decode are copied as they are; only what

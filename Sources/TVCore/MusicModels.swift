@@ -6,6 +6,8 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
     case qq, netease, migu, kuwo
     /// Songs, albums and playlists from the music extensions the listener imported (MusicExtensions.swift).
     case ext
+    /// The listener's own music: songs on their Subsonic-API servers, and files in their folders (MusicOwnLibraries.swift).
+    case server, local
     public var name: String {
         switch self {
         case .qq: L10n.text("QQ Music")
@@ -13,6 +15,8 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
         case .migu: L10n.text("Migu Music")
         case .kuwo: L10n.text("Kuwo Music")
         case .ext: L10n.text("Music Extensions")
+        case .server: L10n.text("Music Server")
+        case .local: L10n.text("Local Music")
         }
     }
 }
@@ -183,7 +187,7 @@ public struct MusicProviderID: RawRepresentable, Codable, Sendable, Hashable {
         switch self {
         case .extension: L10n.text("Extension")
         case .lx: L10n.text("LX Music Sources")
-        default: CloudMusic.current?.channel(self)?.name ?? rawValue
+        default: ownName ?? CloudMusic.current?.channel(self)?.name ?? rawValue
         }
     }
 }
@@ -198,7 +202,7 @@ public struct MusicCandidate: Identifiable, Hashable, Codable, Sendable {
     }
     public var id: String { provider.rawValue + "|" + platform.rawValue + "|" + songID }
     /// The channel and the catalog: "Channel · QQ Music".
-    public var name: String { provider.name + " · " + platform.name }
+    public var name: String { platform.isOwn ? provider.name : provider.name + " · " + platform.name }
 }
 
 /// A temporary address from a provider. Its URL and headers stay in resolution and playback: they

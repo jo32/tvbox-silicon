@@ -318,6 +318,7 @@ struct MusicMacMenu: View {
     @Binding var showsSkip: Bool
     @Binding var showsLyricsPicker: Bool
     @State private var showsLyricsLook = false
+    @State private var showsSound = false
     var body: some View {
         let music = store.music
         Menu {
@@ -335,6 +336,9 @@ struct MusicMacMenu: View {
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
             }
+            // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
+            if music.offersQuality { MusicQualityMenu() }
+            MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
@@ -379,6 +383,7 @@ struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }

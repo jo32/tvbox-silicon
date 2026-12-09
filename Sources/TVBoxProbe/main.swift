@@ -199,6 +199,13 @@ import TVCore
             print("       TVBoxProbe --subscription-check <URL> [...]")
             return
         }
+        if args[1] == "--sound-render", args.count >= 4 {
+            // --sound-render <in> <out.wav> [settings...]: a file through Music's Sound processing, the tap on an audio mix
+            // as in the app (Sources/TVBoxProbe/SoundRender.swift); check with Scripts/check-sound-spectrum.py.
+            setvbuf(stdout, nil, _IONBF, 0)
+            try await soundRender(input: args[2], output: args[3], settings: Array(args.dropFirst(4)))
+            return
+        }
         if args[1] == "--upscale", args.count >= 5 {
             // --upscale <out.png> <picture> <model>...: a picture through Anime4K (.a4k) or Waifu2x (.mlpackage or
             // .mlmodelc) models as the app runs them, timed (the second run, after the models load).

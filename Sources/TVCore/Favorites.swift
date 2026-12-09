@@ -150,6 +150,21 @@ struct FavoriteDocument: Codable {
     var items: [FavoriteItem]
 }
 
+/// Liked songs of the listener's own servers and folders, saved apart from `FavoriteDocument` (#4817, #4860), with
+/// every liked item's key in the list's order, so they come back between the others where they were.
+struct FavoriteOwnDocument: Codable {
+    var tracks: [MusicTrack]
+    var order: [String]
+}
+
+extension FavoriteItem {
+    /// A song of the listener's own server or folder: its platform is one an older build cannot read.
+    public var isOwnSong: Bool {
+        if case .music(let track) = self { return track.isOwn }
+        return false
+    }
+}
+
 @MainActor @Observable public final class Favorites {
     public private(set) var items: [FavoriteItem] = []
     public private(set) var persistenceError: String?
@@ -168,11 +183,17 @@ struct FavoriteDocument: Codable {
     /// the top of Liked Songs.
     private var widened: [String: MusicTrack] = [:]
     private static let widenedKey = "favoriteMusicWidened"
+    /// Liked songs of the listener's own servers and folders (#4817, #4860) are in `items` like any song, but saved and
+    /// synced apart from the rest: an older build, or another device on one, that met their platforms in the
+    /// favorites list would fail to read all of it, and stop syncing it.
+    private static let ownKey = "favoriteOwnSongs"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
     /// Called after the listener likes or unlikes an album or playlist (#4851), and an artist (#5389), for iCloud sync.
     @ObservationIgnored public var onCollectionsChange: (@MainActor () -> Void)?
     @ObservationIgnored public var onArtistsChange: (@MainActor () -> Void)?
+    /// Called after liked songs of the listener's own servers and folders change, for their own iCloud key.
+    @ObservationIgnored public var onOwnSongsChange: (@MainActor () -> Void)?
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -194,8 +215,35 @@ struct FavoriteDocument: Codable {
                 migrated = true
             }
         }
+        // Own songs saved in the favorites list itself (by a build before they were kept apart) move out of it.
+        if items.contains(where: \.isOwnSong) { migrated = true }
+        if let data = defaults.data(forKey: Self.ownKey), let own = try? JSONDecoder().decode(FavoriteOwnDocument.self, from: data) {
+            items = Self.interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
+        }
         if adoptVideoFavorites() { migrated = true }
         if migrated { persist() }
+    }
+
+    /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
+    static func interleave(_ base: [FavoriteItem], own: [FavoriteItem], order: [String]) -> [FavoriteItem] {
+        let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        var result = own.filter { rank[$0.key] == nil }
+        let placed = own.compactMap { item in rank[item.key].map { (item, $0) } }.sorted { $0.1 < $1.1 }
+        var next = placed.startIndex
+        for item in base {
+            if let at = rank[item.key] {
+                while next < placed.endIndex, placed[next].1 < at { result.append(placed[next].0); next += 1 }
+            }
+            result.append(item)
+        }
+        result += placed[next...].map(\.0)
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.key).inserted }
+    }
+
+    private func notifyChange() {
+        onChange?()
+        onOwnSongsChange?()
     }
 
     /// Shows saved by the earlier favorites list, once. Unfavoriting one afterwards stays removed.
@@ -219,10 +267,12 @@ struct FavoriteDocument: Codable {
     public func contains(_ item: FavoriteItem) -> Bool { items.contains { $0.matches(item) } }
 
     public func toggle(_ item: FavoriteItem) {
-        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index) }
-        else { items.insert(item, at: 0) }
+        let removed: Bool
+        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index); removed = true }
+        else { items.insert(item, at: 0); removed = false }
         persist()
-        onChange?()
+        notifyChange()
+        if case .music(let track) = item { Self.musicToggled?(track, !removed) }
     }
 
     /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
@@ -238,19 +288,52 @@ struct FavoriteDocument: Codable {
         }
         guard items.count != before else { return }
         persist()
-        onChange?()
+        notifyChange()
     }
 
-    /// Every item by its key, as iCloud sync compares them.
-    public var syncValues: [String: FavoriteItem] { Dictionary(items.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) }
+    /// Called after the listener likes (true) or unlikes a song: a song of their own server is starred there (#4817).
+    @ObservationIgnored public static var musicToggled: (@MainActor (MusicTrack, Bool) -> Void)?
+
+    /// Likes or unlikes a song as its server's stars say, without `musicToggled`, which would star it back.
+    public func setLiked(_ track: MusicTrack, _ liked: Bool) {
+        let item = FavoriteItem.music(track)
+        let index = items.firstIndex { $0.matches(item) }
+        guard liked != (index != nil) else { return }
+        if let index { items.remove(at: index) } else { items.insert(item, at: 0) }
+        persist()
+        notifyChange()
+    }
+
+    /// Every item by its key, as iCloud sync compares them: all but own songs, which `ownSongSyncValues` carries.
+    public var syncValues: [String: FavoriteItem] {
+        Dictionary(items.filter { !$0.isOwnSong }.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Liked songs of the listener's own servers and folders, by their keys, for their own iCloud key.
+    public var ownSongSyncValues: [String: MusicTrack] {
+        Dictionary(items.compactMap { item in
+            if case .music(let track) = item, track.isOwn { (item.key, track) } else { nil }
+        }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// The list merged with other devices': the newest change first; items changed at the same moment keep this device's order.
+    /// Own songs, synced apart, keep their places among the rest.
     public func adopt(_ synced: [CloudSyncItem<FavoriteItem>]) {
-        let rank = Dictionary(items.enumerated().map { ($0.element.key, $0.offset) }, uniquingKeysWith: min)
-        items = synced.sorted { lhs, rhs in
+        let order = items.map(\.key)
+        let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        let base = synced.filter { !$0.value.isOwnSong }.sorted { lhs, rhs in
             if lhs.stamp != rhs.stamp { return lhs.stamp > rhs.stamp }
             return (rank[lhs.id] ?? Int.max, lhs.id) < (rank[rhs.id] ?? Int.max, rhs.id)
         }.map(\.value)
+        items = Self.interleave(base, own: items.filter(\.isOwnSong), order: order)
+        persist()
+    }
+
+    /// Own songs merged with other devices': ones liked elsewhere at the top, newest first; the rest where they were.
+    public func adoptOwnSongs(_ synced: [CloudSyncItem<MusicTrack>]) {
+        let order = items.map(\.key)
+        let own = Self.newestFirst(synced, local: order).filter(\.isOwn).map { FavoriteItem.music($0) }
+        items = Self.interleave(items.filter { !$0.isOwnSong }, own: own, order: order)
         persist()
     }
 
@@ -275,7 +358,7 @@ struct FavoriteDocument: Codable {
         var seen = Set<String>()
         items = next.filter { seen.insert($0.key).inserted }
         persist()
-        onChange?()
+        notifyChange()
     }
 
     /// The lists a backup restored, in their order (#3049).
@@ -285,7 +368,7 @@ struct FavoriteDocument: Codable {
         musicCollections = collections.filter { seenCollections.insert($0.id).inserted }
         persist()
         persistCollections()
-        onChange?()
+        notifyChange()
         onCollectionsChange?()
         if let artists {
             var seenArtists = Set<String>()
@@ -371,19 +454,21 @@ struct FavoriteDocument: Codable {
         guard !added.isEmpty else { return 0 }
         items.insert(contentsOf: added, at: 0)
         persist()
-        onChange?()
+        notifyChange()
+        for case .music(let track) in added { Self.musicToggled?(track, true) }
         return added.count
     }
 
     /// Unlikes these songs at once. Returns how many were removed.
     @discardableResult public func unlike(_ tracks: [MusicTrack]) -> Int {
         let keys = Set(tracks.map { FavoriteItem.music($0).key })
-        let before = items.count
+        let removed = items.filter { keys.contains($0.key) }
+        guard !removed.isEmpty else { return 0 }
         items.removeAll { keys.contains($0.key) }
-        guard items.count != before else { return 0 }
         persist()
-        onChange?()
-        return before - items.count
+        notifyChange()
+        for case .music(let track) in removed { Self.musicToggled?(track, false) }
+        return removed.count
     }
 
     // MARK: Liked artists (#5389)
@@ -442,7 +527,13 @@ struct FavoriteDocument: Codable {
     private func persist() {
         pruneWidened()
         do {
-            defaults.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items)), forKey: Self.storageKey)
+            defaults.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })), forKey: Self.storageKey)
+            let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
+            if own.isEmpty {
+                defaults.removeObject(forKey: Self.ownKey)
+            } else {
+                defaults.set(try JSONEncoder().encode(FavoriteOwnDocument(tracks: own, order: items.map(\.key))), forKey: Self.ownKey)
+            }
             persistenceError = nil
         } catch {
             persistenceError = error.localizedDescription
