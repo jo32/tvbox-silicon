@@ -22,6 +22,7 @@ struct MusicView: View {
     #if DEBUG
     /// `-qaMusicOpen 1` opens the first album or playlist found, for screenshots.
     @State private var qaOpened: MusicCollection?
+    @State private var qaImportPage: String?
     /// `-qaMusicDownload <n>` downloads the first n songs found, once; `-qaMusicDownloads 1` opens
     /// Downloaded Songs.
     @State private var qaDownloaded = false
@@ -63,6 +64,9 @@ struct MusicView: View {
                     MusicNowPlayingButton()
                 }
                 #endif
+                // A playlist link pasted or typed into the search field (on Apple TV, often from an iPhone's
+                // keyboard) offers to import it.
+                MusicImportSuggestion(text: query).padding(.bottom, 12)
                 recentSearches
                 #if !os(macOS)
                 if !search.query.isEmpty { kinds(search) }
@@ -136,6 +140,14 @@ struct MusicView: View {
         }
         // `-qaMusicDemoList <n>` opens a long list of demo songs (App/MusicQADemo.swift).
         .onAppear { if let list = MusicQADemo.list, qaOpened == nil { qaOpened = list } }
+        // `-qaImportDemo <state>` or `-qaImportText <text>` opens Import Playlist; `-qaImportDemo playlists` My Playlists.
+        .onAppear {
+            let demo = UserDefaults.standard.string(forKey: "qaImportDemo")
+            if demo != nil || UserDefaults.standard.string(forKey: "qaImportText") != nil, qaImportPage == nil { qaImportPage = demo == "playlists" ? "playlists" : "import" }
+        }
+        .navigationDestination(item: $qaImportPage) { page in
+            if page == "playlists" { MusicPlaylistsView() } else { MusicPlaylistImportView() }
+        }
         .navigationDestination(item: $qaOpened) {
             #if os(macOS)
             MusicCollectionView(collection: $0).musicBar()
@@ -161,6 +173,9 @@ struct MusicView: View {
             // One group: Player Style beside Music Settings.
             ToolbarItemGroup {
                 if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton() }
+                RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
+                    .accessibilityLabel(MusicPlaylistImportView.title)
+                    .help(MusicPlaylistImportView.title)
                 Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Music Settings"))
             }
@@ -397,6 +412,9 @@ private struct MusicHome: View {
                     .glassPill()
                     .accessibilityIdentifier("music.settings")
                 if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton().menuStyle(.button).glassPill() }
+                RouteLink { MusicPlaylistImportView() } label: { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
+                    .glassPill()
+                    .accessibilityIdentifier("music.import")
             }
             .focusSection()
             .padding(.bottom, 20)
