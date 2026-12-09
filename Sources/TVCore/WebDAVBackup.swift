@@ -92,7 +92,7 @@ public actor WebDAVBackupClient {
         guard let base = server.base else { throw WebDAVBackupError.invalidAddress }
         let status = try await propfind(base, depth: 0).status
         if status == 404 { throw WebDAVBackupError.noFolder }
-        guard status == 207 else { throw failure(status) }
+        guard status == 207 else { throw failure(status, step: "check") }
     }
 
     /// The backups in the folder, newest first. None when the folder isn't there yet.
@@ -100,7 +100,7 @@ public actor WebDAVBackupClient {
         guard let folder = server.folder else { throw WebDAVBackupError.invalidAddress }
         let (status, data) = try await propfind(folder, depth: 1)
         if status == 404 { return [] }
-        guard status == 207 else { throw failure(status) }
+        guard status == 207 else { throw failure(status, step: "list") }
         return WebDAV.entries(data).compactMap { entry -> RemoteBackup? in
             guard !entry.isFolder, let last = entry.path.split(separator: "/").last,
                   let name = String(last).removingPercentEncoding, let parsed = BackupFileName.parse(name) else { return nil }
@@ -117,7 +117,7 @@ public actor WebDAVBackupClient {
         let request = put
         let (_, response) = try await perform { try await self.session.upload(for: request, from: data, delegate: self.credentials) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw failure(status) }
+        guard (200..<300).contains(status) else { throw failure(status, step: "put") }
         try await prune()
     }
 
@@ -127,7 +127,7 @@ public actor WebDAVBackupClient {
         let (data, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 { throw WebDAVBackupError.notFound }
-        guard (200..<300).contains(status) else { throw failure(status) }
+        guard (200..<300).contains(status) else { throw failure(status, step: "get") }
         return data
     }
 
@@ -136,7 +136,7 @@ public actor WebDAVBackupClient {
         let request = request(folder.appending(path: name), method: "DELETE")
         let (_, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) || status == 404 else { throw failure(status) }
+        guard (200..<300).contains(status) || status == 404 else { throw failure(status, step: "delete") }
     }
 
     /// Removes the oldest of this app's backups past `kept`. Other files in the folder are left alone.
@@ -147,12 +147,12 @@ public actor WebDAVBackupClient {
     private func makeFolder(_ folder: URL) async throws {
         let (status, _) = try await propfind(folder, depth: 0)
         if status == 207 { return }
-        guard status == 404 || status == 409 else { throw failure(status) }
+        guard status == 404 || status == 409 else { throw failure(status, step: "find folder") }
         // 409 means a parent collection is missing (RFC 4918): 坚果云 answers this when the
         // address carries a sub-path whose parent was never made, and MKCOL creates one level
         // only. Make the missing ancestors first, then this folder.
         let parent = folder.deletingLastPathComponent()
-        guard parent != folder else { throw failure(status) }
+        guard parent != folder else { throw failure(status, step: "find folder") }
         if status == 409 { try await makeFolder(parent) }
         var made = try await mkcol(folder)
         if made == 409 {
@@ -161,7 +161,7 @@ public actor WebDAVBackupClient {
             made = try await mkcol(folder)
         }
         // 405: another device made it in between.
-        guard made == 201 || made == 405 || (200..<300).contains(made) else { throw failure(made) }
+        guard made == 201 || made == 405 || (200..<300).contains(made) else { throw failure(made, step: "make folder") }
     }
 
     private func mkcol(_ folder: URL) async throws -> Int {
@@ -204,8 +204,9 @@ public actor WebDAVBackupClient {
         }
     }
 
-    private func failure(_ status: Int) -> WebDAVBackupError {
-        Diagnostics.shared.record(.warning, "backup", "webdav status=\(status)")
+    /// `step` names the request that was refused, so a report says which one a server turned down (#5204).
+    private func failure(_ status: Int, step: String) -> WebDAVBackupError {
+        Diagnostics.shared.record(.warning, "backup", "webdav \(step) status=\(status)")
         switch status {
         case 401, 403: return .unauthorized
         case 404: return .notFound
