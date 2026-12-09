@@ -650,6 +650,8 @@
 "Show All Sources" = "顯示全部來源";
 "Show All" = "全部顯示";
 "Hide All" = "全部隱藏";
+"Delete Subscription" = "刪除訂閱源";
+"All sources in this subscription are hidden. Delete the subscription?" = "此訂閱源的目錄皆被隱藏，是否刪除此訂閱源？";
 "Pinned Sources" = "置頂點播來源";
 "Search history" = "搜尋播放歷史";
 "Manage history" = "管理歷史";
