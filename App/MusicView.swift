@@ -861,7 +861,7 @@ private struct MusicLikedCollectionsLink: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MusicLikedCollectionsView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                    Text(L10n.text("%lld albums and playlists", count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(MusicCount.albumsAndPlaylists(count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
@@ -1020,7 +1020,7 @@ struct MusicCollectionView: View {
     @State private var picker = MusicSongPicker(.list)
 
     static func details(_ collection: MusicCollection) -> String {
-        [collection.subtitle, collection.trackCount.map { L10n.text("%lld songs", $0) }, collection.year, collection.platform.name]
+        [collection.subtitle, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1157,7 +1157,7 @@ struct MusicLikedLink: View {
                 #endif
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MusicLikedView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                    Text(L10n.text("%lld songs", count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(MusicCount.songs(count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
@@ -1284,7 +1284,7 @@ struct MusicLikedView: View {
             #if os(macOS)
             Text(Self.title).font(.largeTitle.weight(.bold))
             #endif
-            Text(L10n.text("%lld songs", tracks.count))
+            Text(MusicCount.songs(tracks.count))
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Group {

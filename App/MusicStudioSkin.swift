@@ -111,7 +111,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                          foot: upcoming.first.map { [$0.element.artistLine, $0.element.duration.map(MusicTime.text)].compactMap { $0 }.joined(separator: " · ") } ?? "",
                          enabled: (music.queue?.tracks.count ?? 0) > 1, open: { showsQueue = true }) { music.toggleShuffle() }
                 modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0),
+                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0),
                          enabled: music.offersRepeat) { music.cycleRepeat() }
         }
     }
@@ -950,7 +950,7 @@ struct MusicStudioTV: View {
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
                          foot: upcoming.first?.element.artistLine ?? "")
                 modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: L10n.text("%lld songs", music.queue?.tracks.count ?? 0))
+                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0))
             }
             .frame(height: 92)
             .padding(.top, 14)

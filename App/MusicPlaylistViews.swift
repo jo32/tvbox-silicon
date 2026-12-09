@@ -133,7 +133,7 @@ struct MusicPlaylistsLink: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MusicPlaylistsView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                    Text(L10n.text("%lld playlists", count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    Text(MusicCount.playlists(count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
@@ -183,7 +183,7 @@ struct MusicPlaylistsView: View {
                             PlaylistArtwork(playlist: playlist, size: MusicLayout.art)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(playlist.name).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                                Text(L10n.text("%lld songs", playlist.tracks.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                                Text(MusicCount.songs(playlist.tracks.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
@@ -335,7 +335,7 @@ struct MusicPlaylistView: View {
             #if os(macOS)
             Text(title).font(.largeTitle.weight(.bold))
             #endif
-            Text(L10n.text("%lld songs", tracks.count))
+            Text(MusicCount.songs(tracks.count))
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Group {

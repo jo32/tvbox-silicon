@@ -3764,3 +3764,10 @@
 
 /* Music servers and local music (#4817, #4860) */
 "Enter this server's password again in Music Settings." = "Enter this server's password again in Music Settings.";
+"1 song" = "1 song";
+"1 playlist" = "1 playlist";
+"1 album" = "1 album";
+"1 artist" = "1 artist";
+"1 album or playlist" = "1 album or playlist";
+"Delete 1 Song" = "Delete 1 Song";
+"“%@” · 1 song" = "“%@” · 1 song";

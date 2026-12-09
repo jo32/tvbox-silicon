@@ -217,7 +217,7 @@ struct MusicLocalFoldersSection: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(folder.name)
-                        Text(L10n.text("%lld songs", folder.songs)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text(MusicCount.songs(folder.songs)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     if !folder.isDocuments {

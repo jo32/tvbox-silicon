@@ -203,7 +203,7 @@ struct MusicServerView: View {
             }
         case .artists:
             ForEach(model.artists ?? []) { artist in
-                MusicOwnArtistRow(name: artist.name, detail: artist.albumCount.map { L10n.text("%lld albums", $0) } ?? "", artwork: artist.artwork) {
+                MusicOwnArtistRow(name: artist.name, detail: artist.albumCount.map { MusicCount.albums($0) } ?? "", artwork: artist.artwork) {
                     MusicServerArtistView(serverID: serverID, artistID: artist.id, name: artist.name)
                 }
             }
@@ -278,7 +278,7 @@ struct MusicServerView: View {
         if !results.artists.isEmpty {
             SectionHeader(title: L10n.text("Artists")).padding(.top, 16).padding(.bottom, 4)
             ForEach(results.artists) { artist in
-                MusicOwnArtistRow(name: artist.name, detail: artist.albumCount.map { L10n.text("%lld albums", $0) } ?? "", artwork: artist.artwork) {
+                MusicOwnArtistRow(name: artist.name, detail: artist.albumCount.map { MusicCount.albums($0) } ?? "", artwork: artist.artwork) {
                     MusicServerArtistView(serverID: serverID, artistID: artist.id, name: artist.name)
                 }
             }
