@@ -626,6 +626,7 @@ struct MusicSettingsView: View {
             MusicLyricsServerSection { editingLyricsServer = true }
             MusicLXSourcesSection()
             MusicExtensionsSection()
+            MusicServersSection()
         }
         .fullScreenCover(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         .fullScreenCover(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }
@@ -640,6 +641,7 @@ struct MusicSettingsView: View {
         #endif
         #else
         MusicSheet(title: L10n.text("Music Settings"), symbol: "slider.horizontal.3") {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Picker(L10n.text("Audio Quality"), selection: $music.preferences.quality) {
@@ -713,10 +715,21 @@ struct MusicSettingsView: View {
                 MusicLyricsServerSection { editingLyricsServer = true }
                 MusicLXSourcesSection()
                 MusicExtensionsSection()
+                MusicServersSection()
+                MusicLocalFoldersSection()
             }
             #if os(macOS)
             .formStyle(.grouped)
             #endif
+            #if DEBUG
+            // `-qaMusicSettingsScroll <id>` scrolls to a row for screenshots, such as `music.settings.addFolder`.
+            .task {
+                guard let id = UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo(id, anchor: .bottom)
+            }
+            #endif
+            }
         }
         .sheet(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         .sheet(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }

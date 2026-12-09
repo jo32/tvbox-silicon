@@ -393,7 +393,9 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
-        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        favorites = profileFavorites
+        MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
@@ -521,6 +523,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)

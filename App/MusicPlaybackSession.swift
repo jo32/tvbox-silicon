@@ -175,6 +175,8 @@ typealias MusicTrack = TVCore.MusicTrack
     private var requestedAt = Date()
     private var streamSetAt: Date?
     private var recordedPlay = false
+    /// A song of the listener's own server counted as played there, once it is half over (#4817).
+    private var scrobbled = false
     private var lyricsFor: String?
     private var lastSavedPosition: Double = -10
     /// The next song's channel, found while this one ends (#834), and the song it was asked for: once for each song.
@@ -751,7 +753,7 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         #endif
-        guard next.source == nil, !SleepTimer.shared.endsWithItem, MusicDownloadLibrary.shared.localSelection(for: next) == nil else { return }
+        guard next.source == nil, !next.isOwn, !SleepTimer.shared.endsWithItem, MusicDownloadLibrary.shared.localSelection(for: next) == nil else { return }
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = MusicStreamCache()
         prepareTask = Task { [weak self] in
             let started = Date()
@@ -813,7 +815,7 @@ typealias MusicTrack = TVCore.MusicTrack
         position = resumeAt ?? 0; duration = track.duration; seekingTo = nil
         // A newly loaded song must save its own place from the first tick, not the previous one's.
         lastSavedPosition = -10
-        lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false
+        lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false; scrobbled = false
         lyricsOffset = lyricsPreferences.offset(for: track.id)
         lyricsChoice = lyricsPreferences.choice(for: track.id)
         cache = MusicStreamCache(); recovery = MusicRecovery()
@@ -839,6 +841,23 @@ typealias MusicTrack = TVCore.MusicTrack
             Diagnostics.shared.record(.info, "music", "play downloaded \(saved.probe.format.label)")
             let length = saved.probe.duration ?? track.duration
             start(saved, at: resumeAt.flatMap { seconds in length.map { seconds < $0 - 5 } == true ? seconds : nil }, run: run)
+            return
+        }
+        // A song of the listener's own server or folder plays from there, with no channel to find.
+        if track.isOwn {
+            task = Task {
+                do {
+                    guard let own = try await MusicOwnPlayback.selection(for: track) else { throw MusicProviderError.noResource }
+                    guard self.generation == run else { return }
+                    Diagnostics.shared.record(.info, "music", "play own \(own.candidate.platform.rawValue) \(own.probe.format.label)")
+                    let length = own.probe.duration ?? track.duration
+                    self.start(own, at: resumeAt.flatMap { seconds in length.map { seconds < $0 - 5 } == true ? seconds : nil }, run: run)
+                } catch {
+                    guard self.generation == run else { return }
+                    let failure = MusicProviderError(error)
+                    self.songFailed(failure, run: run, message: MusicOwnModel.failure(failure, track: track), channelsAsked: false)
+                }
+            }
             return
         }
         if let ready {
@@ -884,7 +903,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// joined it to them; otherwise, once it plays, they are searched for it here, and what they add goes to the queue,
     /// the Channels list and, through `trackWidened`, the liked copy.
     private func widen(after selection: MusicPlaybackSelection) {
-        guard let current = track, current.id == selection.track.id, current.source == nil else { return }
+        guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
         guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
@@ -1116,6 +1135,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform)) }
                 group.addTask {
                     if let saved { return (false, saved) }
+                    // A server's lyrics, or those beside or inside a local file; else the catalogs', found by name.
+                    if track.isOwn, let own = await MusicOwnPlayback.lyrics(for: track) { return (false, own) }
                     return (false, await loader.catalogLyrics(for: track, playing: platform))
                 }
                 var showedLyrics = false
@@ -1421,6 +1442,10 @@ typealias MusicTrack = TVCore.MusicTrack
         prepareNextIfDue()
         sound.follow(player.currentItem)
         crossfadeIfDue()
+        if !scrobbled, let track, track.ids[.server] != nil, MusicServerScrobble.isDue(position: position, duration: duration) {
+            scrobbled = true
+            MusicServerLibrary.shared.scrobble(track, submission: true)
+        }
         #if DEBUG
         qaSeekNearEnd()
         #endif
@@ -1509,6 +1534,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 recordedPlay = true; consecutiveFailures = 0; budgetWaits = nil; notice = nil
                 // A source's episodes are kept under their book in the playback history instead.
                 if let collection = queue?.collection { library.recordPlay(collection) } else if track.source == nil { library.recordPlay(track) }
+                // Now playing on the listener's server.
+                if track.ids[.server] != nil { MusicServerLibrary.shared.scrobble(track, submission: false) }
             }
         case .waitingToPlayAtSpecifiedRate:
             if phase == .playing { phase = .loading }
