@@ -1,29 +1,47 @@
 import Foundation
 
 /// The music servers the listener added (#1863, #2256, #4817): kept in `MusicOwnLibraries.database`, each password in
-/// the Keychain (`SecretVault`, as cloud drive and AList passwords are kept since #3782). This device only: neither
-/// iCloud sync nor backups carry them.
+/// the Keychain (`SecretVault`, as cloud drive and AList passwords are kept since #3782). On Apple TV, whose database
+/// is in Caches, which the system may empty, the list is in the app's preferences instead; the database there only
+/// keeps what can be asked for again (the songs each server has starred). This device only: neither iCloud sync nor
+/// backups carry them.
 public final class MusicServerLibrary: @unchecked Sendable {
     public static let shared = MusicServerLibrary(database: MusicOwnLibraries.database,
-                                                  passwords: SecretVault(store: SecretStores.app, account: "music-servers", legacyFile: nil))
+                                                  passwords: SecretVault(store: SecretStores.app, account: "music-servers", legacyFile: nil),
+                                                  listDefaults: listDefaults)
+    private static var listDefaults: UserDefaults? {
+        #if os(tvOS)
+        .standard
+        #else
+        nil
+        #endif
+    }
+    static let listKey = "musicServers"
     /// Posted on the main queue after a server is added, changed or removed.
     public static let changed = Notification.Name("MusicServersChanged")
 
     private let database: Database?
     private let passwords: SecretVault
+    /// Where the list is kept instead of the database (Apple TV).
+    private let listDefaults: UserDefaults?
     private let transport: MusicTransport
     private let lock = NSLock()
     private var loaded: [MusicServer]?
     /// Servers kept in memory when the file can't be opened, for this launch.
     private var unsaved: [MusicServer] = []
 
-    init(database: Database?, passwords: SecretVault, transport: MusicTransport = URLSessionMusicTransport()) {
-        self.database = database; self.passwords = passwords; self.transport = transport
+    init(database: Database?, passwords: SecretVault, listDefaults: UserDefaults? = nil, transport: MusicTransport = URLSessionMusicTransport()) {
+        self.database = database; self.passwords = passwords; self.listDefaults = listDefaults; self.transport = transport
     }
 
     public var servers: [MusicServer] {
         lock.withLock {
             if let loaded { return loaded }
+            if let listDefaults {
+                let saved = listDefaults.data(forKey: Self.listKey).flatMap { try? JSONDecoder().decode([MusicServer].self, from: $0) }
+                loaded = saved ?? []
+                return loaded ?? []
+            }
             let read = (try? database?.read { db in
                 try db.query("SELECT server FROM servers ORDER BY ord, id") { row in row.data(0) }
             }) ?? nil
@@ -72,7 +90,9 @@ public final class MusicServerLibrary: @unchecked Sendable {
         try lock.withLock {
             var list = loaded ?? []
             if let index = list.firstIndex(where: { $0.id == server.id }) { list[index] = server } else { list.append(server) }
-            if let database {
+            if let listDefaults {
+                listDefaults.set(try JSONEncoder().encode(list), forKey: Self.listKey)
+            } else if let database {
                 try database.write { db in
                     let order = list.firstIndex { $0.id == server.id } ?? list.count
                     try db.execute("INSERT OR REPLACE INTO servers(id, ord, server) VALUES (?, ?, ?)", [.text(server.id), .init(order), .blob(data)])
@@ -93,6 +113,7 @@ public final class MusicServerLibrary: @unchecked Sendable {
             }
             loaded = (loaded ?? []).filter { $0.id != id }
             unsaved.removeAll { $0.id == id }
+            if let listDefaults, let list = loaded { listDefaults.set(try? JSONEncoder().encode(list), forKey: Self.listKey) }
         }
         if var all = passwords.decoded([String: String].self), all.removeValue(forKey: id) != nil { try? passwords.encode(all.isEmpty ? nil : all) }
         notify()

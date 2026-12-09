@@ -180,6 +180,32 @@ import Testing
         #expect(again.servers.isEmpty)
         #expect(again.password(saved.id) == nil)
     }
+
+    /// Apple TV: the list in preferences, not in the database, which is in Caches there and may be emptied.
+    @Test func aListInPreferencesOutlivesTheDatabase() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "music-servers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "music-servers." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let secrets = MemorySecretStore()
+        let transport = ScriptedTransport { _ in try Self.fixture("ping.json") }
+        let database = try #require(MusicOwnLibraries.open(folder.appending(path: "MusicLibrary.sqlite")))
+        let library = MusicServerLibrary(database: database, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
+                                         listDefaults: defaults, transport: transport)
+        let saved = try await library.save(MusicServer(name: "Home", address: "nas.local:4533", username: "admin"), password: "pw")
+        #expect(try database.read { db in try db.query("SELECT id FROM servers") { $0.string(0) } }.isEmpty)
+        #expect(!(String(data: try #require(defaults.data(forKey: MusicServerLibrary.listKey)), encoding: .utf8) ?? "").contains("\"pw\""))
+        // The system emptied Caches: a new database, the same servers.
+        try FileManager.default.removeItem(at: folder)
+        let fresh = MusicServerLibrary(database: nil, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
+                                       listDefaults: defaults, transport: transport)
+        #expect(fresh.servers.map(\.id) == [saved.id])
+        #expect(fresh.client(saved.id) != nil)
+        fresh.remove(saved.id)
+        #expect(MusicServerLibrary(database: nil, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
+                                   listDefaults: defaults, transport: transport).servers.isEmpty)
+    }
 }
 
 /// Answers each request with what `answer` gives, status 200.
