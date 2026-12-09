@@ -31,6 +31,24 @@ extension QQMusicCatalog: MusicCollectionSource {
         }
     }
 
+    /// A playlist's details (`dirinfo`: title, cover, `songnum`) and its first `limit` songs, a page at a time (#3121).
+    func playlist(_ id: String, limit: Int) async throws -> (detail: JSONValue?, tracks: [MusicTrack]) {
+        var tracks: [MusicTrack] = [], detail: JSONValue?
+        while tracks.count < limit {
+            try Task.checkCancellation()
+            let json = try await call(module: "music.srfDissInfo.aiDissInfo", method: "uniform_get_Dissinfo", param: [
+                "disstid": Int(id) ?? 0, "userinfo": 1, "tag": 1, "is_pc": 1, "orderlist": 1,
+                "song_begin": tracks.count, "song_num": min(300, limit - tracks.count), "onlysonglist": 0,
+            ])
+            detail = detail ?? json[path: "req", "data", "dirinfo"]
+            let page = Self.parsePlaylist(json)
+            tracks += page
+            let total = json[path: "req", "data", "total_song_num"]?.int ?? detail?["songnum"]?.int ?? 0
+            if page.isEmpty || tracks.count >= total { break }
+        }
+        return (detail, Array(tracks.prefix(limit)))
+    }
+
     /// One anonymous call to QQ's music gateway; a code other than 0 is a failure.
     func call(module: String, method: String, param: [String: Any]) async throws -> JSONValue {
         let body: [String: Any] = ["comm": ["ct": 11, "cv": "1003006", "uin": "0"], "req": ["module": module, "method": method, "param": param]]

@@ -258,8 +258,9 @@ public struct MusicPreparedSelection: Sendable {
         self.trackID = trackID; self.selection = selection; self.cache = cache; self.preparedAt = preparedAt
     }
 
-    /// Whether the song at `position` of `duration` seconds is close enough to its end.
-    public static func isDue(position: Double, duration: Double?) -> Bool {
+    /// Whether the song at `position` of `duration` seconds is close enough to its end: within `lead` seconds of it
+    /// (longer with crossfade on).
+    public static func isDue(position: Double, duration: Double?, lead: Double = MusicPreparedSelection.lead) -> Bool {
         guard let duration, duration > 0, position.isFinite else { return false }
         return duration - position <= lead
     }
@@ -352,6 +353,21 @@ public struct MusicResolver: Sendable {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
         var (queue, cooling) = await pending(for: track, asked: excluding)
+        // No channel that is on serves the song's own catalog (they were turned off, or the subscription has none for
+        // it): the same recording is looked for in the catalogs whose channels are on before giving up. It used to
+        // fail here at once, before the lookup below could run, so a song that played through another catalog's
+        // channel stopped playing when the channels that only failed were turned off (#5297).
+        var current = track, lookedFirst = false
+        if queue.isEmpty, candidates(for: track).isEmpty, let companions, companions.catalogs.contains(where: { catalog in
+            track.ids[catalog.platform] == nil && providers.values.contains { $0.platforms.contains(catalog.platform) }
+        }) {
+            lookedFirst = true
+            let timeout = min(6, deadline.timeIntervalSinceNow - 1.5)
+            if timeout >= 0.5, let more = await companions.find(track, timeout: timeout), more.ids.count > track.ids.count {
+                current = more
+                (queue, cooling) = await pending(for: more, asked: excluding)
+            }
+        }
         guard !queue.isEmpty else {
             if !channelsListed { throw MusicProviderError.noChannels }
             throw providers.isEmpty ? MusicProviderError.authRequired : MusicProviderError.noResource
@@ -363,9 +379,8 @@ public struct MusicResolver: Sendable {
         // left when they failed by timing out, and every song of a QQ Music or NetEase album was skipped in turn
         // (#2505). A channel that answers first cancels it before it asks any catalog. Used only when the song's own
         // channels find nothing.
-        var current = track
         let looked = MusicLookupGate(), delay = lookupDelay
-        let wider: Task<MusicTrack?, Never>? = companions.map { finder in
+        let wider: Task<MusicTrack?, Never>? = lookedFirst ? nil : companions.map { finder in
             Task {
                 defer { looked.markDone() }
                 let due = Date().addingTimeInterval(delay)

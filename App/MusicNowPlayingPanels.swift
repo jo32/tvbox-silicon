@@ -8,7 +8,7 @@ import TVCore
 struct MusicNowPlayingLyrics: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(MusicLyricsStyle.fontSizeKey) private var fontScale = MusicLyricsStyle.standardScale
+    private var fontScale: CGFloat { MusicLyricsLook.shared.scale }
     @State private var scrolled: Int?
     var showsTranslation = true
     #if os(macOS)
@@ -28,7 +28,7 @@ struct MusicNowPlayingLyrics: View {
             let activeIndices = music.currentLyricIndices
             let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
             ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: spacing) {
+                LazyVStack(alignment: .leading, spacing: spacing * MusicLyricsLook.shared.lineSpacing) {
                     ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                         let faded = lyrics.synced && !activeIndices.contains(index)
                         let wordTimed = lyrics.synced && line.words?.isEmpty == false

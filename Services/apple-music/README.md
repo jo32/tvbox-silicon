@@ -18,6 +18,8 @@ for Traditional, `jp` for Japanese and `us` otherwise.
 - `/v1/artist?name=` → `{artist}`: the search result with exactly that name, with genres, picture, notes, its
   top 10 songs (which the artist page lists first) and up to 20 albums.
 - `/v1/album?title=&artist=` → `{album}`: notes, label, release date, genres, copyright and tracks (with ISRCs).
+- `/v1/playlist?id=pl.xxx` → `{playlist}`: a public playlist's name, curator, artwork and songs (up to 1,000, read a
+  hundred at a time), for Import Playlist in Music. Without it the app reads the first 100 songs from the web page.
 
 A song has `id title artist artists album duration isrc released genres artwork url`; `artwork` is Apple's template
 with `{w}x{h}` for the size. Notes are plain text (Apple's HTML removed).

@@ -2202,6 +2202,10 @@ int tvm_cursor_segment(TVMCursor *cursor, int64_t start, int64_t end, const uint
     cursor->context = context; cursor->write = write; cursor->cue = cue; cursor->active = active;
     cursor->start = start; cursor->end = end;
     cursor->readPosition = INT64_MIN;
+    // A read given up for another segment (or one that failed) leaves its error on the reader for good, and FFmpeg
+    // hands a reader's old error back in place of the end of the file: the last segment then failed every time it
+    // was asked for, and the film never reached its end (#5148). Each segment starts with a reader that has none.
+    if (cursor->input->format->pb) cursor->input->format->pb->error = 0;
     int status = 0;
     if (cursor->nextStart == INT64_MIN || start != cursor->nextStart) {
         if ((status = reposition(cursor, start)) < 0) { fail(error, errorSize, status, "seek"); goto done; }

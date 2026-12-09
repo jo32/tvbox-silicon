@@ -235,6 +235,44 @@ with open(plain, 'w') as stream:
 bare = json.loads(host.handle(json.dumps(dict(session='e', script=plain, cache=job + '/e', api='x', key='e', ext='plain', params={}))))
 assert json.loads(bare['result'])['class'][0]['type_id'] == 'plain', bare
 assert host.handle('{"command":"cancel","request":"r"}') == '{}'
+# A script that keeps a local server of its own goes on naming it after the system took its socket (closed here, as
+# iOS and tvOS do to a suspended app). `restart` closes the spider; its next request runs the script again, which
+# listens again (issue #5538). Another source's profile restarts nothing.
+import urllib.request
+owner = job + '/owner.py'
+with open(owner, 'w') as stream:
+    stream.write("""
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from base.spider import Spider
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header('Content-Length', '2'); self.end_headers(); self.wfile.write(b'ok')
+    def log_message(self, *args): pass
+server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+class Spider(Spider):
+    def playerContent(self, flag, id, vipFlags):
+        if id == 'drop': server.socket.close()
+        return {'parse': 0, 'url': 'http://127.0.0.1:%d/v.mp4' % server.server_address[1]}
+""")
+def play(id):
+    request = dict(session='own-1', script=owner, cache=job + '/own', api='x', key='own', params={'play': id, 'flag': 'f'})
+    return json.loads(json.loads(host.handle(json.dumps(request)))['result'])['url']
+def answers(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response: return response.read() == b'ok'
+    except OSError: return False
+first = play('v')
+assert answers(first), first
+assert play('drop') == first and not answers(first), 'the dropped server still answers'
+assert play('v') == first, 'the spider names its dead server until it is restarted'
+assert json.loads(host.handle('{"command":"restart","profile":"other"}')) == {'result': False}
+assert play('v') == first
+assert json.loads(host.handle('{"command":"restart","profile":"own"}')) == {'result': True}
+fresh = play('v')
+assert fresh != first and answers(fresh), (first, fresh)
+assert json.loads(host.handle('{"command":"restart"}')) == {'result': False}
 # Behind a Settings > Wi-Fi proxy, the app passes it with each request: spiders' requests go through it, except
 # loopback, LAN, its exceptions and a spider's own proxy. A request without one goes direct again.
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -266,4 +304,4 @@ print('embedded ok')
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.strip().endswith('embedded ok'), done.stdout + done.stderr
 print('Python host checks passed: base.spider, bundled libraries, persistent cache, search arity, proxy with byte ranges, response protocol, '
-      'FongMi net/local/proxy(params) with saved cookies, embedded sessions.')
+      'FongMi net/local/proxy(params) with saved cookies, embedded sessions, restart of a source with its own server.')

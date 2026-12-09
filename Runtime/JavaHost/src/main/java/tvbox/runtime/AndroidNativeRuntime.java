@@ -23,6 +23,8 @@ public final class AndroidNativeRuntime {
         final VM vm;
         final HashSet<File> libraries = new HashSet<>();
         Guest(File root) {
+            // The interpreter ends the app when it can't reserve its buffer; fail this source instead.
+            AddressSpace.requireRoomForGuest();
             emulator = new HeadlessAndroidEmulator(root);
             emulator.setTimeout(10_000_000L);
             emulator.getMemory().setLibraryResolver(new AndroidResolver(23));

@@ -380,14 +380,17 @@ struct MusicSkinLyrics: View {
 
     var body: some View {
         let music = store.music
+        // The listener's face, size, spacing and colours (#4604); each is the style's own by default.
+        let look = MusicLyricsLook.shared
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
             let all = lyrics.lines
             let current = lyrics.synced ? music.currentLyric : nil
             let activeIndices = music.currentLyricIndices
             let primaryAgent = MusicLyricAlignment.primaryAgent(in: lyrics)
-            let start = min(max(0, (current ?? 0) - (current == nil ? 0 : before)), max(0, all.count - lines))
-            let shown = Array(start..<min(all.count, start + lines))
-            VStack(alignment: .leading, spacing: size * 0.6) {
+            // With Show Next Line on (#4848), two lines are the one being sung and the next, not the one before.
+            let shown = Array(MusicLyrics.window(current: current, count: lines, total: all.count, before: before,
+                                                 showsNext: look.showsNextLine))
+            VStack(alignment: .leading, spacing: size * look.scale * 0.6 * look.lineSpacing) {
                 ForEach(shown, id: \.self) { index in
                     line(all[index], now: activeIndices.contains(index), synced: lyrics.synced, music: music,
                          alignment: MusicLyricAlignment.shown(for: all[index], primaryAgent: primaryAgent))
@@ -399,24 +402,26 @@ struct MusicSkinLyrics: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: current)
         } else if let note = music.lyricsLoading || music.busy ? L10n.text("Loading…") : empty {
-            Text(note).font(.system(size: size)).foregroundStyle(dim).frame(maxWidth: .infinity, alignment: .leading)
+            Text(note).font(.system(size: size)).foregroundStyle(look.upcoming(dim)).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func line(_ line: MusicLyricLine, now: Bool, synced: Bool, music: MusicPlaybackSession,
                       alignment: MusicLyricAlignment) -> some View {
         let text = line.text.trimmingCharacters(in: .whitespaces)
-        let scale: CGFloat = line.isBackground == true ? 0.72 : 1
+        let look = MusicLyricsLook.shared
+        let scale: CGFloat = (line.isBackground == true ? 0.72 : 1) * look.scale
+        let dim = look.upcoming(dim)
         return VStack(alignment: alignment.horizontal, spacing: 3) {
             Text(text.isEmpty ? "♪" : text)
-                .font(.system(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
-                .foregroundStyle(now ? lit : dim)
+                .font(look.font(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
+                .foregroundStyle(now ? look.sung(lit) : dim)
                 .lineLimit(2)
             if now, showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
-                Text(romanization).font(.system(size: size * 0.9 * scale)).foregroundStyle(dim).lineLimit(1)
+                Text(romanization).font(look.font(size: size * 0.9 * scale, weight: .regular)).foregroundStyle(dim).lineLimit(1)
             }
             if now, showsTranslation, let translation = line.translation, !translation.isEmpty {
-                Text(translation).font(.system(size: size * 0.9 * scale)).foregroundStyle(dim).lineLimit(1)
+                Text(translation).font(look.font(size: size * 0.9 * scale, weight: .regular)).foregroundStyle(dim).lineLimit(1)
             }
         }
         .multilineTextAlignment(alignment.text)
@@ -737,10 +742,15 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(MusicTime.text(music.seekingTo ?? music.position))
-                .font(.system(size: 52, weight: .bold)).monospacedDigit()
-                .foregroundStyle(Self.red)
-                .contentTransition(.numericText())
+            HStack(alignment: .center) {
+                Text(MusicTime.text(music.seekingTo ?? music.position))
+                    .font(.system(size: 52, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Self.red)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 12)
+                // Like, across from the clock: the song's one-tap keep (#5519).
+                MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
+            }
             MusicScrubber().padding(.top, 10)
             transport(music).padding(.top, 14)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5).padding(.top, 22)
@@ -1101,10 +1111,14 @@ struct MusicGlassPhone<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(MusicTime.text(music.seekingTo ?? music.position))
-                .font(.system(size: 40, weight: .bold)).monospacedDigit()
-                .foregroundStyle(Self.red)
-                .contentTransition(.numericText())
+            HStack(alignment: .center) {
+                Text(MusicTime.text(music.seekingTo ?? music.position))
+                    .font(.system(size: 40, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Self.red)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 12)
+                MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
+            }
             MusicScrubber().padding(.top, 4)
             transport(music).padding(.top, 8)
             volume.padding(.top, 14)

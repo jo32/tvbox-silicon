@@ -1455,6 +1455,11 @@ private actor PosterLoader {
             else if inline { data = try await HTTPClient().get(resource.url).0 }
             // Saved songs keep their covers, for listening with no connection.
             else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
+            // A cover from the listener's own server (signed in here, never in the address) or from a local file.
+            else if MusicOwnArtwork.handles(resource.url) {
+                guard let own = await MusicOwnArtwork.data(for: resource.url, side: Int(pixels)) else { throw URLError(.fileDoesNotExist) }
+                data = own
+            }
             else {
                 // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
                 let token = await MediaServerArtwork.headers(for: resource.url)
@@ -1699,10 +1704,13 @@ struct PosterCard: View {
                 .background {
                     if titleRows != nil {
                         GeometryReader { proxy in
-                            let row = Int(proxy.frame(in: .named(PosterTitleRows.space)).minY.rounded())
-                            Color.clear.preference(key: PosterTitleRows.self, value: [row: proxy.size.height])
-                                .onAppear { titleRow = row }
-                                .onChange(of: row) { _, row in titleRow = row }
+                            // No row while the place is not a number: iOS 17 gives one that is not finite before the
+                            // grid is laid out, and `Int` of that stops the app (#5622, #5635).
+                            if let row = Int(exactly: proxy.frame(in: .named(PosterTitleRows.space)).minY.rounded()) {
+                                Color.clear.preference(key: PosterTitleRows.self, value: [row: proxy.size.height])
+                                    .onAppear { titleRow = row }
+                                    .onChange(of: row) { _, row in titleRow = row }
+                            }
                         }
                     }
                 }
