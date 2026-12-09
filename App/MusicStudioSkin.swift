@@ -321,8 +321,15 @@ private struct StudioWaveform: View {
                     let loud = music.isPlaying ? Float(heard ?? 0.55) : 0
                     let time = Float(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
                     let progress = total > 0 ? CGFloat(min(1, max(0, (dragging ?? now) / total))) : 0
-                    let dots = Rectangle()
-                        .colorEffect(grid.dots(Self.wave(grid, time: time, loud: loud), pixel: pixel, foot: false, dotSize: 0.4, glow: 0.4))
+                    let dots = Group {
+                        if DotShaders.supported {
+                            Rectangle()
+                                .colorEffect(grid.dots(Self.wave(grid, time: time, loud: loud), pixel: pixel, foot: false, dotSize: 0.4, glow: 0.4))
+                        } else {
+                            // A plain bar where the shaders cannot run (#5551); the played part still fills in ink.
+                            Rectangle()
+                        }
+                    }
                     ZStack(alignment: .leading) {
                         dots.colorMultiply(Color(white: 0.8))
                         dots.colorMultiply(Studio.ink)

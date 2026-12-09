@@ -584,14 +584,19 @@ private struct TurntableDots: View {
     var body: some View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: 16, noiseScale: 220)
-            TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion)) { context in
-                // Half the heroes' breathing pace: a backdrop, not a show.
-                let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing * 0.5)
+            if DotShaders.supported {
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion)) { context in
+                    // Half the heroes' breathing pace: a backdrop, not a show.
+                    let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing * 0.5)
+                    Rectangle().fill(tint).brightness(0.3)
+                        .mask {
+                            Rectangle().colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)),
+                                                              foot: true, dotSize: 0.16, glow: 0.2))
+                        }
+                }
+            } else {
+                // No dots where the shaders cannot run (#5551): the faint tint alone.
                 Rectangle().fill(tint).brightness(0.3)
-                    .mask {
-                        Rectangle().colorEffect(grid.dots(grid.values(time: time), pixel: Float(1 / max(displayScale, 1)),
-                                                          foot: true, dotSize: 0.16, glow: 0.2))
-                    }
             }
         }
         .opacity(0.16)
