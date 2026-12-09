@@ -162,16 +162,20 @@ struct MusicPlaylistsView: View {
                     #if os(macOS)
                     Text(Self.title).font(.largeTitle.weight(.bold))
                     #endif
-                    Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
-                        Label(L10n.text("New Playlist…"), systemImage: "plus")
+                    HStack(spacing: 12) {
+                        Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                            Label(L10n.text("New Playlist…"), systemImage: "plus")
+                        }
+                            .controlButton()
+                        MusicImportPlaylistLink()
                     }
-                        .controlButton()
-                        .tvFocusSection()
+                    .fixedSize()
+                    .tvFocusSection()
                 }
                 .padding(.bottom, 20)
                 if playlists.isEmpty {
                     EmptyResults(symbol: "music.note.list", title: L10n.text("No Playlists"),
-                                 message: L10n.text("Make a playlist here, or from a song's menu with Add to Playlist."))
+                                 message: L10n.text("Make a playlist here, from a song's menu with Add to Playlist, or import one from another music app."))
                 }
                 ForEach(playlists) { playlist in
                     RouteLink { MusicPlaylistView(id: playlist.id) } label: {

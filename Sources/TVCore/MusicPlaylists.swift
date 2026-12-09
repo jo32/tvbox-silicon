@@ -91,8 +91,9 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     /// A new playlist at the top. A blank name becomes `fallback`, numbered when that name is taken.
     @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = []) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var unique: [MusicTrack] = []
-        for track in tracks where !unique.contains(where: { $0.id == track.id }) { unique.append(track) }
+        // A set, not a scan: an imported playlist may bring thousands.
+        var seen = Set<String>()
+        let unique = tracks.filter { seen.insert($0.id).inserted }
         let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique)
         playlists.insert(playlist, at: 0)
         changed()
