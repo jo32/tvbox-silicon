@@ -33,7 +33,8 @@ export function startStatic(root, { host = '127.0.0.1', port = 0, virtual = {}, 
                 return;
             }
             const file = path.join(root, name);
-            if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+            const relative = path.relative(root, file);
+            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
                 response.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
                 onRequest?.(request, 404, name);
                 return;
