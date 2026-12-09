@@ -3572,3 +3572,20 @@
 "Made “%@”" = "建立了「%@」";
 "Adding to the playlist…" = "正在加入歌單…";
 "Added to the playlist" = "加入了歌單";
+
+/* Music library: several songs at once, liked artists, Liked Songs order */
+"New Playlist…" = "新增歌單…";
+"Move to Playlist" = "移到歌單";
+"Select" = "選取";
+"%lld Selected" = "已選 %lld 首";
+"Delete %lld Songs" = "刪除 %lld 首歌曲";
+"This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "這個歌單建在另一台裝置上，歌曲多到 iCloud 放不下，所以只同步了名稱。在這裡加入的歌曲只保存在這台裝置上。";
+"Date Added" = "加入日期";
+"Unknown Artist" = "未知藝人";
+"Unknown Album" = "未知專輯";
+"All Artists" = "所有藝人";
+"Liked Artists" = "喜歡的藝人";
+"%lld artists" = "%lld 位藝人";
+"No Liked Artists" = "沒有喜歡的藝人";
+"Like an artist on their page, and they wait here." = "在藝人頁面點喜歡，他們就會出現在這裡。";
+"By %@" = "按%@";

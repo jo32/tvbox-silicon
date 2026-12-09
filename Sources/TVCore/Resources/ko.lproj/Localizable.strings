@@ -3572,3 +3572,20 @@
 "Made “%@”" = "‘%@’ 만듦";
 "Adding to the playlist…" = "플레이리스트에 추가하는 중…";
 "Added to the playlist" = "플레이리스트에 추가함";
+
+/* Music library: several songs at once, liked artists, Liked Songs order */
+"New Playlist…" = "새로운 플레이리스트…";
+"Move to Playlist" = "플레이리스트로 이동";
+"Select" = "선택";
+"%lld Selected" = "%lld곡 선택됨";
+"Delete %lld Songs" = "%lld곡 삭제";
+"This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "이 플레이리스트는 다른 기기에서 만들어졌고 iCloud가 옮길 수 있는 것보다 곡이 많아 이름만 동기화되었습니다. 여기서 추가한 곡은 이 기기에만 저장됩니다.";
+"Date Added" = "추가한 날짜";
+"Unknown Artist" = "알 수 없는 아티스트";
+"Unknown Album" = "알 수 없는 앨범";
+"All Artists" = "모든 아티스트";
+"Liked Artists" = "좋아하는 아티스트";
+"%lld artists" = "아티스트 %lld명";
+"No Liked Artists" = "좋아하는 아티스트 없음";
+"Like an artist on their page, and they wait here." = "아티스트 페이지에서 좋아요를 누르면 여기에 모입니다.";
+"By %@" = "%@순";
