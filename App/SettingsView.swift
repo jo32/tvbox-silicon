@@ -4002,6 +4002,8 @@ struct TVSettingsView: View {
                 }
             }
             TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
+                    .accessibilityIdentifier("settings.launchPage")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
@@ -4270,6 +4272,22 @@ struct TVSettingsAction: View {
             TVSettingsRowLabel(title: title, value: value, busy: busy).foregroundStyle(destructive ? Brand.rose : Color.primary)
         }
         .glassRow()
+    }
+}
+
+/// TV launch page choices (#5157): a checked list, as other TV settings pages.
+struct LaunchPageSettingsView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        TVSettingsLayout { TVSettingsHero() } list: {
+            TVSettingsSection {
+                let choices = AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }
+                ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
+                    TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
+                        .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
+                }
+            }
+        }
     }
 }
 
