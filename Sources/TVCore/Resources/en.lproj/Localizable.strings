@@ -3572,3 +3572,20 @@
 "Made “%@”" = "Made “%@”";
 "Adding to the playlist…" = "Adding to the playlist…";
 "Added to the playlist" = "Added to the playlist";
+
+/* Music library: several songs at once, liked artists, Liked Songs order */
+"New Playlist…" = "New Playlist…";
+"Move to Playlist" = "Move to Playlist";
+"Select" = "Select";
+"%lld Selected" = "%lld Selected";
+"Delete %lld Songs" = "Delete %lld Songs";
+"This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device.";
+"Date Added" = "Date Added";
+"Unknown Artist" = "Unknown Artist";
+"Unknown Album" = "Unknown Album";
+"All Artists" = "All Artists";
+"Liked Artists" = "Liked Artists";
+"%lld artists" = "%lld artists";
+"No Liked Artists" = "No Liked Artists";
+"Like an artist on their page, and they wait here." = "Like an artist on their page, and they wait here.";
+"By %@" = "By %@";

@@ -59,6 +59,8 @@ import TVCore
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
+    /// A playlist's name being asked for, at the root of the window (`musicPlaylistPrompts`, #3551).
+    var playlistPrompt: MusicPlaylistPrompt?
     /// The series followed from Discover (追剧, #1186).
     private(set) var followedShows: FollowedShows
     /// The movies favorited from Discover (#2782).
@@ -325,6 +327,14 @@ import TVCore
         return "\(subscription?.origin.absoluteString ?? "")|\(imported)|\(subscription?.sites.count ?? 0)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
+    /// Favorites and playlists of an isolated QA run on the Mac, kept apart: there the main defaults are the person's own
+    /// (cfprefsd ignores CFFIXED_USER_HOME), so `-qaMusicLibrary` would otherwise like songs in their real library.
+    private static func qaLibraryDefaults(base: UserDefaults) -> UserDefaults? {
+        #if DEBUG && os(macOS)
+        if isolated(base) { return UserDefaults(suiteName: "com.tvbox.yingxia.qa.library") }
+        #endif
+        return nil
+    }
     /// QA's `-qaIsolatedData` runs, which save nothing of the library.
     private static func isolated(_ defaults: UserDefaults) -> Bool {
         #if DEBUG
@@ -383,8 +393,8 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
-        favorites = Favorites(defaults: library.defaults)
-        playlists = MusicPlaylists(defaults: library.defaults)
+        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
@@ -510,8 +520,8 @@ import TVCore
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
-        favorites = Favorites(defaults: library.defaults)
-        playlists = MusicPlaylists(defaults: library.defaults)
+        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
@@ -1135,6 +1145,15 @@ import TVCore
         sync.register("sourceFolders", current: { folders.syncValues }, apply: { folders.adopt($0.map(\.value)) })
         // AList, WebDAV and Emby servers, by address only: passwords stay in the local file (#2884).
         sync.register("alistServers", current: { AListServers.syncValues }, apply: { AListServers.adopt($0) })
+        // The listener's playlists, liked albums and playlists, and liked artists (#1982, #4851, #5389). Liked songs are
+        // favorites, above. A playlist too big for iCloud's room goes by name only (`MusicPlaylists.syncValues`).
+        let playlists = playlists
+        sync.register("musicPlaylists", current: { playlists.syncValues() }, apply: { playlists.adopt($0) })
+        sync.register("musicCollections", current: { favorites.collectionSyncValues }, apply: { favorites.adoptCollections($0) })
+        sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
+        playlists.onChange = { sync.changed("musicPlaylists") }
+        favorites.onCollectionsChange = { sync.changed("musicCollections") }
+        favorites.onArtistsChange = { sync.changed("musicArtists") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }

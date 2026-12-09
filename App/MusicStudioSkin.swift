@@ -72,6 +72,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                     Text(MusicSkinParts.byline(music.track)).font(.system(size: 13)).foregroundStyle(Studio.grey).lineLimit(1)
                 }
                 Spacer(minLength: 16)
+                MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
                 Button { showsQueue.toggle() } label: {
                     Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
                         .frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }.contentShape(Circle())
@@ -790,6 +791,7 @@ struct MusicStudioPhone<Menu: View>: View {
                 Text(MusicSkinParts.byline(music.track)).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
             StudioRoutePicker().frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             knob("list.bullet", label: "Up Next") { showsQueue = true }
                 .popover(isPresented: $showsQueue, arrowEdge: .top) { StudioQueue().environment(store) }

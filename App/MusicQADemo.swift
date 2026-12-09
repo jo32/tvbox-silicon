@@ -40,11 +40,27 @@ import UniformTypeIdentifiers
         #if os(iOS)
         QAFrameGaps.start()
         #endif
+        seedLibrary(store)
+        // `-qaPlaylistPrompt 1` asks for a new playlist's name, as New Playlist… does (#3551).
+        if UserDefaults.standard.bool(forKey: "qaPlaylistPrompt") { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) }
         let count = count
         guard count > 0 else { return }
         prepare(count)
         let tracks = (0..<count).map(track)
         store.music.play(MusicQueue(tracks: tracks))
+    }
+
+    /// `-qaMusicLibrary <n>` likes n demo songs, makes two playlists of them and likes three artists, once per QA home:
+    /// Liked Songs' order and artist filter, Select and Liked Artists then have something to show without a search.
+    private static func seedLibrary(_ store: Store) {
+        let count = min(40, max(0, UserDefaults.standard.integer(forKey: "qaMusicLibrary")))
+        guard count > 0, !store.favorites.musicTracks.contains(where: { $0.ids[.qq]?.hasPrefix(prefix) == true }) else { return }
+        prepare(count)
+        let tracks = (0..<count).map(track)
+        store.favorites.like(tracks.reversed())
+        store.playlists.create(name: "Road Trip", fallback: "Road Trip", tracks: Array(tracks.prefix(6)))
+        store.playlists.create(name: "Late Night", fallback: "Late Night", tracks: Array(tracks.suffix(4)))
+        for name in artists.prefix(3).reversed() { store.favorites.toggle(artist: MusicLikedArtist(name: name)) }
     }
 
     private static func track(_ index: Int) -> MusicTrack {

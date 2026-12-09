@@ -56,6 +56,7 @@ import Foundation
         backup.importedFiles = Self.importedTexts(subscriptions.map(\.address))
         backup.favorites = favorites.items
         backup.musicCollections = favorites.musicCollections
+        backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
         backup.history = history.entries
         backup.followedShows = followedShows.shows
@@ -80,7 +81,8 @@ import Foundation
         // A file the list names arrives before the list does, so loading it finds the file.
         ImportedFiles.adopt(backup.importedFiles)
         favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: backup.favorites, key: \.key),
-                          collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id))
+                          collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id),
+                          artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
         followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
         followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))

@@ -737,10 +737,15 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(MusicTime.text(music.seekingTo ?? music.position))
-                .font(.system(size: 52, weight: .bold)).monospacedDigit()
-                .foregroundStyle(Self.red)
-                .contentTransition(.numericText())
+            HStack(alignment: .center) {
+                Text(MusicTime.text(music.seekingTo ?? music.position))
+                    .font(.system(size: 52, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Self.red)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 12)
+                // Like, across from the clock: the song's one-tap keep (#5519).
+                MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
+            }
             MusicScrubber().padding(.top, 10)
             transport(music).padding(.top, 14)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5).padding(.top, 22)
@@ -1101,10 +1106,14 @@ struct MusicGlassPhone<Menu: View>: View {
 
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(MusicTime.text(music.seekingTo ?? music.position))
-                .font(.system(size: 40, weight: .bold)).monospacedDigit()
-                .foregroundStyle(Self.red)
-                .contentTransition(.numericText())
+            HStack(alignment: .center) {
+                Text(MusicTime.text(music.seekingTo ?? music.position))
+                    .font(.system(size: 40, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Self.red)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 12)
+                MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
+            }
             MusicScrubber().padding(.top, 4)
             transport(music).padding(.top, 8)
             volume.padding(.top, 14)
