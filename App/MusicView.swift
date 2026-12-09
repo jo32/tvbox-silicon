@@ -35,16 +35,33 @@ struct MusicView: View {
 
     private var history: [String] { SearchHistory.decode(historyData) }
 
+    /// The search field's own state, which the past searches heed: they sit over the page only while it is in use
+    /// (#5030). The Mac's field lives in the window's toolbar, where the system reports no searching, so it keeps the
+    /// row as it was (as a source's page does).
+    #if !os(macOS)
+    @Environment(\.isSearching) private var isSearching
+    #endif
+
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
         guard Incognito.remembers else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
+    /// Whether the row of past searches belongs on the page now. On the Mac it always does, as the field is always
+    /// there; elsewhere it waits for a tap in the field (#5030).
+    private var showsPastSearches: Bool {
+        #if os(macOS)
+        true
+        #else
+        isSearching
+        #endif
+    }
+
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
-    /// typing it (#1362). Shown while the field is empty, above the page's own shelves.
+    /// typing it (#1362). Shown while the field is empty and in use, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty, showsPastSearches {
             RecentSearches(history: history, clear: { historyData = Data() }) { item in
                 query = item
                 remember(item)
