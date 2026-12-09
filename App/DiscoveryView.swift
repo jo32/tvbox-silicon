@@ -691,7 +691,7 @@ struct GlobalSearchView: View {
             #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // What the page shows: one per work across every source (`SearchCard`).
-                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline)
+                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
