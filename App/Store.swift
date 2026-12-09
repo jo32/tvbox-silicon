@@ -45,7 +45,7 @@ import TVCore
     private(set) var resumingHistoryID: String?
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
- var subscription: Subscription?
+     var subscription: Subscription?
     private var subscriptionsLoaded = false
     private var loadedLiveChannels: [Channel] = []
     /// The address being typed in to add a subscription.
@@ -1398,7 +1398,7 @@ import TVCore
         let enabled = subscriptions.filter(\.enabled).compactMap { documents[$0.address] }
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
-  subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+          subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
         subscriptionsLoaded = true
         favorites.adoptPlaylist(of: loadedLiveChannels, existingPlaylists: Set(allLiveSources.map(\.id)))
         HostRedirects.shared.update(subscription?.hostRedirects ?? [])
