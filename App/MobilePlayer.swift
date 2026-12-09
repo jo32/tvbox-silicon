@@ -1599,7 +1599,7 @@ struct MobilePlayerView: View {
                         // No play/pause here: the centre row has it, and a second one read as a duplicate.
                         if let previous {
                             Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
-                                .buttonStyle(PlayerCircleStyle(size: 36))
+                                .buttonStyle(PlayerCircleStyle(size: 36, fontScale: 0.55))
                                 .disabled(previous.busy)
                                 .accessibilityLabel(previous.title(back: true))
                         }
@@ -1654,7 +1654,7 @@ struct MobilePlayerView: View {
                         }
                         if let next {
                             Button { next.go() } label: { Image(systemName: "forward.end.fill") }
-                                .buttonStyle(PlayerCircleStyle(size: 36))
+                                .buttonStyle(PlayerCircleStyle(size: 36, fontScale: 0.55))
                                 .disabled(next.busy)
                                 .accessibilityLabel(next.title(back: false))
                         }
@@ -2329,13 +2329,15 @@ private struct PlayerTopBar: SwiftUI.Layout {
 /// A round glass button of the given size, for play and skip in the middle of the picture.
 struct PlayerCircleStyle: ButtonStyle {
     var size: CGFloat
+    /// Episode step buttons keep the 36 pt hit area but draw a larger glyph, so Next is easy to find (#5750).
+    var fontScale: CGFloat = 0.4
     @Environment(\.isEnabled) private var enabled
     @Environment(\.chromeGrouped) private var grouped
     @Environment(\.classicPlayerControls) private var classic
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             // Classic (`PlayerControlsStyle`): with no circle around it, the symbol itself is the button, a size up.
-            .font(.system(size: size * (classic && !grouped && size > 40 ? 0.52 : 0.4), weight: .semibold)).foregroundStyle(.white)
+            .font(.system(size: size * (classic && !grouped && size > 40 ? 0.52 : fontScale), weight: .semibold)).foregroundStyle(.white)
             .frame(width: size, height: size)
             // In a button group (`chromeGroup`) the group's capsule is the glass.
             .playerSurface(grouped ? .identity : .regular.interactive(), in: Circle())
