@@ -69,6 +69,7 @@ struct MusicPlaylistImportView: View {
                 let (playlist, matches) = MusicImportQADemo.make()
                 session.showForQA(playlist, matches: demo == "matching" ? matches.enumerated().map { $0 < 7 ? $1 : .pending } : matches,
                                   finished: demo != "matching")
+                if UserDefaults.standard.bool(forKey: "qaImportDemoSave") { await save(playlist) }
                 if demo == "choice" { qaChoice = 6 }
                 if demo == "saved" { saved = store.playlists.playlists.first ?? MusicPlaylist(name: playlist.name, tracks: session.tracksToSave) }
                 return
@@ -587,8 +588,11 @@ enum MusicImportQADemo {
             ("光年之外 (Live)", ["G.E.M. 邓紫棋"], 300, .unsure), ("Shape of You", ["Ed Sheeran"], 233, .matched),
             ("Some Indie Demo", ["Bedroom Band"], 187, .notFound), ("七里香", ["周杰伦"], 299, .matched),
         ]
+        // `-qaImportDemoCount 3000` repeats the rows, to measure a big playlist.
+        let count = max(rows.count, UserDefaults.standard.integer(forKey: "qaImportDemoCount"))
         var songs: [MusicImportSong] = [], matches: [MusicImportMatch] = []
-        for (index, row) in rows.enumerated() {
+        for index in 0..<count {
+            let row = rows[index % rows.count]
             songs.append(MusicImportSong(id: index, title: row.0, artists: row.1, duration: row.2))
             let platform: MusicPlatform = index % 3 == 1 ? .netease : .qq
             let found = MusicTrack(platform: platform, songID: "qa\(index)", title: row.3 == .unsure ? row.0.components(separatedBy: " (")[0] : row.0,
