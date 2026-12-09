@@ -1010,7 +1010,10 @@ import TVCore
     }
     /// Removing a live subscription must not leave its channels in Favorites: their addresses still play, so a stale
     /// heart keeps working with no visible source (#5655).
-    private func pruneLiveFavorites(from sources: [LiveSource]) {
+    private func pruneLiveFavorites(from removed: [LiveSource]) {
+        // A playlist another subscription still lists keeps its favorites.
+        let remaining = Set(allLiveSources.map(\.id))
+        let sources = removed.filter { !remaining.contains($0.id) }
         guard !sources.isEmpty else { return }
         favorites.removeLive(sourceIDs: Set(sources.map(\.id)))
         Task { @MainActor in
