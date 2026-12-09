@@ -50,7 +50,7 @@ extension Store {
             defer { loading.remove(key) }
             do {
                 let page = try await PluginQueue.retrying { try await client.recommendationPage() }
-                homes[key] = Home(items: page.items.filter { $0.poster != nil }, categories: page.categories, failed: false, date: Date())
+                homes[key] = Home(items: client.site.isCloudFiles ? page.items.filter { $0.poster != nil } : page.items, categories: page.categories, failed: false, date: Date())
             } catch {
                 Diagnostics.shared.failure("catalog", "watch now home \(client.reportContext)", error)
                 // Keep covers already shown.
