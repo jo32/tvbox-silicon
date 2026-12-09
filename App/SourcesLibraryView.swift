@@ -13,7 +13,7 @@ struct SourcesLibraryView: View {
     @Environment(\.openRoute) private var openRoute
     /// Update on Launch. @StoredSetting, not @AppStorage: the row is drawn in the ScrollViewReader's closure, which iOS 17
     /// didn't redraw for this dotted key, so the switch looked stuck (#3926).
-    @StoredSetting(Store.autoUpdateKey) private var updatesOnLaunch = false
+    @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = 0
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
@@ -744,13 +744,13 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.doh")
                 }
                 if !store.subscriptions.isEmpty {
-                    Button { updatesOnLaunch.toggle() } label: {
-                        LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Update on Launch"),
-                                   value: L10n.text("Refresh when the app opens"), toggle: updatesOnLaunch)
+                    Button { autoUpdateInterval = autoUpdateInterval == 0 ? -1 : autoUpdateInterval == -1 ? 3 : autoUpdateInterval == 3 ? 7 : 0 } label: {
+                        LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
+                                   value: L10n.text(autoUpdateInterval == -1 ? "On Launch" : autoUpdateInterval == 3 ? "Every 3 Days" : autoUpdateInterval == 7 ? "Every 7 Days" : "Off"))
                     }
                     .tileButton()
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
-                    .accessibilityValue(L10n.text(updatesOnLaunch ? "On" : "Off"))
+                    .accessibilityValue(L10n.text(autoUpdateInterval == -1 ? "On Launch" : autoUpdateInterval == 3 ? "Every 3 Days" : autoUpdateInterval == 7 ? "Every 7 Days" : "Off"))
                 }
                 if removable > 1 {
                     RouteLink {
