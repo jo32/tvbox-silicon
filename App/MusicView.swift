@@ -45,7 +45,8 @@ struct MusicView: View {
     /// typing it (#1362). Shown while the field is empty, above the page's own shelves.
     @ViewBuilder private var recentSearches: some View {
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
-            RecentSearches(history: history, clear: { historyData = Data() }) { item in
+            RecentSearches(history: history, clear: { historyData = Data() },
+                           remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
                 query = item
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)

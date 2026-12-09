@@ -1199,6 +1199,8 @@ struct Chip: View {
 struct RecentSearches: View {
     let history: [String]
     let clear: () -> Void
+    /// Forgetting one of them from its long-press menu, when the place has an answer for it (#5526).
+    var remove: ((String) -> Void)? = nil
     let pick: (String) -> Void
     var body: some View {
         if !history.isEmpty {
@@ -1212,13 +1214,25 @@ struct RecentSearches: View {
                 ChipRow {
                     GlassGroup(spacing: 8) {
                         HStack(spacing: 8) {
-                            ForEach(history.prefix(8), id: \.self) { item in Chip(title: item) { pick(item) } }
+                            ForEach(history.prefix(8), id: \.self) { item in chip(item) }
                         }
                     }.padding(.vertical, 4)
                 }
             }
             .tvFocusSection()
             .padding(.bottom, 8)
+        }
+    }
+
+    /// One past search: a tap runs it again; a long press offers to forget just that one.
+    @ViewBuilder private func chip(_ item: String) -> some View {
+        if let remove {
+            Chip(title: item) { pick(item) }
+                .contextMenu {
+                    Button(role: .destructive) { remove(item) } label: { Label(L10n.text("Delete"), systemImage: "trash") }
+                }
+        } else {
+            Chip(title: item) { pick(item) }
         }
     }
 }
