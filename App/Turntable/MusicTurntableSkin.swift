@@ -28,6 +28,10 @@ import AVKit
     @ObservationIgnored private var requested: Set<String> = []
     /// The deck being built, while it is.
     @ObservationIgnored private var loading: TurntableDeck?
+    /// The other deck, built and ready to draw, waiting for the viewer to pick it.
+    @ObservationIgnored private var spare: TurntableStage?
+    @ObservationIgnored private var building: (deck: TurntableDeck, task: Task<TurntableStage?, Never>)?
+    @ObservationIgnored private var standingBy: Task<Void, Never>?
     /// Has the view that draws the stage get another stage ready to draw (shaders, meshes, textures), off the main
     /// thread: shown cold, a new deck's first frame held everything up. Set by the scene view.
     @ObservationIgnored var warm: ((TurntableStage) async -> Void)?
@@ -55,10 +59,39 @@ import AVKit
     /// Reads the models and builds the stage with a deck on another thread: when the player opens, and when the viewer
     /// picks the other deck, which then takes the first one's place with the same records on the shelf.
     func load(_ deck: TurntableDeck) async {
-        // Back to the deck on the stage while the other is still being built: that build is dropped.
+        // Back to the deck on the stage while the other is still being made ready: that one is dropped.
         if stage?.kind == deck { loading = nil; return }
         guard loading != deck, !failed else { return }
         loading = deck
+        var built = spare?.kind == deck ? spare : nil
+        if built == nil {
+            built = await build(deck).value
+            // The viewer picked again meanwhile: that load has the last word.
+            guard loading == deck else { return }
+            // A deck that can't be read leaves the one on the stage where it is.
+            guard let built else { loading = nil; failed = stage == nil; return }
+            if stage != nil {
+                await warm?(built)
+                guard loading == deck else { return }
+            }
+        }
+        guard let built else { return }
+        loading = nil
+        spare = nil
+        built.onPace = { [weak self] pace in self?.pace = pace }
+        if let old = stage {
+            built.take(from: old)
+            // A cover still on its way goes to the old stage: it's asked for again.
+            requested = built.coverIDs
+        }
+        pace = .moving
+        stage = built
+        standBy()
+    }
+
+    /// One build of a deck at a time: a pick during the stand-by build waits for that one.
+    private func build(_ deck: TurntableDeck) -> Task<TurntableStage?, Never> {
+        if let building, building.deck == deck { return building.task }
         #if os(iOS)
         var light = true
         #else
@@ -68,7 +101,7 @@ import AVKit
         // `-qaTurntableFull 1` draws with every pass, as the Mac does, to compare.
         if UserDefaults.standard.bool(forKey: "qaTurntableFull") { light = false }
         #endif
-        let built = await Task.detached(priority: .userInitiated) { () -> TurntableStage? in
+        let task = Task.detached(priority: .userInitiated) { () -> TurntableStage? in
             func model(_ name: String) -> GLBModel? {
                 Bundle.main.url(forResource: name, withExtension: "glb").flatMap { try? Data(contentsOf: $0) }.flatMap { try? GLBModel(data: $0) }
             }
@@ -76,24 +109,27 @@ import AVKit
             guard let base = model("turntable") else { return nil }
             guard let resource = deck.resource else { return TurntableStage(model: base, deck: deck, light: light) }
             return model(resource).map { TurntableStage(model: base, deck: deck, body: $0, light: light) }
-        }.value
-        // The viewer picked again meanwhile: that load has the last word.
-        guard loading == deck else { return }
-        // A deck that can't be read leaves the one on the stage where it is.
-        guard let built else { loading = nil; failed = stage == nil; return }
-        built.onPace = { [weak self] pace in self?.pace = pace }
-        if stage != nil {
-            await warm?(built)
-            guard loading == deck else { return }
         }
-        loading = nil
-        if let old = stage {
-            built.take(from: old)
-            // A cover still on its way goes to the old stage: it's asked for again.
-            requested = built.coverIDs
+        building = (deck, task)
+        Task { _ = await task.value; if building?.task == task { building = nil } }
+        return task
+    }
+
+    /// Builds the other deck and has it made ready to draw a moment after one is on the stage, so that picking it in
+    /// the menu changes the deck at once: built on the pick, it came a second or two after the tap.
+    private func standBy() {
+        standingBy?.cancel()
+        standingBy = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, let self, let shown = self.stage?.kind,
+                  let other = TurntableDeck.allCases.first(where: { $0 != shown }), self.loading == nil else { return }
+            guard let built = await self.build(other).value, !Task.isCancelled, self.stage?.kind == shown else { return }
+            // A pick while it was being built took it for itself.
+            guard self.loading == nil else { return }
+            await self.warm?(built)
+            guard !Task.isCancelled, self.stage?.kind == shown, self.loading == nil else { return }
+            self.spare = built
         }
-        pace = .moving
-        stage = built
     }
 
     /// The record's id in the shelf: a song can be in the queue twice.
