@@ -106,3 +106,25 @@ import Testing
     let again = try JSONDecoder().decode(NovelSourceList.self, from: JSONEncoder().encode(list))
     #expect(NovelSources.title(of: again) == "王二小")
 }
+
+/// Explore kinds as the source lays them out (#5462): headings and `layout_wrapBefore` kinds start rows,
+/// and a repeated entry — each filter dimension's 全部 at one address — gets an identity of its own.
+@Test func novelExploreKindsGroupAndKey() {
+    let kinds = [
+        NovelExploreKind(title: "状态", url: ""),
+        NovelExploreKind(title: "全部", url: "/books"),
+        NovelExploreKind(title: "已完结", url: "/books?done=1"),
+        NovelExploreKind(title: "字数", url: ""),
+        NovelExploreKind(title: "全部", url: "/books"),
+        NovelExploreKind(title: "长篇", url: "/books?long=1", wrap: true),
+        NovelExploreKind(title: "短篇", url: "/books?short=1"),
+        NovelExploreKind(title: "空组", url: ""),
+    ]
+    let groups = NovelExploreKind.groups(kinds)
+    #expect(groups.map(\.heading) == ["状态", "字数", nil])
+    #expect(groups.map { $0.kinds.map(\.title) } == [["全部", "已完结"], ["全部"], ["长篇", "短篇"]])
+    let lists = kinds.filter { !$0.url.isEmpty }
+    #expect(NovelExploreKind.keys(lists) == ["全部|/books", "已完结|/books?done=1", "全部|/books#1", "长篇|/books?long=1", "短篇|/books?short=1"])
+    // No headings, no wraps: one unheaded row, as before.
+    #expect(NovelExploreKind.groups(lists.filter { $0.wrap == nil }).count == 1)
+}

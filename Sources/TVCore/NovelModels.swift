@@ -240,11 +240,52 @@ public struct NovelSignInOutcome: Codable, Hashable, Sendable {
 }
 
 /// One entry of a source's explore page (`exploreUrl`): a list to open, or a heading when `url` is empty.
+/// `wrap` is the kind's Legado style asking for a row of its own (`layout_wrapBefore`).
 public struct NovelExploreKind: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var url: String
+    public var wrap: Bool?
     public var id: String { title + "|" + url }
-    public init(title: String, url: String) { self.title = title; self.url = url }
+    public init(title: String, url: String, wrap: Bool? = nil) { self.title = title; self.url = url; self.wrap = wrap }
+
+    /// Each kind's identity among its source's kinds. A source repeating the same entry — each filter
+    /// dimension's 全部 pointing at one address (#5462) — would otherwise share an `id`, and selection
+    /// and pins would light every copy at once. Later copies take an occurrence suffix; the first keeps
+    /// the plain `id` existing pins already hold.
+    public static func keys(_ kinds: [NovelExploreKind]) -> [String] {
+        var seen: [String: Int] = [:]
+        return kinds.map { kind in
+            let occurrence = seen[kind.id, default: 0]
+            seen[kind.id] = occurrence + 1
+            return occurrence == 0 ? kind.id : "\(kind.id)#\(occurrence)"
+        }
+    }
+
+    /// The kinds as the rows the source lays out: a heading (empty `url`) or a `wrap` kind starts a row,
+    /// the rest run on in it. A source with neither is one unheaded row, as before. Headings with no
+    /// kinds under them are dropped.
+    public static func groups(_ kinds: [NovelExploreKind]) -> [NovelExploreGroup] {
+        var groups: [NovelExploreGroup] = []
+        for kind in kinds {
+            if kind.url.isEmpty {
+                groups.append(NovelExploreGroup(heading: kind.title, kinds: []))
+            } else if kind.wrap == true, !(groups.last?.kinds.isEmpty ?? true) {
+                groups.append(NovelExploreGroup(heading: nil, kinds: [kind]))
+            } else if groups.isEmpty {
+                groups.append(NovelExploreGroup(heading: nil, kinds: [kind]))
+            } else {
+                groups[groups.count - 1].kinds.append(kind)
+            }
+        }
+        return groups.filter { !$0.kinds.isEmpty }
+    }
+}
+
+/// One row of a source's explore kinds, under its heading when the source gives one.
+public struct NovelExploreGroup: Hashable, Sendable {
+    public var heading: String?
+    public var kinds: [NovelExploreKind]
+    public init(heading: String?, kinds: [NovelExploreKind]) { self.heading = heading; self.kinds = kinds }
 }
 
 /// A chapter's text: paragraphs, already cleaned of markup and the source's replace rules.
