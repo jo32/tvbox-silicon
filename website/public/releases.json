@@ -8160,11 +8160,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 84,
+      "build": 85,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 84,
+      "build": 85,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
