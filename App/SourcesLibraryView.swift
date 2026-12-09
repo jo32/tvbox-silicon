@@ -2532,17 +2532,48 @@ struct KeepsScrollPosition: ViewModifier {
         @State private var position = ScrollPosition()
         /// Where the page is scrolled to, kept out of the view's state: it changes on every frame of a scroll.
         @State private var scrolled = Scrolled()
+        /// Where the page was scrolled to when it was left, for the one restore on coming back (#5696). A plain
+        /// `ScrollPosition` restore lands high: the lazy rows below have not laid out yet, so the content is shorter
+        /// than the offset and the restore is clamped to what fits. Only pages without a lead get this: the lead
+        /// already moves the offset for what grows above the list, and this must not fight it.
+        @State private var returnOffset: CGFloat?
 
         final class Scrolled {
             var offset: CGFloat = 0
             var inset: CGFloat = 0
         }
 
+        /// The scroll geometry the restore watches: the offset, the top inset, and the heights that say whether the
+        /// content can hold the offset yet.
+        private struct Geometry: Equatable {
+            var offset: CGFloat
+            var inset: CGFloat
+            var contentHeight: CGFloat
+            var containerHeight: CGFloat
+        }
+
         func body(content: Content) -> some View {
             content.scrollPosition($position)
-                .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) } action: { _, new in
-                    scrolled.inset = new.x
-                    scrolled.offset = new.y
+                .onScrollGeometryChange(for: Geometry.self) {
+                    Geometry(offset: $0.contentOffset.y, inset: $0.contentInsets.top,
+                             contentHeight: $0.contentSize.height, containerHeight: $0.containerSize.height)
+                } action: { _, new in
+                    scrolled.inset = new.inset
+                    scrolled.offset = new.offset
+                    // Still above where the page was left, and the content can hold it now: restore once.
+                    guard lead == nil, let target = returnOffset, new.containerHeight > 0, new.offset < target,
+                          new.contentHeight - new.containerHeight >= target else { return }
+                    returnOffset = nil
+                    // `scrollTo(y:)` counts from the top of the content at rest, under the bars: the offset plus the inset.
+                    position.scrollTo(y: target + new.inset)
+                }
+                .onScrollPhaseChange { _, new in
+                    // A drag of the user's own cancels the pending restore: it must not yank the list back afterwards.
+                    if new == .tracking { returnOffset = nil }
+                }
+                .onDisappear {
+                    // Only past the top: at the top there is nothing to restore.
+                    if scrolled.offset + scrolled.inset > 0 { returnOffset = scrolled.offset }
                 }
                 .onChange(of: lead) { old, new in
                     // Only once the summary is out of sight: at the top of the page it grows in view, as it should.
