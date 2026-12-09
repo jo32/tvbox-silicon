@@ -175,14 +175,6 @@ struct MusicLocalView: View {
     }
 }
 
-/// A label with its title, or its symbol alone (the title still read by VoiceOver).
-private struct TitledLabelStyle: LabelStyle {
-    let titled: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        if titled { Label(configuration) } else { Label(configuration).labelStyle(.iconOnly) }
-    }
-}
-
 /// The songs of one artist in the listener's folders.
 struct MusicLocalArtistView: View {
     let name: String

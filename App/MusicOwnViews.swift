@@ -216,6 +216,14 @@ struct MusicOwnArtistRow<Destination: View>: View {
     }
 }
 
+/// A label with its title, or its symbol alone (the title still read by VoiceOver).
+struct TitledLabelStyle: LabelStyle {
+    let titled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if titled { Label(configuration) } else { Label(configuration).labelStyle(.iconOnly) }
+    }
+}
+
 /// Play and Shuffle for a list of songs; a list longer than a queue takes the songs around the one started.
 struct MusicOwnPlayButtons: View {
     @Environment(Store.self) private var store

@@ -220,16 +220,26 @@ struct MusicServerView: View {
             }
         case .random:
             if let random = model.random {
-                HStack(spacing: 10) {
-                    MusicOwnPlayButtons(tracks: random, source: MusicServerSection.random.name)
-                    Button { Task { await model.load(.random, again: true) } } label: { Label(L10n.text("New Mix"), systemImage: "arrow.clockwise") }
-                        .controlButton()
-                    if !picker.active, !random.isEmpty { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                // New Mix shows its symbol alone where the row would not fit a phone.
+                ViewThatFits(in: .horizontal) {
+                    randomActions(random, titled: true)
+                    randomActions(random, titled: false)
                 }
-                .fixedSize().padding(.bottom, 12).tvFocusSection()
+                .padding(.bottom, 12).tvFocusSection()
                 songs(random, source: MusicServerSection.random.name)
             }
         }
+    }
+
+    private func randomActions(_ random: [MusicTrack], titled: Bool) -> some View {
+        HStack(spacing: 10) {
+            MusicOwnPlayButtons(tracks: random, source: MusicServerSection.random.name)
+            Button { Task { await model.load(.random, again: true) } } label: { Label(L10n.text("New Mix"), systemImage: "arrow.clockwise") }
+                .labelStyle(TitledLabelStyle(titled: titled))
+                .controlButton()
+            if !picker.active, !random.isEmpty { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+        }
+        .fixedSize()
     }
 
     /// The songs listed now, which Select picks from.
