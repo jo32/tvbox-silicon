@@ -26,6 +26,7 @@ struct MusicLocalView: View {
     @State private var artists: [MusicLocalArtist] = []
     @State private var picking = false
     @State private var failure: String?
+    @State private var picker = MusicSongPicker(.list)
 
     var body: some View {
         let own = MusicOwnModel.shared
@@ -56,6 +57,9 @@ struct MusicLocalView: View {
             Button(L10n.text("OK")) { failure = nil }
         } message: { Text(failure ?? "") }
         .task(id: "\(query)|\(section.rawValue)|\(own.localRevision)") { await load() }
+        .onChange(of: section) { picker.end() }
+        .onChange(of: query) { picker.end() }
+        .musicPickerBar(picker, tracks: section == .songs ? songs ?? [] : [])
         .task {
             #if DEBUG
             if let picked = MusicOwnQA.section.flatMap(MusicLocalSection.init(rawValue:)) { section = picked }
@@ -100,6 +104,9 @@ struct MusicLocalView: View {
         let own = MusicOwnModel.shared
         return HStack(spacing: 10) {
             MusicOwnPlayButtons(tracks: songs ?? [], source: Self.title)
+            if section == .songs, !picker.active, songs?.isEmpty == false {
+                MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton()
+            }
             Group {
                 Button { Task { await own.scanLocal(force: true) } } label: { Label(L10n.text("Rescan"), systemImage: "arrow.clockwise") }
                     .controlButton().disabled(own.scan != nil)
@@ -122,7 +129,7 @@ struct MusicLocalView: View {
                 }
             }
             ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
-                MusicTrackRow(track: track) { store.music.play(MusicOwnPlayButtons.queue(songs, start: index, source: Self.title)) }
+                MusicTrackRow(track: track, picker: picker, pickable: songs) { store.music.play(MusicOwnPlayButtons.queue(songs, start: index, source: Self.title)) }
             }
         case .albums:
             if albums.isEmpty { EmptyResults(symbol: "square.stack", title: L10n.text("No Albums")) }
@@ -181,6 +188,7 @@ struct MusicLocalArtistView: View {
     let name: String
     @Environment(Store.self) private var store
     @State private var tracks: [MusicTrack]?
+    @State private var picker = MusicSongPicker(.list)
 
     var body: some View {
         let title = name.isEmpty ? L10n.text("Unknown Artist") : name
@@ -192,12 +200,16 @@ struct MusicLocalArtistView: View {
                     Text(title).font(.largeTitle.weight(.bold))
                     #endif
                     Text(L10n.text("%lld songs", tracks?.count ?? 0)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                    MusicOwnPlayButtons(tracks: tracks ?? [], source: title)
+                    HStack(spacing: 10) {
+                        MusicOwnPlayButtons(tracks: tracks ?? [], source: title)
+                        if !picker.active, tracks?.isEmpty == false { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                    }
+                    .fixedSize()
                 }
                 .padding(.bottom, 20)
                 let tracks = tracks ?? []
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
+                    MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
                 }
             }
             .glassRowInsets()
@@ -209,6 +221,7 @@ struct MusicLocalArtistView: View {
         .toolbar(removing: .title)
         #endif
         .musicPlayerInset()
+        .musicPickerBar(picker, tracks: tracks ?? [])
         .task {
             let name = name
             tracks = await Task.detached { MusicLocalLibrary.shared.tracks(artist: name) }.value

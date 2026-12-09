@@ -110,6 +110,7 @@ struct MusicServerView: View {
     @Environment(Store.self) private var store
     @State private var model: MusicServerPageModel
     @State private var query = ""
+    @State private var picker = MusicSongPicker(.list)
 
     init(serverID: String) {
         self.serverID = serverID
@@ -125,6 +126,7 @@ struct MusicServerView: View {
                 #if os(tvOS)
                 MusicNowPlayingButton()
                 MusicOwnSearchField(text: $query, prompt: L10n.text("Search %@", title))
+                if picker.active { MusicPickerBar(picker: picker, tracks: shownSongs).padding(.bottom, 20) }
                 #endif
                 header(title).padding(.bottom, 16)
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -145,7 +147,9 @@ struct MusicServerView: View {
             .pageContainer()
         }
         .musicOwnSearch(text: $query, prompt: L10n.text("Search %@", title))
-        .onChange(of: query) { _, text in model.search(text) }
+        .onChange(of: query) { _, text in picker.end(); model.search(text) }
+        .onChange(of: model.section) { picker.end() }
+        .musicPickerBar(picker, tracks: shownSongs)
         .screenBackdrop()
         .screenTitle(title)
         #if os(macOS)
@@ -220,10 +224,21 @@ struct MusicServerView: View {
                     MusicOwnPlayButtons(tracks: random, source: MusicServerSection.random.name)
                     Button { Task { await model.load(.random, again: true) } } label: { Label(L10n.text("New Mix"), systemImage: "arrow.clockwise") }
                         .controlButton()
+                    if !picker.active, !random.isEmpty { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
                 }
                 .fixedSize().padding(.bottom, 12).tvFocusSection()
                 songs(random, source: MusicServerSection.random.name)
             }
+        }
+    }
+
+    /// The songs listed now, which Select picks from.
+    private var shownSongs: [MusicTrack] {
+        if !query.trimmingCharacters(in: .whitespaces).isEmpty { return model.results?.songs ?? [] }
+        switch model.section {
+        case .starred: return model.starred?.songs ?? []
+        case .random: return model.random ?? []
+        default: return []
         }
     }
 
@@ -238,7 +253,12 @@ struct MusicServerView: View {
 
     @ViewBuilder private func results(_ results: SubsonicClient.Results, source: String) -> some View {
         if !results.songs.isEmpty {
-            SectionHeader(title: L10n.text("Songs")).padding(.bottom, 4)
+            HStack {
+                SectionHeader(title: L10n.text("Songs"))
+                Spacer()
+                if !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+            }
+            .padding(.bottom, 4)
             songs(results.songs, source: source)
         }
         if !results.albums.isEmpty {
@@ -257,7 +277,7 @@ struct MusicServerView: View {
 
     private func songs(_ tracks: [MusicTrack], source: String) -> some View {
         ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-            MusicTrackRow(track: track) { store.music.play(MusicQueue(tracks: tracks, start: index, source: source)) }
+            MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicQueue(tracks: tracks, start: index, source: source)) }
         }
     }
 }
