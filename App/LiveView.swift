@@ -389,7 +389,8 @@ struct ChannelListView: View {
         defer { loading = false; if !Task.isCancelled { loaded = true } }
         do {
             let playlist = try await HTTPClient().playlist(source)
-            channels = playlist.channels; playlistGuide = playlist.guide
+            channels = playlist.channels.map { var channel = $0; channel.playlistID = source.id; return channel }; playlistGuide = playlist.guide
+      store.adoptPlaylist(of: channels, sourceID: source.id)
             if let group, !groups.contains(group) { self.group = nil }
             // With groups pinned the page opens the first pin, not All.
             if group == nil { group = store.pinnedTabs.firstPinned(groups, scope: groupPinScope, id: \.self) }
@@ -743,7 +744,7 @@ struct FavoritesView: View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Live TV"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(store.favorites.liveChannels) { channel in
+                ForEach(store.visibleLiveChannels) { channel in
                     // The other favorite channels are the ones to switch through in the player (#1010).
                     ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
                 }
