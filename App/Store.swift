@@ -1156,9 +1156,12 @@ import TVCore
         sync.register("musicPlaylists", current: { playlists.syncValues() }, apply: { playlists.adopt($0) })
         sync.register("musicCollections", current: { favorites.collectionSyncValues }, apply: { favorites.adoptCollections($0) })
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
+        // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
+        sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
         playlists.onChange = { sync.changed("musicPlaylists") }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
+        favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }

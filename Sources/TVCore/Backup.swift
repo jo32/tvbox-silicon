@@ -126,6 +126,10 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// Subscriptions imported from files: each file's text by its name in the app (`ImportedFiles`), as the address names it.
     public var importedFiles: [String: String] = [:]
     public var favorites: [FavoriteItem] = []
+    /// Liked songs of the listener's own servers and folders, apart from `favorites` as on the device, with every liked
+    /// item's key in order to put them back where they were; nil in a backup from before they were kept.
+    public var ownSongs: [MusicTrack]?
+    public var favoritesOrder: [String]?
     public var musicCollections: [MusicCollection] = []
     /// Liked artists (#5389); nil in a backup from before they were kept, which then leaves this device's as they are.
     public var musicArtists: [MusicLikedArtist]?
@@ -155,7 +159,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, settings
     }
@@ -167,6 +171,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         subscriptions = c.lossy(.subscriptions)
         importedFiles = c.value(.importedFiles, [:])
         favorites = c.lossy(.favorites)
+        ownSongs = c.contains(.ownSongs) ? c.lossy(.ownSongs) : nil
+        favoritesOrder = c.contains(.favoritesOrder) ? c.lossy(.favoritesOrder) : nil
         musicCollections = c.lossy(.musicCollections)
         musicArtists = c.contains(.musicArtists) ? c.lossy(.musicArtists) : nil
         playlists = c.lossy(.playlists)
