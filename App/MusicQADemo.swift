@@ -73,16 +73,31 @@ import UniformTypeIdentifiers
     static func selection(for track: MusicTrack) -> MusicPlaybackSelection? {
         guard count > 0, let songID = track.ids[.qq], songID.hasPrefix(prefix) else { return nil }
         return MusicPlaybackSelection(track: track, candidate: MusicCandidate(platform: .qq, songID: songID, provider: .extension),
-                                      stream: ResolvedMusicStream(url: silence), probe: MusicProbeResult(
-                                          format: MusicAudioFormat(codec: .wav, sampleRate: 8000, bitDepth: 16), duration: Double(seconds), evidence: [.header]),
+                                      stream: ResolvedMusicStream(url: sounds ? signal(Int(songID.dropFirst(prefix.count)) ?? 0) : silence),
+                                      probe: MusicProbeResult(format: MusicAudioFormat(codec: .wav, sampleRate: sounds ? 44_100 : 8000, bitDepth: 16),
+                                                              duration: Double(seconds), evidence: [.header]),
                                       degraded: false, attempts: [], untried: [])
     }
 
     private static var silence: URL { FileManager.default.temporaryDirectory.appending(path: "yingxia-qa-silence.wav") }
 
+    /// `-qaMusicDemoSound 1`: the demo songs play a test signal instead of silence, for Sound (equalizer, effects,
+    /// levelling, crossfade) to work on: pink noise under a slowly swelling chord, 44.1 kHz stereo. Songs come in three
+    /// levels (-16, -22 and -28 dBFS RMS) so levelling has something to level, and the second of every three ends with
+    /// 10 s of silence, as a song with a long fade-out does, for crossfade's early start.
+    private static var sounds: Bool { UserDefaults.standard.bool(forKey: "qaMusicDemoSound") }
+    private static func signal(_ index: Int) -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "yingxia-qa-signal-\(index % 3).wav")
+    }
+
     /// The covers go where the artwork loader looks for saved songs' covers before the network.
     private static func prepare(_ count: Int) {
         if !FileManager.default.fileExists(atPath: silence.path) { try? wav().write(to: silence, options: .atomic) }
+        if sounds {
+            for index in 0..<3 where !FileManager.default.fileExists(atPath: signal(index).path) {
+                try? signalWAV(index).write(to: signal(index), options: .atomic)
+            }
+        }
         for index in 0..<count {
             guard let url = track(index).artwork else { continue }
             let file = MusicDownloadLibrary.artworkFile(for: url)
@@ -93,6 +108,42 @@ import UniformTypeIdentifiers
             CGImageDestinationAddImage(destination, image, nil)
             if CGImageDestinationFinalize(destination) { try? (data as Data).write(to: file, options: .atomic) }
         }
+    }
+
+    private static func signalWAV(_ index: Int) -> Data {
+        let rate = 44_100, frames = rate * seconds, quietFrom = index == 1 ? frames - rate * 10 : frames
+        let gain = pow(10, (-16 - 6 * Double(index)) / 20) * 3.2
+        var samples = [Int16](repeating: 0, count: frames * 2)
+        var seed: UInt64 = 0x9E3779B97F4A7C15 &+ UInt64(index)
+        func white() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(Int64(bitPattern: seed >> 1) % 2_000_001 - 1_000_000) / 1_000_000
+        }
+        var left = (0.0, 0.0, 0.0), right = (0.0, 0.0, 0.0)
+        func pink(_ b: inout (Double, Double, Double)) -> Double {
+            let w = white()
+            b.0 = 0.99765 * b.0 + w * 0.0990460; b.1 = 0.96300 * b.1 + w * 0.2965164; b.2 = 0.57000 * b.2 + w * 1.0526913
+            return (b.0 + b.1 + b.2 + w * 0.1848) * 0.11
+        }
+        for i in 0..<quietFrom {
+            let t = Double(i) / Double(rate)
+            let swell = 0.6 + 0.4 * sin(2 * .pi * 0.2 * t)
+            let chord = (sin(2 * .pi * 110 * t) + 0.6 * sin(2 * .pi * 277.2 * t) + 0.4 * sin(2 * .pi * 329.6 * t)
+                         + 0.25 * sin(2 * .pi * 1318.5 * t)) * 0.3 * swell
+            let l = gain * (pink(&left) + chord), r = gain * (pink(&right) + chord)
+            samples[i * 2] = Int16(max(-32767, min(32767, l * 32767)))
+            samples[i * 2 + 1] = Int16(max(-32767, min(32767, r * 32767)))
+        }
+        let bytes = frames * 4
+        var data = Data()
+        func put(_ text: String) { data.append(contentsOf: Array(text.utf8)) }
+        func put32(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { data.append(contentsOf: $0) } }
+        func put16(_ value: Int) { withUnsafeBytes(of: UInt16(value).littleEndian) { data.append(contentsOf: $0) } }
+        put("RIFF"); put32(36 + bytes); put("WAVE")
+        put("fmt "); put32(16); put16(1); put16(2); put32(rate); put32(rate * 4); put16(4); put16(16)
+        put("data"); put32(bytes)
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        return data
     }
 
     /// Silence: 8 kHz, 16-bit, mono.
