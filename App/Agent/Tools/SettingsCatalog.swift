@@ -237,8 +237,9 @@ import TVCore
         list.append(flag("icloud_sync", CloudSync.enabledKey, "iCloud Sync", page: general, standard: true, anchor: "iCloudSync",
                          keywords: ["sync", "同步"], available: { $0.cloudSync != nil },
                          changed: { store, on in store.cloudSync?.setEnabled(on) }))
-        list.append(flag("update_subscriptions_on_launch", Store.autoUpdateKey, "Update on Launch", page: general, standard: false,
-                         keywords: ["subscription", "refresh", "订阅", "更新"], available: { !$0.subscriptions.isEmpty }))
+        list.append(integers("update_subscriptions_on_launch", Store.autoUpdateIntervalKey, "Auto Update Subscriptions", page: general, standard: 0,
+                         choices: { [(0, L10n.text("Off")), (-1, L10n.text("On Launch")), (3, L10n.text("Every 3 Days")), (7, L10n.text("Every 7 Days"))] },
+                keywords: ["subscription", "refresh", "订阅", "更新"], available: { !$0.subscriptions.isEmpty }))
 
         // Watch Now
         for section in HomeSection.available {
