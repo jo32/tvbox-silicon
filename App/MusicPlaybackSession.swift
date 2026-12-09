@@ -1757,7 +1757,13 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Whether this song can be played at another quality: a channel's stream, not a file or a source's.
-    var offersQuality: Bool { track?.source == nil && selection.map { !$0.stream.url.isFileURL } == true }
+    var offersQuality: Bool {
+        #if DEBUG
+        // `-qaMusicQuality 1`: the entry for the QA demo's local songs too, for screenshots of the menu.
+        if MusicQADemo.count > 0, UserDefaults.standard.bool(forKey: "qaMusicQuality") { return track != nil }
+        #endif
+        return track?.source == nil && selection.map { !$0.stream.url.isFileURL } == true
+    }
 
     #if os(tvOS)
     /// The media box on Apple TV shows the cover from the item's artwork metadata, which `metadata(for:)` cannot
