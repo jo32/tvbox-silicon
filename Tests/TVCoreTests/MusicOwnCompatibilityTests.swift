@@ -64,6 +64,14 @@ import Testing
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Older"])
     }
 
+    @Test func ownSongsSavedInTheListMoveOutOfIt() throws {
+        let store = defaults()
+        store.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.music(catalog), .music(served), .music(older)])), forKey: "favorites")
+        #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+        _ = try JSONDecoder().decode(OldDocument.self, from: try #require(store.data(forKey: "favorites")))
+        #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+    }
+
     @Test func theICloudFavoritesKeyHasNoOwnSongs() throws {
         let favorites = liked(defaults())
         var ledger = CloudSyncLedger<FavoriteItem>()

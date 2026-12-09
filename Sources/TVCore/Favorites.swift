@@ -215,6 +215,8 @@ extension FavoriteItem {
                 migrated = true
             }
         }
+        // Own songs saved in the favorites list itself (by a build before they were kept apart) move out of it.
+        if items.contains(where: \.isOwnSong) { migrated = true }
         if let data = defaults.data(forKey: Self.ownKey), let own = try? JSONDecoder().decode(FavoriteOwnDocument.self, from: data) {
             items = Self.interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
         }
