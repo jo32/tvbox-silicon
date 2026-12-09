@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import MediaPlayer
 import TVCore
 import UIKit
@@ -30,11 +31,23 @@ extension Store {
     /// second, but the info only needs rewriting when the line or anything else changes.
     private var written: State?
     private var writtenArtwork: ObjectIdentifier?
+    nonisolated(unsafe) private var routeObserver: NSObjectProtocol?
+    private var isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
 
     private init(store: Store) {
         self.store = store
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+                self?.update()
+            }
+        }
         update()
         observe()
+    }
+
+    deinit {
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     }
 
     /// What the Now Playing info depends on. The position is read when it is written, not
@@ -74,7 +87,18 @@ extension Store {
     private func line(_ music: MusicPlaybackSession) -> String? {
         guard let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, lyrics.lines.indices.contains(index) else { return nil }
         let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        guard !text.isEmpty else { return nil }
+        // The car's title fits about nine characters: a longer line scrolls through that window.
+        let window = 9
+        guard text.count > window, isCar else { return text }
+        let characters = Array(text)
+        let start = lyrics.lines[index].time
+        let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
+        let end = rawEnd > start ? rawEnd : start + 4
+        let elapsed = music.position - start, duration = end - start
+        let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
+        let offset = Int(ratio * Double(text.count - window))
+        return String(characters[offset..<(offset + window)])
     }
 
     private func observe() {
