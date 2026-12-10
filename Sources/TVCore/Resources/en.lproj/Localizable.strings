@@ -1711,6 +1711,9 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "Swipe or press the arrows to move the subtitle. Press Select when it's in place.";
 "Gestures" = "Gestures";
 "Brightness and Volume" = "Brightness and Volume";
+"Video Volume Limit" = "Video Volume Limit";
+"Caps the video player's own volume, not the system volume." = "Caps the video player's own volume, not the system volume.";
+"%lld%%" = "%lld%%";
 "Video Page" = "Video Page";
 "Play Automatically" = "Play Automatically";
 "Start in Full Screen" = "Start in Full Screen";

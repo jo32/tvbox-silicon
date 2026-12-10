@@ -1708,6 +1708,9 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "スワイプまたは矢印ボタンで字幕を動かし、位置が決まったら選択ボタンを押してください。";
 "Gestures" = "ジェスチャ";
 "Brightness and Volume" = "明るさと音量";
+"Video Volume Limit" = "動画の音量上限";
+"Caps the video player's own volume, not the system volume." = "システム音量ではなく、動画プレーヤー自身の音量だけを制限します。";
+"%lld%%" = "%lld%%";
 "Video Page" = "動画の詳細ページ";
 "Play Automatically" = "自動再生";
 "Start in Full Screen" = "再生開始時にフルスクリーン";

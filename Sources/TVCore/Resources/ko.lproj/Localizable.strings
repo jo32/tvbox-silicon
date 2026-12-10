@@ -1708,6 +1708,9 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "쓸어넘기거나 화살표 버튼을 눌러 자막을 이동하세요. 위치가 정해지면 선택 버튼을 누르세요.";
 "Gestures" = "제스처";
 "Brightness and Volume" = "밝기 및 음량";
+"Video Volume Limit" = "동영상 볼륨 제한";
+"Caps the video player's own volume, not the system volume." = "시스템 볼륨이 아닌 동영상 플레이어 자체 볼륨만 제한합니다.";
+"%lld%%" = "%lld%%";
 "Video Page" = "비디오 페이지";
 "Play Automatically" = "자동 재생";
 "Start in Full Screen" = "전체 화면으로 시작";

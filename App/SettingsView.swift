@@ -2289,6 +2289,9 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("volumeCap"), title: L10n.text("Video Volume Limit"), section: secPlayback,
+            subtitle: L10n.text("Caps the video player's own volume, not the system volume."),
+            keywords: ["volume", "limit", "cap", "headphones", "earpods", "loud", "音量", "上限", "耳机"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
@@ -2537,6 +2540,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(VideoVolumeCap.key) private var videoVolumeCap = VideoVolumeCap.standard
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
@@ -2646,6 +2650,15 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("brightness"))
+                // A cap on the video player's own volume for devices where video comes out too loud (#5768).
+                Picker(selection: Binding(get: { videoVolumeCap }, set: { VideoVolumeCap.save($0) })) {
+                    ForEach(VideoVolumeCap.choices, id: \.self) { Text(volumeCapTitle($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "speaker.wave.2.fill", tint: .pink, title: L10n.text("Video Volume Limit"),
+                              subtitle: L10n.text("Caps the video player's own volume, not the system volume."))
+                }
+                .accessibilityIdentifier("settings.videoVolumeCap")
+                .settingsAnchor(.playbackRow("volumeCap"))
                 // Off, sliding across the video or dragging the seek bar shows only the bar and the time (#4280).
                 Toggle(isOn: $scrubThumbnails) {
                     FormLabel(symbol: "photo.on.rectangle", tint: .indigo, title: L10n.text("Scrub Preview Thumbnails"),
@@ -2914,6 +2927,10 @@ struct PlaybackSettingsView: View {
                 }
             }
         }
+    }
+
+    private func volumeCapTitle(_ cap: Double) -> String {
+        cap >= 1 ? L10n.text("Off") : L10n.text("%lld%%", Int(cap * 100))
     }
 }
 
