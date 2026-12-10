@@ -16,6 +16,7 @@ extension Store {
 
     private let store: Store
     private var active = false
+    private weak var speech: NovelSpeech?
     private var targets: [(MPRemoteCommand, Any)] = []
     private var artworkURL: URL?
     /// Made once per cover: every new artwork object makes the Dynamic Island animate the cover again (#4099).
@@ -83,14 +84,81 @@ extension Store {
         }
     }
 
+    /// Only one owner may register commands or publish Now Playing at a time.
+    func takeSpeech(_ speech: NovelSpeech) {
+        clearTargets()
+        self.speech = speech
+        active = true
+        addSpeechTargets()
+        updateSpeech(speech)
+    }
+
+    func updateSpeech(_ speech: NovelSpeech) {
+        guard self.speech === speech, speech.active else { return }
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = [
+            MPMediaItemPropertyTitle: speech.nowPlayingChapter,
+            MPMediaItemPropertyArtist: speech.nowPlayingTitle,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyPlaybackRate: speech.paused || speech.loading ? 0.0 : 1.0,
+        ]
+        center.playbackState = speech.paused || speech.loading ? .paused : .playing
+    }
+
+    func releaseSpeech(_ speech: NovelSpeech) {
+        guard self.speech === speech else { return }
+        self.speech = nil
+        clearTargets()
+        let center = MPNowPlayingInfoCenter.default()
+        if store.playing == nil {
+            center.nowPlayingInfo = nil; center.playbackState = .stopped
+        }
+        update()
+    }
+
+    private func clearTargets() {
+        for (command, target) in targets { command.removeTarget(target) }
+        targets = []; active = false; written = nil; writtenArtwork = nil
+    }
+
+    private func addSpeechTargets() {
+        let commands = MPRemoteCommandCenter.shared()
+        commands.nextTrackCommand.isEnabled = false
+        commands.previousTrackCommand.isEnabled = false
+        commands.changeRepeatModeCommand.isEnabled = false
+        commands.changeShuffleModeCommand.isEnabled = false
+        commands.changePlaybackPositionCommand.isEnabled = false
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (NovelSpeech) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let speech = self?.speech, speech.active else { return }
+                    action(speech)
+                }
+                return .success
+            }
+            targets.append((command, target))
+        }
+        on(commands.playCommand) { if $0.paused { $0.togglePause() } }
+        on(commands.pauseCommand) { if !$0.paused { $0.togglePause() } }
+        on(commands.togglePlayPauseCommand) { $0.togglePause() }
+        on(commands.stopCommand) { $0.stopAndShow() }
+    }
+
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
+        if let speech, speech.active {
+            if store.playing != nil || music.phase == .playing || music.phase == .loading {
+                speech.stopAndShow()
+            } else {
+                updateSpeech(speech)
+            }
+            return
+        }
         guard let track = music.track, store.playing == nil else {
             if active {
-                active = false
-                for (command, target) in targets { command.removeTarget(target) }
-                targets = []
-                center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
+                clearTargets()
+                center.nowPlayingInfo = nil
                 center.playbackState = .stopped
             }
             return
@@ -107,6 +175,9 @@ extension Store {
             written = nil; writtenArtwork = nil
         }
         let commands = MPRemoteCommandCenter.shared()
+        commands.stopCommand.isEnabled = false
+        commands.changeShuffleModeCommand.isEnabled = true
+        commands.changePlaybackPositionCommand.isEnabled = true
         commands.nextTrackCommand.isEnabled = music.canAdvance
         // Repeat One and All show on the Lock Screen, in Control Center and in the car; not for an audiobook (#3907).
         commands.changeRepeatModeCommand.isEnabled = music.offersRepeat
