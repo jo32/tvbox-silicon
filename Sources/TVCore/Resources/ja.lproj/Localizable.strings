@@ -3366,6 +3366,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "各ソースのホームページを %lld 件ずつ問い合わせます。失敗したソースや時間内に応答しないソースがここに表示されます。選ばない限り、何も隠されません。";
 "Not checked yet" = "まだチェックしていません";
 "No answer in %lld seconds" = "%lld 秒以内に応答なし";
+"Respond Within" = "応答の制限時間";
 "Close Yingxia and open it again to use the new language." = "新しい言語は映匣を閉じて開き直すと反映されます。";
 
 /* Plex sign-in with a link code (#3658) */
