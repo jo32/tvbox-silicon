@@ -27,7 +27,7 @@ struct MusicPlayerScreen: View {
                         music.selection?.probe.format.label ?? "", String(music.changingQuality), music.preferences.quality.rawValue,
                         MusicSoundController.shared.summary]
             .joined(separator: "|")
-        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
+        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
             .musicVideoLookup(music.track, into: $video)
