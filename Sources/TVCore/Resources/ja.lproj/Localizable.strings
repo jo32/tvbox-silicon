@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "コメントが長すぎます。%lld 文字以内にしてください。";
 "Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
 "Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";

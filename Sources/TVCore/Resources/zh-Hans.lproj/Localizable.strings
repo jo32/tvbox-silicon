@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "推荐语太长了，请控制在 %lld 字以内。";
 "Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
 "Couldn't save this recommendation." = "无法保存这条推荐。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";

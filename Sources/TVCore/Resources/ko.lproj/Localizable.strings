@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "추천글이 너무 깁니다. %lld자 이내로 써 주세요.";
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";

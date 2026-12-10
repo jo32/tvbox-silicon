@@ -4908,6 +4908,16 @@ struct ProfilesView: View {
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
             SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.") + "\n\n" + lockNote) {
+                // Switching waits for the subscriptions to finish loading or refreshing; without a word
+                // here the rows just look enabled and do nothing (#5288).
+                if store.importing {
+                    HStack(spacing: 12) {
+                        ProgressView().appControlSize(.small)
+                        Text(L10n.text("Subscriptions are refreshing — profile switching will be available when it finishes."))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {

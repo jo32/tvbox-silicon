@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "The note is too long. Keep it under %lld characters.";
 "Notes can't have links or web addresses." = "Notes can't have links or web addresses.";
 "Couldn't save this recommendation." = "Couldn't save this recommendation.";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "Subscriptions are refreshing — profile switching will be available when it finishes.";
