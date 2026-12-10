@@ -1934,12 +1934,82 @@ struct WaitSpinner: View {
         }
     }
 
+    private static let visibleAlphaThreshold: CGFloat = 0.01
+
     private static func containsContextMenu(in view: UIView) -> Bool {
-        for subview in view.subviews where !subview.isHidden {
-            if String(describing: type(of: subview)).contains("ContextMenuContainer") { return true }
+        guard !view.isHidden, view.alpha > visibleAlphaThreshold else { return false }
+        for subview in view.subviews
+        where !subview.isHidden && subview.alpha > visibleAlphaThreshold {
+            if String(describing: type(of: subview)).contains("ContextMenuContainer") {
+                // A container left in the hierarchy after the menu closes has
+                // no visible menu content and must not hold the controls up
+                // forever (#5786); skip it and keep checking its siblings.
+                if hasVisibleMenuContent(subview) { return true }
+                continue
+            }
             if containsContextMenu(in: subview) { return true }
         }
         return false
+    }
+
+    /// Whether a context-menu container still holds actual rendered menu
+    /// content, as opposed to an empty placeholder left after dismissal.
+    private static func hasVisibleMenuContent(_ view: UIView) -> Bool {
+        guard let window = view.window, !window.isHidden,
+              window.alpha > visibleAlphaThreshold else { return false }
+        for subview in view.subviews
+        where !subview.isHidden && subview.alpha > visibleAlphaThreshold
+            && !subview.bounds.isEmpty {
+            if rendersContent(subview), isEffectivelyVisible(subview, in: window) {
+                return true
+            }
+            if hasVisibleMenuContent(subview) { return true }
+        }
+        return false
+    }
+
+    /// Non-empty rendered content: a filled background or layer, text, an
+    /// image, a blur effect, or a button's title or image. An empty label,
+    /// image view, or control renders nothing and does not count.
+    private static func rendersContent(_ view: UIView) -> Bool {
+        if let background = view.backgroundColor,
+           background.cgColor.alpha > visibleAlphaThreshold { return true }
+        if let background = view.layer.backgroundColor,
+           background.alpha > visibleAlphaThreshold { return true }
+        if view.layer.contents != nil { return true }
+        if view.layer.borderWidth > 0, let border = view.layer.borderColor,
+           border.alpha > visibleAlphaThreshold { return true }
+        if let label = view as? UILabel {
+            return !(label.text?.isEmpty ?? true)
+                || (label.attributedText?.length ?? 0) > 0
+        }
+        if let image = view as? UIImageView { return image.image != nil }
+        if let effect = view as? UIVisualEffectView { return effect.effect != nil }
+        if let button = view as? UIButton {
+            return !(button.currentTitle?.isEmpty ?? true)
+                || (button.currentAttributedTitle?.length ?? 0) > 0
+                || button.currentImage != nil
+        }
+        return false
+    }
+
+    /// Visible on screen once every ancestor's hidden flag, alpha, and
+    /// clipping are taken into account, not just the view's own.
+    private static func isEffectivelyVisible(_ view: UIView, in window: UIWindow) -> Bool {
+        var alpha: CGFloat = 1
+        var rect = view.convert(view.bounds, to: window)
+        var node: UIView? = view
+        while let current = node {
+            if current.isHidden { return false }
+            alpha *= current.alpha
+            if alpha <= visibleAlphaThreshold { return false }
+            if current.clipsToBounds || current === window {
+                rect = rect.intersection(current.convert(current.bounds, to: window))
+                if rect.isEmpty { return false }
+            }
+            node = current.superview
+        }
+        return rect.intersects(window.bounds)
     }
 }
 
