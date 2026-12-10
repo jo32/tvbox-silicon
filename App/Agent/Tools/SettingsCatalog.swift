@@ -322,7 +322,8 @@ import TVCore
                             anchor: AppTools.platform == "macOS" ? "playback.controlsHideDelay" : "playback",
                             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))
         list.append(numbers("touch_and_hold_speed", SpeedBoost.key, "Touch and Hold Speed", page: gestures, standard: SpeedBoost.standard,
-                            choices: { [SpeedBoost.off] + SpeedBoost.startRates },
+                            // The Mac's held arrow key has no Off (its page offers none), so neither does the assistant there.
+                            choices: { (AppTools.platform == "macOS" ? [] : [SpeedBoost.off]) + SpeedBoost.startRates },
                             label: { $0 == SpeedBoost.off ? L10n.text("Off") : PlaybackSpeed.speedLabel(Float($0)) },
                             anchor: AppTools.platform == "macOS" ? "playback.holdSpeed" : "playback",
                             keywords: ["long press", "hold", "arrow", "长按", "倍速"]))

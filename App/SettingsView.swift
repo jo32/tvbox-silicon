@@ -1421,9 +1421,10 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.skipInterval")
                 .settingsAnchor(.playbackRow("skipInterval"))
-                // Holding the right arrow key plays at this speed until it is let go.
-                Picker(selection: $holdSpeed) {
-                    Text(L10n.text("Off")).tag(SpeedBoost.off)
+                // Holding the right arrow key plays at this speed until it is let go. No Off here: the key still
+                // speeds up when the iPhone's touch-and-hold is off (#1149), so an Off set there reads as the standard.
+                Picker(selection: Binding(get: { SpeedBoost.isOn(holdSpeed) ? holdSpeed : SpeedBoost.standard },
+                                          set: { holdSpeed = $0 })) {
                     ForEach(SpeedBoost.startRates, id: \.self) { Text($0.formatted(.number.precision(.fractionLength(0...2))) + "×").tag($0) }
                 } label: {
                     FormLabel(symbol: "forward.fill", tint: .orange, title: L10n.text("Touch and Hold Speed"),
