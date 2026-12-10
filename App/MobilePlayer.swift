@@ -2670,10 +2670,14 @@ private struct BatteryGauge: View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
         // Without a number inside, the outline was wider than the status bar's battery next to it (#4089).
         // Keep the roomy outline only when it has to hold a percentage.
-        let width: CGFloat = showsPercentage ? 25 : 21
-        let height: CGFloat = showsPercentage ? 12 : 10
-        let inset: CGFloat = showsPercentage ? 2 : 1.5
+        let width: CGFloat = 21
+        let height: CGFloat = 10
+        let inset: CGFloat = 1.5
         HStack(spacing: 1.5) {
+            if showsPercentage {
+                Text(verbatim: "\(BatteryPercentage.percent(level))")
+                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
+            }
             RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
                 .overlay {
@@ -2682,7 +2686,6 @@ private struct BatteryGauge: View {
                         RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
                             .frame(width: filled)
                             .padding(inset)
-                        if showsPercentage { percentage(through: filled + inset) }
                     }
                 }
                 .frame(width: width, height: height)
@@ -2692,23 +2695,12 @@ private struct BatteryGauge: View {
                     .padding(.leading, 1.5)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
-    /// The number alone, as the status bar has it: black over the fill and white past its end (`edge` points from the
-    /// outline's left), so every digit reads whatever the level.
-    private func percentage(through edge: CGFloat) -> some View {
-        let number = Text(verbatim: "\(BatteryPercentage.percent(level))")
-            .font(.system(size: 9.5, weight: .bold)).minimumScaleFactor(0.7)
-            .padding(.horizontal, 1.5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        return ZStack {
-            number.foregroundStyle(.white)
-            number.foregroundStyle(.black).mask(alignment: .leading) { Rectangle().frame(width: edge) }
-        }
-    }
 }
 
 /// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,
