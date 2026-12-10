@@ -434,8 +434,15 @@ private struct MusicHome: View {
         let resumable = store.music.track == nil ? library.resumePoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
-        let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && store.playlists.playlists.isEmpty
-            && own.servers.isEmpty && !own.showsLocal
+        // On iOS the resume point lives in the mini player, not a card,
+// so it no longer counts as page content for the empty state.
+#if os(iOS)
+let resumeCountsAsContent = false
+#else
+let resumeCountsAsContent = resumable != nil
+#endif
+let empty = library.history.isEmpty && !resumeCountsAsContent && !downloads && browse.sections.isEmpty && !browse.loading && store.playlists.playlists.isEmpty
+&& own.servers.isEmpty && !own.showsLocal
         #if os(tvOS)
         // Apple TV has no toolbar button for Music Settings (where music sources are added), so the page offers it
         // here once there is something to show; the empty page below has its own (#1024).
@@ -453,9 +460,11 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
         #endif
-        if let point = resumable, let track = point.queue.current {
-            MusicContinueCard(point: point, track: track).padding(.bottom, 20)
-        }
+        #if !os(iOS)
+if let point = resumable, let track = point.queue.current {
+MusicContinueCard(point: point, track: track).padding(.bottom, 20)
+}
+#endif
         let liked = store.favorites.musicTracks.count
         if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
         let likedCollections = store.favorites.musicCollections.count
