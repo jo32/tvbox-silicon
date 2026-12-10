@@ -40,7 +40,8 @@ import UIKit
     @ObservationIgnored private var heldUntil = Date.distantPast
     #if os(iOS)
     @ObservationIgnored private var idleBefore: Bool?
-    @ObservationIgnored private var keepAlive: AVAudioPlayer?
+    /// Keeps a relayed cast going while Yingxia is in the background (#5770): only then, and only while relayed.
+    @ObservationIgnored private let keepAlive = CastKeepAlive()
     #endif
 
     /// Looks for TVs when the player opens: a few packets, at most every ten minutes unless asked again.
@@ -98,13 +99,7 @@ import UIKit
             device = target; relayed = !stream.direct; position = start ?? 0; duration = 0; paused = false; failure = nil; volume = nil
             #if os(iOS)
             if relayed, idleBefore == nil { idleBefore = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true }
-            if relayed, keepAlive == nil {
-                var wav = Data("RIFF".utf8); wav.append(contentsOf: [36,113,2,0]); wav.append(Data("WAVEfmt ".utf8)); wav.append(contentsOf: [16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0]); wav.append(Data("data".utf8)); wav.append(contentsOf: [0,113,2,0]); wav.append(Data(count: 160000))
-                keepAlive = try? AVAudioPlayer(data: wav)
-                keepAlive?.numberOfLoops = -1
-                keepAlive?.volume = 0.0001
-                if keepAlive?.play() != true { keepAlive = nil }
-            } else if !relayed { keepAlive?.stop(); keepAlive = nil }
+            keepAlive.relaying = relayed
             #endif
             follow(target, operation: active, resumeAt: start ?? 0)
         } catch {
@@ -176,7 +171,8 @@ import UIKit
         poll?.cancel(); poll = nil
         device = nil; relayed = false; failure = nil
         #if os(iOS)
-        if let idleBefore { UIApplication.shared.isIdleTimerDisabled = idleBefore; self.idleBefore = nil }; keepAlive?.stop(); keepAlive = nil
+        if let idleBefore { UIApplication.shared.isIdleTimerDisabled = idleBefore; self.idleBefore = nil }
+        keepAlive.relaying = false
         #endif
     }
 
@@ -227,6 +223,83 @@ import UIKit
         }
     }
 }
+
+#if os(iOS)
+/// A relayed cast's TV fetches the video through this device (`CastRelay`), so the relay must keep running when the
+/// viewer leaves Yingxia (#5770). iOS suspends an app in the background unless it plays sound: while a relayed cast
+/// is on and only while the app is in the background, a silent sound loops, mixed with other apps' sound (never
+/// interrupting it), and the session goes back to what it was the moment the app returns or the cast ends.
+@MainActor final class CastKeepAlive {
+    /// A relayed cast is on.
+    var relaying = false { didSet { if relaying != oldValue { update() } } }
+    private var player: AVAudioPlayer?
+    private var before: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
+    private var observers: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            })
+        }
+    }
+
+    private func update() {
+        if relaying && UIApplication.shared.applicationState == .background { start() } else { stop() }
+    }
+
+    private func start() {
+        guard player == nil else { return }
+        let session = AVAudioSession.sharedInstance()
+        before = (session.category, session.mode, session.categoryOptions)
+        do {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            let player = try AVAudioPlayer(data: Self.silence)
+            player.numberOfLoops = -1
+            player.volume = 0
+            guard player.play() else { throw TVError.unsupported("silent loop didn't start") }
+            self.player = player
+            Diagnostics.shared.record(.info, "cast", "relay kept running in the background")
+        } catch {
+            Diagnostics.shared.failure("cast", "background relay", error)
+            restore()
+        }
+    }
+
+    private func stop() {
+        guard let player else { return }
+        player.stop()
+        self.player = nil
+        restore()
+        Diagnostics.shared.record(.info, "cast", "background relay sound stopped")
+    }
+
+    /// The player here is paused while the TV plays, so the session can rest: made inactive first, so going back to a
+    /// category that doesn't mix stops nobody else's sound, and the player starts it again when it plays.
+    private func restore() {
+        guard let before else { return }
+        self.before = nil
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(before.category, mode: before.mode, options: before.options)
+    }
+
+    /// Ten seconds of silence: 16-bit mono PCM at 8 kHz, the smallest format that loops without work.
+    private static let silence: Data = {
+        let samples = 80_000, bytes = UInt32(samples * 2)
+        var wav = Data("RIFF".utf8)
+        func put32(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
+        func put16(_ value: UInt16) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
+        put32(36 + bytes); wav.append(Data("WAVEfmt ".utf8))
+        put32(16); put16(1); put16(1); put32(8000); put32(16000); put16(2); put16(16)
+        wav.append(Data("data".utf8)); put32(bytes)
+        wav.append(Data(count: Int(bytes)))
+        return wav
+    }()
+}
+#endif
 
 /// What a TV is given for a channel: the stream behind a plugin's proxy or a drive link, and whether it needs the relay.
 enum CastStream {
