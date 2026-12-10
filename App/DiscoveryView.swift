@@ -608,11 +608,11 @@ struct GlobalSearchView: View {
                     HStack(alignment: .center, spacing: 16) {
                         searchSummary
                         Spacer(minLength: 16)
-                        searchActions(config)
+                        searchActions(config, trailing: true)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         searchSummary
-                        searchActions(config)
+                        searchActions(config, trailing: false)
                     }
                 }
                 #if os(tvOS)
@@ -715,8 +715,32 @@ struct GlobalSearchView: View {
 
     /// Always one row. Stacking them here let the summary keep them beside it on a phone, as a lopsided
     /// column; too narrow a row now moves the whole row under the summary instead.
-    private func searchActions(_ config: Subscription) -> some View {
-        HStack(spacing: 8) { searchActionButtons(config) }.fixedSize()
+    ///
+    /// The steady buttons come first, then the ones a search turns on and off. Right-aligned beside the summary on the
+    /// Mac and iPad, the steady ones go last instead and keep the row's trailing edge, so a search that starts or stops
+    /// doesn't slide them sideways under the pointer (#5735). iPhone and Apple TV keep the steady ones first.
+    private func searchActions(_ config: Subscription, trailing: Bool) -> some View {
+        HStack(spacing: 8) {
+            if trailing && Self.steadyActionsLast {
+                searchMomentaryActions(config)
+                searchSteadyActions(config)
+            } else {
+                searchSteadyActions(config)
+                searchMomentaryActions(config)
+            }
+        }
+        .fixedSize()
+    }
+
+    /// Where a pointer clicks the row (#5735): the Mac and iPad.
+    private static var steadyActionsLast: Bool {
+        #if os(macOS)
+        true
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
     }
 
     /// ✨ AI Sort, one toggle: tap to have the model order the cards, tap again for the sources' own order. Its
@@ -798,63 +822,9 @@ struct GlobalSearchView: View {
         #endif
     }
 
-    @ViewBuilder private func searchActionButtons(_ config: Subscription) -> some View {
-        #if !os(tvOS)
-        // View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
-        // The symbol shows the layout in use.
-        let viewTitle = L10n.text("View Options")
-        Menu {
-            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
-                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
-                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-            Picker(selection: Binding(get: { bySource }, set: showBySource)) {
-                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
-                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-            Divider()
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
-                .accessibilityIdentifier("search.sources.open")
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
-                    .font(.footnote.weight(.semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-            }
-            .frame(minWidth: 16)
-        }
-        .menuStyle(.button).menuIndicator(.hidden)
-        .searchAction()
-        .fixedSize()
-        .accessibilityLabel(viewTitle).help(viewTitle)
-        .accessibilityIdentifier("search.layout")
-        #else
-        // The TV has no list layout: its view choice is this one toggle.
-        Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
-            .searchAction(selected: bySource)
-            .accessibilityAddTraits(bySource ? .isSelected : [])
-        Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
-            .searchAction(selected: store.searchSources.isLimited)
-        #endif
-        // #3307: a chosen chip usually only filters the results while every source is asked anyway. This makes
-        // the choice the whole search — a page of a few hundred answers in the time of one. Searching again at
-        // once applies it; the restriction persists, and every source comes back with one tap of the button.
-        // #3400: a funnel that was disabled until a chip was picked looked broken and gave no hint how to filter.
-        // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
-        // everyone again. The chip strip stays as the quick filter over the results already on the page.
-        // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
-        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
-                        chosen: restrictsToSource ? model.selectedSource : nil) { id in
-            model.select(id)
-            restrictsToSource = id != nil
-            // A running search of the same words went on asking every source: the choice only filtered it.
-            if model.busy { model.stop() }
-            submit(config)
-        }
-        .equatable()
+    /// The buttons that come and go while a search runs: Stop while it runs, Continue when it stopped short, AI Sort
+    /// once answers are in, and the count of sources that didn't answer.
+    @ViewBuilder private func searchMomentaryActions(_ config: Subscription) -> some View {
         if model.busy {
             Button { model.stop() } label: { searchActionLabel(L10n.text("Stop"), symbol: "stop.fill") }.searchAction()
             let title = L10n.text(showsActivity ? "Hide Details" : "Show Details")
@@ -883,6 +853,73 @@ struct GlobalSearchView: View {
             }.searchAction()
         }
     }
+
+    /// The buttons a search always shows: which sources it asks and how the results are drawn — on the TV, its two
+    /// toggles instead of the view options.
+    @ViewBuilder private func searchSteadyActions(_ config: Subscription) -> some View {
+        #if !os(tvOS)
+        viewOptions
+        #else
+        // The TV has no list layout: its view choice is this one toggle.
+        Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
+            .searchAction(selected: bySource)
+            .accessibilityAddTraits(bySource ? .isSelected : [])
+        Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
+            .searchAction(selected: store.searchSources.isLimited)
+        #endif
+        // #3307: a chosen chip usually only filters the results while every source is asked anyway. This makes
+        // the choice the whole search — a page of a few hundred answers in the time of one. Searching again at
+        // once applies it; the restriction persists, and every source comes back with one tap of the button.
+        // #3400: a funnel that was disabled until a chip was picked looked broken and gave no hint how to filter.
+        // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
+        // everyone again. The chip strip stays as the quick filter over the results already on the page.
+        // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
+        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
+                        chosen: restrictsToSource ? model.selectedSource : nil) { id in
+            model.select(id)
+            restrictsToSource = id != nil
+            // A running search of the same words went on asking every source: the choice only filtered it.
+            if model.busy { model.stop() }
+            submit(config)
+        }
+        .equatable()
+    }
+
+    #if !os(tvOS)
+    /// View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
+    /// The symbol shows the layout in use.
+    private var viewOptions: some View {
+        let viewTitle = L10n.text("View Options")
+        return Menu {
+            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
+                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: Binding(get: { bySource }, set: showBySource)) {
+                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
+                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Divider()
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+                .accessibilityIdentifier("search.sources.open")
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
+                    .font(.footnote.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .frame(minWidth: 16)
+        }
+        .menuStyle(.button).menuIndicator(.hidden)
+        .searchAction()
+        .fixedSize()
+        .accessibilityLabel(viewTitle).help(viewTitle)
+        .accessibilityIdentifier("search.layout")
+    }
+    #endif
 
     @ViewBuilder private func resultLinks(_ cards: [SearchCard], _ config: Subscription) -> some View {
         ForEach(cards) { card in
