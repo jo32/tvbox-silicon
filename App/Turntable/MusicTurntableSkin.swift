@@ -495,7 +495,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             transport(music, size: 17, play: 46)
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
             MusicLikeCurrentButton(size: 15, frame: 30, off: .primary)
-            shuffleButton(music)
+            // The Mac's toggle, as the other styles draw Shuffle (#5728).
+            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 15, on: music.shuffled, frame: 30) { music.toggleShuffle() }
             lyricsButton(size: 15)
             recordsButton(size: 15)
             deckButton(size: 15)
