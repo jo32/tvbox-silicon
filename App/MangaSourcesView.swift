@@ -262,7 +262,7 @@ struct MangaRepositoryView: View {
             SettingsIcon(symbol: "book.closed.fill", tint: .orange)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(entry.name).font(.body.weight(.semibold))
+                    Text(ContentText.display(entry.name)).font(.body.weight(.semibold))
                     if !entry.version.isEmpty { Text(entry.version).font(.caption).foregroundStyle(.secondary) }
                 }
                 if !entry.description.isEmpty { Text(entry.description).font(.caption).foregroundStyle(.secondary).lineLimit(3) }

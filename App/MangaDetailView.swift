@@ -203,7 +203,7 @@ struct MangaDetailView: View {
         HStack(alignment: .top, spacing: Layout.cardSpacing * 1.5) {
             cover
             VStack(alignment: .leading, spacing: 10) {
-                Text(current.title).font(.title2.weight(.bold)).lineLimit(3)
+                Text(ContentText.display(current.title)).font(.title2.weight(.bold)).lineLimit(3)
                 if !current.subtitle.isEmpty { Text(current.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
                 sourceLine
                 if !current.description.isEmpty {
@@ -261,7 +261,7 @@ struct MangaDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(details.tags.enumerated()), id: \.offset) { _, tag in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(tag.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
+                    Text(ContentText.display(tag.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
                     MangaFlow(spacing: 8) {
                         ForEach(tag.values, id: \.self) { value in
                             RouteLink { MangaSourceResults(source: comic.sourceKey, keyword: value) } label: { Text(value).lineLimit(1) }
@@ -521,7 +521,7 @@ struct MangaDetailView: View {
         let progress = store.progress(comic)
         let saved = store.isFavorite(comic)
         return VStack(spacing: 14) {
-            Text(current.title).font(.system(size: 28, weight: .bold)).multilineTextAlignment(.center)
+            Text(ContentText.display(current.title)).font(.system(size: 28, weight: .bold)).multilineTextAlignment(.center)
                 .lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.4), radius: 10)
             Text(phoneFacts).font(.system(size: 13)).multilineTextAlignment(.center).lineLimit(2).opacity(0.85)
             HStack(spacing: 12) {
@@ -628,7 +628,7 @@ struct MangaDetailView: View {
         let blurb = current.description.trimmingCharacters(in: .whitespacesAndNewlines)
         return MacVideoHero(height: height, width: width, backdrop: nil, backdropImage: heroCover, art: heroCover) {
             VStack(alignment: .leading, spacing: 8) {
-                    Text(current.title).font(.system(size: 36, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(ContentText.display(current.title)).font(.system(size: 36, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled)
                         .shadow(color: .black.opacity(0.4), radius: 10)
                     if !current.subtitle.isEmpty {
