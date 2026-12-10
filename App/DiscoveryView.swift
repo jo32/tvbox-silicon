@@ -353,7 +353,9 @@ struct GlobalSearchView: View {
             // the Mac. Only Return or the keyboard's Search key searches; clearing the field goes back to the recent searches.
             .catalogSearchable(text: $model.draft, prompt: L10n.text("Search videos"))
             #if os(macOS)
-            .searchBackButton(!model.keyword.isEmpty) { model.draft = ""; model.reset() }
+            .searchBackButton(!model.keyword.isEmpty || swipeBackTo != nil) {
+                if let back = swipeBackTo { store.section = back } else { model.draft = ""; model.reset() }
+            }
             #endif
             .searchFieldFocused($inputFocused)
             .onSearchSubmit { if let config = store.subscription { submit(config) } }
@@ -370,11 +372,10 @@ struct GlobalSearchView: View {
                 #if os(macOS)
                 if model.keyword.isEmpty { inputFocused = true }
                 #endif
-                #if os(iOS)
                 // Pushed in More (no Global Search tab), the stack's own back button returns: a second one beside it,
-                // back to More itself, only repeated it (#3845).
+                // back to More itself, only repeated it (#3845). Also on the Mac, so its back button can return
+                // to where the search came from (#5849).
                 swipeBackTo = store.section == .more ? nil : store.sectionBeforeSearch
-                #endif
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
             .onDisappear { endVisible = false; model.suspend() }
