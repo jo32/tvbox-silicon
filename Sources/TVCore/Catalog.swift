@@ -165,6 +165,12 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// titles are searched for across sources; its lists and settings open, as TVBox runs `Spider.action` before
     /// anything else (a drive source's 网盘配置 had searched for its own name).
     public var namesTitle: Bool { action == nil && !isFolder }
+    /// The title, remarks, synopsis and tags as shown, in the app's script (`ContentText`); the stored
+    /// fields stay as the source wrote them.
+    public var displayName: String { ContentText.display(name) }
+    public var displayRemarks: String { ContentText.display(remarks) }
+    public var displaySynopsis: String { ContentText.display(synopsis) }
+    public var displayCategory: String? { category.map { ContentText.display($0) } }
     /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
     /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
     static func tagIDs(_ text: String) -> [String: String]? {

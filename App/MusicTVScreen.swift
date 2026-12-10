@@ -217,7 +217,7 @@ private struct MusicTVContent: View {
         return ZStack {
             MusicTVBackdrop(artwork: music.track?.artwork)
             VStack(spacing: 0) {
-                Text(music.queue?.source ?? music.track?.album ?? L10n.text("Music"))
+                Text(ContentText.display(music.queue?.source ?? music.track?.album ?? L10n.text("Music")))
                     .font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     .padding(.top, 70)
                 Spacer(minLength: 30)

@@ -143,7 +143,7 @@ struct SearchWorkSourcesView: View {
                     SourceHealthDot(status: store.health(of: item.site))
                 }
                 // The copy's own title: 【4K高码】, [国语] and the like tell copies apart.
-                Text(video.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                Text(video.displayName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                 if !detail.isEmpty {
                     Text(detail).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }

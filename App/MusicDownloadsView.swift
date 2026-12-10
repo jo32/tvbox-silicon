@@ -233,7 +233,7 @@ struct MusicDownloadedCollectionView: View {
                 .pageContainer()
             }
             .screenBackdrop()
-            .screenTitle(collection.title)
+            .screenTitle(ContentText.display(collection.title))
             #if os(macOS)
             .toolbar(removing: .title)
             #endif
@@ -247,7 +247,7 @@ struct MusicDownloadedCollectionView: View {
                     .help(L10n.text("Remove from Cache")).accessibilityLabel(L10n.text("Remove from Cache"))
             }
             #endif
-            .confirmationDialog(collection.title, isPresented: $confirmsRemove, titleVisibility: .visible) {
+            .confirmationDialog(ContentText.display(collection.title), isPresented: $confirmsRemove, titleVisibility: .visible) {
                 Button(L10n.text("Remove from Cache"), role: .destructive) { library.remove(collection: id); dismiss() }
             }
         } else {
@@ -261,7 +261,7 @@ struct MusicDownloadedCollectionView: View {
                 MusicArtwork(url: collection.artwork, size: MusicLayout.header, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
+                    Text(ContentText.display(collection.title)).font(.title2.weight(.bold)).lineLimit(2)
                     Text([collection.subtitle, MusicCount.songs(tracks.count)].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -318,7 +318,7 @@ private struct MusicDownloadedTile: View {
         let saved = MusicDownloadLibrary.shared.items(in: entry).filter { $0.status == .completed }.count
         #if os(tvOS)
         RouteLink { MusicDownloadedCollectionView(id: entry.id) } label: {
-            WatchNowTVCover(title: collection.title, detail: MusicCount.songs(saved), poster: collection.artwork,
+            WatchNowTVCover(title: ContentText.display(collection.title), detail: MusicCount.songs(saved), poster: collection.artwork,
                             square: true, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
         }
         .cardButton()
@@ -329,7 +329,7 @@ private struct MusicDownloadedTile: View {
                     .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(hovering ? 0.12 : 0)) }
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(collection.title).font(Self.titleFont).foregroundStyle(.primary).lineLimit(1)
+                    Text(ContentText.display(collection.title)).font(Self.titleFont).foregroundStyle(.primary).lineLimit(1)
                     Text(MusicCount.songs(saved)).font(Self.subtitleFont).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }

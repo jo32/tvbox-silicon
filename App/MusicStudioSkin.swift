@@ -307,7 +307,7 @@ private struct StudioWaveform: View {
         VStack(alignment: .leading, spacing: 0) {
             // The lyrics over the wave: the line being sung large, the ones before and after in grey.
             MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Color(white: 0.6),
-                            empty: music.track?.album ?? L10n.text("No Lyrics"))
+                            empty: music.track?.displayAlbum ?? L10n.text("No Lyrics"))
                 .frame(height: lyricsHeight, alignment: .top)
                 .clipped()
             GeometryReader { proxy in
@@ -458,9 +458,9 @@ private struct StudioQueue: View {
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.system(size: 14, weight: now ? .semibold : .regular))
+                    Text(track.displayTitle).font(.system(size: 14, weight: now ? .semibold : .regular))
                         .foregroundStyle(now ? Studio.red : Studio.ink).lineLimit(1)
-                    Text(track.artistLine).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
+                    Text(track.displayArtistLine).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if let duration = track.duration {
