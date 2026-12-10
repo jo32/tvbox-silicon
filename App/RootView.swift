@@ -67,6 +67,12 @@ struct RootView: View {
     /// `openRoute` for its life (#272).
     private var moreStack: RoutePath { sectionPaths.path(for: .more) }
     @State private var moreSection: AppSection = .settings
+    /// The mini player belongs to the Music page only (#2815): shown there
+    /// (including Music pushed from More), tucked away everywhere else.
+    private var musicPageOnScreen: Bool {
+        store.section == .music
+            || (store.section == .more && moreSection == .music && !moreStack.path.isEmpty)
+    }
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
@@ -308,7 +314,11 @@ struct RootView: View {
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
-            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
+            .musicAccessory(enabled: store.music.showsMiniPlayer(videoPlaying: store.playing != nil) && phoneTabs && musicPageOnScreen)
+.environment(\.musicPageOnScreen, musicPageOnScreen)
+.onChange(of: musicPageOnScreen) { _, onScreen in
+if !onScreen { store.music.musicPageLeft() }
+}
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
