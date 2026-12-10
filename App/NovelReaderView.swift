@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import UniformTypeIdentifiers
 import TVCore
 #if os(iOS)
@@ -28,6 +29,7 @@ private struct NovelScrollRequest: Equatable {
     let line: String
     let duration: Double?
     let linear: Bool
+    var character: Int? = nil
 }
 #endif
 
@@ -74,6 +76,7 @@ struct NovelPageKey: Equatable {
     private var counts: [Int: Int] = [:]
     private(set) var loadingNext = false
     var autoAdvance = false
+    var speechActive = false
     /// The line at the top of the screen.
     var anchor: String?
     #if os(iOS)
@@ -201,6 +204,7 @@ struct NovelPageKey: Equatable {
         failure = nil; nextFailure = nil
         do {
             let content = try await load(index, refresh: refresh)
+            guard !Task.isCancelled else { return }
             guard !refresh || currentChapter == index else { return }
             let length = NovelTypeStyle.length(content)
             let location = min(length, exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0))
@@ -363,6 +367,7 @@ struct NovelPageKey: Equatable {
     }
 
     func save(force: Bool = false) {
+        guard !speechActive else { return }
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
         if pagesLayout {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
@@ -377,6 +382,41 @@ struct NovelPageKey: Equatable {
             let count = max(1, counts[line.chapter] ?? 1)
             NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
                                      position: Double(line.offset) / Double(count), deferDiskWrite: !force)
+        }
+    }
+
+    var speechPlace: (chapter: Int, location: Int)? {
+        if pagesLayout, let place { return (place.chapter, place.location) }
+        guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return nil }
+        let line = lines[at]
+        guard let content = contents[line.chapter] else { return nil }
+        let starts = Self.lineCharStarts(content)
+        return (line.chapter, starts[min(line.offset, starts.count - 1)])
+    }
+
+    /// Follow spoken text in the same UTF-16 coordinate system as the typesetter.
+    func followSpeech(chapter: Int, location: Int, key: NovelPageKey?) {
+        guard let content = contents[chapter] else { return }
+        if pagesLayout {
+            guard let key, let pages = pages(chapter, key) else { return }
+            let spread = pages.spread(containing: location)
+            if place?.chapter != chapter || place.map({ pages.spread(containing: $0.location) }) != spread {
+                move(to: NovelPlace(chapter: chapter, location: pages.location(ofSpread: spread)))
+            }
+        } else {
+            if !loaded.contains(chapter) {
+                let made = Self.lines(content, chapter: chapter)
+                setLines(made); loaded = [chapter]; counts = [chapter: made.count]; heights = [:]
+            }
+            let starts = Self.lineCharStarts(content)
+            let row = Self.line(at: location, in: starts)
+            guard let target = lines.first(where: { $0.chapter == chapter && $0.offset == row }) else { return }
+            #if os(iOS)
+            scrollRequest = NovelScrollRequest(line: target.id, duration: 0.3, linear: false,
+                                               character: max(0, location - starts[row]))
+            #else
+            if anchor != target.id { scroll(to: target.id, duration: 0.3) }
+            #endif
         }
     }
 
@@ -502,6 +542,188 @@ struct NovelPageKey: Equatable {
     }
 }
 
+// A speech provider owns synthesis and reports UTF-16 offsets in the supplied text. A remote provider can
+// implement the same interface, including cancellation and progress, without changing the reader controls.
+@MainActor protocol NovelSpeechProvider: AnyObject {
+    var onProgress: ((Int) -> Void)? { get set }
+    var onFinish: (() -> Void)? { get set }
+    var onError: ((String) -> Void)? { get set }
+    func speak(_ text: String, voice: String, rate: Float)
+    func pause()
+    func resume()
+    func stop()
+}
+
+@MainActor final class NovelSystemSpeech: NSObject, NovelSpeechProvider, @preconcurrency AVSpeechSynthesizerDelegate {
+    var onProgress: ((Int) -> Void)?
+    var onFinish: (() -> Void)?
+    var onError: ((String) -> Void)?
+    private let synthesizer = AVSpeechSynthesizer()
+    private var current: AVSpeechUtterance?
+
+    override init() { super.init(); synthesizer.delegate = self }
+    func speak(_ text: String, voice: String, rate: Float) {
+        stop()
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = rate
+        utterance.voice = AVSpeechSynthesisVoice(identifier: voice) ?? AVSpeechSynthesisVoice(language: "zh-CN")
+        current = utterance
+        synthesizer.speak(utterance)
+    }
+    func pause() { synthesizer.pauseSpeaking(at: .word) }
+    func resume() { synthesizer.continueSpeaking() }
+    func stop() { current = nil; synthesizer.stopSpeaking(at: .immediate) }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance), location = range.location
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.onProgress?(location)
+        }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.current = nil; self.onFinish?()
+        }
+    }
+}
+
+@MainActor @Observable final class NovelSpeech {
+    private(set) var active = false
+    private(set) var paused = false
+    private(set) var loading = false
+    private(set) var syncing = false
+    private(set) var failure: String?
+    var rate: Double = UserDefaults.standard.object(forKey: "novel.speech.rate") as? Double ?? Double(AVSpeechUtteranceDefaultSpeechRate) {
+        didSet { UserDefaults.standard.set(rate, forKey: "novel.speech.rate") }
+    }
+    var voice: String = UserDefaults.standard.string(forKey: "novel.speech.voice") ?? "" {
+        didSet { UserDefaults.standard.set(voice, forKey: "novel.speech.voice") }
+    }
+    @ObservationIgnored var onPosition: ((Int, Int) -> Void)?
+    @ObservationIgnored private let provider: any NovelSpeechProvider
+
+    init(provider: any NovelSpeechProvider = NovelSystemSpeech()) { self.provider = provider }
+    @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var model: NovelReaderModel?
+    @ObservationIgnored private var chapter = 0
+    @ObservationIgnored private var location = 0
+    @ObservationIgnored private var lastSaved = Date.distantPast
+
+    func start(_ reader: NovelReaderModel) {
+        syncTask?.cancel(); syncTask = nil; syncing = false
+        stop(save: false)
+        guard let here = reader.speechPlace else { return }
+        model = reader; reader.speechActive = true; chapter = here.chapter; location = here.location
+        active = true; paused = false; failure = nil
+        #if os(iOS) || os(tvOS)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch { failure = error.localizedDescription; active = false; reader.speechActive = false; return }
+        #endif
+        #if os(iOS)
+        MusicRemoteControl.shared.takeSpeech(self)
+        #endif
+        read(chapter, location: location)
+    }
+    var nowPlayingTitle: String { model?.book.name ?? "" }
+    var nowPlayingChapter: String { model?.title(of: chapter) ?? "" }
+    private func read(_ index: Int, location start: Int) {
+        guard let model else { return }
+        let run = generation
+        loading = true
+        #if os(iOS)
+        MusicRemoteControl.shared.updateSpeech(self)
+        #endif
+        task = Task { [weak self] in
+            do {
+                let content = try await model.load(index)
+                guard let self, self.generation == run, self.active, !Task.isCancelled else { return }
+                let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n") as NSString
+                let prefix = NovelTypeStyle.length(content) - body.length
+                let requested = min(body.length, max(0, start - prefix))
+                let offset = requested < body.length ? body.rangeOfComposedCharacterSequence(at: requested).location : requested
+                self.chapter = index; self.location = prefix + offset; self.loading = false
+                self.onPosition?(index, self.location)
+                #if os(iOS)
+                MusicRemoteControl.shared.updateSpeech(self)
+                #endif
+                guard offset < body.length else { self.advance(); return }
+                self.provider.onProgress = { [weak self] offsetInSpeech in
+                    guard let self, self.generation == run else { return }
+                    self.location = prefix + offset + offsetInSpeech
+                    self.onPosition?(self.chapter, self.location)
+                    if Date().timeIntervalSince(self.lastSaved) > 2 { self.save() }
+                }
+                self.provider.onFinish = { [weak self] in
+                    guard let self, self.generation == run else { return }
+                    self.location = prefix + body.length
+                    self.save()
+                    self.advance()
+                }
+                self.provider.onError = { [weak self] message in
+                    guard let self, self.generation == run else { return }
+                    self.failure = message; self.stopAndShow()
+                }
+                self.provider.speak(body.substring(from: offset), voice: self.voice, rate: Float(self.rate))
+                if self.paused { self.provider.pause() }
+            } catch {
+                guard let self, self.generation == run, !Task.isCancelled else { return }
+                self.failure = error.localizedDescription; self.stopAndShow()
+            }
+        }
+    }
+    private func advance() {
+        guard let model, let next = model.next(chapter) else { stopAndShow(); return }
+        read(next, location: 0)
+    }
+    func togglePause() {
+        guard active else { return }
+        if loading { paused.toggle() }
+        else if paused { provider.resume(); paused = false }
+        else { provider.pause(); paused = true; save() }
+        #if os(iOS)
+        MusicRemoteControl.shared.updateSpeech(self)
+        #endif
+    }
+    func save() {
+        guard let model, let content = model.contents[chapter], model.chapters.indices.contains(chapter) else { return }
+        let position: Double
+        if NovelStore.shared.pageTurn == .pages {
+            position = Double(location) / Double(max(1, NovelTypeStyle.length(content)))
+        } else {
+            let starts = NovelReaderModel.lineCharStarts(content)
+            position = Double(NovelReaderModel.line(at: location, in: starts)) / Double(max(1, starts.count))
+        }
+        NovelStore.shared.record(model.book, chapter: model.chapters[chapter], count: model.chapters.count, position: position)
+        lastSaved = Date()
+    }
+    func stop(save shouldSave: Bool = true) {
+        if shouldSave, active { save() }
+        if active { onPosition = nil }
+        generation = UUID(); task?.cancel(); task = nil
+        provider.stop(); model?.speechActive = false; active = false; paused = false; loading = false
+        #if os(iOS)
+        MusicRemoteControl.shared.releaseSpeech(self)
+        #endif
+    }
+    /// Bring the visible reader to the last spoken word before handing control back to the reader.
+    func stopAndShow() {
+        guard active, let model else { stop(); return }
+        let chapter = chapter, location = location
+        stop()
+        syncTask?.cancel(); syncing = true
+        syncTask = Task {
+            await model.open(chapter, location: location)
+            if !Task.isCancelled { syncing = false }
+        }
+    }
+}
+
 /// The page's measurements: the text columns inside the margins and the bands above and below them.
 private struct NovelPageFrame {
     var size: CGSize
@@ -546,6 +768,9 @@ struct NovelReaderView: View {
     @State private var model: NovelReaderModel
     @State private var store = NovelStore.shared
     @State private var fonts = NovelFonts.shared
+    @State private var speech = NovelSpeech()
+    @State private var showSpeech = false
+    @State private var speechSavedOnExit = false
     @State private var chrome = true
     @State private var panel: Panel?
     @State private var showContents = false
@@ -582,9 +807,7 @@ struct NovelReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
-    #if os(macOS)
     @Environment(Store.self) private var appStore
-    #endif
     #if os(tvOS)
     @FocusState private var textFocused: Bool
     /// The control the remote is on while the controls show: Contents when they come up, or the page's text had focus
@@ -624,7 +847,8 @@ struct NovelReaderView: View {
         ZStack {
             pageBackground.ignoresSafeArea()
             if model.place != nil || !model.lines.isEmpty {
-                if store.pageTurn == .pages { pager } else { column }
+                Group { if store.pageTurn == .pages { pager } else { column } }
+                    .allowsHitTesting(!speech.active && !speech.syncing)
             } else if let failure = model.failure {
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
                            retry: { Task { await model.open(model.currentChapter) } }, goBack: { close() }, backTitle: L10n.text("Close"))
@@ -632,7 +856,10 @@ struct NovelReaderView: View {
             } else {
                 ProgressView().appControlSize(.large)
             }
-            if chrome { controls.transition(.opacity) }
+            if speech.active && !speech.syncing {
+                Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation(.smooth) { chrome.toggle() } }
+            }
+            if chrome { controls.transition(.opacity).allowsHitTesting(!speech.syncing) }
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
@@ -665,9 +892,52 @@ struct NovelReaderView: View {
             Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = "contents" }
         }
         #endif
+        .sheet(isPresented: $showSpeech) {
+            NavigationStack {
+                Form {
+                    Section {
+                        Button {
+                            if speech.active { speech.togglePause() }
+                            else {
+                                appStore.music.pause(); model.autoAdvance = false
+                                speech.onPosition = { chapter, location in model.followSpeech(chapter: chapter, location: location, key: pageKey) }
+                                speech.start(model)
+                            }
+                            if speech.active && !speech.paused { showSpeech = false; withAnimation(.smooth) { chrome = false } }
+                        } label: {
+                            Label(L10n.text(speech.loading ? "Loading" : speech.active ? (speech.paused ? "Resume" : "Pause") : "Start Reading Aloud"),
+                                  systemImage: speech.active && !speech.paused ? "pause.fill" : "play.fill")
+                        }.disabled(speech.loading || speech.syncing || model.here == nil)
+                        if speech.active { Button(L10n.text("Stop")) { speech.stopAndShow() } }
+                        if let failure = speech.failure { Text(failure).foregroundStyle(.red) }
+                    }
+                    Section(L10n.text("Voice")) {
+                        Picker(L10n.text("Voice"), selection: $speech.voice) {
+                            Text(L10n.text("System Default")).tag("")
+                            ForEach(AVSpeechSynthesisVoice.speechVoices().sorted { $0.name < $1.name }, id: \.identifier) { voice in
+                                Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
+                            }
+                        }
+                        HStack {
+                            Text(L10n.text("Speed"))
+                            Slider(value: $speech.rate, in: Double(AVSpeechUtteranceMinimumSpeechRate)...Double(AVSpeechUtteranceMaximumSpeechRate))
+                        }
+                        Text(L10n.text("Voice and speed apply when the next chapter starts." )).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle(L10n.text("Read Aloud"))
+                #if !os(tvOS)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { showSpeech = false } } }
+                #endif
+            }
+            #if os(macOS)
+            .frame(width: 480, height: 420)
+            #endif
+        }
         .sheet(isPresented: $showContents) {
             NovelReaderContents(model: model, colors: colors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
                 showContents = false
+                speech.stop()
                 Task { await model.open(index, position: position) }
             }
         }
@@ -692,6 +962,20 @@ struct NovelReaderView: View {
             .presentationBackground(colors.background)
             #endif
         }
+        #if os(iOS) || os(tvOS)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+            if let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               raw == AVAudioSession.InterruptionType.began.rawValue, speech.active, !speech.paused {
+                if speech.loading { speech.stopAndShow() } else { speech.togglePause() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+            if let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+               raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue, speech.active, !speech.paused {
+                if speech.loading { speech.stopAndShow() } else { speech.togglePause() }
+            }
+        }
+        #endif
         .onChange(of: store.pageTurn) { _, turn in model.switchLayout(to: turn) }
         .onChange(of: store.font) { _, font in fonts.prepare(font) }
         .task { await store.loadBackground() }
@@ -747,7 +1031,7 @@ struct NovelReaderView: View {
             withAnimation(.smooth) { chrome = false }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.save(force: true) }
+            if phase == .background { if speech.active { speech.save() } else if !speech.syncing { model.save(force: true) } }
             // Backgrounded mid-swipe, the gesture's onEnded never fires and the page stays
             // half-turned on return (#3152): drop the drag. A turn already animating owns
             // `drag` and finishes it, so it is left alone.
@@ -757,7 +1041,7 @@ struct NovelReaderView: View {
                 withTransaction(transaction) { drag = 0 }
             }
         }
-        .onDisappear { model.save(force: true) }
+        .onDisappear { if speech.active { speech.stop() } else if !speechSavedOnExit && !speech.syncing { model.save(force: true) } }
     }
 
     // MARK: Pages
@@ -797,7 +1081,10 @@ struct NovelReaderView: View {
             #if !os(tvOS)
             .onTapGesture { location in tap(location, size: geometry.size) }
             #endif
-            .onChange(of: key, initial: true) { _, key in pageKey = key }
+            .onChange(of: key, initial: true) { _, key in
+                pageKey = key
+                if speech.active, let place = model.speechPlace { model.followSpeech(chapter: place.chapter, location: place.location, key: key) }
+            }
             .onChange(of: geometry.size.width, initial: true) { _, width in pageWidth = width }
         }
         .ignoresSafeArea()
@@ -993,6 +1280,8 @@ struct NovelReaderView: View {
     }
 
     private func turn(forward: Bool) {
+        guard !speech.syncing else { return }
+        if speech.active { speech.stopAndShow(); return }
         if store.pageTurn == .scroll {
             guard let target = model.turn(forward: forward, viewport: viewport, lineHeight: lineHeight) else { return }
             model.scroll(to: target, duration: 0.28)
@@ -1022,17 +1311,20 @@ struct NovelReaderView: View {
     }
 
     private func step(_ forward: Bool) {
+        guard !speech.syncing else { return }
+        if speech.active { speech.stopAndShow(); return }
         let current = model.currentChapter
         guard let index = forward ? model.next(current) : model.previous(current) else { return }
         Task { await model.open(index) }
     }
 
     private func close() {
-        model.save(force: true)
+        if speech.active { speech.stop(); speechSavedOnExit = true } else if !speech.syncing { model.save(force: true) }
         dismiss()
     }
 
     private func refreshChapter() {
+        if speech.active { speech.stopAndShow(); return }
         refreshingChapter = true
         let chapter = model.currentChapter
         let position = model.here?.position ?? 0
@@ -1056,6 +1348,7 @@ struct NovelReaderView: View {
     /// Reads on from another source's copy of the book (#1450), at the same chapter (by title, else by number) and as far
     /// into it. The shelf follows, bookmarks included; if the copy can't be read, the reader stays where it was.
     private func switchSource(to other: NovelBook) {
+        if speech.active { speech.stopAndShow(); return }
         guard other.id != model.book.id, !switching else { return }
         let old = model.book, current = model.currentChapter, position = model.here?.position ?? 0
         let title = model.chapters.indices.contains(current) ? model.chapters[current].title : ""
@@ -1236,6 +1529,10 @@ struct NovelReaderView: View {
                     .disabled(model.here == nil)
                     .accessibilityLabel(marked == nil ? L10n.text("Add Bookmark") : L10n.text("Remove Bookmark"))
                     .accessibilityIdentifier("novel.reader.bookmark")
+                Button { showSpeech = true } label: { Image(systemName: "speaker.wave.2") }
+                    .buttonStyle(NovelRoundButtonStyle(size: 40))
+                    .accessibilityLabel(L10n.text("Read Aloud"))
+                    .accessibilityIdentifier("novel.reader.speech")
                 Button { showDownload = true } label: { Image(systemName: "arrow.down.circle") }
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .accessibilityLabel(L10n.text("Download Chapters"))
@@ -1315,11 +1612,11 @@ struct NovelReaderView: View {
                 tab("layout", store.pageTurn == .pages ? L10n.text("Paged") : L10n.text("Scroll"),
                     store.pageTurn == .pages ? "book.pages" : "scroll", selected: false) {
                     store.pageTurn = store.pageTurn == .pages ? .scroll : .pages
-                }
+                }.disabled(speech.active)
                 tab("automatic", L10n.text(store.pageTurn == .pages ? "Auto Turn Pages" : "Auto Scroll"),
                     model.autoAdvance ? "pause.fill" : "play.fill", selected: model.autoAdvance) {
                     model.autoAdvance.toggle()
-                }
+                }.disabled(speech.active)
                 .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             }
         }
@@ -1425,6 +1722,7 @@ struct NovelReaderView: View {
     /// Opens the chapter the slider was let go at. The thumb stays there until the chapter is open; clearing it first
     /// sent it back to the old chapter for a moment.
     private func scrubbed(to value: Double) async {
+        speech.stop()
         let readable = model.readable
         guard !readable.isEmpty else { return }
         await model.open(readable[min(readable.count - 1, max(0, Int(value)))].index)
@@ -1905,6 +2203,7 @@ private struct NovelNativeColumn: UIViewRepresentable {
         private var queuedNext = false
         private var scrollAnimation: UIViewPropertyAnimator?
         private var pending: (row: Int, offset: CGFloat, duration: Double?, linear: Bool)?
+        private var pendingSpeech: (row: Int, character: Int)?
         private var bodyFont: UIFont
         private var headingFont: UIFont
 
@@ -1972,16 +2271,22 @@ private struct NovelNativeColumn: UIViewRepresentable {
             }
             if let request = next.request, request.id != lastRequest, let index = rowIDs[request.line] {
                 lastRequest = request.id
-                pending = (index, 0, request.duration, request.linear)
+                if let character = request.character {
+                    pendingSpeech = (index, character)
+                } else {
+                    pending = (index, 0, request.duration, request.linear)
+                }
             } else if (styleChanged || rowsChanged && rows.count <= oldCount), let oldRow, let index = rowIDs[oldRow] {
                 pending = (index, oldOffset, nil, false)
             }
             applyPending(to: table)
+            applyPendingSpeech(to: table)
         }
 
         func layoutReady(_ table: UITableView) {
             guard !isUpdating else { return }
             applyPending(to: table)
+            applyPendingSpeech(to: table)
             checkNext(table)
         }
 
@@ -2026,6 +2331,36 @@ private struct NovelNativeColumn: UIViewRepresentable {
                 attributes: [.font: line.heading ? headingFont : bodyFont, .paragraphStyle: paragraph,
                              .foregroundColor: UIColor(column.style.text)]
             )
+        }
+
+        private func applyPendingSpeech(to table: UITableView) {
+            guard let request = pendingSpeech, !table.bounds.isEmpty else { return }
+            pendingSpeech = nil
+            followCharacter(request.character, row: request.row, in: table)
+        }
+
+        /// Locate the spoken character inside a measured paragraph, including rows taller than the screen.
+        private func followCharacter(_ character: Int, row: Int, in table: UITableView) {
+            guard rows.indices.contains(row), !table.bounds.isEmpty else { return }
+            table.layoutIfNeeded()
+            let line = rows[row]
+            let attributed = text(for: line)
+            guard attributed.length > 0 else { return }
+            let storage = NSTextStorage(attributedString: attributed)
+            let layout = NSLayoutManager()
+            let container = NSTextContainer(size: CGSize(width: column.width, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            storage.addLayoutManager(layout); layout.addTextContainer(container)
+            let indent = line.heading || line.continued ? 0 : 2
+            let position = min(attributed.length - 1, max(0, character + indent))
+            let glyph = layout.glyphIndexForCharacter(at: position)
+            let rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let y = table.rectForRow(at: IndexPath(row: row, section: 0)).minY + padding(for: line).top + rect.midY
+            let visibleTop = table.contentOffset.y + table.adjustedContentInset.top
+            let visibleBottom = table.contentOffset.y + table.bounds.height - table.adjustedContentInset.bottom
+            guard y < visibleTop || y > visibleBottom - column.style.fontSize * 2 else { return }
+            scroll(table, to: row, offset: max(0, y - table.rectForRow(at: IndexPath(row: row, section: 0)).minY - table.bounds.height * 0.35),
+                   duration: 0.3, linear: false)
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {

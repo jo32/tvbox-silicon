@@ -3799,3 +3799,9 @@
 "Show History on My Profile" = "Show History on My Profile";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
+
+"Read Aloud" = "Read Aloud";
+"Start Reading Aloud" = "Start Reading Aloud";
+"Voice" = "Voice";
+"System Default" = "System Default";
+"Voice and speed apply when the next chapter starts." = "Voice and speed apply when the next chapter starts.";
