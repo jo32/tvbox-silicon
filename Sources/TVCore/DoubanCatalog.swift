@@ -65,12 +65,12 @@ public enum DoubanCatalog {
         }
     }
 
-    /// Douban names each season as its own title ("现在就出发 第四季", and for some shows the year: "我家那闺女2026");
+    /// Douban names each season as its own title ("现在就出发 第四季", and for some shows the year, "我家那闺女2026", or a number, "恋爱兄妹2");
     /// TMDB has one series with seasons. A film keeps its name ("银翼杀手2049").
     public static func searchTitle(_ item: Item) -> String {
         let title = item.title
         var pattern = #"\s*第[一二三四五六七八九十百零〇\d]+季$"#
-        if item.mediaType == .tv { pattern = #"(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d)$"# }
+        if item.mediaType == .tv { pattern = #"(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d|(?<=\p{Han})\s*[2-9])$"# }
         guard let range = title.range(of: pattern, options: .regularExpression), range.lowerBound > title.startIndex else { return title }
         return String(title[..<range.lowerBound])
     }
@@ -85,6 +85,11 @@ public enum DoubanCatalog {
         func yearFits(_ result: TMDBMatch.SearchResult) -> Bool {
             guard !season, let year = item.year, let other = result.year else { return true }
             return abs(year - other) <= 1
+        }
+        // A season TMDB lists on its own, under Douban's whole name, first.
+        let whole = CatalogDanmakuMatcher.normalized(item.title)
+        if season, let own = kind.first(where: { CatalogDanmakuMatcher.normalized($0.name) == whole || $0.originalName.map(CatalogDanmakuMatcher.normalized) == whole }) {
+            return own
         }
         let named = kind.filter { CatalogDanmakuMatcher.normalized($0.name) == key || $0.originalName.map(CatalogDanmakuMatcher.normalized) == key }
         if let exact = named.first(where: yearFits) { return exact }

@@ -22,6 +22,9 @@ test("a Douban season title searches by the series' name", () => {
   assert.equal(searchTitle({ id: "1", title: "银翼杀手2049", kind: "movie" }), "银翼杀手2049");
   assert.equal(searchTitle({ id: "1", title: "2046", kind: "tv" }), "2046", "a name that is a year stays");
   assert.equal(searchTitle({ id: "1", title: "第一季", kind: "tv" }), "第一季");
+  assert.equal(searchTitle({ id: "1", title: "恋爱兄妹2", kind: "tv" }), "恋爱兄妹");
+  assert.equal(searchTitle({ id: "1", title: "误杀瞒天记3", kind: "movie" }), "误杀瞒天记3", "a film's number is its name");
+  assert.equal(searchTitle({ id: "1", title: "Friends 2", kind: "tv" }), "Friends 2");
 });
 
 test("the same kind and name, a year at most one apart; else the first of that kind and year; never a guess", () => {
@@ -34,6 +37,9 @@ test("the same kind and name, a year at most one apart; else the first of that k
   const season: DoubanItem = { id: "2", title: "现在就出发 第四季", year: 2026, kind: "tv" };
   assert.equal(pickMatch(season, [tv(9, "现在就出发", 2023)])?.id, 9, "a later season keeps the series' first year");
   assert.equal(pickMatch(season, [tv(10, "别的综艺", 2026)]), null);
+  const numbered: DoubanItem = { id: "3", title: "恋爱兄妹2", year: 2026, kind: "tv" };
+  assert.equal(pickMatch(numbered, [tv(11, "恋爱兄妹", 2024)])?.id, 11);
+  assert.equal(pickMatch(numbered, [tv(11, "恋爱兄妹", 2024), tv(12, "恋爱兄妹 2", 2026)])?.id, 12, "its own entry first");
 });
 
 test("requests: Douban IDs, titles and kinds only, 40 at most", () => {

@@ -45,6 +45,11 @@ import Testing
     #expect(DoubanCatalog.match(season, in: [try result(.tv, 230000, "现在就出发", 2023)])?.id == 230000)
     let yearly = DoubanCatalog.Item(id: "5", title: "我家那闺女2026", year: 2026, rating: nil, cover: nil, mediaType: .tv)
     #expect(DoubanCatalog.match(yearly, in: [try result(.tv, 88000, "我家那闺女", 2019)])?.id == 88000)
+    let numbered = DoubanCatalog.Item(id: "8", title: "恋爱兄妹2", year: 2026, rating: nil, cover: nil, mediaType: .tv)
+    #expect(DoubanCatalog.searchTitle(numbered) == "恋爱兄妹")
+    #expect(DoubanCatalog.match(numbered, in: [try result(.tv, 11, "恋爱兄妹", 2024)])?.id == 11)
+    #expect(DoubanCatalog.match(numbered, in: [try result(.tv, 11, "恋爱兄妹", 2024), try result(.tv, 12, "恋爱兄妹 2", 2026)])?.id == 12)
+    #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "9", title: "误杀瞒天记3", year: 2026, rating: nil, cover: nil, mediaType: .movie)) == "误杀瞒天记3")
     #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "6", title: "银翼杀手2049", year: 2017, rating: nil, cover: nil, mediaType: .movie)) == "银翼杀手2049")
     #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "7", title: "第一季", year: nil, rating: nil, cover: nil, mediaType: .tv)) == "第一季")
     // Spelled differently: the first result of that kind and year.

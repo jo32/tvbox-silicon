@@ -20,9 +20,10 @@ export const SEARCHES_PER_REQUEST = 8;
 const MATCH_SECONDS = 30 * 86400;
 const MISS_SECONDS = 3 * 86400;
 
-/** Douban names each season as its own title ("现在就出发 第四季"; some shows a year: "我家那闺女2026"); TMDB has one series. */
+/** Douban names each season as its own title ("现在就出发 第四季"; some shows a year, "我家那闺女2026", or a number,
+ * "恋爱兄妹2"); TMDB has one series. */
 export function searchTitle(item: DoubanItem): string {
-  const pattern = item.kind === "tv" ? /(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d)$/u : /\s*第[一二三四五六七八九十百零〇\d]+季$/u;
+  const pattern = item.kind === "tv" ? /(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d|(?<=\p{Script=Han})\s*[2-9])$/u : /\s*第[一二三四五六七八九十百零〇\d]+季$/u;
   const found = pattern.exec(item.title);
   return found && found.index > 0 ? item.title.slice(0, found.index) : item.title;
 }
@@ -34,6 +35,10 @@ export function pickMatch(item: DoubanItem, results: Result[]): Result | null {
   const key = sameName(name);
   const kind = results.filter((result) => result.mediaType === item.kind);
   const yearFits = (result: Result) => season || item.year === undefined || result.year === undefined || Math.abs(item.year - result.year) <= 1;
+  // A season TMDB lists on its own, under Douban's whole name, first.
+  const whole = sameName(item.title);
+  const own = season ? kind.find((result) => sameName(result.name) === whole || (result.originalName !== undefined && sameName(result.originalName) === whole)) : undefined;
+  if (own) return own;
   const named = kind.filter((result) => sameName(result.name) === key || (result.originalName !== undefined && sameName(result.originalName) === key));
   const exact = named.find(yearFits);
   if (exact) return exact;

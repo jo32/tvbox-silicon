@@ -1431,6 +1431,7 @@ private struct DiscoverTVCollection: View {
     private func tile(_ item: TMDBCatalog.Item) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             PosterImage(url: item.backdrop ?? item.poster).frame(width: 263, height: 148)
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 26).padding(8) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 29))
                 HStack(spacing: 6) {

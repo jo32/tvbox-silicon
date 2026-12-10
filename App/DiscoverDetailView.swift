@@ -298,14 +298,21 @@ struct DiscoverDetailView: View {
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.detail.search")
                 #if !os(tvOS)
+                // One Share button: signed in, its menu has Recommend (a note, a link and a picture) and the TMDB link.
+                let link = details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!
                 if AccountStore.shared.signedIn {
-                    Button { recommendShown = true } label: { Image(systemName: "quote.bubble") }
-                        .accessibilityLabel(L10n.text("Recommend"))
-                        .accessibilityIdentifier("discover.detail.recommend")
+                    Menu {
+                        Button { recommendShown = true } label: { Label(L10n.text("Recommend"), systemImage: "quote.bubble") }
+                            .accessibilityIdentifier("discover.detail.recommend")
+                        ShareLink(item: link) { Label(L10n.text("Share Link"), systemImage: "link") }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel(L10n.text("Share"))
+                    .accessibilityIdentifier("discover.detail.share")
+                } else {
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(L10n.text("Share"))
                 }
-                ShareLink(item: details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!) {
-                    Image(systemName: "square.and.arrow.up")
-                }.accessibilityLabel(L10n.text("Share"))
                 #endif
             }
         }
