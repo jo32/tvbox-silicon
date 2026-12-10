@@ -166,6 +166,9 @@ import CoreAudio
     @ObservationIgnored private var traktPlayback: TraktPlayback?
     @ObservationIgnored private var traktSession = TraktScrobbleSession()
     @ObservationIgnored var scrobblesToTrakt = false
+    /// The same TMDB match for the title's audience (App/WatchAudience.swift), whether or not Trakt is signed in; main
+    /// profile only, like Trakt.
+    @ObservationIgnored private var audiencePlayback: TraktPlayback?
     /// The Emby, Jellyfin or Plex item playing (#3658), which hears how far playback got, and the reports sent so far.
     @ObservationIgnored private var serverItem: MediaServerItem?
     @ObservationIgnored private var serverSession = MediaServerReportSession()
@@ -443,7 +446,8 @@ import CoreAudio
     /// waiting screen before the repackaged video came. The player is muted for that while, and `muted` keeps
     /// showing the viewer's own choice; the sound comes back with the picture, an error, or the viewer's unmute.
     @ObservationIgnored private var soundHeld = false
-    /// The item whose stream lists a picture (`HLSPicture.listed`): only its sound is held. Radio never is.
+    /// The item whose stream lists a picture, or may list one (`HLSPicture.listed` couldn't tell):
+    /// only its sound is held. Radio — a stream known to list none — never is.
     @ObservationIgnored private var listsPicture: ObjectIdentifier?
     /// Whether the item playing now lists a picture, in its tracks or in its stream.
     private var itemListsPicture: Bool {
@@ -2691,9 +2695,12 @@ import CoreAudio
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
-        // (#3582). A plain file isn't read here: it would be downloaded whole.
+        // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
+        // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
+        // treated as radio, such a stream's sound played over the waiting screen (#5172). Only a stream
+        // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
-            guard await HLSPicture.listed(upstream, headers: channel.headers) == true,
+            guard await HLSPicture.listed(upstream, headers: channel.headers) != false,
                   let self, self.generation == active, self.item === item else { return }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
@@ -3386,7 +3393,7 @@ import CoreAudio
         }
         saveHistory()
         scrobble(.closed)
-        traktPlayback = nil; traktSession = TraktScrobbleSession()
+        traktPlayback = nil; traktSession = TraktScrobbleSession(); audiencePlayback = nil
         serverItem = nil; serverSession = MediaServerReportSession()
         discardUpcoming()
         upcomingAttempted = false; skipsToUpcoming = false; advanced = nil
@@ -3476,6 +3483,7 @@ import CoreAudio
         case .ended: reportToServer(.ended, item: item)
         case .closed: reportToServer(.closed, item: item)
         }
+        reportToAudience(event, item: item)
         guard scrobblesToTrakt, Trakt.isAvailable, let playback = traktPlayback,
               let item = item ?? self.item, item.status == .readyToPlay else { return }
         let length = item.duration.seconds
@@ -3484,6 +3492,16 @@ import CoreAudio
         guard let progress = TraktScrobble.progress(position: time, duration: length),
               let action = traktSession.next(event, progress: progress) else { return }
         TraktScrobbler.shared.report(action, playback, progress: progress)
+    }
+
+    /// Shares that the viewer watches this title, in its audience (App/WatchAudience.swift): at a pause, the end or
+    /// closing (at most every two minutes while it plays on), once a little of it was watched.
+    private func reportToAudience(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        guard event != .playing, let playback = audiencePlayback, let item = item ?? self.item, item.status == .readyToPlay else { return }
+        let length = item.duration.seconds
+        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
+        guard let progress = TraktScrobble.progress(position: time, duration: length) else { return }
+        WatchAudienceReporter.shared.report(playback, progress: progress, final: event != .paused)
     }
 
     /// The video's TMDB match key, as the online intro and outro lookup uses it. Debug builds: `-qaTraktItem movie:603`
@@ -3573,6 +3591,7 @@ import CoreAudio
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
+        audiencePlayback = live || !scrobblesToTrakt ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
         serverSession = MediaServerReportSession()
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0

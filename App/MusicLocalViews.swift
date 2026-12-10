@@ -83,7 +83,7 @@ struct MusicLocalView: View {
             Group {
                 if let scan = own.scan {
                     HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
+                        ProgressView().appControlSize(.small)
                         Text(scan.toRead > 0 ? L10n.text("Reading %lld of %lld songs…", scan.read, scan.toRead) : L10n.text("Indexing… %lld songs found", scan.found))
                     }
                 } else {

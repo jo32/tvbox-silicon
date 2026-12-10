@@ -33,6 +33,13 @@ public enum SeasonTitles {
         return (core, season)
     }
 
+    /// Whether switching from one line to another changes season: both lines name different seasons (#5715).
+    /// Lines naming no season (4K线) never count, so ordinary lines are unchanged.
+    public static func isSeasonChange(from: String, to: String) -> Bool {
+        guard let fromSeason = parse(from).season, let toSeason = parse(to).season else { return false }
+        return fromSeason != toSeason
+    }
+
     /// What to search the source for: the title without its season.
     public static func query(for title: String) -> String { parse(title).core }
 
