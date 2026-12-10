@@ -413,12 +413,14 @@ struct SitesView: View {
             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
-                    MovePinnedSourceButton(site: site, origin: config.origin)
+                    // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
+                    // the others in the viewer's own order. Both sets in one menu read as "Move to Top" twice.
+                    if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
                     SourceFolderMenu(site: site, newFolder: newFolder)
                     if site.isTelegram { TelegramPromosButton(site: site) }
-                    if store.sourceOrder.enabled { MoveSourceButtons(site: site, sites: sites) }
+                    if store.sourceOrder.enabled, group.kind != .pinned { MoveSourceButtons(site: site, sites: sites) }
                     // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
                     // so a viewer long-pressing a source only ever saw left/right (#3148).
                     Button { arranging = true } label: {
