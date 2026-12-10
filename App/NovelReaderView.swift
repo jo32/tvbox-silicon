@@ -602,9 +602,18 @@ struct NovelPageKey: Equatable {
         didSet { UserDefaults.standard.set(voice, forKey: "novel.speech.voice") }
     }
     @ObservationIgnored var onPosition: ((Int, Int) -> Void)?
-    @ObservationIgnored private let provider: any NovelSpeechProvider
+    @ObservationIgnored private let makeProvider: @MainActor () -> any NovelSpeechProvider
+    /// Made on the first Read Aloud, not with the model: the reader's @State builds a NovelSpeech each time its
+    /// parent redraws, and a synthesizer for each of those would be thrown away unused.
+    @ObservationIgnored private var madeProvider: (any NovelSpeechProvider)?
+    private var provider: any NovelSpeechProvider {
+        if let madeProvider { return madeProvider }
+        let made = makeProvider()
+        madeProvider = made
+        return made
+    }
 
-    init(provider: any NovelSpeechProvider = NovelSystemSpeech()) { self.provider = provider }
+    init(provider: @escaping @MainActor () -> any NovelSpeechProvider = { NovelSystemSpeech() }) { makeProvider = provider }
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -706,7 +715,7 @@ struct NovelPageKey: Equatable {
         if shouldSave, active { save() }
         if active { onPosition = nil }
         generation = UUID(); task?.cancel(); task = nil
-        provider.stop(); model?.speechActive = false; active = false; paused = false; loading = false
+        madeProvider?.stop(); model?.speechActive = false; active = false; paused = false; loading = false
         #if os(iOS)
         MusicRemoteControl.shared.releaseSpeech(self)
         #endif
