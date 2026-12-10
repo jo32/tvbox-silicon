@@ -182,7 +182,7 @@ struct MusicPlaylistsView: View {
                         HStack(spacing: MusicLayout.gap) {
                             PlaylistArtwork(playlist: playlist, size: MusicLayout.art)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(playlist.name).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                                Text(ContentText.display(playlist.name)).font(.headline).lineLimit(1).foregroundStyle(.primary)
                                 Text(MusicCount.songs(playlist.tracks.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 8)

@@ -361,7 +361,6 @@
 "Run Test" = "Run Test";
 "Check" = "Check";
 
-"The plugin exceeds 20 MB." = "The plugin exceeds 20 MB.";
 "Components prepared: %lld · reused: %lld" = "Components prepared: %lld · reused: %lld";
 "Checking saved plugin…" = "Checking saved plugin…";
 "Downloading plugin…" = "Downloading plugin…";
@@ -1126,6 +1125,7 @@
 "Start Speed" = "Start Speed";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes.";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.";
+"Hold the right arrow key to play at this speed." = "Hold the right arrow key to play at this speed.";
 "Slide sideways to change the speed, or down to keep it" = "Slide sideways to change the speed, or down to keep it";
 "Slowed down to keep up with the connection" = "Slowed down to keep up with the connection";
 "This video plays at up to %@" = "This video plays at up to %@";
@@ -1938,6 +1938,8 @@
 "System Language" = "System Language";
 "Restart Now" = "Restart Now";
 "Restart Yingxia to use the new language." = "Restart Yingxia to use the new language.";
+"Show Source Text in the App's Script" = "Show Source Text in the App's Script";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "%@ couldn't be downloaded.";
@@ -3369,6 +3371,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to.";
 "Not checked yet" = "Not checked yet";
 "No answer in %lld seconds" = "No answer in %lld seconds";
+"Respond Within" = "Respond Within";
 "Close Yingxia and open it again to use the new language." = "Close Yingxia and open it again to use the new language.";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3802,3 +3805,30 @@
 "Show History on My Profile" = "Show History on My Profile";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "Recommend";
+"Recommends" = "Recommends";
+"Why should people watch it?" = "Why should people watch it?";
+"Update Note" = "Update Note";
+"Share Link" = "Share Link";
+"Share Image" = "Share Image";
+"Remove Recommendation" = "Remove Recommendation";
+"Recommended on your profile. Share it with a link or as a picture." = "Recommended on your profile. Share it with a link or as a picture.";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it.";
+"Recommended on Yingxia" = "Recommended on Yingxia";
+"Watch it with Yingxia" = "Watch it with Yingxia";
+"Scan to open" = "Scan to open";
+"Watch History" = "Watch History";
+"Recommendations: %lld" = "Recommendations: %lld";
+"Share Profile" = "Share Profile";
+"View My Profile" = "View My Profile";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on.";
+"Report Note" = "Report Note";
+"Report this note?" = "Report this note?";
+"Report it if it's spam, abusive, or not about the title." = "Report it if it's spam, abusive, or not about the title.";
+"Reported. Thanks, we'll take a look." = "Reported. Thanks, we'll take a look.";
+"The note is too long. Keep it under %lld characters." = "The note is too long. Keep it under %lld characters.";
+"Notes can't have links or web addresses." = "Notes can't have links or web addresses.";
+"Couldn't save this recommendation." = "Couldn't save this recommendation.";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "Subscriptions are refreshing — profile switching will be available when it finishes.";

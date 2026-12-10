@@ -360,7 +360,6 @@
 "Run Test" = "运行测试";
 "Check" = "检查";
 
-"The plugin exceeds 20 MB." = "插件超过 20 MB。";
 "Components prepared: %lld · reused: %lld" = "已准备 %lld 个组件 · 已复用 %lld 个";
 "Checking saved plugin…" = "正在检查本地插件…";
 "Downloading plugin…" = "正在下载插件…";
@@ -1125,6 +1124,7 @@
 "Start Speed" = "默认倍速";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "每部新的影片都以此倍速开始播放。在播放器中选的倍速会为这部影片记住，之后播放它的剧集也用这个倍速。";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "长按视频画面以此速度播放。按住时左右滑动可调整倍速，向下滑动可在松手后保持。";
+"Hold the right arrow key to play at this speed." = "按住右方向键以此速度播放。";
 "Slide sideways to change the speed, or down to keep it" = "左右滑动调整倍速，向下滑动锁定";
 "Slowed down to keep up with the connection" = "网速跟不上，已自动降低倍速";
 "This video plays at up to %@" = "此视频最快只能 %@ 播放";
@@ -1938,6 +1938,8 @@
 "System Language" = "系统语言";
 "Restart Now" = "立即重新启动";
 "Restart Yingxia to use the new language." = "重新启动映匣后即可使用新语言。";
+"Show Source Text in the App's Script" = "来源文字跟随界面简繁";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "将来源提供的片名、简介等文字转换为与界面语言一致的简体或繁体中文。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "无法下载 %@。";
@@ -3369,6 +3371,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "依次请求每个源的首页，每次 %lld 个。请求失败或超时未响应的源会列在这里；除非你选择隐藏，不会隐藏任何源。";
 "Not checked yet" = "尚未检测";
 "No answer in %lld seconds" = "%lld 秒内无响应";
+"Respond Within" = "响应时限";
 "Close Yingxia and open it again to use the new language." = "关闭映匣后重新打开，即可使用新语言。";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3802,3 +3805,30 @@
 "Show History on My Profile" = "在个人资料中显示观看记录";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时能看到你看过的作品。关闭后就看不到了，但你仍会出现在各作品的观众里。";
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "推荐";
+"Recommends" = "推荐";
+"Why should people watch it?" = "为什么值得一看？";
+"Update Note" = "更新推荐语";
+"Share Link" = "分享链接";
+"Share Image" = "分享图片";
+"Remove Recommendation" = "移除推荐";
+"Recommended on your profile. Share it with a link or as a picture." = "已推荐到你的主页。可以用链接或图片分享出去。";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "你的推荐会连同名字和头像显示在你的主页上。任何拿到链接的人都能看到。";
+"Recommended on Yingxia" = "在映匣上的推荐";
+"Watch it with Yingxia" = "用映匣观看";
+"Scan to open" = "扫码打开";
+"Watch History" = "观看记录";
+"Recommendations: %lld" = "推荐：%lld";
+"Share Profile" = "分享主页";
+"View My Profile" = "查看我的主页";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "任何拿到链接的人都能看到你的名字、头像和推荐；开启“在个人资料中显示观看记录”时，还能看到你看过的作品。";
+"Report Note" = "举报推荐语";
+"Report this note?" = "举报这条推荐语？";
+"Report it if it's spam, abusive, or not about the title." = "如果它是垃圾信息、恶意内容或与作品无关，请举报。";
+"Reported. Thanks, we'll take a look." = "已举报。谢谢，我们会查看。";
+"The note is too long. Keep it under %lld characters." = "推荐语太长了，请控制在 %lld 字以内。";
+"Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
+"Couldn't save this recommendation." = "无法保存这条推荐。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";
