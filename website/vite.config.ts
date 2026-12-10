@@ -32,12 +32,17 @@ function webAnalytics(token: string): Plugin {
 
 export default defineConfig({
   plugins: [react(), cloudflare(), webAnalytics(WEB_ANALYTICS_TOKEN)],
-  build: {
-    rollupOptions: {
-      // The intro film is also its own page at /intro/.
-      input: {
-        main: resolve(import.meta.dirname, "index.html"),
-        intro: resolve(import.meta.dirname, "intro/index.html"),
+  // The pages are the client's alone: the Worker (worker/share.ts, the shared /u/ and /r/ pages) has its own entry.
+  environments: {
+    client: {
+      build: {
+        rollupOptions: {
+          // The intro film is also its own page at /intro/.
+          input: {
+            main: resolve(import.meta.dirname, "index.html"),
+            intro: resolve(import.meta.dirname, "intro/index.html"),
+          },
+        },
       },
     },
   },

@@ -3799,4 +3799,30 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "おすすめする";
+"Recommends" = "おすすめ";
+"Why should people watch it?" = "おすすめの理由は？";
+"Update Note" = "コメントを更新";
+"Share Link" = "リンクを共有";
+"Share Image" = "画像を共有";
+"Remove Recommendation" = "おすすめを取り消す";
+"Recommended on your profile. Share it with a link or as a picture." = "プロフィールでおすすめしました。リンクか画像で共有できます。";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "おすすめは名前と写真とともにプロフィールに表示されます。リンクを知っている人は誰でも見られます。";
+"Recommended on Yingxia" = "映匣でのおすすめ";
+"Watch it with Yingxia" = "映匣で観る";
+"Scan to open" = "スキャンして開く";
+"Watch History" = "視聴履歴";
+"Recommendations: %lld" = "おすすめ：%lld";
+"Share Profile" = "プロフィールを共有";
+"View My Profile" = "自分のプロフィールを見る";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "リンクを知っている人は、あなたの名前、写真、おすすめを見られます。「プロフィールに視聴履歴を表示」がオンのときは、視聴した作品も見られます。";
+"Report Note" = "コメントを報告";
+"Report this note?" = "このコメントを報告しますか？";
+"Report it if it's spam, abusive, or not about the title." = "スパムや嫂がらせ、作品と関係のない内容なら報告してください。";
+"Reported. Thanks, we'll take a look." = "報告しました。ご協力ありがとうございます。";
+"The note is too long. Keep it under %lld characters." = "コメントが長すぎます。%lld 文字以内にしてください。";
+"Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
+"Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";
