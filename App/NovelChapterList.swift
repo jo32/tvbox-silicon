@@ -231,7 +231,7 @@ struct NovelChapterList: View {
                 Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(colors.text.opacity(0.4))
                     .frame(width: numberWidth, alignment: .trailing).padding(.trailing, 24)
             }
-            Text(row.title).font(.body.weight(isCurrent ? .bold : .regular)).lineLimit(1)
+            Text(ContentText.display(row.title)).font(.body.weight(isCurrent ? .bold : .regular)).lineLimit(1)
                 .foregroundStyle(colors.text.opacity(isRead && !isCurrent ? 0.5 : 1))
             Spacer(minLength: 20)
             if row.isVip { Image(systemName: "lock.fill").font(.callout).foregroundStyle(colors.text.opacity(0.4)) }
@@ -452,7 +452,7 @@ struct NovelChapterList: View {
                     .frame(width: numberWidth, alignment: .trailing)
                     .padding(.trailing, 14)
             }
-            Text(row.title)
+            Text(ContentText.display(row.title))
                 .font(.body.weight(isCurrent ? .semibold : .regular))
                 .foregroundStyle(isCurrent ? colors.accent : colors.text.opacity(isRead ? 0.45 : 0.92))
                 .lineLimit(1)
@@ -619,7 +619,7 @@ private struct NovelChapterScrubber: View {
     private func bubble(_ row: NovelChapterRow) -> some View {
         HStack(spacing: 8) {
             if let number = row.number { Text(number).font(.headline.monospacedDigit()) }
-            Text(row.title).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(ContentText.display(row.title)).font(.subheadline.weight(.medium)).lineLimit(1)
         }
         .foregroundStyle(colors.text)
         .padding(.horizontal, 16).frame(height: 44)
@@ -802,7 +802,7 @@ private struct NovelChapterCell: View {
                         .frame(width: numberWidth, alignment: .trailing)
                         .padding(.trailing, 12)
                 }
-                Text(row.title).font(.body.weight(isCurrent ? .semibold : .regular)).lineLimit(1)
+                Text(ContentText.display(row.title)).font(.body.weight(isCurrent ? .semibold : .regular)).lineLimit(1)
                     .foregroundStyle(isCurrent ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(Color.primary.opacity(isRead ? 0.5 : 0.92)))
                 Spacer(minLength: 8)
                 if row.isVip { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.tertiary) }
@@ -895,7 +895,7 @@ struct NovelChapterTVGrid: View {
                 Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
                     .frame(width: numberWidth, alignment: .trailing).padding(.trailing, 20)
             }
-            Text(row.title).font(.callout.weight(isCurrent ? .bold : .regular)).lineLimit(1)
+            Text(ContentText.display(row.title)).font(.callout.weight(isCurrent ? .bold : .regular)).lineLimit(1)
                 .foregroundStyle(Color.primary.opacity(isRead && !isCurrent ? 0.5 : 1))
             Spacer(minLength: 16)
             if row.isVip { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.tertiary) }
@@ -975,7 +975,7 @@ struct NovelDownloadSheet: View {
                     .frame(width: 22)
                     .foregroundStyle(colors.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(chapter.title).font(.callout).lineLimit(1)
+                    Text(ContentText.display(chapter.title)).font(.callout).lineLimit(1)
                     if saved { Text(L10n.text("Already Offline")).font(.caption2).opacity(0.6) }
                 }
                 Spacer(minLength: 8)

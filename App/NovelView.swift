@@ -192,12 +192,12 @@ struct NovelExploreBrowse: View {
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     if let heading = group.heading {
-                        Text(heading).font(.headline).foregroundStyle(.secondary)
+                        Text(ContentText.display(heading)).font(.headline).foregroundStyle(.secondary)
                     }
                     ChipRow {
                         HStack(spacing: 10) {
                             ForEach(group.entries, id: \.key) { entry in
-                                Chip(title: entry.kind.title, selected: entry.key == current?.key) { selected = entry.key }
+                                Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key) { selected = entry.key }
                             }
                         }
                     }
@@ -207,7 +207,7 @@ struct NovelExploreBrowse: View {
                     HStack(spacing: 10) {
                         ForEach(orderedLists, id: \.key) { entry in
                             let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: entry.key)
-                            Chip(title: entry.kind.title, selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
+                            Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
                                 .pinTabMenu(pinned: pinned) {
                                     appStore.pinnedTabs.toggle(scope: listPinScope, id: entry.key)
                                     if !pinned { selected = entry.key }
@@ -246,14 +246,14 @@ struct NovelExploreBrowse: View {
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     if let heading = group.heading {
-                        Text(heading).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(ContentText.display(heading)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                     }
-                    SourceStrip(items: group.entries.map { .init(id: $0.key, name: $0.kind.title) },
+                    SourceStrip(items: group.entries.map { .init(id: $0.key, name: ContentText.display($0.kind.title)) },
                                 selection: current?.key ?? "", select: { selected = $0 })
                         .environment(\.glassControls, false)
                 }
             } else if lists.count > 1 {
-                SourceStrip(items: orderedLists.map { .init(id: $0.key, name: $0.kind.title, pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.key)) },
+                SourceStrip(items: orderedLists.map { .init(id: $0.key, name: ContentText.display($0.kind.title), pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.key)) },
                             selection: current?.key ?? "", select: { selected = $0 },
                             actions: { id in AnyView(PinTabButton(pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: id)) {
                                 appStore.pinnedTabs.toggle(scope: listPinScope, id: id)
