@@ -362,7 +362,7 @@ struct MusicNowPlayingScreen: View {
             }
             .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stopAndHideStrip() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
         } label: {
             label()
         }
