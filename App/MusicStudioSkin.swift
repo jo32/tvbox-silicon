@@ -307,7 +307,7 @@ private struct StudioWaveform: View {
         VStack(alignment: .leading, spacing: 0) {
             // The lyrics over the wave: the line being sung large, the ones before and after in grey.
             MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Color(white: 0.6),
-                            empty: music.track?.album ?? L10n.text("No Lyrics"))
+                            empty: music.track?.displayAlbum ?? L10n.text("No Lyrics"))
                 .frame(height: lyricsHeight, alignment: .top)
                 .clipped()
             GeometryReader { proxy in

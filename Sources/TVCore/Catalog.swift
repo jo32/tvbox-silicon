@@ -170,7 +170,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public var displayName: String { ContentText.display(name) }
     public var displayRemarks: String { ContentText.display(remarks) }
     public var displaySynopsis: String { ContentText.display(synopsis) }
-    public var displayCategory: String? { category.map { ContentText.display($0) } }
+    public var displayCategory: String? { category.map(ContentText.display) }
     /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil
     /// when the source gave none. A site's tags are category ids (tid), not searchable words (#3645).
     static func tagIDs(_ text: String) -> [String: String]? {

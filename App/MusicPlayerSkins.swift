@@ -271,7 +271,7 @@ struct MusicSkinRefusalToast: ViewModifier {
 enum MusicSkinParts {
     /// "Artist — Album".
     static func byline(_ track: MusicTrack?) -> String {
-        [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+        [track?.displayArtistLine, track?.displayAlbum].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
     }
 
     /// The songs after this one, with their places in the queue.
@@ -654,7 +654,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 .glassInk(ink, secondary: true)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 10) {
-                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
@@ -1082,7 +1082,7 @@ struct MusicGlassPhone<Menu: View>: View {
             VStack(alignment: .leading, spacing: 7) {
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
-                else if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                else if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if roomy, let credit = MusicSkinParts.credit(music) { infoRow("info.circle", credit, ink: ink) }
             }
@@ -1393,7 +1393,7 @@ struct MusicGlassTV: View {
                 .glassInk(ink, secondary: true)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 14) {
-                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }

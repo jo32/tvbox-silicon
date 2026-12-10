@@ -233,7 +233,7 @@ struct MusicDownloadedCollectionView: View {
                 .pageContainer()
             }
             .screenBackdrop()
-            .screenTitle(collection.title)
+            .screenTitle(ContentText.display(collection.title))
             #if os(macOS)
             .toolbar(removing: .title)
             #endif

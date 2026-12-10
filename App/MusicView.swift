@@ -797,14 +797,14 @@ struct MusicTrackAlbumView: View {
         } else {
             Group {
                 if searched {
-                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.album, fills: true)
+                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.displayAlbum, fills: true)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .screenBackdrop()
-            .screenTitle(track.album ?? "")
+            .screenTitle(track.displayAlbum ?? "")
             .musicPlayerInset()
             .task {
                 guard !searched else { return }
@@ -1037,7 +1037,7 @@ struct MusicCollectionView: View {
     @State private var picker = MusicSongPicker(.list)
 
     static func details(_ collection: MusicCollection) -> String {
-        [collection.subtitle, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
+        [collection.subtitle.map(ContentText.display), collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1079,7 +1079,7 @@ struct MusicCollectionView: View {
         }
         .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
         .screenBackdrop()
-        .screenTitle(collection.title)
+        .screenTitle(ContentText.display(collection.title))
         .musicPickerBar(picker, tracks: tracks)
         #if DEBUG
         // `-qaSelect <n>` picks the first n songs once they're loaded, for screenshots.
