@@ -91,7 +91,26 @@ extension View {
     /// A row of player buttons in one glass capsule, as a toolbar groups its items. A glass circle for each button
     /// read as a string of loose bubbles.
     func chromeGroup(inset: CGFloat = 0) -> some View {
-        padding(inset).playerSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
+        padding(inset).modifier(ChromeGroupSurface()).environment(\.chromeGrouped, true)
+    }
+}
+
+/// The group's capsule. On iPhone and iPad the glass is drawn behind the buttons rather than around them: a menu
+/// opened from a button inside the glass grew out of the whole capsule and shrank back into it, which showed for a
+/// moment as a long white bar over the picture with the buttons gone (#4883, #5829). Behind them, each menu opens
+/// from and closes into its own button. Classic controls keep their shadow on the symbols themselves.
+private struct ChromeGroupSurface: ViewModifier {
+    @Environment(\.classicPlayerControls) private var classic
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(iOS)
+        if classic {
+            content.playerSurface(.regular, in: Capsule())
+        } else {
+            content.background { Capsule().fill(.clear).playerSurface(.regular, in: Capsule()) }
+        }
+        #else
+        content.playerSurface(.regular, in: Capsule())
+        #endif
     }
 }
 #endif
