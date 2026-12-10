@@ -874,6 +874,12 @@ private struct DiscoverSeasonPicker: View {
     /// Every source asked has answered.
     private(set) var finished = false
     @ObservationIgnored private let keyword: String
+    @ObservationIgnored private let titleKey: String
+    @ObservationIgnored private var memoryExpired = false
+    @ObservationIgnored private var failedIDs: Set<String> = []
+    private var rememberedKey: String { "discover.chosenSource.\(titleKey)" }
+    private var rememberedID: String? { UserDefaults.standard.string(forKey: rememberedKey) }
+    
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
@@ -908,6 +914,7 @@ private struct DiscoverSeasonPicker: View {
     private init(_ item: TMDBCatalog.Item, name: String?) {
         let search = name ?? item.name
         keyword = search
+        titleKey = item.key
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
         wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year)
     }
@@ -921,6 +928,7 @@ private struct DiscoverSeasonPicker: View {
             generation += 1; pending = 0
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; finished = false
+            memoryExpired = false; failedIDs = []
             search.reset()
         }
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
@@ -940,6 +948,7 @@ private struct DiscoverSeasonPicker: View {
             search.resumeSuspended(config: config)
         }
         settle()
+        if let rememberedID, !failedIDs.contains(rememberedID), chosen == nil { armGrace() }
     }
 
     /// The page left: the search pauses (the sources that answered keep their results), and so does the wait to choose.
@@ -948,9 +957,10 @@ private struct DiscoverSeasonPicker: View {
         grace?.cancel(); grace = nil
     }
 
-    func choose(_ candidate: SourceTitleMatch.Candidate) {
+    func choose(_ candidate: SourceTitleMatch.Candidate, remember: Bool = false) {
         grace?.cancel(); grace = nil
         chosen = candidate
+        if remember { UserDefaults.standard.set(candidate.id, forKey: rememberedKey) }
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
@@ -958,7 +968,8 @@ private struct DiscoverSeasonPicker: View {
     /// detail-load failure or an empty success, and only while another match is left to try; the last one keeps
     /// its error card and Retry.
     func dropFailed(_ candidate: SourceTitleMatch.Candidate) {
-        guard chosen?.id == candidate.id, matches.count > 1 else { return }
+        guard chosen?.id == candidate.id else { return }
+        failedIDs.insert(candidate.id)
         found.removeAll { $0.id == candidate.id }
         matches.removeAll { $0.id == candidate.id }
         chosen = nil
@@ -1002,13 +1013,35 @@ private struct DiscoverSeasonPicker: View {
     private func settle() {
         let done = pending == 0 && !search.suspended && search.completed >= search.total
         if finished != done { finished = done }
-        guard chosen == nil, let best = matches.first else { return }
-        if done || best.decisive { choose(best); return }
-        guard grace == nil else { return }
+        let candidates = matches.filter { !failedIDs.contains($0.id) }
+        guard chosen == nil, let best = candidates.first else { return }
+        let usableRememberedID = rememberedID.flatMap { failedIDs.contains($0) ? nil : $0 }
+        if let usableRememberedID,
+           let remembered = candidates.first(where: { $0.id == usableRememberedID }) {
+            choose(remembered); return
+        }
+        if usableRememberedID != nil, !memoryExpired { armGrace(); return }
+        if done || memoryExpired || (best.decisive && usableRememberedID == nil) {
+            memoryExpired = true; choose(best); return
+        }
+        armGrace()
+    }
+
+    private func armGrace() {
+        guard grace == nil, !memoryExpired else { return }
         grace = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.matches.first else { return }
-            self.choose(best)
+            guard !Task.isCancelled, let self else { return }
+            self.grace = nil
+            self.memoryExpired = true
+            guard self.chosen == nil,
+                  let best = self.matches.first(where: { !self.failedIDs.contains($0.id) }) else { return }
+            if let rememberedID = self.rememberedID, !self.failedIDs.contains(rememberedID),
+               let remembered = self.matches.first(where: { $0.id == rememberedID }) {
+                self.choose(remembered)
+            } else {
+                self.choose(best)
+            }
         }
     }
 }
@@ -1091,7 +1124,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
 
     private var picker: some View {
         DiscoverSourcePicker(sources: sources, selected: currentMatch) { match in
-            sources.choose(match)
+            sources.choose(match, remember: true)
             selectedSeason = Self.season(of: match)
         }
         .environment(store)
