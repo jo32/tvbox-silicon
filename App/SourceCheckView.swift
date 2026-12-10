@@ -1,6 +1,24 @@
 import SwiftUI
 import TVCore
 
+/// How long a source has to answer Check Sources (#5793). Twenty seconds is the deadline a check has always had; on a
+/// subscription of a hundred plugins a check runs for minutes, so a shorter one finds the dead sources sooner, and a
+/// longer one gives a slow plugin the benefit of the doubt.
+enum SourceCheckDeadline: Int, CaseIterable, Identifiable {
+    case quick = 10, normal = 20, patient = 30
+    static let key = "sourceCheck.deadline"
+    var id: Int { rawValue }
+    var title: String { L10n.text("%@ seconds", "\(rawValue)") }
+    /// The deadline in force: the viewer's choice, or the twenty seconds a check has always had.
+    static var current: Int {
+        let stored = UserDefaults.standard.integer(forKey: key)
+        return allCases.first { $0.rawValue == stored }?.rawValue ?? normal.rawValue
+    }
+    /// The deadline the latest check or Check These Again gave each source: what "No answer in %lld seconds" says,
+    /// even after the choice changes.
+    @MainActor static var inUse = normal.rawValue
+}
+
 extension Store {
     /// Check Sources (#3626): every listed source's home page, asked once; or only `only`, as the phone list's Check
     /// All does for its group (#3892). Both are this one check, so the page below lists what either found. Cloud Files
@@ -21,9 +39,11 @@ extension Store {
     /// One source's home page against the check's deadline.
     private static func sourceProbe(_ config: Subscription) -> @Sendable (Site) async -> SourceCheck.Outcome {
         let origin = config.origin, jarURL = config.spiderURL
+        // Read once, as the check starts: a check under way keeps its deadline when the choice changes.
+        let timeout = SourceCheckDeadline.current
+        SourceCheckDeadline.inUse = timeout
         return { site in
             let client = CatalogClient(site: site, origin: origin, jarURL: jarURL)
-            let timeout = SourceCheck.timeout
             let outcome = await SourceCheck.probe(timeout: .seconds(timeout)) { try await client.check() }
             // The request itself records answers and errors; one cut off at the deadline is recorded here.
             if outcome == .timedOut {
@@ -50,6 +70,8 @@ extension Store {
 struct SourceCheckView: View {
     @Environment(Store.self) private var store
     @State private var confirmsHiding = false
+    /// The deadline the next check gives each source (#5793). A check under way keeps the one it started with.
+    @StoredSetting(SourceCheckDeadline.key) private var deadline = SourceCheckDeadline.normal.rawValue
 
     var body: some View {
         let check = store.sourceCheck
@@ -126,6 +148,15 @@ struct SourceCheckView: View {
                                     done: check.done, total: check.total, running: check.running)
                 SettingsActionRow(symbol: check.running ? "stop.circle" : "arrow.clockwise", title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
+                // #5793: over a hundred sources, the twenty seconds each failing one waits adds up; a check under way
+                // keeps the deadline it started with, so this counts from the next one.
+                Picker(selection: $deadline) {
+                    ForEach(SourceCheckDeadline.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    Label(L10n.text("Respond Within"), systemImage: "timer")
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("sourceCheck.deadline")
             } footer: { Text(Self.note) }
             if !failing.isEmpty {
                 Section {
@@ -209,7 +240,7 @@ struct SourceCheckView: View {
     /// Why a source is listed, and which subscription it came from.
     private func reason(_ site: Site) -> String {
         let why: String = switch store.sourceCheck.outcome(site) {
-        case .timedOut: L10n.text("No answer in %lld seconds", SourceCheck.timeout)
+        case .timedOut: L10n.text("No answer in %lld seconds", SourceCheckDeadline.inUse)
         case .failed(let message): message
         default: ""
         }

@@ -272,6 +272,17 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(playlist.total == 3)
     }
 
+    // #5799: a full embed page whose title-less tracks are dropped still reads as truncated,
+    // so the "first 100 only" notice shows instead of a silent 97.
+    @Test func spotifyEmbedFullPageWithTitlelessTracks() throws {
+        let titled = (1...97).map { #"{"title":"Song \#($0)","subtitle":"Artist"}"# }
+        let tracks = (titled + [#"{"subtitle":"Artist"}"#, #"{"title":"","subtitle":"Artist"}"#, #"{}"#]).joined(separator: ",")
+        let page = #"<script id="__NEXT_DATA__">{"props":{"pageProps":{"state":{"data":{"entity":{"name":"Big","trackList":[\#(tracks)]}}}}}}</script>"#
+        let playlist = try #require(MusicPlaylistReader.spotifyEmbed(page))
+        #expect(playlist.songs.count == 97)
+        #expect(playlist.total == nil)
+    }
+
     @Test func youTubeMusic() async throws {
         let transport = RoutedTransport { request in
             let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)

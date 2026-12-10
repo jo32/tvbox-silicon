@@ -72,11 +72,7 @@ public enum Audience {
             public var episode: Int?
 
             /// The TMDB title the work names; nil for one this app doesn't know.
-            public var title: (type: TMDBMatch.MediaType, id: Int)? {
-                let parts = work.split(separator: ":")
-                guard parts.count == 2, let type = TMDBMatch.MediaType(rawValue: String(parts[0])), let id = Int(parts[1]) else { return nil }
-                return (type, id)
-            }
+            public var title: (type: TMDBMatch.MediaType, id: Int)? { Audience.title(of: work) }
         }
         public struct WatchedList: Codable, Sendable {
             public var count: Int
@@ -96,13 +92,93 @@ public enum Audience {
         /// False when they hide what they watched; `watched` is nil then.
         public var history: Bool?
         public var watched: WatchedList?
+        /// The titles they recommend with a note, newest first (the newest 30); shown whatever `history` says. Nil from a
+        /// server from before.
+        public var recommendations: RecommendationList?
+    }
+
+    /// A title someone recommends, with what they wrote about it. One per person and title: recommending it again
+    /// changes the note and keeps the ID (and so the link).
+    public struct Recommendation: Codable, Hashable, Sendable, Identifiable {
+        /// Ten letters and digits; the web page is `shareURL(recommendation:)`.
+        public var id: String
+        /// `movie:<TMDB id>` or `tv:<TMDB show id>`.
+        public var work: String
+        /// At most `Recommendation.noteLimit` characters; may be empty.
+        public var note: String
+        /// Unix seconds.
+        public var created: Double
+        public var updated: Double?
+
+        public static let noteLimit = 500
+
+        public init(id: String, work: String, note: String, created: Double, updated: Double? = nil) {
+            self.id = id; self.work = work; self.note = note; self.created = created; self.updated = updated
+        }
+
+        public var title: (type: TMDBMatch.MediaType, id: Int)? { Audience.title(of: work) }
+    }
+
+    public struct RecommendationList: Codable, Sendable {
+        public var count: Int
+        public var items: [Recommendation]
+        public init(count: Int, items: [Recommendation]) { self.count = count; self.items = items }
+    }
+
+    /// One page of everything a person recommends, newest first.
+    public struct RecommendationPage: Codable, Sendable {
+        public var count: Int
+        public var items: [Recommendation]
+        public var next: Int?
+    }
+
+    /// The TMDB title a work (`movie:603`, `tv:1399`) names; nil for one this app doesn't know.
+    public static func title(of work: String) -> (type: TMDBMatch.MediaType, id: Int)? {
+        let parts = work.split(separator: ":")
+        guard parts.count == 2, let type = TMDBMatch.MediaType(rawValue: String(parts[0])), let id = Int(parts[1]) else { return nil }
+        return (type, id)
+    }
+
+    // MARK: Sharing on the web
+    // The website renders a person's profile (`/u/<id>`: what they watched and recommend) and one recommendation with
+    // its note (`/r/<id>`) from the accounts server, so links open in any browser and unfurl in chat apps.
+
+    public static let website = URL(string: "https://yingxia.getmegaportal.com")!
+
+    /// A person's public page; `person` is their profile ID (`Account.Social.id`, `Audience.Person.id`).
+    public static func shareURL(person: String) -> URL { website.appending(path: "u/\(person)") }
+
+    /// A recommendation's page, with the title, the note and who wrote it.
+    public static func shareURL(recommendation: String) -> URL { website.appending(path: "r/\(recommendation)") }
+
+    /// One page of everything the person recommends, newest first (`offset` from the page before's `next`).
+    public static func recommendations(_ id: String, offset: Int = 0, fresh: Bool = false,
+                                       session: URLSession = .shared) async throws -> RecommendationPage {
+        var parts = URLComponents(url: AccountService.base.appending(path: "v1/people/\(id)/recommendations"), resolvingAgainstBaseURL: false)!
+        var query: [URLQueryItem] = []
+        if offset > 0 { query.append(URLQueryItem(name: "offset", value: String(offset))) }
+        if fresh { query.append(URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970 * 1000)))) }
+        if !query.isEmpty { parts.queryItems = query }
+        var request = URLRequest(url: parts.url!)
+        if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+        let (data, response) = try await session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: return try JSONDecoder().decode(RecommendationPage.self, from: data)
+        case 404: throw ProfileFailure.notShared
+        default: throw AccountService.Failure.failed
+        }
     }
 
     public enum ProfileFailure: Error { case notShared, historyHidden }
 
     /// A person's public profile; `ProfileFailure.notShared` once they stopped sharing (or there is no such person).
-    public static func profile(_ id: String, session: URLSession = .shared) async throws -> Profile {
-        let (data, response) = try await session.data(from: AccountService.base.appending(path: "v1/people/\(id)"))
+    /// `fresh`: past the copies the edge and this device keep for two minutes, for the viewer's own just after a change.
+    public static func profile(_ id: String, fresh: Bool = false, session: URLSession = .shared) async throws -> Profile {
+        var parts = URLComponents(url: AccountService.base.appending(path: "v1/people/\(id)"), resolvingAgainstBaseURL: false)!
+        if fresh { parts.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970 * 1000)))] }
+        var request = URLRequest(url: parts.url!)
+        if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+        let (data, response) = try await session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(Profile.self, from: data)
         case 404: throw ProfileFailure.notShared
