@@ -361,7 +361,6 @@
 "Run Test" = "테스트 실행";
 "Check" = "확인";
 
-"The plugin exceeds 20 MB." = "플러그인이 20MB를 초과합니다.";
 "Components prepared: %lld · reused: %lld" = "준비된 구성 요소: %lld · 재사용: %lld";
 "Checking saved plugin…" = "저장된 플러그인 확인 중…";
 "Downloading plugin…" = "플러그인 다운로드 중…";
@@ -3366,6 +3365,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "각 소스의 홈 페이지를 한 번에 %lld개씩 요청합니다. 실패하거나 제시간에 응답하지 않은 소스가 여기에 표시되며, 직접 고르지 않는 한 아무것도 숨기지 않습니다.";
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
+"Respond Within" = "응답 제한 시간";
 "Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "추천글이 너무 깁니다. %lld자 이내로 써 주세요.";
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";
