@@ -494,7 +494,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Plays a queue from its current song, at `position` when continuing; shuffled when shuffle is on for songs,
     /// unless `keepingOrder` (a saved queue played again as it was).
     func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil, keepingOrder: Bool = false) {
-        guard let current = queue.current else { return }
+        stripDismissed = false
+guard let current = queue.current else { return }
         givenStream = stream.map { (current.id, $0) }
         if shuffleMode, !keepingOrder, current.source == nil, queue.tracks.count > 1 {
             // The chosen song first, then every other song of the list in random order, those before it too: a song
@@ -725,6 +726,22 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Whether the mini player or the Mac's bar shows: while a song is loaded, and never over a video, which
     /// has its own controls. The bar comes back when the video closes.
     func showsStrip(videoPlaying: Bool) -> Bool { track != nil && !videoPlaying }
+/// Last stopped point, only while nothing is loaded: opening Music
+/// shows it paused in the mini player instead of the old card (#2815).
+var resumable: MusicResumePoint? { track == nil ? library.resumePoint : nil }
+/// What the mini player shows: the loaded track, else the stopped one.
+var stripTrack: MusicTrack? { track ?? resumable?.queue.current }
+/// Set by the strip's × / Stop: hides it until Music is left and
+/// reopened, or something plays. Never clears the resume point.
+private(set) var stripDismissed = false
+func showsMiniPlayer(videoPlaying: Bool) -> Bool {
+stripTrack != nil && !videoPlaying && !stripDismissed
+}
+func stopAndHideStrip() {
+if track != nil { stop() }
+stripDismissed = true
+}
+func musicPageLeft() { stripDismissed = false }
 
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.
     func stop() {
