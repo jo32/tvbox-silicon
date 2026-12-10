@@ -2006,6 +2006,7 @@ private struct DoubanTile: View {
         #if os(tvOS)
         VStack(spacing: 5) {
             PosterImage(url: item.cover).frame(width: DiscoverLayout.posterWidth, height: DiscoverLayout.posterWidth * 1.5)
+                .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 34).padding(10) }
             VStack(spacing: 0) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption))
                 DoubanCaption(item: item, factsColor: .white.opacity(0.5))
@@ -2017,6 +2018,7 @@ private struct DoubanTile: View {
                 .overlay { PosterImage(url: item.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 Group {
@@ -2027,6 +2029,27 @@ private struct DoubanTile: View {
         }
         .accessibilityElement(children: .combine)
         #endif
+    }
+}
+
+/// A Douban cover's line-up, as TMDB covers have (`AudienceCoverBadge`), once the TMDB Worker gives its TMDB title.
+private struct DoubanAudienceBadge: View {
+    let item: DoubanCatalog.Item
+    let size: CGFloat
+    @State private var entry: DoubanMatchStore.Entry
+
+    init(item: DoubanCatalog.Item, size: CGFloat) {
+        self.item = item
+        self.size = size
+        _entry = State(initialValue: DoubanMatchStore.shared.entry(item.id))
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
+        }
+        .onAppear { DoubanMatchStore.shared.want(item) }
+        .allowsHitTesting(false)
     }
 }
 
@@ -2130,6 +2153,12 @@ private struct DoubanTitleView: View {
         }
         .task(id: item.id) {
             guard !looked else { return }
+            // The row already asked the TMDB Worker (DoubanMatchStore): its title opens at once.
+            if let known = DoubanMatchStore.shared.entry(item.id).match {
+                match = known.catalogItem
+                looked = true
+                return
+            }
             let results = (try? await TMDBMatch.search(DoubanCatalog.searchTitle(item))) ?? []
             guard !Task.isCancelled else { return }
             match = DoubanCatalog.match(item, in: results)?.catalogItem

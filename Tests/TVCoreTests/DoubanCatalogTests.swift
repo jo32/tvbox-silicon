@@ -60,3 +60,17 @@ import Testing
     #expect(PosterResource(url: cover.url, headers: ["referer": "https://example.com/"]).headers == ["referer": "https://example.com/"])
     #expect(PosterResource(url: URL(string: "https://image.tmdb.org/t/p/w342/a.jpg")!).headers.isEmpty)
 }
+
+@Test func theWorkersTMDBTitlesForDoubanOnesAreRead() throws {
+    let data = Data(#"""
+    {"matches":{"37446297":{"mediaType":"movie","id":1400940,"name":"泥面人","originalName":"Mud Man","year":2026,
+      "poster":"https://image.tmdb.org/t/p/w342/p.jpg","backdrop":null},"36675942":null},"pending":["37100984"]}
+    """#.utf8)
+    let found = try DoubanCatalog.decodeTMDBMatches(data)
+    #expect(found.matches["37446297"]??.key == "movie:1400940")
+    #expect(found.matches["37446297"]??.originalName == "Mud Man")
+    // TMDB has none: known, and nil.
+    #expect(found.matches.keys.contains("36675942"))
+    #expect(found.matches["36675942"]! == nil)
+    #expect(found.pending == ["37100984"])
+}

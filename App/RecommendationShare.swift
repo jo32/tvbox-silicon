@@ -102,6 +102,7 @@ private enum CardParts {
                         .scaleEffect(1.25).blur(radius: 38, opaque: true).opacity(0.8)
                 }
                 .clipped()
+                .allowsHitTesting(false)
             }
             LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.5), .black.opacity(0.86)], startPoint: .top, endPoint: .bottom)
         }
@@ -322,6 +323,9 @@ private struct CardPreview<Card: View>: View {
             .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
+            // Only a picture. Its blurred backdrop is drawn larger than the card and `clipped()` doesn't clip where
+            // taps land, so without this the overflow above the card swallowed taps on the buttons over it.
+            .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
     }
 }
@@ -336,7 +340,7 @@ private struct SheetShareButton: View {
 
     var body: some View {
         ShareLink(item: url, subject: subject.map { Text($0) }) {
-            Label(title, systemImage: symbol).frame(maxWidth: .infinity)
+            Label(title, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
         }
         .modifier(ShareButtonLook(prominent: prominent))
     }
@@ -455,26 +459,29 @@ struct RecommendSheet: View {
         }
     }
 
+    /// One line of two buttons: Recommend (Update Note once the note changes) or, once recommended, Share Link; then
+    /// Share Image.
     @ViewBuilder private var actions: some View {
         VStack(spacing: 10) {
-            if saved == nil || changed {
-                Button { Task { await post() } } label: {
-                    HStack {
-                        if busy { ProgressView().controlSize(.small) }
-                        Label(saved == nil ? L10n.text("Recommend") : L10n.text("Update Note"), systemImage: "quote.bubble.fill")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(busy || loading)
-                .accessibilityIdentifier("recommend.post")
-            } else {
+            if saved != nil, !changed {
                 Label(L10n.text("Recommended on your profile. Share it with a link or as a picture."), systemImage: "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(.green)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 10) {
-                if let link, !changed {
+                if saved == nil || changed {
+                    Button { Task { await post() } } label: {
+                        HStack(spacing: 6) {
+                            if busy { ProgressView().controlSize(.small) }
+                            Label(saved == nil ? L10n.text("Recommend") : L10n.text("Update Note"), systemImage: "quote.bubble.fill")
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .disabled(busy || loading)
+                    .accessibilityIdentifier("recommend.post")
+                } else if let link {
                     SheetShareButton(url: link, title: L10n.text("Share Link"), symbol: "link", subject: item.name)
                         .accessibilityIdentifier("recommend.shareLink")
                 }
