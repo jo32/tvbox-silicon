@@ -152,7 +152,7 @@ struct BreathingDots: View {
 
     var body: some View {
         if !DotShaders.supported {
-            ProgressView().controlSize(.small).frame(width: size, height: size).accessibilityHidden(true)
+            ProgressView().appControlSize(.small).frame(width: size, height: size).accessibilityHidden(true)
         } else {
             dots
         }

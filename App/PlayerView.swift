@@ -3729,7 +3729,7 @@ extension Store {
     session.scrobblesToTrakt = store.profile.isMain
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
-    if !resuming { session.start(channel) }
+    if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store] in
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
         if let file = store.nextFile(after: channel) { store.playing = file }

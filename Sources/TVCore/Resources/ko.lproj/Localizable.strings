@@ -361,7 +361,6 @@
 "Run Test" = "테스트 실행";
 "Check" = "확인";
 
-"The plugin exceeds 20 MB." = "플러그인이 20MB를 초과합니다.";
 "Components prepared: %lld · reused: %lld" = "준비된 구성 요소: %lld · 재사용: %lld";
 "Checking saved plugin…" = "저장된 플러그인 확인 중…";
 "Downloading plugin…" = "플러그인 다운로드 중…";
@@ -3367,6 +3366,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "각 소스의 홈 페이지를 한 번에 %lld개씩 요청합니다. 실패하거나 제시간에 응답하지 않은 소스가 여기에 표시되며, 직접 고르지 않는 한 아무것도 숨기지 않습니다.";
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
+"Respond Within" = "응답 제한 시간";
 "Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3774,3 +3774,56 @@
 "1 album or playlist" = "앨범 또는 플레이리스트 1개";
 "Delete 1 Song" = "1곡 삭제";
 "“%@” · 1 song" = "“%@” · 1곡";
+"Audience" = "시청자";
+"Yingxia Viewer" = "Yingxia 시청자";
+"People who watched: %lld" = "시청한 사람: %lld";
+"%@ watched" = "%@ 님이 시청함";
+"%@ and %@ watched" = "%@ 님과 %@ 님이 시청함";
+"%@ and %lld others watched" = "%@ 님 외 %lld명이 시청함";
+"People Watched" = "명이 시청함";
+"No one has shared watching this yet" = "아직 이 작품을 본 것을 공유한 사람이 없습니다";
+"Play it to be the first in its audience." = "재생해서 첫 번째 시청자가 되어 보세요.";
+"Couldn't load who watched this." = "시청한 사람을 불러오지 못했습니다.";
+"People signed in to Yingxia who share what they watch. You can stop sharing in Settings › Account." = "Yingxia에 로그인하고 시청 기록을 공유하는 사람들입니다. ‘설정 › 계정’에서 공유를 중단할 수 있습니다.";
+"This Month" = "이번 달";
+"Earlier" = "이전";
+"Finished" = "다 봄";
+"S%lld · E%lld" = "시즌 %lld · %lld화";
+"Share What I Watch" = "내가 본 작품 공유";
+"Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared." = "재생한 작품이 TMDB와 일치하면 ‘둘러보기’의 해당 작품 시청자에 이름과 사진이 표시됩니다. 끄면 공유한 기록도 삭제됩니다.";
+"This person no longer shares what they watch." = "이 사용자는 더 이상 시청 기록을 공유하지 않습니다.";
+"Couldn't load this profile." = "프로필을 불러오지 못했습니다.";
+"Days Active" = "활동한 날";
+"Recently Watched" = "최근 본 작품";
+"See All (%lld)" = "모두 보기(%lld)";
+"Titles watched: %lld" = "본 작품: %lld";
+"Show History on My Profile" = "프로필에 시청 기록 표시";
+"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
+"%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "추천하기";
+"Recommends" = "추천";
+"Why should people watch it?" = "왜 볼 만한가요?";
+"Update Note" = "추천글 업데이트";
+"Share Link" = "링크 공유";
+"Share Image" = "이미지 공유";
+"Remove Recommendation" = "추천 삭제";
+"Recommended on your profile. Share it with a link or as a picture." = "프로필에 추천했습니다. 링크나 이미지로 공유해 보세요.";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "추천은 이름, 사진과 함께 프로필에 표시됩니다. 링크가 있는 사람은 누구나 볼 수 있습니다.";
+"Recommended on Yingxia" = "Yingxia에서 추천";
+"Watch it with Yingxia" = "Yingxia로 보기";
+"Scan to open" = "스캔해서 열기";
+"Watch History" = "시청 기록";
+"Recommendations: %lld" = "추천: %lld";
+"Share Profile" = "프로필 공유";
+"View My Profile" = "내 프로필 보기";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "링크가 있는 사람은 누구나 이름, 사진, 추천을 볼 수 있습니다. ‘프로필에 시청 기록 표시’가 켜져 있으면 본 작품도 볼 수 있습니다.";
+"Report Note" = "추천글 신고";
+"Report this note?" = "이 추천글을 신고할까요?";
+"Report it if it's spam, abusive, or not about the title." = "스팸, 악의적인 내용이거나 작품과 관련 없는 내용이면 신고해 주세요.";
+"Reported. Thanks, we'll take a look." = "신고했습니다. 확인해 보겠습니다.";
+"The note is too long. Keep it under %lld characters." = "추천글이 너무 깁니다. %lld자 이내로 써 주세요.";
+"Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
+"Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";

@@ -1380,6 +1380,26 @@ struct MobilePlayerView: View {
     private var optionsMenu: some View {
         Menu {
             Group {
+                menuPartA
+                menuPartB
+                menuPartC
+            }
+            .onAppear { freezeMenus() }
+            .onDisappear { menuFreeze = nil }
+        } label: {
+            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
+                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
+        }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Settings"))
+        .accessibilityIdentifier("player.options")
+        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+    }
+
+    // The options menu is built in three boxed parts: one body held every row's temporaries at once, and in a Debug
+    // build that frame alone overflowed the phone's 1 MB main-thread stack when Live TV's player opened.
+    private var menuPartA: AnyView {
+        AnyView(Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
             // Change Source (Search's results) did not.
@@ -1405,6 +1425,11 @@ struct MobilePlayerView: View {
                 }
                 .menuActionDismissBehavior(.disabled)
             }
+        })
+    }
+
+    private var menuPartB: AnyView {
+        AnyView(Group {
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
             if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
@@ -1439,6 +1464,11 @@ struct MobilePlayerView: View {
                 }
                     .menuActionDismissBehavior(.disabled)
             }
+        })
+    }
+
+    private var menuPartC: AnyView {
+        AnyView(Group {
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Menu {
                 ForEach(VideoFill.allCases, id: \.self) { size in
@@ -1467,17 +1497,7 @@ struct MobilePlayerView: View {
                 }
             }
             .menuActionDismissBehavior(.disabled)
-            }
-            .onAppear { freezeMenus() }
-            .onDisappear { menuFreeze = nil }
-        } label: {
-            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
-                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
-        }
-        .chromeButton()
-        .accessibilityLabel(L10n.text("Settings"))
-        .accessibilityIdentifier("player.options")
-        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+        })
     }
 
     private var pictureAspectPicker: some View {

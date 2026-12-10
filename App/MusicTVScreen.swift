@@ -15,7 +15,7 @@ struct MusicPlayerScreen: View {
     /// The song's music video, once found: the transport bar offers it, for singing along (#3715).
     @State private var video: MusicVideo?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
-    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.classic
+    @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
 
     var body: some View {
         let music = store.music
@@ -116,6 +116,16 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             items.append(UIAction(title: L10n.text("Lyrics"), image: UIImage(systemName: showsLyrics ? "quote.bubble.fill" : "quote.bubble"),
                                   state: showsLyrics ? .on : .off) { _ in binding.wrappedValue.toggle() })
         }
+        // The Turntable style's record player, near the front of the bar so it is found at once: the deck on its stage (MusicTurntableTV).
+        if MusicSkinAccess.shared.showing == .turntable {
+            let picked = UserDefaults.standard.string(forKey: TurntableDeck.key).flatMap(TurntableDeck.init(rawValue:)) ?? TurntableDeck.standard
+            let decks = TurntableDeck.allCases.map { deck in
+                UIAction(title: deck.name, state: deck == picked ? .on : .off) { _ in
+                    UserDefaults.standard.set(deck.rawValue, forKey: TurntableDeck.key)
+                } as UIMenuElement
+            }
+            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks))
+        }
         // The transport bar is the only place to reach a setting on Apple TV. Every skin shares it,
         // so the listener can convert Chinese lyrics whichever style is showing (#3987).
         if music.lyricsHaveChinese {
@@ -168,16 +178,6 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             } as UIMenuElement
         }
         items.append(UIMenu(title: L10n.text("Player Style"), image: UIImage(systemName: "paintpalette"), children: styles))
-        // The Turntable style's record player: the deck on its stage (MusicTurntableTV).
-        if MusicSkinAccess.shared.showing == .turntable {
-            let picked = UserDefaults.standard.string(forKey: TurntableDeck.key).flatMap(TurntableDeck.init(rawValue:)) ?? .classic
-            let decks = TurntableDeck.allCases.map { deck in
-                UIAction(title: deck.name, state: deck == picked ? .on : .off) { _ in
-                    UserDefaults.standard.set(deck.rawValue, forKey: TurntableDeck.key)
-                } as UIMenuElement
-            }
-            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks))
-        }
         items.append(SleepTimer.shared.uiMenu(item: music.sleepItem))
         controller.transportBarCustomMenuItems = items
     }

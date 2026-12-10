@@ -26,6 +26,8 @@ struct DiscoverDetailView: View {
     @State private var seasonsShown = false
     @State private var trailerShown = false
     @State private var searchShown = false
+    /// Recommend this title with a note (signed in; not on Apple TV).
+    @State private var recommendShown = false
     @State private var still: DiscoverStill?
     @State private var episode: DiscoverEpisode?
     /// The latest season's air dates while it airs (#1186).
@@ -164,8 +166,15 @@ struct DiscoverDetailView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { DiscoverFollowing.toggle(followItem, in: store) }
         }
+        .task(id: details?.id) {
+            // QA: -qaRecommend 1 opens Recommend once the details load.
+            if details != nil, UserDefaults.standard.bool(forKey: "qaRecommend") { recommendShown = true }
+        }
         #endif
         .modifier(DiscoverAirCalendarPresentation(isPresented: $airCalendarShown, schedule: airing, show: followItem))
+        #if !os(tvOS)
+        .sheet(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
+        #endif
         .modifier(DiscoverToastHost(active: !airCalendarShown))
         .sheet(isPresented: $overviewShown) {
             NavigationStack {
@@ -289,9 +298,21 @@ struct DiscoverDetailView: View {
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.detail.search")
                 #if !os(tvOS)
-                ShareLink(item: details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!) {
-                    Image(systemName: "square.and.arrow.up")
-                }.accessibilityLabel(L10n.text("Share"))
+                // One Share button: signed in, its menu has Recommend (a note, a link and a picture) and the TMDB link.
+                let link = details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!
+                if AccountStore.shared.signedIn {
+                    Menu {
+                        Button { recommendShown = true } label: { Label(L10n.text("Recommend"), systemImage: "quote.bubble") }
+                            .accessibilityIdentifier("discover.detail.recommend")
+                        ShareLink(item: link) { Label(L10n.text("Share Link"), systemImage: "link") }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel(L10n.text("Share"))
+                    .accessibilityIdentifier("discover.detail.share")
+                } else {
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(L10n.text("Share"))
+                }
                 #endif
             }
         }
@@ -331,6 +352,8 @@ struct DiscoverDetailView: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
             ratings(size: 15)
+            // Who watched it: the latest faces, opening the Audience page.
+            AudienceRow(item: followItem)
             if model.loading, details == nil { ProgressView().padding(10) }
         }
         .padding(.horizontal, 20).padding(.bottom, 0)
@@ -1470,6 +1493,7 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
+                    AudienceRow(item: followItem).focusSection()
                     if model.loading, details == nil { ProgressView() }
                 }.frame(maxWidth: 1150, alignment: .leading)
             }

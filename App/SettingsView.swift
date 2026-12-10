@@ -806,9 +806,13 @@ enum KubaiSymbols {
     static let tinted: [String: [Color: String]] = [
         "arrow.down.right.and.arrow.up.left": [.yellow: "k-minimize-yellow"],
         "arrow.up.arrow.down": [.teal: "k-arrow-up-down-teal"],
+        "camera.fill": [.green: "k-camera-green"],
+        "circle.dotted": [.indigo: "k-circle-indigo"],
         "circle.lefthalf.filled": [.cyan: "k-moon-cyan"],
         "dock.rectangle": [.mint: "k-panel-bottom-mint"],
-        "house.fill": [.green: "k-home-green"]
+        "house.fill": [.green: "k-home-green"],
+        "lock.fill": [.blue: "k-lock-blue"],
+        "slider.horizontal.3": [.orange: "k-sliders-orange", .teal: "k-sliders-teal"]
     ]
 
     static func artwork(_ symbol: String, tint: Color) -> String? { tinted[symbol]?[tint] ?? settings[symbol] }
@@ -2790,7 +2794,7 @@ struct PlaybackSettingsView: View {
                     Text(L10n.text("Left")).tag(LockButtonSide.left)
                     Text(L10n.text("Right")).tag(LockButtonSide.right)
                 } label: {
-                    FormLabel(symbol: "lock.fill", tint: .gray, title: L10n.text("Lock Button"))
+                    FormLabel(symbol: "lock.fill", tint: .blue, title: L10n.text("Lock Button"))
                 }
                 .accessibilityIdentifier("settings.lockSide")
                 .settingsAnchor(.playbackRow("lockSide"))
@@ -2879,7 +2883,7 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("buttonRotate"))
                 }
                 Toggle(isOn: $showsSaveFrameButton) {
-                    FormLabel(symbol: "camera.fill", tint: .gray, title: L10n.text("Save Frame"))
+                    FormLabel(symbol: "camera.fill", tint: .green, title: L10n.text("Save Frame"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
@@ -4061,6 +4065,8 @@ struct TVSettingsView: View {
                 }
             }
             TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
+                    .accessibilityIdentifier("settings.launchPage")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
@@ -4333,6 +4339,22 @@ struct TVSettingsAction: View {
             TVSettingsRowLabel(title: title, value: value, busy: busy).foregroundStyle(destructive ? Brand.rose : Color.primary)
         }
         .glassRow()
+    }
+}
+
+/// TV launch page choices (#5157): a checked list, as other TV settings pages.
+struct LaunchPageSettingsView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        TVSettingsLayout { TVSettingsHero() } list: {
+            TVSettingsSection {
+                let choices = AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }
+                ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
+                    TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
+                        .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
+                }
+            }
+        }
     }
 }
 
@@ -4953,6 +4975,16 @@ struct ProfilesView: View {
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
             SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.") + "\n\n" + lockNote) {
+                // Switching waits for the subscriptions to finish loading or refreshing; without a word
+                // here the rows just look enabled and do nothing (#5288).
+                if store.importing {
+                    HStack(spacing: 12) {
+                        ProgressView().appControlSize(.small)
+                        Text(L10n.text("Subscriptions are refreshing — profile switching will be available when it finishes."))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {
