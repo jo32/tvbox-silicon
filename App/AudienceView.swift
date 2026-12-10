@@ -91,7 +91,12 @@ struct AudienceView: View {
     }
 
     private func section(_ group: Bucket) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        #if os(tvOS)
+        let headingGap: CGFloat = 36  // room for a focused person's plate under the heading
+        #else
+        let headingGap: CGFloat = 14
+        #endif
+        return VStack(alignment: .leading, spacing: headingGap) {
             Text(group.title).font(.system(size: Metrics.heading, weight: .bold))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.cell, maximum: Metrics.cell * 1.4), spacing: Metrics.cellGap, alignment: .top)],
                       spacing: Metrics.cellGap + 6) {
@@ -103,7 +108,7 @@ struct AudienceView: View {
                             AudiencePersonCell(person: person, isShow: item.mediaType == .tv)
                         }
                         #if os(tvOS)
-                        .cardButton()
+                        .buttonStyle(AudienceTVFocusStyle())
                         #else
                         .buttonStyle(.plain)
                         #endif

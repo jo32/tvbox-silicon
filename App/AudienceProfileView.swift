@@ -476,7 +476,7 @@ struct ProfileRecommendationCard: View {
             if let item {
                 RouteLink { DiscoverDetailView(item: item) } label: { card }
                     #if os(tvOS)
-                    .cardButton()
+                    .buttonStyle(AudienceTVFocusStyle(corner: 18, inset: 0, scale: 1.04))
                     #else
                     .buttonStyle(.plain)
                     #endif
