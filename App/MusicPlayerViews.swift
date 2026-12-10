@@ -2,6 +2,12 @@ import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+/// True while the Music page is on screen, including pushed from
+/// More; RootView injects it so the inset matches the accessory.
+@Entry var musicPageOnScreen = false
+}
+
 extension View {
     /// The music player panel under a page, while a song is loaded.
     func musicPlayerInset() -> some View { modifier(MusicPlayerInset()) }
@@ -10,6 +16,7 @@ extension View {
 private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+@Environment(\.musicPageOnScreen) private var musicPageOnScreen
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -17,8 +24,11 @@ private struct MusicPlayerInset: ViewModifier {
         // bar floats over every page (`MusicMacBar`, in RootView).
         content
         #else
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+        let shows = store.music.showsMiniPlayer(videoPlaying: store.playing != nil) && musicPageOnScreen
+content.safeAreaInset(edge: .bottom, spacing: 0) {
+VStack(spacing: 0) {
+if shows {
+Group {
                 #if os(iOS)
                 if sizeClass == .compact {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
@@ -28,18 +38,25 @@ private struct MusicPlayerInset: ViewModifier {
                             .glassSurface(.regular.interactive(), in: Capsule())
                             .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
                     }
-                } else {
-                    MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
-                }
-                #else
+                } else if store.music.track == nil {
+MusicMiniPlayer().frame(height: 56).frame(maxWidth: 560)
+.glassSurface(.regular.interactive(), in: Capsule())
+.padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+} else {
+MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+}
+#else
                 MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
                 #endif
-            }
-        }
-        #endif
-    }
 }
-
+.transition(.move(edge: .bottom).combined(with: .opacity))
+}
+.animation(.snappy(duration: 0.3), value: shows)
+}
+}
+#endif
+}
+}
 /// A spinner while a channel is found, bars while sound plays.
 /// In a fixed square: the symbols differ in width, and a row would shift as they change.
 struct MusicActivityMark: View {
@@ -67,6 +84,7 @@ enum MusicTime {
 struct MusicNowPlaying: View {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+@Environment(\.musicPageOnScreen) private var musicPageOnScreen
     @State private var showsChannels = false
     @State private var showsLyrics = false
     @State private var showsSkip = false
@@ -264,7 +282,7 @@ struct MusicNowPlaying: View {
                     Button { showsChannels = true } label: { Image(systemName: "antenna.radiowaves.left.and.right") }
                         .controlButton().accessibilityLabel(L10n.text("Channels"))
                 }
-                Button { music.stop() } label: { Image(systemName: "xmark") }
+                Button { music.stopAndHideStrip() } label: { Image(systemName: "xmark") }
                     .controlButton().accessibilityLabel(L10n.text("Stop"))
             }
         }
@@ -296,7 +314,7 @@ struct MusicNowPlaying: View {
                 MusicVideoMenuItem(track: track)
                 MusicDownloadMenuItems(tracks: [track])
             }
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stopAndHideStrip() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
         } label: { Image(systemName: "ellipsis") }
             .controlButton().accessibilityLabel(L10n.text("More"))
     }
