@@ -45,6 +45,11 @@ import Testing
     #expect(DoubanCatalog.match(season, in: [try result(.tv, 230000, "现在就出发", 2023)])?.id == 230000)
     let yearly = DoubanCatalog.Item(id: "5", title: "我家那闺女2026", year: 2026, rating: nil, cover: nil, mediaType: .tv)
     #expect(DoubanCatalog.match(yearly, in: [try result(.tv, 88000, "我家那闺女", 2019)])?.id == 88000)
+    let numbered = DoubanCatalog.Item(id: "8", title: "恋爱兄妹2", year: 2026, rating: nil, cover: nil, mediaType: .tv)
+    #expect(DoubanCatalog.searchTitle(numbered) == "恋爱兄妹")
+    #expect(DoubanCatalog.match(numbered, in: [try result(.tv, 11, "恋爱兄妹", 2024)])?.id == 11)
+    #expect(DoubanCatalog.match(numbered, in: [try result(.tv, 11, "恋爱兄妹", 2024), try result(.tv, 12, "恋爱兄妹 2", 2026)])?.id == 12)
+    #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "9", title: "误杀瞒天记3", year: 2026, rating: nil, cover: nil, mediaType: .movie)) == "误杀瞒天记3")
     #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "6", title: "银翼杀手2049", year: 2017, rating: nil, cover: nil, mediaType: .movie)) == "银翼杀手2049")
     #expect(DoubanCatalog.searchTitle(DoubanCatalog.Item(id: "7", title: "第一季", year: nil, rating: nil, cover: nil, mediaType: .tv)) == "第一季")
     // Spelled differently: the first result of that kind and year.
@@ -59,4 +64,18 @@ import Testing
     // A source's own Referer is kept, and other hosts get none.
     #expect(PosterResource(url: cover.url, headers: ["referer": "https://example.com/"]).headers == ["referer": "https://example.com/"])
     #expect(PosterResource(url: URL(string: "https://image.tmdb.org/t/p/w342/a.jpg")!).headers.isEmpty)
+}
+
+@Test func theWorkersTMDBTitlesForDoubanOnesAreRead() throws {
+    let data = Data(#"""
+    {"matches":{"37446297":{"mediaType":"movie","id":1400940,"name":"泥面人","originalName":"Mud Man","year":2026,
+      "poster":"https://image.tmdb.org/t/p/w342/p.jpg","backdrop":null},"36675942":null},"pending":["37100984"]}
+    """#.utf8)
+    let found = try DoubanCatalog.decodeTMDBMatches(data)
+    #expect(found.matches["37446297"]??.key == "movie:1400940")
+    #expect(found.matches["37446297"]??.originalName == "Mud Man")
+    // TMDB has none: known, and nil.
+    #expect(found.matches.keys.contains("36675942"))
+    #expect(found.matches["36675942"]! == nil)
+    #expect(found.pending == ["37100984"])
 }

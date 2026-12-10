@@ -3799,3 +3799,29 @@
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "推薦";
+"Recommends" = "推薦";
+"Why should people watch it?" = "為什麼值得一看？";
+"Update Note" = "更新推薦語";
+"Share Link" = "分享連結";
+"Share Image" = "分享圖片";
+"Remove Recommendation" = "移除推薦";
+"Recommended on your profile. Share it with a link or as a picture." = "已推薦到你的個人頁面。可以用連結或圖片分享出去。";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "你的推薦會連同名字和頭像顯示在你的個人頁面上。任何拿到連結的人都能看到。";
+"Recommended on Yingxia" = "在映匣上的推薦";
+"Watch it with Yingxia" = "用映匣觀看";
+"Scan to open" = "掃碼打開";
+"Watch History" = "觀看紀錄";
+"Recommendations: %lld" = "推薦：%lld";
+"Share Profile" = "分享個人頁面";
+"View My Profile" = "查看我的個人頁面";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "任何拿到連結的人都能看到你的名字、頭像和推薦；開啟「在個人資料中顯示觀看紀錄」時，還能看到你看過的作品。";
+"Report Note" = "檢舉推薦語";
+"Report this note?" = "檢舉這則推薦語？";
+"Report it if it's spam, abusive, or not about the title." = "如果它是垃圾訊息、惡意內容或與作品無關，請檢舉。";
+"Reported. Thanks, we'll take a look." = "已檢舉。謝謝，我們會查看。";
+"The note is too long. Keep it under %lld characters." = "推薦語太長了，請控制在 %lld 字以內。";
+"Notes can't have links or web addresses." = "推薦語裡不能有連結或網址。";
+"Couldn't save this recommendation." = "無法儲存這則推薦。";
