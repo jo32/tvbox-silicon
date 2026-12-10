@@ -40,6 +40,7 @@ import UIKit
     @ObservationIgnored private var heldUntil = Date.distantPast
     #if os(iOS)
     @ObservationIgnored private var idleBefore: Bool?
+    @ObservationIgnored private var keepAlive: AVAudioPlayer?
     #endif
 
     /// Looks for TVs when the player opens: a few packets, at most every ten minutes unless asked again.
@@ -97,6 +98,13 @@ import UIKit
             device = target; relayed = !stream.direct; position = start ?? 0; duration = 0; paused = false; failure = nil; volume = nil
             #if os(iOS)
             if relayed, idleBefore == nil { idleBefore = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true }
+            if relayed, keepAlive == nil {
+                var wav = Data("RIFF".utf8); wav.append(contentsOf: [36,113,2,0]); wav.append(Data("WAVEfmt ".utf8)); wav.append(contentsOf: [16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0]); wav.append(Data("data".utf8)); wav.append(contentsOf: [0,113,2,0]); wav.append(Data(count: 160000))
+                keepAlive = try? AVAudioPlayer(data: wav)
+                keepAlive?.numberOfLoops = -1
+                keepAlive?.volume = 0.0001
+                if keepAlive?.play() != true { keepAlive = nil }
+            } else if !relayed { keepAlive?.stop(); keepAlive = nil }
             #endif
             follow(target, operation: active, resumeAt: start ?? 0)
         } catch {
@@ -168,7 +176,7 @@ import UIKit
         poll?.cancel(); poll = nil
         device = nil; relayed = false; failure = nil
         #if os(iOS)
-        if let idleBefore { UIApplication.shared.isIdleTimerDisabled = idleBefore; self.idleBefore = nil }
+        if let idleBefore { UIApplication.shared.isIdleTimerDisabled = idleBefore; self.idleBefore = nil }; keepAlive?.stop(); keepAlive = nil
         #endif
     }
 
