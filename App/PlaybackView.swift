@@ -4577,7 +4577,8 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     static func switchTo(_ picture: Remux.HDRPicture) async {
         guard let manager, manager.isDisplayCriteriaMatchingEnabled, let format = format(picture) else { return }
         requested = picture; requestedOn = manager
-        DisplayCriteria.prefer(AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format), on: manager, by: owner)
+        let criteria = rangeCriteria(for: picture) ?? AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format)
+        DisplayCriteria.prefer(criteria, on: manager, by: owner)
         let start = Date()
         var began = false
         while Date().timeIntervalSince(start) < 10 {
@@ -4585,7 +4586,26 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
             else if began || Date().timeIntervalSince(start) > 1 { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        Diagnostics.shared.record(.info, "player", "display hdr matching=\(manager.isDisplayCriteriaMatchingEnabled) transfer=\(picture.transfer) dv=\(picture.dolbyVision) rate=\(picture.frameRate) switched=\(began) ms=\(Int(Date().timeIntervalSince(start) * 1000))")
+        Diagnostics.shared.record(.info, "player", "display hdr matching=\(manager.isDisplayCriteriaMatchingEnabled) transfer=\(picture.transfer) dv=\(picture.dolbyVision) rate=\(picture.frameRate) switched=\(began) \(state(manager)) ms=\(Int(Date().timeIntervalSince(start) * 1000))")
+    }
+
+    /// The request tvOS honours for Dolby Vision: refresh rate and a dynamic range number (0 SDR, 2 HDR10, 3 HLG,
+    /// 5 Dolby Vision), as KSPlayer asks. A format description built here has no Dolby Vision configuration record,
+    /// and the TV left its mode alone for it (log: switched=false, then AVPlayer refused the HDR stream). The
+    /// initializer isn't in the public header, so it is looked up at run time; nil where the system lacks it.
+    private static func rangeCriteria(for picture: Remux.HDRPicture) -> AVDisplayCriteria? {
+        let range: Int32 = picture.dolbyVision ? 5 : picture.transfer == 18 ? 3 : 2
+        let make = NSSelectorFromString("initWithRefreshRate:videoDynamicRange:")
+        guard AVDisplayCriteria.instancesRespond(to: make),
+              let fresh = (AVDisplayCriteria.self as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+              let imp = fresh.method(for: make) else { return nil }
+        typealias Make = @convention(c) (AnyObject, Selector, Float, Int32) -> Unmanaged<AnyObject>?
+        let made = unsafeBitCast(imp, to: Make.self)(fresh, make, Float(picture.frameRate), range)
+        return made?.takeRetainedValue() as? AVDisplayCriteria
+    }
+
+    private static func state(_ m: AVDisplayManager) -> String {
+        "matching=\(m.isDisplayCriteriaMatchingEnabled) inProgress=\(m.isDisplayModeSwitchInProgress) asked=\(m.preferredDisplayCriteria != nil) eligible=\(AVPlayer.eligibleForHDRPlayback) hdrModes=\(AVPlayer.availableHDRModes.rawValue)"
     }
 
     /// Back to the mode chosen in Settings.
