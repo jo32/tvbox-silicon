@@ -5,8 +5,8 @@ import Foundation
 /// stream. The player holds the sound back until the picture shows only for a stream that lists one (#3582).
 public enum HLSPicture {
     /// True when the stream behind `url` lists a picture: a master playlist's variant with a resolution, else the
-    /// program map of its first segment. False for sound alone; nil when it can't tell (encrypted, fragmented MP4,
-    /// unreachable).
+    /// program map of its first segment. False for sound alone (an audio-only program map, packed audio); nil when it
+    /// can't tell (encrypted, fragmented MP4, unreachable).
     public static func listed(_ url: URL, headers: [String: String]) async -> Bool? {
         let network = HLSRemuxSession.network
         guard var (text, address) = try? await playlist(url, headers: headers, network: network) else { return nil }
@@ -30,7 +30,18 @@ public enum HLSPicture {
                 if data.count >= 65536 { break }
             }
         } catch { if data.isEmpty { return nil } }
-        return transportStreamListsVideo(data)
+        return transportStreamListsVideo(data) ?? (isPackedAudio(data) ? false : nil)
+    }
+
+    /// Whether a segment's first bytes are packed audio (an HLS radio stream's `.aac` or `.mp3` segments): an ID3 tag,
+    /// or an ADTS or MPEG audio frame header, where MPEG-TS would start with its 0x47 sync byte. Sound alone, so it
+    /// is known to list no picture: a stream that can't be told apart waits for its picture (#5172), radio mustn't.
+    static func isPackedAudio(_ data: Data) -> Bool {
+        let bytes = [UInt8](data.prefix(3))
+        guard bytes.count == 3 else { return false }
+        if bytes == [0x49, 0x44, 0x33] { return true }  // "ID3"
+        // Frame sync (11 bits) with a layer: ADTS (layer 00) or MPEG audio. JPEG's 0xFF 0xD8 doesn't match.
+        return bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0
     }
 
     private static func playlist(_ url: URL, headers: [String: String], network: URLSession) async throws -> (String, URL) {
