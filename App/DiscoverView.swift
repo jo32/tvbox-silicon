@@ -253,6 +253,19 @@ struct DiscoverView: View {
         }
         #else
         .toolbar {
+            // Who watched the title on the cover, at the top left while the cover shows; opens its Audience page.
+            // A toolbar item, not drawn on the cover: the cover runs under the bars, where the system blurs it.
+            if visible(.hero), !pastHero, let item = heroItem,
+               let summary = AudienceStore.shared.entry(item.key).summary, !summary.people.isEmpty {
+                ToolbarItem(placement: Self.audiencePlacement) {
+                    RouteLink { AudienceView(item: item) } label: {
+                        AudienceStack(summary: summary, size: 26, ring: .white.opacity(0.9))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AudienceRow.caption(summary))
+                    .accessibilityIdentifier("discover.hero.audience")
+                }
+            }
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
             ToolbarItem(placement: .primaryAction) {
                 Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -267,6 +280,9 @@ struct DiscoverView: View {
         }
         #endif
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
+        #if !os(tvOS)
+        .task(id: heroItem?.key) { if let key = heroItem?.key { AudienceStore.shared.want(key) } }
+        #endif
         #if os(tvOS)
         .ignoresSafeArea()
         #else
@@ -306,6 +322,18 @@ struct DiscoverView: View {
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
         }
     }
+
+    /// The title the hero shows.
+    private var heroItem: TMDBCatalog.Item? {
+        let key = heroState.id ?? featured.first?.key
+        return featured.first { $0.key == key }
+    }
+
+    #if os(iOS)
+    private static var audiencePlacement: ToolbarItemPlacement { .topBarLeading }
+    #else
+    private static var audiencePlacement: ToolbarItemPlacement { .navigation }
+    #endif
 
     private func visible(_ section: DiscoverSection) -> Bool {
         section == .douban ? doubanShown : !hiddenSections.split(separator: ",").contains(Substring(section.rawValue))
@@ -970,33 +998,19 @@ private struct DiscoverHeroCarousel: View {
             #endif
         }
         .frame(height: height)
-        // The latest people who watched the title on show, in the cover's top-left corner, level with the buttons
-        // at the top right (App/AudienceViews.swift). Nothing shows when nobody watched.
+        #if os(tvOS)
+        // Who watched the title on show, in the cover's top-left corner, level with the search and assistant buttons
+        // (76 points, 50 from the top). Elsewhere the faces are a toolbar item (DiscoverView.heroAudience).
         .overlay(alignment: .topLeading) {
             if let selectedID {
-                GeometryReader { proxy in
-                    AudienceCoverBadge(work: selectedID, size: Self.faceSize)
-                        .id(selectedID).transition(.opacity)
-                        .padding(.leading, Self.faceLeading)
-                        .padding(.top, Self.faceTop(proxy.safeAreaInsets.top))
-                }
-                .animation(.easeOut(duration: 0.25), value: selectedID)
-                .allowsHitTesting(false)
+                AudienceCoverBadge(work: selectedID, size: 44)
+                    .id(selectedID).transition(.opacity)
+                    .padding(.leading, DiscoverLayout.gutter).padding(.top, 66)
+                    .animation(.easeOut(duration: 0.25), value: selectedID)
             }
         }
+        #endif
     }
-
-    #if os(tvOS)
-    // Level with the search and assistant buttons (76 points, 50 from the top).
-    private static let faceSize: CGFloat = 44
-    private static var faceLeading: CGFloat { DiscoverLayout.gutter }
-    private static func faceTop(_ inset: CGFloat) -> CGFloat { 50 + (76 - faceSize) / 2 }
-    #else
-    // The cover runs under the status and navigation bars: centred on the navigation bar, the inset's last 44 points.
-    private static let faceSize: CGFloat = 26
-    private static let faceLeading: CGFloat = 20
-    private static func faceTop(_ inset: CGFloat) -> CGFloat { max(8, inset - 22 - faceSize / 2) }
-    #endif
 
     #if os(macOS)
     private func heroArrow(_ symbol: String, label: String, to index: Int) -> some View {
