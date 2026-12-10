@@ -608,11 +608,11 @@ struct GlobalSearchView: View {
                     HStack(alignment: .center, spacing: 16) {
                         searchSummary
                         Spacer(minLength: 16)
-                        searchActions(config)
+                        searchActions(config, trailing: true)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         searchSummary
-                        searchActions(config)
+                        searchActions(config, trailing: false)
                     }
                 }
                 #if os(tvOS)
@@ -716,14 +716,31 @@ struct GlobalSearchView: View {
     /// Always one row. Stacking them here let the summary keep them beside it on a phone, as a lopsided
     /// column; too narrow a row now moves the whole row under the summary instead.
     ///
-    /// The buttons a search turns on and off come first, then the steady ones: right-aligned, the steady buttons keep
-    /// the row's trailing edge, so a search that starts or stops doesn't slide them sideways under the pointer (#5735).
-    private func searchActions(_ config: Subscription) -> some View {
+    /// The steady buttons come first, then the ones a search turns on and off. Right-aligned beside the summary on the
+    /// Mac and iPad, the steady ones go last instead and keep the row's trailing edge, so a search that starts or stops
+    /// doesn't slide them sideways under the pointer (#5735). iPhone and Apple TV keep the steady ones first.
+    private func searchActions(_ config: Subscription, trailing: Bool) -> some View {
         HStack(spacing: 8) {
-            searchMomentaryActions(config)
-            searchSteadyActions(config)
+            if trailing && Self.steadyActionsLast {
+                searchMomentaryActions(config)
+                searchSteadyActions(config)
+            } else {
+                searchSteadyActions(config)
+                searchMomentaryActions(config)
+            }
         }
         .fixedSize()
+    }
+
+    /// Where a pointer clicks the row (#5735): the Mac and iPad.
+    private static var steadyActionsLast: Bool {
+        #if os(macOS)
+        true
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
     }
 
     /// ✨ AI Sort, one toggle: tap to have the model order the cards, tap again for the sources' own order. Its
@@ -840,7 +857,9 @@ struct GlobalSearchView: View {
     /// The buttons a search always shows: which sources it asks and how the results are drawn — on the TV, its two
     /// toggles instead of the view options.
     @ViewBuilder private func searchSteadyActions(_ config: Subscription) -> some View {
-        #if os(tvOS)
+        #if !os(tvOS)
+        viewOptions
+        #else
         // The TV has no list layout: its view choice is this one toggle.
         Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
             .searchAction(selected: bySource)
@@ -864,9 +883,6 @@ struct GlobalSearchView: View {
             submit(config)
         }
         .equatable()
-        #if !os(tvOS)
-        viewOptions
-        #endif
     }
 
     #if !os(tvOS)
