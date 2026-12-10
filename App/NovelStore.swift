@@ -540,8 +540,8 @@ struct NovelPlainCover: View {
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
                 VStack(alignment: .leading, spacing: width * 0.05) {
-                    Text(title).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
-                    if !author.isEmpty { Text(author).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
+                    Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
+                    if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
                 }
                 .foregroundStyle(.white)
                 .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
@@ -561,8 +561,8 @@ struct NovelCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { NovelCover(book: book) }
             VStack(spacing: 0) {
-                Text(book.name).font(.system(size: 26))
-                Text(detail.isEmpty ? " " : detail).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                Text(ContentText.display(book.name)).font(.system(size: 26))
+                Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
             }
             .lineLimit(1).cardCaption()
         }
@@ -573,9 +573,9 @@ struct NovelCard: View {
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(book.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                Text(detail.isEmpty ? " " : detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .cardCaption()
         }

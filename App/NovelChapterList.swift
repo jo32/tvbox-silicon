@@ -170,7 +170,7 @@ struct NovelChapterList: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(book.name).font(.title3.weight(.bold)).lineLimit(2)
+                        Text(ContentText.display(book.name)).font(.title3.weight(.bold)).lineLimit(2)
                         if !book.author.isEmpty { Text(book.author).font(.callout).foregroundStyle(colors.text.opacity(0.6)).lineLimit(1) }
                         Text(L10n.text("%lld chapters", count)).font(.callout).foregroundStyle(colors.text.opacity(0.45))
                     }
@@ -357,7 +357,7 @@ struct NovelChapterList: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(book.name).font(.headline).lineLimit(2)
+                    Text(ContentText.display(book.name)).font(.headline).lineLimit(2)
                     if !book.author.isEmpty {
                         Text(book.author).font(.subheadline).foregroundStyle(colors.text.opacity(0.6)).lineLimit(1)
                     }

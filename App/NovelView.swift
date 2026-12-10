@@ -185,7 +185,7 @@ struct NovelExploreBrowse: View {
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(store.explorable) { item in
-                        Chip(title: item.name, selected: item.key == source.key) { store.exploreSource = item.key }
+                        Chip(title: ContentText.display(item.name), selected: item.key == source.key) { store.exploreSource = item.key }
                     }
                 }
             }
@@ -500,7 +500,7 @@ struct NovelSearchView: View {
     private func caption(_ hit: NovelSearchHit) -> String {
         let count = hit.books.count
         let sources = count == 1 ? store.name(of: hit.book.sourceKey) : L10n.text("%lld sources", count)
-        return hit.book.author.isEmpty ? sources : hit.book.author + " · " + sources
+        return ContentText.display(hit.book.author.isEmpty ? sources : hit.book.author + " · " + sources)
     }
 
     @ViewBuilder private var progress: some View {
@@ -541,7 +541,7 @@ struct NovelSearchView: View {
                 Button {
                     store.searchSourceKey = current.key; store.searchGroup = nil
                 } label: {
-                    Label(current.name, systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
+                    Label(ContentText.display(current.name), systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
                 }
                 .accessibilityLabel(L10n.text("Current Source"))
             }
@@ -557,10 +557,10 @@ struct NovelSearchView: View {
             HStack(spacing: 10) {
                 Chip(title: L10n.text("All Sources (%lld)", store.searchable.count), selected: store.searchGroup == nil && store.searchSourceKey == nil) { store.searchSourceKey = nil; store.searchGroup = nil }
                 ForEach(store.searchGroups.prefix(30), id: \.name) { group in
-                    Chip(title: "\(group.name) (\(group.count))", selected: store.searchGroup == group.name) { store.searchSourceKey = nil; store.searchGroup = group.name }
+                    Chip(title: "\(ContentText.display(group.name)) (\(group.count))", selected: store.searchGroup == group.name) { store.searchSourceKey = nil; store.searchGroup = group.name }
                 }
                 if let current = store.currentSearchSource {
-                    Chip(title: current.name, selected: store.searchSourceKey == current.key) {
+                    Chip(title: ContentText.display(current.name), selected: store.searchSourceKey == current.key) {
                         store.searchSourceKey = current.key; store.searchGroup = nil
                     }
                 }
