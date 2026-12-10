@@ -201,7 +201,9 @@ struct DiscoverView: View {
                     let y = min(value, heroHeight)
                     if heroState.scrollY != y { heroState.scrollY = y }
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
-                    let past = value > heroHeight - 140
+                    // The first report can come before the page has a width (hero height 0): that isn't past the hero,
+                    // and without scrolling no second report came, so the cover's toolbar items stayed hidden.
+                    let past = heroHeight > 0 && value > heroHeight - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
