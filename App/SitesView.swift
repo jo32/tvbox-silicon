@@ -4948,6 +4948,13 @@ extension VideoDetailView {
                 selectedFlag = flag; episodePage = nil
                 guard watchChannel != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
+                // Seasons are not mirror lines: switching seasons restarts at the first episode (#5715).
+                // `activeFlag` already follows `selectedFlag` here, so the current line comes from the playing episode.
+                if let from = playing?.flag, SeasonTitles.isSeasonChange(from: from, to: flag),
+                    let first = episodes.first(where: { $0.flag == flag }) {
+                    if first.id != currentEpisodeID { startRequest { await play(first) } }
+                    return
+                }
                 // The same episode on the new line, by the same rules automatic line fallback uses (#2560):
                 // exact name, else episode number (drive files name episodes by file), else a single-episode
                 // film — so switching lines keeps the episode instead of restarting at the first one (#3651, #3517).

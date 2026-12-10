@@ -746,6 +746,7 @@ private struct DiscoverTVSearchCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
             PosterImage(url: item.poster).frame(width: 150, height: 225).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 26).padding(8) }
             VStack(alignment: .leading, spacing: 10) {
                 Text(item.displayName).font(.system(size: 29, weight: .bold)).lineLimit(1)
                 Text([L10n.text(item.mediaType == .tv ? "Series" : "Movies"), item.year.map(String.init),

@@ -295,6 +295,7 @@ struct DiscoverSearchRow: View {
     var body: some View {
         HStack(spacing: 10) {
             PosterImage(url: item.poster).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 16).padding(5) }
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.displayName).font(.system(size: 17, weight: .bold)).lineLimit(1)
                 Text(([L10n.text(item.mediaType == .tv ? "Series" : "Movies"), item.year.map(String.init), item.genreNames.isEmpty ? nil : item.genreNames.replacingOccurrences(of: " / ", with: " · ")]).compactMap { $0 }.joined(separator: " · "))

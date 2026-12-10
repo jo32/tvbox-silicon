@@ -22,9 +22,6 @@ import Observation
     /// Sources asked at once: enough to finish a long list in a minute or two, few enough that a long list doesn't
     /// start every plugin at once or flood the network.
     public static let width = 3
-    /// Seconds a source has to answer before it counts as not responding.
-    public nonisolated static let timeout = 20
-
     public private(set) var running = false
     /// The sources of the latest check, in the order they were asked.
     public private(set) var sites: [Site] = []

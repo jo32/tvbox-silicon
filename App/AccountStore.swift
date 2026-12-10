@@ -231,6 +231,20 @@ import TVCore
         keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
     }
 
+    /// Recommends a title with a note (on the profile, and at its own web page); again for the same title changes the
+    /// note and keeps the link.
+    func recommend(work: String, note: String) async throws -> Audience.Recommendation {
+        try await withSession(busy: false) { try await AccountService.recommend(work: work, note: note, token: $0) }
+    }
+
+    func deleteRecommendation(_ id: String) async throws {
+        try await withSession(busy: false) { try await AccountService.deleteRecommendation(id, token: $0) }
+    }
+
+    func reportRecommendation(_ id: String) async throws {
+        try await withSession(busy: false) { try await AccountService.reportRecommendation(id, token: $0) }
+    }
+
     // MARK: Yingxia Pro on TestFlight (Settings › Account › Join Yingxia Pro on TestFlight)
 
     /// Runs a call with the session; a session the server no longer knows signs out here too.

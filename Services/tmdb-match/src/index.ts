@@ -17,6 +17,7 @@ import { modelConfig } from "./provider.ts";
 import { d1RatingStore, type RatingSource, readLibraryTitles, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
 import type { DoubanTitle } from "./douban.ts";
 import { forward, relayTarget } from "./proxy.ts";
+import { doubanTMDB, readItems } from "./douban-tmdb.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
 interface Env {
@@ -473,6 +474,7 @@ export default {
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
     if (pathname === "/v1/calendar" && request.method === "GET") return airing(request, env, ctx);
     if (pathname === "/v1/ratings" && request.method === "POST") return libraryRatings(request, env, ctx);
+    if (pathname === "/v1/douban/tmdb" && request.method === "POST") return doubanMatches(request, env);
     if (pathname.startsWith("/v1/cover/") && request.method === "GET") return cover(request, ctx);
     if (pathname.startsWith("/v1/proxy/")) return proxied(request);
     return new Response(null, { status: 404 });
@@ -488,12 +490,27 @@ export default {
     ]);
     // On its own: before migrations/0006 runs the table isn't there.
     await env.DB.prepare("DELETE FROM trakt_ratings WHERE expires < ?").bind(now).run().catch(() => undefined);
+    await env.DB.prepare("DELETE FROM douban_tmdb WHERE checked < ?").bind(now - 60 * DAY).run().catch(() => undefined);
   },
 } satisfies ExportedHandler<Env>;
 
 // The scores of the viewer's own titles (followed series, favorited movies), which the app keeps without any: read
 // as the lists' are (src/ratings.ts), Douban's too for titles none of the others score. A few more are asked of
 // Trakt and Douban on each request, so the app asks again for those still without.
+// Discover's Douban rows: each title's TMDB title, for the faces of who watched it and its page (src/douban-tmdb.ts).
+async function doubanMatches(request: Request, env: Env): Promise<Response> {
+  if (Number(request.headers.get("content-length") ?? "0") > 16_384) return new Response(null, { status: 413 });
+  if (!(await env.CATALOG_SEARCH_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
+  let items: ReturnType<typeof readItems>;
+  try { items = readItems(await request.json()); } catch { return new Response(null, { status: 400 }); }
+  if (!items) return new Response(null, { status: 400 });
+  try {
+    return Response.json(await doubanTMDB(items, env.DB, new TMDB(env.TMDB_TOKEN)), { headers: { "cache-control": "private, no-store" } });
+  } catch (error) {
+    return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
+  }
+}
+
 async function libraryRatings(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (Number(request.headers.get("content-length") ?? "0") > 32_768) return new Response(null, { status: 413 });
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
