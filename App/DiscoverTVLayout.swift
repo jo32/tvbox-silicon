@@ -62,14 +62,14 @@ struct DiscoverTVHeroPager: View {
                         if let logo = detail?.logo {
                             DiscoverTVLogo(url: logo).id(logo)
                         } else {
-                            Text(item.name).font(.system(size: 64, weight: .bold)).lineLimit(2)
+                            Text(item.displayName).font(.system(size: 64, weight: .bold)).lineLimit(2)
                                 .frame(maxWidth: 720, alignment: .leading)
                         }
                     }
                     Text([detail?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,
                           detail?.date ?? item.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 24)).lineLimit(1)
-                    Text(detail?.overview ?? item.overview)
+                    Text(ContentText.display(detail?.overview ?? item.overview))
                         .font(.system(size: 24)).lineSpacing(4).lineLimit(2)
                         .frame(width: 600, alignment: .leading).foregroundStyle(.white.opacity(0.85))
                     CatalogRatings(item: item.addingRatings(detail?.ratings), size: 26, onPicture: true).frame(minHeight: 44)
@@ -732,7 +732,7 @@ struct DiscoverTVSearchView: View {
         VStack(spacing: 14) {
             PosterImage(url: person.profile, symbol: "person.fill").frame(width: 200, height: 200).posterClip(Circle())
             VStack(spacing: 4) {
-                Text(person.name).font(.system(size: 28)).lineLimit(1)
+                Text(ContentText.display(person.name)).font(.system(size: 28)).lineLimit(1)
                 Text(L10n.text(person.department == "Acting" ? "Actor" : person.department ?? "People"))
                     .font(.system(size: 22)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
             }.cardCaption()
@@ -747,13 +747,13 @@ private struct DiscoverTVSearchCard: View {
         HStack(alignment: .top, spacing: 24) {
             PosterImage(url: item.poster).frame(width: 150, height: 225).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 10) {
-                Text(item.name).font(.system(size: 29, weight: .bold)).lineLimit(1)
+                Text(item.displayName).font(.system(size: 29, weight: .bold)).lineLimit(1)
                 Text([L10n.text(item.mediaType == .tv ? "Series" : "Movies"), item.year.map(String.init),
                       item.genreNames.isEmpty ? nil : item.genreNames.replacingOccurrences(of: " / ", with: " · ")]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 23)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                 CatalogRatings(item: item, size: 24).frame(minHeight: 28)
-                Text(item.overview).font(.system(size: 22)).foregroundStyle(.white.opacity(0.6)).lineLimit(2).lineSpacing(3)
+                Text(item.displayOverview).font(.system(size: 22)).foregroundStyle(.white.opacity(0.6)).lineLimit(2).lineSpacing(3)
             }.padding(.top, 12)
             Spacer(minLength: 0)
         }
