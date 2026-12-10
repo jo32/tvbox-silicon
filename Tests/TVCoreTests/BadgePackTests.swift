@@ -48,3 +48,31 @@ private let pack = """
     #expect(throws: (any Error).self) { try BadgePack(data: Data("[1, 2]".utf8)) }
     #expect(throws: (any Error).self) { try BadgePack(data: Data("<html>".utf8)) }
 }
+
+/// A pack is fetched once a run and read back from the saved copy for each match; `refresh` fetches it again, and
+/// only then do texts already matched match again.
+@Test func badgePacksMatchFromTheSavedCopy() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("badge-pack-\(UUID().uuidString).json")
+    defer {
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: BadgePacks.file(for: file))
+    }
+    try Data(pack.utf8).write(to: file)
+    let packs = BadgePacks()
+    #expect(await packs.pack(file)?.count == 5)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.map(\.id) == ["r4"])
+    // The file changes ("UHD" turned off, "4K" now needs "2160p"): until a refresh, matches use the saved copy.
+    let changed = pack.replacingOccurrences(of: "\"UHD\", \"groupId\": \"gr\", \"isEnabled\": \"True\"",
+                                            with: "\"UHD\", \"groupId\": \"gr\", \"isEnabled\": \"False\"")
+        .replacingOccurrences(of: "(?:2160p|4k)", with: "2160p")
+    try Data(changed.utf8).write(to: file)
+    #expect(await packs.pack(file)?.count == 5)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.map(\.id) == ["r4"])
+    #expect(await packs.refresh(file))
+    #expect(await packs.pack(file)?.count == 4)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.isEmpty == true)
+    // A pack that can't be read leaves the saved copy.
+    try Data("<html>".utf8).write(to: file)
+    #expect(await packs.refresh(file) == false)
+    #expect(await packs.pack(file)?.count == 4)
+}

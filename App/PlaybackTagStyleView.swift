@@ -8,7 +8,7 @@ struct PlaybackTagStyleView: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
-    @StoredSetting(BadgePack.addressKey) private var badgePack = ""
+    @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     /// Whether the pack at the address loads: how many badges it has, or that it can't be read.
     @State private var packStatus = ""
     /// The pack's badges for the preview's tags.
@@ -27,11 +27,13 @@ struct PlaybackTagStyleView: View {
         guard !address.isEmpty else { return }
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled else { return }
+        // A pack can take a while on a slow network: say it is on its way.
+        packStatus = L10n.text("Loading…")
         guard let url = URL(string: address), url.scheme?.hasPrefix("http") == true else {
             packStatus = L10n.text("This badge pack can't be read.")
             return
         }
-        await BadgePacks.shared.forget(url)
+        await BadgePacks.shared.refresh(url)
         let pack = await BadgePacks.shared.pack(url)
         guard !Task.isCancelled else { return }
         packStatus = pack.map { L10n.text("%@ badges", String($0.count)) } ?? L10n.text("This badge pack can't be read.")

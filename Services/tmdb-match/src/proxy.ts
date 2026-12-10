@@ -6,16 +6,21 @@
 export interface Relay {
   host: RegExp;
   path: RegExp;
-  kind: "image" | "api";
+  /** A picture; an API's answer, passed on whatever it is; or a JSON file, which must answer as one. */
+  kind: "image" | "api" | "json";
   /** Sent upstream as the Referer (and Origin), whatever the app sent: these hosts refuse requests without theirs. */
   referer?: string;
   origin?: string;
   post?: boolean;
+  /** A second test the path must pass as well: on a host shared by everyone, only these paths. */
+  only?: RegExp;
   /** Seconds the edge keeps an API answer; pictures are kept 30 days. */
   keep?: number;
 }
 
 const PICTURE = /^\/[\w./%-]+\.(?:jpe?g|png|webp|gif|svg|avif)$/i;
+/** The badge packs users shared (Settings › Video Tag Style), and their pictures: their hosts are blocked in China. */
+const REX_M = /^\/zxxlxj\/rex-m\/[\w./%-]+$/;
 
 export const RELAYS: Relay[] = [
   { host: /^images?\.tmdb\.org$/, path: /^\/t\/p\/[a-z0-9_]+\/[\w.-]+\.(?:jpe?g|png|webp|svg)$/i, kind: "image" },
@@ -24,6 +29,10 @@ export const RELAYS: Relay[] = [
   { host: /^m\.douban\.com$/, path: /^\/rexxar\/api\/v2\/[\w/]+$/, kind: "api", referer: "https://m.douban.com/movie/", keep: 3600 },
   { host: /^www\.douban\.com$/, path: /^\/j\/search_suggest$/, kind: "api", referer: "https://www.douban.com/", keep: 3600 },
   { host: /^query\.wikidata\.org$/, path: /^\/sparql$/, kind: "api", keep: 86400 },
+  { host: /^raw\.githubusercontent\.com$/, path: /^\/zxxlxj\/rex-m\/[\w./%-]+\.json$/i, kind: "json", keep: 3600 },
+  { host: /^raw\.githubusercontent\.com$/, path: PICTURE, kind: "image", only: REX_M },
+  { host: /^streambridge-studio-markers\.vercel\.app$/, path: /^\/[\w./%-]+\.json$/i, kind: "json", keep: 3600 },
+  { host: /^streambridge-studio-markers\.vercel\.app$/, path: PICTURE, kind: "image" },
   { host: /^api\.graphql\.imdb\.com$/, path: /^\/$/, kind: "api", referer: "https://www.imdb.com/", origin: "https://www.imdb.com", post: true },
 ];
 
@@ -36,7 +45,7 @@ export function relayTarget(rest: string, search: string): { url: string; relay:
   if (slash <= 0) return null;
   const host = rest.slice(0, slash).toLowerCase(), path = rest.slice(slash);
   if (path.includes("..") || path.includes("//")) return null;
-  const relay = RELAYS.find((r) => r.host.test(host) && r.path.test(path));
+  const relay = RELAYS.find((r) => r.host.test(host) && r.path.test(path) && (r.only?.test(path) ?? true));
   return relay ? { url: `https://${host}${path}${search}`, relay } : null;
 }
 
@@ -68,6 +77,11 @@ export async function forward(request: Request, url: string, relay: Relay, fetch
   if (relay.kind === "image") {
     if (!upstream.ok || !type.startsWith("image/")) return new Response(null, { status: upstream.status === 404 ? 404 : 502 });
     return new Response(upstream.body, { headers: { "content-type": type, "cache-control": `public, max-age=${keep}, immutable`, [MARK]: "1" } });
+  }
+  if (relay.kind === "json") {
+    const json = type.startsWith("application/json") || type.startsWith("text/plain");
+    if (!upstream.ok || !json) return new Response(null, { status: upstream.status === 404 ? 404 : 502 });
+    return new Response(upstream.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${keep}`, [MARK]: "1" } });
   }
   // An API's own answer, failures too: the app reads Douban's 404 as "no such title".
   if (type.startsWith("video/") || type.startsWith("audio/") || type.includes("mpegurl")) return new Response(null, { status: 502 });

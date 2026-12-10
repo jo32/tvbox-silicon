@@ -12,6 +12,9 @@ public struct BadgePack: Sendable {
     }
 
     public static let addressKey = "player.tags.badgePack"
+    /// The pack used until one is chosen; an empty address turns packs off. Its file and pictures come through the
+    /// metadata relay (MetadataProxy), as GitHub's raw files don't load on networks in China.
+    public static let defaultAddress = "https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json"
     /// More than this crowds the seek bar; the pack's first ones win.
     public static let limit = 8
 
@@ -88,38 +91,79 @@ public struct BadgePack: Sendable {
     }
 }
 
-/// The packs read this run, by address: fetched once, or read from the copy saved under Caches when that fails.
+/// Badge packs saved under Caches, by address: fetched once a run (at launch, and when Settings changes the address)
+/// and read back from the saved copy for each match. Only the badges found are kept in memory, not the pack: its
+/// compiled expressions take about 13 MB for one of 700 badges, and reading it back takes a few tens of milliseconds.
 public actor BadgePacks {
     public static let shared = BadgePacks()
-    private var loaded: [URL: BadgePack] = [:]
-    private var loading: [URL: Task<BadgePack?, Never>] = [:]
+    private var fetching: [URL: Task<Bool, Never>] = [:]
+    /// Packs this run has tried to fetch: matches read the saved copy, not the network again.
+    private var tried: Set<URL> = []
+    /// The badges found for a pack's address and a video's text, the last `kept`.
+    private var found: [String: [BadgePack.Badge]] = [:]
+    private var order: [String] = []
+    private let kept = 32
 
-    /// The pack at `address`; nil when it can't be fetched (nor was saved before) or isn't a pack.
-    public func pack(_ address: URL) async -> BadgePack? {
-        if let pack = loaded[address] { return pack }
-        if let task = loading[address] { return await task.value }
-        let task = Task.detached(priority: .utility) { () -> BadgePack? in
-            let saved = BadgePacks.file(for: address)
-            var request = URLRequest(url: address, timeoutInterval: 20)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            if let (data, response) = try? await MetadataProxy.data(for: request),
-               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-               let pack = try? BadgePack(data: data), pack.count > 0 {
-                try? FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: saved, options: .atomic)
-                return pack
-            }
-            return (try? Data(contentsOf: saved)).flatMap { try? BadgePack(data: $0) }
-        }
-        loading[address] = task
-        let pack = await task.value
-        loading[address] = nil
-        if let pack { loaded[address] = pack }
-        return pack
+    /// The address in Settings, or nil when packs are off.
+    public static var address: URL? {
+        let text = (UserDefaults.standard.string(forKey: BadgePack.addressKey) ?? BadgePack.defaultAddress)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), url.scheme?.hasPrefix("http") == true else { return nil }
+        return url
     }
 
-    /// Forgets a pack read this run, so the next `pack` fetches it again.
-    public func forget(_ address: URL) { loaded[address] = nil }
+    /// At launch: fetches and saves the pack in Settings, off the main thread, so the player finds it ready.
+    public static func refreshAtLaunch() {
+        guard let address else { return }
+        Task.detached(priority: .utility) { await shared.refresh(address) }
+    }
+
+    /// Fetches the pack at `address` (through the metadata relay for the hosts it relays) and saves it when it is a
+    /// pack. True when it saved one; when it fails, the copy saved before stays.
+    @discardableResult public func refresh(_ address: URL) async -> Bool {
+        if let task = fetching[address] { return await task.value }
+        tried.insert(address)
+        let task = Task.detached(priority: .utility) { () -> Bool in
+            var request = URLRequest(url: address, timeoutInterval: 20)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            guard let (data, response) = try? await MetadataProxy.data(for: request),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                  let pack = try? BadgePack(data: data), pack.count > 0 else { return false }
+            let saved = BadgePacks.file(for: address)
+            try? FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+            return (try? data.write(to: saved, options: .atomic)) != nil
+        }
+        fetching[address] = task
+        let saved = await task.value
+        fetching[address] = nil
+        if saved {
+            let prefix = address.absoluteString + "\n"
+            order.removeAll { $0.hasPrefix(prefix) }
+            found = found.filter { !$0.key.hasPrefix(prefix) }
+        }
+        return saved
+    }
+
+    /// The saved pack at `address`, fetched first when this run hasn't tried; nil when there is none or it isn't a
+    /// pack. Not kept: it is for one use.
+    public func pack(_ address: URL) async -> BadgePack? {
+        if !tried.contains(address) { await refresh(address) }
+        let saved = Self.file(for: address)
+        return await Task.detached(priority: .utility) { (try? Data(contentsOf: saved)).flatMap { try? BadgePack(data: $0) } }.value
+    }
+
+    /// The badges of the pack at `address` for `text` (`BadgePack.text`); nil when there is no pack.
+    public func badges(_ address: URL, for text: String) async -> [BadgePack.Badge]? {
+        let key = address.absoluteString + "\n" + text
+        if let badges = found[key] { return badges }
+        guard let pack = await pack(address) else { return nil }
+        let badges = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        if found.updateValue(badges, forKey: key) == nil {
+            order.append(key)
+            if order.count > kept { found.removeValue(forKey: order.removeFirst()) }
+        }
+        return badges
+    }
 
     static func file(for address: URL) -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

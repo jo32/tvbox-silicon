@@ -3872,7 +3872,7 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
-    @StoredSetting(BadgePack.addressKey) private var badgePack = ""
+    @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
@@ -3912,8 +3912,7 @@ struct PlaybackBadges: View {
         let text = BadgePack.text(episode: channel?.historyContext?.episodeName ?? channel?.name, line: channel?.historyContext?.episodeFlag,
                                   address: channel?.url, tags: info.tags.map(\.text), sound: sound)
         let key = address + "\n" + text
-        guard key != matched, let pack = await BadgePacks.shared.pack(url), !Task.isCancelled else { return }
-        let found = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        guard key != matched, let found = await BadgePacks.shared.badges(url, for: text), !Task.isCancelled else { return }
         guard !Task.isCancelled, address == badgePack.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         matched = key
         if found != badges { badges = found }
