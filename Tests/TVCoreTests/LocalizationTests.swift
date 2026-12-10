@@ -103,3 +103,14 @@ import Testing
     #expect(!PluginFailure.inPlugin(failure))
     #expect(CloudDriveLoginRequired(envelope: ["errorCode": .string("cloud_login_required"), "drive": .string("unknown")]) == nil)
 }
+
+@Test func sourceTextIsShownInTheAppsScript() {
+    // A source's synopsis, as sources write it, under a Traditional interface; and the other way.
+    #expect(ContentText.display("这部电影讲述了一个关于梦想与成长的故事。", language: "zh-Hant") == "這部電影講述了一個關於夢想與成長的故事。")
+    #expect(ContentText.display("這部電影講述了一個關於夢想與成長的故事。", language: "zh-Hans") == "这部电影讲述了一个关于梦想与成长的故事。")
+    #expect(ContentText.display("更新至第12集", language: "zh-TW") == "更新至第12集")
+    // Other languages, and nothing, stay as written.
+    #expect(ContentText.display("这部电影", language: "en") == "这部电影")
+    #expect(ContentText.display("这部电影", language: "ja") == "这部电影")
+    #expect(ContentText.display("", language: "zh-Hant") == "")
+}

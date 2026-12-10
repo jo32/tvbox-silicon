@@ -600,7 +600,7 @@ struct WatchNowPhoneCategoryRail: View {
                     if let row {
                         WatchNowPhoneRow {
                             ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                let cover = WatchNowPhoneCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders,
                                                               landscape: client.site.landscapeCovers)
                                 if isIndex && video.namesTitle {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()

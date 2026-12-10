@@ -25,6 +25,22 @@ public enum L10n {
     }
 }
 
+/// A source's own words — a title, its synopsis, remarks and tags — shown in the script the app is
+/// shown in: Traditional for a zh-Hant viewer, Simplified for zh-Hans, as written otherwise. Sources
+/// mostly write Simplified, so without this every detail page stayed Simplified under a Traditional
+/// interface. Display only: the raw text is what search, matching and history keep, so a title still
+/// finds itself on its source. The novel reader's transforms do the converting (#1007).
+public enum ContentText {
+    public static func display(_ text: String, language: String? = nil) -> String {
+        guard !text.isEmpty else { return text }
+        switch L10n.resolvedLanguage(language) {
+        case "zh-Hant": return NovelScript.traditional.convert(text)
+        case "zh-Hans": return NovelScript.simplified.convert(text)
+        default: return text
+        }
+    }
+}
+
 /// Counts on music rows and pages. English needs the singular ("1 song", not "1 songs"); the other languages say both alike.
 public enum MusicCount {
     public static func songs(_ count: Int, language: String? = nil) -> String {
