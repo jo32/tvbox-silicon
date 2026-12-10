@@ -8280,7 +8280,7 @@
   ],
   "testflight": {
     "ios": {
-      "build": 85,
+      "build": 86,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
