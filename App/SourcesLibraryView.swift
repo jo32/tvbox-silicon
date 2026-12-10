@@ -11,9 +11,9 @@ import UniformTypeIdentifiers
 struct SourcesLibraryView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    /// Update on Launch. @StoredSetting, not @AppStorage: the row is drawn in the ScrollViewReader's closure, which iOS 17
-    /// didn't redraw for this dotted key, so the switch looked stuck (#3926).
-    @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = 0
+    /// Auto Update Subscriptions (`SubscriptionAutoUpdate`, #5736). @StoredSetting, not @AppStorage: the row is drawn in
+    /// the ScrollViewReader's closure, which iOS 17 didn't redraw for this dotted key, so the switch looked stuck (#3926).
+    @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = SubscriptionAutoUpdate.current().rawValue
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var accounts = CloudDriveAccounts()
@@ -744,13 +744,25 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.doh")
                 }
                 if !store.subscriptions.isEmpty {
-                    Button { autoUpdateInterval = autoUpdateInterval == 0 ? -1 : autoUpdateInterval == -1 ? 3 : autoUpdateInterval == 3 ? 7 : 0 } label: {
-                        LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
-                                   value: L10n.text(autoUpdateInterval == -1 ? "On Launch" : autoUpdateInterval == 3 ? "Every 3 Days" : autoUpdateInterval == 7 ? "Every 7 Days" : "Off"))
+                    let mode = SubscriptionAutoUpdate(rawValue: autoUpdateInterval) ?? .off
+                    let row = LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
+                                         value: mode.title, choice: true)
+                    Group {
+                        #if os(tvOS)
+                        // A press steps to the next choice, as the other Apple TV choice rows do.
+                        Button { autoUpdateInterval = mode.next.rawValue } label: { row }
+                        #else
+                        Menu {
+                            Picker(L10n.text("Auto Update Subscriptions"), selection: $autoUpdateInterval) {
+                                ForEach(SubscriptionAutoUpdate.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .pickerStyle(.inline)
+                        } label: { row }
+                        #endif
                     }
                     .tileButton()
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
-                    .accessibilityValue(L10n.text(autoUpdateInterval == -1 ? "On Launch" : autoUpdateInterval == 3 ? "Every 3 Days" : autoUpdateInterval == 7 ? "Every 7 Days" : "Off"))
+                    .accessibilityValue(mode.title)
                 }
                 if removable > 1 {
                     RouteLink {
@@ -2003,6 +2015,8 @@ private struct LibraryRow: View {
     var dimmed = false
     /// A switch's state, drawn in place of the chevron.
     var toggle: Bool? = nil
+    /// A row that opens a menu of choices: up-and-down chevrons, as a menu picker draws, in place of the page chevron.
+    var choice = false
     var body: some View {
         let ink = FocusInk(focused: focused)
         HStack(spacing: 14) {
@@ -2018,7 +2032,7 @@ private struct LibraryRow: View {
                 SwitchGlyph(on: toggle)
             } else {
                 #if !os(tvOS)
-                Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: choice ? "chevron.up.chevron.down" : "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 #endif
             }
         }

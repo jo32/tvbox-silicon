@@ -3773,10 +3773,6 @@
 "1 album or playlist" = "1 个专辑或歌单";
 "Delete 1 Song" = "删除 1 首歌曲";
 "“%@” · 1 song" = "“%@” · 1 首歌曲";
-"Auto Update Subscriptions" = "自动刷新订阅源";
-"On Launch" = "打开软件时";
-"Every 3 Days" = "每 3 天";
-"Every 7 Days" = "每 7 天";
 "Audience" = "观众";
 "Yingxia Viewer" = "映匣观众";
 "People who watched: %lld" = "看过的人：%lld";
@@ -3830,3 +3826,9 @@
 "Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
 "Couldn't save this recommendation." = "无法保存这条推荐。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "自动更新订阅";
+"On Launch" = "启动时";
+"Every Day" = "每天";
+"Every 3 Days" = "每 3 天";
+"Every 7 Days" = "每 7 天";
