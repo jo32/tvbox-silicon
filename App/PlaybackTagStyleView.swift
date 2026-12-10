@@ -55,11 +55,22 @@ struct PlaybackTagStyleView: View {
         })
     }
 
+    /// A badge pack's pictures replace the text tags. Picking a text look turns the pack off, so the three looks no
+    /// longer draw the same pictures and seem stuck (#5973). Choosing a pack again is one field away.
+    private func chooseLook(_ value: String) {
+        look = value
+        if !badgePack.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { badgePack = "" }
+    }
+
+    private var lookBinding: Binding<String> {
+        Binding(get: { look }, set: { chooseLook($0) })
+    }
+
     var body: some View {
         #if os(tvOS)
         TVSettingsSubpage(title: L10n.text("Video Tag Style"), hero: { PlaybackTagPreview(style: style, badges: packBadges).frame(width: 560) }) {
             TVSettingsSection {
-                TVSettingsAction(title: L10n.text("Style"), value: style.look.title) { look = Self.next(style.look).rawValue }
+                TVSettingsAction(title: L10n.text("Style"), value: style.look.title) { chooseLook(Self.next(style.look).rawValue) }
                 TVSettingsAction(title: L10n.text("Size"), value: style.size.title) { size = Self.next(style.size).rawValue }
             }
             TVSettingsSection(title: L10n.text("Tags")) {
@@ -79,7 +90,7 @@ struct PlaybackTagStyleView: View {
                     .accessibilityIdentifier("settings.tagStyle.preview")
             }
             SettingsGroup {
-                Picker(selection: $look) {
+                Picker(selection: lookBinding) {
                     ForEach(PlaybackTagStyle.Look.allCases) { Text($0.title).tag($0.rawValue) }
                 } label: {
                     FormLabel(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("Style"))
