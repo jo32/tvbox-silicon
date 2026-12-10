@@ -1500,9 +1500,13 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
-                    AudienceRow(item: followItem).focusSection()
+                    AudienceRow(item: followItem)
                     if model.loading, details == nil { ProgressView() }
-                }.frame(maxWidth: 1150, alignment: .leading)
+                }
+                .frame(maxWidth: 1150, alignment: .leading)
+                // The whole column is the section, so Right from the actions finds who watched: it sits below the
+                // actions' foot, and a section only as big as the row itself was never in Right's path.
+                .focusSection()
             }
         }
         .padding(.horizontal, Self.tvGutter)
