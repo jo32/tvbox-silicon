@@ -1905,8 +1905,8 @@ private struct DiscoverTVShelf: View {
 #endif
 
 #if !os(tvOS)
-/// How big a See All page draws its posters (#3915): Large is the grid as it was, two to a row on most iPhones;
-/// Medium fits three and Small four. Every See All page of Discover shares the choice.
+/// How big a See All page draws its posters (#3915): Large is two to a row on every iPhone, Medium three and Small
+/// four, so each choice looks different (#5863). Every See All page of Discover shares the choice.
 enum DiscoverGridSize: String, CaseIterable, Identifiable {
     case large, medium, small
     static let key = "discover.gridSize"
@@ -1925,10 +1925,12 @@ enum DiscoverGridSize: String, CaseIterable, Identifiable {
         case .small: "square.grid.4x3.fill"
         }
     }
-    /// The narrowest a poster may be: the grid fits as many as this allows.
+    /// The narrowest a poster may be: the grid fits as many of this width as the page allows. Large was the rail's own
+    /// poster width, which fitted a third column on the widest phones, so Large and Medium drew the same grid there
+    /// (#5863); a little wider, Large keeps two across while Medium fits three and Small four.
     private var posterWidth: CGFloat {
         switch self {
-        case .large: DiscoverLayout.posterWidth
+        case .large: DiscoverLayout.posterWidth + 14
         case .medium: 96
         case .small: 72
         }
