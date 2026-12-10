@@ -249,8 +249,8 @@ struct MusicNowPlayingScreen: View {
     static let zoomSource = "music.nowPlaying"
 
     /// The speeds an audiobook offers, as the video player's (#2540).
-    private static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
-    private static func speedLabel(_ speed: Double) -> String {
+    fileprivate static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    fileprivate static func speedLabel(_ speed: Double) -> String {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 
@@ -387,6 +387,11 @@ struct MusicNowPlayingScreen: View {
             .lineLimit(1)
             SleepTimerBadge(item: music.sleepItem)
             Spacer(minLength: 0)
+            // An audiobook's speed, one tap away instead of two levels into the song's menu (#5675).
+            if music.offersSpeed {
+                MusicSpeedButton(music: music)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+            }
             // Up Next has its own repeat button, so this one steps aside while the queue is open.
             if panel != .queue, music.offersRepeat {
                 MusicRepeatButton(music: music)
@@ -474,6 +479,37 @@ struct MusicRepeatPicker: View {
             Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
         }
         .pickerStyle(.menu)
+    }
+}
+
+/// The speed a book is playing at, beside the repeat button: a tap lists the speeds with the one in use ticked,
+/// rather than the song menu's two levels (#5675). Off 1× it lights, so a chapter left fast is noticed.
+private struct MusicSpeedButton: View {
+    let music: MusicPlaybackSession
+    private var changed: Bool { music.audiobookSpeed != 1 }
+
+    var body: some View {
+        Menu {
+            Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed },
+                                                                  set: { music.setAudiobookSpeed($0) })) {
+                ForEach(MusicNowPlayingScreen.audiobookSpeeds, id: \.self) { speed in
+                    Text(MusicNowPlayingScreen.speedLabel(speed)).tag(speed)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                .font(.caption.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(.white)
+                // Dim at 1×, bright once the chapter plays faster or slower: the row shows at a glance that it does.
+                .opacity(changed ? 1 : 0.62)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .accessibilityLabel(L10n.text("Playback Speed"))
+        .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+        .accessibilityIdentifier("music.speedBadge")
     }
 }
 
