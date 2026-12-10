@@ -128,7 +128,7 @@ extension MusicLyrics {
             if sung.hasPrefix("(") && sung.hasSuffix(")") || sung.hasPrefix("（") && sung.hasSuffix("）") { line.isBackground = true }
             lines.append(line)
         }
-        guard !lines.isEmpty else { return nil }
+        guard !lines.isEmpty, !isPlaceholderOnly(lines.map(\.text)) else { return nil }
         lines = lines.enumerated().sorted {
             $0.element.time == $1.element.time ? $0.offset < $1.offset : $0.element.time < $1.element.time
         }.map(\.element)
