@@ -120,6 +120,9 @@ struct SearchPoster: Identifiable, Sendable {
 
 struct GlobalSearchView: View {
     @Environment(Store.self) private var store
+    /// The sections the phone's tab bar leaves to More (`RootView`): when Search itself is one of them, this
+    /// page is pushed onto More's stack and the stack's own back button returns (#5877).
+    @Environment(\.sectionsInMore) private var sectionsInMore
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -373,9 +376,11 @@ struct GlobalSearchView: View {
                 if model.keyword.isEmpty { inputFocused = true }
                 #endif
                 // Pushed in More (no Global Search tab), the stack's own back button returns: a second one beside it,
-                // back to More itself, only repeated it (#3845). Also on the Mac, so its back button can return
-                // to where the search came from (#5849).
-                swipeBackTo = store.section == .more ? nil : store.sectionBeforeSearch
+                // back to More itself, only repeated it (#3845). Opened from a page inside More, the section is
+                // appended to More's stack without `store.section` becoming `.more` (`RootView`), so the guard
+                // above would miss it: Search being in More's sections is the same case (#5877). Also on the Mac,
+                // so its back button can return to where the search came from (#5849).
+                swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
             .onDisappear { endVisible = false; model.suspend() }
