@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A badge pack: image badges over the seek bar in place of the plain tags, as UZN and Rex show them. A pack is a
@@ -65,6 +66,32 @@ public struct BadgePack: Sendable {
     }
 
     /// The badges for a video described by `text`: its names and the player's tags (`text(episode:...)`).
+    /// `picture` without its transparent margins, so badges drawn at one height show their pictures at one height:
+    /// packs pad their pictures unevenly (streambridge's 96-pixel pictures fill 51% to 85% of their height).
+    public static func ink(_ picture: CGImage) -> CGImage {
+        let width = picture.width, height = picture.height
+        guard width > 0, height > 0, width * height <= 4_000_000 else { return picture }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return picture }
+        // Faint pixels (a soft glow's edge) don't count; rows run from the top, as `cropping(to:)` measures.
+        var left = width, top = height, right = -1, bottom = -1
+        for y in 0..<height {
+            let row = y * width
+            for x in 0..<width where pixels[(row + x) * 4 + 3] > 24 {
+                left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y)
+            }
+        }
+        guard right >= left, bottom >= top, right - left + 1 < width || bottom - top + 1 < height else { return picture }
+        return picture.cropping(to: CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)) ?? picture
+    }
+
     public func badges(for text: String) -> [Badge] {
         guard !text.isEmpty else { return [] }
         let range = NSRange(text.startIndex..., in: text)

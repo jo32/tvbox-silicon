@@ -3962,20 +3962,33 @@ struct PlaybackBadgeRow: View {
         .shadow(color: .black.opacity(0.5), radius: 3)
     }
 
+    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
     private struct BadgePicture: View {
         let url: URL
         let height: CGFloat
         @State private var image: CGImage?
+        /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
+        private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
+            let cache = NSCache<NSURL, TMDBArtwork.Box>()
+            cache.countLimit = 64
+            return cache
+        }()
         var body: some View {
             Group {
-                if let image = image ?? TMDBArtwork.cached(url) {
+                if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                 } else {
                     Color.clear.frame(width: 0)
                 }
             }
             .frame(height: height)
-            .task(id: url) { if image == nil { image = await TMDBArtwork.load(url, maxPixels: 384) } }
+            .task(id: url) {
+                guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
+                      let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
+                let ink = await Task.detached(priority: .utility) { BadgePack.ink(picture) }.value
+                Self.trimmed.setObject(TMDBArtwork.Box(ink), forKey: url as NSURL)
+                image = ink
+            }
         }
     }
 

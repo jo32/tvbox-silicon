@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import TVCore
@@ -75,4 +76,22 @@ private let pack = """
     try Data("<html>".utf8).write(to: file)
     #expect(await packs.refresh(file) == false)
     #expect(await packs.pack(file)?.count == 4)
+}
+
+/// A picture's transparent margins are trimmed, so pictures padded differently show at one height.
+@Test func badgePackTrimsTransparentMargins() throws {
+    let width = 40, height = 20
+    let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    // Drawing space runs up from the bottom: 3 from the left, 5 from the bottom, so 4 from the top.
+    context.fill(CGRect(x: 3, y: 5, width: 30, height: 11))
+    let picture = try #require(context.makeImage())
+    let ink = BadgePack.ink(picture)
+    #expect(ink.width == 30 && ink.height == 11)
+    // Nothing to trim, or nothing drawn: the picture as it is.
+    #expect(BadgePack.ink(ink).width == 30)
+    let empty = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+    #expect(BadgePack.ink(empty).width == 8)
 }
