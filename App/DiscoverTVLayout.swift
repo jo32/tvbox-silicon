@@ -72,7 +72,10 @@ struct DiscoverTVHeroPager: View {
                     Text(ContentText.display(detail?.overview ?? item.overview))
                         .font(.system(size: 24)).lineSpacing(4).lineLimit(2)
                         .frame(width: 600, alignment: .leading).foregroundStyle(.white.opacity(0.85))
-                    CatalogRatings(item: item.addingRatings(detail?.ratings), size: 26, onPicture: true).frame(minHeight: 44)
+                    HStack(spacing: 0) {
+                        CatalogRatings(item: item.addingRatings(detail?.ratings), size: 26, onPicture: true)
+                        AudienceCoverBadge(work: item.key, size: 36, gap: 18)
+                    }.frame(minHeight: 44)
                 }
                 .padding(.horizontal, DiscoverLayout.gutter).padding(.bottom, 64)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

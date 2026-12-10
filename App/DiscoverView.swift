@@ -1281,7 +1281,11 @@ private struct DiscoverHero: View {
                 Text("「\(item.displayName)」" + item.displayOverview)
                     .font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)
                     .frame(height: 34, alignment: .top).padding(.top, 5)
-                CatalogRatings(item: item.addingRatings(details?.ratings), size: 14, onPicture: true).frame(height: 24).padding(.top, 6)
+                // The scores, then the latest people who watched it, as the covers below show them (App/AudienceViews.swift).
+                HStack(spacing: 0) {
+                    CatalogRatings(item: item.addingRatings(details?.ratings), size: 14, onPicture: true)
+                    AudienceCoverBadge(work: item.key, size: 22, gap: 10)
+                }.frame(height: 24).padding(.top, 6)
             }
             .padding(.horizontal, 30).padding(.bottom, 42)
             .frame(width: proxy.size.width, height: proxy.size.height)
