@@ -104,7 +104,7 @@ struct MusicCollectionTile: View {
         #if os(tvOS)
         // Watch Now's and Discover's card: the cover lifts and the captions move down from under it.
         RouteLink { MusicCollectionView(collection: collection) } label: {
-            WatchNowTVCover(title: ContentText.display(collection.title), detail: collection.subtitle.map(ContentText.display) ?? collection.platform.name, poster: collection.artwork,
+            WatchNowTVCover(title: ContentText.display(collection.title), detail: collection.subtitle.map { ContentText.display($0) } ?? collection.platform.name, poster: collection.artwork,
                             square: true, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
         }
         .cardButton()

@@ -477,7 +477,7 @@ struct MusicImportChoiceView: View {
                     #if os(macOS)
                     Text(item.song.title).font(.largeTitle.weight(.bold))
                     #endif
-                    Text([item.song.displayArtistLine, item.song.displayAlbum ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([ContentText.display(item.song.artistLine), ContentText.display(item.song.album ?? "")].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         Label(MusicImportRow.name(item.match.state), systemImage: MusicImportRow.symbol(item.match.state))

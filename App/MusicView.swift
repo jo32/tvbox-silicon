@@ -1037,7 +1037,7 @@ struct MusicCollectionView: View {
     @State private var picker = MusicSongPicker(.list)
 
     static func details(_ collection: MusicCollection) -> String {
-        [collection.subtitle.map(ContentText.display), collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
+        [collection.subtitle.map { ContentText.display($0) }, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
