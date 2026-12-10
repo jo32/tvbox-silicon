@@ -220,6 +220,9 @@ import TVCore
             write: { store, value in
                 if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
             }))
+        list.append(flag("source_text_script", ContentText.key, "Show Source Text in the App's Script", page: general, standard: false,
+                         anchor: "contentScript", keywords: ["simplified", "traditional", "script", "简体", "繁体", "繁體", "简繁", "转换"],
+                         available: { _ in ContentText.offered }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         #if os(tvOS)
