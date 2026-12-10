@@ -266,12 +266,6 @@ against the local QA video (`Scripts/test-library-ui.sh <iPad simulator UUID>`).
 The existing Back button's Escape shortcut is unchanged. Escape did not dispatch in the headless simulator,
 including with the new responder disabled; it still needs hardware validation, alongside system volume and held keys.
 
-Video has its own volume (`playerVolume`, default full scale), separate from the system volume used by music.
-Settings › Playback › Video Volume Limit caps that player value at 75%, 50% or 25%, for devices where video comes
-out far louder than music through the same wired headphones (#5314, #5768). Off is the default and changes nothing.
-Starting playback records the session category, mode, system output and player level in the diagnostic log, so a
-report sent from Settings can show what iPadOS actually applied. `VideoVolumeCapTests` covers the cap logic.
-
 ### Runtime diagnostic logs
 
 Open Settings → Diagnostic Logs, or choose View Logs on the JAR runtime page. The log viewer filters by level and keyword, can pause live refresh, refreshes manually, and exports; on Mac it can also open the log folder directly. The page shows the latest 1,000 entries from the current run; exports include the history retained on disk.

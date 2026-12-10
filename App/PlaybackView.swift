@@ -13,16 +13,8 @@ import CoreAudio
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
         let defaults = UserDefaults.standard
-        guard defaults.object(forKey: "playerVolume") != nil else { return VideoVolumeCap.applied(1, cap: VideoVolumeCap.stored(defaults)) }
-        let level = Float(min(1, max(0, defaults.double(forKey: "playerVolume"))))
-        return VideoVolumeCap.applied(level, cap: VideoVolumeCap.stored(defaults))
-    }
-
-    /// Brings a playing volume down when the limit is lowered in Settings (#5768).
-    func applyVolumeCap() {
-        let capped = VideoVolumeCap.applied(player.volume, cap: VideoVolumeCap.stored())
-        if capped < player.volume { player.volume = capped }
-        volume = player.volume
+        guard defaults.object(forKey: "playerVolume") != nil else { return 1 }
+        return Float(min(1, max(0, defaults.double(forKey: "playerVolume"))))
     }
 
     /// Where the sound goes, for the diagnostics log: the kinds of output (`BluetoothA2DPOutput`, `Headphones`), never
@@ -32,6 +24,16 @@ import CoreAudio
         "-"
         #else
         AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+        #endif
+    }
+    /// The session's mode and the system volume, for the same reports (#5314, #5768): every video and every song logs
+    /// them as it starts, so one report shows what each played with.
+    nonisolated static func audioLevels() -> String {
+        #if os(macOS)
+        ""
+        #else
+        let session = AVAudioSession.sharedInstance()
+        return " mode=\(session.mode.rawValue) output=\(String(format: "%.2f", session.outputVolume))"
         #endif
     }
     #if !os(macOS)
@@ -775,8 +777,6 @@ import CoreAudio
     private var timeObservation: NSKeyValueObservation?
     private var muteObservation: NSKeyValueObservation?
     private var volumeObservation: NSKeyValueObservation?
-    /// Re-applies the volume limit when the setting changes in Settings (#5768).
-    private var volumeCapObserver: NSObjectProtocol?
 
     func togglePlayback() {
         cancelSleepFade()
@@ -2647,7 +2647,7 @@ import CoreAudio
     private func followSound(_ sound: PlayableSound.Check, item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) async {
         let level = player.isMuted ? " muted" : player.volume < 1 ? " volume=\(player.volume)" : ""
         Diagnostics.shared.record(sound.verdict == .plays ? .info : .warning, "player",
-                                  "audio codec=\(sound.summary) \(sound.verdict) route=\(Self.audioRoute())\(level)")
+                                  "audio codec=\(sound.summary) \(sound.verdict) route=\(Self.audioRoute())\(level)\(Self.audioLevels())")
         ungroupedUnplayable = sound.ungroupedUnplayable
         if sound.verdict == .switched, !audioChoices.isEmpty { audioChoice = UngroupedAudio.playing(item) }
         // An audio-only file is never silent for want of sound it lacks.
@@ -3240,18 +3240,8 @@ import CoreAudio
         // and arrow keys, and the Sleep Timer's fade. Keep the last level for the next launch.
         volumeObservation = player.observe(\.volume, options: [.new]) { [weak self] _, change in
             guard let level = change.newValue else { return }
-            // Keep the player inside the viewer's limit, including levels set by AVKit's own slider (#5768).
-            let capped = VideoVolumeCap.applied(level, cap: VideoVolumeCap.stored())
-            UserDefaults.standard.set(Double(capped), forKey: "playerVolume")
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if self.player.volume > capped { self.player.volume = capped }
-                self.volume = capped
-            }
-        }
-        volumeCapObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyVolumeCap() }
+            UserDefaults.standard.set(Double(level), forKey: "playerVolume")
+            Task { @MainActor [weak self] in self?.volume = level }
         }
         openingStart = OpeningStart(); openingBuffer = false
         sampler = Task { [weak self] in
@@ -3474,8 +3464,6 @@ import CoreAudio
         timeObservation = nil
         muteObservation = nil
         volumeObservation = nil
-        if let volumeCapObserver { NotificationCenter.default.removeObserver(volumeCapObserver) }
-        volumeCapObserver = nil
         buffering = false
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil

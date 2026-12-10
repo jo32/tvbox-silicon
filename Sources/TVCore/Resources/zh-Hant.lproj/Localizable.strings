@@ -1708,9 +1708,6 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "滑動或按方向鍵移動字幕，放好後按確認鍵。";
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
-"Video Volume Limit" = "影片音量上限";
-"Caps the video player's own volume, not the system volume." = "只限制影片播放器自身的音量，不影響系統音量。";
-"%lld%%" = "%lld%%";
 "Video Page" = "影片詳情頁";
 "Play Automatically" = "自動播放";
 "Start in Full Screen" = "開始播放時全螢幕";

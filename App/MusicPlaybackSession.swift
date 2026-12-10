@@ -1834,6 +1834,8 @@ typealias MusicTrack = TVCore.MusicTrack
         #if !os(macOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
+        Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")
         #endif
     }
 }
