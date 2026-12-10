@@ -3825,3 +3825,9 @@
 "The note is too long. Keep it under %lld characters." = "コメントが長すぎます。%lld 文字以内にしてください。";
 "Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
 "Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
+
+"Read Aloud" = "読み上げ";
+"Start Reading Aloud" = "読み上げを開始";
+"Voice" = "音声";
+"System Default" = "システムのデフォルト";
+"Voice and speed apply when the next chapter starts." = "音声と速度は次の章から適用されます。";

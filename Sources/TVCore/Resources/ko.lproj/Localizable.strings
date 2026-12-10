@@ -3825,3 +3825,9 @@
 "The note is too long. Keep it under %lld characters." = "추천글이 너무 깁니다. %lld자 이내로 써 주세요.";
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
+
+"Read Aloud" = "소리 내어 읽기";
+"Start Reading Aloud" = "소리 내어 읽기 시작";
+"Voice" = "음성";
+"System Default" = "시스템 기본값";
+"Voice and speed apply when the next chapter starts." = "음성과 속도는 다음 장부터 적용됩니다.";
