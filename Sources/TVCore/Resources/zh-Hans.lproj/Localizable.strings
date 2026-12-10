@@ -360,7 +360,6 @@
 "Run Test" = "运行测试";
 "Check" = "检查";
 
-"The plugin exceeds 20 MB." = "插件超过 20 MB。";
 "Components prepared: %lld · reused: %lld" = "已准备 %lld 个组件 · 已复用 %lld 个";
 "Checking saved plugin…" = "正在检查本地插件…";
 "Downloading plugin…" = "正在下载插件…";

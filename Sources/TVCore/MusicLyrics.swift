@@ -103,11 +103,12 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         let (timed, plain, offset) = lines(of: lrc)
         if timed.isEmpty {
             let text = plain.filter { !$0.isEmpty }
-            return text.isEmpty ? nil : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
+            return text.isEmpty || isPlaceholderOnly(text) ? nil
+                : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
         }
         var result = timed.map { MusicLyricLine(time: max(0, $0.time - offset), text: $0.text) }
             .enumerated().sorted { $0.element.time == $1.element.time ? $0.offset < $1.offset : $0.element.time < $1.element.time }.map(\.element)
-        guard result.contains(where: { !$0.text.isEmpty }) else { return nil }
+        guard result.contains(where: { !$0.text.isEmpty }), !isPlaceholderOnly(result.map(\.text)) else { return nil }
         if let translation {
             let (translated, _, translatedOffset) = lines(of: translation)
             let usable = translated.filter { !$0.text.isEmpty && $0.text != "//" }.map { (time: max(0, $0.time - translatedOffset), text: $0.text) }
@@ -137,6 +138,27 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         let line = text.trimmingCharacters(in: .whitespaces)
         if line.isEmpty || line.contains(" - ") { return true }
         return creditLine.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+    }
+
+    /// Catalogs mark an instrumental with a placeholder line instead of no lyrics ("纯音乐，请欣赏", QQ's
+    /// "此歌曲为没有填词的纯音乐，请您欣赏"); shown as the current lyric it reads as a sung line (#5785).
+    /// Lyrics that are only that line, credits aside, are no lyrics: the player says so, and the loader
+    /// can ask another source instead of settling for the placeholder.
+    static func isPlaceholderOnly(_ texts: [String]) -> Bool {
+        let sung = texts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !isCredit($0) }
+        return !sung.isEmpty && sung.allSatisfy { placeholders.contains(normalized($0)) }
+    }
+
+    /// The known placeholder lines, Simplified and Traditional, without their punctuation.
+    private static let placeholders: Set<String> = [
+        "纯音乐", "纯音乐请欣赏", "此歌曲为没有填词的纯音乐请欣赏", "此歌曲为没有填词的纯音乐请您欣赏",
+        "純音樂", "純音樂請欣賞", "此歌曲為沒有填詞的純音樂請欣賞", "此歌曲為沒有填詞的純音樂請您欣賞",
+    ]
+
+    private static func normalized(_ text: String) -> String {
+        String(text.unicodeScalars.filter {
+            !CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).contains($0)
+        })
     }
 
     private static func lines(of lrc: String) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
