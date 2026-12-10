@@ -1009,18 +1009,8 @@ private struct DiscoverHeroCarousel: View {
             #endif
         }
         .frame(height: height)
-        #if os(tvOS)
-        // Who watched the title on show, in the cover's top-left corner, level with the search and assistant buttons
-        // (76 points, 50 from the top). Elsewhere the faces are a toolbar item (DiscoverView.heroAudience).
-        .overlay(alignment: .topLeading) {
-            if let selectedID {
-                AudienceCoverBadge(work: selectedID, size: 44)
-                    .id(selectedID).transition(.opacity)
-                    .padding(.leading, DiscoverLayout.gutter).padding(.top, 66)
-                    .animation(.easeOut(duration: 0.25), value: selectedID)
-            }
-        }
-        #endif
+        // On tvOS who watched the title on show follows its scores (DiscoverTVHeroPager); elsewhere the faces are a
+        // toolbar item (DiscoverView.heroAudience).
     }
 
     #if os(macOS)

@@ -43,6 +43,9 @@ struct AudienceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .refreshable { await reload() }
+        #elseif os(tvOS)
+        // The header names the title. The TV's large title stayed put over the poster as the page scrolled.
+        .toolbar(.hidden, for: .navigationBar)
         #endif
         .task { if !loadedOnce { await loadMore() } }
     }
@@ -56,6 +59,11 @@ struct AudienceView: View {
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.poster * 0.09, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: Metrics.poster * 0.09, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                #if os(tvOS)
+                // Up from the people scrolls back to the header.
+                .modifier(AudienceTopFocus(scale: 1.06))
+                .accessibilityIdentifier("audience.header")
+                #endif
             Text(item.name).font(.system(size: Metrics.title, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
             if count > 0 {
                 VStack(spacing: 2) {
@@ -99,6 +107,7 @@ struct AudienceView: View {
                         #else
                         .buttonStyle(.plain)
                         #endif
+                        .accessibilityIdentifier("audience.person.\(id)")
                     } else {
                         AudiencePersonCell(person: person, isShow: item.mediaType == .tv)
                     }

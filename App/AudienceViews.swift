@@ -277,6 +277,24 @@ struct AudiencePersonCell: View {
     }
 }
 
+#if os(tvOS)
+/// The top of an Audience page or profile on the TV: the first thing on the page to take focus, lifting while it has it,
+/// so the page opens at its top and Up from the rows below always scrolls back to it.
+struct AudienceTopFocus: ViewModifier {
+    var scale: CGFloat = 1.04
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focused($focused)
+            .scaleEffect(focused ? scale : 1)
+            .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
+            .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+#endif
+
 /// The title's art, blurred and darkened, behind the whole Audience page.
 struct AudienceBackdrop: View {
     let url: URL?
