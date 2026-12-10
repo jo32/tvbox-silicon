@@ -73,8 +73,10 @@ actor PluginDownloads {
             let data = try await download.value
             pending[key] = nil
             cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
-            while cached.count > 4 || cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000 {
-                guard let oldest = cached.min(by: { $0.value.used < $1.value.used })?.key else { break }
+            // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
+            // otherwise be read from disk and hashed again on every request it serves.
+            while cached.count > 4 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000) {
+                guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
             }
             return data

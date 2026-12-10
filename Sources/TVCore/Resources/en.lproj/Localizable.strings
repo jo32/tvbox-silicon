@@ -361,7 +361,6 @@
 "Run Test" = "Run Test";
 "Check" = "Check";
 
-"The plugin exceeds 20 MB." = "The plugin exceeds 20 MB.";
 "Components prepared: %lld · reused: %lld" = "Components prepared: %lld · reused: %lld";
 "Checking saved plugin…" = "Checking saved plugin…";
 "Downloading plugin…" = "Downloading plugin…";

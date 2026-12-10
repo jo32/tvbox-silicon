@@ -361,7 +361,6 @@
 "Run Test" = "테스트 실행";
 "Check" = "확인";
 
-"The plugin exceeds 20 MB." = "플러그인이 20MB를 초과합니다.";
 "Components prepared: %lld · reused: %lld" = "준비된 구성 요소: %lld · 재사용: %lld";
 "Checking saved plugin…" = "저장된 플러그인 확인 중…";
 "Downloading plugin…" = "플러그인 다운로드 중…";
