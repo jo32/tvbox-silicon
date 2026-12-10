@@ -1679,12 +1679,12 @@ struct PosterCard: View {
         self.badges = badges; self.shape = shape; self.measured = measured
     }
     init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
-        name = video.name; poster = video.poster; headers = video.posterHeaders; remarks = video.remarks
+        name = video.displayName; poster = video.poster; headers = video.posterHeaders; remarks = video.displayRemarks
         self.shape = shape; self.measured = measured
     }
     init(recommendation: Recommendation, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
-        name = recommendation.name; poster = recommendation.poster?.url
-        headers = recommendation.poster?.headers ?? [:]; remarks = recommendation.remarks
+        name = ContentText.display(recommendation.name); poster = recommendation.poster?.url
+        headers = recommendation.poster?.headers ?? [:]; remarks = ContentText.display(recommendation.remarks)
         self.shape = shape; self.measured = measured
     }
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.

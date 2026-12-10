@@ -298,7 +298,7 @@ struct DiscoverAiringTile: View {
                 // Who watched it (Discover's other covers have it too); animated, as the faces turn.
                 .coverOverlay(alignment: .bottomLeading, animated: true) { audience(34).padding(12) }
             VStack(spacing: 0) {
-                Text(item.title).font(.system(size: DiscoverLayout.caption))
+                Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption))
                 caption.font(.system(size: DiscoverLayout.secondary, weight: .medium))
                     .foregroundStyle(next ? Brand.accent : .white.opacity(0.5))
             }.lineLimit(1).cardCaption()
@@ -312,7 +312,7 @@ struct DiscoverAiringTile: View {
                 .overlay(alignment: .topLeading) { badge.padding(6) }
                 .overlay(alignment: .bottomLeading) { audience(20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(next ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
@@ -415,7 +415,7 @@ struct DiscoverAiringTitleView: View {
         ScrollView {
             VStack(spacing: 16) {
                 PosterImage(url: item.cover, symbol: "tv").frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(item.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text(ContentText.display(item.title)).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
                 if item.originalTitle != item.title { Text(item.originalTitle).font(.headline).opacity(0.7) }
                 Text(DiscoverAiring.caption(item)).font(.subheadline).opacity(0.6)
                 DiscoverFindSourcesButton(title: item.title).padding(.top, 8).accessibilityIdentifier("calendar.findSources")
@@ -489,7 +489,7 @@ private struct DiscoverCalendarCredits: View {
                 ForEach(Array(week.attribution.enumerated()), id: \.offset) { index, credit in
                     if index > 0 { Text("·") }
                     #if os(tvOS)
-                    Text(credit.name)
+                    Text(ContentText.display(credit.name))
                     #else
                     Link(credit.name, destination: credit.url)
                     #endif
