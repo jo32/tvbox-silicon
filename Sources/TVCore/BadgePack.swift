@@ -13,8 +13,8 @@ public struct BadgePack: Sendable {
 
     public static let addressKey = "player.tags.badgePack"
     /// The pack used until one is chosen; an empty address turns packs off. Its file and pictures come through the
-    /// metadata relay (MetadataProxy), as GitHub's raw files don't load on networks in China.
-    public static let defaultAddress = "https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json"
+    /// metadata relay (MetadataProxy), as its host doesn't load on networks in China.
+    public static let defaultAddress = "https://streambridge-studio-markers.vercel.app/badges-noframe.json"
     /// More than this crowds the seek bar; the pack's first ones win.
     public static let limit = 8
 

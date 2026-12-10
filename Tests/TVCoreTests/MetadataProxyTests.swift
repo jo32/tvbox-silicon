@@ -22,9 +22,10 @@ import Testing
         #expect(relayed("https://api.graphql.imdb.com/") == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/api.graphql.imdb.com/")
         // The default badge pack and its pictures; the other pack users shared.
         #expect(relayed(BadgePack.defaultAddress)
-            == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json")
+            == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/streambridge-studio-markers.vercel.app/badges-noframe.json")
+        #expect(relayed("https://streambridge-studio-markers.vercel.app/badges/tint19n/stream-001.png") != nil)
+        #expect(relayed("https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json") != nil)
         #expect(relayed("https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/resource-icons/stream-001.png") != nil)
-        #expect(relayed("https://streambridge-studio-markers.vercel.app/badges-noframe.json") != nil)
     }
 
     @Test func leavesEverythingElseAlone() {
