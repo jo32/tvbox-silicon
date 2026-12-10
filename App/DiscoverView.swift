@@ -864,14 +864,17 @@ private struct DiscoverHeroBackground: View {
                 let mix = position - CGFloat(first)
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width)
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                  trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
-                                 heroCover: true, coverFailed: state.coverFailed)
+                                 heroCover: true, coverFailed: state.coverFailed,
+                                 // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
+                                 // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
+                                 fitsWidth: height > width)
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
