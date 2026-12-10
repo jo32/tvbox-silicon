@@ -2513,6 +2513,7 @@
 "No Playlists" = "プレイリストはありません";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "ここで作成するか、曲のメニューの「プレイリストに追加」から作成できます。";
 "No Songs Yet" = "曲はまだありません";
+"Search Songs" = "曲を検索";
 "Add a song from its menu with Add to Playlist." = "曲のメニューの「プレイリストに追加」から追加できます。";
 "Rename" = "名称変更";
 "Create" = "作成";
