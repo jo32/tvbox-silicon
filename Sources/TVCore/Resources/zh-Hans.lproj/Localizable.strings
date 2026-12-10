@@ -3829,3 +3829,9 @@
 "Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
 "Couldn't save this recommendation." = "无法保存这条推荐。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "自动更新订阅";
+"On Launch" = "启动时";
+"Every Day" = "每天";
+"Every 3 Days" = "每 3 天";
+"Every 7 Days" = "每 7 天";

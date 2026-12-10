@@ -3829,3 +3829,9 @@
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "구독 자동 업데이트";
+"On Launch" = "실행 시";
+"Every Day" = "매일";
+"Every 3 Days" = "3일마다";
+"Every 7 Days" = "7일마다";

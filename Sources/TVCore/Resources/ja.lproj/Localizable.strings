@@ -3829,3 +3829,9 @@
 "Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
 "Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "配信設定の自動更新";
+"On Launch" = "起動時";
+"Every Day" = "毎日";
+"Every 3 Days" = "3日ごと";
+"Every 7 Days" = "7日ごと";
