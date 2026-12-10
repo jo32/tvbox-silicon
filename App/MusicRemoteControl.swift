@@ -26,7 +26,7 @@ extension Store {
     /// Screen. Off unless the listener turns it on; off, the info is what it always was.
     nonisolated static let lyricLineKey = "musicLyricsInNowPlaying"
     nonisolated static let lyricModeKey = "musicLyricsInNowPlayingMode"
-    // Nine full-width characters at 17pt semibold, as observed on CarPlay; no API reports the car display width.
+    // Width budget for slicing a long line in Scrolling mode.
     static let carTitleWidth: CGFloat = 153
     /// Changes when the switch does, so the info follows at once.
     private let lyricLineSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricLineKey, in: .standard)
@@ -93,7 +93,7 @@ extension Store {
         let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
-        // Budget by measured font width against the estimated CarPlay title width.
+       // Slice by measured font width against the width budget.
         guard isCar else { return text }
         let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         let budget = Self.carTitleWidth
