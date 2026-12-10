@@ -2502,7 +2502,7 @@
 "Open in Apple Music" = "在 Apple Music 中打開";
 "Released %@" = "發行於 %@";
 "My Playlists" = "我的歌單";
-"Add to Playlist" = "加入歌單";
+"Add to Playlist" = "加入歌單"; "Added to “%@”" = "已加入「%@」"; "Already in “%@”" = "已在「%@」中"; "Moved to “%@”" = "已移到「%@」";
 "New Playlist" = "新增歌單";
 "Remove from Playlist" = "從歌單中移除";
 "Delete Playlist" = "刪除歌單";
