@@ -66,3 +66,27 @@ test("APIs pass their own status and refuse other methods", async () => {
     fetcher(() => new Response("#EXTM3U", { headers: { "content-type": "application/x-mpegurl" } })));
   assert.equal(stream.status, 502);
 });
+
+test("relays the shared badge packs and their pictures, and nothing else on their hosts", async () => {
+  assert.equal(relayTarget("raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json", "")?.relay.kind, "json");
+  assert.equal(relayTarget("raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/resource-icons/stream-001.png", "")?.relay.kind, "image");
+  assert.equal(relayTarget("streambridge-studio-markers.vercel.app/badges-noframe.json", "")?.relay.kind, "json");
+  assert.equal(relayTarget("streambridge-studio-markers.vercel.app/badges/tint19n/stream-001.png", "")?.relay.kind, "image");
+  for (const rest of [
+    "raw.githubusercontent.com/someone/else/main/a.json", "raw.githubusercontent.com/someone/else/main/a.png",
+    "raw.githubusercontent.com/zxxlxj/rex-m/main/script.js", "raw.githubusercontent.com/zxxlxj/rex-m/main/video.mp4",
+    "streambridge-studio-markers.vercel.app/index.html", "other.vercel.app/badges.json",
+  ]) assert.equal(relayTarget(rest, ""), null, rest);
+
+  const target = relayTarget("raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json", "")!;
+  const request = new Request("https://w/v1/proxy/raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json");
+  const ok = await forward(request, target.url, target.relay, fetcher(() => new Response("{}", { headers: { "content-type": "text/plain; charset=utf-8" } })));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(ok.headers.get("x-yingxia-proxy"), "1");
+  assert.equal(await ok.text(), "{}");
+  const html = await forward(request, target.url, target.relay, fetcher(() => new Response("<html>", { headers: { "content-type": "text/html" } })));
+  assert.equal(html.status, 502);
+  const gone = await forward(request, target.url, target.relay, fetcher(() => new Response("404", { status: 404, headers: { "content-type": "text/plain" } })));
+  assert.equal(gone.status, 404);
+});

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import TVCore
@@ -47,4 +48,50 @@ private let pack = """
 @Test func badgePackRefusesWhatIsNotAPack() {
     #expect(throws: (any Error).self) { try BadgePack(data: Data("[1, 2]".utf8)) }
     #expect(throws: (any Error).self) { try BadgePack(data: Data("<html>".utf8)) }
+}
+
+/// A pack is fetched once a run and read back from the saved copy for each match; `refresh` fetches it again, and
+/// only then do texts already matched match again.
+@Test func badgePacksMatchFromTheSavedCopy() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("badge-pack-\(UUID().uuidString).json")
+    defer {
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: BadgePacks.file(for: file))
+    }
+    try Data(pack.utf8).write(to: file)
+    let packs = BadgePacks()
+    #expect(await packs.pack(file)?.count == 5)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.map(\.id) == ["r4"])
+    // The file changes ("UHD" turned off, "4K" now needs "2160p"): until a refresh, matches use the saved copy.
+    let changed = pack.replacingOccurrences(of: "\"UHD\", \"groupId\": \"gr\", \"isEnabled\": \"True\"",
+                                            with: "\"UHD\", \"groupId\": \"gr\", \"isEnabled\": \"False\"")
+        .replacingOccurrences(of: "(?:2160p|4k)", with: "2160p")
+    try Data(changed.utf8).write(to: file)
+    #expect(await packs.pack(file)?.count == 5)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.map(\.id) == ["r4"])
+    #expect(await packs.refresh(file))
+    #expect(await packs.pack(file)?.count == 4)
+    #expect(await packs.badges(file, for: "Show.4K.mkv")?.isEmpty == true)
+    // A pack that can't be read leaves the saved copy.
+    try Data("<html>".utf8).write(to: file)
+    #expect(await packs.refresh(file) == false)
+    #expect(await packs.pack(file)?.count == 4)
+}
+
+/// A picture's transparent margins are trimmed, so pictures padded differently show at one height.
+@Test func badgePackTrimsTransparentMargins() throws {
+    let width = 40, height = 20
+    let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    // Drawing space runs up from the bottom: 3 from the left, 5 from the bottom, so 4 from the top.
+    context.fill(CGRect(x: 3, y: 5, width: 30, height: 11))
+    let picture = try #require(context.makeImage())
+    let ink = BadgePack.ink(picture)
+    #expect(ink.width == 30 && ink.height == 11)
+    // Nothing to trim, or nothing drawn: the picture as it is.
+    #expect(BadgePack.ink(ink).width == 30)
+    let empty = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+    #expect(BadgePack.ink(empty).width == 8)
 }
