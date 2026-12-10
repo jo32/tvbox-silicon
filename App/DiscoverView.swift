@@ -96,6 +96,10 @@ struct DiscoverView: View {
     @State private var searchShown = false
     /// Scrolled past the hero's foot: on the Mac the toolbar's scroll edge comes back.
     @State private var pastHero = false
+    #if !os(tvOS)
+    /// Who watched the hero's title, for the toolbar's faces.
+    @State private var heroAudience: Audience.Summary?
+    #endif
     @Environment(\.openRoute) private var openRoute
     #if os(tvOS)
     @FocusState private var tvFocus: DiscoverTVFocus?
@@ -255,8 +259,7 @@ struct DiscoverView: View {
         .toolbar {
             // Who watched the title on the cover, at the top left while the cover shows; opens its Audience page.
             // A toolbar item, not drawn on the cover: the cover runs under the bars, where the system blurs it.
-            if visible(.hero), !pastHero, let item = heroItem,
-               let summary = AudienceStore.shared.entry(item.key).summary, !summary.people.isEmpty {
+            if visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
                 ToolbarItem(placement: Self.audiencePlacement) {
                     RouteLink { AudienceView(item: item) } label: {
                         AudienceStack(summary: summary, size: 26, ring: .white.opacity(0.9))
@@ -281,7 +284,10 @@ struct DiscoverView: View {
         #endif
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
         #if !os(tvOS)
-        .task(id: heroItem?.key) { if let key = heroItem?.key { AudienceStore.shared.want(key) } }
+        // A toolbar doesn't observe the line-up itself: this hands it over, and the page's state redraws the toolbar.
+        .background {
+            if let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
+        }
         #endif
         #if os(tvOS)
         .ignoresSafeArea()
