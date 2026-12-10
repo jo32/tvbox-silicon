@@ -234,19 +234,25 @@ import UIKit
     var relaying = false { didSet { if relaying != oldValue { update() } } }
     private var player: AVAudioPlayer?
     private var before: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
+    /// Told by the notifications, not read from `applicationState`: that still says background while the app comes
+    /// back (`willEnterForeground`), and the sound kept looping in the foreground.
+    private var background = UIApplication.shared.applicationState == .background
     private var observers: [NSObjectProtocol] = []
 
     init() {
         let center = NotificationCenter.default
-        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+        for (name, background) in [(UIApplication.didEnterBackgroundNotification, true), (UIApplication.willEnterForegroundNotification, false)] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
+                MainActor.assumeIsolated {
+                    self?.background = background
+                    self?.update()
+                }
             })
         }
     }
 
     private func update() {
-        if relaying && UIApplication.shared.applicationState == .background { start() } else { stop() }
+        if relaying && background { start() } else { stop() }
     }
 
     private func start() {
