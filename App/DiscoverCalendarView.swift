@@ -295,6 +295,8 @@ struct DiscoverAiringTile: View {
             // The badge is painted into the cover, so it lifts with it.
             PosterImage(url: item.cover, symbol: "tv").frame(width: width, height: width * 1.5)
                 .coverOverlay(alignment: .topLeading) { badge.padding(12) }
+                // Who watched it (Discover's other covers have it too); animated, as the faces turn.
+                .coverOverlay(alignment: .bottomLeading, animated: true) { audience(34).padding(12) }
             VStack(spacing: 0) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption))
                 caption.font(.system(size: DiscoverLayout.secondary, weight: .medium))
@@ -308,6 +310,7 @@ struct DiscoverAiringTile: View {
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .topLeading) { badge.padding(6) }
+                .overlay(alignment: .bottomLeading) { audience(20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
@@ -317,6 +320,11 @@ struct DiscoverAiringTile: View {
         }
         .accessibilityElement(children: .combine)
         #endif
+    }
+
+    /// Who watched it, for a title TMDB knows.
+    @ViewBuilder private func audience(_ size: CGFloat) -> some View {
+        if let work = item.tmdb { AudienceCoverBadge(work: item.catalogItem(work).key, size: size) }
     }
 
     @ViewBuilder private var caption: some View {

@@ -1300,6 +1300,8 @@ struct DiscoverTile: View {
                 .overlay { PosterImage(url: landscape ? item.backdrop ?? item.poster : item.poster) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                // The latest three people who watched it (App/AudienceViews.swift).
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: landscape ? 18 : 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 // The year, then the scores' badges, on the one line every row's cards share (#467): "2026 · [TMDB] 7.2". A
@@ -1429,6 +1431,7 @@ private struct DiscoverTVCollection: View {
     private func tile(_ item: TMDBCatalog.Item) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             PosterImage(url: item.backdrop ?? item.poster).frame(width: 263, height: 148)
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 26).padding(8) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 29))
                 HStack(spacing: 6) {
@@ -1506,6 +1509,7 @@ struct DiscoverTVGrid<Chips: View, Footer: View>: View {
         let caption = item.date ?? item.year.map(String.init) ?? " "
         return VStack(spacing: 5) {
             PosterImage(url: item.poster).frame(width: 224, height: 336)
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 34).padding(10) }
             VStack(spacing: 0) {
                 Text(item.name).font(.system(size: 29))
                 Text(caption).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
@@ -2003,6 +2007,7 @@ private struct DoubanTile: View {
         #if os(tvOS)
         VStack(spacing: 5) {
             PosterImage(url: item.cover).frame(width: DiscoverLayout.posterWidth, height: DiscoverLayout.posterWidth * 1.5)
+                .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 34).padding(10) }
             VStack(spacing: 0) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption))
                 DoubanCaption(item: item, factsColor: .white.opacity(0.5))
@@ -2014,6 +2019,7 @@ private struct DoubanTile: View {
                 .overlay { PosterImage(url: item.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 Group {
@@ -2024,6 +2030,27 @@ private struct DoubanTile: View {
         }
         .accessibilityElement(children: .combine)
         #endif
+    }
+}
+
+/// A Douban cover's line-up, as TMDB covers have (`AudienceCoverBadge`), once the TMDB Worker gives its TMDB title.
+private struct DoubanAudienceBadge: View {
+    let item: DoubanCatalog.Item
+    let size: CGFloat
+    @State private var entry: DoubanMatchStore.Entry
+
+    init(item: DoubanCatalog.Item, size: CGFloat) {
+        self.item = item
+        self.size = size
+        _entry = State(initialValue: DoubanMatchStore.shared.entry(item.id))
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
+        }
+        .onAppear { DoubanMatchStore.shared.want(item) }
+        .allowsHitTesting(false)
     }
 }
 
@@ -2127,6 +2154,12 @@ private struct DoubanTitleView: View {
         }
         .task(id: item.id) {
             guard !looked else { return }
+            // The row already asked the TMDB Worker (DoubanMatchStore): its title opens at once.
+            if let known = DoubanMatchStore.shared.entry(item.id).match {
+                match = known.catalogItem
+                looked = true
+                return
+            }
             let results = (try? await TMDBMatch.search(DoubanCatalog.searchTitle(item))) ?? []
             guard !Task.isCancelled else { return }
             match = DoubanCatalog.match(item, in: results)?.catalogItem

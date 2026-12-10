@@ -182,7 +182,7 @@ struct SearchSourcesEditor: View {
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
-                        .controlSize(.small)
+                        .appControlSize(.small)
                         filterField
                     }
                     if shown.isEmpty {
@@ -217,7 +217,7 @@ struct SearchSourcesEditor: View {
             Button { dismiss() } label: { Text(L10n.text("Done")).fontWeight(.semibold).padding(.horizontal, 6) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .controlSize(.large)
+                .appControlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("search.sources.done")
         }

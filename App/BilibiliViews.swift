@@ -655,7 +655,7 @@ struct BilibiliCommentsView: View {
                         macThread(comment)
                             .onAppear { if comment.id == comments.last?.id { Task { await load() } } }
                     }
-                    if loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(24) }
+                    if loading { ProgressView().appControlSize(.small).frame(maxWidth: .infinity).padding(24) }
                     if let error {
                         VStack(spacing: 12) {
                             Text(error).font(.subheadline).opacity(0.6).multilineTextAlignment(.center)

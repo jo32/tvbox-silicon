@@ -650,6 +650,7 @@ struct DiscoverFollowingTile: View {
         VStack(spacing: 5) {
             PosterImage(url: show.poster, symbol: "tv").frame(width: width, height: width * 1.5)
                 .coverOverlay(alignment: .topLeading) { badge.padding(12) }
+                .coverOverlay(alignment: .bottomLeading, animated: true) { AudienceCoverBadge(work: show.key, size: 34).padding(12) }
             VStack(spacing: 0) {
                 Text(show.name).font(.system(size: DiscoverLayout.caption))
                 scores.font(.system(size: DiscoverLayout.secondary, weight: .medium))
@@ -663,6 +664,7 @@ struct DiscoverFollowingTile: View {
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .topLeading) { badge.padding(6) }
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: show.key, size: 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(show.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 scores.lineLimit(1)
@@ -700,6 +702,7 @@ struct DiscoverFavoriteTile: View {
         #if os(tvOS)
         VStack(spacing: 5) {
             PosterImage(url: title.poster).frame(width: width, height: width * 1.5)
+                .coverOverlay(alignment: .bottomLeading, animated: true) { AudienceCoverBadge(work: title.key, size: 34).padding(12) }
             VStack(spacing: 0) {
                 Text(title.name).font(.system(size: DiscoverLayout.caption))
                 scores.font(.system(size: DiscoverLayout.secondary, weight: .medium))
@@ -714,6 +717,7 @@ struct DiscoverFavoriteTile: View {
                 .overlay { PosterImage(url: title.poster) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: title.key, size: 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 scores.lineLimit(1)
@@ -1117,6 +1121,7 @@ struct DiscoverFollowingCard: View {
                 .frame(width: 66, height: 99)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: entry.show.key, size: 16).padding(4) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.show.name).font(.system(size: 16, weight: .bold)).lineLimit(1).truncationMode(.tail)

@@ -174,19 +174,29 @@ struct MemberCard: View {
         picture
         #else
         if let avatarActions {
-            picture
-                .circularMenuPreview()
-                .contextMenu {
-                    Button(action: avatarActions.choose) { Label(avatarActions.title, systemImage: "photo") }
-                    if let remove = avatarActions.remove {
-                        Button(role: .destructive, action: remove) { Label(L10n.text("Remove"), systemImage: "trash") }
-                    }
-                }
+            #if os(iOS)
+            // A menu, not a context menu: iOS lifted the round picture into a pointed, diamond-like preview whatever
+            // preview shape it was given. A long press opens the menu from the picture; a tap picks a picture at once.
+            Menu { avatarMenu(avatarActions) } label: { picture } primaryAction: { avatarActions.choose() }
+                .menuStyle(.button).buttonStyle(.plain)
+                .accessibilityIdentifier("account.card.avatar")
+            #else
+            picture.contextMenu { avatarMenu(avatarActions) }
+            #endif
         } else {
             picture
         }
         #endif
     }
+
+    #if !os(tvOS)
+    @ViewBuilder private func avatarMenu(_ actions: AvatarActions) -> some View {
+        Button(action: actions.choose) { Label(actions.title, systemImage: "photo") }
+        if let remove = actions.remove {
+            Button(role: .destructive, action: remove) { Label(L10n.text("Remove"), systemImage: "trash") }
+        }
+    }
+    #endif
 
     private var picture: some View {
         AccountAvatar(name: name, url: avatarURL, size: Metrics.avatar,
@@ -267,17 +277,6 @@ struct MemberCard: View {
         static let maxWidth: CGFloat = 440, minHeight: CGFloat = 214, radius: CGFloat = 24, padding: CGFloat = 20, gap: CGFloat = 12
         static let mark: CGFloat = 28, brand: CGFloat = 16, badge: CGFloat = 12, caption: CGFloat = 12, points: CGFloat = 46
         static let name: CGFloat = 17, value: CGFloat = 15, avatar: CGFloat = 40, small: CGFloat = 10
-        #endif
-    }
-}
-
-private extension View {
-    /// On iPhone and iPad the long-pressed picture lifts as a circle, not a square; a Mac menu has no preview.
-    @ViewBuilder func circularMenuPreview() -> some View {
-        #if os(iOS)
-        contentShape(.contextMenuPreview, Circle())
-        #else
-        self
         #endif
     }
 }
