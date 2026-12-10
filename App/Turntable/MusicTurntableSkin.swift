@@ -495,6 +495,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             transport(music, size: 17, play: 46)
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
             MusicLikeCurrentButton(size: 15, frame: 30, off: .primary)
+            // The Mac's toggle, as the other styles draw Shuffle (#5728).
+            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 15, on: music.shuffled, frame: 30) { music.toggleShuffle() }
             lyricsButton(size: 15)
             recordsButton(size: 15)
             deckButton(size: 15)
@@ -539,6 +541,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             transport(music, size: 17, play: 44)
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
             MusicLikeCurrentButton(size: 16, frame: 36, off: .white.opacity(0.55))
+            shuffleButton(music)
             repeatButton(music)
             TurntableRoutePicker().frame(width: 32, height: 32)
         }
@@ -559,6 +562,17 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         .accessibilityValue(music.activeRepeat.label)
     }
 
+    private func shuffleButton(_ music: MusicPlaybackSession) -> some View {
+        Button { music.toggleShuffle() } label: {
+            Image(systemName: "shuffle").font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(music.shuffled ? .white : .white.opacity(0.55))
+                .frame(width: 36, height: 36).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Shuffle"))
+        .accessibilityAddTraits(music.shuffled ? .isSelected : [])
+    }
+
     private func phonePanel(_ music: MusicPlaybackSession) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
@@ -574,6 +588,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             HStack {
                 TurntableRoutePicker().frame(width: 36, height: 36)
                 Spacer()
+                shuffleButton(music)
                 repeatButton(music)
             }
         }
