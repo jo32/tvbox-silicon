@@ -263,7 +263,7 @@ struct NovelDetailView: View {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(current.name).font(.system(size: 38, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                        Text(ContentText.display(current.name)).font(.system(size: 38, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                             .frame(maxWidth: 760, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 10)
                         if !facts.isEmpty { Text(facts).font(.system(size: 15, weight: .medium)).lineLimit(1).opacity(0.75) }
                     }
@@ -337,7 +337,7 @@ struct NovelDetailView: View {
     private func phoneHero(height: CGFloat, fills: Bool) -> some View {
         let shelved = entry != nil
         return VStack(spacing: 14) {
-            Text(current.name).font(.system(size: 28, weight: .bold, design: .serif)).multilineTextAlignment(.center)
+            Text(ContentText.display(current.name)).font(.system(size: 28, weight: .bold, design: .serif)).multilineTextAlignment(.center)
                 .lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.4), radius: 10)
             if !facts.isEmpty { Text(facts).font(.system(size: 13)).multilineTextAlignment(.center).lineLimit(2).opacity(0.85) }
             HStack(spacing: 12) {
@@ -400,7 +400,7 @@ struct NovelDetailView: View {
                 VStack(alignment: .leading, spacing: 30) {
                     MacVideoHero(height: height, width: geometry.size.width, backdrop: nil, backdropImage: heroCover, art: heroCover) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(current.name).font(.system(size: 36, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                            Text(ContentText.display(current.name)).font(.system(size: 36, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                                 .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled)
                                 .shadow(color: .black.opacity(0.4), radius: 10)
                             if !facts.isEmpty { Text(facts).font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75) }
@@ -472,11 +472,11 @@ struct NovelDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(current.name).font(.system(size: 66, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(ContentText.display(current.name)).font(.system(size: 66, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 1100, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 12)
                     if !facts.isEmpty { Text(facts).font(.callout.weight(.medium)).lineLimit(1).opacity(0.75) }
                     if !current.intro.isEmpty {
-                        Text(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)).font(.callout).lineSpacing(4).lineLimit(3)
+                        Text(ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines))).font(.callout).lineSpacing(4).lineLimit(3)
                             .opacity(0.85).frame(maxWidth: 1050, alignment: .leading)
                     }
                     tvActions.padding(.top, 18)

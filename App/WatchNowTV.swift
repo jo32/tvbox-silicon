@@ -495,7 +495,7 @@ private struct WatchNowTVFavorite: View {
             }
         case .music(let saved):
             let track = store.favorites.liked(saved)
-            plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
+            plate(title: track.displayTitle, detail: track.displayArtistLine, action: { store.music.play(track) }) {
                 MusicArtwork(url: track.artwork, size: 170)
             }
         case .cloud(let file):

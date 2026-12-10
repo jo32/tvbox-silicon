@@ -303,9 +303,9 @@ private struct MusicSongCell: View {
 
     private func labels(current: Bool, title: CGFloat, artist: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(track.title).font(.system(size: title, weight: .medium)).lineLimit(1)
+            Text(track.displayTitle).font(.system(size: title, weight: .medium)).lineLimit(1)
                 .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-            Text(track.artistLine).font(.system(size: artist)).foregroundStyle(.secondary).lineLimit(1)
+            Text(track.displayArtistLine).font(.system(size: artist)).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -431,15 +431,15 @@ private struct MusicSongTableRow: View {
                     .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
             }
             HStack(spacing: 6) {
-                Text(track.title).lineLimit(1)
+                Text(track.displayTitle).lineLimit(1)
                     .fontWeight(current ? .semibold : .regular)
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                 ForEach(track.tags.sorted(), id: \.self) { Pill(text: $0.name) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !numbered {
-                Text(track.artistLine).lineLimit(1).foregroundStyle(.secondary).frame(width: artist, alignment: .leading)
-                Text(track.album ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
+                Text(track.displayArtistLine).lineLimit(1).foregroundStyle(.secondary).frame(width: artist, alignment: .leading)
+                Text(track.displayAlbum ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
             }
             // Liked songs keep a rose heart; the others show one on hover (#3182).
             MusicRowHeart(track: track, revealed: hovering && !picking).frame(width: 26).opacity(picking ? 0 : 1).disabled(picking)

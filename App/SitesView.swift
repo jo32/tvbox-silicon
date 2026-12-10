@@ -2265,7 +2265,7 @@ struct SiteView: View {
                     // opens on it.
                     ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
                         let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
-                        Chip(title: item.name, selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
+                        Chip(title: ContentText.display(item.name), selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
                             query = ""
                             let filters = CategoryFilter.initialChoices(item.filters)
                             startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
@@ -4122,7 +4122,7 @@ struct VideoDetailView: View {
             ChipRow {
                 HStack(spacing: 8) {
                     ForEach(flags, id: \.self) { flag in
-                        Chip(title: flag.isEmpty ? L10n.text("Play") : flag, selected: flag == activeFlag) { selectedFlag = flag }
+                        Chip(title: flag.isEmpty ? L10n.text("Play") : ContentText.display(flag), selected: flag == activeFlag) { selectedFlag = flag }
                     }
                 }
             }.tvFocusSection()

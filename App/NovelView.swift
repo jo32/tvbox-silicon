@@ -228,7 +228,7 @@ struct NovelExploreBrowse: View {
                 // every name to change the explore source (#4020).
                 Button { choosingSource = true } label: {
                     HStack(spacing: 6) {
-                        Text(source.name).lineLimit(1)
+                        Text(ContentText.display(source.name)).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .font(.subheadline.weight(.semibold))
@@ -298,7 +298,7 @@ struct NovelExploreSourcePicker: View {
                     ForEach(shown) { item in
                         Button { pick(item.key); dismiss() } label: {
                             HStack {
-                                Text(item.name)
+                                Text(ContentText.display(item.name))
                                 Spacer()
                                 if item.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                             }

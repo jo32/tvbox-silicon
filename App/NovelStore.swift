@@ -153,7 +153,9 @@ import TVCore
         verticalMargin = min(Self.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
         curl = defaults.bool(forKey: "novel.curl")
         tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
-        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "") ?? .original
+        // Never picked: the app's own script, so a Traditional interface reads Traditional (#1007).
+        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
+            ?? (L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original)
         let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
         backgroundOpacity = Self.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme

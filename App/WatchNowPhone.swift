@@ -540,7 +540,7 @@ private struct WatchNowPhoneFavorite: View {
             }
         case .music(let saved):
             let track = store.favorites.liked(saved)
-            plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
+            plate(title: track.displayTitle, detail: track.displayArtistLine, action: { store.music.play(track) }) {
                 PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):

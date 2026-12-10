@@ -458,9 +458,9 @@ private struct StudioQueue: View {
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.system(size: 14, weight: now ? .semibold : .regular))
+                    Text(track.displayTitle).font(.system(size: 14, weight: now ? .semibold : .regular))
                         .foregroundStyle(now ? Studio.red : Studio.ink).lineLimit(1)
-                    Text(track.artistLine).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
+                    Text(track.displayArtistLine).font(.system(size: 12)).foregroundStyle(Studio.grey).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if let duration = track.duration {

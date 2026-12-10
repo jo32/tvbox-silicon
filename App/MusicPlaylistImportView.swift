@@ -527,7 +527,7 @@ struct MusicImportChoiceView: View {
             HStack(spacing: MusicLayout.gap) {
                 MusicArtwork(url: track.artwork, size: MusicLayout.art)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title).font(.headline).lineLimit(1)
+                    Text(track.displayTitle).font(.headline).lineLimit(1)
                     Text(MusicImportRow.line(track).dropFirst(track.title.count + 3)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     if let album = track.album { Text(album).font(.footnote).foregroundStyle(.tertiary).lineLimit(1) }
                 }

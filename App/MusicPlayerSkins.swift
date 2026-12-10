@@ -713,7 +713,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         return Button { music.jump(to: index) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "music.note").font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
-                Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
+                Text(track.displayTitle).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
                 Spacer(minLength: 8)
                 if let duration = track.duration {
                     Text(MusicTime.text(duration)).font(.system(size: 14)).monospacedDigit().glassInk(ink, secondary: true)
@@ -1437,7 +1437,7 @@ struct MusicGlassTV: View {
     private func upNextRow(_ track: MusicTrack, ink: LiquidGlassInk) -> some View {
         HStack(spacing: 16) {
             Image(systemName: "music.note").font(.system(size: 22, weight: .medium)).frame(width: 30).glassInk(ink, secondary: true)
-            Text(track.title).font(.system(size: 26, weight: .medium)).lineLimit(1).glassInk(ink)
+            Text(track.displayTitle).font(.system(size: 26, weight: .medium)).lineLimit(1).glassInk(ink)
             Spacer(minLength: 12)
             if let duration = track.duration {
                 Text(MusicTime.text(duration)).font(.system(size: 24)).monospacedDigit().glassInk(ink, secondary: true)
