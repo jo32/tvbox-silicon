@@ -762,7 +762,13 @@ struct DiscoverDetailView: View {
             let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
             guard !Task.isCancelled else { return }
             details = value
-            if let poster = value.heroPoster ?? item.poster { paint = await DiscoverPainter.shared.paint(poster) }
+            // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
+            // (#4564), skipping repeats so a failed URL isn't fetched twice.
+            var seen = Set<URL>()
+            for url in [value.heroPoster, item.poster, value.poster, value.backdrop].compactMap({ $0 }) where seen.insert(url).inserted {
+                if let painted = await DiscoverPainter.shared.paint(url) { paint = painted; break }
+                guard !Task.isCancelled else { return }
+            }
         } catch { if !Task.isCancelled { failed = true } }
     }
 }

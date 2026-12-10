@@ -127,6 +127,26 @@ struct AudienceCoverBadge: View {
     }
 }
 
+/// Asks for a title's line-up and hands it to a view that can't observe it itself (Discover's toolbar).
+struct AudienceReader: View {
+    let work: String
+    let changed: (Audience.Summary?) -> Void
+    @State private var entry: AudienceStore.Entry
+
+    init(work: String, changed: @escaping (Audience.Summary?) -> Void) {
+        self.work = work
+        self.changed = changed
+        _entry = State(initialValue: AudienceStore.shared.entry(work))
+    }
+
+    var body: some View {
+        Color.clear
+            .onAppear { AudienceStore.shared.want(work) }
+            .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
+            .accessibilityHidden(true)
+    }
+}
+
 /// On a title's page: the line-up and who watched, opening the Audience page.
 struct AudienceRow: View {
     let item: TMDBCatalog.Item

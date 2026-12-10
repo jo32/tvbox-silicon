@@ -96,6 +96,10 @@ struct DiscoverView: View {
     @State private var searchShown = false
     /// Scrolled past the hero's foot: on the Mac the toolbar's scroll edge comes back.
     @State private var pastHero = false
+    #if !os(tvOS)
+    /// Who watched the hero's title, for the toolbar's faces.
+    @State private var heroAudience: Audience.Summary?
+    #endif
     @Environment(\.openRoute) private var openRoute
     #if os(tvOS)
     @FocusState private var tvFocus: DiscoverTVFocus?
@@ -197,7 +201,9 @@ struct DiscoverView: View {
                     let y = min(value, heroHeight)
                     if heroState.scrollY != y { heroState.scrollY = y }
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
-                    let past = value > heroHeight - 140
+                    // The first report can come before the page has a width (hero height 0): that isn't past the hero,
+                    // and without scrolling no second report came, so the cover's toolbar items stayed hidden.
+                    let past = heroHeight > 0 && value > heroHeight - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
@@ -253,6 +259,18 @@ struct DiscoverView: View {
         }
         #else
         .toolbar {
+            // Who watched the title on the cover, at the top left while the cover shows; opens its Audience page.
+            // A toolbar item, not drawn on the cover: the cover runs under the bars, where the system blurs it.
+            if visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
+                ToolbarItem(placement: Self.audiencePlacement) {
+                    RouteLink { AudienceView(item: item) } label: {
+                        AudienceStack(summary: summary, size: 26, ring: .white.opacity(0.9))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AudienceRow.caption(summary))
+                    .accessibilityIdentifier("discover.hero.audience")
+                }
+            }
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
             ToolbarItem(placement: .primaryAction) {
                 Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -267,6 +285,12 @@ struct DiscoverView: View {
         }
         #endif
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
+        #if !os(tvOS)
+        // A toolbar doesn't observe the line-up itself: this hands it over, and the page's state redraws the toolbar.
+        .background {
+            if let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
+        }
+        #endif
         #if os(tvOS)
         .ignoresSafeArea()
         #else
@@ -306,6 +330,18 @@ struct DiscoverView: View {
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
         }
     }
+
+    /// The title the hero shows.
+    private var heroItem: TMDBCatalog.Item? {
+        let key = heroState.id ?? featured.first?.key
+        return featured.first { $0.key == key }
+    }
+
+    #if os(iOS)
+    private static var audiencePlacement: ToolbarItemPlacement { .topBarLeading }
+    #else
+    private static var audiencePlacement: ToolbarItemPlacement { .navigation }
+    #endif
 
     private func visible(_ section: DiscoverSection) -> Bool {
         section == .douban ? doubanShown : !hiddenSections.split(separator: ",").contains(Substring(section.rawValue))
@@ -828,14 +864,17 @@ private struct DiscoverHeroBackground: View {
                 let mix = position - CGFloat(first)
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width)
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                  trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
-                                 heroCover: true, coverFailed: state.coverFailed)
+                                 heroCover: true, coverFailed: state.coverFailed,
+                                 // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
+                                 // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
+                                 fitsWidth: height > width)
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -970,6 +1009,18 @@ private struct DiscoverHeroCarousel: View {
             #endif
         }
         .frame(height: height)
+        #if os(tvOS)
+        // Who watched the title on show, in the cover's top-left corner, level with the search and assistant buttons
+        // (76 points, 50 from the top). Elsewhere the faces are a toolbar item (DiscoverView.heroAudience).
+        .overlay(alignment: .topLeading) {
+            if let selectedID {
+                AudienceCoverBadge(work: selectedID, size: 44)
+                    .id(selectedID).transition(.opacity)
+                    .padding(.leading, DiscoverLayout.gutter).padding(.top, 66)
+                    .animation(.easeOut(duration: 0.25), value: selectedID)
+            }
+        }
+        #endif
     }
 
     #if os(macOS)

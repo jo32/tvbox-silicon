@@ -546,7 +546,7 @@ struct SectionPage: View {
         if section == .home || section == .discover { marked.assistantEntry(section) }
         else { marked.assistantEntry(section).bandlessToolbar() }
         #else
-        if section == .home || section == .discover { marked.assistantEntry(section) } else { marked }
+        if section == .home || section == .discover || section == .music { marked.assistantEntry(section) } else { marked }
         #endif
     }
     /// Every section's page carries the reminder while incognito is on (#3021).
