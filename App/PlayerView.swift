@@ -3871,6 +3871,11 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
+    @StoredSetting(BadgePack.addressKey) private var badgePack = ""
+    @State private var badges: [BadgePack.Badge] = []
+    /// The pack and text `badges` were matched for: they are matched again only when either changes.
+    @State private var matched: String?
 
     private var style: PlaybackTagStyle {
         PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
@@ -3878,32 +3883,109 @@ struct PlaybackBadges: View {
 
     var body: some View {
         let shown = style.shown(tags)
-        content(shown)
-            .opacity(shown.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+        let pictures = badgePack.isEmpty ? [] : badges
+        content(shown, pictures)
+            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
+            .animation(.smooth(duration: 0.25), value: pictures)
             .task(id: active) {
                 while active && !Task.isCancelled {
-                    if let info = await sampler.sample(session), info.tags != tags { tags = info.tags }
+                    if let info = await sampler.sample(session) {
+                        if info.tags != tags { tags = info.tags }
+                        await matchBadges(info)
+                    }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
     }
 
-    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag]) -> some View {
-        let row = PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+    /// The pack's badges for the playing video, matched off the main thread, and only when its names or tags change.
+    private func matchBadges(_ info: PlaybackInfo) async {
+        let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty, let url = URL(string: address) else {
+            if !badges.isEmpty { badges = [] }
+            matched = nil
+            return
+        }
+        let channel = session.castChannel
+        let sound = info.audioCodec.flatMap { TrackLabel.format(subType: $0, channels: info.channels ?? 0) }
+        let text = BadgePack.text(episode: channel?.historyContext?.episodeName ?? channel?.name, line: channel?.historyContext?.episodeFlag,
+                                  address: channel?.url, tags: info.tags.map(\.text), sound: sound)
+        let key = address + "\n" + text
+        guard key != matched, let pack = await BadgePacks.shared.pack(url), !Task.isCancelled else { return }
+        let found = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        guard !Task.isCancelled, address == badgePack.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        matched = key
+        if found != badges { badges = found }
+    }
+
+    @ViewBuilder private func row(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
+        if pictures.isEmpty {
+            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+        } else {
+            PlaybackBadgeRow(badges: pictures, scale: style.size.scale, incognito: Incognito.shared.isOn)
+        }
+    }
+
+    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
         if let action {
             Button(action: action) {
-                row.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
+                row(shown, pictures).padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Show Video Info"))
-            .accessibilityValue(shown.map(\.text).joined(separator: " "))
+            .accessibilityValue(pictures.isEmpty ? shown.map(\.text).joined(separator: " ") : pictures.map(\.name).joined(separator: " "))
             .accessibilityIdentifier("player.badges")
         } else {
-            row.allowsHitTesting(false)
+            row(shown, pictures).allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player.badges")
         }
+    }
+}
+
+/// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags.
+struct PlaybackBadgeRow: View {
+    let badges: [BadgePack.Badge]
+    var scale = 1.0
+    var incognito = false
+
+    var body: some View {
+        HStack(spacing: Metrics.spacing * scale) {
+            if incognito {
+                Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
+                    .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
+            }
+            ForEach(badges, id: \.self) { badge in
+                BadgePicture(url: badge.image, height: Metrics.height * scale).accessibilityLabel(badge.name)
+            }
+        }
+        .shadow(color: .black.opacity(0.5), radius: 3)
+    }
+
+    private struct BadgePicture: View {
+        let url: URL
+        let height: CGFloat
+        @State private var image: CGImage?
+        var body: some View {
+            Group {
+                if let image = image ?? TMDBArtwork.cached(url) {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                } else {
+                    Color.clear.frame(width: 0)
+                }
+            }
+            .frame(height: height)
+            .task(id: url) { if image == nil { image = await TMDBArtwork.load(url, maxPixels: 384) } }
+        }
+    }
+
+    private enum Metrics {
+        #if os(tvOS)
+        static let height: CGFloat = 44, spacing: CGFloat = 14
+        #else
+        static let height: CGFloat = 24, spacing: CGFloat = 8
+        #endif
     }
 }
 

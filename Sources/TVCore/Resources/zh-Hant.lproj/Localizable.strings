@@ -3803,6 +3803,11 @@
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
+"Badge Pack" = "徽章包";
+"Badge Pack URL" = "徽章包網址";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。設定後，徽章會取代標籤顯示。網址留空則顯示標籤。";
+"This badge pack can't be read." = "無法讀取此徽章包。";
+"%@ badges" = "%@ 個徽章";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "推薦";

@@ -1,0 +1,129 @@
+import Foundation
+
+/// A badge pack: image badges over the seek bar in place of the plain tags, as UZN and Rex show them. A pack is a
+/// JSON file of `groups` and `filters`; each filter is a regular expression and a picture, and a video gets the
+/// picture of every filter its names and tags match ("2160p", "DV", "Atmos", a source's name). Its address is kept
+/// in user defaults; empty shows the plain tags.
+public struct BadgePack: Sendable {
+    public struct Badge: Hashable, Sendable {
+        public let id: String
+        public let name: String
+        public let image: URL
+    }
+
+    public static let addressKey = "player.tags.badgePack"
+    /// More than this crowds the seek bar; the pack's first ones win.
+    public static let limit = 8
+
+    private struct Filter: @unchecked Sendable {  // NSRegularExpression is immutable and safe across threads
+        let badge: Badge
+        let pattern: NSRegularExpression
+    }
+    private let filters: [Filter]
+
+    public var count: Int { filters.count }
+
+    /// Reads a pack: its enabled filters with a picture, in the order of their groups, then of the file. A filter
+    /// whose expression doesn't compile is left out.
+    public init(data: Data) throws {
+        struct File: Decodable {
+            struct Group: Decodable { let id: String }
+            struct Filter: Decodable {
+                let id: String?
+                let name: String?
+                let pattern: String?
+                let imageURL: String?
+                let groupId: String?
+                let isEnabled: Enabled?
+            }
+            /// `true`, or "True" as some packs write it.
+            struct Enabled: Decodable {
+                let on: Bool
+                init(from decoder: Decoder) throws {
+                    let value = try decoder.singleValueContainer()
+                    if let flag = try? value.decode(Bool.self) { on = flag } else { on = (try? value.decode(String.self))?.lowercased() != "false" }
+                }
+            }
+            let groups: [Group]?
+            let filters: [Filter]
+        }
+        let file = try JSONDecoder().decode(File.self, from: data)
+        let order = Dictionary((file.groups ?? []).enumerated().map { ($1.id, $0) }) { first, _ in first }
+        let sorted = file.filters.enumerated().sorted { a, b in
+            let ga = a.element.groupId.flatMap { order[$0] } ?? Int.max, gb = b.element.groupId.flatMap { order[$0] } ?? Int.max
+            return ga != gb ? ga < gb : a.offset < b.offset
+        }
+        filters = sorted.compactMap { _, filter in
+            guard filter.isEnabled?.on ?? true, let source = filter.pattern, !source.isEmpty,
+                  let address = filter.imageURL, let image = URL(string: address), image.scheme?.hasPrefix("http") == true,
+                  let pattern = try? NSRegularExpression(pattern: source) else { return nil }
+            return Filter(badge: Badge(id: filter.id ?? address, name: filter.name ?? "", image: image), pattern: pattern)
+        }
+    }
+
+    /// The badges for a video described by `text`: its names and the player's tags (`text(episode:...)`).
+    public func badges(for text: String) -> [Badge] {
+        guard !text.isEmpty else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        var found: [Badge] = []
+        var images = Set<URL>()
+        for filter in filters where filter.pattern.firstMatch(in: text, range: range) != nil {
+            guard images.insert(filter.badge.image).inserted else { continue }
+            found.append(filter.badge)
+            if found.count == Self.limit { break }
+        }
+        return found
+    }
+
+    /// What a pack's filters are matched against: the episode's name, its line's name, the file's name and the
+    /// player's own tags ("H265", "4K", "24FPS") with the sound's format ("E-AC-3 5.1"), written as one release name
+    /// ("03.4K.mp4.HW.HDR10.H265"): packs write their patterns for file names, so `^(?!.*1080p).*?2160p` doesn't look
+    /// past a line break, and HDR10 has to follow a dot, a dash or a bracket.
+    public static func text(episode: String?, line: String?, address: URL?, tags: [String], sound: String?) -> String {
+        var file = address?.lastPathComponent ?? ""
+        if file == "/" { file = "" }
+        return ([episode, line, file] + tags.map(Optional.some) + [sound])
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            .joined(separator: ".")
+    }
+}
+
+/// The packs read this run, by address: fetched once, or read from the copy saved under Caches when that fails.
+public actor BadgePacks {
+    public static let shared = BadgePacks()
+    private var loaded: [URL: BadgePack] = [:]
+    private var loading: [URL: Task<BadgePack?, Never>] = [:]
+
+    /// The pack at `address`; nil when it can't be fetched (nor was saved before) or isn't a pack.
+    public func pack(_ address: URL) async -> BadgePack? {
+        if let pack = loaded[address] { return pack }
+        if let task = loading[address] { return await task.value }
+        let task = Task.detached(priority: .utility) { () -> BadgePack? in
+            let saved = BadgePacks.file(for: address)
+            var request = URLRequest(url: address, timeoutInterval: 20)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            if let (data, response) = try? await MetadataProxy.data(for: request),
+               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+               let pack = try? BadgePack(data: data), pack.count > 0 {
+                try? FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: saved, options: .atomic)
+                return pack
+            }
+            return (try? Data(contentsOf: saved)).flatMap { try? BadgePack(data: $0) }
+        }
+        loading[address] = task
+        let pack = await task.value
+        loading[address] = nil
+        if let pack { loaded[address] = pack }
+        return pack
+    }
+
+    /// Forgets a pack read this run, so the next `pack` fetches it again.
+    public func forget(_ address: URL) { loaded[address] = nil }
+
+    static func file(for address: URL) -> URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let name = address.absoluteString.unicodeScalars.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1.value)) &* 1_099_511_628_211 }
+        return caches.appendingPathComponent("BadgePacks", isDirectory: true).appendingPathComponent(String(name, radix: 16) + ".json")
+    }
+}

@@ -3803,6 +3803,11 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
+"Badge Pack" = "バッジパック";
+"Badge Pack URL" = "バッジパックの URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。設定すると、タグの代わりにバッジが表示されます。アドレスを空にするとタグが表示されます。";
+"This badge pack can't be read." = "このバッジパックを読み込めません。";
+"%@ badges" = "バッジ %@ 個";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "おすすめする";

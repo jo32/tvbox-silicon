@@ -1,0 +1,50 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+/// A pack in the shape UZN's and Rex's packs have: `isEnabled` as "True"/"False" or a Bool, the lookbehinds their
+/// patterns use for %-escaped addresses, and groups listed in their own order.
+private let pack = """
+{"groups": [{"id": "gr", "name": "Resolution"}, {"id": "video-tech", "name": "HDR"}, {"id": "audio", "name": "Audio"}],
+ "filters": [
+  {"type": "filter", "id": "atmos", "name": "Dolby Atmos", "groupId": "audio", "isEnabled": "True",
+   "pattern": "(?i)(?:\\\\b|(?<=%[0-9A-Fa-f]{2})(?=[A-Za-z0-9]))atmos(?:\\\\b|(?<=%[0-9A-Fa-f]{2})(?=[A-Za-z0-9]))",
+   "imageURL": "https://example.com/atmos.png"},
+  {"type": "filter", "id": "dv", "name": "Dolby Vision", "groupId": "video-tech", "isEnabled": true,
+   "pattern": "(?i)\\\\b(?:dv|dovi)\\\\b", "imageURL": "https://example.com/dv.png"},
+  {"type": "filter", "id": "r4", "name": "4K", "groupId": "gr", "isEnabled": "True",
+   "pattern": "(?i)^(?!.*\\\\b1080p\\\\b).*?\\\\b(?:2160p|4k)\\\\b", "imageURL": "https://example.com/4k.png"},
+  {"type": "filter", "id": "uhd", "name": "UHD", "groupId": "gr", "isEnabled": "True",
+   "pattern": "(?i)\\\\b4k\\\\b", "imageURL": "https://example.com/4k.png"},
+  {"type": "filter", "id": "off", "name": "Off", "groupId": "gr", "isEnabled": "False",
+   "pattern": "4K", "imageURL": "https://example.com/off.png"},
+  {"type": "filter", "id": "broken", "name": "Broken", "groupId": "gr", "isEnabled": "True",
+   "pattern": "(4K", "imageURL": "https://example.com/broken.png"},
+  {"type": "filter", "id": "iqiyi", "name": "iQIYI", "isEnabled": "True",
+   "pattern": "(?:爱|%E7%88%B1)(?:奇|%E5%A5%87)(?:艺|%E8%89%BA)", "imageURL": "https://example.com/iqiyi.png"}
+ ]}
+"""
+
+@Test func badgePackReadsEnabledFiltersInGroupOrder() throws {
+    let badges = try BadgePack(data: Data(pack.utf8))
+    // The disabled filter and the one that doesn't compile are left out.
+    #expect(badges.count == 5)
+    let text = BadgePack.text(episode: "The.Movie.2160p.WEB-DL.DV.Atmos.mkv", line: "爱奇艺", address: nil, tags: [], sound: nil)
+    // Groups' order first (resolution, HDR, audio), filters without a group last; one badge per picture.
+    #expect(badges.badges(for: text).map(\.id) == ["r4", "dv", "atmos", "iqiyi"])
+    #expect(badges.badges(for: "").isEmpty)
+    #expect(badges.badges(for: "S01E02 1080p").isEmpty)
+}
+
+@Test func badgePackMatchesThePlayersTagsAndEscapedAddresses() throws {
+    let badges = try BadgePack(data: Data(pack.utf8))
+    let address = URL(string: "https://example.com/media/%E7%88%B1%E5%A5%87%E8%89%BA.Atmos.mp4")!
+    let text = BadgePack.text(episode: "第1集", line: nil, address: address, tags: ["HW", "DV P8", "H265", "4K"], sound: "E-AC-3 5.1")
+    #expect(badges.badges(for: text).map(\.id) == ["r4", "dv", "atmos", "iqiyi"])
+    #expect(text == "第1集.爱奇艺.Atmos.mp4.HW.DV P8.H265.4K.E-AC-3 5.1")
+}
+
+@Test func badgePackRefusesWhatIsNotAPack() {
+    #expect(throws: (any Error).self) { try BadgePack(data: Data("[1, 2]".utf8)) }
+    #expect(throws: (any Error).self) { try BadgePack(data: Data("<html>".utf8)) }
+}
