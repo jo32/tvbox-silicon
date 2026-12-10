@@ -349,6 +349,8 @@ struct MusicPlaylistView: View {
                     .controlButton()
                 }
                 .disabled(tracks.isEmpty)
+                MusicDownloadButton(tracks: tracks, title: title, side: 44)
+                    .disabled(tracks.isEmpty)
                 Menu {
                     Button { store.music.addToUpNext(tracks) } label: {
                         Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
