@@ -360,7 +360,6 @@
 "Run Test" = "テストを実行";
 "Check" = "確認";
 
-"The plugin exceeds 20 MB." = "プラグインが20 MBを超えています。";
 "Components prepared: %lld · reused: %lld" = "準備済み %lld 個・再利用 %lld 個";
 "Checking saved plugin…" = "保存済みプラグインを確認中…";
 "Downloading plugin…" = "プラグインをダウンロード中…";

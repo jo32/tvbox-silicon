@@ -360,7 +360,6 @@
 "Run Test" = "執行測試";
 "Check" = "檢查";
 
-"The plugin exceeds 20 MB." = "外掛超過 20 MB。";
 "Components prepared: %lld · reused: %lld" = "已準備 %lld 個元件 · 已重用 %lld 個";
 "Checking saved plugin…" = "正在檢查本機外掛…";
 "Downloading plugin…" = "正在下載外掛…";
