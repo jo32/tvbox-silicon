@@ -713,7 +713,13 @@ private struct AssistantFailureBanner: View {
             #if os(tvOS)
             return nil
             #else
-            return (L10n.text("Open Usage Page"), "arrow.up.right", { openURL(Self.usage) })
+            // Only ChatGPT plan limits have a usage page we can link to. API-key providers (GLM, DeepSeek, …) can
+            // hit .usageLimit too (insufficient quota / 429) — sending those to chatgpt.com is wrong (#5836). For
+            // them, open Assistant Settings so the viewer can check the key and billing instead.
+            if case .chatGPT = AgentSettings.connection {
+                return (L10n.text("Open Usage Page"), "arrow.up.right", { openURL(Self.usage) })
+            }
+            return (L10n.text("Assistant Settings"), "gearshape", { assistant.showsSettings = true })
             #endif
         case .unsupported:
             return (L10n.text("Assistant Settings"), "gearshape", { assistant.showsSettings = true })
