@@ -19,7 +19,7 @@ public enum MediaPayload {
     }
 
     /// How far into the bytes a disguising image may reach, when they start with one.
-    private static func imagePrefixLimit(_ data: Data) -> Int? {
+    static func imagePrefixLimit(_ data: Data) -> Int? {
         let head = [UInt8](data.prefix(12))
         guard head.count == 12 else { return nil }
         let png: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]

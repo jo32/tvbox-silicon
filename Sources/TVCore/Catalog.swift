@@ -606,6 +606,18 @@ public struct CatalogClient: Sendable {
     public func pluginWindow(_ event: PluginEvent) async throws -> PluginScreen {
         PluginScreen(json: try await perform(["spiderUI": event.json]))
     }
+    /// Closes the source's plugin so that its next request starts it afresh, for a plugin whose own local playback
+    /// server no longer listens after the app was suspended (`PlaybackFailure.loopbackPortRefuses`). Python sources on
+    /// iOS and tvOS; false when nothing was restarted.
+    public func restartPlugin() async -> Bool {
+        #if os(iOS) || os(tvOS)
+        guard site.type == 3, site.runtime == .python, !site.runsInProcess, let script = try? site.scriptURL(origin: origin) else { return false }
+        return await EmbeddedPythonHost.shared.restart(site: site, scriptURL: script, origin: origin)
+        #else
+        return false
+        #endif
+    }
+
     public func playback(_ episode: Episode) async throws -> Channel {
         let plan = try await preparePlayback(episode)
         // Keep the quality picked for this source across episodes: the next episode re-prepares its own choices,

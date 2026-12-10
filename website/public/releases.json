@@ -1,6 +1,116 @@
 {
   "releases": [
     {
+      "version": "1.8.46",
+      "build": 85,
+      "date": "2026-12-09",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.46/Yingxia-1.8.46-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.46/Yingxia-1.8.46-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "server.rack",
+          "title": {
+            "en": "Your Own Music Servers",
+            "zh-Hans": "你自己的音乐服务器",
+            "zh-Hant": "你自己的音樂伺服器",
+            "ja": "自分の音楽サーバー",
+            "ko": "나만의 음악 서버"
+          },
+          "detail": {
+            "en": "Music can now come from your own Subsonic servers (Navidrome, Airsonic, gonic, LMS, Ampache and more) and from folders on your device. Add as many servers as you like in Music Settings.",
+            "zh-Hans": "音乐现在可以来自你自己的 Subsonic 服务器（Navidrome、Airsonic、gonic、LMS、Ampache 等）以及设备上的文件夹。可在“音乐”设置中添加任意多个服务器。",
+            "zh-Hant": "音樂現在可以來自你自己的 Subsonic 伺服器（Navidrome、Airsonic、gonic、LMS、Ampache 等）以及裝置上的資料夾。可在「音樂」設定中加入任意多個伺服器。",
+            "ja": "音楽は、自分の Subsonic サーバー（Navidrome、Airsonic、gonic、LMS、Ampache など）や端末内のフォルダからも再生できます。サーバーは音楽の設定でいくつでも追加できます。",
+            "ko": "이제 직접 운영하는 Subsonic 서버(Navidrome, Airsonic, gonic, LMS, Ampache 등)와 기기의 폴더에서도 음악을 재생할 수 있습니다. 서버는 음악 설정에서 원하는 만큼 추가할 수 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "slider.vertical.3",
+          "title": {
+            "en": "Equalizer and Sound Effects",
+            "zh-Hans": "均衡器与音效",
+            "zh-Hant": "等化器與音效",
+            "ja": "イコライザとサウンドエフェクト",
+            "ko": "이퀄라이저와 사운드 효과"
+          },
+          "detail": {
+            "en": "Music has a 10-band equalizer with presets, four sound effects, volume leveling and crossfade, plus a quality picker in Now Playing. Everything is off until you turn it on, and then songs play exactly as before.",
+            "zh-Hans": "音乐新增 10 段均衡器（含预设）、四种音效、音量平衡和淡入淡出，“正在播放”中还有音质选择。所有选项默认关闭，不开启时歌曲播放和以前完全一样。",
+            "zh-Hant": "音樂新增 10 段等化器（含預設）、四種音效、音量平衡和淡入淡出，「正在播放」中還有音質選擇。所有選項預設關閉，不開啟時歌曲播放和以前完全一樣。",
+            "ja": "ミュージックに、プリセット付きの 10 バンドイコライザ、4 種類のサウンドエフェクト、音量の平均化、クロスフェードが加わり、「再生中」で音質も選べます。すべて初期設定ではオフで、オフのときは今までどおりに再生されます。",
+            "ko": "음악에 프리셋이 있는 10밴드 이퀄라이저, 사운드 효과 4종, 음량 평준화, 크로스페이드가 추가되었고, '지금 재생 중'에서 음질도 고를 수 있습니다. 모두 기본값은 꺼짐이며, 꺼 두면 이전과 똑같이 재생됩니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Playlists and Lyrics",
+            "zh-Hans": "歌单与歌词",
+            "zh-Hant": "歌單與歌詞",
+            "ja": "プレイリストと歌詞",
+            "ko": "플레이리스트와 가사"
+          },
+          "detail": {
+            "en": "Import a playlist by pasting its share link from another music app. Name a playlist when you create it, select several songs at once, and see the artists you like. Lyrics get new looks, a next line, floating lyrics, and an optional lyrics server of your own. iCloud now syncs your playlists.",
+            "zh-Hans": "粘贴其他音乐 App 的歌单分享链接即可导入歌单。新建歌单时先输入名称，可一次选择多首歌曲，也能看到你喜欢的歌手。歌词有了新的样式、下一句提示、悬浮歌词，还可使用你自己的歌词服务器。iCloud 现在会同步你的歌单。",
+            "zh-Hant": "貼上其他音樂 App 的歌單分享連結即可匯入歌單。新建歌單時先輸入名稱，可一次選擇多首歌曲，也能看到你喜歡的歌手。歌詞有了新的樣式、下一句提示、懸浮歌詞，還可使用你自己的歌詞伺服器。iCloud 現在會同步你的歌單。",
+            "ja": "他の音楽アプリの共有リンクを貼り付けてプレイリストを読み込めます。プレイリストは作成時に名前を付けられ、複数の曲をまとめて選べ、お気に入りのアーティストも見られます。歌詞には新しい表示、次の行、フローティング歌詞、自分の歌詞サーバーが加わりました。iCloud でプレイリストも同期されます。",
+            "ko": "다른 음악 앱의 공유 링크를 붙여 넣어 플레이리스트를 가져올 수 있습니다. 플레이리스트는 만들 때 이름을 정하고, 여러 곡을 한 번에 선택하며, 좋아하는 아티스트를 볼 수 있습니다. 가사에 새 모양, 다음 줄, 플로팅 가사, 직접 운영하는 가사 서버 옵션이 생겼습니다. iCloud가 플레이리스트도 동기화합니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "opticaldisc",
+          "title": {
+            "en": "Walnut and Graphite Record Players",
+            "zh-Hans": "胡桃木与石墨唱机",
+            "zh-Hant": "胡桃木與石墨唱機",
+            "ja": "ウォルナットとグラファイトのレコードプレーヤー",
+            "ko": "월넛과 그래파이트 레코드 플레이어"
+          },
+          "detail": {
+            "en": "The Turntable player style now has three record players: Classic, Walnut (dark oiled wood, the new default) and Graphite (satin metal). Pick one in the player. On Apple TV, the Record Player menu sits right after Lyrics.",
+            "zh-Hans": "“唱片机”播放器样式现在有三台唱机：经典、胡桃木（深色油木，新的默认）和石墨（缎面金属）。在播放器中选择即可。在 Apple TV 上，“唱机”菜单就在“歌词”后面。",
+            "zh-Hant": "「唱片機」播放器樣式現在有三台唱機：經典、胡桃木（深色油木，新的預設）和石墨（緞面金屬）。在播放器中選擇即可。在 Apple TV 上，「唱機」選單就在「歌詞」後面。",
+            "ja": "「ターンテーブル」スタイルのレコードプレーヤーが、クラシック、ウォルナット（濃い色のオイル仕上げの木、新しい初期設定）、グラファイト（サテン仕上げの金属）の 3 種類になりました。プレーヤーで選べます。Apple TV では「レコードプレーヤー」メニューが「歌詞」の次に並びます。",
+            "ko": "'턴테이블' 스타일에 클래식, 월넛(짙은 오일 마감 원목, 새 기본값), 그래파이트(새틴 금속)의 레코드 플레이어 3종이 생겼습니다. 플레이어에서 고를 수 있습니다. Apple TV에서는 '레코드 플레이어' 메뉴가 '가사' 바로 다음에 있습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Opening a source's home page or a poster grid no longer closes the app on iOS 17. Checking many sources no longer runs plugin runtimes out of memory, and a plugin whose own local server stopped while the app was suspended is restarted. Replays seek to the last segment correctly. The Bilibili description has its More button at the end of the text.",
+            "zh-Hans": "修复在 iOS 17 上打开点播源首页或海报网格时 App 闭退的问题。检查大量源时插件运行环境不再耗尽内存，应用挂起期间自己的本地服务停止的插件会被重新启动。回看时拖到最后一段可正确定位。哔哩哔哩简介的“更多”按钮移到文字末尾。",
+            "zh-Hant": "修正在 iOS 17 上開啟來源首頁或海報格狀列表時 App 閃退的問題。檢查大量來源時外掛執行環境不再耗盡記憶體，App 暫停期間自己的本機服務停止的外掛會被重新啟動。回看時拖到最後一段可正確定位。嗶哩嗶哩簡介的「更多」按鈕移到文字末尾。",
+            "ja": "iOS 17 でソースのホームやポスター一覧を開くとアプリが終了する問題を修正しました。多数のソースを確認してもプラグインの実行環境がメモリ不足にならず、アプリの一時停止中に自前のローカルサーバーが止まったプラグインは再起動されます。見逃し配信で最後のセグメントへ正しくシークできます。Bilibili の説明文では「もっと見る」が文末に付きます。",
+            "ko": "iOS 17에서 소스 홈이나 포스터 목록을 열 때 앱이 종료되던 문제를 고쳤습니다. 많은 소스를 확인해도 플러그인 런타임의 메모리가 바닥나지 않고, 앱이 일시 중지된 동안 자체 로컬 서버가 멈춘 플러그인은 다시 시작됩니다. 다시 보기에서 마지막 구간으로 정확히 이동합니다. Bilibili 설명의 '더 보기' 버튼이 글 끝으로 옮겨졌습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.45",
       "build": 84,
       "date": "2026-12-09",
@@ -8052,11 +8162,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 84,
+      "build": 85,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 84,
+      "build": 85,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

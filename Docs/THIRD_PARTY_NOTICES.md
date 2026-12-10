@@ -6,6 +6,10 @@ Yingxia's original code is licensed under GPL-3.0-only; see the root [LICENSE](.
 
 [DexLoom](https://github.com/speedyfriend433/DexLoom) is distributed under the MIT License. The vendored license and version record are retained in `Vendor/DexRuntime/`. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
 
+## Turntable player style: the Walnut deck
+
+The Walnut record player in Music's Turntable style follows the measurements of the turntable model in [vinyl-deck](https://github.com/madebyalexander/vinyl-deck) (MIT License; its `tools/assets/deck.py`). `Design/turntable/walnut.py` rebuilds that shape without Blender and writes `App/Turntable/turntable-walnut.glb`; none of vinyl-deck's rendered pictures, sounds or fonts are used. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
+
 ## Plugin runtime (Java host, all platforms)
 
 | Dependency | License | Notes |

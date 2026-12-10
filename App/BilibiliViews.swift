@@ -655,7 +655,7 @@ struct BilibiliCommentsView: View {
                         macThread(comment)
                             .onAppear { if comment.id == comments.last?.id { Task { await load() } } }
                     }
-                    if loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(24) }
+                    if loading { ProgressView().appControlSize(.small).frame(maxWidth: .infinity).padding(24) }
                     if let error {
                         VStack(spacing: 12) {
                             Text(error).font(.subheadline).opacity(0.6).multilineTextAlignment(.center)
@@ -1131,6 +1131,9 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
     @State private var showsMore = false
     @State private var sharing = false
     @State private var expanded = false
+    @State private var fullHeight: CGFloat = 0
+    @State private var moreWidth: CGFloat = 0
+    @ScaledMetric(relativeTo: .subheadline) private var lineHeight: CGFloat = 20
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -1167,6 +1170,12 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             }
         } message: {
             Text(L10n.text("Coins also like the video."))
+        }
+        // Leaving the video page takes the comments with it, without animation (#5549).
+        .onDisappear {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { showsComments = false }
         }
         // Over the page at half height, so the video keeps playing in view above them; up to full height to read on.
         .sheet(isPresented: $showsComments) {
@@ -1266,23 +1275,58 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         .padding(.horizontal, -6)
     }
 
-    /// Three lines of the description; a tap shows the rest.
+    /// Three lines of the description; a tap shows the rest. "More" sits at the end of the third line, over the faded
+    /// last words, and "Show Less" follows the last line, as in YouTube's own description: both only when the text
+    /// is longer than three lines.
     @ViewBuilder private var description: some View {
         let text = summary
         if !text.isEmpty {
+            let clipped = fullHeight > lineHeight * 3 + 2
             Button { withAnimation(.smooth(duration: 0.3)) { expanded.toggle() } } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                        .lineLimit(expanded ? nil : 3).fixedSize(horizontal: false, vertical: true)
-                    if text.count > 60 {
-                        Text(L10n.text(expanded ? "Show Less" : "More")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Group {
+                    if expanded && clipped {
+                        Text(text).font(.subheadline).foregroundStyle(.secondary)
+                            + Text("  " + L10n.text("Show Less")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    } else {
+                        Text(text).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                .multilineTextAlignment(.leading)
+                .lineLimit(expanded ? nil : 3).fixedSize(horizontal: false, vertical: true)
+                .mask { descriptionFade(on: clipped && !expanded) }
+                .overlay(alignment: .bottomTrailing) {
+                    if clipped && !expanded {
+                        Text("\u{2026} " + L10n.text("More")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                            .background(GeometryReader { Color.clear.preference(key: DescriptionMoreWidth.self, value: $0.size.width) })
+                    }
+                }
+                .onPreferenceChange(DescriptionMoreWidth.self) { moreWidth = $0 }
+                // The height the whole text would take, to know whether three lines cut it.
+                .background(Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).hidden()
+                    .background(GeometryReader { Color.clear.preference(key: DescriptionFullHeight.self, value: $0.size.height) }))
+                .onPreferenceChange(DescriptionFullHeight.self) { fullHeight = $0 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("bilibili.description")
+        }
+    }
+
+    /// Everything shows, except the last words of the third line, which fade out before the "More" at its end.
+    @ViewBuilder private func descriptionFade(on: Bool) -> some View {
+        if on {
+            VStack(spacing: 0) {
+                Rectangle()
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20)
+                    Color.clear.frame(width: moreWidth)
+                }
+                .frame(height: lineHeight)
+            }
+        } else {
+            Rectangle()
         }
     }
 
@@ -2224,3 +2268,13 @@ struct BilibiliTVPlateStyle: ButtonStyle {
 }
 
 #endif
+
+private struct DescriptionFullHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct DescriptionMoreWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}

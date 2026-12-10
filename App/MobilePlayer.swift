@@ -1181,7 +1181,9 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                if verticalSizeClass == .compact && showsTransport { Color.clear.frame(width: 0, height: 22) } else {
+                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                }
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1223,7 +1225,13 @@ struct MobilePlayerView: View {
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+            VStack(alignment: .leading, spacing: 4) {
+                PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+                if verticalSizeClass == .compact && showsTransport {
+                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1).truncationMode(.tail).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 4)
+                }
+            }
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
@@ -1372,6 +1380,26 @@ struct MobilePlayerView: View {
     private var optionsMenu: some View {
         Menu {
             Group {
+                menuPartA
+                menuPartB
+                menuPartC
+            }
+            .onAppear { freezeMenus() }
+            .onDisappear { menuFreeze = nil }
+        } label: {
+            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
+                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
+        }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Settings"))
+        .accessibilityIdentifier("player.options")
+        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+    }
+
+    // The options menu is built in three boxed parts: one body held every row's temporaries at once, and in a Debug
+    // build that frame alone overflowed the phone's 1 MB main-thread stack when Live TV's player opened.
+    private var menuPartA: AnyView {
+        AnyView(Group {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
             // Change Source (Search's results) did not.
@@ -1397,6 +1425,11 @@ struct MobilePlayerView: View {
                 }
                 .menuActionDismissBehavior(.disabled)
             }
+        })
+    }
+
+    private var menuPartB: AnyView {
+        AnyView(Group {
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
             if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
@@ -1431,6 +1464,11 @@ struct MobilePlayerView: View {
                 }
                     .menuActionDismissBehavior(.disabled)
             }
+        })
+    }
+
+    private var menuPartC: AnyView {
+        AnyView(Group {
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Menu {
                 ForEach(VideoFill.allCases, id: \.self) { size in
@@ -1459,17 +1497,7 @@ struct MobilePlayerView: View {
                 }
             }
             .menuActionDismissBehavior(.disabled)
-            }
-            .onAppear { freezeMenus() }
-            .onDisappear { menuFreeze = nil }
-        } label: {
-            Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
-                .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
-        }
-        .chromeButton()
-        .accessibilityLabel(L10n.text("Settings"))
-        .accessibilityIdentifier("player.options")
-        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+        })
     }
 
     private var pictureAspectPicker: some View {
@@ -1575,7 +1603,9 @@ struct MobilePlayerView: View {
         let channels = !inline && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
         let guide = !inline && PlayerGuideSheet.offered(for: channel, in: store)
         let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
-        let speeds = session.hasTimeline && !session.isLive
+        // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
+        // the load and grew back when the timeline arrived (#5364). A replay never offers it.
+        let speeds = !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let grouped = speeds || previous != nil || next != nil || episodes || channels || guide || backToLive
         // A replay upright has the time, Speed and Back to Live in the row as well: the list buttons keep only their
         // symbols there, or the group ran over the time (#4170). Not waiting for the timeline: the row drawn before it
@@ -1711,10 +1741,13 @@ struct MobilePlayerView: View {
                 stepButtons
             }
         } else {
-            HStack {
+            // Loading with no timeline yet (#2678): the buttons sit where the seek bar's time row will put
+            // them, at its height, so they neither drop nor jump when the bar arrives (#5364).
+            HStack(alignment: .top) {
                 Spacer(minLength: 0)
                 stepButtons
             }
+            .frame(height: SeekBar<EmptyView>.height, alignment: .top)
         }
     }
 
@@ -1970,6 +2003,8 @@ extension View {
 struct SeekBar<Accessory: View>: View {
     /// The height of the time's row, which the accessory shares: the episode buttons are 36 points round.
     static var timeRow: CGFloat { 36 }
+    /// The whole bar: the time's row, the gap under it, and the bar's own row.
+    static var height: CGFloat { timeRow + 6 + 32 }
     let clock: PlayerClock
     /// Playing with the controls showing: the bar follows the player every frame.
     let moving: Bool

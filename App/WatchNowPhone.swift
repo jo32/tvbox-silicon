@@ -119,7 +119,7 @@ struct WatchNowPhonePage: View {
             case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
             }
         }
-        WatchNowEditButton()
+        WatchNowEditButton().padding(.top, 24)
     }
 
     /// A row's long press: the other lists of the page, in their order (#2967).

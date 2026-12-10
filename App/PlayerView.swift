@@ -2078,6 +2078,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.session = session
             // A new window: its first picture takes the Default Window Size; later ones keep what the viewer has.
             target.sizesFirstPicture = true
+            // A cloud drive or local file opens in full screen (#5656); other playback opens as a window, as before.
+            target.startsFullScreen = channel.historyContext?.sourceKey == CloudFiles.sourceKey
             window = target
             wirePiP()
         }
@@ -2353,6 +2355,9 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     /// The window is new and its first picture takes the Default Window Size (`MacPlayerWindowSize`).
     var sizesFirstPicture = false
+    /// A cloud drive or local file's playback opens in full screen (#5656): a 100 GB remux in a 960×540 window is
+    /// awkward, and the viewer asked for the double click to be unnecessary. Consumed on the first picture.
+    var startsFullScreen = false
     /// Fill Window (#978): the picture fills whatever shape the window has, so the window resizes freely, to any
     /// shape, as in VLC. Turning it off gives the window the picture's shape again and locks it.
     var fillsFrame = false {
@@ -2871,6 +2876,12 @@ private struct DesktopPlaybackView: View {
         // Each picture that appears (the next episode too) shapes the window; the size arrives a moment after it.
         .task(id: session.showsPicture) {
             guard session.showsPicture else { return }
+            // A cloud drive or local file's first picture takes the window into full screen (#5656), before the
+            // size fit below gives up on a window that is already full screen.
+            if window.startsFullScreen, !window.styleMask.contains(.fullScreen), session.error == nil {
+                window.startsFullScreen = false
+                window.toggleFullScreen(nil)
+            }
             for _ in 0..<30 {
                 if let size = session.player.currentItem?.presentationSize, size.width > 0, size.height > 0 {
                     window.fit(toVideo: size)
@@ -3718,7 +3729,7 @@ extension Store {
     session.scrobblesToTrakt = store.profile.isMain
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
-    if !resuming { session.start(channel) }
+    if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store] in
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
         if let file = store.nextFile(after: channel) { store.playing = file }
@@ -3749,6 +3760,7 @@ extension Store {
     session.onAdvance = { [weak store] next in store?.advance(to: next, from: channel) }
     // A link that expires while it plays gets a fresh one from the source (`LinkRenewal`).
     session.renewLink = { [weak store] playing in await store?.renewedChannel(for: playing) }
+    session.restartPlugin = { [weak store] playing in await store?.restartPlugin(for: playing) ?? false }
     session.onUnplayableFile = { [weak store, weak session] in
         guard let store, let other = store.transcodedLine(for: channel) else { return nil }
         store.selectEpisode(other, from: channel) { session?.lineSwitchFailed($0) }

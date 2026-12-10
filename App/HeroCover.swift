@@ -1,4 +1,21 @@
 import SwiftUI
+#if os(macOS)
+import Metal
+#endif
+
+/// Whether this device can run the dot shaders. On an old Intel GPU (Iris Pro, MacBookPro11,4) the driver's
+/// stitching reader aborts the app seconds after launch (#5551, #5553), so a Mac whose GPU is short of Metal 3
+/// gets the classic loading style and plain backdrops instead. Other platforms keep the dots: no such report
+/// there, and their GPUs are not this driver.
+enum DotShaders {
+    static let supported: Bool = {
+        #if os(macOS)
+        MTLCreateSystemDefaultDevice()?.supportsFamily(.metal3) ?? false
+        #else
+        true
+        #endif
+    }()
+}
 
 /// The wait for a hero's cover and its arrival, on Watch Now and Discover only. While the cover is on its way the hero
 /// shows a grid of dots breathing in fBm noise; when the decoded cover comes, it comes in by Halftone grow: each dot takes
@@ -134,6 +151,14 @@ struct BreathingDots: View {
     @State private var clock = Date()
 
     var body: some View {
+        if !DotShaders.supported {
+            ProgressView().appControlSize(.small).frame(width: size, height: size).accessibilityHidden(true)
+        } else {
+            dots
+        }
+    }
+
+    @ViewBuilder private var dots: some View {
         // About six dots across, and one noise cell to a little more than the mark, so it shows a patch or two at once.
         let grid = HeroDotGrid(box: CGSize(width: size, height: size), pitch: Float(size) / 5.5, noiseScale: Float(size) * 0.55)
         let ink = color ?? (colorScheme == .dark ? .white : Color(white: 0.1))
@@ -215,7 +240,7 @@ struct HeroCoverStage<Cover: View>: View {
     }
 
     var body: some View {
-        if enabled && style != LoadingStyle.classic.rawValue {
+        if enabled && DotShaders.supported && style != LoadingStyle.classic.rawValue {
             stage
         } else if let paint {
             cover(paint)

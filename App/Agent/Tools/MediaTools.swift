@@ -147,7 +147,7 @@ import TVCore
             return lines.isEmpty ? nil : lines.joined(separator: "\n")
         }
         func playlistCard(_ playlist: MusicPlaylist) -> AgentCard {
-            AgentCard(id: playlist.id, title: playlist.name, subtitle: L10n.text("%lld songs", playlist.tracks.count),
+            AgentCard(id: playlist.id, title: playlist.name, subtitle: MusicCount.songs(playlist.tracks.count),
                       poster: playlist.tracks.first?.artwork, play: ["playlist_id": .str(playlist.id)], action: "music_open",
                       symbol: "music.note.list", square: true)
         }

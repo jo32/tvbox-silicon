@@ -33,10 +33,11 @@ For subscription-source catalog videos, the app searches the official Dandanplay
 official-page lookup is enabled, IQiyi and Tencent Video. A validated official
 episode page can also be used directly. Matching checks normalized title,
 episode number and available year/season information, then asks the configured
-dmku endpoint for that episode's comments. Dandanplay is tried first (up to five
-seconds); if it has no usable track, the first nonempty fallback result wins;
-unmatched episodes and unavailable services leave the video playing without an
-overlay or an alert.
+dmku endpoint for that episode's comments. IQiyi and Tencent Video are tried
+first, concurrently, and the first nonempty result wins; Dandanplay is asked
+last, waiting up to 15 seconds. A title already matched on Dandanplay is asked
+there first instead, waiting up to five seconds; unmatched episodes and
+unavailable services leave the video playing without an overlay or an alert.
 
 On macOS, Settings → Danmaku Service configures a Dandanplay-compatible server,
 including self-hosted `danmu_api` services. The same page is available in iOS

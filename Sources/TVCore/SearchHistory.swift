@@ -15,4 +15,10 @@ public enum SearchHistory {
 
     public static func decode(_ data: Data) -> [String] { (try? JSONDecoder().decode([String].self, from: data)) ?? [] }
     public static func encode(_ history: [String]) -> Data { (try? JSONEncoder().encode(history)) ?? Data() }
+
+    /// `history` without `text`, the rest keeping their order: the one search a viewer wants forgotten, not all of
+    /// them (#5526).
+    public static func removing(_ text: String, from history: [String]) -> [String] {
+        history.filter { $0 != text }
+    }
 }

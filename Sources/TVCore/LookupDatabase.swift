@@ -2,7 +2,8 @@ import Foundation
 
 /// Answers looked up elsewhere and kept to ask less, in one SQLite file in Caches (`Database`): TMDB matches for title
 /// pages (`TMDBMatchStore`), Douban scores (`DoubanRating.Cache`), Cloud Files' posters (`CloudPosters`), the comic
-/// reader's cache index (`MangaImageIndex`) and how each source has been answering (`SourceHealth`). One row
+/// reader's cache index (`MangaImageIndex`), how each source has been answering (`SourceHealth`) and songs' loudness
+/// (`MusicLoudnessStore`). One row
 /// per answer, read when it is asked for and written on its own: no store holds or rewrites the whole cache any more.
 /// Disposable: a file that can't be opened is started afresh.
 enum LookupDatabase {
@@ -37,6 +38,12 @@ enum LookupDatabase {
         CREATE TABLE manga_image_sweeps(id INTEGER PRIMARY KEY CHECK (id = 0), at REAL NOT NULL);
         CREATE TABLE source_health(key TEXT PRIMARY KEY, failures INTEGER NOT NULL, last_success REAL, last_failure REAL,
                                    cooldown_until REAL, latency REAL, latest REAL NOT NULL) WITHOUT ROWID;
+        """),
+        // Songs' measured loudness for Music's volume levelling (`MusicLoudnessStore`): a few numbers per song.
+        Database.Migration(3, sql: """
+        CREATE TABLE music_loudness(key TEXT PRIMARY KEY, lufs REAL NOT NULL, peak REAL NOT NULL, seconds REAL NOT NULL,
+                                    saved REAL NOT NULL) WITHOUT ROWID;
+        CREATE INDEX music_loudness_saved ON music_loudness(saved);
         """)]
 
     /// Where these caches were kept before (build 82 and earlier): whole JSON files and a UserDefaults key.

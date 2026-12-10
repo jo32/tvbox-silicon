@@ -15,8 +15,9 @@ import Testing
     private func playlist(_ segment: String) -> Data {
         Data("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nhttp://hlsproxy.test/\(segment)\n#EXT-X-ENDLIST\n".utf8)
     }
-    private func get(_ url: URL, range: String? = nil) async throws -> (Data, HTTPURLResponse) {
+    private func get(_ url: URL, range: String? = nil, method: String = "GET") async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
+        request.httpMethod = method
         if let range { request.setValue("bytes=" + range, forHTTPHeaderField: "Range") }
         let (data, response) = try await loopback.data(for: request)
         return (data, try #require(response as? HTTPURLResponse))
@@ -53,13 +54,84 @@ import Testing
         }
     }
 
-    /// The check for spliced-in ads that iPhone and Apple TV make before playing an .m3u8 doesn't hold an endless
-    /// stream either: it stops at the first kilobyte, and AVPlayer gets the address as it is. The stream never goes
-    /// quiet, so the check's 6 s idle timeout can't be what ends it: reading on would never return.
-    @Test(.timeLimit(.minutes(2))) func adCheckStopsAtAStream() async throws {
+    @Test(.timeLimit(.minutes(2))) func optionalAdFilteringGivesRawStreamsBackToThePlayer() async throws {
         let id = HLSUpstream.add(["/endless/index.m3u8": .endless(Self.ts)])
-        #expect(await AdSkip.route(URL(string: "http://hlsproxy.test/\(id)/endless/index.m3u8")!, headers: [:]) == nil)
+        let proxy = HLSProxy(headers: [:])
+        await #expect(throws: HLSProxy.Failure.notPlaylist("mpeg-ts")) {
+            _ = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/endless/index.m3u8")!, patience: .adFiltering)
+        }
         #expect(await HLSUpstream.stopped(id))
+    }
+
+    @Test func optionalAdFilteringPreservesUpstreamRefusal() async throws {
+        let id = HLSUpstream.add([:])
+        let proxy = HLSProxy(headers: [:])
+        await #expect(throws: HLSProxy.Failure.status(404)) {
+            _ = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/missing.m3u8")!, patience: .adFiltering)
+        }
+    }
+
+    @Test func optionalFilteringTimesOutStalledRootAndRendition() async throws {
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nvariant.m3u8\n".utf8)
+        let id = HLSUpstream.add(["/slow.m3u8": .body(master, mime, delay: .seconds(10)),
+                                  "/master.m3u8": .body(master, mime),
+                                  "/variant.m3u8": .body(master, mime, delay: .seconds(10))])
+        let root = HLSProxy(headers: [:])
+        let start = ContinuousClock.now
+        await #expect(throws: (any Error).self) {
+            _ = try await root.start(url: URL(string: "http://hlsproxy.test/\(id)/slow.m3u8")!, patience: .adFiltering)
+        }
+        #expect(start.duration(to: .now) < .seconds(5))
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!, patience: .adFiltering)
+        let variant = try segmentAddress(in: try await get(address).0)
+        let renditionStart = ContinuousClock.now
+        let (_, response) = try await get(variant)
+        #expect(response.statusCode >= 500)
+        #expect(renditionStart.duration(to: .now) < .seconds(5))
+        await proxy.stop()
+    }
+
+    @Test func selectedMediaPlaylistIsCleanedWithoutDownloadingItTwice() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nunused.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nselected.m3u8\n".utf8)
+        let film = (0..<25).map { "#EXTINF:10,\nfilm/part\($0).ts\n" }.joined()
+        let selected = Data(("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nads/intro.ts\n#EXT-X-DISCONTINUITY\n"
+                             + film + "#EXT-X-ENDLIST\n").utf8)
+        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/selected.m3u8": .body(selected, mime),
+                             "/unused.m3u8": .body(playlist("unused.ts"), mime)])
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!, patience: .adFiltering)
+        #expect(try await get(address, method: "HEAD").1.statusCode == 200)
+        let localMaster = try await get(address).0
+        #expect(HLSUpstream.sent(id) == master.count)
+        let variants = String(decoding: localMaster, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        let variant = try #require(variants.last.flatMap { URL(string: String($0)) })
+        #expect(try await get(variant, method: "HEAD").1.statusCode == 200)
+        let (body, response) = try await get(variant)
+        #expect(response.statusCode == 200)
+        #expect(String(decoding: body, as: UTF8.self).split(separator: "\n").filter { $0.hasPrefix("#EXTINF:") }.count == 25)
+        #expect(HLSUpstream.sent(id) == master.count + selected.count)
+        await proxy.stop()
+    }
+
+    @Test func simultaneousHeadAndGetShareTheFirstRenditionRequest() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nvariant.m3u8\n".utf8)
+        let media = playlist("segment.ts")
+        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/variant.m3u8": .body(media, mime, delay: .milliseconds(150))])
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!, patience: .adFiltering)
+        let variant = try segmentAddress(in: try await get(address).0)
+        async let head = get(variant, method: "HEAD")
+        async let body = get(variant)
+        let (headResponse, bodyResponse) = try await (head, body)
+        #expect(headResponse.1.statusCode == 200 && bodyResponse.1.statusCode == 200)
+        #expect(HLSUpstream.sent(id) == master.count + media.count)
+        await proxy.stop()
     }
 
     /// A certificate the system refused reaches AVPlayer as 495, not 502, and its code is in the stats.
@@ -74,6 +146,39 @@ import Testing
         #expect(HLSProxy.certificate(proxy.stats.snapshot.code))
         await proxy.stop()
         await #expect(throws: URLError.self) { _ = try await HLSProxy(headers: [:]).start(url: url, patience: .retry) }
+    }
+
+    @Test func masterOnlyFetchesTheVariantThePlayerRequests() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("""
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=1000000
+            chosen.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000
+            unused.m3u8
+
+            """.utf8)
+        let chosen = playlist("\(id)/chosen.ts")
+        let unused = playlist("\(id)/unused.ts")
+        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/chosen.m3u8": .body(chosen, mime),
+                             "/unused.m3u8": .body(unused, mime)])
+        let proxy = HLSProxy(headers: [:])
+        let url = URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!
+        let address = try await proxy.start(url: url)
+        #expect(HLSUpstream.sent(id) == master.count)
+        let localMaster = try await get(address).0
+        let variant = try segmentAddress(in: localMaster)
+        let (body, response) = try await get(variant)
+        #expect(response.statusCode == 200)
+        #expect(try segmentAddress(in: body).pathExtension == "ts")
+        #expect(HLSUpstream.sent(id) == master.count + chosen.count)
+        await proxy.stop()
+
+        let recovery = HLSProxy(headers: [:])
+        _ = try await recovery.start(url: url, patience: .retryRenditions)
+        #expect(HLSUpstream.sent(id) == 2 * (master.count + chosen.count) + unused.count)
+        await recovery.stop()
     }
 
     /// After its listener is taken back, the same stream listens again on a new port, with the same names.
@@ -157,7 +262,7 @@ import Testing
 final class HLSUpstream: URLProtocol, @unchecked Sendable {
     /// `endless` sends its data, then one more MPEG-TS packet every 20 ms until the client stops it: it never ends and
     /// never goes quiet (so no idle timeout fires), and it can't outrun a slow reader into memory.
-    enum Reply { case body(Data, String), endless(Data), failure(URLError) }
+    enum Reply { case body(Data, String, delay: DispatchTimeInterval = .milliseconds(0)), endless(Data), failure(URLError) }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var routes: [String: [String: Reply]] = [:]
     nonisolated(unsafe) private static var counts: [String: Int] = [:]
@@ -200,12 +305,9 @@ final class HLSUpstream: URLProtocol, @unchecked Sendable {
         switch reply {
         case .failure(let error):
             client?.urlProtocol(self, didFailWithError: error)
-        case .body(let data, let mime):
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": mime, "Content-Length": "\(data.count)"])!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            Self.lock.withLock { Self.counts[id, default: 0] += data.count }
-            client?.urlProtocolDidFinishLoading(self)
+        case .body(let data, let mime, let delay):
+            if delay == .milliseconds(0) { send(data, mime: mime, url: url, id: id) }
+            else { DispatchQueue.global().asyncAfter(deadline: .now() + delay) { self.send(data, mime: mime, url: url, id: id) } }
         case .endless(let chunk):
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/vnd.apple.mpegurl"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -221,6 +323,15 @@ final class HLSUpstream: URLProtocol, @unchecked Sendable {
                 }
             }
         }
+    }
+    private func send(_ data: Data, mime: String, url: URL, id: String) {
+        guard stopped.withLock({ running }) else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": mime, "Content-Length": "\(data.count)"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        Self.lock.withLock { Self.counts[id, default: 0] += data.count }
+        client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {
         let id = stopped.withLock { running = false; return self.id }

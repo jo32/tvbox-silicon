@@ -1791,7 +1791,15 @@ function exploreKinds() {
     const kinds = [];
     const list = text.trim().startsWith('[') ? lenientJSON(text) : null;
     if (Array.isArray(list)) {
-        for (const k of list) if (k && typeof k === 'object' && k.title != null) kinds.push({ title: String(k.title), url: k.url == null ? '' : String(k.url) });
+        for (const k of list) if (k && typeof k === 'object' && k.title != null) {
+            // A kind's style says where its row breaks (layout_wrapBefore): a filter dimension's kinds
+            // start a row of their own instead of running on from the last dimension's (#5462).
+            let style = k.style;
+            if (typeof style === 'string') { try { style = JSON.parse(style); } catch { style = null; } }
+            const kind = { title: String(k.title), url: k.url == null ? '' : String(k.url) };
+            if (style && typeof style === 'object' && style.layout_wrapBefore) kind.wrap = true;
+            kinds.push(kind);
+        }
     } else {
         for (const piece of text.split(/(?:&&|\n)+/)) {
             if (!piece.trim()) continue;
