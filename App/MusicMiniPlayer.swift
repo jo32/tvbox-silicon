@@ -50,15 +50,19 @@ struct MusicMiniPlayer: View {
 
     var body: some View {
         let music = store.music
+let point = music.resumable
+let track = music.stripTrack
         HStack(spacing: inline ? 10 : 12) {
             HStack(spacing: inline ? 10 : 12) {
-                MusicArtwork(url: music.track?.artwork, size: inline ? 28 : 34, fades: true)
+                MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(music.track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if let failure = music.failure {
+                    Text(track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if let point {
+Text(L10n.text("Stopped at %@", MusicTime.text(point.position))).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+} else if let failure = music.failure {
                         Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(1)
                     } else if !inline {
-                        Text(music.track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,18 +72,18 @@ struct MusicMiniPlayer: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
             Group {
-                if music.failure != nil {
+                if music.failure != nil && point == nil {
                     button("arrow.clockwise", label: "Retry") { music.retry() }
                 } else if music.busy && !music.isPlaying {
                     ProgressView().frame(width: 36, height: 36)
                 } else {
-                    button(music.isPlaying ? "pause.fill" : "play.fill", label: music.isPlaying ? "Pause" : "Play") { music.toggle() }
+                    button(point == nil && music.isPlaying ? "pause.fill" : "play.fill", label: point == nil && music.isPlaying ? "Pause" : "Play") { if point != nil { music.resume() } else { music.toggle() } }
                         .contentTransition(.symbolEffect(.replace))
                 }
                 if !inline {
-                    button("forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
+                    if point == nil { button("forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance) }
                     // Closes the strip without opening Now Playing first; Continue Playing keeps the song.
-                    button("xmark", label: "Stop") { music.stop() }.font(.body).foregroundStyle(.secondary)
+                    button("xmark", label: "Stop") { music.stopAndHideStrip() }.font(.body).foregroundStyle(.secondary)
                 }
             }
             .font(.title3)
@@ -91,11 +95,12 @@ struct MusicMiniPlayer: View {
         .frame(maxHeight: .infinity)
         .contentShape(.rect)
         .modifier(NowPlayingZoomSource())
-        .onTapGesture { music.presentsPlayer = true }
+        .onTapGesture { if point == nil { music.presentsPlayer = true } }
         // A swipe across the strip changes the song, as in Music (#1569): left for the next, right for the one before.
         // The × and the menu close it.
         .simultaneousGesture(DragGesture(minimumDistance: 16)
             .onChanged { drag in
+guard point == nil else { return }
                 let width = drag.translation.width
                 guard abs(width) > abs(drag.translation.height) else { return }
                 // Past the last song (or before the first) it only gives a little.
@@ -103,6 +108,8 @@ struct MusicMiniPlayer: View {
                 swipe = moves ? width : width / 4
             }
             .onEnded { drag in
+swipe = 0
+guard point == nil else { return }
                 let width = drag.translation.width
                 if abs(width) > 60, abs(width) > abs(drag.translation.height) * 2 {
                     if width < 0 { if music.canAdvance { music.next() } }
@@ -111,13 +118,13 @@ struct MusicMiniPlayer: View {
                 withAnimation(.spring(duration: 0.3)) { swipe = 0 }
             })
         .contextMenu {
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stopAndHideStrip() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: L10n.text("Now Playing")) { music.presentsPlayer = true }
-        .accessibilityAction(named: L10n.text("Stop")) { music.stop() }
-        .accessibilityAction(named: L10n.text("Next")) { music.next() }
-        .accessibilityAction(named: L10n.text("Previous")) { music.previous() }
+        .accessibilityAction(named: L10n.text("Now Playing")) { if point == nil { music.presentsPlayer = true } }
+        .accessibilityAction(named: L10n.text("Stop")) { music.stopAndHideStrip() }
+        .accessibilityAction(named: L10n.text("Next")) { if point == nil { music.next() } }
+        .accessibilityAction(named: L10n.text("Previous")) { if point == nil { music.previous() } }
         #if DEBUG
         // `-qaNowPlaying artwork|lyrics|queue` opens Now Playing on that panel, for screenshots.
         .task { if UserDefaults.standard.string(forKey: "qaNowPlaying") != nil { music.presentsPlayer = true } }
