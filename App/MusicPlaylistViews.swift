@@ -349,6 +349,8 @@ struct MusicPlaylistView: View {
                     .controlButton()
                 }
                 .disabled(tracks.isEmpty)
+                // Caches the whole playlist, as an album's page does (#5800).
+                MusicDownloadButton(tracks: tracks).controlButton()
                 Menu {
                     Button { store.music.addToUpNext(tracks) } label: {
                         Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
