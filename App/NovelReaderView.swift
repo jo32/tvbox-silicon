@@ -920,7 +920,17 @@ struct NovelReaderView: View {
                         }
                         HStack {
                             Text(L10n.text("Speed"))
+                            #if os(tvOS)
+                            Button { speech.rate = max(Double(AVSpeechUtteranceMinimumSpeechRate), speech.rate - 0.05) } label: {
+                                Image(systemName: "minus.circle")
+                            }
+                            Text(speech.rate.formatted(.number.precision(.fractionLength(2))))
+                            Button { speech.rate = min(Double(AVSpeechUtteranceMaximumSpeechRate), speech.rate + 0.05) } label: {
+                                Image(systemName: "plus.circle")
+                            }
+                            #else
                             Slider(value: $speech.rate, in: Double(AVSpeechUtteranceMinimumSpeechRate)...Double(AVSpeechUtteranceMaximumSpeechRate))
+                            #endif
                         }
                         Text(L10n.text("Voice and speed apply when the next chapter starts." )).font(.caption).foregroundStyle(.secondary)
                     }
