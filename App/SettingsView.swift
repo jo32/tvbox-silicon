@@ -4002,6 +4002,8 @@ struct TVSettingsView: View {
                 }
             }
             TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
+                    .accessibilityIdentifier("settings.launchPage")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
@@ -4270,6 +4272,22 @@ struct TVSettingsAction: View {
             TVSettingsRowLabel(title: title, value: value, busy: busy).foregroundStyle(destructive ? Brand.rose : Color.primary)
         }
         .glassRow()
+    }
+}
+
+/// TV launch page choices (#5157): a checked list, as other TV settings pages.
+struct LaunchPageSettingsView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        TVSettingsLayout { TVSettingsHero() } list: {
+            TVSettingsSection {
+                let choices = AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }
+                ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
+                    TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
+                        .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
+                }
+            }
+        }
     }
 }
 
@@ -4890,6 +4908,16 @@ struct ProfilesView: View {
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
             SettingsGroup(footer: L10n.text("Each profile has its own subscriptions, favorites, Continue Watching, followed shows and search history. Only the main profile syncs with iCloud; downloads, accounts and settings are shared.") + "\n\n" + lockNote) {
+                // Switching waits for the subscriptions to finish loading or refreshing; without a word
+                // here the rows just look enabled and do nothing (#5288).
+                if store.importing {
+                    HStack(spacing: 12) {
+                        ProgressView().appControlSize(.small)
+                        Text(L10n.text("Subscriptions are refreshing — profile switching will be available when it finishes."))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {

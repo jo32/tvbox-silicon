@@ -409,6 +409,7 @@ struct AccountView: View {
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
             if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
+            if social.sharing, let id = social.id { myProfileRow(id) }
             #else
             Toggle(isOn: sharing) {
                 Label { Text(L10n.text("Share What I Watch")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .teal) }
@@ -421,8 +422,17 @@ struct AccountView: View {
                 .disabled(accounts.busy)
                 .accessibilityIdentifier("account.audience.history")
             }
+            if social.sharing, let id = social.id { myProfileRow(id) }
             #endif
         }
+    }
+
+    /// The profile others open, as they see it, with its Share button (the link to its web page, or a picture).
+    private func myProfileRow(_ id: String) -> some View {
+        SettingsLinkRow(symbol: "person.crop.circle.fill", tint: .blue, title: L10n.text("View My Profile")) {
+            AudienceProfileView(id: id, person: .me ?? Audience.Person(id: id, name: "", avatar: nil))
+        }
+        .accessibilityIdentifier("account.audience.profile")
     }
 
     private func setHistoryShown(_ shown: Bool) {

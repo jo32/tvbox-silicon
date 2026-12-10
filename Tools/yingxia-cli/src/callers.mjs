@@ -9,11 +9,11 @@ export class HttpCaller {
     constructor({ site, origin }) { this.site = site; this.origin = origin; this.runtime = 'api'; this.kind = 'api'; }
     async call(params) {
         const started = Date.now();
-        const endpoint = toURL(this.site.api, this.origin);
+        const url = new URL(toURL(this.site.api, this.origin));
         const query = new URLSearchParams(params);
         const ext = this.site.ext;
         if (ext !== undefined && ext !== null) query.set('extend', typeof ext === 'string' ? ext : JSON.stringify(ext));
-        const url = endpoint.href + (endpoint.href.includes('?') ? '&' : '?') + query;
+        for (const [key, value] of query) url.searchParams.set(key, value);
         const headers = this.site.header && typeof this.site.header === 'object' ? this.site.header : {};
         let data;
         try { ({ data } = await fetchBytes(url, { headers, timeout: 30000 })); }
