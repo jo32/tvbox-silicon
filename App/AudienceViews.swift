@@ -105,14 +105,11 @@ struct AudienceStack: View {
 struct AudienceCoverBadge: View {
     let work: String
     var size: CGFloat = 22
-    /// Room before the faces, only while they show: beside a hero's scores an empty badge takes no room.
-    var gap: CGFloat = 0
     @State private var entry: AudienceStore.Entry
 
-    init(work: String, size: CGFloat = 22, gap: CGFloat = 0) {
+    init(work: String, size: CGFloat = 22) {
         self.work = work
         self.size = size
-        self.gap = gap
         _entry = State(initialValue: AudienceStore.shared.entry(work))
     }
 
@@ -121,7 +118,6 @@ struct AudienceCoverBadge: View {
             if let summary = entry.summary, !summary.people.isEmpty {
                 AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                    .padding(.leading, gap)
                     .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
             }
         }

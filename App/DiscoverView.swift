@@ -970,7 +970,33 @@ private struct DiscoverHeroCarousel: View {
             #endif
         }
         .frame(height: height)
+        // The latest people who watched the title on show, in the cover's top-left corner, level with the buttons
+        // at the top right (App/AudienceViews.swift). Nothing shows when nobody watched.
+        .overlay(alignment: .topLeading) {
+            if let selectedID {
+                GeometryReader { proxy in
+                    AudienceCoverBadge(work: selectedID, size: Self.faceSize)
+                        .id(selectedID).transition(.opacity)
+                        .padding(.leading, Self.faceLeading)
+                        .padding(.top, Self.faceTop(proxy.safeAreaInsets.top))
+                }
+                .animation(.easeOut(duration: 0.25), value: selectedID)
+                .allowsHitTesting(false)
+            }
+        }
     }
+
+    #if os(tvOS)
+    // Level with the search and assistant buttons (76 points, 50 from the top).
+    private static let faceSize: CGFloat = 44
+    private static var faceLeading: CGFloat { DiscoverLayout.gutter }
+    private static func faceTop(_ inset: CGFloat) -> CGFloat { 50 + (76 - faceSize) / 2 }
+    #else
+    // The cover runs under the status and navigation bars: centred on the navigation bar, the inset's last 44 points.
+    private static let faceSize: CGFloat = 26
+    private static let faceLeading: CGFloat = 20
+    private static func faceTop(_ inset: CGFloat) -> CGFloat { max(8, inset - 22 - faceSize / 2) }
+    #endif
 
     #if os(macOS)
     private func heroArrow(_ symbol: String, label: String, to index: Int) -> some View {
@@ -1281,11 +1307,7 @@ private struct DiscoverHero: View {
                 Text("「\(item.displayName)」" + item.displayOverview)
                     .font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)
                     .frame(height: 34, alignment: .top).padding(.top, 5)
-                // The scores, then the latest people who watched it, as the covers below show them (App/AudienceViews.swift).
-                HStack(spacing: 0) {
-                    CatalogRatings(item: item.addingRatings(details?.ratings), size: 14, onPicture: true)
-                    AudienceCoverBadge(work: item.key, size: 22, gap: 10)
-                }.frame(height: 24).padding(.top, 6)
+                CatalogRatings(item: item.addingRatings(details?.ratings), size: 14, onPicture: true).frame(height: 24).padding(.top, 6)
             }
             .padding(.horizontal, 30).padding(.bottom, 42)
             .frame(width: proxy.size.width, height: proxy.size.height)
