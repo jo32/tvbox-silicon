@@ -2,6 +2,20 @@ import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
 
+/// Drag payload for reordering subscription cards (#5911), kept distinct
+/// from the plain-text address site cards drag.
+private struct SubscriptionDragPayload: Codable, Transferable {
+    let address: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .subscriptionDrag)
+    }
+}
+
+private extension UTType {
+    static let subscriptionDrag = UTType(exportedAs: "com.tvbox.yingxia.subscription-drag", conformingTo: .data)
+}
+
 // MARK: The Sources tab
 
 /// The Sources tab: everything that brings videos, live TV, music, comics and books into the app, and every account
@@ -16,6 +30,7 @@ struct SourcesLibraryView: View {
     @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = SubscriptionAutoUpdate.current().rawValue
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
+        @State private var subscriptionDropTarget: String?
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
     @State private var signingIn: CloudProvider?
@@ -375,6 +390,31 @@ struct SourcesLibraryView: View {
         }
         .tileButton()
         .contextMenu { subscriptionMenu(entry) }
+                #if !os(tvOS)
+                .draggable(SubscriptionDragPayload(address: entry.address))
+                .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
+                    subscriptionDropTarget = nil
+                    guard items.count == 1, let dragged = items.first?.address,
+                          dragged != entry.address,
+                          let draggedEntry = store.subscriptions.first(where: { $0.address == dragged }),
+                          !store.isFiledAway(draggedEntry, groups: groups) else { return false }
+                    withAnimation { store.moveSubscription(address: dragged, toAddress: entry.address) }
+                    return true
+                } isTargeted: { targeted in
+                    if targeted {
+                        subscriptionDropTarget = entry.address
+                    } else if subscriptionDropTarget == entry.address {
+                        subscriptionDropTarget = nil
+                    }
+                }
+                .overlay {
+                    if subscriptionDropTarget == entry.address {
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(Color.accentColor, lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                #endif
         .accessibilityIdentifier("sources.subscription." + entry.title)
     }
 
