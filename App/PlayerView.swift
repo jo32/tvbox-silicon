@@ -3993,10 +3993,11 @@ struct PlaybackBadgeRow: View {
     }
 
     private enum Metrics {
+        // The pictures' drawn height (BadgePicture trims their margins): a little taller than the tags' capitals.
         #if os(tvOS)
-        static let height: CGFloat = 44, spacing: CGFloat = 14
+        static let height: CGFloat = 26, spacing: CGFloat = 12
         #else
-        static let height: CGFloat = 24, spacing: CGFloat = 8
+        static let height: CGFloat = 14, spacing: CGFloat = 7
         #endif
     }
 }
