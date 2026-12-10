@@ -176,9 +176,9 @@ struct WatchNowPhonePage: View {
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
-            if !store.visibleFavorites.isEmpty {
+            if !store.homeFavorites.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
-                    ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                    ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }

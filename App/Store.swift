@@ -306,6 +306,9 @@ import TVCore
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
+    var homeFavorites: [FavoriteItem] { visibleFavorites.filter { $0.kind != .music } }
+
     /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
     var visibleKinds: [FavoriteKind] {
         let present = Set(visibleFavorites.map(\.kind))
