@@ -3799,3 +3799,4 @@
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "訂閱正在重新整理，完成後即可切換使用者。";

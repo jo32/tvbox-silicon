@@ -3799,3 +3799,4 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";
