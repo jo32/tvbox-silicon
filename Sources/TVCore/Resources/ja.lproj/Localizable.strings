@@ -360,7 +360,6 @@
 "Run Test" = "テストを実行";
 "Check" = "確認";
 
-"The plugin exceeds 20 MB." = "プラグインが20 MBを超えています。";
 "Components prepared: %lld · reused: %lld" = "準備済み %lld 個・再利用 %lld 個";
 "Checking saved plugin…" = "保存済みプラグインを確認中…";
 "Downloading plugin…" = "プラグインをダウンロード中…";
@@ -3366,6 +3365,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "各ソースのホームページを %lld 件ずつ問い合わせます。失敗したソースや時間内に応答しないソースがここに表示されます。選ばない限り、何も隠されません。";
 "Not checked yet" = "まだチェックしていません";
 "No answer in %lld seconds" = "%lld 秒以内に応答なし";
+"Respond Within" = "応答の制限時間";
 "Close Yingxia and open it again to use the new language." = "新しい言語は映匣を閉じて開き直すと反映されます。";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "コメントが長すぎます。%lld 文字以内にしてください。";
 "Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
 "Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";

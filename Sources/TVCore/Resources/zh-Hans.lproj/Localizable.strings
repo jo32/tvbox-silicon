@@ -360,7 +360,6 @@
 "Run Test" = "运行测试";
 "Check" = "检查";
 
-"The plugin exceeds 20 MB." = "插件超过 20 MB。";
 "Components prepared: %lld · reused: %lld" = "已准备 %lld 个组件 · 已复用 %lld 个";
 "Checking saved plugin…" = "正在检查本地插件…";
 "Downloading plugin…" = "正在下载插件…";
@@ -3366,6 +3365,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "依次请求每个源的首页，每次 %lld 个。请求失败或超时未响应的源会列在这里；除非你选择隐藏，不会隐藏任何源。";
 "Not checked yet" = "尚未检测";
 "No answer in %lld seconds" = "%lld 秒内无响应";
+"Respond Within" = "响应时限";
 "Close Yingxia and open it again to use the new language." = "关闭映匣后重新打开，即可使用新语言。";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3825,3 +3825,4 @@
 "The note is too long. Keep it under %lld characters." = "推荐语太长了，请控制在 %lld 字以内。";
 "Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
 "Couldn't save this recommendation." = "无法保存这条推荐。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";
