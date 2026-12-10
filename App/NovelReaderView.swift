@@ -633,6 +633,9 @@ struct NovelReaderView: View {
                 ProgressView().appControlSize(.large)
             }
             if chrome { controls.transition(.opacity) }
+            #if os(iOS)
+            ReaderMusicStrip(clearance: 150, chromeShown: chrome)
+            #endif
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
