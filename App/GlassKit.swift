@@ -91,7 +91,26 @@ extension View {
     /// A row of player buttons in one glass capsule, as a toolbar groups its items. A glass circle for each button
     /// read as a string of loose bubbles.
     func chromeGroup(inset: CGFloat = 0) -> some View {
-        padding(inset).playerSurface(.regular, in: Capsule()).environment(\.chromeGrouped, true)
+        padding(inset).modifier(ChromeGroupSurface()).environment(\.chromeGrouped, true)
+    }
+}
+
+/// The group's capsule. On iPhone and iPad the glass is drawn behind the buttons rather than around them: a menu
+/// opened from a button inside the glass grew out of the whole capsule and shrank back into it, which showed for a
+/// moment as a long white bar over the picture with the buttons gone (#4883, #5829). Behind them, each menu opens
+/// from and closes into its own button. Classic controls keep their shadow on the symbols themselves.
+private struct ChromeGroupSurface: ViewModifier {
+    @Environment(\.classicPlayerControls) private var classic
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(iOS)
+        if classic {
+            content.playerSurface(.regular, in: Capsule())
+        } else {
+            content.background { Capsule().fill(.clear).playerSurface(.regular, in: Capsule()) }
+        }
+        #else
+        content.playerSurface(.regular, in: Capsule())
+        #endif
     }
 }
 #endif
@@ -1679,12 +1698,12 @@ struct PosterCard: View {
         self.badges = badges; self.shape = shape; self.measured = measured
     }
     init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
-        name = video.name; poster = video.poster; headers = video.posterHeaders; remarks = video.remarks
+        name = video.displayName; poster = video.poster; headers = video.posterHeaders; remarks = video.displayRemarks
         self.shape = shape; self.measured = measured
     }
     init(recommendation: Recommendation, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
-        name = recommendation.name; poster = recommendation.poster?.url
-        headers = recommendation.poster?.headers ?? [:]; remarks = recommendation.remarks
+        name = ContentText.display(recommendation.name); poster = recommendation.poster?.url
+        headers = recommendation.poster?.headers ?? [:]; remarks = ContentText.display(recommendation.remarks)
         self.shape = shape; self.measured = measured
     }
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.

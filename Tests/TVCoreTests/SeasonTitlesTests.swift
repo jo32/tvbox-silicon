@@ -15,6 +15,16 @@ import Testing
         #expect(SeasonTitles.parse("Mission S") == ("Mission S", nil))
     }
 
+    @Test func seasonChangesAreDetected() {
+        #expect(SeasonTitles.isSeasonChange(from: "第1季", to: "第4季"))
+        #expect(SeasonTitles.isSeasonChange(from: "第4季", to: "第1季"))
+        #expect(!SeasonTitles.isSeasonChange(from: "第1季", to: "第1季"))
+        #expect(!SeasonTitles.isSeasonChange(from: "线路1", to: "第4季"))
+        #expect(!SeasonTitles.isSeasonChange(from: "第1季", to: "4K线"))
+        #expect(!SeasonTitles.isSeasonChange(from: "线路1", to: "线路2"))
+        #expect(SeasonTitles.isSeasonChange(from: "Wednesday Season 2", to: "Wednesday Season 3"))
+    }
+
     @Test func chineseNumbers() {
         #expect(SeasonTitles.number(chinese: "十") == 10)
         #expect(SeasonTitles.number(chinese: "十六") == 16)

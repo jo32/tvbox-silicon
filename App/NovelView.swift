@@ -185,19 +185,19 @@ struct NovelExploreBrowse: View {
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(store.explorable) { item in
-                        Chip(title: item.name, selected: item.key == source.key) { store.exploreSource = item.key }
+                        Chip(title: ContentText.display(item.name), selected: item.key == source.key) { store.exploreSource = item.key }
                     }
                 }
             }
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     if let heading = group.heading {
-                        Text(heading).font(.headline).foregroundStyle(.secondary)
+                        Text(ContentText.display(heading)).font(.headline).foregroundStyle(.secondary)
                     }
                     ChipRow {
                         HStack(spacing: 10) {
                             ForEach(group.entries, id: \.key) { entry in
-                                Chip(title: entry.kind.title, selected: entry.key == current?.key) { selected = entry.key }
+                                Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key) { selected = entry.key }
                             }
                         }
                     }
@@ -207,7 +207,7 @@ struct NovelExploreBrowse: View {
                     HStack(spacing: 10) {
                         ForEach(orderedLists, id: \.key) { entry in
                             let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: entry.key)
-                            Chip(title: entry.kind.title, selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
+                            Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
                                 .pinTabMenu(pinned: pinned) {
                                     appStore.pinnedTabs.toggle(scope: listPinScope, id: entry.key)
                                     if !pinned { selected = entry.key }
@@ -228,7 +228,7 @@ struct NovelExploreBrowse: View {
                 // every name to change the explore source (#4020).
                 Button { choosingSource = true } label: {
                     HStack(spacing: 6) {
-                        Text(source.name).lineLimit(1)
+                        Text(ContentText.display(source.name)).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .font(.subheadline.weight(.semibold))
@@ -246,14 +246,14 @@ struct NovelExploreBrowse: View {
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     if let heading = group.heading {
-                        Text(heading).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(ContentText.display(heading)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                     }
-                    SourceStrip(items: group.entries.map { .init(id: $0.key, name: $0.kind.title) },
+                    SourceStrip(items: group.entries.map { .init(id: $0.key, name: ContentText.display($0.kind.title)) },
                                 selection: current?.key ?? "", select: { selected = $0 })
                         .environment(\.glassControls, false)
                 }
             } else if lists.count > 1 {
-                SourceStrip(items: orderedLists.map { .init(id: $0.key, name: $0.kind.title, pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.key)) },
+                SourceStrip(items: orderedLists.map { .init(id: $0.key, name: ContentText.display($0.kind.title), pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: $0.key)) },
                             selection: current?.key ?? "", select: { selected = $0 },
                             actions: { id in AnyView(PinTabButton(pinned: appStore.pinnedTabs.contains(scope: listPinScope, id: id)) {
                                 appStore.pinnedTabs.toggle(scope: listPinScope, id: id)
@@ -298,7 +298,7 @@ struct NovelExploreSourcePicker: View {
                     ForEach(shown) { item in
                         Button { pick(item.key); dismiss() } label: {
                             HStack {
-                                Text(item.name)
+                                Text(ContentText.display(item.name))
                                 Spacer()
                                 if item.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                             }
@@ -500,7 +500,7 @@ struct NovelSearchView: View {
     private func caption(_ hit: NovelSearchHit) -> String {
         let count = hit.books.count
         let sources = count == 1 ? store.name(of: hit.book.sourceKey) : L10n.text("%lld sources", count)
-        return hit.book.author.isEmpty ? sources : hit.book.author + " · " + sources
+        return ContentText.display(hit.book.author.isEmpty ? sources : hit.book.author + " · " + sources)
     }
 
     @ViewBuilder private var progress: some View {
@@ -541,7 +541,7 @@ struct NovelSearchView: View {
                 Button {
                     store.searchSourceKey = current.key; store.searchGroup = nil
                 } label: {
-                    Label(current.name, systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
+                    Label(ContentText.display(current.name), systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
                 }
                 .accessibilityLabel(L10n.text("Current Source"))
             }
@@ -557,10 +557,10 @@ struct NovelSearchView: View {
             HStack(spacing: 10) {
                 Chip(title: L10n.text("All Sources (%lld)", store.searchable.count), selected: store.searchGroup == nil && store.searchSourceKey == nil) { store.searchSourceKey = nil; store.searchGroup = nil }
                 ForEach(store.searchGroups.prefix(30), id: \.name) { group in
-                    Chip(title: "\(group.name) (\(group.count))", selected: store.searchGroup == group.name) { store.searchSourceKey = nil; store.searchGroup = group.name }
+                    Chip(title: "\(ContentText.display(group.name)) (\(group.count))", selected: store.searchGroup == group.name) { store.searchSourceKey = nil; store.searchGroup = group.name }
                 }
                 if let current = store.currentSearchSource {
-                    Chip(title: current.name, selected: store.searchSourceKey == current.key) {
+                    Chip(title: ContentText.display(current.name), selected: store.searchSourceKey == current.key) {
                         store.searchSourceKey = current.key; store.searchGroup = nil
                     }
                 }

@@ -65,12 +65,12 @@ public enum DoubanCatalog {
         }
     }
 
-    /// Douban names each season as its own title ("现在就出发 第四季", and for some shows the year: "我家那闺女2026");
+    /// Douban names each season as its own title ("现在就出发 第四季", and for some shows the year, "我家那闺女2026", or a number, "恋爱兄妹2");
     /// TMDB has one series with seasons. A film keeps its name ("银翼杀手2049").
     public static func searchTitle(_ item: Item) -> String {
         let title = item.title
         var pattern = #"\s*第[一二三四五六七八九十百零〇\d]+季$"#
-        if item.mediaType == .tv { pattern = #"(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d)$"# }
+        if item.mediaType == .tv { pattern = #"(\s*第[一二三四五六七八九十百零〇\d]+季|(?<=\D)\s*(19|20)\d\d|(?<=\p{Han})\s*[2-9])$"# }
         guard let range = title.range(of: pattern, options: .regularExpression), range.lowerBound > title.startIndex else { return title }
         return String(title[..<range.lowerBound])
     }
@@ -86,11 +86,70 @@ public enum DoubanCatalog {
             guard !season, let year = item.year, let other = result.year else { return true }
             return abs(year - other) <= 1
         }
+        // A season TMDB lists on its own, under Douban's whole name, first.
+        let whole = CatalogDanmakuMatcher.normalized(item.title)
+        if season, let own = kind.first(where: { CatalogDanmakuMatcher.normalized($0.name) == whole || $0.originalName.map(CatalogDanmakuMatcher.normalized) == whole }) {
+            return own
+        }
         let named = kind.filter { CatalogDanmakuMatcher.normalized($0.name) == key || $0.originalName.map(CatalogDanmakuMatcher.normalized) == key }
         if let exact = named.first(where: yearFits) { return exact }
         // Douban and TMDB often spell a title differently (punctuation, a subtitle): the best result of that kind
         // and year is still the work, when Douban gave a year to check it by.
         guard !season, item.year != nil else { return nil }
         return kind.first { $0.year != nil && yearFits($0) }
+    }
+}
+
+// MARK: TMDB titles for Douban's
+
+extension DoubanCatalog {
+    /// The most titles one request asks the Worker about.
+    public static let matchesPerRequest = 40
+
+    /// Douban titles' TMDB titles as the TMDB Worker matched them, by `match(_:in:)`'s rule, once for everyone
+    /// (Services/tmdb-match/src/douban-tmdb.ts). `matches` holds nil where TMDB has no title that fits; `pending`
+    /// lists the titles it hasn't looked up yet (it looks up a few a request), to ask about again shortly.
+    public struct TMDBMatches: Sendable, Equatable {
+        public let matches: [String: TMDBMatch.SearchResult?]
+        public let pending: [String]
+        public init(matches: [String: TMDBMatch.SearchResult?], pending: [String]) {
+            self.matches = matches
+            self.pending = pending
+        }
+    }
+
+    public static func tmdbMatches(_ items: [Item], session: URLSession = .shared) async throws -> TMDBMatches {
+        struct Asked: Encodable { let id: String; let title: String; let year: Int?; let kind: String }
+        var request = URLRequest(url: TMDBMatch.base.appending(path: "douban/tmdb"), timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = try JSONEncoder().encode(["items": items.prefix(matchesPerRequest).map {
+            Asked(id: $0.id, title: $0.title, year: $0.year, kind: $0.mediaType.rawValue)
+        }])
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw URLError(.badServerResponse) }
+        return try decodeTMDBMatches(data)
+    }
+
+    static func decodeTMDBMatches(_ data: Data) throws -> TMDBMatches {
+        struct Found: Decodable {
+            let mediaType: TMDBMatch.MediaType
+            let id: Int
+            let name: String
+            let originalName: String?
+            let year: Int?
+            let poster: URL?
+            let backdrop: URL?
+            let overview: String?
+        }
+        struct Body: Decodable { let matches: [String: Found?]; let pending: [String]? }
+        let body = try JSONDecoder().decode(Body.self, from: data)
+        return TMDBMatches(matches: body.matches.mapValues { found in
+            found.map {
+                TMDBMatch.SearchResult(mediaType: $0.mediaType, id: $0.id, name: $0.name, originalName: $0.originalName, year: $0.year,
+                                       poster: $0.poster, backdrop: $0.backdrop, overview: $0.overview, sources: 0)
+            }
+        }, pending: body.pending ?? [])
     }
 }

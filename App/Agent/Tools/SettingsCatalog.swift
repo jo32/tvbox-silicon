@@ -220,6 +220,9 @@ import TVCore
             write: { store, value in
                 if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
             }))
+        list.append(flag("source_text_script", ContentText.key, "Show Source Text in the App's Script", page: general, standard: false,
+                         anchor: "contentScript", keywords: ["simplified", "traditional", "script", "简体", "繁体", "繁體", "简繁", "转换"],
+                         available: { _ in ContentText.offered }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         #if os(tvOS)
@@ -237,7 +240,8 @@ import TVCore
         list.append(flag("icloud_sync", CloudSync.enabledKey, "iCloud Sync", page: general, standard: true, anchor: "iCloudSync",
                          keywords: ["sync", "同步"], available: { $0.cloudSync != nil },
                          changed: { store, on in store.cloudSync?.setEnabled(on) }))
-        list.append(flag("update_subscriptions_on_launch", Store.autoUpdateKey, "Update on Launch", page: general, standard: false,
+        list.append(integers("update_subscriptions_on_launch", Store.autoUpdateIntervalKey, "Auto Update Subscriptions", page: general, standard: 0,
+                         choices: { SubscriptionAutoUpdate.allCases.map { ($0.rawValue, $0.title) } },
                          keywords: ["subscription", "refresh", "订阅", "更新"], available: { !$0.subscriptions.isEmpty }))
 
         // Watch Now
@@ -307,26 +311,37 @@ import TVCore
         list.append(numbers("subtitle_search_time_limit", SubtitleSearchPolicy.timeLimitKey, "Search Time Limit", page: subtitles,
                             standard: SubtitleSearchPolicy.defaultTimeLimit, choices: { SubtitleSearchPolicy.timeLimits },
                             label: seconds, anchor: "subtitleSources", keywords: ["subtitles", "字幕"]))
-        #if os(iOS)
-        list.append(flag("show_video_tags", PlaybackTags.key, "Show Video Tags", page: playback, standard: true, anchor: "playback"))
-        list.append(flag("skip_ads", AdSkip.key, "Skip Ad Segments", page: playback, standard: true, anchor: "playback",
+        // Ad skipping and keeping the controls up steer playback on every platform, and each now has
+        // a row on the Mac and Apple TV pages too, not only on iPhone and iPad.
+        list.append(flag("skip_ads", AdSkip.key, "Skip Ad Segments", page: playback, standard: true,
+                         anchor: AppTools.platform == "macOS" ? "playback.skipAds" : "playback",
                          keywords: ["ads", "advert", "广告"]))
-        list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
-                         anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(flag("keep_controls_visible", PlayerControlsVisibility.key, "Keep Controls Visible", page: controls,
-                         standard: false, anchor: "playback"))
+                         standard: false, anchor: AppTools.platform == "macOS" ? "playback.keepControls" : "playback"))
+        #if !os(tvOS)
+        // The desktop player reads these three as well; Apple TV's transport bar does not.
         list.append(numbers("controls_hide_delay", PlayerControlsHideDelay.key, "Controls Hide After", page: controls,
                             standard: 0, choices: { [0] + PlayerControlsHideDelay.choices },
                             label: { $0 == 0 ? L10n.text("Default") : L10n.text("%g s", $0) },
-                            anchor: "playback", keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))
+                            anchor: AppTools.platform == "macOS" ? "playback.controlsHideDelay" : "playback",
+                            keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))
+        list.append(numbers("touch_and_hold_speed", SpeedBoost.key, "Touch and Hold Speed", page: gestures, standard: SpeedBoost.standard,
+                            // The Mac's held arrow key has no Off (its page offers none), so neither does the assistant there.
+                            choices: { (AppTools.platform == "macOS" ? [] : [SpeedBoost.off]) + SpeedBoost.startRates },
+                            label: { $0 == SpeedBoost.off ? L10n.text("Off") : PlaybackSpeed.speedLabel(Float($0)) },
+                            anchor: AppTools.platform == "macOS" ? "playback.holdSpeed" : "playback",
+                            keywords: ["long press", "hold", "arrow", "长按", "倍速"]))
+        list.append(numbers("skip_interval", SkipInterval.key, "Skip Interval", page: gestures, standard: SkipInterval.standard,
+                            choices: { SkipInterval.choices }, label: seconds,
+                            anchor: AppTools.platform == "macOS" ? "playback.skipInterval" : "playback",
+                            keywords: ["seek", "skip", "快进", "快退"]))
+        #endif
+        #if os(iOS)
+        list.append(flag("show_video_tags", PlaybackTags.key, "Show Video Tags", page: playback, standard: true, anchor: "playback"))
+        list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
+                         anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
-        list.append(numbers("touch_and_hold_speed", SpeedBoost.key, "Touch and Hold Speed", page: gestures, standard: SpeedBoost.standard,
-                            choices: { [SpeedBoost.off] + SpeedBoost.startRates },
-                            label: { $0 == SpeedBoost.off ? L10n.text("Off") : PlaybackSpeed.speedLabel(Float($0)) },
-                            anchor: "playback", keywords: ["long press", "长按", "倍速"]))
-        list.append(numbers("skip_interval", SkipInterval.key, "Skip Interval", page: gestures, standard: SkipInterval.standard,
-                            choices: { SkipInterval.choices }, label: seconds, anchor: "playback", keywords: ["seek", "快进"]))
         list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,
                           choices: {
                               [("playPause", L10n.text("Play/Pause")), ("seek", L10n.text("Seek"))]

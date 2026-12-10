@@ -86,15 +86,18 @@ extension MusicPlaylistReader {
     static func spotifyEmbed(_ page: String) -> MusicImportedPlaylist? {
         guard let data = embeddedJSON(in: page, after: #"id="__NEXT_DATA__""#),
               let entity = data[path: "props", "pageProps", "state", "data", "entity"], let name = entity["name"]?.string ?? entity["title"]?.string else { return nil }
-        let songs: [MusicImportSong] = (entity["trackList"]?.array ?? []).compactMap { item in
+        let tracks = entity["trackList"]?.array ?? []
+        let songs: [MusicImportSong] = tracks.compactMap { item in
             guard let title = item["title"]?.string, !title.isEmpty else { return nil }
             let artists = (item["subtitle"]?.string ?? "").components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return MusicImportSong(title: title, artists: artists, duration: item["duration"]?.double.map { $0 / 1000 })
         }
         let cover = entity[path: "coverArt", "sources"]?.array?.compactMap { $0["url"]?.string }.first
-        // The page never says how long the playlist is: a full page of songs may be only the start.
+        // The page never says how long the playlist is: a full page may be only the start. Judged by the
+        // raw list, not the songs kept: title-less tracks (unavailable, local files) are dropped above,
+        // and a full page short of them read as a whole 97-song playlist, notice and all (#5799).
         return MusicImportedPlaylist(service: .spotify, name: name, cover: cover.flatMap(URL.init(string:)), owner: entity["subtitle"]?.string,
-                                     songs: songs, total: songs.count >= spotifyEmbedLimit ? nil : songs.count)
+                                     songs: songs, total: tracks.count >= spotifyEmbedLimit ? nil : songs.count)
     }
 
     // MARK: YouTube Music

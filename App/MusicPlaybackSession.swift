@@ -183,6 +183,12 @@ typealias MusicTrack = TVCore.MusicTrack
     private var prepared: MusicPreparedSelection?
     private var preparedFor: String?
     private var prepareTask: Task<Void, Never>?
+    /// The beginning of the next song's stream, fetched once its channel is found, which the song starts from: connecting
+    /// to the stream and its first seconds kept the queue silent for seconds between songs, as the search did before
+    /// #834 (`StreamPrecache`, as the video player fetches the next episode's).
+    @ObservationIgnored private let precache = StreamPrecache()
+    /// How much of the next song is fetched ahead: a minute and more of a lossless song, most of a 320 kbps one.
+    static let precacheMegabytes = 8
     /// AVPlayer gets this long from a stream being set to sound playing before the stream counts as failed.
     static let startWindow: Duration = .seconds(10)
 
@@ -767,7 +773,17 @@ typealias MusicTrack = TVCore.MusicTrack
             guard let selection else { Diagnostics.shared.record(.info, "music", "next song not ready"); return }
             self.prepared = MusicPreparedSelection(trackID: next.id, selection: selection, cache: cache)
             Diagnostics.shared.record(.info, "music", String(format: "next song ready after %.1fs", Date().timeIntervalSince(started)))
+            // An own song is found again when it starts, and a crossfade sets the next song on its own player ahead.
+            if !next.isOwn, !self.sound.settings.crossfade { self.warm(selection) }
         }
+    }
+
+    /// Fetches the beginning of the next song's stream (`precache`) while this one plays its last seconds. Fails
+    /// quietly: the song then plays from its address as before.
+    private func warm(_ selection: MusicPlaybackSelection) {
+        guard let fileExtension = selection.precacheExtension else { return }
+        let precache = precache, stream = selection.stream, megabytes = Self.precacheMegabytes
+        Task { await precache.warm(stream.url, headers: stream.headers, megabytes: megabytes, fileExtension: fileExtension) }
     }
 
     /// How long before the end the next song is found: earlier with crossfade on, whose fade may start once the song
@@ -868,7 +884,16 @@ typealias MusicTrack = TVCore.MusicTrack
             self.cache = ready.cache
             attempts = ready.selection.attempts
             let length = ready.selection.probe.duration ?? track.duration
-            start(ready.selection, at: resumeAt.flatMap { seconds in length.map { seconds < $0 - 5 } == true ? seconds : nil }, run: run)
+            let at = resumeAt.flatMap { seconds in length.map { seconds < $0 - 5 } == true ? seconds : nil }
+            guard ready.selection.precacheExtension != nil else { start(ready.selection, at: at, run: run); return }
+            // From the beginning of its stream fetched while the last song ended, when it is there by now.
+            let precache = precache, address = ready.selection.stream.url
+            task = Task {
+                let local = await precache.served(address)
+                guard self.generation == run else { return }
+                if local != nil { Diagnostics.shared.record(.info, "music", "next song starts from its precached beginning") }
+                self.start(ready.selection, at: at, run: run, from: local)
+            }
             return
         }
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
@@ -889,12 +914,14 @@ typealias MusicTrack = TVCore.MusicTrack
         }
     }
 
-    private func start(_ selection: MusicPlaybackSelection, at seconds: Double?, run: UUID, handoff: MusicCrossfadeHandoff? = nil) {
+    /// `local`: the relay's address of the stream's beginning fetched ahead (`precache`), played in its place.
+    private func start(_ selection: MusicPlaybackSelection, at seconds: Double?, run: UUID, handoff: MusicCrossfadeHandoff? = nil,
+                       from local: URL? = nil) {
         if handoff == nil { tearDownItem() }
         self.selection = selection
         duration = selection.probe.duration ?? track?.duration
         let stream = selection.stream
-        setItem(url: stream.url, headers: stream.headers, precise: selection.probe.format.codec.needsPreciseTiming,
+        setItem(url: stream.url, local: local, headers: stream.headers, precise: selection.probe.format.codec.needsPreciseTiming,
                 metadata: track ?? selection.track, at: seconds, run: run, handoff: handoff)
         loadLyrics(for: selection)
         widen(after: selection)
@@ -936,7 +963,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Plays a stream, watching for its failure and its end, and for no sound within the start window.
     /// `precise` for a stream AVFoundation would otherwise seek by guesswork (`MusicCodec.needsPreciseTiming`).
     /// `handoff`: the item already set on its own player for a crossfade, which is the session's player by now.
-    @discardableResult private func setItem(url: URL, headers: [String: String], precise: Bool, metadata track: MusicTrack,
+    /// `local`: the relay's address the stream plays from instead (`precache`); `url` stays the stream's own.
+    @discardableResult private func setItem(url: URL, local: URL? = nil, headers: [String: String], precise: Bool, metadata track: MusicTrack,
                                             at seconds: Double?, run: UUID, handoff: MusicCrossfadeHandoff? = nil) -> AVPlayerItem {
         activateAudioSession()
         let item: AVPlayerItem
@@ -944,7 +972,7 @@ typealias MusicTrack = TVCore.MusicTrack
             item = handoff.item
             clockMayPassEnd = handoff.mayPassEnd
         } else {
-            let made = Self.makeItem(url: url, headers: headers, precise: precise)
+            let made = Self.makeItem(url: local ?? url, headers: local == nil ? headers : [:], precise: precise)
             item = made.item
             clockMayPassEnd = made.mayPassEnd
         }
@@ -1834,6 +1862,8 @@ typealias MusicTrack = TVCore.MusicTrack
         #if !os(macOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
+        Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")
         #endif
     }
 }

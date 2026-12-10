@@ -26,6 +26,16 @@ import CoreAudio
         AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
         #endif
     }
+    /// The session's mode and the system volume, for the same reports (#5314, #5768): every video and every song logs
+    /// them as it starts, so one report shows what each played with.
+    nonisolated static func audioLevels() -> String {
+        #if os(macOS)
+        ""
+        #else
+        let session = AVAudioSession.sharedInstance()
+        return " mode=\(session.mode.rawValue) output=\(String(format: "%.2f", session.outputVolume))"
+        #endif
+    }
     #if !os(macOS)
     /// The output changing while a video plays (a Bluetooth speaker joining or leaving, headphones), for reports of
     /// sound that stopped or came out too loud (#1991, #1426). Registered once, for every player.
@@ -446,7 +456,8 @@ import CoreAudio
     /// waiting screen before the repackaged video came. The player is muted for that while, and `muted` keeps
     /// showing the viewer's own choice; the sound comes back with the picture, an error, or the viewer's unmute.
     @ObservationIgnored private var soundHeld = false
-    /// The item whose stream lists a picture (`HLSPicture.listed`): only its sound is held. Radio never is.
+    /// The item whose stream lists a picture, or may list one (`HLSPicture.listed` couldn't tell):
+    /// only its sound is held. Radio — a stream known to list none — never is.
     @ObservationIgnored private var listsPicture: ObjectIdentifier?
     /// Whether the item playing now lists a picture, in its tracks or in its stream.
     private var itemListsPicture: Bool {
@@ -779,10 +790,15 @@ import CoreAudio
             recoveryPause.clear()
             #if !os(macOS)
             // A muted preview may have left the session mixing (`MutedPreviewAudio`) while this player was paused.
-            if AVAudioSession.sharedInstance().category != .playback {
-                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playback {
+                try? session.setCategory(.playback, mode: .moviePlayback)
             }
-            try? AVAudioSession.sharedInstance().setActive(true)
+            try? session.setActive(true)
+            // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
+            // the system actually applied, for logs the viewer sends from Settings.
+            Diagnostics.shared.record(.info, "player",
+                "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
             #endif
             player.play()
         } else { player.pause() }
@@ -2631,7 +2647,7 @@ import CoreAudio
     private func followSound(_ sound: PlayableSound.Check, item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) async {
         let level = player.isMuted ? " muted" : player.volume < 1 ? " volume=\(player.volume)" : ""
         Diagnostics.shared.record(sound.verdict == .plays ? .info : .warning, "player",
-                                  "audio codec=\(sound.summary) \(sound.verdict) route=\(Self.audioRoute())\(level)")
+                                  "audio codec=\(sound.summary) \(sound.verdict) route=\(Self.audioRoute())\(level)\(Self.audioLevels())")
         ungroupedUnplayable = sound.ungroupedUnplayable
         if sound.verdict == .switched, !audioChoices.isEmpty { audioChoice = UngroupedAudio.playing(item) }
         // An audio-only file is never silent for want of sound it lacks.
@@ -2694,9 +2710,12 @@ import CoreAudio
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
-        // (#3582). A plain file isn't read here: it would be downloaded whole.
+        // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
+        // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
+        // treated as radio, such a stream's sound played over the waiting screen (#5172). Only a stream
+        // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
-            guard await HLSPicture.listed(upstream, headers: channel.headers) == true,
+            guard await HLSPicture.listed(upstream, headers: channel.headers) != false,
                   let self, self.generation == active, self.item === item else { return }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
@@ -4577,7 +4596,8 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     static func switchTo(_ picture: Remux.HDRPicture) async {
         guard let manager, manager.isDisplayCriteriaMatchingEnabled, let format = format(picture) else { return }
         requested = picture; requestedOn = manager
-        DisplayCriteria.prefer(AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format), on: manager, by: owner)
+        let criteria = rangeCriteria(for: picture) ?? AVDisplayCriteria(refreshRate: Float(picture.frameRate), formatDescription: format)
+        DisplayCriteria.prefer(criteria, on: manager, by: owner)
         let start = Date()
         var began = false
         while Date().timeIntervalSince(start) < 10 {
@@ -4585,7 +4605,26 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
             else if began || Date().timeIntervalSince(start) > 1 { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        Diagnostics.shared.record(.info, "player", "display hdr matching=\(manager.isDisplayCriteriaMatchingEnabled) transfer=\(picture.transfer) dv=\(picture.dolbyVision) rate=\(picture.frameRate) switched=\(began) ms=\(Int(Date().timeIntervalSince(start) * 1000))")
+        Diagnostics.shared.record(.info, "player", "display hdr matching=\(manager.isDisplayCriteriaMatchingEnabled) transfer=\(picture.transfer) dv=\(picture.dolbyVision) rate=\(picture.frameRate) switched=\(began) \(state(manager)) ms=\(Int(Date().timeIntervalSince(start) * 1000))")
+    }
+
+    /// The request tvOS honours for Dolby Vision: refresh rate and a dynamic range number (0 SDR, 2 HDR10, 3 HLG,
+    /// 5 Dolby Vision), as KSPlayer asks. A format description built here has no Dolby Vision configuration record,
+    /// and the TV left its mode alone for it (log: switched=false, then AVPlayer refused the HDR stream). The
+    /// initializer isn't in the public header, so it is looked up at run time; nil where the system lacks it.
+    private static func rangeCriteria(for picture: Remux.HDRPicture) -> AVDisplayCriteria? {
+        let range: Int32 = picture.dolbyVision ? 5 : picture.transfer == 18 ? 3 : 2
+        let make = NSSelectorFromString("initWithRefreshRate:videoDynamicRange:")
+        guard AVDisplayCriteria.instancesRespond(to: make),
+              let fresh = (AVDisplayCriteria.self as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+              let imp = fresh.method(for: make) else { return nil }
+        typealias Make = @convention(c) (AnyObject, Selector, Float, Int32) -> Unmanaged<AnyObject>?
+        let made = unsafeBitCast(imp, to: Make.self)(fresh, make, Float(picture.frameRate), range)
+        return made?.takeRetainedValue() as? AVDisplayCriteria
+    }
+
+    private static func state(_ m: AVDisplayManager) -> String {
+        "matching=\(m.isDisplayCriteriaMatchingEnabled) inProgress=\(m.isDisplayModeSwitchInProgress) asked=\(m.preferredDisplayCriteria != nil) eligible=\(AVPlayer.eligibleForHDRPlayback) hdrModes=\(AVPlayer.availableHDRModes.rawValue)"
     }
 
     /// Back to the mode chosen in Settings.

@@ -1658,6 +1658,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             }
             items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: UIImage(systemName: "sparkles.tv"), children: options))
         }
+        // The tracks with their format and channels ("English · TrueHD 7.1"): AVKit's own Audio button names them by
+        // language alone, so two English tracks look the same there.
+        var audioMenu: UIMenu?
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
             let selected = selectedAudioTrack
@@ -1667,18 +1670,21 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 }
             }
             let title = selected.map { L10n.text("Audio") + " · " + audioTracks.name($0) } ?? L10n.text("Audio")
-            more.append(UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
             let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
-            more.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            audioMenu = UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options)
         }
         // Always there (but for live): adding a file by its address starts here (#576).
+        var subtitleFiles: UIMenuElement?
         if let external, !live {
-            items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
-                                               secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
+            let menu = Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
+                                              secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller)
+            items.append(menu)
+            subtitleFiles = menu
         }
         // The look of the subtitles, changed on the playing video (#3734, #3560). This used to open Settings' editor over
         // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
@@ -1762,6 +1768,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         let info = info
         more.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
                              state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
+        // Our Audio goes on the bar, after the subtitle files, while the bar has room for it and More: behind More nobody
+        // found the track details, only AVKit's language-only list. On a full bar it leads More.
+        if let audioMenu {
+            if items.count + 2 <= 8 {
+                let after = subtitleFiles.flatMap { files in items.firstIndex { $0 === files } }
+                items.insert(audioMenu, at: after.map { $0 + 1 } ?? items.count)
+            } else {
+                more.insert(audioMenu, at: 0)
+            }
+        }
         // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
         if !more.isEmpty {
             items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))

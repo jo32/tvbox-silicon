@@ -132,8 +132,8 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
                         HStack(spacing: 12) {
                             MusicArtwork(url: track.artwork, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(track.title).font(.body.weight(.medium)).lineLimit(1)
-                                Text(track.artistLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                Text(track.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                                Text(track.displayArtistLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if current {

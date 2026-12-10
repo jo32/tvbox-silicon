@@ -295,12 +295,13 @@ struct DiscoverSearchRow: View {
     var body: some View {
         HStack(spacing: 10) {
             PosterImage(url: item.poster).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 16).padding(5) }
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.name).font(.system(size: 17, weight: .bold)).lineLimit(1)
+                Text(item.displayName).font(.system(size: 17, weight: .bold)).lineLimit(1)
                 Text(([L10n.text(item.mediaType == .tv ? "Series" : "Movies"), item.year.map(String.init), item.genreNames.isEmpty ? nil : item.genreNames.replacingOccurrences(of: " / ", with: " · ")]).compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                 CatalogRatings(item: item, size: 14).frame(minHeight: 18)
-                Text(item.overview.isEmpty ? " " : item.overview).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2).lineSpacing(2)
+                Text(item.overview.isEmpty ? " " : item.displayOverview).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2).lineSpacing(2)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
         }.padding(8).frame(height: 136)
             .background(.white.opacity(colorScheme == .dark ? 0.10 : 0.54), in: RoundedRectangle(cornerRadius: 20))
@@ -313,7 +314,7 @@ private struct DiscoverSearchPersonRow: View {
     var body: some View {
         VStack(spacing: 0) {
             PosterImage(url: person.profile, symbol: "person.fill").frame(width: 83, height: 83).clipShape(Circle())
-            Text(person.name).font(.system(size: 13)).lineLimit(1).padding(.top, 8)
+            Text(ContentText.display(person.name)).font(.system(size: 13)).lineLimit(1).padding(.top, 8)
             Text(L10n.text(person.department == "Acting" ? "Actor" : person.department ?? "People"))
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).padding(.top, 2)
         }.frame(width: 83)

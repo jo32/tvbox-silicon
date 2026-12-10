@@ -16,7 +16,7 @@ extension MusicLyrics {
             voice.node.lyricLines(preserve: voice.preserve, agent: voice.agent,
                                   auxiliary: auxiliaries[voice.node.attribute("key") ?? ""] ?? .init())
         }
-        guard !lines.isEmpty else { return nil }
+        guard !lines.isEmpty, !isPlaceholderOnly(lines.map { $0.line.text }) else { return nil }
         // Without a complete timeline, retain document order and show readable, unsynced lines.
         let synced = lines.allSatisfy { $0.timed }
         let ordered = synced ? lines.enumerated().sorted {
@@ -69,7 +69,7 @@ extension MusicLyrics {
             guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             result.append(MusicLyricLine(time: start / 1000, text: line, endTime: (start + duration) / 1000, words: words))
         }
-        guard !result.isEmpty else { return nil }
+        guard !result.isEmpty, !isPlaceholderOnly(result.map(\.text)) else { return nil }
         result = result.enumerated().sorted {
             $0.element.time == $1.element.time ? $0.offset < $1.offset : $0.element.time < $1.element.time
         }.map(\.element)

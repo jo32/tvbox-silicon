@@ -26,6 +26,8 @@ struct DiscoverDetailView: View {
     @State private var seasonsShown = false
     @State private var trailerShown = false
     @State private var searchShown = false
+    /// Recommend this title with a note (signed in; not on Apple TV).
+    @State private var recommendShown = false
     @State private var still: DiscoverStill?
     @State private var episode: DiscoverEpisode?
     /// The latest season's air dates while it airs (#1186).
@@ -43,11 +45,12 @@ struct DiscoverDetailView: View {
     /// With Settings › Keep the Source's Own Intro on, the source's own leads and TMDB's is the fallback (#3381).
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     private var overview: String {
+        // Shown in the app's script (`ContentText`), whichever of TMDB or the source wrote it.
         let source = sources?.chosen?.video.synopsis ?? ""
-        if keepsSourceIntro, !source.isEmpty { return source }
+        if keepsSourceIntro, !source.isEmpty { return ContentText.display(source) }
         let tmdb = details?.overview ?? item.overview
-        if !tmdb.isEmpty { return tmdb }
-        return source
+        if !tmdb.isEmpty { return ContentText.display(tmdb) }
+        return ContentText.display(source)
     }
     private var dark: Bool { model.paint?.isDark ?? true }
     /// The name Search Sources and the page's search look the title up by: Douban's when the card was Douban's (#2744),
@@ -164,14 +167,21 @@ struct DiscoverDetailView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { DiscoverFollowing.toggle(followItem, in: store) }
         }
+        .task(id: details?.id) {
+            // QA: -qaRecommend 1 opens Recommend once the details load.
+            if details != nil, UserDefaults.standard.bool(forKey: "qaRecommend") { recommendShown = true }
+        }
         #endif
         .modifier(DiscoverAirCalendarPresentation(isPresented: $airCalendarShown, schedule: airing, show: followItem))
+        #if !os(tvOS)
+        .sheet(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
+        #endif
         .modifier(DiscoverToastHost(active: !airCalendarShown))
         .sheet(isPresented: $overviewShown) {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(details?.name ?? item.name).font(.title2.bold())
+                        Text(ContentText.display(details?.name ?? item.name)).font(.title2.bold())
                         if let tagline = details?.tagline, !tagline.isEmpty { Text(tagline).font(.headline).foregroundStyle(.secondary) }
                         Text(overview).font(.body).lineSpacing(5).selectable()
                     }.padding(24)
@@ -289,9 +299,21 @@ struct DiscoverDetailView: View {
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.detail.search")
                 #if !os(tvOS)
-                ShareLink(item: details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!) {
-                    Image(systemName: "square.and.arrow.up")
-                }.accessibilityLabel(L10n.text("Share"))
+                // One Share button: signed in, its menu has Recommend (a note, a link and a picture) and the TMDB link.
+                let link = details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!
+                if AccountStore.shared.signedIn {
+                    Menu {
+                        Button { recommendShown = true } label: { Label(L10n.text("Recommend"), systemImage: "quote.bubble") }
+                            .accessibilityIdentifier("discover.detail.recommend")
+                        ShareLink(item: link) { Label(L10n.text("Share Link"), systemImage: "link") }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel(L10n.text("Share"))
+                    .accessibilityIdentifier("discover.detail.share")
+                } else {
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(L10n.text("Share"))
+                }
                 #endif
             }
         }
@@ -307,7 +329,7 @@ struct DiscoverDetailView: View {
                         .frame(width: min(width * 0.82, 440), height: 116)
                         .accessibilityLabel(details?.name ?? item.name)
                 } else {
-                    Text(details?.name ?? item.name).font(.system(size: 38, weight: .semibold))
+                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold))
                         .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                         .frame(minHeight: 70)
                 }
@@ -1436,7 +1458,7 @@ extension DiscoverDetailView {
                         .frame(width: 600, height: 240, alignment: .bottomLeading)
                         .accessibilityLabel(details?.name ?? item.name)
                 } else {
-                    Text(details?.name ?? item.name).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 1000, alignment: .bottomLeading)
                 }
             }.shadow(color: .black.opacity(0.4), radius: 12)
@@ -1498,7 +1520,7 @@ extension DiscoverDetailView {
             if let url = details?.backdrop ?? item.backdrop { TMDBArtwork(url: url, maxPixels: 2400).opacity(0.35) }
             LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 24) {
-                Text(details?.name ?? item.name).font(.system(size: 56, weight: .bold)).lineLimit(2)
+                Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 56, weight: .bold)).lineLimit(2)
                 if let tagline = details?.tagline, !tagline.isEmpty { Text(tagline).font(.system(size: 30, weight: .medium)).opacity(0.7) }
                 Text(overview).font(.system(size: 30)).lineSpacing(6).lineLimit(14)
                 Text(metadata).font(.system(size: 26)).opacity(0.6)

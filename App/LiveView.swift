@@ -360,7 +360,7 @@ struct ChannelListView: View {
                         Chip(title: L10n.text("All"), selected: group == nil) { group = nil }
                         ForEach(store.pinnedTabs.arrange(groups, scope: groupPinScope, id: \.self), id: \.self) { value in
                             let pinned = store.pinnedTabs.contains(scope: groupPinScope, id: value)
-                            Chip(title: value.isEmpty ? L10n.text("Ungrouped") : value, selected: group == value, symbol: pinned ? "pin.fill" : nil) { group = value }
+                            Chip(title: value.isEmpty ? L10n.text("Ungrouped") : ContentText.display(value), selected: group == value, symbol: pinned ? "pin.fill" : nil) { group = value }
                                 .id(value)
                                 .pinTabMenu(pinned: pinned) {
                                     store.pinnedTabs.toggle(scope: groupPinScope, id: value)
@@ -462,7 +462,7 @@ private struct TVChannelGuide: View {
                     VStack(alignment: .leading, spacing: 18) {
                         Label(L10n.text("Live TV"), systemImage: "dot.radiowaves.left.and.right")
                             .font(.system(size: 21, weight: .semibold)).foregroundStyle(.secondary)
-                        Text(channel.name).font(.system(size: 52, weight: .bold)).lineLimit(2)
+                        Text(channel.displayName).font(.system(size: 52, weight: .bold)).lineLimit(2)
                         HStack(spacing: 18) {
                             Text(channel.displayGroup)
                             if store.isFavorite(channel) { Image(systemName: "heart.fill") }
@@ -493,7 +493,7 @@ private struct TVChannelGuide: View {
                     HStack(spacing: 12) {
                         category(L10n.text("All"), value: nil)
                         ForEach(store.pinnedTabs.arrange(groups, scope: groupPinScope, id: \.self), id: \.self) { value in
-                            category(value.isEmpty ? L10n.text("Ungrouped") : value, value: value)
+                            category(value.isEmpty ? L10n.text("Ungrouped") : ContentText.display(value), value: value)
                         }
                     }.padding(4)
                 }.scrollClipDisabled().tvFocusSection()
@@ -559,7 +559,7 @@ private struct TVChannelGuide: View {
                             } label: {
                                 HStack(spacing: 24) {
                                     TVGuideLogo(channel: channel, size: 54)
-                                    Text(channel.name)
+                                    Text(channel.displayName)
                                     Spacer()
                                     Image(systemName: "play.fill")
                                 }.padding(20)
@@ -604,7 +604,7 @@ private struct TVChannelGuide: View {
             HStack(spacing: 26) {
                 TVGuideLogo(channel: channel, size: 52).frame(width: 100)
                 Rectangle().fill(.primary.opacity(0.12)).frame(width: 1, height: 48)
-                Text(channel.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                Text(channel.displayName).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 20)
                 NowOnText(channel: channel, otherwise: channel.displayGroup).font(.system(size: 22)).opacity(0.65).lineLimit(1)
                 ChannelResponseBadge(channel: channel).font(.system(size: 20)).opacity(0.75)
@@ -1050,7 +1050,7 @@ struct ChannelCard: View {
                     ChannelLogo(channel: channel)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
-                            Text(channel.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            Text(channel.displayName).font(.headline).foregroundStyle(.primary).lineLimit(1)
                             // How quickly it answers, with Response Times on (#3843).
                             ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
                         }

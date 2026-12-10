@@ -15,6 +15,7 @@ struct AccountView: View {
     @State private var notice: String?
     @State private var code = ""
     @State private var confirmsDeletion = false
+    @State private var showsAllPullRequests = false
     @State private var appleRequest = AppleSignInRequest()
     @Environment(\.scenePhase) private var scenePhase
     #if !os(tvOS)
@@ -409,6 +410,7 @@ struct AccountView: View {
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
             if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
+            if social.sharing, let id = social.id { myProfileRow(id) }
             #else
             Toggle(isOn: sharing) {
                 Label { Text(L10n.text("Share What I Watch")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .teal) }
@@ -421,8 +423,17 @@ struct AccountView: View {
                 .disabled(accounts.busy)
                 .accessibilityIdentifier("account.audience.history")
             }
+            if social.sharing, let id = social.id { myProfileRow(id) }
             #endif
         }
+    }
+
+    /// The profile others open, as they see it, with its Share button (the link to its web page, or a picture).
+    private func myProfileRow(_ id: String) -> some View {
+        SettingsLinkRow(symbol: "person.crop.circle.fill", tint: .blue, title: L10n.text("View My Profile")) {
+            AudienceProfileView(id: id, person: .me ?? Audience.Person(id: id, name: "", avatar: nil))
+        }
+        .accessibilityIdentifier("account.audience.profile")
     }
 
     private func setHistoryShown(_ shown: Bool) {
@@ -592,8 +603,16 @@ struct AccountView: View {
         SettingsGroup(title: L10n.text("Contribute Code"),
                       footer: L10n.text("Put “Yingxia account: %@” in the description of your pull request on GitHub, or your Telegram @username. Each one merged earns %lld points; easy ones earn fewer.",
                                         account.id, rules.pullRequest)) {
-            ForEach(account.pullRequests ?? []) { pull in
+            let pulls = account.pullRequests ?? []
+            ForEach(showsAllPullRequests ? pulls : Array(pulls.prefix(5))) { pull in
                 pullRequestRow(pull, rules: rules)
+            }
+            if pulls.count > 5 {
+                Button { showsAllPullRequests.toggle() } label: {
+                    SettingsRow(symbol: showsAllPullRequests ? "chevron.up" : "chevron.down", tint: .gray,
+                                title: L10n.text(showsAllPullRequests ? "Show Less" : "Show All"))
+                }
+                .buttonStyle(.plain)
             }
             SettingsRow(symbol: "number.circle.fill", tint: .gray, title: L10n.text("Account ID")) {
                 HStack(spacing: 10) {

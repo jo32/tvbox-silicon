@@ -31,6 +31,24 @@ public enum CloudMusic {
             credits = Self.texts(json["credit"]); keyLabels = Self.texts(json["key"])
         }
 
+        private init(id: MusicProviderID, platforms: Set<MusicPlatform>, budget: Int?, fallbackName: String,
+                     names: [String: String], details: [String: String], credits: [String: String],
+                     keyLabels: [String: String]) {
+            self.id = id; self.platforms = platforms; self.budget = budget; self.fallbackName = fallbackName
+            self.names = names; self.details = details; self.credits = credits; self.keyLabels = keyLabels
+        }
+
+        /// The same channel listed again: one channel playing both entries' catalogs, the first entry's
+        /// words winning where both speak.
+        func merging(_ other: Channel) -> Channel {
+            Channel(id: id, platforms: platforms.union(other.platforms), budget: budget ?? other.budget,
+                    fallbackName: fallbackName,
+                    names: names.merging(other.names) { first, _ in first },
+                    details: details.merging(other.details) { first, _ in first },
+                    credits: credits.merging(other.credits) { first, _ in first },
+                    keyLabels: keyLabels.merging(other.keyLabels) { first, _ in first })
+        }
+
         public var name: String { Self.pick(names) ?? fallbackName }
         /// The catalogs it plays, in words.
         public var detail: String { Self.pick(details) ?? "" }
@@ -55,7 +73,16 @@ public enum CloudMusic {
 
         init?(json: JSONValue?) {
             guard let json = json?.object, let api = json["api"]?.string, !api.isEmpty else { return nil }
-            let channels = (json["channels"]?.array ?? []).compactMap { $0.object.flatMap(Channel.init(json:)) }
+            // A channel listed twice is one channel: kept twice, the two rows share an identity and
+            // their switches turn on and off together (#5698).
+            var channels: [Channel] = []
+            for channel in (json["channels"]?.array ?? []).compactMap({ $0.object.flatMap(Channel.init(json:)) }) {
+                if let index = channels.firstIndex(where: { $0.id == channel.id }) {
+                    channels[index] = channels[index].merging(channel)
+                } else {
+                    channels.append(channel)
+                }
+            }
             guard !channels.isEmpty else { return nil }
             self.api = api; self.channels = channels
             let order = (json["order"]?.array ?? []).compactMap { pair -> MusicRoutes.Route? in
