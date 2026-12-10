@@ -167,7 +167,8 @@ main{max-width:1024px;margin:0 auto;padding:28px 22px 72px}
 .byline{display:inline-flex;align-items:center;gap:12px;margin-top:28px;color:var(--ink);text-align:left}
 .byline .when{display:block;color:var(--sub);font-size:14px}
 .avatar{border-radius:50%;object-fit:cover;background:var(--card);flex:none}
-.initial{display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#8e8e93,#48484a);color:#fff;font-weight:600;flex:none}
+.initial .avatar{position:absolute;inset:0;width:100%!important;height:100%!important}
+.initial{position:relative;overflow:hidden;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#8e8e93,#48484a);color:#fff;font-weight:600;flex:none}
 .tier{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:980px;font-size:11px;font-weight:600;letter-spacing:.04em;color:#3b2a05;background:var(--gold);vertical-align:2px}
 .tier.core{color:#fff;background:var(--violet)}
 .cjk{font-style:normal!important;font-family:"Songti SC","STSong","Hiragino Mincho ProN","AppleMyungjo","Noto Serif CJK SC","Source Han Serif SC",serif!important;font-weight:500;letter-spacing:0!important}
@@ -229,9 +230,10 @@ const ICON = "/assets/icon-192.png";
 
 function avatarHTML(person: { name: string; avatar: string | null }, size: number, lang: Lang) {
   const name = shownName(person.name, lang);
-  return person.avatar
-    ? `<img class="avatar" src="${esc(person.avatar)}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px">`
-    : `<span class="initial" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px" aria-hidden="true">${esc([...name][0] ?? "?")}</span>`;
+  // The initial under the picture: a picture that won't load (a Telegram name whose photo isn't public) goes, and
+  // leaves the initial, as in the app.
+  const picture = person.avatar ? `<img class="avatar" src="${esc(person.avatar)}" alt="" width="${size}" height="${size}" onerror="this.remove()">` : "";
+  return `<span class="initial" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px" aria-hidden="true">${esc([...name][0] ?? "?")}${picture}</span>`;
 }
 const tierHTML = (tier: string) => (tier === "pro" ? `<span class="tier">PRO</span>` : tier === "core" ? `<span class="tier core">CORE</span>` : "");
 const shownName = (name: string, lang: Lang) => (name.trim() ? name.trim() : STRINGS.viewer[lang]);

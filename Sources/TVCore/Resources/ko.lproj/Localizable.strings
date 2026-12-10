@@ -3800,3 +3800,29 @@
 "Show History on My Profile" = "프로필에 시청 기록 표시";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "추천하기";
+"Recommends" = "추천";
+"Why should people watch it?" = "왜 볼 만한가요?";
+"Update Note" = "추천글 업데이트";
+"Share Link" = "링크 공유";
+"Share Image" = "이미지 공유";
+"Remove Recommendation" = "추천 삭제";
+"Recommended on your profile. Share it with a link or as a picture." = "프로필에 추천했습니다. 링크나 이미지로 공유해 보세요.";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "추천은 이름, 사진과 함께 프로필에 표시됩니다. 링크가 있는 사람은 누구나 볼 수 있습니다.";
+"Recommended on Yingxia" = "Yingxia에서 추천";
+"Watch it with Yingxia" = "Yingxia로 보기";
+"Scan to open" = "스캔해서 열기";
+"Watch History" = "시청 기록";
+"Recommendations: %lld" = "추천: %lld";
+"Share Profile" = "프로필 공유";
+"View My Profile" = "내 프로필 보기";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "링크가 있는 사람은 누구나 이름, 사진, 추천을 볼 수 있습니다. ‘프로필에 시청 기록 표시’가 켜져 있으면 본 작품도 볼 수 있습니다.";
+"Report Note" = "추천글 신고";
+"Report this note?" = "이 추천글을 신고할까요?";
+"Report it if it's spam, abusive, or not about the title." = "스팸, 악의적인 내용이거나 작품과 관련 없는 내용이면 신고해 주세요.";
+"Reported. Thanks, we'll take a look." = "신고했습니다. 확인해 보겠습니다.";
+"The note is too long. Keep it under %lld characters." = "추천글이 너무 깁니다. %lld자 이내로 써 주세요.";
+"Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
+"Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
