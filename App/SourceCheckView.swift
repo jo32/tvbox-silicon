@@ -14,6 +14,9 @@ enum SourceCheckDeadline: Int, CaseIterable, Identifiable {
         let stored = UserDefaults.standard.integer(forKey: key)
         return allCases.first { $0.rawValue == stored }?.rawValue ?? normal.rawValue
     }
+    /// The deadline the latest check or Check These Again gave each source: what "No answer in %lld seconds" says,
+    /// even after the choice changes.
+    @MainActor static var inUse = normal.rawValue
 }
 
 extension Store {
@@ -36,9 +39,11 @@ extension Store {
     /// One source's home page against the check's deadline.
     private static func sourceProbe(_ config: Subscription) -> @Sendable (Site) async -> SourceCheck.Outcome {
         let origin = config.origin, jarURL = config.spiderURL
+        // Read once, as the check starts: a check under way keeps its deadline when the choice changes.
+        let timeout = SourceCheckDeadline.current
+        SourceCheckDeadline.inUse = timeout
         return { site in
             let client = CatalogClient(site: site, origin: origin, jarURL: jarURL)
-            let timeout = SourceCheckDeadline.current
             let outcome = await SourceCheck.probe(timeout: .seconds(timeout)) { try await client.check() }
             // The request itself records answers and errors; one cut off at the deadline is recorded here.
             if outcome == .timedOut {
@@ -235,7 +240,7 @@ struct SourceCheckView: View {
     /// Why a source is listed, and which subscription it came from.
     private func reason(_ site: Site) -> String {
         let why: String = switch store.sourceCheck.outcome(site) {
-        case .timedOut: L10n.text("No answer in %lld seconds", SourceCheckDeadline.current)
+        case .timedOut: L10n.text("No answer in %lld seconds", SourceCheckDeadline.inUse)
         case .failed(let message): message
         default: ""
         }
