@@ -104,7 +104,7 @@ struct MusicCollectionTile: View {
         #if os(tvOS)
         // Watch Now's and Discover's card: the cover lifts and the captions move down from under it.
         RouteLink { MusicCollectionView(collection: collection) } label: {
-            WatchNowTVCover(title: collection.title, detail: collection.subtitle ?? collection.platform.name, poster: collection.artwork,
+            WatchNowTVCover(title: ContentText.display(collection.title), detail: collection.subtitle.map(ContentText.display) ?? collection.platform.name, poster: collection.artwork,
                             square: true, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
         }
         .cardButton()
@@ -116,7 +116,7 @@ struct MusicCollectionTile: View {
                     .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(hovering ? 0.12 : 0)) }
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(collection.title).font(Self.titleFont).foregroundStyle(.primary).lineLimit(1)
+                    Text(ContentText.display(collection.title)).font(Self.titleFont).foregroundStyle(.primary).lineLimit(1)
                     Text(collection.subtitle ?? collection.platform.name).font(Self.subtitleFont).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -509,9 +509,9 @@ struct MusicCollectionHeader: View {
                               symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
             VStack(alignment: .leading, spacing: 4) {
-                Text(collection.title).font(.system(size: 26, weight: .bold)).lineLimit(2)
+                Text(ContentText.display(collection.title)).font(.system(size: 26, weight: .bold)).lineLimit(2)
                 if let subtitle = collection.subtitle {
-                    Text(subtitle).font(.system(size: 22)).lineLimit(1)
+                    Text(ContentText.display(subtitle)).font(.system(size: 22)).lineLimit(1)
                         .foregroundStyle(collection.kind == .album ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
                 }
                 Text(details).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 2)
