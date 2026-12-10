@@ -3950,22 +3950,28 @@ struct PlaybackBadgeRow: View {
     var incognito = false
 
     var body: some View {
-        HStack(spacing: Metrics.spacing * scale) {
-            if incognito {
-                Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
-                    .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
-            }
-            ForEach(badges, id: \.self) { badge in
-                BadgePicture(url: badge.image, height: Metrics.height * scale).accessibilityLabel(badge.name)
+        // Each badge on its own small glass tile, apart from the others (spacing 0: tiles never blend).
+        GlassGroup(spacing: 0) {
+            HStack(spacing: Metrics.spacing * scale) {
+                if incognito {
+                    Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
+                        .shadow(color: .black.opacity(0.5), radius: 3)
+                        .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
+                }
+                ForEach(badges, id: \.self) { badge in
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale).accessibilityLabel(badge.name)
+                }
             }
         }
-        .shadow(color: .black.opacity(0.5), radius: 3)
+        // Over a picture, dark glass in light mode too (Settings' preview): light glass washed the badges out.
+        .environment(\.colorScheme, .dark)
     }
 
     /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
     private struct BadgePicture: View {
         let url: URL
         let height: CGFloat
+        let scale: Double
         @State private var image: CGImage?
         /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
         private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
@@ -3975,13 +3981,16 @@ struct PlaybackBadgeRow: View {
         }()
         var body: some View {
             Group {
+                // The tile shows with its picture: no empty glass while it loads.
                 if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
+                        .frame(height: height)
+                        .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
+                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
                 } else {
-                    Color.clear.frame(width: 0)
+                    Color.clear.frame(width: 0, height: height)
                 }
             }
-            .frame(height: height)
             .task(id: url) {
                 guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
                       let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
@@ -3993,11 +4002,12 @@ struct PlaybackBadgeRow: View {
     }
 
     private enum Metrics {
-        // The pictures' drawn height (BadgePicture trims their margins): a little taller than the tags' capitals.
+        // The pictures' drawn height (BadgePicture trims their margins), a little taller than the tags' capitals, and
+        // the glass tile around each.
         #if os(tvOS)
-        static let height: CGFloat = 26, spacing: CGFloat = 12
+        static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
         #else
-        static let height: CGFloat = 14, spacing: CGFloat = 7
+        static let height: CGFloat = 13, spacing: CGFloat = 5, tileInset: CGFloat = 6, corner: CGFloat = 6
         #endif
     }
 }
