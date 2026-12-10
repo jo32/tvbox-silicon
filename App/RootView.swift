@@ -219,9 +219,9 @@ struct RootView: View {
         } message: { Text(store.error ?? "") }
         #if os(iOS)
         // Now Playing covers this on iPhone and iPad, so it asks while it is open.
-        .musicPlaylistPrompts(active: !store.music.presentsPlayer)
+        .musicPlaylistPrompts(active: !store.music.presentsPlayer).modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer, bottomPadding: 96))
         #else
-        .musicPlaylistPrompts()
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer))
         #endif
     }
 
