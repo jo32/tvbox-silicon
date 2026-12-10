@@ -168,6 +168,9 @@ public struct Account: Codable, Sendable, Equatable {
     public var social: Social?
 
     public struct Social: Codable, Sendable, Equatable {
+        /// Their public profile's ID (`Audience.profile`, `Audience.shareURL(person:)`); it never reveals the account. Nil
+        /// from a server from before.
+        public var id: String?
         /// The picture others see: the uploaded one, else Telegram's public one (through the server); nil for neither.
         public var avatar: URL?
         /// Whether what they watch (titles matched on TMDB) shows in those titles' audiences.
@@ -237,6 +240,8 @@ public enum AccountService {
         /// Yingxia Pro on TestFlight refused, with the server's reason; `left`: tries after a wrong code; `changeFrom`:
         /// when the address can change.
         case testFlight(String, left: Int? = nil, changeFrom: Double? = nil)
+        /// A recommendation's note refused, with the server's reason (`note_too_long`, `note_link`).
+        case note(String)
 
         public var errorDescription: String? {
             switch self {
@@ -288,6 +293,12 @@ public enum AccountService {
                 case "tries": L10n.text("Too many tries. Wait a minute and try again.")
                 case "not_sent": L10n.text("The invitation couldn't be sent right now. Try the same code again in a little while.")
                 default: L10n.text("Couldn't reach the server. Please try again.")
+                }
+            case .note(let reason):
+                switch reason {
+                case "note_too_long": L10n.text("The note is too long. Keep it under %lld characters.", Audience.Recommendation.noteLimit)
+                case "note_link": L10n.text("Notes can't have links or web addresses.")
+                default: L10n.text("Couldn't save this recommendation.")
                 }
             }
         }
@@ -477,6 +488,41 @@ public enum AccountService {
         if let season { object["season"] = season }
         if let episode { object["episode"] = episode }
         _ = try await call("v1/me/watched", json: try JSONSerialization.data(withJSONObject: object), token: token)
+    }
+
+    // Recommendations: a title with a note, on the person's profile and at its own web page.
+    private struct RecommendationBody: Decodable { let recommendation: Audience.Recommendation }
+
+    /// Recommends a title (`movie:<id>` or `tv:<id>`) with a note; recommending one again changes its note and keeps its
+    /// ID, so a link already shared shows the new note.
+    public static func recommend(work: String, note: String, token: String) async throws -> Audience.Recommendation {
+        var request = URLRequest(url: base.appending(path: "v1/me/recommendations"), timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["work": work, "note": String(note.prefix(Audience.Recommendation.noteLimit))])
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200..<300: return try JSONDecoder().decode(RecommendationBody.self, from: data).recommendation
+        case 400:
+            // A note the server won't keep says why; a bad work is the app's own mistake.
+            let reason = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? ""
+            throw reason.hasPrefix("note_") || reason == "bad_note" ? Failure.note(reason) : Failure.failed
+        case 401: throw Failure.signedOut
+        case 429: throw Failure.tooMany
+        case 503: throw Failure.unavailable
+        default: throw Failure.failed
+        }
+    }
+
+    public static func deleteRecommendation(_ id: String, token: String) async throws {
+        _ = try await call("v1/me/recommendations/\(id)", method: "DELETE", token: token)
+    }
+
+    /// Someone else's note that shouldn't be there; enough reports hide it.
+    public static func reportRecommendation(_ id: String, reason: String? = nil, token: String) async throws {
+        _ = try await call("v1/recommendations/\(id)/report", json: try JSONEncoder().encode(reason.map { ["reason": $0] } ?? [:]), token: token)
     }
 
     // Yingxia Pro on TestFlight (yingxia-accounts src/tfapp.ts).
