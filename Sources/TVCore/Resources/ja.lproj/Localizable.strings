@@ -1932,6 +1932,8 @@
 "System Language" = "システム言語";
 "Restart Now" = "今すぐ再起動";
 "Restart Yingxia to use the new language." = "新しい言語は映匣を再起動すると反映されます。";
+"Show Source Text in the App's Script" = "ソースのテキストをアプリの字体で表示";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "ソースのタイトルやあらすじなどを、アプリの言語に合わせて中国語の簡体字と繁体字の間で変換します。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "%@ をダウンロードできませんでした。";

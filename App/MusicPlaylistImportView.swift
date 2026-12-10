@@ -477,7 +477,7 @@ struct MusicImportChoiceView: View {
                     #if os(macOS)
                     Text(item.song.title).font(.largeTitle.weight(.bold))
                     #endif
-                    Text([item.song.artistLine, item.song.album ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([ContentText.display(item.song.artistLine), ContentText.display(item.song.album ?? "")].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         Label(MusicImportRow.name(item.match.state), systemImage: MusicImportRow.symbol(item.match.state))
@@ -527,9 +527,9 @@ struct MusicImportChoiceView: View {
             HStack(spacing: MusicLayout.gap) {
                 MusicArtwork(url: track.artwork, size: MusicLayout.art)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title).font(.headline).lineLimit(1)
+                    Text(track.displayTitle).font(.headline).lineLimit(1)
                     Text(MusicImportRow.line(track).dropFirst(track.title.count + 3)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    if let album = track.album { Text(album).font(.footnote).foregroundStyle(.tertiary).lineLimit(1) }
+                    if let album = track.displayAlbum { Text(album).font(.footnote).foregroundStyle(.tertiary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }

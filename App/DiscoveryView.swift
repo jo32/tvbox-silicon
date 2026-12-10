@@ -651,7 +651,7 @@ struct GlobalSearchView: View {
                     ChipRow {
                         HStack(spacing: 8) {
                             ForEach(chipItems) { item in
-                                Chip(title: item.count.map { "\(item.name) · \($0)" } ?? item.name, selected: (model.selectedSource ?? "") == item.id,
+                                Chip(title: item.count.map { "\(ContentText.display(item.name)) · \($0)" } ?? ContentText.display(item.name), selected: (model.selectedSource ?? "") == item.id,
                                      mark: item.id == Bilibili.siteKey, dot: item.dot) {
                                     model.select(item.id.isEmpty ? nil : item.id)
                                 }
@@ -1846,7 +1846,7 @@ struct RecommendationsView: View {
                 // chip above is not there, and the source's category stays, so its content is still reachable.
                 ForEach(store.pinnedTabs.arrange(model.categories.filter { !($0.isRecommendations && !model.items.isEmpty) }, scope: pinScope, id: \.id)) { item in
                     let pinned = store.pinnedTabs.contains(scope: pinScope, id: item.id)
-                    Chip(title: item.name, selected: category == item.id, symbol: pinned ? "pin.fill" : nil) {
+                    Chip(title: ContentText.display(item.name), selected: category == item.id, symbol: pinned ? "pin.fill" : nil) {
                         category = item.id; categoryFilters = CategoryFilter.initialChoices(item.filters)
                     }
                     .id(item.id)

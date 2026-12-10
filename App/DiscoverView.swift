@@ -533,7 +533,7 @@ struct DiscoverView: View {
                         } label: {
                             VStack(spacing: 16) {
                                 PosterImage(url: person.profile, symbol: "person.fill").frame(width: 200, height: 200)
-                                Text(person.name).font(.system(size: 26, weight: .medium)).lineLimit(1).cardCaption()
+                                Text(ContentText.display(person.name)).font(.system(size: 26, weight: .medium)).lineLimit(1).cardCaption()
                             }.frame(width: 200)
                         }
                         .cardButton(.circle)
@@ -549,7 +549,7 @@ struct DiscoverView: View {
                             } label: {
                                 VStack(spacing: 7) {
                                     PosterImage(url: person.profile, symbol: "person.fill").frame(width: DiscoverLayout.personWidth, height: DiscoverLayout.personWidth).clipShape(Circle())
-                                    Text(person.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                                    Text(ContentText.display(person.name)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                                 }.frame(width: DiscoverLayout.personWidth)
                             }.tmdbCardButton()
                         }
@@ -1257,7 +1257,7 @@ private struct DiscoverHeroLogo: View {
                 TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
                     .accessibilityLabel(item.name)
             } else {
-                Text(item.name).font(.system(size: 40, weight: .semibold))
+                Text(item.displayName).font(.system(size: 40, weight: .semibold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
             }
         }
@@ -1278,7 +1278,7 @@ private struct DiscoverHero: View {
                 Text([details?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,
                       details?.date ?? item.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 14)).lineLimit(1).frame(height: 17)
-                Text("「\(item.name)」" + item.overview)
+                Text("「\(item.displayName)」" + item.displayOverview)
                     .font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)
                     .frame(height: 34, alignment: .top).padding(.top, 5)
                 CatalogRatings(item: item.addingRatings(details?.ratings), size: 14, onPicture: true).frame(height: 24).padding(.top, 6)
@@ -1303,7 +1303,7 @@ struct DiscoverTile: View {
                 // The latest three people who watched it (App/AudienceViews.swift).
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: landscape ? 18 : 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                Text(item.displayName).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 // The year, then the scores' badges, on the one line every row's cards share (#467): "2026 · [TMDB] 7.2". A
                 // wide card (Trending) shows its genres only without scores, so its row reads the same card to card.
                 CatalogRatings(item: item, size: DiscoverLayout.secondary, compact: true,
@@ -1433,7 +1433,7 @@ private struct DiscoverTVCollection: View {
             PosterImage(url: item.backdrop ?? item.poster).frame(width: 263, height: 148)
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 26).padding(8) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: 29))
+                Text(item.displayName).font(.system(size: 29))
                 HStack(spacing: 6) {
                     if let year = item.year { Text(String(year)) }
                     if item.year != nil, item.genre != nil { Circle().fill(.white.opacity(0.5)).frame(width: 3, height: 3) }
@@ -1511,7 +1511,7 @@ struct DiscoverTVGrid<Chips: View, Footer: View>: View {
             PosterImage(url: item.poster).frame(width: 224, height: 336)
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 34).padding(10) }
             VStack(spacing: 0) {
-                Text(item.name).font(.system(size: 29))
+                Text(item.displayName).font(.system(size: 29))
                 Text(caption).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                 if showsRating {
                     CatalogRatings(item: item, size: 21, compact: true).frame(height: 28)
@@ -2011,7 +2011,7 @@ private struct DoubanTile: View {
             PosterImage(url: item.cover).frame(width: DiscoverLayout.posterWidth, height: DiscoverLayout.posterWidth * 1.5)
                 .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 34).padding(10) }
             VStack(spacing: 0) {
-                Text(item.title).font(.system(size: DiscoverLayout.caption))
+                Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption))
                 DoubanCaption(item: item, factsColor: .white.opacity(0.5))
             }.lineLimit(1).cardCaption()
         }.frame(width: DiscoverLayout.posterWidth)
@@ -2023,7 +2023,7 @@ private struct DoubanTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 20).padding(6) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 Group {
                     if light { DoubanCaption(item: item, factsColor: .black.opacity(0.5), badgeColor: .black.opacity(0.7)) }
                     else { DoubanCaption(item: item) }
@@ -2173,7 +2173,7 @@ private struct DoubanTitleView: View {
         ScrollView {
             VStack(spacing: 16) {
                 PosterImage(url: item.cover).frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(item.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text(ContentText.display(item.title)).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
                 if !item.caption.isEmpty { DoubanCaption(item: item, size: 16).font(.headline).opacity(0.7) }
                 if !item.subtitle.isEmpty { Text(item.subtitle).font(.subheadline).opacity(0.6).multilineTextAlignment(.center) }
                 DiscoverFindSourcesButton(title: item.title).padding(.top, 8).accessibilityIdentifier("discover.douban.findSources")

@@ -904,7 +904,7 @@ struct BilibiliVideoTile: View {
             cover(corner: 12)
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.name).font(.system(size: DiscoverLayout.caption, weight: .medium)).foregroundStyle(.primary)
+                Text(video.displayName).font(.system(size: DiscoverLayout.caption, weight: .medium)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                 Text(video.remarks.isEmpty ? " " : video.remarks).font(.system(size: DiscoverLayout.secondary, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.56)).lineLimit(1)
@@ -944,7 +944,7 @@ struct BilibiliVideoTile: View {
                 }
             // Moves down with the cover's lift, as Discover's captions do.
             VStack(alignment: .leading, spacing: 8) {
-                Text(video.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(video.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                 if !video.remarks.isEmpty {
                     Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -976,10 +976,10 @@ struct SourceCreditsRow: View {
                                 RouteLink {
                                     SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL,
                                              folder: Video(id: category, name: person.name, category: "folder"))
-                                } label: { Label(person.name, systemImage: "person.crop.circle").lineLimit(1) }
+                                } label: { Label(ContentText.display(person.name), systemImage: "person.crop.circle").lineLimit(1) }
                                 .controlButton()
                             } else {
-                                Text(person.name).font(.subheadline).lineLimit(1)
+                                Text(ContentText.display(person.name)).font(.subheadline).lineLimit(1)
                             }
                         }
                     }
@@ -1070,7 +1070,7 @@ struct BilibiliShelves: View {
                     WatchNowTVRail(title: item.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.landscapeHeight) { open(item.id) }) {
                         ForEach(item.videos) { video in
                             RouteLink { CatalogDestination(video: video, client: client) } label: {
-                                WatchNowTVCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders, landscape: true)
+                                WatchNowTVCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders, landscape: true)
                             }
                             .cardButton()
                         }

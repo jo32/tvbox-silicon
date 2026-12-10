@@ -536,8 +536,8 @@ private struct MusicContinueCard: View {
                 MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    Text(track.title).font(.headline).lineLimit(1)
-                    Text([track.artistLine, point.queue.source, L10n.text("Stopped at %@", MusicTime.text(point.position))]
+                    Text(track.displayTitle).font(.headline).lineLimit(1)
+                    Text([track.displayArtistLine, point.queue.source, L10n.text("Stopped at %@", MusicTime.text(point.position))]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -598,9 +598,9 @@ struct MusicTrackRow: View {
                     MusicArtwork(url: track.artwork, size: MusicLayout.art)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title).font(.headline).lineLimit(1)
+                    Text(track.displayTitle).font(.headline).lineLimit(1)
                         .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                    Text([track.artistLine, number == nil ? track.album : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -797,14 +797,14 @@ struct MusicTrackAlbumView: View {
         } else {
             Group {
                 if searched {
-                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.album, fills: true)
+                    EmptyResults(symbol: "square.stack", title: L10n.text("Album Not Found"), message: track.displayAlbum, fills: true)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .screenBackdrop()
-            .screenTitle(track.album ?? "")
+            .screenTitle(track.displayAlbum ?? "")
             .musicPlayerInset()
             .task {
                 guard !searched else { return }
@@ -846,7 +846,7 @@ struct MusicCollectionRow: View {
             HStack(spacing: MusicLayout.gap) {
                 MusicArtwork(url: collection.artwork, size: MusicLayout.art, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(collection.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                    Text(ContentText.display(collection.title)).font(.headline).lineLimit(1).foregroundStyle(.primary)
                     Text(MusicCollectionView.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -1037,7 +1037,7 @@ struct MusicCollectionView: View {
     @State private var picker = MusicSongPicker(.list)
 
     static func details(_ collection: MusicCollection) -> String {
-        [collection.subtitle, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
+        [collection.subtitle.map { ContentText.display($0) }, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1079,7 +1079,7 @@ struct MusicCollectionView: View {
         }
         .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
         .screenBackdrop()
-        .screenTitle(collection.title)
+        .screenTitle(ContentText.display(collection.title))
         .musicPickerBar(picker, tracks: tracks)
         #if DEBUG
         // `-qaSelect <n>` picks the first n songs once they're loaded, for screenshots.
@@ -1120,7 +1120,7 @@ struct MusicCollectionView: View {
                                   symbol: collection.kind == .album ? "square.stack" : "music.note.list")
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    Text(collection.title).font(.title2.weight(.bold)).lineLimit(2)
+                    Text(ContentText.display(collection.title)).font(.title2.weight(.bold)).lineLimit(2)
                     Text(Self.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
                 }
             }

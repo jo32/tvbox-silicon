@@ -1932,6 +1932,8 @@
 "System Language" = "系統語言";
 "Restart Now" = "立即重新啟動";
 "Restart Yingxia to use the new language." = "重新啟動映匣後即可使用新語言。";
+"Show Source Text in the App's Script" = "來源文字跟隨介面繁簡";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "將來源提供的片名、簡介等文字轉換為與介面語言一致的繁體或簡體中文。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "無法下載 %@。";
