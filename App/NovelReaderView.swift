@@ -1225,7 +1225,7 @@ struct NovelReaderView: View {
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
                 VStack(spacing: 2) {
-                    Text(model.book.name).font(.footnote.weight(.semibold))
+                    Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)
                 }
                 .lineLimit(1)

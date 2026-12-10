@@ -1122,6 +1122,7 @@
 "Start Speed" = "시작 속도";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "새 작품은 이 속도로 재생을 시작합니다. 플레이어에서 선택한 속도는 작품별로 기억되어 그 작품의 회차도 그 속도로 재생됩니다.";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "비디오를 길게 터치하면 이 속도로 재생합니다. 옆으로 밀어 속도를 변경하거나, 아래로 밀면 손을 떼도 속도가 유지됩니다.";
+"Hold the right arrow key to play at this speed." = "오른쪽 화살표 키를 누르고 있으면 이 속도로 재생합니다.";
 "Slide sideways to change the speed, or down to keep it" = "옆으로 밀어 속도 변경, 아래로 밀어 유지";
 "Slowed down to keep up with the connection" = "연결 속도에 맞춰 재생 속도를 낮췄습니다";
 "This video plays at up to %@" = "이 비디오는 최대 %@ 속도로 재생됩니다";
@@ -1931,6 +1932,8 @@
 "System Language" = "시스템 언어";
 "Restart Now" = "지금 재시작";
 "Restart Yingxia to use the new language." = "새 언어를 사용하려면 Yingxia를 재시작하세요.";
+"Show Source Text in the App's Script" = "소스 텍스트를 앱의 문자로 표시";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "소스의 제목, 줄거리 등 텍스트를 앱 언어에 맞게 중국어 간체와 번체 사이에서 변환합니다.";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "%@을(를) 다운로드할 수 없습니다.";

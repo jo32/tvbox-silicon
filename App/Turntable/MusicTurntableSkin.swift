@@ -333,8 +333,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 let width = min(screen.width * 0.4, max(120, place.width * screen.width))
                 let playing = index == store.music.queue?.index
                 VStack(spacing: 3) {
-                    Text(track.title).font(.system(size: wide ? 15 : 14, weight: .semibold)).lineLimit(1)
-                    Text(track.artistLine).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(track.displayTitle).font(.system(size: wide ? 15 : 14, weight: .semibold)).lineLimit(1)
+                    Text(track.displayArtistLine).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                     HStack(spacing: 5) {
                         if playing {
                             Image(systemName: store.music.isPlaying ? "waveform" : "pause.fill")
@@ -1123,8 +1123,8 @@ struct MusicTurntableTV: View {
                 let width = min(size.width * 0.34, max(260, place.width * size.width))
                 let playing = index == music.queue?.index
                 VStack(spacing: 4) {
-                    Text(track.title).font(.system(size: 29, weight: .semibold)).lineLimit(1)
-                    Text(track.artistLine).font(.system(size: 23)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(track.displayTitle).font(.system(size: 29, weight: .semibold)).lineLimit(1)
+                    Text(track.displayArtistLine).font(.system(size: 23)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                     Group {
                         if playing, let notice = music.notice ?? music.failure {
                             Text(notice).foregroundStyle(Brand.amber).lineLimit(2)

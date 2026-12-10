@@ -1124,6 +1124,7 @@
 "Start Speed" = "默认倍速";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "每部新的影片都以此倍速开始播放。在播放器中选的倍速会为这部影片记住，之后播放它的剧集也用这个倍速。";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "长按视频画面以此速度播放。按住时左右滑动可调整倍速，向下滑动可在松手后保持。";
+"Hold the right arrow key to play at this speed." = "按住右方向键以此速度播放。";
 "Slide sideways to change the speed, or down to keep it" = "左右滑动调整倍速，向下滑动锁定";
 "Slowed down to keep up with the connection" = "网速跟不上，已自动降低倍速";
 "This video plays at up to %@" = "此视频最快只能 %@ 播放";
@@ -1934,6 +1935,8 @@
 "System Language" = "系统语言";
 "Restart Now" = "立即重新启动";
 "Restart Yingxia to use the new language." = "重新启动映匣后即可使用新语言。";
+"Show Source Text in the App's Script" = "来源文字跟随界面简繁";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "将来源提供的片名、简介等文字转换为与界面语言一致的简体或繁体中文。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "无法下载 %@。";

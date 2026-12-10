@@ -1523,7 +1523,7 @@ struct DownloadPicker: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Cache Episodes")).font(.title2.weight(.bold))
-                    Text(video.name).font(.headline).lineLimit(2)
+                    Text(video.displayName).font(.headline).lineLimit(2)
                     if !flag.isEmpty { Text(SourceLabel(flag).text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
@@ -1597,7 +1597,7 @@ struct DownloadPicker: View {
                     .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.1)) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.text("Cache Episodes")).font(.title3.weight(.semibold))
-                    Text(video.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Text(video.displayName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(macSubtitle).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }

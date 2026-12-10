@@ -103,3 +103,20 @@ import Testing
     #expect(!PluginFailure.inPlugin(failure))
     #expect(CloudDriveLoginRequired(envelope: ["errorCode": .string("cloud_login_required"), "drive": .string("unknown")]) == nil)
 }
+
+@Test func sourceTextIsShownInTheAppsScript() {
+    // A source's synopsis, as sources write it, under a Traditional interface; and the other way.
+    #expect(ContentText.display("这部电影讲述了一个关于梦想与成长的故事。", language: "zh-Hant", enabled: true) == "這部電影講述了一個關於夢想與成長的故事。")
+    #expect(ContentText.display("這部電影講述了一個關於夢想與成長的故事。", language: "zh-Hans", enabled: true) == "这部电影讲述了一个关于梦想与成长的故事。")
+    #expect(ContentText.display("更新至第12集", language: "zh-TW", enabled: true) == "更新至第12集")
+    // Other languages, and nothing, stay as written.
+    #expect(ContentText.display("这部电影", language: "en", enabled: true) == "这部电影")
+    #expect(ContentText.display("这部电影", language: "ja", enabled: true) == "这部电影")
+    #expect(ContentText.display("", language: "zh-Hant", enabled: true) == "")
+}
+
+@Test func sourceTextStaysAsWrittenWithTheSettingOff() {
+    // Off (the default): a Traditional title under a Simplified interface, and the other way, are left alone.
+    #expect(ContentText.display("這部電影講述了一個關於夢想與成長的故事。", language: "zh-Hans", enabled: false) == "這部電影講述了一個關於夢想與成長的故事。")
+    #expect(ContentText.display("这部电影讲述了一个关于梦想与成长的故事。", language: "zh-Hant", enabled: false) == "这部电影讲述了一个关于梦想与成长的故事。")
+}

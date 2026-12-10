@@ -620,8 +620,8 @@ struct TMDBPeopleRow: View {
     }
 
     @ViewBuilder private func names(_ person: TMDBMatch.Person) -> some View {
-        Text(person.name).font(.caption.weight(.semibold)).lineLimit(1)
-        if let role = person.role { Text(role).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+        Text(ContentText.display(person.name)).font(.caption.weight(.semibold)).lineLimit(1)
+        if let role = person.role { Text(ContentText.display(role)).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
     }
 }
 
@@ -657,7 +657,7 @@ struct TMDBGenreRow: View {
                         // Details saved before genres had ids: names only.
                         ForEach(details.genres, id: \.self) { name in
                             #if os(tvOS)
-                            Text(name).font(.system(size: 26, weight: .medium)).padding(.horizontal, 30).frame(height: 62)
+                            Text(ContentText.display(name)).font(.system(size: 26, weight: .medium)).padding(.horizontal, 30).frame(height: 62)
                                 .background(.white.opacity(0.14), in: Capsule())
                             #else
                             chip(name)
@@ -674,9 +674,9 @@ struct TMDBGenreRow: View {
 
     @ViewBuilder private func chip(_ name: String) -> some View {
         #if os(tvOS)
-        Text(name)
+        Text(ContentText.display(name))
         #else
-        Text(name).font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 8)
+        Text(ContentText.display(name)).font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 8)
             .background(.primary.opacity(0.08), in: Capsule())
         #endif
     }
@@ -754,7 +754,7 @@ struct TMDBInfoGrid: View {
     private var rows: [(String, String)] {
         var rows: [(String, String)] = []
         if !details.originalName.isEmpty, details.originalName != details.name { rows.append((L10n.text("Original Title"), details.originalName)) }
-        let makers = details.crew.map(\.name).joined(separator: "、")
+        let makers = details.crew.map { ContentText.display($0.name) }.joined(separator: "、")
         if !makers.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Created By" : "Directed By"), makers)) }
         if !studiosShown, !details.networks.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Network" : "Studio"), details.networks.joined(separator: "、"))) }
         if let date = details.date { rows.append((L10n.text(details.mediaType == .tv ? "First Aired" : "Released"), date)) }
@@ -1007,10 +1007,10 @@ struct TMDBBanner<Actions: View>: View {
                     let score = fetchesDouban && rating?.0 == work ? rating?.1 : suppliedDouban
                     let facts = [details.facts, unmatched]
                         .filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !facts.isEmpty { Text(facts).font(TMDBBannerMetrics.factsFont).foregroundStyle(.white.opacity(0.85)).lineLimit(2) }
+                    if !facts.isEmpty { Text(ContentText.display(facts)).font(TMDBBannerMetrics.factsFont).foregroundStyle(.white.opacity(0.85)).lineLimit(2) }
                     RatingBadgeRow(values: details.ratingValues(douban: score), size: TMDBBannerMetrics.badge)
                     if !details.tagline.isEmpty {
-                        Text(details.tagline).font(TMDBBannerMetrics.factsFont.italic()).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(ContentText.display(details.tagline)).font(TMDBBannerMetrics.factsFont.italic()).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                     }
                     actions.padding(.top, 6)
                 }
@@ -1050,7 +1050,7 @@ struct TMDBBanner<Actions: View>: View {
     }
 
     private var nameText: some View {
-        Text(details.name).font(.system(size: TMDBBannerMetrics.title, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+        Text(ContentText.display(details.name)).font(.system(size: TMDBBannerMetrics.title, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             .shadow(color: .black.opacity(0.4), radius: 8)
     }
 }

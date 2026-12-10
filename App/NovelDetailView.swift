@@ -154,7 +154,7 @@ struct NovelDetailView: View {
         if let count = current.wordCount.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces), !count.isEmpty {
             parts.append(count)
         }
-        return parts.joined(separator: " · ")
+        return ContentText.display(parts.joined(separator: " · "))
     }
 
     private var readTitle: String { entry?.started == true ? L10n.text("Continue") : current.isAudio ? L10n.text("Listen") : L10n.text("Read") }
@@ -171,7 +171,7 @@ struct NovelDetailView: View {
                     // One line, as tall as the Source row: the latest chapter, the count at the right end. A "Contents"
                     // title said nothing the icon doesn't.
                     NovelRow(symbol: "list.bullet",
-                             title: readable.last.map { L10n.text("Latest: %@", $0.title) } ?? current.lastChapter,
+                             title: readable.last.map { L10n.text("Latest: %@", ContentText.display($0.title)) } ?? ContentText.display(current.lastChapter),
                              detail: readable.isEmpty ? "" : L10n.text("%lld chapters", readable.count))
                 }
                 .novelRowButton()
@@ -182,7 +182,7 @@ struct NovelDetailView: View {
             RouteLink {
                 NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) }
             } label: {
-                NovelRow(symbol: "arrow.left.arrow.right", title: L10n.text("Source"), detail: store.name(of: book.sourceKey),
+                NovelRow(symbol: "arrow.left.arrow.right", title: L10n.text("Source"), detail: ContentText.display(store.name(of: book.sourceKey)),
                          note: alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : nil)
             }
             .novelRowButton()
@@ -208,7 +208,7 @@ struct NovelDetailView: View {
     }
 
     private var blurb: some View {
-        let text = current.intro.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines))
         return VStack(alignment: .leading, spacing: 4) {
             Text(text).font(.callout).foregroundStyle(.secondary)
                 .lineLimit(expanded ? nil : 4)
@@ -263,7 +263,7 @@ struct NovelDetailView: View {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(current.name).font(.system(size: 38, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                        Text(ContentText.display(current.name)).font(.system(size: 38, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                             .frame(maxWidth: 760, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 10)
                         if !facts.isEmpty { Text(facts).font(.system(size: 15, weight: .medium)).lineLimit(1).opacity(0.75) }
                     }
@@ -337,7 +337,7 @@ struct NovelDetailView: View {
     private func phoneHero(height: CGFloat, fills: Bool) -> some View {
         let shelved = entry != nil
         return VStack(spacing: 14) {
-            Text(current.name).font(.system(size: 28, weight: .bold, design: .serif)).multilineTextAlignment(.center)
+            Text(ContentText.display(current.name)).font(.system(size: 28, weight: .bold, design: .serif)).multilineTextAlignment(.center)
                 .lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.4), radius: 10)
             if !facts.isEmpty { Text(facts).font(.system(size: 13)).multilineTextAlignment(.center).lineLimit(2).opacity(0.85) }
             HStack(spacing: 12) {
@@ -400,7 +400,7 @@ struct NovelDetailView: View {
                 VStack(alignment: .leading, spacing: 30) {
                     MacVideoHero(height: height, width: geometry.size.width, backdrop: nil, backdropImage: heroCover, art: heroCover) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(current.name).font(.system(size: 36, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                            Text(ContentText.display(current.name)).font(.system(size: 36, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                                 .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled)
                                 .shadow(color: .black.opacity(0.4), radius: 10)
                             if !facts.isEmpty { Text(facts).font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75) }
@@ -408,7 +408,7 @@ struct NovelDetailView: View {
                     } actions: {
                         macActions
                     } side: {
-                        if !current.intro.isEmpty { MacHeroSynopsis(text: current.intro.trimmingCharacters(in: .whitespacesAndNewlines), lines: 5) }
+                        if !current.intro.isEmpty { MacHeroSynopsis(text: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), lines: 5) }
                     }
                     // The chapters themselves under the hero, as the comic page's; the source is a plate beside the shelf.
                     VStack(alignment: .leading, spacing: 18) {
@@ -428,7 +428,7 @@ struct NovelDetailView: View {
         }
         .background { MangaPageBackground(image: heroCover) }
         .environment(\.colorScheme, .dark)
-        .navigationTitle(macPastHero ? current.name : "")
+        .navigationTitle(macPastHero ? ContentText.display(current.name) : "")
         .artUnderToolbar()
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
@@ -472,11 +472,11 @@ struct NovelDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(current.name).font(.system(size: 66, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(ContentText.display(current.name)).font(.system(size: 66, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 1100, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 12)
                     if !facts.isEmpty { Text(facts).font(.callout.weight(.medium)).lineLimit(1).opacity(0.75) }
                     if !current.intro.isEmpty {
-                        Text(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)).font(.callout).lineSpacing(4).lineLimit(3)
+                        Text(ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines))).font(.callout).lineSpacing(4).lineLimit(3)
                             .opacity(0.85).frame(maxWidth: 1050, alignment: .leading)
                     }
                     tvActions.padding(.top, 18)
