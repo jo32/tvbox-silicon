@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.47",
+          "buildVersion": "86",
+          "date": "2026-12-11",
+          "localizedDescription": "• 看看谁看过\n• 推荐与分享\n• 图片徽章\n• 音乐细节改进\n• 按你的节奏更新订阅\n• 其他修复\n\n• See Who Watched\n• Recommend and Share\n• Picture Badges\n• Music Touches\n• Subscriptions on Your Schedule\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.47/Yingxia-1.8.47-ios.ipa",
+          "size": 216445024,
+          "sha256": "f0744e1fd58c067458530c626f6342a9a5455574f0f2f5ec0f00a63a48aae06a",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.46",
           "buildVersion": "85",
           "date": "2026-12-09",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.43/Yingxia-1.8.43-ios.ipa",
           "size": 213325983,
           "sha256": "f0c045ecbd4a12dd6d1d57e4f9b7ae27e88a0bbf0a8cd6500c54d5e6bbe23faa",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.42",
-          "buildVersion": "81",
-          "date": "2026-12-06",
-          "localizedDescription": "• 全新“正在播放”样式\n• 经典播放控件\n• 在线逐字歌词\n• 过期链接自动续上\n• Pro 会员专属\n• 更多改进\n\n• New Now Playing Styles\n• Classic Player Controls\n• Online Word-by-Word Lyrics\n• Expired Links Renew Automatically\n• For Pro Members\n• More Improvements",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.42/Yingxia-1.8.42-ios.ipa",
-          "size": 212620433,
-          "sha256": "65c8e501f168af42a7b2175bb4a78925d45427a1e5d0e2f6d87baac02d711825",
           "minOSVersion": "17.0"
         }
       ],
