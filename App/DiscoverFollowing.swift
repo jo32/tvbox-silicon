@@ -1121,6 +1121,7 @@ struct DiscoverFollowingCard: View {
                 .frame(width: 66, height: 99)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: entry.show.key, size: 16).padding(4) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.show.name).font(.system(size: 16, weight: .bold)).lineLimit(1).truncationMode(.tail)

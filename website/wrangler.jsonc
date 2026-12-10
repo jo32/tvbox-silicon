@@ -1,9 +1,13 @@
-// Static-assets Worker: Cloudflare serves the Vite build directly, no server code.
+// Static assets (the Vite build), plus worker/share.ts for the pages people share from the app: /u/<person> and
+// /r/<recommendation>. Only those paths run the Worker; everything else is served straight from the assets.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "yingxia-website",
   "compatibility_date": "2026-09-01",
+  "main": "worker/share.ts",
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/u/*", "/r/*"],
     // Every page is a real file (the build prerenders /, /ja/, /ko/, /zh-hant/, and /intro/), so unknown
     // paths get public/404.html with a 404 status instead of the homepage, and robots.txt stays real.
     "not_found_handling": "404-page"
