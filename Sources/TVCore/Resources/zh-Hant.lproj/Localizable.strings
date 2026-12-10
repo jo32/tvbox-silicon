@@ -3365,6 +3365,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "依序請求每個來源的首頁，每次 %lld 個。請求失敗或逾時未回應的來源會列在這裡；除非你選擇隱藏，不會隱藏任何來源。";
 "Not checked yet" = "尚未檢測";
 "No answer in %lld seconds" = "%lld 秒內無回應";
+"Respond Within" = "回應時限";
 "Close Yingxia and open it again to use the new language." = "關閉映匣後重新打開，即可使用新語言。";
 
 /* Plex sign-in with a link code (#3658) */
