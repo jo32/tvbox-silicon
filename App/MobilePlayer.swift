@@ -1732,6 +1732,7 @@ struct MobilePlayerView: View {
             // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
             SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
                     marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
+                    slideStart: swipeOnBar ? swipeStart : nil,
                     previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbingBar = false }
@@ -2016,6 +2017,9 @@ struct SeekBar<Accessory: View>: View {
     var skipMarks: [Double] = []
     /// A slide across the picture is scrubbing (#4272): the bar shows it as if held, with the frame above the handle.
     var sliding = false
+    /// Where that slide began (#5527): the capsule says how far it has moved, as the slim bar with the
+    /// controls hidden does. Nil for a drag on the bar itself.
+    var slideStart: Double? = nil
     /// The longer side of the frame above the handle: smaller in a watch page's player (#4272, #4280).
     var previewLength: CGFloat = 160
     /// At the right of the time: the episode buttons.
@@ -2065,6 +2069,10 @@ struct SeekBar<Accessory: View>: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(Self.format(value) + " / " + Self.format(duration))
+                if sliding, let slideStart {
+                    let moved = value - slideStart
+                    Text((moved < 0 ? "\u{2212}" : "+") + Self.format(abs(moved))).foregroundStyle(.white.opacity(0.75))
+                }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
             .font(.footnote.monospacedDigit().weight(.medium))
