@@ -1,4 +1,5 @@
-// Runs after `vite build`: renders the homepage into dist/ once per language (/, /ja/, /ko/,
+// Runs after `vite build`: renders the homepage into dist/client/ (the static assets; dist/yingxia_website is the
+// Worker of worker/share.ts) once per language (/, /ja/, /ko/,
 // /zh-hant/) with its own title, canonical URL, hreflang links, Open Graph tags and JSON-LD, so
 // search engines and AI crawlers that don't run JavaScript still see the page. Also writes
 // sitemap.xml and llms.txt from the same copy, so they follow edits to the strings and downloads.
@@ -9,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
-const dist = join(root, "dist");
+const dist = join(root, "dist", "client");
 const ssrOut = join(root, "node_modules/.prerender");
 
 await build({
