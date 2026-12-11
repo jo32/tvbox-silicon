@@ -57,7 +57,7 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.episode(in: [otherLine, next, original])?.flag == "line")
 }
 
-@Test func aMissingSavedEpisodeSaysWhatTheSourceNoLongerHas() {
+@Test func resumeMatchChoosesAgainWhenTheSavedEpisodeIsGone() { let context = historyContext(); let original = Episode(id: "9", name: "Episode 1", address: "a", flag: "line"); let next = Episode(id: "1", name: "Episode 2", address: "b", flag: "line"); #expect(context.resumeMatch(in: [next, original]) == .found(original)); #expect(context.resumeMatch(in: [next]) == .chooseAgain); #expect(context.resumeMatch(in: []) == .unavailable); let ambiguous = Episode(id: "10", name: "Episode 1", address: "c", flag: "line"); #expect(context.resumeMatch(in: [original, ambiguous]) == .chooseAgain) }; @Test func aMissingSavedEpisodeSaysWhatTheSourceNoLongerHas() {
     let context = historyContext()
     let original = Episode(id: "9", name: "Episode 1", address: "a", flag: "line")
     let next = Episode(id: "1", name: "Episode 2", address: "b", flag: "line")
