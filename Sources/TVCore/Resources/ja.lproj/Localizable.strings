@@ -651,6 +651,8 @@
 "Choose many sources at once, or a whole subscription." = "複数のソースや配信設定全体をまとめて選べます。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "チェックしたソースが表示されます。非表示のソースは「今すぐ観る」と検索に表示されません。";
 "Show All Sources" = "すべてのソースを表示";
+"Hide All Sources" = "すべてのソースを非表示";
+"Hide all %lld sources?" = "すべての %lld 件のソースを非表示にしますか？";
 "Show All" = "すべて表示";
 "Hide All" = "すべて隠す";
 "Pinned Sources" = "固定したソース";
@@ -2510,6 +2512,9 @@
 "Released %@" = "%@ リリース";
 "My Playlists" = "マイプレイリスト";
 "Add to Playlist" = "プレイリストに追加";
+"Added to “%@”" = "「%@」に追加しました";
+"Already in “%@”" = "「%@」に追加済みです";
+"Moved to “%@”" = "「%@」に移動しました";
 "New Playlist" = "新規プレイリスト";
 "Remove from Playlist" = "プレイリストから削除";
 "Delete Playlist" = "プレイリストを削除";
@@ -3586,6 +3591,9 @@
 "Adding to the playlist…" = "プレイリストに追加しています…";
 "Added to the playlist" = "プレイリストに追加しました";
 
+"CarPlay Long Lines" = "CarPlay 長い歌詞";
+"Scrolling" = "スクロール";
+"Full Line" = "全文";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新規プレイリスト…";
 "Move to Playlist" = "プレイリストに移動";

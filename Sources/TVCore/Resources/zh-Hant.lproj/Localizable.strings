@@ -651,6 +651,8 @@
 "Choose many sources at once, or a whole subscription." = "一次選擇多個來源，或整個訂閱。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "勾選的來源會顯示。已隱藏的來源不會出現在「立即觀看」和搜尋中。";
 "Show All Sources" = "顯示全部來源";
+"Hide All Sources" = "隱藏全部源";
+"Hide all %lld sources?" = "隱藏全部 %lld 個源？";
 "Show All" = "全部顯示";
 "Hide All" = "全部隱藏";
 "Pinned Sources" = "置頂點播來源";
@@ -2510,6 +2512,9 @@
 "Released %@" = "發行於 %@";
 "My Playlists" = "我的歌單";
 "Add to Playlist" = "加入歌單";
+"Added to “%@”" = "已加入「%@」";
+"Already in “%@”" = "已在「%@」中";
+"Moved to “%@”" = "已移到「%@」";
 "New Playlist" = "新增歌單";
 "Remove from Playlist" = "從歌單中移除";
 "Delete Playlist" = "刪除歌單";
@@ -3586,6 +3591,9 @@
 "Adding to the playlist…" = "正在加入歌單…";
 "Added to the playlist" = "加入了歌單";
 
+"CarPlay Long Lines" = "CarPlay 長歌詞";
+"Scrolling" = "滾動";
+"Full Line" = "整行";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新增歌單…";
 "Move to Playlist" = "移到歌單";

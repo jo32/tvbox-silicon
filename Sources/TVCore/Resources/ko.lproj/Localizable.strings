@@ -652,6 +652,8 @@
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "체크한 소스가 표시됩니다. 숨긴 소스는 ‘지금 보기’와 검색에 나타나지 않습니다.";
 "Show All Sources" = "모든 소스 표시";
+"Hide All Sources" = "모든 소스 숨기기";
+"Hide all %lld sources?" = "소스 %lld개를 모두 숨길까요?";
 "Show All" = "모두 표시";
 "Hide All" = "모두 숨기기";
 "Pinned Sources" = "고정된 소스";
@@ -2510,6 +2512,9 @@
 "Released %@" = "%@ 발매";
 "My Playlists" = "나의 플레이리스트";
 "Add to Playlist" = "플레이리스트에 추가";
+"Added to “%@”" = "‘%@’에 추가했습니다";
+"Already in “%@”" = "이미 ‘%@’에 있습니다";
+"Moved to “%@”" = "‘%@’ 플레이리스트로 이동했습니다";
 "New Playlist" = "새로운 플레이리스트";
 "Remove from Playlist" = "플레이리스트에서 제거";
 "Delete Playlist" = "플레이리스트 삭제";
@@ -3586,6 +3591,9 @@
 "Adding to the playlist…" = "플레이리스트에 추가하는 중…";
 "Added to the playlist" = "플레이리스트에 추가함";
 
+"CarPlay Long Lines" = "CarPlay 긴 가사";
+"Scrolling" = "스크롤";
+"Full Line" = "전체 줄";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "새로운 플레이리스트…";
 "Move to Playlist" = "플레이리스트로 이동";
