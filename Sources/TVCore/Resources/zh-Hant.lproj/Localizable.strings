@@ -544,6 +544,7 @@
 "Pause All" = "全部暫停";
 "Videos" = "影片";
 "Cancel All" = "全部取消";
+"Cancel all %lld cached items?" = "取消全部 %lld 個快取任務？";
 "Retry All" = "全部重試";
 "%@ left" = "剩餘 %@";
 "Storage" = "儲存空間";
