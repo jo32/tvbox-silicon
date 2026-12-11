@@ -12,6 +12,7 @@ const COMMANDS = {
     serve: ['Serve a folder to Yingxia on your phone or TV, with live logs', () => import('./commands/serve.mjs')],
     init: ['Start a new source from a template', () => import('./commands/init.mjs')],
     lint: ['Check a subscription for mistakes the app rejects', () => import('./commands/lint.mjs')],
+    encrypt: ['Encrypt sources into private scripts only Yingxia runs', () => import('./commands/encrypt.mjs')],
     doctor: ['Show the bundled runtimes and check that they start', () => import('./commands/doctor.mjs')],
     update: ['Update the CLI to the latest GitHub release', () => import('./commands/update.mjs')],
 };

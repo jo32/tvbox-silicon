@@ -242,6 +242,9 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
         }
         let path = api.lowercased()
         if path.hasSuffix(".js") || path.contains(".js?") { return .javascript }
+        // Yingxia private scripts (PrivateScript).
+        if path.hasSuffix(".yxjs") || path.contains(".yxjs?") { return .javascript }
+        if path.hasSuffix(".yxpy") || path.contains(".yxpy?") { return .python }
         if path.contains(".py") || (api.hasPrefix("py_") && raw["ext"]?.string?.lowercased().contains(".py") == true) { return .python }
         return detectedRuntime ?? .jar
     }

@@ -3856,6 +3856,8 @@
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
 "Popular on Yingxia" = "映匣热播";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "当前版本的影匣无法打开这个私有脚本。请更新 App 后重试。";
+"This private script is damaged, or was changed after it was encrypted." = "这个私有脚本已损坏，或在加密后被改动过。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "显示观看者";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在发现页的封面上显示看过该作品的人的头像。关闭后封面上不再显示，作品详情页仍可查看观看者。";

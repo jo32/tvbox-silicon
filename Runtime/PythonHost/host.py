@@ -284,8 +284,43 @@ def envelope(error):
     return {'error': f'{type(error).__name__}: {error}', 'errorCode': 'script_error'}
 
 
-def load_source(name, path, session, dependency=None):
-    loader = SourceFileLoader(name, path)
+class OpenedSourceLoader(SourceFileLoader):
+    """Runs a private script's opened source (Docs/PRIVATE_SCRIPTS.md), which is never kept as a file: no bytecode
+    is cached for it, and tracebacks show no lines of it."""
+
+    def __init__(self, name, path, text):
+        super().__init__(name, path)
+        self.text = text.encode('utf-8')
+
+    def get_data(self, path):
+        return self.text if path == self.path else super().get_data(path)
+
+    def path_stats(self, path):
+        raise OSError('no file')
+
+    def set_data(self, *args, **kwargs):
+        pass
+
+    def get_source(self, name):
+        return None
+
+
+def refuse_private_script(path, text=None):
+    """A clear failure for a private script that reached the host unopened (the CLI, or a build without its key)."""
+    if text is None:
+        try:
+            with open(path, 'rb') as file:
+                text = file.read(96).decode('utf-8', 'replace')
+        except OSError:
+            return
+    if re.match(r'\ufeff?\s*YXS1\.', text[:96]):
+        raise RuntimeError('This is a Yingxia private script: only the Yingxia app opens it. Run the original .py file instead.')
+
+
+def load_source(name, path, session, dependency=None, text=None):
+    if dependency is None:
+        refuse_private_script(path, text)
+    loader = SourceFileLoader(name, path) if text is None else OpenedSourceLoader(name, path, text)
     module = module_from_spec(spec_from_loader(name, loader))
     module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
     with session.module_lock:
@@ -654,7 +689,14 @@ class Session:
 
     def initialize(self):
         request = self.request
-        module = load_source(self.module_name, request['script'], self)
+        text = request.get('source')
+        if text is None and request.get('scriptEphemeral'):
+            # A private script's opened source on the Mac: read once, then gone from the disk (Docs/PRIVATE_SCRIPTS.md).
+            with open(request['script'], encoding='utf-8') as file:
+                text = request['source'] = file.read()
+            with contextlib.suppress(OSError):
+                os.remove(request['script'])
+        module = load_source(self.module_name, request['script'], self, text=text)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
         spider_class = module.Spider

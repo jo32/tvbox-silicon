@@ -3856,6 +3856,8 @@
 "Every 3 Days" = "Every 3 Days";
 "Every 7 Days" = "Every 7 Days";
 "Popular on Yingxia" = "Popular on Yingxia";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
+"This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "Show Who Watched";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
