@@ -19,8 +19,9 @@ enum Support {
 /// is up, the page shows its number and, off Apple TV, a link to it. Under it, Your Feedback lists what
 /// was sent from this device with how each issue is doing and the developer's replies, asked from the
 /// server each time the page opens or sends. Pictures and videos can go with the message (not on Apple
-/// TV, which has none to pick), and the diagnostic log goes with it unless the viewer turns it off; they
-/// are uploaded when it is sent (Feedback.Attachment), with the progress in the composer.
+/// TV, which has none to pick), and the diagnostic log goes with it once the viewer asks for it, which the
+/// page remembers (#6010); they are uploaded when it is sent (Feedback.Attachment), with the progress in
+/// the composer.
 struct FeedbackView: View {
     @Environment(Store.self) private var store
     @State private var kind = Feedback.Kind.bug
@@ -38,7 +39,9 @@ struct FeedbackView: View {
     @State private var checking = false
     @State private var checkFailed = false
     @State private var attachments: [Feedback.Attachment] = []
-    @State private var attachLog = true
+    /// Off unless the viewer turned it on before (#6010): the log holds the addresses the app opened, and Send is one
+    /// tap away from a message that never meant to carry them. The switch keeps what it was set to.
+    @AppStorage(Feedback.attachLogKey) private var attachLog = false
     /// How far the uploads have got while sending, 0...1.
     @State private var progress: Double?
     #if os(tvOS)

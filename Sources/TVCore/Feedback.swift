@@ -101,6 +101,10 @@ public enum Feedback {
     /// UserDefaults key for whether Included Details is sent with feedback.
     public static let includeDetailsKey = "feedbackIncludeDetails"
 
+    /// UserDefaults key for whether the diagnostic log goes with feedback. Off until the viewer asks for it: the log
+    /// carries the addresses the app opened, a subscription's own among them, and one tap on Send sent it all (#6010).
+    public static let attachLogKey = "feedbackAttachLog"
+
     /// What the app was set up with and played lately, as text the page puts under the message for
     /// the viewer to edit or switch off before sending: the subscriptions (domain only, plus a
     /// public Telegram channel's handle, with why one last failed) and the latest playback history.
