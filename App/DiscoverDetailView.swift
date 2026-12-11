@@ -762,7 +762,13 @@ struct DiscoverDetailView: View {
             let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
             guard !Task.isCancelled else { return }
             details = value
-            if let poster = value.heroPoster ?? item.poster { paint = await DiscoverPainter.shared.paint(poster) }
+            // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
+            // (#4564), skipping repeats so a failed URL isn't fetched twice.
+            var seen = Set<URL>()
+            for url in [value.heroPoster, item.poster, value.poster, value.backdrop].compactMap({ $0 }) where seen.insert(url).inserted {
+                if let painted = await DiscoverPainter.shared.paint(url) { paint = painted; break }
+                guard !Task.isCancelled else { return }
+            }
         } catch { if !Task.isCancelled { failed = true } }
     }
 }
@@ -1494,9 +1500,13 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
-                    AudienceRow(item: followItem).focusSection()
+                    AudienceRow(item: followItem)
                     if model.loading, details == nil { ProgressView() }
-                }.frame(maxWidth: 1150, alignment: .leading)
+                }
+                .frame(maxWidth: 1150, alignment: .leading)
+                // The whole column is the section, so Right from the actions finds who watched: it sits below the
+                // actions' foot, and a section only as big as the row itself was never in Right's path.
+                .focusSection()
             }
         }
         .padding(.horizontal, Self.tvGutter)

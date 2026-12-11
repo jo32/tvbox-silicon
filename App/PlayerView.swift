@@ -3878,7 +3878,7 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
-    @StoredSetting(BadgePack.addressKey) private var badgePack = ""
+    @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
@@ -3918,8 +3918,7 @@ struct PlaybackBadges: View {
         let text = BadgePack.text(episode: channel?.historyContext?.episodeName ?? channel?.name, line: channel?.historyContext?.episodeFlag,
                                   address: channel?.url, tags: info.tags.map(\.text), sound: sound)
         let key = address + "\n" + text
-        guard key != matched, let pack = await BadgePacks.shared.pack(url), !Task.isCancelled else { return }
-        let found = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        guard key != matched, let found = await BadgePacks.shared.badges(url, for: text), !Task.isCancelled else { return }
         guard !Task.isCancelled, address == badgePack.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         matched = key
         if found != badges { badges = found }
@@ -3957,40 +3956,64 @@ struct PlaybackBadgeRow: View {
     var incognito = false
 
     var body: some View {
-        HStack(spacing: Metrics.spacing * scale) {
-            if incognito {
-                Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
-                    .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
-            }
-            ForEach(badges, id: \.self) { badge in
-                BadgePicture(url: badge.image, height: Metrics.height * scale).accessibilityLabel(badge.name)
+        // Each badge on its own small glass tile, apart from the others (spacing 0: tiles never blend).
+        GlassGroup(spacing: 0) {
+            HStack(spacing: Metrics.spacing * scale) {
+                if incognito {
+                    Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
+                        .shadow(color: .black.opacity(0.5), radius: 3)
+                        .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
+                }
+                ForEach(badges, id: \.self) { badge in
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale).accessibilityLabel(badge.name)
+                }
             }
         }
-        .shadow(color: .black.opacity(0.5), radius: 3)
+        // Over a picture, dark glass in light mode too (Settings' preview): light glass washed the badges out.
+        .environment(\.colorScheme, .dark)
     }
 
+    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
     private struct BadgePicture: View {
         let url: URL
         let height: CGFloat
+        let scale: Double
         @State private var image: CGImage?
+        /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
+        private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
+            let cache = NSCache<NSURL, TMDBArtwork.Box>()
+            cache.countLimit = 64
+            return cache
+        }()
         var body: some View {
             Group {
-                if let image = image ?? TMDBArtwork.cached(url) {
+                // The tile shows with its picture: no empty glass while it loads.
+                if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
+                        .frame(height: height)
+                        .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
+                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
                 } else {
-                    Color.clear.frame(width: 0)
+                    Color.clear.frame(width: 0, height: height)
                 }
             }
-            .frame(height: height)
-            .task(id: url) { if image == nil { image = await TMDBArtwork.load(url, maxPixels: 384) } }
+            .task(id: url) {
+                guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
+                      let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
+                let ink = await Task.detached(priority: .utility) { BadgePack.ink(picture) }.value
+                Self.trimmed.setObject(TMDBArtwork.Box(ink), forKey: url as NSURL)
+                image = ink
+            }
         }
     }
 
     private enum Metrics {
+        // The pictures' drawn height (BadgePicture trims their margins), a little taller than the tags' capitals, and
+        // the glass tile around each.
         #if os(tvOS)
-        static let height: CGFloat = 44, spacing: CGFloat = 14
+        static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
         #else
-        static let height: CGFloat = 24, spacing: CGFloat = 8
+        static let height: CGFloat = 13, spacing: CGFloat = 5, tileInset: CGFloat = 6, corner: CGFloat = 6
         #endif
     }
 }

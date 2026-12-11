@@ -42,6 +42,8 @@ import TVCore
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }
+        // The badge pack in Settings, fetched and saved for the player (BadgePacks).
+        BadgePacks.refreshAtLaunch()
     }
     var body: some Scene {
         WindowGroup {

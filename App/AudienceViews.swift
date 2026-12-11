@@ -127,6 +127,26 @@ struct AudienceCoverBadge: View {
     }
 }
 
+/// Asks for a title's line-up and hands it to a view that can't observe it itself (Discover's toolbar).
+struct AudienceReader: View {
+    let work: String
+    let changed: (Audience.Summary?) -> Void
+    @State private var entry: AudienceStore.Entry
+
+    init(work: String, changed: @escaping (Audience.Summary?) -> Void) {
+        self.work = work
+        self.changed = changed
+        _entry = State(initialValue: AudienceStore.shared.entry(work))
+    }
+
+    var body: some View {
+        Color.clear
+            .onAppear { AudienceStore.shared.want(work) }
+            .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
+            .accessibilityHidden(true)
+    }
+}
+
 /// On a title's page: the line-up and who watched, opening the Audience page.
 struct AudienceRow: View {
     let item: TMDBCatalog.Item
@@ -256,6 +276,56 @@ struct AudiencePersonCell: View {
         return progress.formatted(.percent.precision(.fractionLength(0)))
     }
 }
+
+#if os(tvOS)
+/// Apple TV focus for a person on the Audience page and a recommendation card on a profile: a light glass plate
+/// with a white rim behind the label, lifted. `.cardButton()`'s borderless style only lifts a label's poster, and a
+/// person cell has none (its face and ring are drawn), so focus did not show at all. The plate sits `inset` outside
+/// the label, so focusing it moves nothing around it.
+struct AudienceTVFocusStyle: ButtonStyle {
+    var corner: CGFloat = 30
+    var inset: CGFloat = 16
+    var scale: CGFloat = 1.08
+    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, style: self) }
+    private struct Plate: View {
+        let configuration: ButtonStyleConfiguration
+        let style: AudienceTVFocusStyle
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: style.corner, style: .continuous)
+            configuration.label
+                .background {
+                    ZStack {
+                        if focused {
+                            Color.clear.glassSurface(.regular.tint(.white.opacity(0.22)), in: shape)
+                            shape.strokeBorder(.white.opacity(0.6), lineWidth: 2.5)
+                        }
+                    }
+                    .padding(-style.inset)
+                }
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? style.scale : 1)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 22, y: 12)
+                .animation(.easeOut(duration: 0.18), value: focused)
+        }
+    }
+}
+
+/// The top of an Audience page or profile on the TV: the first thing on the page to take focus, lifting while it has it,
+/// so the page opens at its top and Up from the rows below always scrolls back to it.
+struct AudienceTopFocus: ViewModifier {
+    var scale: CGFloat = 1.04
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focused($focused)
+            .scaleEffect(focused ? scale : 1)
+            .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
+            .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+#endif
 
 /// The title's art, blurred and darkened, behind the whole Audience page.
 struct AudienceBackdrop: View {

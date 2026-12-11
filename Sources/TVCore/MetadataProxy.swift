@@ -42,7 +42,7 @@ public enum MetadataProxy {
     static func relays(_ host: String) -> Bool {
         switch host {
         case "images.tmdb.org", "image.tmdb.org", "lain.bgm.tv", "m.douban.com", "www.douban.com", "query.wikidata.org",
-             "api.graphql.imdb.com": return true
+             "api.graphql.imdb.com", "raw.githubusercontent.com", "streambridge-studio-markers.vercel.app": return true
         default:
             // img1.doubanio.com … img9.doubanio.com
             guard host.hasSuffix(".doubanio.com") else { return false }
@@ -57,6 +57,8 @@ public enum MetadataProxy {
               let host = url.host()?.lowercased(), relays(host),
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        // GitHub's raw files: only the badge pack users shared (xijing-club's pppboom) and its pictures.
+        guard host != "raw.githubusercontent.com" || path.hasPrefix("/zxxlxj/rex-m/") else { return nil }
         let query = parts.percentEncodedQuery.map { "?" + $0 } ?? ""
         var root = base.absoluteString
         if !root.hasSuffix("/") { root += "/" }
