@@ -959,7 +959,7 @@ struct GlobalSearchView: View {
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(3).multilineTextAlignment(.leading)
+                    .lineLimit(3).truncationMode(.middle).multilineTextAlignment(.leading)
                 if !video.remarks.isEmpty {
                     Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -982,7 +982,7 @@ struct GlobalSearchView: View {
         VStack(alignment: .leading, spacing: 2) {
             let key = coverKey, listed = displayed.cards.count, covers = covers
             PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
-                       shape: resultShape) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
+                       shape: resultShape, titleLines: 3) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
         }
     }
