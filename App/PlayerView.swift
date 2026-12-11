@@ -4024,23 +4024,31 @@ struct PlaybackBadgeRow: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
+    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall;
+    /// thin tips (BadgePack.tips: HDR10's star, a "p"'s descender) stand out of that height into the tile's padding.
     private struct BadgePicture: View {
         let url: URL
         let height: CGFloat
         let scale: Double
-        @State private var image: CGImage?
+        @State private var trimmed: Trimmed?
+        final class Trimmed {
+            let image: CGImage, top: CGFloat, bottom: CGFloat
+            init(_ image: CGImage, top: CGFloat, bottom: CGFloat) { self.image = image; self.top = top; self.bottom = bottom }
+        }
         /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
-        private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
-            let cache = NSCache<NSURL, TMDBArtwork.Box>()
+        private static let cache: NSCache<NSURL, Trimmed> = {
+            let cache = NSCache<NSURL, Trimmed>()
             cache.countLimit = 64
             return cache
         }()
         var body: some View {
             Group {
                 // The tile shows with its picture: no empty glass while it loads.
-                if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                if let shown = trimmed ?? Self.cache.object(forKey: url as NSURL) {
+                    Image(decorative: shown.image, scale: 1).resizable().scaledToFit()
+                        .frame(height: height * (1 + shown.top + shown.bottom))
+                        // The band where the whole picture would be: the tips stand above and below it.
+                        .offset(y: height * (shown.bottom - shown.top) / 2)
                         .frame(height: height)
                         .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
                         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
@@ -4049,18 +4057,24 @@ struct PlaybackBadgeRow: View {
                 }
             }
             .task(id: url) {
-                guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
+                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil,
                       let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
-                let ink = await Task.detached(priority: .utility) { BadgePack.ink(picture) }.value
-                Self.trimmed.setObject(TMDBArtwork.Box(ink), forKey: url as NSURL)
-                image = ink
+                // Tips reach no further than the tile's padding.
+                let limit = Double(Metrics.tileInset * 0.6 / Metrics.height)
+                let (ink, tips) = await Task.detached(priority: .utility) { () -> (CGImage, (top: Double, bottom: Double)) in
+                    let ink = BadgePack.ink(picture)
+                    return (ink, BadgePack.tips(ink, limit: limit))
+                }.value
+                let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
+                Self.cache.setObject(shown, forKey: url as NSURL)
+                trimmed = shown
             }
         }
     }
 
     private enum Metrics {
-        // The pictures' drawn height (BadgePicture trims their margins), a little taller than the tags' capitals, and
-        // the glass tile around each.
+        // The pictures' drawn height (BadgePicture trims their margins; thin tips stand into the tile's vertical
+        // padding, `tileInset * 0.6`), a little taller than the tags' capitals, and the glass tile around each.
         #if os(tvOS)
         static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
         #else
