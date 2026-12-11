@@ -20,7 +20,7 @@ Test the plain file first (yingxia run, yingxia check): the CLI can't run privat
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
 
 export default async function encrypt(argv) {
-    const { options, positional } = parse(argv, { boolean: ['check'], alias: { o: 'output' } });
+    const { options, positional } = parse(argv, { boolean: ['check'], value: ['output', 'key'], alias: { o: 'output' } });
     if (!positional.length) throw new Error('name the files to encrypt (yingxia encrypt --help)');
     if (options.output && positional.length > 1) throw new Error('--output works with one file');
     const keyId = options.key ?? DEFAULT_KEY;
