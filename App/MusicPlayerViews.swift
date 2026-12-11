@@ -2,6 +2,26 @@ import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
 
+/// Where the mini player may sit (#2815): everywhere, as it always has, or
+/// only in the music tab, for people who do not want it over other pages.
+enum MusicBarPlacement: String, CaseIterable {
+    case everywhere
+    case musicTabOnly
+
+    static let key = "music.barPlacement"
+
+    var title: String {
+        switch self {
+        case .everywhere: L10n.text("Everywhere")
+        case .musicTabOnly: L10n.text("Music Tab Only")
+        }
+    }
+
+    func shows(in section: AppSection) -> Bool {
+        self == .everywhere || section == .music
+    }
+}
+
 extension View {
     /// The music player panel under a page, while a song is loaded.
     func musicPlayerInset() -> some View { modifier(MusicPlayerInset()) }
@@ -10,6 +30,7 @@ extension View {
 private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @StoredSetting(MusicBarPlacement.key) private var placement: MusicBarPlacement = .everywhere
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -18,7 +39,7 @@ private struct MusicPlayerInset: ViewModifier {
         content
         #else
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            if store.music.showsStrip(videoPlaying: store.playing != nil) && placement.shows(in: store.section) {
                 #if os(iOS)
                 if sizeClass == .compact {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
@@ -565,6 +586,9 @@ struct MusicSettingsView: View {
     @State private var editingLyricsLook = false
     @State private var editingLyricsServer = false
     @State private var showsSound = false
+#if !os(tvOS)
+    @StoredSetting(MusicBarPlacement.key) private var placement: MusicBarPlacement = .everywhere
+#endif
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     #elseif os(iOS)
@@ -661,6 +685,17 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(Self.qualityNote)
                 }
+                #if !os(tvOS)
+                Section {
+                    Picker(L10n.text("Mini Player"), selection: $placement) {
+                        ForEach(MusicBarPlacement.allCases, id: \.self) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                } footer: {
+                    Text(L10n.text("Music Tab Only hides the mini player outside Music and removes the Continue Playing card."))
+                }
+#endif
                 // Equalizer, effects, volume levelling and crossfade (#1861, #4396, #4407, #4480); all off until turned on.
                 Section {
                     #if os(iOS)
