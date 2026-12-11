@@ -158,6 +158,8 @@ struct MobilePlayerView: View {
     /// Double taps on a side skip (YouTube); the run's total shows on that side for a moment.
     @State private var taps = PictureTaps()
     @State private var skipped: (forward: Bool, total: Double)?
+    /// Where the run began, for the bar that shows where it landed (#5832).
+    @State private var skippedFrom: Double?
     @State private var skippedTask: Task<Void, Never>?
     /// A single tap waits `PictureTaps.interval` for a second tap before toggling the controls (#2148).
     @State private var tapTask: Task<Void, Never>?
@@ -297,6 +299,7 @@ struct MobilePlayerView: View {
             boostLabel
             statusCorner
             skippedLabel
+            skipBar
             swipeLabel
             levelLabel
             episodeFailureLabel
@@ -583,13 +586,14 @@ struct MobilePlayerView: View {
         case .skip(let seconds, let total, _):
             // Hidden whether the controls were up or not.
             hideChrome()
+            skippedFrom = session.position
             session.skip(seconds)
             nowPlaying.update(title: channel.name, session: session)
             withAnimation(.snappy(duration: 0.25)) { skipped = (seconds > 0, total) }
             skippedTask?.cancel()
             skippedTask = Task {
                 try? await Task.sleep(for: .seconds(PictureTaps.streak + 0.1))
-                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { skipped = nil } }
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { skipped = nil; skippedFrom = nil } }
             }
         }
     }
@@ -708,7 +712,7 @@ struct MobilePlayerView: View {
 
     /// The controls a tap brings up replace the labels a skip or a slide leaves for a moment.
     private func clearLabels() {
-        skippedTask?.cancel(); skipped = nil
+        skippedTask?.cancel(); skipped = nil; skippedFrom = nil
         guard !leveling else { return }
         levelTask?.cancel(); level = nil; mountsVolume = false
     }
@@ -879,6 +883,22 @@ struct MobilePlayerView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("player.tapSkip")
             .accessibilityValue("\(skipped.forward ? "+" : "-")\(Int(skipped.total))")
+        }
+    }
+
+    /// Where a run of double taps landed: the same slim bar a slide shows, at the bottom of the picture and gone with
+    /// the mark at its side (#5832). The controls stay down, so the picture keeps its brightness — a skip is a glance,
+    /// not a reason to bring the transport over what is being watched.
+    @ViewBuilder private var skipBar: some View {
+        if let skipped, let from = skippedFrom, swipeStart == nil {
+            SlideScrubBar(clock: clock, start: from, position: session.position, marks: skipMarks, compact: inline)
+                .padding(inline ? 8 : 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("player.skipSeek")
+                .accessibilityValue("\(skipped.forward ? "+" : "-")\(Int(skipped.total))")
         }
     }
 
@@ -2216,6 +2236,9 @@ struct SlideScrubBar: View {
     let clock: PlayerClock
     /// Where the slide began.
     let start: Double
+    /// The place to show instead of the clock's reading: a run of double taps has no slide to follow, only where it
+    /// landed (#5832).
+    var position: Double? = nil
     var marks: [Double] = []
     /// In a watch page's player.
     let compact: Bool
@@ -2224,7 +2247,7 @@ struct SlideScrubBar: View {
 
     var body: some View {
         let duration = clock.duration
-        let target = min(max(0, clock.scrubbing ?? start), duration)
+        let target = min(max(0, position ?? clock.scrubbing ?? start), duration)
         let x = duration > 0 ? width * target / duration : 0
         let moved = target - start
         VStack(alignment: .leading, spacing: compact ? 6 : 10) {
