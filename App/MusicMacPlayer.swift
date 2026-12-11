@@ -118,7 +118,15 @@ extension View {
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) { if store.music.showsStrip(videoPlaying: store.playing != nil) { MusicMacBar() } }
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+                // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
+                MusicMacBar()
+                    .opacity(store.readerChromeVisible ? 1 : 0)
+                    .allowsHitTesting(store.readerChromeVisible)
+                    .animation(.smooth(duration: 0.2), value: store.readerChromeVisible)
+            }
+        }
     }
 }
 
