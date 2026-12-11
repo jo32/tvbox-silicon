@@ -518,6 +518,10 @@
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
+"Delete Cached Items After" = "다음 기간이 지난 캐시 삭제";
+"Never" = "안 함";
+"%lld days" = "%lld일";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "앱을 열 때 선택한 기간이 지난 캐시는 삭제됩니다. 대기 중인 다운로드는 유지됩니다.";
 "Portrait Playback for Offline Downloads" = "오프라인 다운로드 동영상을 세로로 재생";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "다운로드한 동영상은 독립 플레이어에서 세로 화면으로 열립니다. 온라인 동영상과 실시간 방송 방향은 변경되지 않습니다.";
 "This cached video is no longer on this device." = "이 캐시된 동영상은 더 이상 이 기기에 없습니다.";
@@ -1122,6 +1126,7 @@
 "Start Speed" = "시작 속도";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "새 작품은 이 속도로 재생을 시작합니다. 플레이어에서 선택한 속도는 작품별로 기억되어 그 작품의 회차도 그 속도로 재생됩니다.";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "비디오를 길게 터치하면 이 속도로 재생합니다. 옆으로 밀어 속도를 변경하거나, 아래로 밀면 손을 떼도 속도가 유지됩니다.";
+"Hold the right arrow key to play at this speed." = "오른쪽 화살표 키를 누르고 있으면 이 속도로 재생합니다.";
 "Slide sideways to change the speed, or down to keep it" = "옆으로 밀어 속도 변경, 아래로 밀어 유지";
 "Slowed down to keep up with the connection" = "연결 속도에 맞춰 재생 속도를 낮췄습니다";
 "This video plays at up to %@" = "이 비디오는 최대 %@ 속도로 재생됩니다";
@@ -1931,6 +1936,8 @@
 "System Language" = "시스템 언어";
 "Restart Now" = "지금 재시작";
 "Restart Yingxia to use the new language." = "새 언어를 사용하려면 Yingxia를 재시작하세요.";
+"Show Source Text in the App's Script" = "소스 텍스트를 앱의 문자로 표시";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "소스의 제목, 줄거리 등 텍스트를 앱 언어에 맞게 중국어 간체와 번체 사이에서 변환합니다.";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "%@을(를) 다운로드할 수 없습니다.";
@@ -2512,6 +2519,7 @@
 "No Playlists" = "플레이리스트 없음";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "여기에서 플레이리스트를 만들거나 노래 메뉴의 ‘플레이리스트에 추가’에서 만들 수 있습니다.";
 "No Songs Yet" = "아직 노래 없음";
+"Search Songs" = "곡 검색";
 "Add a song from its menu with Add to Playlist." = "노래 메뉴의 ‘플레이리스트에 추가’로 노래를 추가하세요.";
 "Rename" = "이름 변경";
 "Create" = "생성";
@@ -3396,6 +3404,7 @@
 "Plain" = "기본";
 "Capsules" = "캡슐";
 "Colorful" = "컬러풀";
+"Badges" = "배지";
 "Hardware Decoding" = "하드웨어 디코딩";
 "Dynamic Range" = "다이내믹 레인지";
 "Video Format" = "동영상 형식";
@@ -3799,6 +3808,11 @@
 "Show History on My Profile" = "프로필에 시청 기록 표시";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
+"Badge Pack" = "배지 팩";
+"Badge Pack URL" = "배지 팩 URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 위 스타일에서 “배지”를 선택하면 태그 대신 배지가 표시됩니다.";
+"This badge pack can't be read." = "이 배지 팩을 읽을 수 없습니다.";
+"%@ badges" = "배지 %@개";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "추천하기";
@@ -3826,3 +3840,10 @@
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "구독 자동 업데이트";
+"On Launch" = "실행 시";
+"Every Day" = "매일";
+"Every 3 Days" = "3일마다";
+"Every 7 Days" = "7일마다";
+"Popular on Yingxia" = "영샤에서 인기";

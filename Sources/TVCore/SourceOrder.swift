@@ -35,8 +35,11 @@ import Observation
     }
 
     /// Each group's sources in the saved order, so moving a source on the Sources page moves it inside its group.
+    /// The Pinned group keeps pin order: its menu's Move Up/Down/to Top/to Bottom move within that order, so
+    /// re-sorting it here made those moves change nothing on screen while this order was on (#6029).
     public func arrange(_ groups: [SourceGroup], origin: URL) -> [SourceGroup] {
         groups.map { group in
+            guard group.kind != .pinned else { return group }
             var group = group
             group.sites = arrange(group.sites, origin: origin)
             return group

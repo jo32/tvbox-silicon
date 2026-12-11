@@ -152,7 +152,7 @@ struct NowOnText: View {
                 if let otherwise { Text(otherwise) }
             } else {
                 TimelineView(ProgrammeTimes(schedule)) { context in
-                    if let now = schedule.now(at: context.date) { Text(now.title) } else if let otherwise { Text(otherwise) }
+                    if let now = schedule.now(at: context.date) { Text(ContentText.display(now.title)) } else if let otherwise { Text(otherwise) }
                 }
             }
         }
@@ -189,7 +189,7 @@ struct NowAndNext: View {
         HStack(spacing: 14) {
             Text(label).foregroundStyle(.secondary)
             Text(programme.start, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(.secondary)
-            Text(programme.title).fontWeight(emphasis ? .semibold : .regular).lineLimit(1)
+            Text(ContentText.display(programme.title)).fontWeight(emphasis ? .semibold : .regular).lineLimit(1)
         }
     }
 }

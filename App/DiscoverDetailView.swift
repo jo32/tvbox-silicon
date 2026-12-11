@@ -45,11 +45,12 @@ struct DiscoverDetailView: View {
     /// With Settings › Keep the Source's Own Intro on, the source's own leads and TMDB's is the fallback (#3381).
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     private var overview: String {
+        // Shown in the app's script (`ContentText`), whichever of TMDB or the source wrote it.
         let source = sources?.chosen?.video.synopsis ?? ""
-        if keepsSourceIntro, !source.isEmpty { return source }
+        if keepsSourceIntro, !source.isEmpty { return ContentText.display(source) }
         let tmdb = details?.overview ?? item.overview
-        if !tmdb.isEmpty { return tmdb }
-        return source
+        if !tmdb.isEmpty { return ContentText.display(tmdb) }
+        return ContentText.display(source)
     }
     private var dark: Bool { model.paint?.isDark ?? true }
     /// The name Search Sources and the page's search look the title up by: Douban's when the card was Douban's (#2744),
@@ -180,7 +181,7 @@ struct DiscoverDetailView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(details?.name ?? item.name).font(.title2.bold())
+                        Text(ContentText.display(details?.name ?? item.name)).font(.title2.bold())
                         if let tagline = details?.tagline, !tagline.isEmpty { Text(tagline).font(.headline).foregroundStyle(.secondary) }
                         Text(overview).font(.body).lineSpacing(5).selectable()
                     }.padding(24)
@@ -328,7 +329,7 @@ struct DiscoverDetailView: View {
                         .frame(width: min(width * 0.82, 440), height: 116)
                         .accessibilityLabel(details?.name ?? item.name)
                 } else {
-                    Text(details?.name ?? item.name).font(.system(size: 38, weight: .semibold))
+                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold))
                         .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                         .frame(minHeight: 70)
                 }
@@ -761,7 +762,13 @@ struct DiscoverDetailView: View {
             let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
             guard !Task.isCancelled else { return }
             details = value
-            if let poster = value.heroPoster ?? item.poster { paint = await DiscoverPainter.shared.paint(poster) }
+            // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
+            // (#4564), skipping repeats so a failed URL isn't fetched twice.
+            var seen = Set<URL>()
+            for url in [value.heroPoster, item.poster, value.poster, value.backdrop].compactMap({ $0 }) where seen.insert(url).inserted {
+                if let painted = await DiscoverPainter.shared.paint(url) { paint = painted; break }
+                guard !Task.isCancelled else { return }
+            }
         } catch { if !Task.isCancelled { failed = true } }
     }
 }
@@ -1457,7 +1464,7 @@ extension DiscoverDetailView {
                         .frame(width: 600, height: 240, alignment: .bottomLeading)
                         .accessibilityLabel(details?.name ?? item.name)
                 } else {
-                    Text(details?.name ?? item.name).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 1000, alignment: .bottomLeading)
                 }
             }.shadow(color: .black.opacity(0.4), radius: 12)
@@ -1493,9 +1500,13 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
-                    AudienceRow(item: followItem).focusSection()
+                    AudienceRow(item: followItem)
                     if model.loading, details == nil { ProgressView() }
-                }.frame(maxWidth: 1150, alignment: .leading)
+                }
+                .frame(maxWidth: 1150, alignment: .leading)
+                // The whole column is the section, so Right from the actions finds who watched: it sits below the
+                // actions' foot, and a section only as big as the row itself was never in Right's path.
+                .focusSection()
             }
         }
         .padding(.horizontal, Self.tvGutter)
@@ -1519,7 +1530,7 @@ extension DiscoverDetailView {
             if let url = details?.backdrop ?? item.backdrop { TMDBArtwork(url: url, maxPixels: 2400).opacity(0.35) }
             LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 24) {
-                Text(details?.name ?? item.name).font(.system(size: 56, weight: .bold)).lineLimit(2)
+                Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 56, weight: .bold)).lineLimit(2)
                 if let tagline = details?.tagline, !tagline.isEmpty { Text(tagline).font(.system(size: 30, weight: .medium)).opacity(0.7) }
                 Text(overview).font(.system(size: 30)).lineSpacing(6).lineLimit(14)
                 Text(metadata).font(.system(size: 26)).opacity(0.6)

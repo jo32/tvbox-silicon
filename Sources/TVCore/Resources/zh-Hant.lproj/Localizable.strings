@@ -517,6 +517,10 @@
 "The server closed the connection early." = "伺服器提前中斷了連線。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
+"Delete Cached Items After" = "自動刪除早於此時長的快取";
+"Never" = "永不";
+"%lld days" = "%lld 天";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "開啟 App 時，超過此時長的快取會被刪除；仍在佇列中的下載會保留。";
 "Portrait Playback for Offline Downloads" = "離線快取直向播放";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "獨立播放器會以直向開啟已下載的影片；線上點播與直播的方向不受影響。";
 "This cached video is no longer on this device." = "此快取已不在本裝置上。";
@@ -1121,6 +1125,7 @@
 "Start Speed" = "預設倍速";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "每部新的影片都以此倍速開始播放。在播放器中選的倍速會為這部影片記住，之後播放它的集數也用這個倍速。";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "長按影片畫面以此速度播放。按住時左右滑動可調整倍速，向下滑動可在放開後保持。";
+"Hold the right arrow key to play at this speed." = "按住右方向鍵以此速度播放。";
 "Slide sideways to change the speed, or down to keep it" = "左右滑動調整倍速，向下滑動鎖定";
 "Slowed down to keep up with the connection" = "網速跟不上，已自動降低倍速";
 "This video plays at up to %@" = "此影片最快只能 %@ 播放";
@@ -1931,6 +1936,8 @@
 "System Language" = "系統語言";
 "Restart Now" = "立即重新啟動";
 "Restart Yingxia to use the new language." = "重新啟動映匣後即可使用新語言。";
+"Show Source Text in the App's Script" = "來源文字跟隨介面繁簡";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "將來源提供的片名、簡介等文字轉換為與介面語言一致的繁體或簡體中文。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "無法下載 %@。";
@@ -2512,6 +2519,7 @@
 "No Playlists" = "還沒有歌單";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "在這裡新增歌單，或在歌曲的選單裡選「加入歌單」。";
 "No Songs Yet" = "還沒有歌曲";
+"Search Songs" = "搜尋歌曲";
 "Add a song from its menu with Add to Playlist." = "在歌曲的選單裡選「加入歌單」來加入歌曲。";
 "Rename" = "重新命名";
 "Create" = "建立";
@@ -3396,6 +3404,7 @@
 "Plain" = "簡潔";
 "Capsules" = "膠囊";
 "Colorful" = "多彩";
+"Badges" = "徽章";
 "Hardware Decoding" = "硬體解碼";
 "Dynamic Range" = "動態範圍";
 "Video Format" = "影片格式";
@@ -3799,6 +3808,11 @@
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
+"Badge Pack" = "徽章包";
+"Badge Pack URL" = "徽章包網址";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。上面的樣式選「徽章」時，徽章會取代標籤顯示。";
+"This badge pack can't be read." = "無法讀取此徽章包。";
+"%@ badges" = "%@ 個徽章";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "推薦";
@@ -3826,3 +3840,10 @@
 "Notes can't have links or web addresses." = "推薦語裡不能有連結或網址。";
 "Couldn't save this recommendation." = "無法儲存這則推薦。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "訂閱正在重新整理，完成後即可切換使用者。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "自動更新訂閱";
+"On Launch" = "啟動時";
+"Every Day" = "每天";
+"Every 3 Days" = "每 3 天";
+"Every 7 Days" = "每 7 天";
+"Popular on Yingxia" = "映匣熱播";

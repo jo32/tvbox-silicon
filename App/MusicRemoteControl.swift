@@ -49,6 +49,8 @@ extension Store {
         var video: Bool
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
+        /// Liked (#5822), which the Lock Screen's heart shows and the row's own heart changes.
+        var liked: Bool
         var advances: Bool
         var rate: Double
         var lyrics: String?
@@ -61,7 +63,8 @@ extension Store {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
-                     repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
+                     repeatMode: music.activeRepeat, shuffled: music.shuffled,
+                     liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil)
     }
 
@@ -116,6 +119,9 @@ extension Store {
         case .one: .one
         }
         commands.changeShuffleModeCommand.currentShuffleType = music.shuffled ? .items : .off
+        // The heart some systems draw beside the transport (#5822), as Apple Music's: filled when the song is liked.
+        commands.likeCommand.isEnabled = true
+        commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
@@ -212,6 +218,17 @@ extension Store {
             music.setShuffle(event.shuffleType != .off)
             return .success
         }
+        // One tap on the Lock Screen's heart, without opening the app (#5822). The page's own heart is the same call,
+        // so a song starred on a server is starred there (`Favorites.musicToggled`).
+        commands.likeCommand.isEnabled = true
+        let likeTarget = commands.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let track = self.store.music.track else { return .noActionableNowPlayingItem }
+                self.store.favorites.toggle(.music(track))
+                return .success
+            }
+        }
+        targets.append((commands.likeCommand, likeTarget))
         on(commands.changePlaybackPositionCommand) { music, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success
