@@ -3879,22 +3879,27 @@ struct PlaybackBadges: View {
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
     @State private var tags: [PlaybackInfo.Tag] = []
-    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
-    /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
+    /// A badge pack's address: its pictures show in place of the tags in the badges look (#6001).
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
 
     private var style: PlaybackTagStyle {
-        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        // The look in force (PlaybackTagStyle.look): no saved look keeps the default pack's badges, as before
+        // badges were a look of their own. Reading the two settings redraws the row when either changes.
+        _ = look; _ = badgePack
+        let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
+                                               badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
     }
 
     var body: some View {
         let shown = style.shown(tags)
-        let pictures = badgePack.isEmpty ? [] : badges
+        let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
             .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
@@ -3913,7 +3918,7 @@ struct PlaybackBadges: View {
     /// The pack's badges for the playing video, matched off the main thread, and only when its names or tags change.
     private func matchBadges(_ info: PlaybackInfo) async {
         let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, let url = URL(string: address) else {
+        guard style.look == .badges, !address.isEmpty, let url = URL(string: address) else {
             if !badges.isEmpty { badges = [] }
             matched = nil
             return
@@ -4031,7 +4036,7 @@ struct PlaybackTagRow: View {
 
     var body: some View {
         let scale = style.size.scale
-        let boxed = style.look != .plain
+        let boxed = style.look == .capsules || style.look == .colors
         HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
             if incognito {
@@ -4065,7 +4070,7 @@ struct PlaybackTagRow: View {
         let scale: Double
         func body(content: Content) -> some View {
             switch look {
-            case .plain:
+            case .plain, .badges:
                 content.shadow(color: .black.opacity(0.6), radius: 3)
             case .capsules:
                 content

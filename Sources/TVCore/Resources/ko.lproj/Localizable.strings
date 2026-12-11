@@ -3400,6 +3400,7 @@
 "Plain" = "기본";
 "Capsules" = "캡슐";
 "Colorful" = "컬러풀";
+"Badges" = "배지";
 "Hardware Decoding" = "하드웨어 디코딩";
 "Dynamic Range" = "다이내믹 레인지";
 "Video Format" = "동영상 형식";
@@ -3805,7 +3806,7 @@
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
 "Badge Pack" = "배지 팩";
 "Badge Pack URL" = "배지 팩 URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 설정하면 태그 대신 배지가 표시됩니다. 주소를 비워 두면 태그가 표시됩니다.";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 위 스타일에서 “배지”를 선택하면 태그 대신 배지가 표시됩니다.";
 "This badge pack can't be read." = "이 배지 팩을 읽을 수 없습니다.";
 "%@ badges" = "배지 %@개";
 

@@ -3400,6 +3400,7 @@
 "Plain" = "シンプル";
 "Capsules" = "カプセル";
 "Colorful" = "カラフル";
+"Badges" = "バッジ";
 "Hardware Decoding" = "ハードウェアデコード";
 "Dynamic Range" = "ダイナミックレンジ";
 "Video Format" = "ビデオ形式";
@@ -3805,7 +3806,7 @@
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
 "Badge Pack" = "バッジパック";
 "Badge Pack URL" = "バッジパックの URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。設定すると、タグの代わりにバッジが表示されます。アドレスを空にするとタグが表示されます。";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。上のスタイルで「バッジ」を選ぶと、タグの代わりにバッジが表示されます。";
 "This badge pack can't be read." = "このバッジパックを読み込めません。";
 "%@ badges" = "バッジ %@ 個";
 
