@@ -8,8 +8,19 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: List schemes
-        run: xcodebuild -project TVBox.xcodeproj -list
+      - name: Build macOS app
+        run: xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Run duplicate key test
+        run: swift test --filter duplicateKeyComparesTheResolvedSource
+  build15:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
       - name: Build macOS app
         run: xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - name: Run duplicate key test
