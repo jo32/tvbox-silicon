@@ -64,8 +64,8 @@ public actor EmbeddedPythonHost {
         let input: [String: JSONValue] = [
             "session": .string(session), "script": .string(script.path), "cache": .string(job.path),
             "profile": .string(root.appendingPathComponent("Profiles/" + profileKey).path),
-            // Saved Quark/UC/Baidu sign-ins, which Python spiders read through `self.cloudDrive`.
-            "cloudAccounts": .string(CloudDriveAccounts.pluginFileURL.path),
+            // The drive sign-ins this source's subscription may read (`self.env`, `self.cloudDrive`), never the accounts file.
+            "drives": DriveAccess.call?.payload ?? .object([:]),
             "api": .string(scriptURL.absoluteString), "key": .string(site.sourceKey), "ext": .string(ext),
             "params": .object(params.mapValues(JSONValue.string)), "proxy": EmbeddedNodeHost.systemProxy(),
             "timeoutSeconds": .number(140), "cloudflare": cloudflare,
@@ -77,6 +77,7 @@ public actor EmbeddedPythonHost {
         let response = try await worker.request(resources: resources, json: json, search: params["wd"] != nil)
         try Task.checkCancellation()
         let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+        DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
             Diagnostics.shared.record(.error, "jar.request", "source=\(site.key) python \(kind) failed duration=\(started.duration(to: .now)) error=\(message)")
             throw TVError.unsupported(message)

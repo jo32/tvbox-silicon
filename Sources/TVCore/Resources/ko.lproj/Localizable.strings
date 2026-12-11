@@ -3841,3 +3841,11 @@
 "Every Day" = "매일";
 "Every 3 Days" = "3일마다";
 "Every 7 Days" = "7일마다";
+"%@ and %@" = "%@ 및 %@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@에서 드라이브 계정을 요청했습니다. 허용하면 이 구독의 소스가 계정을 사용할 수 있습니다. '클라우드 드라이브 계정'에서 언제든지 철회할 수 있습니다.";
+"Allow “%@” to Use Your %@ Sign-In?" = "“%@”에서 %@ 로그인 정보를 사용하도록 허용하겠습니까?";
+"Subscription Access" = "구독 접근 권한";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "소스가 드라이브 로그인 정보를 처음 읽을 때 묻습니다. 답변은 해당 구독 전체에 적용됩니다. 철회하면 다시 묻습니다.";
+"Revoke" = "철회";
+"Allowed: %@" = "허용: %@";
+"Not Allowed: %@" = "허용 안 함: %@";

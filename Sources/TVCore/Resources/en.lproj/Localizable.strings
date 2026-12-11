@@ -3841,3 +3841,11 @@
 "Every Day" = "Every Day";
 "Every 3 Days" = "Every 3 Days";
 "Every 7 Days" = "Every 7 Days";
+"%@ and %@" = "%@ and %@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts.";
+"Allow “%@” to Use Your %@ Sign-In?" = "Allow “%@” to Use Your %@ Sign-In?";
+"Subscription Access" = "Subscription Access";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again.";
+"Revoke" = "Revoke";
+"Allowed: %@" = "Allowed: %@";
+"Not Allowed: %@" = "Not Allowed: %@";

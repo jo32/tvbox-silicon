@@ -3841,3 +3841,11 @@
 "Every Day" = "毎日";
 "Every 3 Days" = "3日ごと";
 "Every 7 Days" = "7日ごと";
+"%@ and %@" = "%@と%@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@ がドライブのアカウントを求めています。許可すると、この配信設定のソースがあなたのアカウントを使えるようになります。「クラウドドライブのアカウント」でいつでも取り消せます。";
+"Allow “%@” to Use Your %@ Sign-In?" = "“%@”に %@ のサインイン情報の使用を許可しますか？";
+"Subscription Access" = "配信設定のアクセス";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "ソースが初めてドライブのサインイン情報を読み取るときに確認します。回答はその配信設定全体に適用されます。取り消すと、次回もう一度確認します。";
+"Revoke" = "取り消す";
+"Allowed: %@" = "許可：%@";
+"Not Allowed: %@" = "許可しない：%@";

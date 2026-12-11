@@ -3841,3 +3841,11 @@
 "Every Day" = "每天";
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
+"%@ and %@" = "%@和%@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "「%@」要求使用你的網盤帳號。允許後，此訂閱中的外掛來源可以使用你的帳號。你可以在「網盤帳號」中隨時撤銷。";
+"Allow “%@” to Use Your %@ Sign-In?" = "允許「%@」使用你的%@登入資訊嗎？";
+"Subscription Access" = "訂閱存取權限";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "外掛來源首次讀取網盤登入資訊時會詢問你，你的選擇適用於整個訂閱。撤銷後會再次詢問。";
+"Revoke" = "撤銷";
+"Allowed: %@" = "已允許：%@";
+"Not Allowed: %@" = "未允許：%@";

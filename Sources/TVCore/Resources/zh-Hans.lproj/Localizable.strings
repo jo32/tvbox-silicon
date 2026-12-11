@@ -3841,3 +3841,11 @@
 "Every Day" = "每天";
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
+"%@ and %@" = "%@和%@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "“%@”请求使用你的网盘账号。允许后，此订阅中的插件源可以使用你的账号。你可以在“网盘账号”中随时撤销。";
+"Allow “%@” to Use Your %@ Sign-In?" = "允许“%@”使用你的%@登录信息吗？";
+"Subscription Access" = "订阅访问权限";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "插件源首次读取网盘登录信息时会询问你，你的选择适用于整个订阅。撤销后会再次询问。";
+"Revoke" = "撤销";
+"Allowed: %@" = "已允许：%@";
+"Not Allowed: %@" = "未允许：%@";
