@@ -5,18 +5,8 @@ name: compile-6116
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - name: Build macOS app
-        run: xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
-      - name: Run duplicate key test
-        if: always()
-        run: swift test --filter duplicateKeyComparesTheResolvedSource
-  build15:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +16,17 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '19'
+      - name: Prepare hosts and media libraries
+        run: |
+          ./Scripts/build-java-host.sh
+          ./Scripts/build-script-host.sh
+          ./Scripts/build-python-host.sh
+          ./Scripts/build-apple-ffmpeg.sh
+          ./Scripts/build-apple-libass.sh
       - name: Build macOS app
         run: xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - name: Run duplicate key test
