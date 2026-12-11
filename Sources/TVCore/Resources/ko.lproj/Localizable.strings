@@ -903,6 +903,9 @@
 "Reset" = "재설정";
 "Up Next" = "다음 재생";
 "Mini Player" = "미니 플레이어";
+"Everywhere" = "모든 화면";
+"Music Tab Only" = "음악 탭에서만";
+"Music Tab Only hides the mini player outside Music and removes the Continue Playing card." = "'음악 탭에서만'을 선택하면 음악 화면 밖에서는 미니 플레이어가 숨겨지고 '계속 재생' 카드도 표시되지 않습니다.";
 "Not Playing" = "재생 중 아님";
 "Live Platforms" = "라이브 플랫폼";
 "Tab Bar" = "탭 막대";
