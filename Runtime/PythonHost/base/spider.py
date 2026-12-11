@@ -35,7 +35,9 @@ class _Runtime:
     site_key = ''  # the source's key, which FongMi's proxyUrl adds to the query
     cache_file = None
     load_module = None
-    cloud_drive_path = None  # the app's Cloud-drive JSON file, or None when the host passes none
+    drives = None  # this call's drive sign-ins by ENV key: those the source's subscription may read
+    drive_requests = None  # ENV keys this call read without a value, reported to the app
+    drive_updates = None  # ENV keys this call wrote: renewed sign-ins the app may keep
 
 
 _runtime = _Runtime()
@@ -67,37 +69,89 @@ def _write_cache(runtime, values):
     os.replace(temporary, runtime.cache_file)
 
 
-# The Cloud-drive JSON's string sign-ins (Sources/TVCore/CloudDriveAccounts.swift). A drive the app
-# hasn't saved is an empty string, so a spider tests one value and nothing else. `guangya`, `xunlei`
-# and `wexPreferences` are objects the file holds as they are, not strings, so they pass through
-# untouched when present and are absent otherwise.
-_CLOUD_DRIVE_FIELDS = ('quarkCookie', 'quarkServiceTicket', 'ucCookie', 'ucToken', 'token',
-                       'baiduCookie', 'pan115Cookie', 'tianyiToken', 'pan123Token', 'yun139Authorization')
+# Drive sign-ins by `ENV` key, as drpy-node names them (Sources/TVCore/DriveAccess.swift; keep in step). Each call
+# carries only those the source's subscription may read. A key read without a value is reported with the call: the
+# app then asks the viewer whether this subscription may read that drive, and once allowed runs the call again.
+_DRIVE_KEYS = ('quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
+               'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization')
+# `self.cloudDrive`'s field names for the same keys.
+_CLOUD_DRIVE_FIELDS = {'quarkCookie': 'quark_cookie', 'quarkServiceTicket': 'quark_service_ticket',
+                       'ucCookie': 'uc_cookie', 'ucToken': 'uc_token', 'token': 'ali_token',
+                       'baiduCookie': 'baidu_cookie', 'pan115Cookie': 'pan115_cookie', 'tianyiToken': 'tianyi_token',
+                       'pan123Token': 'pan123_token', 'yun139Authorization': 'yun139_authorization'}
 
 
-def _read_cloud_drive(runtime):
-    """The app's saved cloud-drive sign-ins for this source, read fresh on each access: the app rewrites
-    the file when the user signs in or out, and a spider never caches a sign-in of its own. A missing or
-    unreadable file is no sign-in at all, never an error."""
-    drives = {field: '' for field in _CLOUD_DRIVE_FIELDS}
-    path = getattr(runtime, 'cloud_drive_path', None)
-    if not path:
-        return drives
-    try:
-        with open(path, encoding='utf-8') as stream:
-            accounts = json.load(stream)
-    except (OSError, TypeError, ValueError):
-        return drives
-    if not isinstance(accounts, dict):
-        return drives
-    for field in _CLOUD_DRIVE_FIELDS:
-        value = accounts.get(field)
-        if isinstance(value, str):
-            drives[field] = value
-    for key in ('guangya', 'xunlei', 'wexPreferences'):
-        if key in accounts:
-            drives[key] = accounts[key]
-    return drives
+def _drive_value(runtime, key):
+    value = (getattr(runtime, 'drives', None) or {}).get(key)
+    if isinstance(value, str) and value:
+        return value
+    requests = getattr(runtime, 'drive_requests', None)
+    if requests is not None:
+        requests.add(key)
+    return ''
+
+
+class Env:
+    """`Spider.env`, drpy-node's `ENV`: `self.env.get('quark_cookie')`. Drive keys (`_DRIVE_KEYS`) are the app's sign-ins,
+    read only as the viewer allowed; `set` hands a renewed one back to the app, which keeps it while it names the same
+    account. The viewer's own values (Source Variables) come with the call too, under any key. Any other key is the
+    source's own value, kept with its profile like `local`."""
+
+    def __init__(self, spider):
+        self._spider = spider
+
+    def get(self, key, default=''):
+        key = str(key)
+        # What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
+        given = (getattr(_runtime_of(self._spider), 'drives', None) or {}).get(key)
+        if isinstance(given, str) and given:
+            return given
+        if key in _DRIVE_KEYS:
+            return _drive_value(_runtime_of(self._spider), key) or default
+        value = self._spider.local.get('env:' + key)
+        return default if value is None else value
+
+    def set(self, key, value):
+        key, value = str(key), '' if value is None else str(value)
+        if key in _DRIVE_KEYS:
+            updates = getattr(_runtime_of(self._spider), 'drive_updates', None)
+            if updates is not None:
+                updates[key] = value
+            return
+        self._spider.local.set('env:' + key, value)
+
+    def delete(self, key):
+        key = str(key)
+        if key not in _DRIVE_KEYS:
+            self._spider.local.delete('env:' + key)
+
+
+class _CloudDrive(dict):
+    """`self.cloudDrive`'s fields. Reading one reads its `ENV` key, so it asks for the drive the same way; a drive the
+    subscription may not read, or the app has no sign-in for, is an empty string."""
+
+    def __init__(self, runtime):
+        super().__init__({field: '' for field in _CLOUD_DRIVE_FIELDS})
+        self._runtime = runtime
+
+    def __getitem__(self, field):
+        if field in _CLOUD_DRIVE_FIELDS:
+            return _drive_value(self._runtime, _CLOUD_DRIVE_FIELDS[field])
+        return super().__getitem__(field)
+
+    def get(self, field, default=None):
+        if field in _CLOUD_DRIVE_FIELDS:
+            return self[field]
+        return super().get(field, default)
+
+    def items(self):
+        return [(field, self[field]) for field in self]
+
+    def values(self):
+        return [self[field] for field in self]
+
+    def copy(self):
+        return dict(self.items())
 
 
 # FongMi's newer Python spiders (FongMi/TV chaquo runtime/net.py) call `self.net.req(url, options)` and keep small
@@ -816,12 +870,18 @@ class Spider(metaclass=ABCMeta):
         self.__dict__['_local'] = value
 
     @property
+    def env(self):
+        """drpy-node's `ENV`: the app's cloud-drive sign-ins by key (`self.env.get('quark_cookie')`), which the viewer
+        allows for each subscription the first time one is read, and the source's own values by any other key."""
+        return Env(self)
+
+    @property
     def cloudDrive(self):
-        """The app's saved cloud-drive sign-ins (Settings -> Cloud Drive Accounts), as a dict: `quarkCookie`,
-        `ucCookie`, `ucToken`, `token` (Aliyun's refresh token) and the other drives' fields. A drive the
-        user hasn't signed in to is an empty string; a missing file is all empty strings. Read-only: the
-        host hands the spider the file's contents and the spider never writes them back."""
-        return _read_cloud_drive(_runtime_of(self))
+        """The app's cloud-drive sign-ins (Settings -> Cloud Drive Accounts) as a dict: `quarkCookie`, `ucCookie`,
+        `ucToken`, `token` (Aliyun's refresh token) and the other drives' fields. Reading a field reads its `env` key:
+        the viewer allows each drive for the source's subscription the first time; until then, and for a drive the
+        user hasn't signed in to, it is an empty string. Read-only; `env.set` renews a sign-in."""
+        return _CloudDrive(_runtime_of(self))
 
     js = _Js()
     dialog = staticmethod(_no_dialog)

@@ -1,0 +1,412 @@
+import Foundation
+import Observation
+
+/// A cloud drive whose sign-in a source reads through `ENV` (`self.env` in Python, `ENV` in JavaScript and CatPaw
+/// bundles). Sources ask by key (`DriveAccess.keys`); the viewer allows each drive for each subscription once.
+public enum DriveKind: String, CaseIterable, Codable, Sendable, Comparable {
+    case quark, uc, aliyun, baidu, pan115, tianyi, pan123, yun139
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+    }
+
+    public var name: String {
+        switch self {
+        case .quark: L10n.text("Quark")
+        case .uc: "UC"
+        case .aliyun: L10n.text("Aliyun Drive")
+        case .baidu: L10n.text("Baidu Netdisk")
+        case .pan115: L10n.text("115 Cloud")
+        case .tianyi: L10n.text("Tianyi Cloud")
+        case .pan123: L10n.text("123pan")
+        case .yun139: L10n.text("China Mobile Cloud")
+        }
+    }
+
+    /// "Quark, UC and Baidu Netdisk" style list.
+    public static func names(_ drives: [DriveKind]) -> String {
+        let names = drives.sorted().map(\.name)
+        guard names.count > 1 else { return names.first ?? "" }
+        return L10n.text("%@ and %@", names.dropLast().joined(separator: L10n.text(", ")), names.last!)
+    }
+}
+
+/// One `ENV` key a source reads a sign-in by. The names are drpy-node's where it has one (`quark_cookie`,
+/// `uc_cookie`, `ali_token`, `baidu_cookie`), so its sources run unchanged. Keep in step with
+/// Runtime/PythonHost/base/spider.py, Sources/TVCore/ScriptAssets/tvbox/prelude.js, Runtime/ScriptHost/host.mjs
+/// and Runtime/NodeHost/worker.mjs.
+public struct DriveKey: Sendable {
+    public let name: String
+    public let drive: DriveKind
+    let read: @Sendable (CloudDriveAccounts) -> String
+    /// How a refreshed value is kept; nil for a key a source can't update.
+    let write: (@Sendable (inout CloudDriveAccounts, String) -> Void)?
+    /// The cookie that names the account. A refreshed value is kept only when it still names the same one: a source
+    /// may renew the sign-in it was given, but never swap in another account.
+    let account: String?
+}
+
+/// A subscription's answer for one drive.
+public enum DriveAnswer: String, CaseIterable, Sendable {
+    case allowed, denied
+    /// No answer yet: the source's first read asks.
+    case asks
+}
+
+/// One value `ENV` holds for a subscription (Source Variables).
+public struct SourceVariableEntry: Identifiable, Sendable {
+    public enum Origin: Sendable {
+        case drive(DriveKind, DriveAnswer)
+        case custom(SourceVariable)
+    }
+    public let key: String
+    public let value: String
+    public let origin: Origin
+    /// Whether sources get it: an allowed sign-in or the viewer's own value that no other value replaces.
+    public let sent: Bool
+    public var id: String {
+        switch origin {
+        case .drive: "drive:" + key
+        case .custom(let variable): variable.id.uuidString
+        }
+    }
+}
+
+/// A subscription's answers: the drives its sources may read, and the ones the viewer refused.
+public struct DriveGrant: Codable, Hashable, Identifiable, Sendable {
+    /// The subscription's address.
+    public var config: String
+    /// Its name when the viewer answered, for Settings.
+    public var name: String
+    public var allowed: Set<DriveKind>
+    public var denied: Set<DriveKind>
+    public var id: String { config }
+}
+
+/// What a source read and wrote through `ENV` during one call. `Catalog` starts one for each call of a Python or
+/// JavaScript source; the hosts pass its `payload` with the call and hand the answer's report to `absorb`.
+public final class DriveCall: @unchecked Sendable {
+    public let config: String
+    let values: [String: String]
+    private let lock = NSLock()
+    private var requested: Set<String> = []
+    private var updates: [String: String] = [:]
+
+    init(config: String, values: [String: String]) {
+        self.config = config
+        self.values = values
+    }
+
+    /// The sign-ins this subscription may read, by key: all the source gets.
+    public var payload: JSONValue { .object(values.mapValues(JSONValue.string)) }
+
+    /// Takes `driveRequests` (keys read without a value) and `driveUpdates` (keys written) from a host's answer.
+    public func absorb(_ envelope: [String: JSONValue]) {
+        lock.lock(); defer { lock.unlock() }
+        if case .array(let keys)? = envelope["driveRequests"] {
+            for case .string(let key) in keys where DriveAccess.key(key) != nil { requested.insert(key) }
+        }
+        if case .object(let fields)? = envelope["driveUpdates"] {
+            for (key, value) in fields where DriveAccess.key(key) != nil {
+                if case .string(let text) = value { updates[key] = text }
+            }
+        }
+    }
+
+    var report: (requested: Set<String>, updates: [String: String]) {
+        lock.lock(); defer { lock.unlock() }
+        return (requested, updates)
+    }
+}
+
+/// The question the app shows when a source first reads a drive's sign-in.
+public struct DriveAccessRequest: Identifiable, Equatable, Sendable {
+    public let id: String
+    /// The subscription's address and name.
+    public let config: String
+    public let name: String
+    /// The source that asked.
+    public let source: String
+    public let drives: [DriveKind]
+}
+
+/// Which subscriptions may read the app's cloud-drive sign-ins (Settings › Cloud Drive Accounts).
+///
+/// A Python or JavaScript source asks for a sign-in by key, and gets only those its subscription was allowed: each
+/// call carries just those values, never the accounts file. A key read without an answer comes back with the call;
+/// the app then asks the viewer once for that subscription and drive, keeps the answer, and runs the call again when
+/// the drive was allowed. JAR and CatPaw sources keep their own sign-ins as before (`CloudDriveBridge`, the bundles'
+/// config centers); `ENV` is there for them too, under the same answers.
+public actor DriveAccess {
+    public static let shared = DriveAccess()
+    /// The call under way in this task: the hosts read it to pass the sign-ins and report what the source asked for.
+    @TaskLocal public static var call: DriveCall?
+    /// Posted when an answer is kept or revoked.
+    public static let changed = Notification.Name("DriveAccessChanged")
+
+    public static let keys: [DriveKey] = [
+        DriveKey(name: "quark_cookie", drive: .quark, read: { $0.quarkCookie }, write: { $0.quarkCookie = $1 }, account: "__pus"),
+        DriveKey(name: "quark_service_ticket", drive: .quark, read: { $0.quarkServiceTicket ?? "" }, write: nil, account: nil),
+        DriveKey(name: "uc_cookie", drive: .uc, read: { $0.ucCookie }, write: { $0.ucCookie = $1 }, account: "__pus"),
+        DriveKey(name: "uc_token", drive: .uc, read: { $0.ucToken }, write: nil, account: nil),
+        DriveKey(name: "ali_token", drive: .aliyun, read: { $0.token }, write: nil, account: nil),
+        DriveKey(name: "baidu_cookie", drive: .baidu, read: { $0.baiduCookie ?? "" }, write: { $0.baiduCookie = $1 }, account: "BDUSS"),
+        DriveKey(name: "pan115_cookie", drive: .pan115, read: { $0.pan115Cookie ?? "" }, write: { $0.pan115Cookie = $1 }, account: "UID"),
+        DriveKey(name: "tianyi_token", drive: .tianyi, read: { $0.tianyiToken ?? "" }, write: nil, account: nil),
+        DriveKey(name: "pan123_token", drive: .pan123, read: { $0.pan123Token ?? "" }, write: nil, account: nil),
+        DriveKey(name: "yun139_authorization", drive: .yun139, read: { $0.yun139Authorization ?? "" }, write: nil, account: nil),
+    ]
+    public static func key(_ name: String) -> DriveKey? { keys.first { $0.name == name } }
+
+    /// Python and JavaScript sources from subscriptions read sign-ins through this. Yingxia's own sources are the
+    /// app's code; JAR sources keep their own sign-ins.
+    public static func applies(to site: Site) -> Bool {
+        !site.isBuiltIn && (site.runtime == .python || site.runtime == .javascript)
+    }
+
+    private let defaults: UserDefaults
+    private let storageKey: String
+    private let loadAccounts: @Sendable () -> CloudDriveAccounts
+    private let saveAccounts: @Sendable (CloudDriveAccounts) throws -> Void
+    private let ask: @Sendable (DriveAccessRequest) async -> Bool?
+    private let loadVariables: @Sendable () -> [SourceVariable]
+    private var cache: [String: DriveGrant]?
+    private var asking: [String: Task<Bool?, Never>] = [:]
+
+    init(defaults: UserDefaults = .standard, storageKey: String = "driveAccessGrants",
+         loadAccounts: @escaping @Sendable () -> CloudDriveAccounts = { (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts() },
+         saveAccounts: @escaping @Sendable (CloudDriveAccounts) throws -> Void = { try $0.save() },
+         ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
+         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] }) {
+        self.defaults = defaults
+        self.storageKey = storageKey
+        self.loadAccounts = loadAccounts
+        self.saveAccounts = saveAccounts
+        self.ask = ask
+        self.loadVariables = loadVariables
+    }
+
+    /// Every subscription the viewer answered for, by name.
+    public func grants() -> [DriveGrant] {
+        stored().values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Forgets a subscription's answers: its sources ask again the next time they read a sign-in.
+    public func revoke(config: String) {
+        var all = stored()
+        guard all.removeValue(forKey: config) != nil else { return }
+        store(all)
+    }
+
+    /// Forgets one drive's answer for a subscription.
+    public func revoke(config: String, drive: DriveKind) {
+        var all = stored()
+        guard var grant = all[config] else { return }
+        grant.allowed.remove(drive); grant.denied.remove(drive)
+        all[config] = grant.allowed.isEmpty && grant.denied.isEmpty ? nil : grant
+        store(all)
+    }
+
+    /// Starts a call for a source of the subscription at `config`, with the sign-ins it may read.
+    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key.
+    public func begin(config: URL) -> DriveCall {
+        let address = config.absoluteString
+        var values: [String: String] = [:]
+        if let allowed = stored()[address]?.allowed, !allowed.isEmpty {
+            let accounts = loadAccounts()
+            for key in Self.keys where allowed.contains(key.drive) {
+                let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { values[key.name] = value }
+            }
+        }
+        values.merge(SourceVariables.values(for: address, in: loadVariables())) { _, own in own }
+        return DriveCall(config: address, values: values)
+    }
+
+    /// Everything `ENV` holds for the subscription at `config`, for Source Variables: each drive sign-in the app has,
+    /// whether it is sent, and the viewer's own values. `sent` is false for a value another one replaces.
+    public func entries(config: String) -> [SourceVariableEntry] {
+        let grant = stored()[config]
+        let accounts = loadAccounts()
+        let variables = loadVariables()
+        let own = variables.filter { $0.config == config && !$0.value.isEmpty }
+        let shared = variables.filter { $0.config == nil && !$0.value.isEmpty }
+        let ownKeys = Set(own.map(\.key)), customKeys = ownKeys.union(shared.map(\.key))
+        var entries: [SourceVariableEntry] = []
+        for key in Self.keys {
+            let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { continue }
+            let state: DriveAnswer = grant?.allowed.contains(key.drive) == true ? .allowed : grant?.denied.contains(key.drive) == true ? .denied : .asks
+            entries.append(SourceVariableEntry(key: key.name, value: value, origin: .drive(key.drive, state),
+                                               sent: state == .allowed && !customKeys.contains(key.name)))
+        }
+        for variable in shared.sorted(by: { $0.key < $1.key }) {
+            entries.append(SourceVariableEntry(key: variable.key, value: variable.value, origin: .custom(variable), sent: !ownKeys.contains(variable.key)))
+        }
+        for variable in own.sorted(by: { $0.key < $1.key }) {
+            entries.append(SourceVariableEntry(key: variable.key, value: variable.value, origin: .custom(variable), sent: true))
+        }
+        return entries
+    }
+
+    /// Sets a subscription's answer for a drive from Source Variables; `.asks` forgets it, so a source asks again.
+    public func set(config: String, drive: DriveKind, to answer: DriveAnswer) {
+        switch answer {
+        case .allowed: record(config: config, drives: [drive], allowed: true)
+        case .denied: record(config: config, drives: [drive], allowed: false)
+        case .asks: revoke(config: config, drive: drive)
+        }
+    }
+
+    /// Ends a call: keeps the sign-ins the source renewed for drives it may read, and, when `asking`, asks the viewer
+    /// about drives it read without an answer. True when the viewer allowed one: the call should run again.
+    public func finish(_ call: DriveCall, source: String, asking: Bool = true) async -> Bool {
+        let (requested, updates) = call.report
+        if requested.isEmpty && updates.isEmpty { return false }
+        let grant = stored()[call.config]
+        let accounts = loadAccounts()
+        if !updates.isEmpty { keep(updates, allowed: grant?.allowed ?? [], accounts: accounts) }
+        guard asking else { return false }
+        // Only drives the app holds a sign-in for: there is nothing to allow for the others.
+        let read = requested.compactMap(Self.key).filter { !$0.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let undecided = Set(read.map(\.drive)).subtracting(grant?.allowed ?? []).subtracting(grant?.denied ?? []).sorted()
+        guard !undecided.isEmpty else { return false }
+        // Sources of one subscription asking at once (a search) share one question.
+        let id = call.config + "|" + undecided.map(\.rawValue).joined(separator: ",")
+        let task: Task<Bool?, Never>
+        if let pending = self.asking[id] { task = pending }
+        else {
+            let request = DriveAccessRequest(id: UUID().uuidString, config: call.config, name: Self.title(call.config), source: source, drives: undecided)
+            let ask = self.ask
+            task = Task { await ask(request) }
+            self.asking[id] = task
+        }
+        let answer = await task.value
+        if self.asking[id] == task { self.asking[id] = nil }
+        guard let answer else { return false }
+        record(config: call.config, drives: undecided, allowed: answer)
+        return answer
+    }
+
+    func record(config: String, drives: [DriveKind], allowed: Bool) {
+        var all = stored()
+        var grant = all[config] ?? DriveGrant(config: config, name: Self.title(config), allowed: [], denied: [])
+        for drive in drives {
+            if allowed { grant.allowed.insert(drive); grant.denied.remove(drive) }
+            else { grant.denied.insert(drive); grant.allowed.remove(drive) }
+        }
+        grant.name = Self.title(config)
+        all[config] = grant
+        store(all)
+    }
+
+    /// Keeps renewed sign-ins: only for drives the subscription may read, only for keys a source can update, and only
+    /// when the value still names the account the app holds.
+    private func keep(_ updates: [String: String], allowed: Set<DriveKind>, accounts: CloudDriveAccounts) {
+        var changed = accounts, renewed = false
+        for (name, value) in updates.sorted(by: { $0.key < $1.key }) {
+            let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let key = Self.key(name), allowed.contains(key.drive), let write = key.write, let account = key.account,
+                  !value.isEmpty, value != key.read(changed) else { continue }
+            let held = Self.cookie(account, in: key.read(changed))
+            guard let held, held == Self.cookie(account, in: value) else {
+                Diagnostics.shared.record(.warning, "drive.env", "\(name) update refused: not the signed-in account")
+                continue
+            }
+            write(&changed, value)
+            renewed = true
+        }
+        guard renewed else { return }
+        do { try saveAccounts(changed) } catch {
+            Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// One cookie's value in a Cookie header's text; nil when absent or empty.
+    static func cookie(_ name: String, in header: String) -> String? {
+        for part in header.split(separator: ";") {
+            let pair = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2, pair[0] == name, !pair[1].isEmpty { return pair[1] }
+        }
+        return nil
+    }
+
+    /// The subscription's name as the viewer gave it, else from its address.
+    public static func title(_ config: String) -> String {
+        // BackupLibrary.savedSubscriptions, which is main-actor bound.
+        let saved = UserDefaults.standard.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) } ?? []
+        return saved.first { $0.address == config }?.title ?? SubscriptionEntry(address: config).title
+    }
+
+    private func stored() -> [String: DriveGrant] {
+        if let cache { return cache }
+        let grants = (defaults.data(forKey: storageKey)).flatMap { try? JSONDecoder().decode([DriveGrant].self, from: $0) } ?? []
+        let all = Dictionary(grants.map { ($0.config, $0) }, uniquingKeysWith: { $1 })
+        cache = all
+        return all
+    }
+
+    private func store(_ all: [String: DriveGrant]) {
+        cache = all
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        defaults.set(try? encoder.encode(all.values.sorted { $0.config < $1.config }), forKey: storageKey)
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+}
+
+/// The app shows `request` as a dialog and answers it. One question at a time; the others wait their turn.
+@MainActor @Observable public final class DriveAccessPrompt {
+    public static let shared = DriveAccessPrompt()
+    /// Set by the app once it can show the question. Without it (tests, the CLI) nothing is asked and no answer kept.
+    public var available = false
+    public private(set) var request: DriveAccessRequest?
+    @ObservationIgnored private var current: CheckedContinuation<Bool?, Never>?
+    @ObservationIgnored private var waiting: [(DriveAccessRequest, CheckedContinuation<Bool?, Never>)] = []
+
+    /// Nil when the viewer closed the question without answering, or it couldn't be shown in time.
+    nonisolated static func ask(_ request: DriveAccessRequest) async -> Bool? {
+        await shared.enqueue(request)
+    }
+
+    private func enqueue(_ request: DriveAccessRequest) async -> Bool? {
+        guard available else { return nil }
+        return await withCheckedContinuation { continuation in
+            waiting.append((request, continuation))
+            showNext()
+        }
+    }
+
+    /// The viewer's answer: true to allow, false to refuse, nil to close without answering (asked again later).
+    public func answer(_ allowed: Bool?) {
+        guard let continuation = current else { return }
+        current = nil
+        request = nil
+        continuation.resume(returning: allowed)
+        // The closing dialog first: a new one presented in the same update doesn't show. This also lets the
+        // dialog's own `isPresented = false` land on nothing.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            self.showNext()
+        }
+    }
+
+    private func showNext() {
+        guard current == nil, !waiting.isEmpty else { return }
+        let (next, continuation) = waiting.removeFirst()
+        current = continuation
+        request = next
+        // A dialog that can't come forward (another one is up) mustn't hold the source's call for ever.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(120))
+            if self.request?.id == next.id { self.answer(nil) }
+        }
+    }
+
+    #if DEBUG
+    /// Shows a made-up question, for QA screenshots.
+    public func showSample(name: String, source: String, drives: [DriveKind]) {
+        let sample = DriveAccessRequest(id: UUID().uuidString, config: "https://example.com/qa.json", name: name, source: source, drives: drives)
+        Task { _ = await enqueue(sample) }
+    }
+    #endif
+}

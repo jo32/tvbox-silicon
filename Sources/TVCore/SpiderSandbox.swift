@@ -24,7 +24,9 @@ enum SpiderSandbox {
     /// Returns the inputs unchanged — launching unsandboxed — when the sandbox is disabled or the
     /// profile / `sandbox-exec` is missing, so a packaging problem degrades gracefully instead of
     /// breaking playback. Callers log that fallback.
-    static func wrap(executable: URL, arguments: [String], host: URL, cacheRoot: URL, job: URL, profile: URL) -> (executable: URL, arguments: [String]) {
+    /// `accounts`: whether the child may read the saved drive sign-ins file. JAR and CatPaw hosts take sign-ins from it;
+    /// Python and JavaScript sources get only what their subscription was allowed, with each call (`DriveAccess`).
+    static func wrap(executable: URL, arguments: [String], host: URL, cacheRoot: URL, job: URL, profile: URL, accounts: Bool = true) -> (executable: URL, arguments: [String]) {
         guard isEnabled else { return (executable, arguments) }
         let profileFile = host.appendingPathComponent("spider.sb")
         guard FileManager.default.fileExists(atPath: profileFile.path),
@@ -54,7 +56,7 @@ enum SpiderSandbox {
                     "-D", "CACHE_ROOT=\(canonical(cacheRoot))",
                     "-D", "JOB=\(canonical(job))",
                     "-D", "PROFILE=\(canonical(profile))",
-                    "-D", "ACCOUNTS=\(canonical(CloudDriveAccounts.pluginFileURL))",
+                    "-D", "ACCOUNTS=\(accounts ? canonical(CloudDriveAccounts.pluginFileURL) : canonical(URL(fileURLWithPath: "/var/empty")))",
                     "-D", "HOME=\(home)",
                     "--", executable.path] + interpreterOptions
         argv.append(contentsOf: arguments)

@@ -1,6 +1,8 @@
 // One CatPawOpen bundle, in a worker thread of its own (main.mjs starts it). The worker has its own V8 heap with a
 // limit: a bundle that runs out of memory ends only this thread, where in the host's own isolate it aborted the app.
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { inspect } from 'node:util';
@@ -32,6 +34,39 @@ process.on('unhandledRejection', error => log('CATPAW_UNHANDLED', thrownText(err
 // Where bundles send their messages to the app: the host's `messages` server.
 globalThis.catDartServerPort = () => messagesPort;
 
+// drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
+// those the source's subscription may read, which each call brings in its `x-yingxia-drives` header. A key read without
+// a value goes to main.mjs, which reports it with the answer, and the app asks the viewer whether this subscription may
+// read that drive; `set` hands a renewed sign-in back. Any other key is the bundle's own value, kept in its profile.
+// Mirrored in the app's prelude.js and ScriptHost/host.mjs.
+const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+let drives = {};
+const envFile = path.join(process.env.NODE_PATH || '.', 'yingxia-env.json');
+function ownValues() { try { return JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { return {}; } }
+function keepOwn(values) { try { fs.writeFileSync(envFile, JSON.stringify(values)); } catch (error) { log('CATPAW_ENV', error.message); } }
+globalThis.ENV = Object.freeze({
+    get(key, fallback = '') {
+        key = String(key);
+        // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
+        if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (!driveKeys.has(key)) return ownValues()[key] || fallback;
+        parentPort.postMessage({ driveRequest: key });
+        return fallback;
+    },
+    set(key, value) {
+        key = String(key);
+        value = value == null ? '' : String(value);
+        if (driveKeys.has(key)) { parentPort.postMessage({ driveUpdate: [key, value] }); return; }
+        const values = ownValues(); values[key] = value; keepOwn(values);
+    },
+    delete(key) {
+        key = String(key);
+        if (driveKeys.has(key)) return;
+        const values = ownValues(); delete values[key]; keepOwn(values);
+    }
+});
+
 // A bundle's `start(config)` builds a Fastify app on the server `catServerFactory` makes, then lists its
 // sources at GET /config and serves each at POST /spider/<key>/<type>/{init,home,category,detail,play,search}.
 let server, previousPort = 0;
@@ -55,6 +90,11 @@ globalThis.catServerFactory = handler => {
     server = http.createServer(function (req, res) {
         const id = req.headers['x-yingxia-request'];
         delete req.headers['x-yingxia-request'];
+        // The app's calls bring the sign-ins they may read; the player reading the bundle's proxy brings none and
+        // leaves the last call's in place.
+        const given = req.headers['x-yingxia-drives'];
+        delete req.headers['x-yingxia-drives'];
+        if (given) { try { const value = JSON.parse(Buffer.from(String(given), 'base64').toString('utf8')); drives = value && typeof value === 'object' ? value : {}; } catch { drives = {}; } }
         if (id && finished.has(id)) { res.destroy(); return; }
         const entry = { req, res, closed: false, settled: false };
         if (id) requests.set(id, entry);
