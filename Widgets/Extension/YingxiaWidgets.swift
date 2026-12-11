@@ -19,6 +19,9 @@ struct YingxiaWidgets: WidgetBundle {
         // they show a neutral "Open Yingxia" state and their buttons do nothing (WidgetBridge.music).
         NowPlayingWidget()
         LikedSongsWidget()
+        #if os(iOS)
+        PlaybackLiveActivity()
+        #endif
         if #available(iOS 18, macOS 26, *) {
             SearchControl()
             ContinueWatchingControl()
