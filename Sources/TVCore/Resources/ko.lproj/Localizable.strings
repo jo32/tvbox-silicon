@@ -617,6 +617,11 @@
 "Videos you watch appear here, ready to pick up where you left off." = "시청한 동영상이 여기에 표시되며, 중단한 부분부터 이어서 볼 수 있습니다.";
 "Remove from history" = "기록에서 제거";
 "Clear history" = "기록 지우기";
+"Clear History Before" = "이전 기록 지우기";
+"1 Hour Ago" = "1시간 전";
+"3 Hours Ago" = "3시간 전";
+"12 Hours Ago" = "12시간 전";
+"1 Day Ago" = "1일 전";
 "Finished · Watch again" = "시청 완료 · 다시 보기";
 "Continue from %@" = "%@부터 이어서 보기";
 "Unable to save playback history: %@" = "재생 기록을 저장할 수 없습니다: %@";

@@ -617,6 +617,11 @@
 "Videos you watch appear here, ready to pick up where you left off." = "Videos you watch appear here, ready to pick up where you left off.";
 "Remove from history" = "Remove from history";
 "Clear history" = "Clear history";
+"Clear History Before" = "Clear History Before";
+"1 Hour Ago" = "1 Hour Ago";
+"3 Hours Ago" = "3 Hours Ago";
+"12 Hours Ago" = "12 Hours Ago";
+"1 Day Ago" = "1 Day Ago";
 "Finished · Watch again" = "Finished · Watch again";
 "Continue from %@" = "Continue from %@";
 "Unable to save playback history: %@" = "Unable to save playback history: %@";

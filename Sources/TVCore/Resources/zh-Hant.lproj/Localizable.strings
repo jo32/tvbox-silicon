@@ -616,6 +616,11 @@
 "Videos you watch appear here, ready to pick up where you left off." = "看過的影片會出現在這裡，可從上次停下的地方繼續觀看。";
 "Remove from history" = "刪除此記錄";
 "Clear history" = "清空播放記錄";
+"Clear History Before" = "清除此前的記錄";
+"1 Hour Ago" = "1 小時前";
+"3 Hours Ago" = "3 小時前";
+"12 Hours Ago" = "12 小時前";
+"1 Day Ago" = "1 天前";
 "Finished · Watch again" = "已看完 · 重新播放";
 "Continue from %@" = "從 %@ 繼續播放";
 "Unable to save playback history: %@" = "播放記錄儲存失敗：%@";

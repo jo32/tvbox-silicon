@@ -52,6 +52,16 @@ struct PlaybackHistoryView: View {
         history.remove(deletionIDs); selected.subtract(deletionIDs); deletionIDs.removeAll()
     }
 
+    /// Clear History Before (#5653): the titles whose newest record is older than `seconds`, with the confirmation the
+    /// page's other removals use. A title watched again inside the span keeps its line, and its copies.
+    private func clearHistory(olderThan seconds: TimeInterval) {
+        let cutoff = Date().addingTimeInterval(-seconds)
+        let old = visibleEntries.filter { $0.updatedAt < cutoff }
+        guard !old.isEmpty else { return }
+        deletionIDs = Set(old.map(\.id))
+        confirmsDelete = true
+    }
+
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
@@ -107,6 +117,14 @@ struct PlaybackHistoryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    // A span at a time, for a list with a few months in it (#5653); every title goes at the bottom.
+                    Menu {
+                        Button(L10n.text("1 Hour Ago")) { clearHistory(olderThan: 3600) }
+                        Button(L10n.text("3 Hours Ago")) { clearHistory(olderThan: 3 * 3600) }
+                        Button(L10n.text("12 Hours Ago")) { clearHistory(olderThan: 12 * 3600) }
+                        Button(L10n.text("1 Day Ago")) { clearHistory(olderThan: 24 * 3600) }
+                    } label: { Label(L10n.text("Clear History Before"), systemImage: "clock.arrow.circlepath") }
+                    Divider()
                     Button(L10n.text("Clear history"), systemImage: "trash", role: .destructive) {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
@@ -153,6 +171,15 @@ struct PlaybackHistoryView: View {
                     Label(L10n.text("Manage history"), systemImage: "checklist").lineLimit(1).fixedSize()
                 }
                 .controlButton().accessibilityIdentifier("history.manage")
+                Menu {
+                    Button(L10n.text("1 Hour Ago")) { clearHistory(olderThan: 3600) }
+                    Button(L10n.text("3 Hours Ago")) { clearHistory(olderThan: 3 * 3600) }
+                    Button(L10n.text("12 Hours Ago")) { clearHistory(olderThan: 12 * 3600) }
+                    Button(L10n.text("1 Day Ago")) { clearHistory(olderThan: 24 * 3600) }
+                } label: {
+                    Label(L10n.text("Clear History Before"), systemImage: "clock.arrow.circlepath").lineLimit(1).fixedSize()
+                }
+                .controlButton()
                 Button { deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true } label: {
                     Label(L10n.text("Clear history"), systemImage: "trash").lineLimit(1).fixedSize()
                 }
