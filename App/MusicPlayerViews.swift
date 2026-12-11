@@ -568,7 +568,7 @@ struct MusicSettingsView: View {
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     #elseif os(iOS)
-    @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
+    @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false;        @StoredSetting(MusicRemoteControl.liveActivityKey) private var lyricsLiveActivity = true
     #endif
 
     /// The channels the recommended sources list, each with the services it plays from; none are part of the app.
@@ -716,7 +716,7 @@ struct MusicSettingsView: View {
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Lyrics in Now Playing"), isOn: $lyricsInNowPlaying).settingsSwitch()
-                        .accessibilityIdentifier("music.lyricsInNowPlaying")
+                        .accessibilityIdentifier("music.lyricsInNowPlaying"); Toggle(L10n.text("Lyrics in Live Activity"), isOn: $lyricsLiveActivity).settingsSwitch().accessibilityIdentifier("music.lyricsLiveActivity")
                 } footer: {
                     Text(L10n.text("Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it."))
                 }
