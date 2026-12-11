@@ -3873,6 +3873,7 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
@@ -3883,7 +3884,7 @@ struct PlaybackBadges: View {
 
     var body: some View {
         let shown = style.shown(tags)
-        let pictures = badgePack.isEmpty ? [] : badges
+        let pictures = showsMediaBadges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
             .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
