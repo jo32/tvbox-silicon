@@ -902,6 +902,9 @@
 "Reset" = "重置";
 "Up Next" = "待播清单";
 "Mini Player" = "迷你播放器";
+"Everywhere" = "所有页面";
+"Music Tab Only" = "仅音乐页";
+"Music Tab Only hides the mini player outside Music and removes the Continue Playing card." = "“仅音乐页”会隐藏音乐页外的迷你播放器，并移除“继续播放”卡片。";
 "Not Playing" = "未在播放";
 "Live Platforms" = "直播平台";
 "Tab Bar" = "标签栏";
