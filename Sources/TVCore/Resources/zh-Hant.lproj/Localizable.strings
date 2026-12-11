@@ -3886,6 +3886,8 @@
 "Cookies and sign-ins for sources" = "提供給外掛來源的 Cookie 和登入資訊";
 "Variables" = "變數";
 "Popular on Yingxia" = "映匣熱播";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "目前版本的影匣無法開啟這個私有腳本。請更新 App 後再試一次。";
+"This private script is damaged, or was changed after it was encrypted." = "這個私有腳本已損毀，或在加密後被改動過。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "顯示觀看者";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在探索頁的封面上顯示看過該作品的人的頭像。關閉後封面上不再顯示，作品詳情頁仍可查看觀看者。";

@@ -492,7 +492,10 @@ final class ScriptBridge: @unchecked Sendable {
     }
 
     /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
-    private func module(_ address: String) throws -> String {
+    /// A private script is opened here, as it loads; the cache keeps it sealed.
+    private func module(_ address: String) throws -> String { try PrivateScript.openIfSealed(storedModule(address)) }
+
+    private func storedModule(_ address: String) throws -> String {
         if let source = supplied[address] { return source }
         // A sandboxed script (a subtitle source) runs the app's modules and its own, nothing fetched or read.
         if handler?.allowsRemoteModules == false, !address.hasPrefix("assets://") { throw ScriptHostError("this script can't load \(address)") }

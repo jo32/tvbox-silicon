@@ -98,10 +98,13 @@ public actor LocalJarHost {
                     if let pluginData { data = pluginData }
                     else { data = try await PluginDownloads.shared.data(at: jarURL, http: http) }
                     if runtime == .python { try PluginDownloads.refuseWebPageScript(data) }
+                    // A private script runs from a session file that its host deletes as it reads it (PrivateScript).
+                    let sealed = script && catPawOpen == nil && PrivateScript.header(of: data) != nil
+                    let contents = sealed ? Data(try PrivateScript.open(String(decoding: data, as: UTF8.self)).utf8) : data
                     Diagnostics.shared.record(.info, "jar.download", "\(context) downloaded bytes=\(data.count)")
                     try Task.checkCancellation()
                     let jar = job.appendingPathComponent(runtime == .python ? "plugin.py" : runtime == .javascript ? "plugin.js" : "plugin.jar")
-                    try data.write(to: jar)
+                    try contents.write(to: jar)
                     var ext: String
                     if let value = try site.pluginExtension(origin: scriptOrigin ?? configurationOrigin) { ext = try value.string ?? String(data: encoder.encode(value), encoding: .utf8) ?? "" } else { ext = "" }
                     // JavaScript ext names a rule script. Python ext is the spider's own string, except that a
@@ -115,6 +118,7 @@ public actor LocalJarHost {
                     if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
                     // The starting call's sign-ins, for a spider that reads them in init().
                     else { input["drives"] = DriveAccess.call?.values ?? [:] }
+                    if sealed { input["scriptEphemeral"] = true }
                     // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
                     if runtime == .python, case .object(let relay) = await CloudflareRelay.shared.settings(),
                        let port = relay["port"]?.int, let token = relay["token"]?.string {

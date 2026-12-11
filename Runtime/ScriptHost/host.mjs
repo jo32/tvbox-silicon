@@ -276,8 +276,17 @@ function moduleURL(specifier, parent) {
     if (retired && retiredLibraries[retired[1]]) return 'assets://js/lib/' + retiredLibraries[retired[1]];
     return url;
 }
+let scriptSource;
 function sourceFor(url) {
-    if (url === input.api) return fs.readFileSync(input.script, 'utf8');
+    if (url === input.api) {
+        if (scriptSource === undefined) {
+            scriptSource = fs.readFileSync(input.script, 'utf8');
+            // A private script's opened source: read once, then gone from the disk (Docs/PRIVATE_SCRIPTS.md).
+            if (input.scriptEphemeral) fs.rmSync(input.script, { force: true });
+        }
+        if (/^\uFEFF?\s*YXS1\./.test(scriptSource.slice(0, 96))) throw new Error('This is a Yingxia private script: only the Yingxia app opens it. Run the original .js file instead.');
+        return scriptSource;
+    }
     if (url.startsWith('assets://')) {
         const relative = url.slice('assets://'.length);
         const file = path.resolve(assets, relative);

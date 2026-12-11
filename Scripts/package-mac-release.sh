@@ -61,6 +61,8 @@ fi
 
 # Early macOS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52 on iOS).
 Scripts/check-weak-imports.sh "$APP_BUILT/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_BUILT/Contents/Info.plist")"
+# A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): Scripts/embed-script-keys.py found the keys.
+[ -s "$APP_BUILT/Contents/Resources/ScriptKeys.dat" ] || { echo "error: no private-script keys in the app (~/.config/yingxia/script-keys); see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
 WIDGETS_BUILT="$APP_BUILT/Contents/PlugIns/YingxiaWidgets.appex"
 test -d "$WIDGETS_BUILT" || { echo "missing the widget extension $WIDGETS_BUILT" >&2; exit 1; }
 Scripts/check-weak-imports.sh "$WIDGETS_BUILT/Contents/MacOS/YingxiaWidgets"

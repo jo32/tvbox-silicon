@@ -1667,6 +1667,7 @@
 			buildConfigurationList = 69187C92E06B41B0817552F3 /* Build configuration list for PBXNativeTarget "TVBox-iOS" */;
 			buildPhases = (
 				7E0F3B0D6BC3E391D1F6A374 /* Embed Dandanplay API configuration */,
+				9B8431A48F025D7B7F49BDF4 /* Embed private-script keys */,
 				FF62FD0D84F10E3C607D716E /* Sources */,
 				AEDE346CFFADBAE2169B12A1 /* Resources */,
 				E94BC2A1C955B6F2E58D19BE /* Frameworks */,
@@ -1694,6 +1695,7 @@
 			buildConfigurationList = 429EE12CD839980B47636EAD /* Build configuration list for PBXNativeTarget "TVBox-macOS" */;
 			buildPhases = (
 				DD18DA320E499D9BCF308EE1 /* Embed Dandanplay API configuration */,
+				D04AFA91AC48924F20AA0B88 /* Embed private-script keys */,
 				38AA9476BEF00D4E183306B5 /* Check the bundled Java host */,
 				DE668986064D1052747B0516 /* Sources */,
 				330684913FA5953506D1EE47 /* Resources */,
@@ -1758,6 +1760,7 @@
 			buildConfigurationList = DAA4895E5FBCBEE93E8522D9 /* Build configuration list for PBXNativeTarget "TVBox-tvOS" */;
 			buildPhases = (
 				9C7766533080E9B0AC54B9CD /* Embed Dandanplay API configuration */,
+				D63DD03EFE4F01D051E65720 /* Embed private-script keys */,
 				3045AC51AD346EA9FB246FE5 /* Sources */,
 				28C5970E177A56CF0613AE10 /* Resources */,
 				42CF7C28FA76A27C0C01C499 /* Frameworks */,
@@ -2042,6 +2045,25 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/Scripts/embed-dandanplay-config.py\"";
 		};
+		9B8431A48F025D7B7F49BDF4 /* Embed private-script keys */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed private-script keys";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/embed-script-keys.py\"";
+		};
 		9C7766533080E9B0AC54B9CD /* Embed Dandanplay API configuration */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -2079,6 +2101,44 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\nRUNTIME=\"$SRCROOT/build/AppleRuntime/$PLATFORM_NAME\"\ntest -f \"$RUNTIME/lib/libTVAppleRuntime.a\"\n\"$SRCROOT/Scripts/check-java-host.sh\" \"$RUNTIME/Resources/JavaHost/host.jar\"\n\"$SRCROOT/Scripts/check-apple-runtime.sh\" \"$RUNTIME\"\nrsync -a --delete \"$RUNTIME/Resources/lib/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/lib/\"\nrsync -a --delete \"$RUNTIME/Resources/JavaHost/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/JavaHost/\"\n";
+		};
+		D04AFA91AC48924F20AA0B88 /* Embed private-script keys */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed private-script keys";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/embed-script-keys.py\"";
+		};
+		D63DD03EFE4F01D051E65720 /* Embed private-script keys */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed private-script keys";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/embed-script-keys.py\"";
 		};
 		DD18DA320E499D9BCF308EE1 /* Embed Dandanplay API configuration */ = {
 			isa = PBXShellScriptBuildPhase;

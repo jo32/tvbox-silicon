@@ -70,6 +70,7 @@ A **site** is a source's `key` (or its name) from `yingxia sites <sub>`. Quote n
 | Test whole sources | `yingxia check <sub> [--site <key>]… [--runtime js\|python\|jar\|catpaw\|api]` |
 | Find mistakes before running | `yingxia lint <sub>` |
 | Use it in the app while editing | `yingxia serve <folder>` |
+| Encrypt a finished source so only Yingxia opens it | `yingxia encrypt my.py` (the `yingxia-private-scripts` skill) |
 
 Useful options:
 
