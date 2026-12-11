@@ -1537,14 +1537,14 @@ struct MusicRecentlyPlayedView: View {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 HStack {
                     SectionHeader(title: L10n.text("Recently Played"))
-                        Spacer()
-                        Button(L10n.text("Clear")) {
-                            withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
-                        }
-                        .controlButton()
+                    Spacer()
+                    Button(L10n.text("Clear")) {
+                        withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
                     }
-                    .padding(.bottom, 8)
-                    .tvFocusSection()
+                    .controlButton()
+                }
+                .padding(.bottom, 8)
+                .tvFocusSection()
                 ForEach(library.history) { entry in
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
