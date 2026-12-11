@@ -652,6 +652,8 @@
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "Ticked sources are shown. Hidden sources stay out of Watch Now and search.";
 "Show All Sources" = "Show All Sources";
+"Hide All Sources" = "Hide All Sources";
+"Hide all %lld sources?" = "Hide all %lld sources?";
 "Show All" = "Show All";
 "Hide All" = "Hide All";
 "Pinned Sources" = "Pinned Sources";

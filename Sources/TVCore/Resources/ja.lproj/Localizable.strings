@@ -651,6 +651,8 @@
 "Choose many sources at once, or a whole subscription." = "複数のソースや配信設定全体をまとめて選べます。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "チェックしたソースが表示されます。非表示のソースは「今すぐ観る」と検索に表示されません。";
 "Show All Sources" = "すべてのソースを表示";
+"Hide All Sources" = "すべてのソースを非表示";
+"Hide all %lld sources?" = "すべての %lld 件のソースを非表示にしますか？";
 "Show All" = "すべて表示";
 "Hide All" = "すべて隠す";
 "Pinned Sources" = "固定したソース";

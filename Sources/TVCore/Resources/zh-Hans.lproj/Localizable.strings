@@ -651,6 +651,8 @@
 "Choose many sources at once, or a whole subscription." = "一次选择多个源，或整个订阅。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "勾选的源会显示。已隐藏的源不会出现在“现在观看”和搜索中。";
 "Show All Sources" = "显示全部源";
+"Hide All Sources" = "隐藏全部源";
+"Hide all %lld sources?" = "隐藏全部 %lld 个源？";
 "Show All" = "全部显示";
 "Hide All" = "全部隐藏";
 "Pinned Sources" = "置顶点播源";
