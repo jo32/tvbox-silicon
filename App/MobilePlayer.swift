@@ -332,6 +332,7 @@ struct MobilePlayerView: View {
             // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
+            persistentBar
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
         }
@@ -1135,12 +1136,12 @@ struct MobilePlayerView: View {
                 topRow
                 Spacer(minLength: 0)
                 if showsTransport {
-                    if !inline { infoRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar) }
-                    bottomRow
+                    if !inline { logoRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar) }
+                    fadingBottomRow
                 } else if session.loading && !session.hasTimeline {
                     // The seek bar has nothing to seek yet, but the step buttons already work: show the
                     // bottom row's no-timeline form so full screen is reachable while the stream connects (#2678).
-                    bottomRow
+                    fadingBottomRow
                 }
             }
             .padding(inline ? 8 : 16)
@@ -1148,6 +1149,31 @@ struct MobilePlayerView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// Bottom bar that survives the chrome auto-hide: tags above the scrubber, the scrubber itself flush to
+    /// the video's bottom edge. The episode/speed/channel capsule still appears only with the chrome (`seekRow`).
+    /// Not used on the inline watch-page player, which keeps the fading layout.
+    private var persistentBar: some View {
+        VStack {
+            Spacer(minLength: 0)
+            if showsTransport && !inline {
+                VStack(spacing: 2) {
+                    badgesRow
+                    seekRow
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
+                .allowsHitTesting(!locked)
+            }
+        }
+        .background(alignment: .bottom) {
+            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 90).allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
     }
 
     // MARK: Top row
@@ -1220,10 +1246,18 @@ struct MobilePlayerView: View {
     private var titleStatus: Bool { showsStatus && !inline && upright }
     private var upright: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
 
-    /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
-    private var infoRow: some View {
+    /// Title's logo on the left, kept in the fading controls. The tags live in the persistent bar (`badgesRow`).
+    private var logoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
             PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 2)
+    }
+
+    /// Video tags at the top-right of the seek bar, close to it, beside a toggle that shows or hides them.
+    private var badgesRow: some View {
+        HStack(alignment: .bottom, spacing: 8) {
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
@@ -1231,6 +1265,16 @@ struct MobilePlayerView: View {
                     keepChrome()
                 }
             }
+            Button {
+                showsTags.wrappedValue.toggle()
+                keepChrome()
+            } label: {
+                Image(systemName: showsTags ? "tag.fill" : "tag")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .buttonStyle(PlayerCircleStyle(size: 32))
+            .accessibilityLabel(L10n.text("Show Video Tags"))
+            .accessibilityIdentifier("player.tagsToggle")
         }
         .padding(.bottom, 2)
     }
@@ -1711,7 +1755,10 @@ struct MobilePlayerView: View {
         .accessibilityIdentifier("player.speed")
     }
 
-    @ViewBuilder private var bottomRow: some View {
+    /// Bottom rows that belong to the fading chrome: the LIVE capsule, the no-timeline step buttons, and the
+    /// inline watch-page timeline bar. The full-screen timeline bar is separate (`seekRow`) so it stays up
+    /// after the chrome hides.
+    @ViewBuilder private var fadingBottomRow: some View {
         if session.isLive {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
@@ -1721,13 +1768,16 @@ struct MobilePlayerView: View {
                 stepButtons
             }
         } else if session.hasTimeline {
-            // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
-            SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
-                    marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
-                    slideStart: swipeOnBar ? swipeStart : nil,
-                    previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
-                // Gone mid-drag (the next episode began): what made way for the frame comes back.
-                .onDisappear { scrubbingBar = false }
+            if inline {
+                // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
+                // The inline player keeps the old fading layout: its bar rides with the chrome.
+                SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
+                        marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
+                        slideStart: swipeOnBar ? swipeStart : nil,
+                        previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
+                    // Gone mid-drag (the next episode began): what made way for the frame comes back.
+                    .onDisappear { scrubbingBar = false }
+            }
         } else if let duration = session.replayProgressDuration {
             HStack(alignment: .bottom) {
                 ReplayProgressBar(session: session, duration: duration, hold: hold)
@@ -1741,6 +1791,21 @@ struct MobilePlayerView: View {
                 stepButtons
             }
             .frame(height: SeekBar<EmptyView>.height, alignment: .top)
+        }
+    }
+
+    /// Persistent timeline bar: stays up even when the rest of the chrome hides. The episode/speed/channel
+    /// capsule rides along only while the chrome is visible; the time and scrubber remain.
+    @ViewBuilder private var seekRow: some View {
+        if !session.isLive, session.hasTimeline {
+            // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
+            SeekBar(clock: clock, moving: !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
+                    marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
+                    slideStart: swipeOnBar ? swipeStart : nil, previewLength: 160) {
+                if chromeVisible { stepButtons }
+            }
+            // Gone mid-drag (the next episode began): what made way for the frame comes back.
+            .onDisappear { scrubbingBar = false }
         }
     }
 
@@ -2031,11 +2096,8 @@ struct SeekBar<Accessory: View>: View {
         TimelineView(.animation(minimumInterval: Self.frameInterval(duration: clock.duration, width: width), paused: !follows)) { _ in
             bar(clock.scrubbing ?? (follows ? clock.currentPosition : clock.position))
         }
-        // Outside the bar, which is one accessibility element. Gone while scrubbing, when the time grows with the
-        // scrubbing speed's label and the finger is there to scrub.
-        .overlay(alignment: .topTrailing) {
-            if drag == nil && !sliding { accessory().frame(height: Self.timeRow).transition(.opacity) }
-        }
+        // The accessory (episode/speed/channel capsule) sits in the bar's own row, at the right. Gone while
+        // scrubbing, when the time grows with the scrubbing speed's label and the finger is there to scrub.
         .animation(.easeOut(duration: 0.15), value: drag == nil && !sliding)
         .sensoryFeedback(.selection, trigger: fineness)
         // The handle taken hold of, then a tick at each chapter and at either end (#1600): nothing while it only slides.
@@ -2058,7 +2120,7 @@ struct SeekBar<Accessory: View>: View {
         // How far the video has loaded past the position (#900): a lighter part of the bar ahead of the played one.
         let loaded = duration > 0 ? width * min(max(clock.buffered, value), duration) / duration : 0
         let held = drag != nil || sliding
-        return VStack(alignment: .leading, spacing: 6) {
+        return HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 8) {
                 Text(Self.format(value) + " / " + Self.format(duration))
                 if sliding, let slideStart {
@@ -2071,6 +2133,7 @@ struct SeekBar<Accessory: View>: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .playerSurface(.regular, in: Capsule())
             .frame(height: Self.timeRow)
+            .fixedSize()
             .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole
@@ -2092,6 +2155,8 @@ struct SeekBar<Accessory: View>: View {
                 .onChanged { changed($0, value: value, duration: duration) }
                 .onEnded { ended($0) })
             .animation(.spring(duration: 0.3, bounce: 0.3), value: held)
+            // The episode/speed/channel capsule, trailing in the same row as the time and the bar.
+            if drag == nil && !sliding { accessory().transition(.opacity) }
         }
         // The frame at the finger, above the time, centred on the handle and kept on screen.
         .overlay(alignment: .topLeading) {
