@@ -1670,13 +1670,11 @@ struct MobilePlayerView: View {
         }
     }
 
-    private var centerRow: some View {
-        Group {
-            // On an edge the transport column moves into the side group below, so the centered row stays empty.
-            if !transportOnEdge {
-                transportControls(vertical: false)
-                    .simultaneousGesture(TapGesture().onEnded { keepChrome() })
-            }
+    @ViewBuilder private var centerRow: some View {
+        // On an edge the transport column moves into the side group below, so the centered row stays empty.
+        if !transportOnEdge {
+            transportControls(vertical: false)
+                .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         }
     }
 
