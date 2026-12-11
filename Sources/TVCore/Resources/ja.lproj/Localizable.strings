@@ -2510,6 +2510,9 @@
 "Released %@" = "%@ リリース";
 "My Playlists" = "マイプレイリスト";
 "Add to Playlist" = "プレイリストに追加";
+"Added to “%@”" = "「%@」に追加しました";
+"Already in “%@”" = "「%@」に追加済みです";
+"Moved to “%@”" = "「%@」に移動しました";
 "New Playlist" = "新規プレイリスト";
 "Remove from Playlist" = "プレイリストから削除";
 "Delete Playlist" = "プレイリストを削除";

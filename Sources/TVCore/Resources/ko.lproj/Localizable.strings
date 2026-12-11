@@ -2510,6 +2510,9 @@
 "Released %@" = "%@ 발매";
 "My Playlists" = "나의 플레이리스트";
 "Add to Playlist" = "플레이리스트에 추가";
+"Added to “%@”" = "‘%@’에 추가했습니다";
+"Already in “%@”" = "이미 ‘%@’에 있습니다";
+"Moved to “%@”" = "‘%@’ 플레이리스트로 이동했습니다";
 "New Playlist" = "새로운 플레이리스트";
 "Remove from Playlist" = "플레이리스트에서 제거";
 "Delete Playlist" = "플레이리스트 삭제";

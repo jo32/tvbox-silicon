@@ -61,7 +61,7 @@ struct MusicNowPlayingScreen: View {
         .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
         .modifier(MusicSkinRefusalToast())
         // Add to Playlist › New Playlist… asks for its name here, over the root's (#3551).
-        .musicPlaylistPrompts()
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(bottomPadding: 140))
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
