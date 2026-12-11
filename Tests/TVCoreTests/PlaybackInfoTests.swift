@@ -158,3 +158,23 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(PlaybackTagStyle.look(stored: "plain", badgeAddress: BadgePack.defaultAddress) == .plain)
     #expect(PlaybackTagStyle.look(stored: "badges", badgeAddress: "") == .badges)
 }
+
+/// A stream that declares no frame rate is measured, and the measure wanders (#6130): the tag settles on the standard
+/// rate it is near and keeps it, instead of going 60FPS, 59FPS and gone, which made a badge pack's 60FPS badge blink.
+@Test func aMeasuredFrameRateHoldsSteady() {
+    var held: Double?
+    var shown: [String] = []
+    for reading in [0, 59.2, 58.1, 0, 61.4, 47.0, 60.0] as [Double] {
+        held = PlaybackInfo.steadyFrameRate(measured: reading, held: held)
+        var info = PlaybackInfo()
+        info.frameRate = held
+        shown.append(info.tags.first { $0.kind == .frameRate }?.text ?? "-")
+    }
+    #expect(shown == ["-", "60FPS", "60FPS", "60FPS", "60FPS", "60FPS", "60FPS"])
+    // 23.976 and 25 are told apart; a rate no video is made at stands as read until a standard one comes.
+    #expect(PlaybackInfo.steadyFrameRate(measured: 23.9, held: nil) == 23.976)
+    #expect(PlaybackInfo.steadyFrameRate(measured: 25.3, held: nil) == 25)
+    #expect(PlaybackInfo.steadyFrameRate(measured: 15, held: nil) == 15)
+    #expect(PlaybackInfo.steadyFrameRate(measured: 0, held: 15) == 15)
+    #expect(PlaybackInfo.steadyFrameRate(measured: 29.9, held: 15) == 29.97)
+}
