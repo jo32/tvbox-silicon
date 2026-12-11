@@ -245,7 +245,18 @@ struct PlaybackView: View {
             #endif
             status
             #if !os(tvOS)
+            #if os(iOS)
+            // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
+            // while the controls show, as the desktop player already does. The inline watch-page player is too
+            // short for that, and keeps the default.
+            if playerLayout == .inline {
+                SourceSkipButton(session: session)
+            } else {
+                SourceSkipButton(session: session, bottom: chromeVisible ? 176 : 40)
+            }
+            #else
             SourceSkipButton(session: session)
+            #endif
             SkipNoticeView(session: session)
             #endif
             #if DEBUG
