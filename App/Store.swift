@@ -1062,7 +1062,7 @@ import TVCore
         saveSubscriptionList()
         rebuildSubscription()
     }
-    
+
     /// Dragging a subscription card onto another (#5911): the dragged card
     /// takes the dropped-on card's place. Addresses are the identity, so
     /// subscriptions filed away into a collection keep their place in the
@@ -1074,7 +1074,7 @@ import TVCore
         moveSubscriptions(fromOffsets: IndexSet(integer: source),
                           toOffset: source < destination ? destination + 1 : destination)
     }
-    
+
     /// The pages' subscriptions in the order the Sources page shows them. A group is only there while it has a source
     /// to show, so this is not always the whole `subscriptions` list: a turned-off subscription, or one whose sources
     /// are all hidden, has no chip.
