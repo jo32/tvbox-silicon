@@ -788,29 +788,31 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the side being slid, the
-    /// brightness on the left and the volume on the right. Across the middle of the picture it covered what was being
-    /// watched, and lingered there after the slide (#3046, #2843).
+    /// The brightness or the volume a slide up or down sets (#3046, #2843): its icon and how much, in one capsule at
+    /// the top of the picture. An upright bar sat low at the edge of the side being slid, under the thumb that was
+    /// sliding it, so the level was read from the picture rather than the bar (#6071). The middle of the picture was
+    /// where it covered what was being watched and lingered after the slide; the top is out of the way of both.
     @ViewBuilder private var levelLabel: some View {
         if let level {
-            let length: CGFloat = inline ? 64 : 120
-            VStack(spacing: inline ? 8 : 12) {
-                Capsule().fill(.white.opacity(0.3)).frame(width: 6, height: length)
-                    .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
+            HStack(spacing: inline ? 6 : 8) {
                 Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
-                    .frame(width: 26, height: 22)
+                    .frame(width: 20, height: 20)
+                Text(level.value, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
             }
             .font(inline ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(.white)
-            .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
+            .padding(.horizontal, inline ? 12 : 16).padding(.vertical, inline ? 8 : 10)
             .playerSurface(.regular, in: Capsule(), backed: true)
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
             .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
             .accessibilityIdentifier("player.level")
-            .padding(level.volume ? .trailing : .leading, inline ? 12 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .trailing : .leading)
+            // Below the top row when the controls are up, as the failure notice is: the row is where a title and the
+            // status read out, and the level must not sit over them.
+            .padding(.top, inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .allowsHitTesting(false)
             .transition(.opacity)
         }
