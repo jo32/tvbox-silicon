@@ -1,11 +1,11 @@
 import SwiftUI
 import TVCore
 
-/// Settings › Playback › Video Tag Style (#3935): how the tags over the seek bar look (plain type, dark capsules or
-/// colored capsules), their size, and which tags show, with a preview of them over a picture; or a badge pack's
-/// pictures in their place.
+/// Settings › Playback › Video Tag Style (#3935): how the tags over the seek bar look (plain type, dark capsules,
+/// colored capsules or a badge pack's pictures, #6001), their size, and which tags show, with a preview of them
+/// over a picture. The badge pack's address is kept whichever look is picked, and editable only for badges.
 struct PlaybackTagStyleView: View {
-    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
@@ -15,7 +15,7 @@ struct PlaybackTagStyleView: View {
     @State private var packBadges: [BadgePack.Badge] = []
 
     private var packFooter: String {
-        let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags.")
+        let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.")
         return packStatus.isEmpty ? about : packStatus + "\n" + about
     }
 
@@ -44,7 +44,18 @@ struct PlaybackTagStyleView: View {
     }
 
     private var style: PlaybackTagStyle {
-        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        // The look in force, not just the saved one: before badges were a look, no saved look meant the default
+        // pack's badges, and a cleared address meant the plain tags (PlaybackTagStyle.look). Reading the two
+        // settings here is what redraws this page when either changes.
+        _ = look; _ = badgePack
+        let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
+                                               badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+    }
+
+    /// Picking a look saves it; the badge pack's address stays for when badges are picked again (#6001).
+    private var lookBinding: Binding<String> {
+        Binding(get: { style.look.rawValue }, set: { look = $0 })
     }
 
     private func shows(_ kind: PlaybackTagStyle.Kind) -> Binding<Bool> {
@@ -57,7 +68,7 @@ struct PlaybackTagStyleView: View {
 
     var body: some View {
         #if os(tvOS)
-        TVSettingsSubpage(title: L10n.text("Video Tag Style"), hero: { PlaybackTagPreview(style: style, badges: packBadges).frame(width: 560) }) {
+        TVSettingsSubpage(title: L10n.text("Video Tag Style"), hero: { PlaybackTagPreview(style: style, badges: style.look == .badges ? packBadges : []).frame(width: 560) }) {
             TVSettingsSection {
                 TVSettingsAction(title: L10n.text("Style"), value: style.look.title) { look = Self.next(style.look).rawValue }
                 TVSettingsAction(title: L10n.text("Size"), value: style.size.title) { size = Self.next(style.size).rawValue }
@@ -69,17 +80,18 @@ struct PlaybackTagStyleView: View {
             }
             TVSettingsSection(title: L10n.text("Badge Pack"), footer: packFooter) {
                 TVSettingsField(title: L10n.text("Badge Pack URL"), text: $badgePack, emptyValue: L10n.text("Off"))
+                    .disabled(style.look != .badges)
             }
         }
         .task(id: badgePack) { await checkPack() }
         #else
         SettingsPage(title: L10n.text("Video Tag Style"), symbol: "tag", glassCards: true) {
             SettingsGroup {
-                PlaybackTagPreview(style: style, badges: packBadges)
+                PlaybackTagPreview(style: style, badges: style.look == .badges ? packBadges : [])
                     .accessibilityIdentifier("settings.tagStyle.preview")
             }
             SettingsGroup {
-                Picker(selection: $look) {
+                Picker(selection: lookBinding) {
                     ForEach(PlaybackTagStyle.Look.allCases) { Text($0.title).tag($0.rawValue) }
                 } label: {
                     FormLabel(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("Style"))
@@ -108,6 +120,7 @@ struct PlaybackTagStyleView: View {
                     #if os(iOS)
                     .textInputAutocapitalization(.never).keyboardType(.URL)
                     #endif
+                    .disabled(style.look != .badges)
                     .accessibilityIdentifier("settings.tagStyle.badgePack")
             }
         }

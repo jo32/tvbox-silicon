@@ -62,6 +62,9 @@ struct SearchCard: Identifiable, Sendable {
 /// sources. Choosing one opens it as the results page would.
 struct SearchWorkSourcesView: View {
     @Environment(Store.self) private var store
+    /// The badges each copy's name gives (4K, DV, Atmos), as the video's page shows them (#5912): the quality capsule
+    /// says one word, and a copy's range and sound tell the rest.
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     let card: SearchCard
     let config: Subscription
     /// Copies whose source the viewer hasn't hidden; hiding one from its row (#4385) takes it off this page too.
@@ -133,6 +136,7 @@ struct SearchWorkSourcesView: View {
         let video = item.video
         let quality = VideoQualityHint.label(video.name + " " + video.remarks)
         let detail = [video.remarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let badges = showsMediaBadges ? MediaTags(video.displayName + " " + video.remarks).badges : []
         return HStack(alignment: .center, spacing: 14) {
             Color.clear.frame(width: posterWidth / 2, height: posterWidth * 0.75)
                 .overlay { PosterImage(url: video.poster, headers: video.posterHeaders) }
@@ -144,6 +148,9 @@ struct SearchWorkSourcesView: View {
                 }
                 // The copy's own title: 【4K高码】, [国语] and the like tell copies apart.
                 Text(video.displayName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                if !badges.isEmpty {
+                    MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.row, limit: 4).opacity(0.8)
+                }
                 if !detail.isEmpty {
                     Text(detail).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }

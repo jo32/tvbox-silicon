@@ -31,7 +31,7 @@ extension Subscription {
                 let site = sites[index], origin = origin
                 group.addTask {
                     guard let url = try? site.scriptURL(origin: origin),
-                          let (data, _) = try? await http.get(url) else { return (index, nil) }
+                          let (data, _) = try? await http.get(url, limit: HTTPClient.subscriptionLimit) else { return (index, nil) }
                     return (index, Site.sniffedRuntime(data))
                 }
             }
