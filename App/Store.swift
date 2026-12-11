@@ -1318,9 +1318,7 @@ import TVCore
         document.comicFavorites = BackupShelves.comics(MangaStore.shared.favorites)
         document.comicHistory = BackupShelves.comics(MangaStore.shared.history)
         return await Task.detached(priority: .utility) { [document] in
-            var full = document
-            BackupSources.snapshot(into: &full)
-            return full
+            await BackupSources.snapshot(document)
         }.value
     }
 

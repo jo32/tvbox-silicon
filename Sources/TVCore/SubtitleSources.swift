@@ -60,6 +60,16 @@ public actor SubtitleSourceLibrary {
         return saved.sorted { ($0.builtIn ? 0 : 1, Self.builtIns.firstIndex(of: $0.id) ?? 0) < ($1.builtIn ? 0 : 1, Self.builtIns.firstIndex(of: $1.id) ?? 0) }
     }
 
+    /// The list as a backup keeps it (#6073): each source's switch, and the script of one the viewer added, its key
+    /// left out as every other secret is. The app's own scripts are in the bundle and need no copy.
+    public func snapshotForBackup() async -> [BackupScript] {
+        let sources = await items()
+        return sources.map { item in
+            BackupScript(name: item.name, key: item.id, origin: item.origin, enabled: item.enabled,
+                         script: item.builtIn ? nil : (try? String(contentsOf: file(item.id), encoding: .utf8)))
+        }
+    }
+
     /// The enabled sources with their keys, for a search.
     public func searchSources() async -> [SubtitleSearchSource] {
         var out: [SubtitleSearchSource] = []

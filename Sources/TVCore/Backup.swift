@@ -13,7 +13,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// Raised when a field changes meaning or the document gains a kind of data. New fields are optional and older builds
     /// skip them; a newer document still restores what this build knows of it, and an older one restores in full.
     /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
-    public static let currentVersion = 2
+    /// 3: subtitle sources (`subtitleSources`, #6073).
+    public static let currentVersion = 3
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -34,6 +35,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var bookSwitches: [String: Bool] = [:]
     public var comicRepositories: [URL] = []
     public var comicSources: [BackupScript] = []
+    /// The subtitle sources (#576): whether each of the app's own is on, and the script of each one added by address
+    /// (#6073). A source's key lives in the Keychain, like every other secret, so it stays out of the file and a
+    /// restored source asks for it again.
+    public var subtitleSources: [BackupScript] = []
     public var livePluginSources: [BackupLiveSource] = []
     public var livePlugins: [BackupLivePlugin] = []
     /// The bookshelf with where each book was left (#2165): how a Mac, which has no iCloud, carries reading to an iPhone.
@@ -51,8 +56,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
-             bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
-             danmakuServers
+             bookSwitches, comicRepositories, comicSources, subtitleSources, livePluginSources, livePlugins, bookShelf, comicFavorites,
+             comicHistory, danmakuServers
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -74,6 +79,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         bookSwitches = c.value(.bookSwitches, [:])
         comicRepositories = c.lossy(.comicRepositories)
         comicSources = c.lossy(.comicSources)
+        subtitleSources = c.lossy(.subtitleSources)
         livePluginSources = c.lossy(.livePluginSources)
         livePlugins = c.lossy(.livePlugins)
         bookShelf = c.lossy(.bookShelf)
@@ -107,7 +113,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicRepositories.count + comicSources.count
-                        + livePluginSources.count + livePlugins.count + danmakuServers.count,
+                        + subtitleSources.count + livePluginSources.count + livePlugins.count + danmakuServers.count,
                       servers: servers.count,
                       books: bookShelf.count,
                       comics: Set(comicFavorites.map(\.id) + comicHistory.map(\.id)).count)
