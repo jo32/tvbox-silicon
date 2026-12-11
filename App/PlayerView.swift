@@ -1194,11 +1194,15 @@ private struct PlayerSurface: NSViewRepresentable {
 
     private static func apply(_ request: OrientationPolicy.Request) {
         guard let scene = UIApplication.shared.appWindowScene else { return }
-        // Invalidate the whole controller chain, not only the topmost presented controller (which may be dismissing).
-        var controller = scene.keyWindow?.rootViewController
-        while let current = controller {
-            current.setNeedsUpdateOfSupportedInterfaceOrientations()
-            controller = current.presentedViewController
+        // Invalidate the whole controller chain, not only the topmost presented controller (which may be dismissing),
+        // in every window of the scene, not only the key one: a sniff page's clear window (`SniffStage`) sits above the
+        // app's while a link is found, and its controller's cached upright-only answer refused Full Screen's turn (#5636).
+        for window in scene.windows {
+            var controller = window.rootViewController
+            while let current = controller {
+                current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                controller = current.presentedViewController
+            }
         }
         let target: UIInterfaceOrientationMask? = switch request {
         case .refresh: nil
