@@ -20,13 +20,19 @@ import Testing
         #expect(relayed("https://www.douban.com/j/search_suggest?q=%E5%BA%86%E4%BD%99%E5%B9%B4")
             == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/www.douban.com/j/search_suggest?q=%E5%BA%86%E4%BD%99%E5%B9%B4")
         #expect(relayed("https://api.graphql.imdb.com/") == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/api.graphql.imdb.com/")
+        // The default badge pack and its pictures; the other pack users shared.
+        #expect(relayed(BadgePack.defaultAddress)
+            == "https://yingxia-tmdb.getmegaportal.com/v1/proxy/streambridge-studio-markers.vercel.app/badges-noframe.json")
+        #expect(relayed("https://streambridge-studio-markers.vercel.app/badges/tint19n/stream-001.png") != nil)
+        #expect(relayed("https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/pppboom.json") != nil)
+        #expect(relayed("https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/resource-icons/stream-001.png") != nil)
     }
 
     @Test func leavesEverythingElseAlone() {
         for address in [
             "https://imdb-video.media-imdb.com/vi1/1080p.mp4", "https://example.com/poster.jpg", "https://y.gtimg.cn/music/a.jpg",
             "https://imgx.doubanio.com/a.jpg", "https://img1.doubanio.com.evil.com/a.jpg", "https://images.tmdb.org:8443/t/p/w500/a.jpg",
-            "https://api.trakt.tv/sync", "file:///tmp/a.jpg",
+            "https://api.trakt.tv/sync", "file:///tmp/a.jpg", "https://raw.githubusercontent.com/someone/tvbox/main/config.json",
         ] { #expect(relayed(address) == nil, "\(address)") }
     }
 

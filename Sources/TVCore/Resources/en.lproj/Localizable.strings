@@ -2518,6 +2518,7 @@
 "No Playlists" = "No Playlists";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "Make a playlist here, or from a song's menu with Add to Playlist.";
 "No Songs Yet" = "No Songs Yet";
+"Search Songs" = "Search Songs";
 "Add a song from its menu with Add to Playlist." = "Add a song from its menu with Add to Playlist.";
 "Rename" = "Rename";
 "Create" = "Create";
@@ -3802,6 +3803,11 @@
 "Show History on My Profile" = "Show History on My Profile";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
+"Badge Pack" = "Badge Pack";
+"Badge Pack URL" = "Badge Pack URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags.";
+"This badge pack can't be read." = "This badge pack can't be read.";
+"%@ badges" = "%@ badges";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "Recommend";
@@ -3829,3 +3835,9 @@
 "Notes can't have links or web addresses." = "Notes can't have links or web addresses.";
 "Couldn't save this recommendation." = "Couldn't save this recommendation.";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "Subscriptions are refreshing — profile switching will be available when it finishes.";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "Auto Update Subscriptions";
+"On Launch" = "On Launch";
+"Every Day" = "Every Day";
+"Every 3 Days" = "Every 3 Days";
+"Every 7 Days" = "Every 7 Days";

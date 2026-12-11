@@ -2518,6 +2518,7 @@
 "No Playlists" = "还没有歌单";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "在这里新建歌单，或在歌曲的菜单里选“添加到歌单”。";
 "No Songs Yet" = "还没有歌曲";
+"Search Songs" = "搜索歌曲";
 "Add a song from its menu with Add to Playlist." = "在歌曲的菜单里选“添加到歌单”来添加歌曲。";
 "Rename" = "重命名";
 "Create" = "创建";
@@ -3802,6 +3803,11 @@
 "Show History on My Profile" = "在个人资料中显示观看记录";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时能看到你看过的作品。关闭后就看不到了，但你仍会出现在各作品的观众里。";
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
+"Badge Pack" = "徽章包";
+"Badge Pack URL" = "徽章包地址";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "徽章包是一个包含匹配规则和图片的 JSON 文件，格式与 UZN、Rex 相同。设置后，徽章会代替标签显示。地址留空则显示标签。";
+"This badge pack can't be read." = "无法读取此徽章包。";
+"%@ badges" = "%@ 个徽章";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "推荐";
@@ -3829,3 +3835,9 @@
 "Notes can't have links or web addresses." = "推荐语里不能有链接或网址。";
 "Couldn't save this recommendation." = "无法保存这条推荐。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "订阅正在刷新，完成后即可切换用户。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "自动更新订阅";
+"On Launch" = "启动时";
+"Every Day" = "每天";
+"Every 3 Days" = "每 3 天";
+"Every 7 Days" = "每 7 天";

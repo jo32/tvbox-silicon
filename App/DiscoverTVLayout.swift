@@ -73,6 +73,14 @@ struct DiscoverTVHeroPager: View {
                         .font(.system(size: 24)).lineSpacing(4).lineLimit(2)
                         .frame(width: 600, alignment: .leading).foregroundStyle(.white.opacity(0.85))
                     CatalogRatings(item: item.addingRatings(detail?.ratings), size: 26, onPicture: true).frame(minHeight: 44)
+                        // Who watched the title, just after its scores. An overlay hung off the line's trailing edge, so
+                        // the faces never widen or move the hero's text; on the cover's top-left corner they sat under
+                        // the tab bar.
+                        .overlay(alignment: .trailing) {
+                            AudienceCoverBadge(work: item.key, size: 44)
+                                .id(item.key).transition(.opacity)
+                                .alignmentGuide(.trailing) { $0[.leading] - 20 }
+                        }
                 }
                 .padding(.horizontal, DiscoverLayout.gutter).padding(.bottom, 64)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

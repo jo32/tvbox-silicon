@@ -2515,6 +2515,7 @@
 "No Playlists" = "プレイリストはありません";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "ここで作成するか、曲のメニューの「プレイリストに追加」から作成できます。";
 "No Songs Yet" = "曲はまだありません";
+"Search Songs" = "曲を検索";
 "Add a song from its menu with Add to Playlist." = "曲のメニューの「プレイリストに追加」から追加できます。";
 "Rename" = "名称変更";
 "Create" = "作成";
@@ -3802,6 +3803,11 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
+"Badge Pack" = "バッジパック";
+"Badge Pack URL" = "バッジパックの URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。設定すると、タグの代わりにバッジが表示されます。アドレスを空にするとタグが表示されます。";
+"This badge pack can't be read." = "このバッジパックを読み込めません。";
+"%@ badges" = "バッジ %@ 個";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "おすすめする";
@@ -3829,3 +3835,9 @@
 "Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
 "Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "配信設定の自動更新";
+"On Launch" = "起動時";
+"Every Day" = "毎日";
+"Every 3 Days" = "3日ごと";
+"Every 7 Days" = "7日ごと";

@@ -1181,9 +1181,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                if verticalSizeClass == .compact && showsTransport { Color.clear.frame(width: 0, height: 22) } else {
-                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
-                }
+                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1225,13 +1223,7 @@ struct MobilePlayerView: View {
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
-                if verticalSizeClass == .compact && showsTransport {
-                    Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1).truncationMode(.tail).foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.6), radius: 4)
-                }
-            }
+            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
@@ -1732,6 +1724,7 @@ struct MobilePlayerView: View {
             // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
             SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
                     marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
+                    slideStart: swipeOnBar ? swipeStart : nil,
                     previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbingBar = false }
@@ -2016,6 +2009,9 @@ struct SeekBar<Accessory: View>: View {
     var skipMarks: [Double] = []
     /// A slide across the picture is scrubbing (#4272): the bar shows it as if held, with the frame above the handle.
     var sliding = false
+    /// Where that slide began (#5527): the capsule says how far it has moved, as the slim bar with the
+    /// controls hidden does. Nil for a drag on the bar itself.
+    var slideStart: Double? = nil
     /// The longer side of the frame above the handle: smaller in a watch page's player (#4272, #4280).
     var previewLength: CGFloat = 160
     /// At the right of the time: the episode buttons.
@@ -2065,6 +2061,10 @@ struct SeekBar<Accessory: View>: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(Self.format(value) + " / " + Self.format(duration))
+                if sliding, let slideStart {
+                    let moved = value - slideStart
+                    Text((moved < 0 ? "\u{2212}" : "+") + Self.format(abs(moved))).foregroundStyle(.white.opacity(0.75))
+                }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
             .font(.footnote.monospacedDigit().weight(.medium))
@@ -2662,10 +2662,14 @@ private struct BatteryGauge: View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
         // Without a number inside, the outline was wider than the status bar's battery next to it (#4089).
         // Keep the roomy outline only when it has to hold a percentage.
-        let width: CGFloat = showsPercentage ? 25 : 21
-        let height: CGFloat = showsPercentage ? 12 : 10
-        let inset: CGFloat = showsPercentage ? 2 : 1.5
+        let width: CGFloat = 21
+        let height: CGFloat = 10
+        let inset: CGFloat = 1.5
         HStack(spacing: 1.5) {
+            if showsPercentage {
+                Text(verbatim: "\(BatteryPercentage.percent(level))")
+                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
+            }
             RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
                 .overlay {
@@ -2674,7 +2678,6 @@ private struct BatteryGauge: View {
                         RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(fill)
                             .frame(width: filled)
                             .padding(inset)
-                        if showsPercentage { percentage(through: filled + inset) }
                     }
                 }
                 .frame(width: width, height: height)
@@ -2684,23 +2687,12 @@ private struct BatteryGauge: View {
                     .padding(.leading, 1.5)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement()
         .accessibilityLabel(L10n.text(charging ? "Battery, charging" : "Battery"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
-    /// The number alone, as the status bar has it: black over the fill and white past its end (`edge` points from the
-    /// outline's left), so every digit reads whatever the level.
-    private func percentage(through edge: CGFloat) -> some View {
-        let number = Text(verbatim: "\(BatteryPercentage.percent(level))")
-            .font(.system(size: 9.5, weight: .bold)).minimumScaleFactor(0.7)
-            .padding(.horizontal, 1.5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        return ZStack {
-            number.foregroundStyle(.white)
-            number.foregroundStyle(.black).mask(alignment: .leading) { Rectangle().frame(width: edge) }
-        }
-    }
 }
 
 /// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,

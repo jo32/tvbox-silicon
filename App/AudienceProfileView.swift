@@ -53,6 +53,10 @@ struct AudienceProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .refreshable { await load() }
+        #elseif os(tvOS)
+        // The member card at the top carries the name. The TV's large title stayed put while the page scrolled, over
+        // the rows under it.
+        .toolbar(.hidden, for: .navigationBar)
         #endif
         .task { if profile == nil { await load() } }
         #if !os(tvOS)
@@ -92,6 +96,12 @@ struct AudienceProfileView: View {
                           avatarURL: profile?.avatar ?? person.avatar)
             .redacted(reason: profile == nil ? .placeholder : [])
             .animation(.easeOut(duration: 0.3), value: profile == nil)
+            #if os(tvOS)
+            // The page opens on the card, and Up from the rows scrolls back to it and the points under it. Focus used to
+            // start on the first recommendation, scrolled past the points, and nothing above the rows could take it back.
+            .modifier(AudienceTopFocus())
+            .accessibilityIdentifier("audience.profile.card")
+            #endif
     }
 
     private func stats(_ points: Audience.Profile.Points) -> some View {
@@ -125,21 +135,28 @@ struct AudienceProfileView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("audience.profile.history")
+            #if os(tvOS)
+            // Discover's own poster row: the same covers, size, focus lift and captions as Discover's rows.
+            ProfileWatchedShelf(entries: list.items) { openRoute?(historyRoute) }
+                .padding(.horizontal, -DiscoverLayout.gutter)
+            #else
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.posterGap) {
                     ForEach(list.items, id: \.self) { entry in ProfileWatchedTile(entry: entry, width: Metrics.poster) }
                 }
-                #if os(tvOS)
-                .padding(.vertical, 30)
-                #endif
             }
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
-            #if os(tvOS)
-            .focusSection()
             #endif
         }
     }
+
+    #if os(tvOS)
+    @Environment(\.openRoute) private var openRoute
+    private var historyRoute: Route {
+        Route { [id, person, profile] in AnyView(AudienceHistoryView(id: id, name: person.shownName, avatar: profile?.avatar ?? person.avatar)) }
+    }
+    #endif
 
     /// What they recommend, each with their note; the whole list a page at a time when there are more.
     private func recommends(_ list: Audience.RecommendationList) -> some View {
@@ -305,6 +322,49 @@ struct ProfileWatchedTile: View {
     }
 }
 
+#if os(tvOS)
+/// What they watched lately on the TV, as Discover's poster rows draw titles (`DiscoverTVNativeShelf`): the same cover,
+/// size, focus lift and captions. Under each title, the episode they reached or when they watched it. The row's See All
+/// (Left from the first title) opens the whole history, as the heading does.
+private struct ProfileWatchedShelf: View {
+    let entries: [Audience.Profile.Watched]
+    let seeAll: () -> Void
+    @State private var titles = WorkTitles.shared
+    /// Every title was looked up: the row fills at once rather than reloading for each poster.
+    @State private var loaded = false
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        let shown: [(entry: Audience.Profile.Watched, item: TMDBCatalog.Item)] =
+            loaded ? entries.compactMap { entry in titles.item(entry.work).map { (entry: entry, item: $0) } } : []
+        DiscoverTVNativeShelf(entries: shown.map { .init(key: $0.item.key, title: $0.item.name, detail: Self.detail($0.entry), image: $0.item.poster) },
+                              identifier: "profile.watched") { index in
+            if let index {
+                let item = shown[index].item
+                openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
+            } else {
+                seeAll()
+            }
+        }
+        .frame(height: DiscoverTVNativeShelf.posterSize(landscape: false).height + DiscoverLayout.captionHeight + 48)
+        .task(id: entries) { await load() }
+    }
+
+    /// "S1 · E3" for a show, else when they watched it ("3 days ago").
+    private static func detail(_ entry: Audience.Profile.Watched) -> String {
+        if let season = entry.season, let episode = entry.episode { return L10n.text("S%lld · E%lld", season, episode) }
+        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named))
+    }
+
+    private func load() async {
+        // All at once, then the row in one go.
+        let lookups = entries.filter { titles.item($0.work) == nil }.map { entry in Task { await titles.load(entry.work) } }
+        for lookup in lookups { _ = await lookup.value }
+        loaded = true
+    }
+}
+#endif
+
 /// Everything a person watched that matched TMDB, newest first, as a grid of posters; more load as it scrolls.
 struct AudienceHistoryView: View {
     let id: String
@@ -416,7 +476,7 @@ struct ProfileRecommendationCard: View {
             if let item {
                 RouteLink { DiscoverDetailView(item: item) } label: { card }
                     #if os(tvOS)
-                    .cardButton()
+                    .buttonStyle(AudienceTVFocusStyle(corner: 18, inset: 0, scale: 1.04))
                     #else
                     .buttonStyle(.plain)
                     #endif

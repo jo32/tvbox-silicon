@@ -336,6 +336,8 @@ final class RelaySession: @unchecked Sendable {
         case "aac": "audio/aac"
         case "m4a", "cmfa": "audio/mp4"
         case "mp3": "audio/mpeg"
+        case "flac": "audio/flac"
+        case "wav": "audio/wav"
         case "vtt", "webvtt": "text/vtt"
         default: "application/octet-stream"
         }

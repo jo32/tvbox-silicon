@@ -2515,6 +2515,7 @@
 "No Playlists" = "플레이리스트 없음";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "여기에서 플레이리스트를 만들거나 노래 메뉴의 ‘플레이리스트에 추가’에서 만들 수 있습니다.";
 "No Songs Yet" = "아직 노래 없음";
+"Search Songs" = "곡 검색";
 "Add a song from its menu with Add to Playlist." = "노래 메뉴의 ‘플레이리스트에 추가’로 노래를 추가하세요.";
 "Rename" = "이름 변경";
 "Create" = "생성";
@@ -3802,6 +3803,11 @@
 "Show History on My Profile" = "프로필에 시청 기록 표시";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
+"Badge Pack" = "배지 팩";
+"Badge Pack URL" = "배지 팩 URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 설정하면 태그 대신 배지가 표시됩니다. 주소를 비워 두면 태그가 표시됩니다.";
+"This badge pack can't be read." = "이 배지 팩을 읽을 수 없습니다.";
+"%@ badges" = "배지 %@개";
 
 /* Recommendations and sharing (App/RecommendationShare.swift) */
 "Recommend" = "추천하기";
@@ -3829,3 +3835,9 @@
 "Notes can't have links or web addresses." = "추천글에는 링크나 웹 주소를 넣을 수 없습니다.";
 "Couldn't save this recommendation." = "이 추천을 저장하지 못했습니다.";
 "Subscriptions are refreshing — profile switching will be available when it finishes." = "구독을 새로고침 중입니다. 완료되면 프로필을 전환할 수 있습니다.";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "구독 자동 업데이트";
+"On Launch" = "실행 시";
+"Every Day" = "매일";
+"Every 3 Days" = "3일마다";
+"Every 7 Days" = "7일마다";

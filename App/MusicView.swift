@@ -202,7 +202,8 @@ struct MusicView: View {
         #if !os(tvOS)
         .toolbar {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
-            ToolbarItemGroup {
+            // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
+            ToolbarItemGroup(placement: .primaryAction) {
                 RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)

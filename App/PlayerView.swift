@@ -1658,6 +1658,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             }
             items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: UIImage(systemName: "sparkles.tv"), children: options))
         }
+        // The tracks with their format and channels ("English · TrueHD 7.1"): AVKit's own Audio button names them by
+        // language alone, so two English tracks look the same there.
+        var audioMenu: UIMenu?
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
             let selected = selectedAudioTrack
@@ -1667,18 +1670,21 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 }
             }
             let title = selected.map { L10n.text("Audio") + " · " + audioTracks.name($0) } ?? L10n.text("Audio")
-            more.append(UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
             let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
-            more.append(UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options))
+            audioMenu = UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options)
         }
         // Always there (but for live): adding a file by its address starts here (#576).
+        var subtitleFiles: UIMenuElement?
         if let external, !live {
-            items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
-                                               secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
+            let menu = Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
+                                              secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller)
+            items.append(menu)
+            subtitleFiles = menu
         }
         // The look of the subtitles, changed on the playing video (#3734, #3560). This used to open Settings' editor over
         // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
@@ -1762,6 +1768,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         let info = info
         more.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
                              state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
+        // Our Audio goes on the bar, after the subtitle files, while the bar has room for it and More: behind More nobody
+        // found the track details, only AVKit's language-only list. On a full bar it leads More.
+        if let audioMenu {
+            if items.count + 2 <= 8 {
+                let after = subtitleFiles.flatMap { files in items.firstIndex { $0 === files } }
+                items.insert(audioMenu, at: after.map { $0 + 1 } ?? items.count)
+            } else {
+                more.insert(audioMenu, at: 0)
+            }
+        }
         // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
         if !more.isEmpty {
             items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))
@@ -3855,6 +3871,11 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
+    @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
+    @State private var badges: [BadgePack.Badge] = []
+    /// The pack and text `badges` were matched for: they are matched again only when either changes.
+    @State private var matched: String?
 
     private var style: PlaybackTagStyle {
         PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
@@ -3862,32 +3883,132 @@ struct PlaybackBadges: View {
 
     var body: some View {
         let shown = style.shown(tags)
-        content(shown)
-            .opacity(shown.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+        let pictures = badgePack.isEmpty ? [] : badges
+        content(shown, pictures)
+            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
+            .animation(.smooth(duration: 0.25), value: pictures)
             .task(id: active) {
                 while active && !Task.isCancelled {
-                    if let info = await sampler.sample(session), info.tags != tags { tags = info.tags }
+                    if let info = await sampler.sample(session) {
+                        if info.tags != tags { tags = info.tags }
+                        await matchBadges(info)
+                    }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
     }
 
-    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag]) -> some View {
-        let row = PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+    /// The pack's badges for the playing video, matched off the main thread, and only when its names or tags change.
+    private func matchBadges(_ info: PlaybackInfo) async {
+        let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty, let url = URL(string: address) else {
+            if !badges.isEmpty { badges = [] }
+            matched = nil
+            return
+        }
+        let channel = session.castChannel
+        let sound = info.audioCodec.flatMap { TrackLabel.format(subType: $0, channels: info.channels ?? 0) }
+        let text = BadgePack.text(episode: channel?.historyContext?.episodeName ?? channel?.name, line: channel?.historyContext?.episodeFlag,
+                                  address: channel?.url, tags: info.tags.map(\.text), sound: sound)
+        let key = address + "\n" + text
+        guard key != matched, let found = await BadgePacks.shared.badges(url, for: text), !Task.isCancelled else { return }
+        guard !Task.isCancelled, address == badgePack.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        matched = key
+        if found != badges { badges = found }
+    }
+
+    @ViewBuilder private func row(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
+        if pictures.isEmpty {
+            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+        } else {
+            PlaybackBadgeRow(badges: pictures, scale: style.size.scale, incognito: Incognito.shared.isOn)
+        }
+    }
+
+    @ViewBuilder private func content(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
         if let action {
             Button(action: action) {
-                row.padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
+                row(shown, pictures).padding(.vertical, 6).padding(.leading, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Show Video Info"))
-            .accessibilityValue(shown.map(\.text).joined(separator: " "))
+            .accessibilityValue(pictures.isEmpty ? shown.map(\.text).joined(separator: " ") : pictures.map(\.name).joined(separator: " "))
             .accessibilityIdentifier("player.badges")
         } else {
-            row.allowsHitTesting(false)
+            row(shown, pictures).allowsHitTesting(false)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player.badges")
         }
+    }
+}
+
+/// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags.
+struct PlaybackBadgeRow: View {
+    let badges: [BadgePack.Badge]
+    var scale = 1.0
+    var incognito = false
+
+    var body: some View {
+        // Each badge on its own small glass tile, apart from the others (spacing 0: tiles never blend).
+        GlassGroup(spacing: 0) {
+            HStack(spacing: Metrics.spacing * scale) {
+                if incognito {
+                    Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
+                        .shadow(color: .black.opacity(0.5), radius: 3)
+                        .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
+                }
+                ForEach(badges, id: \.self) { badge in
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale).accessibilityLabel(badge.name)
+                }
+            }
+        }
+        // Over a picture, dark glass in light mode too (Settings' preview): light glass washed the badges out.
+        .environment(\.colorScheme, .dark)
+    }
+
+    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
+    private struct BadgePicture: View {
+        let url: URL
+        let height: CGFloat
+        let scale: Double
+        @State private var image: CGImage?
+        /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
+        private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
+            let cache = NSCache<NSURL, TMDBArtwork.Box>()
+            cache.countLimit = 64
+            return cache
+        }()
+        var body: some View {
+            Group {
+                // The tile shows with its picture: no empty glass while it loads.
+                if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                        .frame(height: height)
+                        .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
+                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
+                } else {
+                    Color.clear.frame(width: 0, height: height)
+                }
+            }
+            .task(id: url) {
+                guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
+                      let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
+                let ink = await Task.detached(priority: .utility) { BadgePack.ink(picture) }.value
+                Self.trimmed.setObject(TMDBArtwork.Box(ink), forKey: url as NSURL)
+                image = ink
+            }
+        }
+    }
+
+    private enum Metrics {
+        // The pictures' drawn height (BadgePicture trims their margins), a little taller than the tags' capitals, and
+        // the glass tile around each.
+        #if os(tvOS)
+        static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
+        #else
+        static let height: CGFloat = 13, spacing: CGFloat = 5, tileInset: CGFloat = 6, corner: CGFloat = 6
+        #endif
     }
 }
 
