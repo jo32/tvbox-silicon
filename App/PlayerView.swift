@@ -2760,6 +2760,9 @@ private struct DesktopPlaybackView: View {
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// The video's badges and a slim progress bar kept at the foot of the picture while the controls are hidden in
+    /// full screen (`PlayerHiddenProgress`, the options' Progress Bar in Full Screen). Off unless chosen.
+    @StoredSetting(PlayerHiddenProgress.key) private var keepsProgress = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
@@ -2792,6 +2795,36 @@ private struct DesktopPlaybackView: View {
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
 
     private var showsChrome: Bool { idle.visible || session.error != nil }
+
+    /// With Progress Bar in Full Screen on, the badges and a slim bar stay at the foot of the picture after the
+    /// controls hide in full screen: the bar against the window's own edge, the badges right above it
+    /// (`PlayerHiddenProgress`), so the viewer still sees where the video is.
+    @ViewBuilder private var hiddenProgress: some View {
+        if keepsProgress, fullScreen, !showsChrome, !pip.active, playingOn == nil, showsTransport, session.hasTimeline {
+            VStack(alignment: .trailing, spacing: 6) {
+                if showsTags {
+                    PlaybackBadges(session: session, active: true)
+                        .padding(.trailing, 12)
+                }
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    let duration = clock.duration
+                    let value = min(max(0, clock.position), duration)
+                    GeometryReader { box in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(.white.opacity(0.28))
+                            Rectangle().fill(.white)
+                                .frame(width: box.size.width * (duration > 0 ? value / duration : 0))
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
     private var waitContent: PlaybackWaitContent? {
         guard var content = PlaybackWaitContent.make(session, channel: channel, store: store, linesHint: true) else { return nil }
         let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
@@ -2889,6 +2922,9 @@ private struct DesktopPlaybackView: View {
                     }
                 }
             }
+            // Under the controls, and gone with them unless Progress Bar in Full Screen keeps the badges and the
+            // bar at the foot of the picture (`hiddenProgress`).
+            hiddenProgress.animation(.easeOut(duration: 0.2), value: showsChrome)
             controls
                 .opacity(showsChrome ? 1 : 0)
                 .allowsHitTesting(showsChrome)
@@ -3077,7 +3113,7 @@ private struct DesktopPlaybackView: View {
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 2)
+        .padding(.horizontal, 16).padding(.bottom, 0)
     }
 
     @ViewBuilder private var bottomRow: some View {
@@ -3123,6 +3159,7 @@ private struct DesktopPlaybackView: View {
             volumeControl
             if seekable || previous != nil || next != nil || episodes || channels || guide || backToLive {
                 HStack(spacing: 0) {
+                    // Previous, Speed, Episodes, Next, then Full Screen outside the capsule.
                     if let previous {
                         Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
                             .buttonStyle(PlayerCircleStyle(size: 36))
@@ -3349,6 +3386,8 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// The badges and a slim bar kept at the foot of the picture once the controls hide in full screen.
+    @StoredSetting(PlayerHiddenProgress.key) private var keepsProgress = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -3393,6 +3432,8 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Float on Top"), isOn: $floats)
         Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
         Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
+        // The badges and a slim bar stay at the foot of the picture once the controls hide, in full screen.
+        Toggle(L10n.text("Progress Bar in Full Screen"), isOn: $keepsProgress)
         // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
         if showsStatus {

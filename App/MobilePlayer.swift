@@ -70,6 +70,12 @@ struct MobilePlayerView: View {
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    /// The video's badges and a slim progress bar kept at the foot of the picture while the controls are hidden in
+    /// full screen (`PlayerHiddenProgress`, the options' Progress Bar in Full Screen). Off unless chosen.
+    @StoredSetting(PlayerHiddenProgress.key) private var keepsProgress = false
+    /// From this width the time, the bar and the accessory share one line: an iPhone held sideways, an iPad and up.
+    /// Upright, the two ends alone fill the row, so the bar keeps its own line.
+    private static let singleRowWidth: CGFloat = 520
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
@@ -330,6 +336,9 @@ struct MobilePlayerView: View {
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
             // The wait's fades below are the wait layer's: in them the controls' rows crossfaded from the seek bar's form to the
             // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
+            // Under the controls, and gone with them unless Progress Bar in Full Screen keeps the badges and the bar
+            // at the foot of the picture (`hiddenProgress`).
+            hiddenProgress.animation(.easeOut(duration: 0.2), value: chromeVisible)
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
@@ -1114,6 +1123,36 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// With Progress Bar in Full Screen on, the badges and a slim bar stay at the foot of the picture after the
+    /// controls hide: the bar sits against the screen's own edge and the badges follow it down
+    /// (`PlayerHiddenProgress`), so a viewer who lets the controls go still sees where the video is.
+    @ViewBuilder private var hiddenProgress: some View {
+        if keepsProgress, !inline, !chromeVisible, !locked, !pip.active, playingOn == nil, showsTransport, session.hasTimeline {
+            VStack(alignment: .trailing, spacing: 6) {
+                if showsTags {
+                    PlaybackBadges(session: session, active: true)
+                        .padding(.trailing, 12)
+                }
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    let duration = clock.duration
+                    let value = min(max(0, clock.position), duration)
+                    GeometryReader { box in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(.white.opacity(0.28))
+                            Rectangle().fill(.white)
+                                .frame(width: box.size.width * (duration > 0 ? value / duration : 0))
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+
     /// Play, skip and the seek bar wait for the stream: while it connects or after it fails, only the top row shows —
     /// except while loading with no timeline yet, when the bottom row's step buttons (full screen included) show.
     private var showsTransport: Bool { !session.loading && session.error == nil }
@@ -1231,6 +1270,7 @@ struct MobilePlayerView: View {
     private var upright: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
 
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
+    /// The row sits on the bar's own line now that the time shares it, so the badges hang just above the bar.
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
             PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
@@ -1242,7 +1282,7 @@ struct MobilePlayerView: View {
                 }
             }
         }
-        .padding(.bottom, 2)
+        .padding(.bottom, 0)
     }
 
     /// The one-tap Picture Size button and the Picture Aspect Ratio menu among the full-screen buttons.
@@ -1493,6 +1533,8 @@ struct MobilePlayerView: View {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), systemImage: "info.circle") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), systemImage: "tag") }
+                    // The badges and a slim bar stay at the foot of the picture once the controls hide (`hiddenProgress`).
+                    Toggle(isOn: $keepsProgress) { Label(L10n.text("Progress Bar in Full Screen"), systemImage: "rectangle.bottomthird.inset.filled") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), systemImage: "battery.75percent") }
                     if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), systemImage: "percent") } }
                     if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), systemImage: "pin") } }
@@ -1620,6 +1662,7 @@ struct MobilePlayerView: View {
                     // One glass capsule, as the top row's buttons (`chromeGroup`).
                     HStack(spacing: 0) {
                         // No play/pause here: the centre row has it, and a second one read as a duplicate.
+                        // Previous, Speed, Episodes, Next, then Full Screen outside the capsule.
                         if let previous {
                             Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
                                 .buttonStyle(PlayerCircleStyle(size: 36))
@@ -1736,7 +1779,9 @@ struct MobilePlayerView: View {
             SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
                     marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
                     slideStart: swipeOnBar ? swipeStart : nil,
-                    previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
+                    previewLength: inline ? SlideScrubBar.compactPreview : 160,
+                    // One line from an iPhone held sideways up: upright, the time and the accessory alone fill it.
+                    singleRow: !inline && pictureArea.width >= Self.singleRowWidth) { stepButtons }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbingBar = false }
         } else if let duration = session.replayProgressDuration {
@@ -2025,6 +2070,9 @@ struct SeekBar<Accessory: View>: View {
     var slideStart: Double? = nil
     /// The longer side of the frame above the handle: smaller in a watch page's player (#4272, #4280).
     var previewLength: CGFloat = 160
+    /// The time, the bar and the accessory on one line. False on a phone held upright, where the two ends leave no
+    /// room for a bar between them and the accessory keeps the time's line.
+    var singleRow = true
     /// At the right of the time: the episode buttons.
     @ViewBuilder let accessory: () -> Accessory
     /// Where a drag began: the position then and the finger's start. The handle moves by as much as the finger does
@@ -2042,11 +2090,6 @@ struct SeekBar<Accessory: View>: View {
         TimelineView(.animation(minimumInterval: Self.frameInterval(duration: clock.duration, width: width), paused: !follows)) { _ in
             bar(clock.scrubbing ?? (follows ? clock.currentPosition : clock.position))
         }
-        // Outside the bar, which is one accessibility element. Gone while scrubbing, when the time grows with the
-        // scrubbing speed's label and the finger is there to scrub.
-        .overlay(alignment: .topTrailing) {
-            if drag == nil && !sliding { accessory().frame(height: Self.timeRow).transition(.opacity) }
-        }
         .animation(.easeOut(duration: 0.15), value: drag == nil && !sliding)
         .sensoryFeedback(.selection, trigger: fineness)
         // The handle taken hold of, then a tick at each chapter and at either end (#1600): nothing while it only slides.
@@ -2062,49 +2105,77 @@ struct SeekBar<Accessory: View>: View {
         return min(0.5, max(1.0 / 60, duration / Double(width) / 2))
     }
 
-    private func bar(_ position: Double) -> some View {
+    /// One row (iPhone held sideways, iPad, Mac): the time, the bar itself, then the accessory — the speed, the
+    /// episode buttons and Full Screen — beside it. On a phone held upright, where the accessory and the time leave
+    /// no room for a bar between them (`singleRow` false), the time keeps its own line with the accessory, as before.
+    @ViewBuilder private func bar(_ position: Double) -> some View {
         let duration = clock.duration
         let value = min(max(0, position), duration)
         let x = duration > 0 ? width * value / duration : 0
         // How far the video has loaded past the position (#900): a lighter part of the bar ahead of the played one.
         let loaded = duration > 0 ? width * min(max(clock.buffered, value), duration) / duration : 0
         let held = drag != nil || sliding
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(Self.format(value) + " / " + Self.format(duration))
-                if sliding, let slideStart {
-                    let moved = value - slideStart
-                    Text((moved < 0 ? "\u{2212}" : "+") + Self.format(abs(moved))).foregroundStyle(.white.opacity(0.75))
-                }
-                if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
+        if singleRow {
+            HStack(spacing: 10) {
+                timeCapsule(value, duration)
+                track(x: x, loaded: loaded, value: value, duration: duration, held: held)
+                if drag == nil && !sliding { accessory().frame(height: Self.timeRow).transition(.opacity) }
             }
-            .font(.footnote.monospacedDigit().weight(.medium))
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .playerSurface(.regular, in: Capsule())
             .frame(height: Self.timeRow)
-            .accessibilityHidden(true)
-            ZStack(alignment: .leading) {
-                // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole
-                // measured width, and as a child it held the bar (and the watch page around it) at the landscape
-                // width after leaving Full Screen (#1008).
-                Capsule().fill(.white.opacity(0.25)).frame(height: held ? 6 : 4)
-                    .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.5)).frame(width: max(0, loaded)) }
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, x)) }
-                ProgressBarMark.marks(skipMarks, duration: duration, width: width)
-                Circle().fill(.white)
-                    .frame(width: held ? 24 : 14, height: held ? 24 : 14)
-                    .shadow(color: .black.opacity(0.35), radius: 3)
-                    .offset(x: x - (held ? 12 : 7))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    timeCapsule(value, duration)
+                    Spacer(minLength: 0)
+                    // Gone while scrubbing, when the time grows with the scrubbing speed's label and the finger is there.
+                    if drag == nil && !sliding { accessory().frame(height: Self.timeRow).transition(.opacity) }
+                }
+                track(x: x, loaded: loaded, value: value, duration: duration, held: held)
             }
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { changed($0, value: value, duration: duration) }
-                .onEnded { ended($0) })
-            .animation(.spring(duration: 0.3, bounce: 0.3), value: held)
         }
-        // The frame at the finger, above the time, centred on the handle and kept on screen.
+    }
+
+    /// "3:14 / 42:10" in its capsule, with how far a slide has moved and how finely it scrubs.
+    private func timeCapsule(_ value: Double, _ duration: Double) -> some View {
+        HStack(spacing: 8) {
+            Text(Self.format(value) + " / " + Self.format(duration))
+            if sliding, let slideStart {
+                let moved = value - slideStart
+                Text((moved < 0 ? "\u{2212}" : "+") + Self.format(abs(moved))).foregroundStyle(.white.opacity(0.75))
+            }
+            if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
+        }
+        .font(.footnote.monospacedDigit().weight(.medium))
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .playerSurface(.regular, in: Capsule())
+        .frame(height: Self.timeRow)
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+
+    /// The played, loaded and unplayed bar with its handle, the frame above the finger, and the drag that scrubs.
+    private func track(x: CGFloat, loaded: CGFloat, value: Double, duration: Double, held: Bool) -> some View {
+        ZStack(alignment: .leading) {
+            // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole
+            // measured width, and as a child it held the bar (and the watch page around it) at the landscape
+            // width after leaving Full Screen (#1008).
+            Capsule().fill(.white.opacity(0.25)).frame(height: held ? 6 : 4)
+                .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.5)).frame(width: max(0, loaded)) }
+                .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, x)) }
+            ProgressBarMark.marks(skipMarks, duration: duration, width: width)
+            Circle().fill(.white)
+                .frame(width: held ? 24 : 14, height: held ? 24 : 14)
+                .shadow(color: .black.opacity(0.35), radius: 3)
+                .offset(x: x - (held ? 12 : 7))
+        }
+        .frame(maxWidth: .infinity, minHeight: 32)
+        .contentShape(Rectangle())
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { changed($0, value: value, duration: duration) }
+            .onEnded { ended($0) })
+        .animation(.spring(duration: 0.3, bounce: 0.3), value: held)
+        // The frame at the finger, above the bar, centred on the handle and kept on screen.
         .overlay(alignment: .topLeading) {
             if held, let preview = clock.preview {
                 // Sized here rather than by the overlay, which offered the bar's own height: the frame then sat on
@@ -2614,6 +2685,13 @@ extension VideoFill {
 
 // Shared with the Mac player, which shows them in full screen (#3327).
 #if !os(tvOS)
+
+/// The video's badges and a slim progress bar kept at the foot of the picture while the controls are hidden in full
+/// screen: the player options' Progress Bar in Full Screen, off unless chosen. The bar sits against the screen's own
+/// edge and the badges follow it down, so a viewer who hides the controls still sees where the video is.
+enum PlayerHiddenProgress {
+    static let key = "player.progressWhenControlsHidden"
+}
 
 /// The time and the battery at the start of the full-screen buttons (#996). The battery is watched only while it
 /// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
