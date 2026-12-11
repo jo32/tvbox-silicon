@@ -540,6 +540,7 @@
 "Pause All" = "すべて一時停止";
 "Videos" = "ビデオ";
 "Cancel All" = "すべてキャンセル";
+"Cancel all %lld cached items?" = "キャッシュ %lld 件をすべてキャンセルしますか？";
 "Retry All" = "すべて再試行";
 "%@ left" = "残り %@";
 "Storage" = "ストレージ";

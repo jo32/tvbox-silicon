@@ -541,6 +541,7 @@
 "Pause All" = "Pause All";
 "Videos" = "Videos";
 "Cancel All" = "Cancel All";
+"Cancel all %lld cached items?" = "Cancel all %lld cached items?";
 "Retry All" = "Retry All";
 "%@ left" = "%@ left";
 "Storage" = "Storage";

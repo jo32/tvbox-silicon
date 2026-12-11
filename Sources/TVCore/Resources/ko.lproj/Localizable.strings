@@ -541,6 +541,7 @@
 "Pause All" = "모두 일시 정지";
 "Videos" = "동영상";
 "Cancel All" = "모두 취소";
+"Cancel all %lld cached items?" = "캐시 %lld개를 모두 취소할까요?";
 "Retry All" = "모두 다시 시도";
 "%@ left" = "%@ 남음";
 "Storage" = "저장 공간";
