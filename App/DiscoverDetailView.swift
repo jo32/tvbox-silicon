@@ -38,8 +38,16 @@ struct DiscoverDetailView: View {
     #if os(tvOS)
     @State private var tvScrolled = false
     @State private var tvOverviewShown = false
+    #else
+    @State private var titleCopied = false
+    @State private var copyReset: Task<Void, Never>?
     #endif
     private var details: TMDBMatch.Details? { model.details }
+    /// The title shown on screen and copied to the pasteboard, in the app's Chinese script when enabled.
+    private var displayTitle: String {
+        let name = details?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ContentText.display(name.isEmpty ? item.name : name)
+    }
     /// The overview: TMDB's when it has one, else the matched source's synopsis (#2367).
     /// A source's synopsis comes from vod_content, so it only helps when the source sends one.
     /// With Settings › Keep the Source's Own Intro on, the source's own leads and TMDB's is the fallback (#3381).
@@ -124,7 +132,12 @@ struct DiscoverDetailView: View {
         page
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
         .onAppear { onScreen = true; startSources() }
-        .onDisappear { onScreen = false; stopSources() }
+        .onDisappear {
+            onScreen = false; stopSources()
+            #if !os(tvOS)
+            copyReset?.cancel(); copyReset = nil; titleCopied = false
+            #endif
+        }
         .task(id: item.key) { await model.load(item) }
         .task(id: item.key) {
             guard doubanItem == nil else { return }
@@ -181,7 +194,7 @@ struct DiscoverDetailView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(ContentText.display(details?.name ?? item.name)).font(.title2.bold())
+                        Text(displayTitle).font(.title2.bold())
                         if let tagline = details?.tagline, !tagline.isEmpty { Text(tagline).font(.headline).foregroundStyle(.secondary) }
                         Text(overview).font(.body).lineSpacing(5).selectable()
                     }.padding(24)
@@ -323,18 +336,18 @@ struct DiscoverDetailView: View {
     private func identity(width: CGFloat) -> some View {
         VStack(spacing: 16) {
             Color.clear.frame(height: width < 600 ? width * 0.95 : width * 0.25)
-            Group {
+            VStack(spacing: 8) {
                 if let logo = details?.logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
                         .frame(width: min(width * 0.82, 440), height: 116)
-                        .accessibilityLabel(details?.name ?? item.name)
+                        .accessibilityHidden(true)
+                    titleRow(fontSize: 20, lineLimit: 2, minimumScaleFactor: 0.85)
                 } else {
-                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold))
-                        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
+                    titleRow(fontSize: 38, lineLimit: 3, minimumScaleFactor: 0.6)
                         .frame(minHeight: 70)
                 }
+                Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
             }
-            Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
             HStack(spacing: 12) {
                 sourceButton
                 if let trailer = details?.trailer, trailer.site == "IMDb" {
@@ -363,6 +376,58 @@ struct DiscoverDetailView: View {
         #endif
         .frame(maxWidth: .infinity)
     }
+
+    private func titleRow(fontSize: CGFloat, lineLimit: Int, minimumScaleFactor: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text(displayTitle)
+                .font(.system(size: fontSize, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(lineLimit)
+                .minimumScaleFactor(minimumScaleFactor)
+                .fixedSize(horizontal: false, vertical: true)
+                .selectable()
+                .accessibilityIdentifier("discover.detail.title")
+            #if !os(tvOS)
+            copyTitleButton
+            #endif
+        }
+    }
+
+    #if !os(tvOS)
+    private var copyTitleButton: some View {
+        Button { copyTitle() } label: {
+            Image(systemName: titleCopied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 12, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 26, height: 26)
+                .background(.primary.opacity(titleCopied ? 0.22 : 0.12), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .opacity(titleCopied ? 1 : 0.78)
+        .help(L10n.text(titleCopied ? "Copied" : "Copy Title"))
+        .accessibilityLabel(L10n.text(titleCopied ? "Copied" : "Copy Title"))
+        .accessibilityIdentifier("discover.detail.copyTitle")
+    }
+
+    private func copyTitle() {
+        let text = displayTitle
+        guard !text.isEmpty else { return }
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+        copyReset?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { titleCopied = true }
+        copyReset = Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { titleCopied = false }
+        }
+    }
+    #endif
 
     /// The title's scores as logo badges on one line (`RatingBadgeRow`): Douban's (the picked season's), then the other
     /// sites' that came with TMDB's details. A Douban score matched to the wrong title is put right from its menu (#2898).
@@ -1460,12 +1525,20 @@ extension DiscoverDetailView {
         VStack(alignment: .leading, spacing: 34) {
             Group {
                 if let logo = details?.logo {
-                    TMDBArtwork(url: logo, maxPixels: 1400, fill: false)
-                        .frame(width: 600, height: 240, alignment: .bottomLeading)
-                        .accessibilityLabel(details?.name ?? item.name)
+                    VStack(alignment: .leading, spacing: 10) {
+                        TMDBArtwork(url: logo, maxPixels: 1400, fill: false)
+                            .frame(width: 600, height: 240, alignment: .bottomLeading)
+                            .accessibilityHidden(true)
+                        Text(displayTitle)
+                            .font(.system(size: 32, weight: .semibold))
+                            .lineLimit(1)
+                            .opacity(0.92)
+                            .accessibilityIdentifier("discover.detail.title")
+                    }
                 } else {
-                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(displayTitle).font(.system(size: 76, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                         .frame(maxWidth: 1000, alignment: .bottomLeading)
+                        .accessibilityIdentifier("discover.detail.title")
                 }
             }.shadow(color: .black.opacity(0.4), radius: 12)
             HStack(alignment: .top, spacing: 56) {
