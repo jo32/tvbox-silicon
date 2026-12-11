@@ -133,35 +133,6 @@ struct MusicMiniPlayer: View {
     }
 }
 
-/// The mini player inside a full-screen reader (novel, manga): the reader is a full-screen cover,
-/// so the tab bar's accessory and the pages' inset are both behind it and the music had no controls
-/// until the reader closed. It floats at the bottom as on other pages, rising above the reader's
-/// own bottom chrome while that shows (`clearance`), and hides with the chrome, so reading itself
-/// is never covered: a tap brings the controls and the music strip up together.
-struct ReaderMusicStrip: View {
-    @Environment(Store.self) private var store
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    /// How far above the bottom the reader's chrome reaches while it shows.
-    var clearance: CGFloat
-    var chromeShown: Bool
-    var body: some View {
-        if chromeShown, store.music.showsStrip(videoPlaying: store.playing != nil) {
-            Group {
-                if sizeClass == .compact {
-                    MusicMiniPlayer().frame(height: 56)
-                        .glassSurface(.regular.interactive(), in: Capsule())
-                } else {
-                    MusicNowPlaying()
-                }
-            }
-            .padding(.horizontal, Layout.gutter)
-            .padding(.bottom, clearance)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .transition(.opacity)
-        }
-    }
-}
-
 /// The tab bar's accessory slot (iOS 26.1): the system floats the mini player above the bar and
 /// tucks it in beside the bar when scrolling minimizes it, with its own animation. Before 26.1
 /// there is no way to hide the slot, so pages show the strip themselves (`musicPlayerInset`).

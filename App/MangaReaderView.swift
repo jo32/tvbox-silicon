@@ -395,9 +395,6 @@ struct MangaReaderView: View {
                 .animation(.smooth(duration: 0.2), value: chrome)
             #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
-            #if os(iOS)
-            ReaderMusicStrip(clearance: 104, chromeShown: chrome)
-            #endif
         }
         .environment(\.colorScheme, .dark)
         #if DEBUG && os(iOS)
