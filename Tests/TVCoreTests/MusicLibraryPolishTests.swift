@@ -240,3 +240,34 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     #expect(artists.map(\.name) == ["Taylor Swift", "周杰伦", "Adele", "Bleachers"])
     #expect(artists.map(\.count) == [2, 2, 1, 1])
 }
+
+/// Apple TV stops an app whose user defaults pass 1 MB, and an 800-song playlist synced from the phone stopped the TV app
+/// at every launch (#6152): the TV keeps its playlists compressed, and an older JSON copy moves over on the next save.
+@MainActor @Test func appleTVKeepsAnEightHundredSongPlaylistCompressed() throws {
+    let store = defaults()
+    let songs = (0..<800).map(catalogSong).map(\.syncCopy)
+    let json = try JSONEncoder().encode([MusicPlaylist(name: "Old", tracks: songs)])
+    store.set(json, forKey: "musicPlaylists")
+
+    // A version before the fix saved JSON: it still opens.
+    let tv = MusicPlaylists(defaults: store, compresses: true)
+    #expect(tv.playlists.first?.tracks.count == 800)
+
+    tv.create(name: "Imported", fallback: "", tracks: songs)
+    let packed = try #require(store.data(forKey: "musicPlaylists.lzfse"))
+    #expect(store.data(forKey: "musicPlaylists") == nil)
+    // Two 800-song lists: about 0.5 MB as JSON each, far under the limit compressed.
+    #expect(json.count > 200_000)
+    #expect(packed.count < MusicPlaylists.Storage.compressedLimit / 2)
+    print("800 songs: JSON \(json.count) bytes; two lists compressed \(packed.count) bytes")
+
+    let again = MusicPlaylists(defaults: store, compresses: true)
+    #expect(again.playlists.map(\.name) == ["Imported", "Old"])
+    #expect(again.playlists.allSatisfy { $0.tracks == songs })
+
+    // Elsewhere the playlists stay JSON, as before.
+    let phone = defaults()
+    MusicPlaylists(defaults: phone, compresses: false).create(name: "Mine", fallback: "", tracks: songs)
+    #expect(phone.data(forKey: "musicPlaylists") != nil)
+    #expect(phone.data(forKey: "musicPlaylists.lzfse") == nil)
+}

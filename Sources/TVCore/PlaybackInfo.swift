@@ -180,6 +180,24 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// 23.976 → 24, 29.97 → 30, 59.94 → 60.
     static func roundedRate(_ rate: Double) -> Int { Int(rate.rounded()) }
 
+    /// The frame rates videos are made at.
+    static let standardRates: [Double] = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 100, 119.88, 120]
+
+    /// A measured frame rate held steady for one item (#6130). AVPlayer's measured rate (read when a stream declares
+    /// none) wanders around the real one and reads 0 now and then, so the tag went 60FPS, 59FPS, gone and back each
+    /// second, and a badge pack, which has a picture for 60FPS only, made the badge blink. A reading within 3% of a
+    /// standard rate settles on that rate for the rest of the item; until one does, the reading stands, and a 0 keeps
+    /// the last one. `held` is what this returned for the item's previous reading.
+    public static func steadyFrameRate(measured: Double, held: Double?) -> Double? {
+        if let held, standardRates.contains(held) { return held }
+        guard measured.isFinite, measured > 0 else { return held }
+        if let standard = standardRates.min(by: { abs($0 - measured) < abs($1 - measured) }),
+           abs(standard - measured) <= standard * 0.03 {
+            return standard
+        }
+        return measured
+    }
+
     // MARK: Names
 
     public static func videoName(_ code: UInt32) -> String {
