@@ -48,7 +48,6 @@ struct AudienceView: View {
         .toolbar(.hidden, for: .navigationBar)
         #endif
         .task { if !loadedOnce { await loadMore() } }
-        .audiencePage(allowed: audienceLineupsVisible)
     }
 
     // MARK: Parts

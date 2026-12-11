@@ -3847,3 +3847,6 @@
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
 "Popular on Yingxia" = "映匣热播";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "显示观看者";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在发现页的封面上显示看过该作品的人的头像。关闭后封面上不再显示，作品详情页仍可查看观看者。";

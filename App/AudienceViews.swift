@@ -101,23 +101,18 @@ struct AudienceStack: View {
     }
 }
 
-/// The audience follows Settings › Account › Audience's sharing switch (#5976): off, and Discover,
-/// its covers and a title's page show no faces, no watched line and no way into the audience, as
-/// before the audience arrived. Signed out (no switch to read) keeps today's behaviour.
-@MainActor var audienceLineupsVisible: Bool { AccountStore.shared.account?.social?.sharing != false }
-
-/// An audience page reached anyway (left open in its tab while sharing was turned off, say) leaves
-/// at once instead of standing blank.
-private struct AudiencePageGate: ViewModifier {
-    let allowed: Bool
-    @Environment(\.dismiss) private var dismiss
-    @ViewBuilder func body(content: Content) -> some View {
-        if allowed { content } else { Color.clear.onAppear { dismiss() } }
-    }
+/// Settings › Account › Audience › Show Who Watched (#5976): on by default. Off, Discover's covers and
+/// lists, search, browse, person and Upcoming pages and the cover's toolbar faces show no line-up and ask
+/// for none; a title's own page still has its Audience row. Separate from the sharing switch, which is
+/// about what this person shares. Read in a view's body, it redraws when the switch moves (StoredSetting's signal).
+enum AudienceFaces {
+    static let key = "audience.showFaces"
 }
 
-extension View {
-    func audiencePage(allowed: Bool) -> some View { modifier(AudiencePageGate(allowed: allowed)) }
+@MainActor var audienceLineupsVisible: Bool {
+    let store = UserDefaults.standard
+    StoredSettingSignal.signal(for: AudienceFaces.key, in: store).track()
+    return store.object(forKey: AudienceFaces.key) == nil ? true : store.bool(forKey: AudienceFaces.key)
 }
 
 /// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched.
@@ -162,7 +157,7 @@ struct AudienceReader: View {
     var body: some View {
         Color.clear
             .onAppear { AudienceStore.shared.want(work) }
-        .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
+            .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
             .accessibilityHidden(true)
     }
 }
@@ -179,7 +174,7 @@ struct AudienceRow: View {
 
     var body: some View {
         ZStack {
-            if audienceLineupsVisible, let summary = entry.summary, summary.count > 0 {
+            if let summary = entry.summary, summary.count > 0 {
                 RouteLink { AudienceView(item: item) } label: {
                     HStack(spacing: 10) {
                         AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))

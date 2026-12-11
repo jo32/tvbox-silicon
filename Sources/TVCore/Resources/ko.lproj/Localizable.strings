@@ -3847,3 +3847,6 @@
 "Every 3 Days" = "3일마다";
 "Every 7 Days" = "7일마다";
 "Popular on Yingxia" = "영샤에서 인기";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "시청한 사람 표시";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "둘러보기의 커버에 해당 작품을 본 사람들의 프로필 사진을 표시합니다. 끄면 커버에서는 숨겨지지만 작품 페이지에서는 계속 볼 수 있습니다.";
