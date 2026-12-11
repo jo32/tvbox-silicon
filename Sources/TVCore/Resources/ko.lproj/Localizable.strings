@@ -3589,6 +3589,9 @@
 "Adding to the playlist…" = "플레이리스트에 추가하는 중…";
 "Added to the playlist" = "플레이리스트에 추가함";
 
+"CarPlay Long Lines" = "CarPlay 긴 가사";
+"Scrolling" = "스크롤";
+"Full Line" = "전체 줄";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "새로운 플레이리스트…";
 "Move to Playlist" = "플레이리스트로 이동";

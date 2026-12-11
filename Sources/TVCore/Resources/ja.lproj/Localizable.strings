@@ -3589,6 +3589,9 @@
 "Adding to the playlist…" = "プレイリストに追加しています…";
 "Added to the playlist" = "プレイリストに追加しました";
 
+"CarPlay Long Lines" = "CarPlay 長い歌詞";
+"Scrolling" = "スクロール";
+"Full Line" = "全文";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新規プレイリスト…";
 "Move to Playlist" = "プレイリストに移動";

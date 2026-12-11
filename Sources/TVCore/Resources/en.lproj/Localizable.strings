@@ -3589,6 +3589,9 @@
 "Adding to the playlist…" = "Adding to the playlist…";
 "Added to the playlist" = "Added to the playlist";
 
+"CarPlay Long Lines" = "CarPlay Long Lines";
+"Scrolling" = "Scrolling";
+"Full Line" = "Full Line";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "New Playlist…";
 "Move to Playlist" = "Move to Playlist";

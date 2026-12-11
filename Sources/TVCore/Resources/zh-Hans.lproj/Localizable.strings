@@ -3589,6 +3589,9 @@
 "Adding to the playlist…" = "正在加入歌单…";
 "Added to the playlist" = "加入了歌单";
 
+"CarPlay Long Lines" = "CarPlay 长歌词";
+"Scrolling" = "滚动";
+"Full Line" = "整行";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新建歌单…";
 "Move to Playlist" = "移到歌单";
