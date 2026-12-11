@@ -135,7 +135,7 @@ extension PlaybackHistoryContext {
     /// What a resume says when the source no longer lists the record's episode (#5464): which episode it was and where
     /// it stopped, as the player writes a time (29:30, 1:58:08), so the viewer knows which one to pick again. A record
     /// with no position to speak of names the episode alone.
-    public func episodeUnavailableMessage(stoppedAt position: Double?) -> String {
+    public enum ResumeMatch: Equatable { case found(Episode); case chooseAgain; case unavailable }; public func resumeMatch(in episodes: [Episode]) -> ResumeMatch { if let matched = episode(in: episodes) { return .found(matched) }; return episodes.isEmpty ? .unavailable : .chooseAgain }; public func episodeUnavailableMessage(stoppedAt position: Double?) -> String {
         let name = episodeName.isEmpty ? videoName : episodeName
         guard let position, position >= 1 else {
             return L10n.text("The saved episode %@ is no longer available from this source. Choose an episode again.", name)
