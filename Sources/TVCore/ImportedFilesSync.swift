@@ -21,15 +21,27 @@ extension ImportedFiles {
             used += entry.compressed
             texts[file.lastPathComponent] = entry.text
         }
-        let named = texts.values
+        // Searched as bytes: Foundation's `String.contains` bridged every text to NSString and walked it as UTF-16 again
+        // for each script name, which kept a 2017 iPad's main thread busy for over 20 s on a flush and got the app
+        // killed in the background (13a901daef53).
+        let named = texts.values.map { Array($0.utf8) }
         for name in names() where texts[name] == nil && isScript(URL(fileURLWithPath: name))
-            && named.contains(where: { $0.contains(name) }) {
+            && named.contains(where: { mentions($0, name) }) {
             guard let file = file(named: name), let entry = syncEntry(file),
                   used + entry.compressed <= syncBudget else { continue }
             used += entry.compressed
             texts[name] = entry.text
         }
         return texts
+    }
+
+    /// Whether `text` holds the UTF-8 bytes of `name`.
+    nonisolated static func mentions(_ text: [UInt8], _ name: String) -> Bool {
+        let needle = Array(name.utf8)
+        guard !needle.isEmpty, needle.count <= text.count else { return false }
+        return text.withUnsafeBytes { haystack in
+            needle.withUnsafeBytes { memmem(haystack.baseAddress, haystack.count, $0.baseAddress, $0.count) != nil }
+        }
     }
 
     /// Writes the files another device added that are missing or older here. Returns whether any was written.
