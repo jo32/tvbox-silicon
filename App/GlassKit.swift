@@ -1691,15 +1691,15 @@ struct PosterCard: View {
     /// The cover's shape, width over height: a poster unless the list's covers are another shape (#3622).
     var shape: Double = CoverShape.poster
     /// Told the loaded cover's own shape, for a list that works out its covers' shape from them.
-    var measured: ((Double) -> Void)? = nil
+    var measured: ((Double) -> Void)? = nil; var titleLines = 2
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
          badges: [MediaBadge] = [], shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
         self.badges = badges; self.shape = shape; self.measured = measured
     }
-    init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
+    init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil, titleLines: Int = 2) {
         name = video.displayName; poster = video.poster; headers = video.posterHeaders; remarks = video.displayRemarks
-        self.shape = shape; self.measured = measured
+        self.shape = shape; self.measured = measured; self.titleLines = titleLines
     }
     init(recommendation: Recommendation, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = ContentText.display(recommendation.name); poster = recommendation.poster?.url
@@ -1733,7 +1733,7 @@ struct PosterCard: View {
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
+                .lineLimit(titleLines).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
                 .background {
                     if titleRows != nil {
                         GeometryReader { proxy in
