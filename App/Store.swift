@@ -195,7 +195,11 @@ import TVCore
     /// Episodes this long or shorter (short dramas, clips) have the next one resolved while they play. A longer one's
     /// is resolved 30 seconds before its end for the queue, as before.
     static let nextAheadLength: Double = 10 * 60
-    var section: AppSection = .home
+    var section: AppSection = .home {
+        // Leaving Search spends its way back: opened again from the sidebar or its own tab, it has no page to
+        // return to, and its back button clears the words instead of jumping to an old section (#5849).
+        didSet { if oldValue == .search, section != .search { sectionBeforeSearch = nil } }
+    }
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
     var sectionBeforeSearch: AppSection?
@@ -302,6 +306,9 @@ import TVCore
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
+    var homeFavorites: [FavoriteItem] { visibleFavorites.filter { $0.kind != .music } }
+
     /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
     var visibleKinds: [FavoriteKind] {
         let present = Set(visibleFavorites.map(\.kind))
@@ -461,6 +468,7 @@ import TVCore
     }
     /// Reads the open profile's subscription list and the saved copy of each, then merges them.
     private func loadSubscriptions(resetting: Bool) {
+        SubscriptionAutoUpdate.migrate()
         let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
         var entries = saved ?? [], copies: [String: Subscription] = [:]
         for entry in entries {
@@ -885,20 +893,23 @@ import TVCore
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
-    func refreshSubscriptions() async {
+    func refreshSubscriptions() async { await refreshSubscriptions(subscriptions.filter(\.enabled)) }
+    func refreshSubscriptions(_ entries: [SubscriptionEntry]) async {
         guard !importing else { return }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
-        await fetch(subscriptions.filter(\.enabled))
+        await fetch(entries)
         await NovelStore.shared.refreshLists()
         let failed = subscriptions.filter { $0.enabled && subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
         if failed > 0 { notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed) }
     }
-    /// The key of Settings › Subscriptions › Update on Launch (a global setting, shared by profiles).
-    static let autoUpdateKey = "subscriptions.autoUpdate"
-    /// When the setting is on, refreshes every enabled subscription when the app opens (or a profile opens).
+    /// The key of Sources › Auto Update Subscriptions (a global setting, shared by profiles).
+    static let autoUpdateIntervalKey = SubscriptionAutoUpdate.key
+    /// Auto Update Subscriptions, when the app opens (or a profile opens): On Launch refreshes every enabled
+    /// subscription; Every Day / 3 Days / 7 Days only the ones last fetched that long ago (#5736).
     func autoUpdateSubscriptions() async {
-        guard UserDefaults.standard.bool(forKey: Self.autoUpdateKey) else { return }
+        let mode = SubscriptionAutoUpdate.current()
+        guard mode != .off else { return }
         // The app's launch .task calls restoreSubscription() too, so an import can still be running
         // when this starts just after launch. refreshSubscriptions() drops a refresh while `importing`
         // is set, which silently lost the launch update (#3926). Wait for that import to finish
@@ -908,7 +919,9 @@ import TVCore
             try? await Task.sleep(for: .milliseconds(200))
             waited += 1
         }
-        await refreshSubscriptions()
+        guard mode != .onLaunch else { await refreshSubscriptions(); return }
+        let due = subscriptions.filter { $0.enabled && mode.isDue(fetched: documents[$0.address]?.importedAt) }
+        if !due.isEmpty { await refreshSubscriptions(due) }
     }
     /// Reloads one subscription on its own, leaving the others' copies untouched (#2198). Only an enabled
     /// one has a copy to replace; a switched-off one is fetched when it is switched on.
@@ -1306,7 +1319,7 @@ import TVCore
         document.comicHistory = BackupShelves.comics(MangaStore.shared.history)
         return await Task.detached(priority: .utility) { [document] in
             var full = document
-            BackupSources.snapshot(into: &full)
+            await BackupSources.snapshot(into: &full)
             return full
         }.value
     }
@@ -1568,7 +1581,8 @@ import TVCore
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
         var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
                                         folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
-        // The viewer's own order, while it is on, orders the sources inside each group too.
+        // The viewer's own order, while it is on, orders the sources inside each group too, but the Pinned
+        // group, which stays in pin order for its menu's moves (#6029).
         if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
         rememberSiteLists(stamp)
         groupsCache[includeHidden] = groups

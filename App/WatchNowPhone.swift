@@ -161,6 +161,9 @@ struct WatchNowPhonePage: View {
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowPhoneHeading(title: L10n.text("Pinned Sources"), action: { openSection(.sites) })
+                        // The cards below have their own pin menu (#5899); put the section jump on the
+                        // heading instead, so a long press on a card shows only that card's menu.
+                        .contextMenu { jumpMenu(in: section, jump: jump) }
                     LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
                         ForEach(pinned) { site in
                             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
@@ -171,14 +174,13 @@ struct WatchNowPhonePage: View {
                     .padding(.horizontal, DiscoverLayout.gutter)
                 }
                 .accessibilityIdentifier("home.pinnedSources")
-                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
-            if !store.visibleFavorites.isEmpty {
+            if !store.homeFavorites.isEmpty {
                 WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
-                    ForEach(Array(store.visibleFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                    ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
@@ -540,7 +542,7 @@ private struct WatchNowPhoneFavorite: View {
             }
         case .music(let saved):
             let track = store.favorites.liked(saved)
-            plate(title: track.title, detail: track.artistLine, action: { store.music.play(track) }) {
+            plate(title: track.displayTitle, detail: track.displayArtistLine, action: { store.music.play(track) }) {
                 PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
@@ -600,7 +602,7 @@ struct WatchNowPhoneCategoryRail: View {
                     if let row {
                         WatchNowPhoneRow {
                             ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.name, detail: video.remarks, poster: video.poster, headers: video.posterHeaders,
+                                let cover = WatchNowPhoneCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders,
                                                               landscape: client.site.landscapeCovers)
                                 if isIndex && video.namesTitle {
                                     Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()

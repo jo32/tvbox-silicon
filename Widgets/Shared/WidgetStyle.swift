@@ -75,12 +75,12 @@ struct WidgetSurface<Background: View>: ViewModifier {
     }
 }
 
-/// The theme's canvas, a little lighter at the top.
+/// Opaque black in dark appearance and white in light, like Apple's own
+/// widgets (#5880); the theme's tinted gradient stood out from them.
 struct WidgetCanvas: View {
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.widgetPalette) private var palette
     var body: some View {
-        LinearGradient(colors: [palette.panel(scheme), palette.canvas(scheme)], startPoint: .top, endPoint: .bottom)
+        scheme == .dark ? Color.black : Color.white
     }
 }
 

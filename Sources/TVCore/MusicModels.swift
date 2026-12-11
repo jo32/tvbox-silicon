@@ -84,6 +84,10 @@ public struct MusicTrack: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var artistLine: String { artists.joined(separator: " / ") }
+    /// As shown, in the app's script (`ContentText`); catalogs list Chinese titles in Simplified.
+    public var displayTitle: String { ContentText.display(title) }
+    public var displayArtistLine: String { ContentText.display(artistLine) }
+    public var displayAlbum: String? { album.map { ContentText.display($0) } }
 
     /// Whether every word typed is in the title, an artist or the album, ignoring case and width: what searching
     /// Liked Songs keeps (#1854).
@@ -298,6 +302,27 @@ public struct MusicPlaybackSelection: Sendable {
         self.degraded = degraded
         self.attempts = attempts
         self.untried = untried
+    }
+}
+
+extension MusicPlaybackSelection {
+    /// What the relay names a copy of this song's stream fetched ahead (`StreamPrecache`), so AVPlayer reads it as the
+    /// format it is: a song's address often names none (an API's `?id=`), and the relay would call it a video. Nil for a
+    /// stream not fetched ahead: not on the web, a playlist, or a format whose container isn't known.
+    public var precacheExtension: String? { Self.precacheExtension(url: stream.url, codec: probe.format.codec) }
+
+    static func precacheExtension(url: URL, codec: MusicCodec) -> String? {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        // The format read from the file decides; the address's extension only tells which container AAC or ALAC is in.
+        let named = url.pathExtension.lowercased()
+        switch codec {
+        case .mp3: return "mp3"
+        case .flac: return "flac"
+        case .wav: return "wav"
+        case .aac: return ["m4a", "mp4", "aac"].contains(named) ? named : nil
+        case .alac: return ["m4a", "mp4"].contains(named) ? named : nil
+        case .vorbis, .opus, .unknown: return nil
+        }
     }
 }
 

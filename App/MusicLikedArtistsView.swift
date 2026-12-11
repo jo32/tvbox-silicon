@@ -117,7 +117,7 @@ private struct MusicLikedArtistRow: View {
         RouteLink { MusicArtistView(name: artist.name) } label: {
             HStack(spacing: MusicLayout.gap) {
                 MusicArtwork(url: artist.artwork, size: MusicLayout.art, symbol: "music.mic", cornerRadius: MusicLayout.art / 2)
-                Text(artist.name).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                Text(ContentText.display(artist.name)).font(.headline).lineLimit(1).foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
             }

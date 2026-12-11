@@ -2,7 +2,8 @@ import SwiftUI
 import TVCore
 
 /// Someone from a title's audience: their member card (as on their own Settings › Account, without its actions), what
-/// they earned points with, and the titles they watched lately. Opened from the Audience page; only people who share
+/// they earned points with, the titles they recommend with a note, and the titles they watched lately. On the viewer's
+/// own, a Share button sends its web page's link, or a picture of it. Opened from the Audience page; only people who share
 /// what they watch have one (yingxia-accounts GET /v1/people/<id>).
 struct AudienceProfileView: View {
     let id: String
@@ -11,6 +12,9 @@ struct AudienceProfileView: View {
     @State private var profile: Audience.Profile?
     @State private var gone = false
     @State private var failed = false
+    @State private var sharing = false
+
+    private var isMine: Bool { AccountStore.shared.account?.social?.id == id }
 
     var body: some View {
         ScrollView {
@@ -18,6 +22,7 @@ struct AudienceProfileView: View {
                 card.frame(maxWidth: .infinity)
                 if let profile {
                     stats(profile.points)
+                    if let list = profile.recommendations, !list.items.isEmpty { recommends(list) }
                     if let list = profile.watched {
                         if !list.items.isEmpty { watched(list) }
                     } else if profile.history == false {
@@ -43,13 +48,37 @@ struct AudienceProfileView: View {
         .background { AudienceBackdrop(url: profile?.avatar ?? person.avatar) }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .navigationTitle(person.shownName)
+        .navigationTitle(profile.map { Audience.Person(name: $0.name, avatar: nil).shownName } ?? person.shownName)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .refreshable { await load() }
+        #elseif os(tvOS)
+        // The member card at the top carries the name. The TV's large title stayed put while the page scrolled, over
+        // the rows under it.
+        .toolbar(.hidden, for: .navigationBar)
         #endif
         .task { if profile == nil { await load() } }
+        #if !os(tvOS)
+        .toolbar {
+            if isMine, profile != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
+                        .accessibilityLabel(L10n.text("Share Profile"))
+                        .accessibilityIdentifier("audience.profile.share")
+                }
+            }
+        }
+        .sheet(isPresented: $sharing) {
+            if let profile { ProfileShareSheet(profile: profile) }
+        }
+        #if DEBUG
+        .task(id: profile != nil) {
+            // QA: -qaShareProfile 1 opens Share on the viewer's own profile once it loads.
+            if profile != nil, isMine, UserDefaults.standard.bool(forKey: "qaShareProfile") { sharing = true }
+        }
+        #endif
+        #endif
     }
 
     // MARK: Parts
@@ -67,6 +96,12 @@ struct AudienceProfileView: View {
                           avatarURL: profile?.avatar ?? person.avatar)
             .redacted(reason: profile == nil ? .placeholder : [])
             .animation(.easeOut(duration: 0.3), value: profile == nil)
+            #if os(tvOS)
+            // The page opens on the card, and Up from the rows scrolls back to it and the points under it. Focus used to
+            // start on the first recommendation, scrolled past the points, and nothing above the rows could take it back.
+            .modifier(AudienceTopFocus())
+            .accessibilityIdentifier("audience.profile.card")
+            #endif
     }
 
     private func stats(_ points: Audience.Profile.Points) -> some View {
@@ -100,9 +135,56 @@ struct AudienceProfileView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("audience.profile.history")
+            #if os(tvOS)
+            // Discover's own poster row: the same covers, size, focus lift and captions as Discover's rows.
+            ProfileWatchedShelf(entries: list.items) { openRoute?(historyRoute) }
+                .padding(.horizontal, -DiscoverLayout.gutter)
+            #else
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.posterGap) {
                     ForEach(list.items, id: \.self) { entry in ProfileWatchedTile(entry: entry, width: Metrics.poster) }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            #endif
+        }
+    }
+
+    #if os(tvOS)
+    @Environment(\.openRoute) private var openRoute
+    private var historyRoute: Route {
+        Route { [id, person, profile] in AnyView(AudienceHistoryView(id: id, name: person.shownName, avatar: profile?.avatar ?? person.avatar)) }
+    }
+    #endif
+
+    /// What they recommend, each with their note; the whole list a page at a time when there are more.
+    private func recommends(_ list: Audience.RecommendationList) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if list.count > list.items.count {
+                RouteLink {
+                    AudienceRecommendationsView(id: id, name: person.shownName, avatar: profile?.avatar ?? person.avatar, mine: isMine)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(L10n.text("Recommends")).font(.system(size: Metrics.heading, weight: .bold))
+                        Spacer()
+                        Text(L10n.text("See All (%lld)", list.count)).font(.system(size: Metrics.heading * 0.75, weight: .medium))
+                        Image(systemName: "chevron.forward").font(.system(size: Metrics.heading * 0.65, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("audience.profile.recommendations")
+            } else {
+                Text(L10n.text("Recommends")).font(.system(size: Metrics.heading, weight: .bold))
+            }
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Metrics.posterGap) {
+                    ForEach(list.items) { recommendation in
+                        ProfileRecommendationCard(recommendation: recommendation, mine: isMine, width: Metrics.recommendation,
+                                                  onRemove: removed, onEdited: { Task { await load() } })
+                    }
                 }
                 #if os(tvOS)
                 .padding(.vertical, 30)
@@ -116,6 +198,13 @@ struct AudienceProfileView: View {
         }
     }
 
+    private func removed(_ recommendation: String) {
+        guard var list = profile?.recommendations else { return }
+        list.items.removeAll { $0.id == recommendation }
+        list.count = max(0, list.count - 1)
+        withAnimation(.easeOut(duration: 0.25)) { profile?.recommendations = list }
+    }
+
     private func message(_ text: String) -> some View {
         Text(text).font(.system(size: Metrics.heading * 0.75, weight: .medium)).foregroundStyle(.white.opacity(0.7))
             .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 10)
@@ -123,7 +212,8 @@ struct AudienceProfileView: View {
 
     private func load() async {
         do {
-            let loaded = try await Audience.profile(id)
+            // The viewer's own just after a change (a note edited, a recommendation removed) skips the two-minute copies.
+            let loaded = try await Audience.profile(id, fresh: isMine)
             withAnimation(.easeOut(duration: 0.3)) { profile = loaded }
             gone = false; failed = false
         } catch Audience.ProfileFailure.notShared {
@@ -136,10 +226,10 @@ struct AudienceProfileView: View {
     enum Metrics {
         #if os(tvOS)
         static let gutter: CGFloat = 80, maxWidth: CGFloat = 1400, top: CGFloat = 30, gap: CGFloat = 50, heading: CGFloat = 34
-        static let tile: CGFloat = 280, poster: CGFloat = 200, posterGap: CGFloat = 40
+        static let tile: CGFloat = 280, poster: CGFloat = 200, posterGap: CGFloat = 40, recommendation: CGFloat = 620
         #else
         static let gutter: CGFloat = 20, maxWidth: CGFloat = 720, top: CGFloat = 16, gap: CGFloat = 28, heading: CGFloat = 20
-        static let tile: CGFloat = 150, poster: CGFloat = 104, posterGap: CGFloat = 14
+        static let tile: CGFloat = 150, poster: CGFloat = 104, posterGap: CGFloat = 14, recommendation: CGFloat = 300
         #endif
     }
 }
@@ -232,6 +322,49 @@ struct ProfileWatchedTile: View {
     }
 }
 
+#if os(tvOS)
+/// What they watched lately on the TV, as Discover's poster rows draw titles (`DiscoverTVNativeShelf`): the same cover,
+/// size, focus lift and captions. Under each title, the episode they reached or when they watched it. The row's See All
+/// (Left from the first title) opens the whole history, as the heading does.
+private struct ProfileWatchedShelf: View {
+    let entries: [Audience.Profile.Watched]
+    let seeAll: () -> Void
+    @State private var titles = WorkTitles.shared
+    /// Every title was looked up: the row fills at once rather than reloading for each poster.
+    @State private var loaded = false
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        let shown: [(entry: Audience.Profile.Watched, item: TMDBCatalog.Item)] =
+            loaded ? entries.compactMap { entry in titles.item(entry.work).map { (entry: entry, item: $0) } } : []
+        DiscoverTVNativeShelf(entries: shown.map { .init(key: $0.item.key, title: $0.item.name, detail: Self.detail($0.entry), image: $0.item.poster) },
+                              identifier: "profile.watched") { index in
+            if let index {
+                let item = shown[index].item
+                openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
+            } else {
+                seeAll()
+            }
+        }
+        .frame(height: DiscoverTVNativeShelf.posterSize(landscape: false).height + DiscoverLayout.captionHeight + 48)
+        .task(id: entries) { await load() }
+    }
+
+    /// "S1 · E3" for a show, else when they watched it ("3 days ago").
+    private static func detail(_ entry: Audience.Profile.Watched) -> String {
+        if let season = entry.season, let episode = entry.episode { return L10n.text("S%lld · E%lld", season, episode) }
+        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named))
+    }
+
+    private func load() async {
+        // All at once, then the row in one go.
+        let lookups = entries.filter { titles.item($0.work) == nil }.map { entry in Task { await titles.load(entry.work) } }
+        for lookup in lookups { _ = await lookup.value }
+        loaded = true
+    }
+}
+#endif
+
 /// Everything a person watched that matched TMDB, newest first, as a grid of posters; more load as it scrolls.
 struct AudienceHistoryView: View {
     let id: String
@@ -305,6 +438,217 @@ struct AudienceHistoryView: View {
         } catch Audience.ProfileFailure.historyHidden {
             // They hid it since the profile was opened.
             hidden = true; next = nil
+        } catch {
+            failed = true
+        }
+    }
+}
+
+
+/// A title they recommend: its poster, their note, and when; opens the title's page. Pressed and held, the viewer's own
+/// can be edited, shared or deleted, and someone else's reported (enough reports hide it).
+struct ProfileRecommendationCard: View {
+    let recommendation: Audience.Recommendation
+    let mine: Bool
+    /// Nil: as wide as the list.
+    var width: CGFloat?
+    var onRemove: (String) -> Void = { _ in }
+    var onEdited: () -> Void = {}
+    @State private var titles = WorkTitles.shared
+    @State private var reported = false
+    @State private var failure: String?
+    #if !os(tvOS)
+    @State private var confirmingReport = false
+    @State private var editing = false
+    #endif
+
+    #if os(tvOS)
+    private let poster: CGFloat = 140, title: CGFloat = 26, note: CGFloat = 24, small: CGFloat = 20, pad: CGFloat = 20
+    #else
+    private let poster: CGFloat = 80, title: CGFloat = 15, note: CGFloat = 14, small: CGFloat = 11.5, pad: CGFloat = 12
+    #endif
+
+    private var item: TMDBCatalog.Item? { titles.item(recommendation.work) }
+    private var text: String { recommendation.note.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Group {
+            if let item {
+                RouteLink { DiscoverDetailView(item: item) } label: { card }
+                    #if os(tvOS)
+                    .buttonStyle(AudienceTVFocusStyle(corner: 18, inset: 0, scale: 1.04))
+                    #else
+                    .buttonStyle(.plain)
+                    #endif
+            } else {
+                card
+            }
+        }
+        .contextMenu { menu }
+        .task(id: recommendation.work) { _ = await titles.load(recommendation.work) }
+        #if !os(tvOS)
+        .confirmationDialog(L10n.text("Report this note?"), isPresented: $confirmingReport, titleVisibility: .visible) {
+            Button(L10n.text("Report Note"), role: .destructive) { Task { await report() } }
+        } message: {
+            Text(L10n.text("Report it if it's spam, abusive, or not about the title."))
+        }
+        .sheet(isPresented: $editing, onDismiss: onEdited) {
+            if let item { RecommendSheet(item: item) }
+        }
+        #endif
+    }
+
+    private var card: some View {
+        HStack(alignment: .top, spacing: pad) {
+            PosterImage(url: item?.poster)
+                .frame(width: poster, height: poster * 1.5)
+                .clipShape(RoundedRectangle(cornerRadius: poster * 0.11, style: .continuous))
+            VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item?.name ?? " ").font(.system(size: title, weight: .semibold)).lineLimit(1)
+                    Text(item?.cardSubtitle ?? " ").font(.system(size: small, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                }
+                if reported {
+                    Label(L10n.text("Reported. Thanks, we'll take a look."), systemImage: "flag.fill")
+                        .font(.system(size: small, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                } else if !text.isEmpty {
+                    HStack(alignment: .top, spacing: 5) {
+                        Image(systemName: "quote.opening").font(.system(size: note * 0.7, weight: .bold)).foregroundStyle(.white.opacity(0.45))
+                        Text(text).font(.system(size: note, design: .serif)).italic().foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+                Group {
+                    if let failure {
+                        Text(failure).foregroundStyle(.orange)
+                    } else {
+                        Text(Date(timeIntervalSince1970: recommendation.updated ?? recommendation.created), format: .relative(presentation: .named))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                }
+                .font(.system(size: small)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(pad)
+        .frame(width: width, height: poster * 1.5 + pad * 2, alignment: .topLeading)
+        .frame(maxWidth: width == nil ? .infinity : nil)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("audience.recommendation.\(recommendation.id)")
+    }
+
+    @ViewBuilder private var menu: some View {
+        if mine {
+            #if !os(tvOS)
+            if item != nil { Button(L10n.text("Edit"), systemImage: "square.and.pencil") { editing = true } }
+            ShareLink(item: Audience.shareURL(recommendation: recommendation.id)) { Label(L10n.text("Share Link"), systemImage: "link") }
+            #endif
+            Button(L10n.text("Delete"), systemImage: "trash", role: .destructive) { Task { await delete() } }
+        } else if AccountStore.shared.signedIn, !reported {
+            Button(L10n.text("Report Note"), systemImage: "flag", role: .destructive) {
+                #if os(tvOS)
+                // No dialog on Apple TV: an alert over a pushed page there never goes away (tvOS 27).
+                Task { await report() }
+                #else
+                confirmingReport = true
+                #endif
+            }
+        }
+    }
+
+    private func delete() async {
+        do {
+            try await AccountStore.shared.deleteRecommendation(recommendation.id)
+            onRemove(recommendation.id)
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func report() async {
+        do {
+            try await AccountStore.shared.reportRecommendation(recommendation.id)
+            withAnimation { reported = true }
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}
+
+/// Everything a person recommends, newest first; more load as it scrolls.
+struct AudienceRecommendationsView: View {
+    let id: String
+    let name: String
+    let avatar: URL?
+    let mine: Bool
+    @State private var items: [Audience.Recommendation] = []
+    @State private var count = 0
+    @State private var next: Int? = 0
+    @State private var loading = false
+    @State private var failed = false
+    @State private var gone = false
+
+    #if os(tvOS)
+    private let column: CGFloat = 620, gap: CGFloat = 40, gutter: CGFloat = 80
+    #else
+    private let column: CGFloat = 300, gap: CGFloat = 14, gutter: CGFloat = 20
+    #endif
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if count > 0 {
+                    Text(L10n.text("Recommendations: %lld", count)).font(.system(size: column * 0.05, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: column), spacing: gap, alignment: .top)], alignment: .leading, spacing: gap) {
+                    ForEach(items) { recommendation in
+                        ProfileRecommendationCard(recommendation: recommendation, mine: mine, onRemove: { removed in
+                            items.removeAll { $0.id == removed }
+                            count = max(0, count - 1)
+                        })
+                    }
+                }
+                if gone {
+                    Text(L10n.text("This person no longer shares what they watch.")).foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity)
+                } else if failed {
+                    Button(L10n.text("Try Again")) { Task { await loadMore() } }.frame(maxWidth: .infinity)
+                } else if next != nil {
+                    ProgressView().frame(maxWidth: .infinity).padding(20).id(items.count).onAppear { Task { await loadMore() } }
+                }
+            }
+            .padding(.horizontal, gutter).padding(.vertical, 16)
+            .frame(maxWidth: 1600).frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background { AudienceBackdrop(url: avatar) }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .navigationTitle(L10n.text("Recommends"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
+    }
+
+    private func loadMore() async {
+        guard !loading, let offset = next else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let page = try await Audience.recommendations(id, offset: offset, fresh: mine)
+            let known = Set(items.map(\.id))
+            items += page.items.filter { !known.contains($0.id) }
+            count = page.count
+            next = page.next
+            failed = false
+        } catch Audience.ProfileFailure.notShared {
+            gone = true; next = nil
         } catch {
             failed = true
         }

@@ -27,7 +27,7 @@ struct MusicPlayerScreen: View {
                         music.selection?.probe.format.label ?? "", String(music.changingQuality), music.preferences.quality.rawValue,
                         MusicSoundController.shared.summary]
             .joined(separator: "|")
-        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision)
+        MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
             .musicVideoLookup(music.track, into: $video)
@@ -217,7 +217,7 @@ private struct MusicTVContent: View {
         return ZStack {
             MusicTVBackdrop(artwork: music.track?.artwork)
             VStack(spacing: 0) {
-                Text(music.queue?.source ?? music.track?.album ?? L10n.text("Music"))
+                Text(ContentText.display(music.queue?.source ?? music.track?.album ?? L10n.text("Music")))
                     .font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     .padding(.top, 70)
                 Spacer(minLength: 30)

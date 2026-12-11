@@ -777,6 +777,117 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertFalse(panel.exists, "The Episodes tab stayed open after choosing an episode")
     }
 
+    /// Who watched a title, with the Siri Remote, against the live servers (Clayface, TMDB movie 1400940, has an audience):
+    /// Right from the title page's actions reaches the audience row, which opens the Audience page; a person opens their
+    /// profile, whose top (member card, points) Up scrolls back to; Menu then steps back to Discover. The row sat below the
+    /// actions' foot in a focus section of its own, out of Right's path, and nothing on the profile above its rows took focus.
+    func testAudienceFromTheTitlePageToAProfileAndBackToDiscover() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "discover", "-qaIsolatedData", "1", "-qaDiscoverOpen", "movie:1400940",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? "\(focused.elementType.rawValue):\(focused.identifier):\(focused.label)" : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        // The website's message about recommended sources, when it shows.
+        if app.buttons["OK"].waitForExistence(timeout: 15) { remote.press(.select); sleep(2) }
+
+        // 1. The title page, then Right to the audience row.
+        let find = app.buttons["discover.findSources"]
+        XCTAssertTrue(find.waitForExistence(timeout: 60), "The title page did not open")
+        let audience = app.buttons["discover.detail.audience"]
+        XCTAssertTrue(audience.waitForExistence(timeout: 30), "The title page has no audience row")
+        sleep(3)
+        for _ in 0..<5 where !audience.hasFocus { remote.press(.right); sleep(1) }
+        snap("title page, audience row focused")
+        XCTAssertTrue(audience.hasFocus, "Right did not reach the audience row; focus is \(focus())")
+
+        // 2. It opens the Audience page, where a person takes focus.
+        remote.press(.select)
+        let person = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'audience.person.'")).firstMatch
+        XCTAssertTrue(person.waitForExistence(timeout: 30), "The Audience page did not open")
+        sleep(3)
+        // Focus starts on the header's poster (XCUITest doesn't report focus on a plain focusable view, but nothing else
+        // has it and the page is at its top); Down reaches the people.
+        snap("audience page")
+        let header = app.descendants(matching: .any)["audience.header"]
+        XCTAssertTrue(header.exists && header.frame.minY > 0, "The Audience page did not open at its top: \(header.frame)")
+        XCTAssertFalse(personFocused0(app).exists, "Focus did not start at the top of the Audience page")
+        let personFocused = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'audience.person.' AND hasFocus == true")).firstMatch
+        for _ in 0..<4 where !personFocused.exists { remote.press(.down); sleep(1) }
+        snap("audience page, person focused")
+        XCTAssertTrue(personFocused.exists, "No person on the Audience page took focus; focus is \(focus())")
+
+        // 3. A profile: down into its rows, then Up back to the member card at the top.
+        remote.press(.select)
+        let card = app.descendants(matching: .any)["audience.profile.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 30), "The profile did not open")
+        sleep(5)
+        snap("profile opened")
+        for _ in 0..<4 { remote.press(.down); sleep(1) }
+        snap("profile scrolled down, focus \(focus())")
+        let watched = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'discover.title.profile.watched.'")).firstMatch
+        if watched.exists { XCTAssertGreaterThan(watched.frame.height, 300, "Watched Lately is not Discover's poster row") }
+        for _ in 0..<8 where !card.hasFocus { remote.press(.up); sleep(1) }
+        sleep(1)
+        snap("profile top")
+        XCTAssertTrue(card.hasFocus, "Up did not reach the top of the profile; focus is \(focus())")
+        // The points under the card show in full.
+        let days = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Days Active'")).firstMatch
+        XCTAssertTrue(days.exists && days.frame.minY > 0 && days.frame.maxY < app.frame.maxY, "The profile's points are cut off: \(days.frame)")
+
+        // 4. Menu steps back: the Audience page, the title page, Discover.
+        remote.press(.menu); sleep(3)
+        XCTAssertFalse(card.exists, "Menu did not leave the profile; focus is \(focus())")
+        XCTAssertTrue(person.exists, "Menu did not return to the Audience page")
+        remote.press(.menu); sleep(3)
+        XCTAssertTrue(find.exists && audience.exists, "Menu did not return to the title page; focus is \(focus())")
+        remote.press(.menu); sleep(3)
+        snap("back on Discover")
+        XCTAssertEqual(app.state, .runningForeground, "Menu left the app")
+        XCTAssertFalse(find.exists, "Menu did not leave the title page; focus is \(focus())")
+        XCTAssertTrue(app.buttons["discover.pageDot.0"].waitForExistence(timeout: 10), "Menu did not return to Discover")
+    }
+
+    /// Back with the sidebar open over Discover's title page returns to Discover. It went to Watch Now, and choosing
+    /// Discover again showed the title page again: there was no way back to Discover's first page.
+    func testBackOnTheSidebarOverATitlePageReturnsToDiscover() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "discover", "-qaIsolatedData", "1", "-qaDiscoverOpen", "movie:1400940",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? "\(focused.elementType.rawValue):\(focused.identifier):\(focused.label)" : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        if app.buttons["OK"].waitForExistence(timeout: 15) { remote.press(.select); sleep(2) }
+        let find = app.buttons["discover.findSources"]
+        XCTAssertTrue(find.waitForExistence(timeout: 60), "The title page did not open")
+        sleep(3)
+        // Into the page, then Left past its first column to the sidebar.
+        remote.press(.right); sleep(1)
+        for _ in 0..<3 { remote.press(.left); sleep(1) }
+        let onSidebar = focus()
+        snap("sidebar over the title page")
+        remote.press(.menu); sleep(3)
+        snap("after Back")
+        XCTAssertEqual(app.state, .runningForeground, "Back on the sidebar (focus was \(onSidebar)) left the app")
+        XCTAssertFalse(find.exists, "Back on the sidebar (focus was \(onSidebar)) did not leave the title page")
+        let discover = app.buttons["discover.pageDot.0"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 10),
+                      "Back on the sidebar (focus was \(onSidebar)) did not return to Discover; focus is \(focus())")
+        // On Discover's first page, Back on the sidebar goes to Watch Now as before.
+        remote.press(.menu); sleep(3)
+        snap("second Back")
+        XCTAssertEqual(app.state, .runningForeground, "The second Back left the app")
+        XCTAssertFalse(discover.exists, "The second Back on the sidebar did not go to Watch Now; focus is \(focus())")
+    }
+
+    private func personFocused0(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'audience.person.' AND hasFocus == true")).firstMatch
+    }
+
     /// Poster titles are part of their card's label, so look for the text anywhere in a label.
     private func shown(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch

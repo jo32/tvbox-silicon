@@ -91,21 +91,46 @@ public enum AdSkip {
         let seconds = removed.reduce(0.0) { $0 + segments[$1].reduce(0) { $0 + $1.duration } }
         guard !removed.isEmpty, ads.count <= mostAds, removed.count < runs.count, seconds <= total * largestShare else { return nil }
         let dropped = Set(removed.flatMap { Array($0) })
-        // Init sections, byte ranges and the like inside a removed run could be what the rest relies on. A key is only
-        // left behind when the segment that plays next sets its own, so the film is decrypted exactly as before.
+        // The key in effect just before each segment in the original playlist. A removed run can change it
+        // (an unencrypted ad sets METHOD=NONE between encrypted parts of the film), so the rebuild below
+        // carries it across: every kept segment plays with exactly the key it had, and only the ad is gone.
+        var keyBefore: [[String]] = []
+        keyBefore.reserveCapacity(segments.count)
+        var current = header.filter { $0.hasPrefix("#EXT-X-KEY:") }
+        for segment in segments {
+            keyBefore.append(current)
+            let keys = segment.tags.filter { $0.hasPrefix("#EXT-X-KEY:") }
+            if !keys.isEmpty { current = keys }
+        }
+        // Init sections, byte ranges and the like inside a removed run could be what the rest relies on, so a
+        // run holding any of those is left alone. A run holding only keys is cut: the rebuild carries the key
+        // that was in effect across it. The one exception is a run that sets the playlist's first real key —
+        // the film never had one, so the film after it plays with the ad's key, and cutting the run would
+        // leave the film's decryption resting on a key whose only source was the ad. METHOD=NONE is not a
+        // real key (it only says the run is unencrypted), so carrying it across is always safe.
         for run in removed {
             let tags = segments[run].flatMap { $0.tags }.filter { !$0.hasPrefix("#EXTINF:") }
-            guard !tags.isEmpty else { continue }
             guard tags.allSatisfy({ $0.hasPrefix("#EXT-X-KEY:") }) else { return nil }
-            if let next = segments.indices[run.upperBound...].first(where: { !dropped.contains($0) }),
+            let setsFirstRealKey = !tags.isEmpty && keyBefore[run.lowerBound].isEmpty
+                && tags.contains(where: { !$0.contains("METHOD=NONE") })
+            if setsFirstRealKey,
+               let next = segments.indices[run.upperBound...].first(where: { !dropped.contains($0) }),
                !segments[next].tags.contains(where: { $0.hasPrefix("#EXT-X-KEY:") }) { return nil }
         }
 
         var lines = header
         var first = true
+        var have = header.filter { $0.hasPrefix("#EXT-X-KEY:") }
         for (index, segment) in segments.enumerated() where !dropped.contains(index) {
             // A discontinuity before the very first segment says nothing.
             if segment.discontinuity, !first { lines.append("#EXT-X-DISCONTINUITY") }
+            let ownKeys = segment.tags.filter { $0.hasPrefix("#EXT-X-KEY:") }
+            if ownKeys.isEmpty, have != keyBefore[index] {
+                lines += keyBefore[index]
+                have = keyBefore[index]
+            } else if !ownKeys.isEmpty {
+                have = ownKeys
+            }
             lines += segment.tags
             lines.append(segment.address)
             first = false

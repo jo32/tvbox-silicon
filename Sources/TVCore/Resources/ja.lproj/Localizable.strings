@@ -360,7 +360,6 @@
 "Run Test" = "テストを実行";
 "Check" = "確認";
 
-"The plugin exceeds 20 MB." = "プラグインが20 MBを超えています。";
 "Components prepared: %lld · reused: %lld" = "準備済み %lld 個・再利用 %lld 個";
 "Checking saved plugin…" = "保存済みプラグインを確認中…";
 "Downloading plugin…" = "プラグインをダウンロード中…";
@@ -518,6 +517,10 @@
 "The server closed the connection early." = "サーバーが接続を途中で切断しました。";
 "Not enough storage: this needs %@ more, and %@ is free." = "空き容量が足りません：あと %@ 必要ですが、空きは %@ です。";
 "Offline Cache" = "オフラインキャッシュ";
+"Delete Cached Items After" = "次の期間より古いキャッシュを削除";
+"Never" = "なし";
+"%lld days" = "%lld 日";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "アプリを開いたとき、選択した期間より古いキャッシュは削除されます。待機中のダウンロードは残ります。";
 "Portrait Playback for Offline Downloads" = "オフライン保存した動画を縦向きで再生";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "ダウンロードした動画は独立プレーヤーで縦向きに開きます。オンライン動画とライブ配信の向きは変わりません。";
 "This cached video is no longer on this device." = "このキャッシュはこのデバイスにありません。";
@@ -1122,6 +1125,7 @@
 "Start Speed" = "再生開始速度";
 "Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes." = "新しい作品はこの速度で再生を始めます。プレーヤーで選んだ速度は作品ごとに記憶され、そのエピソードもその速度で再生されます。";
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "動画を長押しするとこの速度で再生します。押したまま左右にスライドすると速度を変更、下にスライドすると指を離しても維持します。";
+"Hold the right arrow key to play at this speed." = "右矢印キーを押し続けるとこの速度で再生します。";
 "Slide sideways to change the speed, or down to keep it" = "左右にスライドで速度を変更、下にスライドで固定";
 "Slowed down to keep up with the connection" = "通信速度に合わせて速度を下げています";
 "This video plays at up to %@" = "この動画は最大 %@ で再生されます";
@@ -1932,6 +1936,8 @@
 "System Language" = "システム言語";
 "Restart Now" = "今すぐ再起動";
 "Restart Yingxia to use the new language." = "新しい言語は映匣を再起動すると反映されます。";
+"Show Source Text in the App's Script" = "ソースのテキストをアプリの字体で表示";
+"Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "ソースのタイトルやあらすじなどを、アプリの言語に合わせて中国語の簡体字と繁体字の間で変換します。";
 
 /* Live plugins */
 "%@ couldn't be downloaded." = "%@ をダウンロードできませんでした。";
@@ -2504,6 +2510,9 @@
 "Released %@" = "%@ リリース";
 "My Playlists" = "マイプレイリスト";
 "Add to Playlist" = "プレイリストに追加";
+"Added to “%@”" = "「%@」に追加しました";
+"Already in “%@”" = "「%@」に追加済みです";
+"Moved to “%@”" = "「%@」に移動しました";
 "New Playlist" = "新規プレイリスト";
 "Remove from Playlist" = "プレイリストから削除";
 "Delete Playlist" = "プレイリストを削除";
@@ -2513,6 +2522,7 @@
 "No Playlists" = "プレイリストはありません";
 "Make a playlist here, or from a song's menu with Add to Playlist." = "ここで作成するか、曲のメニューの「プレイリストに追加」から作成できます。";
 "No Songs Yet" = "曲はまだありません";
+"Search Songs" = "曲を検索";
 "Add a song from its menu with Add to Playlist." = "曲のメニューの「プレイリストに追加」から追加できます。";
 "Rename" = "名称変更";
 "Create" = "作成";
@@ -3366,6 +3376,7 @@
 "Each source is asked for its home page, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "各ソースのホームページを %lld 件ずつ問い合わせます。失敗したソースや時間内に応答しないソースがここに表示されます。選ばない限り、何も隠されません。";
 "Not checked yet" = "まだチェックしていません";
 "No answer in %lld seconds" = "%lld 秒以内に応答なし";
+"Respond Within" = "応答の制限時間";
 "Close Yingxia and open it again to use the new language." = "新しい言語は映匣を閉じて開き直すと反映されます。";
 
 /* Plex sign-in with a link code (#3658) */
@@ -3396,6 +3407,7 @@
 "Plain" = "シンプル";
 "Capsules" = "カプセル";
 "Colorful" = "カラフル";
+"Badges" = "バッジ";
 "Hardware Decoding" = "ハードウェアデコード";
 "Dynamic Range" = "ダイナミックレンジ";
 "Video Format" = "ビデオ形式";
@@ -3802,3 +3814,42 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
+"Badge Pack" = "バッジパック";
+"Badge Pack URL" = "バッジパックの URL";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。上のスタイルで「バッジ」を選ぶと、タグの代わりにバッジが表示されます。";
+"This badge pack can't be read." = "このバッジパックを読み込めません。";
+"%@ badges" = "バッジ %@ 個";
+
+/* Recommendations and sharing (App/RecommendationShare.swift) */
+"Recommend" = "おすすめする";
+"Recommends" = "おすすめ";
+"Why should people watch it?" = "おすすめの理由は？";
+"Update Note" = "コメントを更新";
+"Share Link" = "リンクを共有";
+"Share Image" = "画像を共有";
+"Remove Recommendation" = "おすすめを取り消す";
+"Recommended on your profile. Share it with a link or as a picture." = "プロフィールでおすすめしました。リンクか画像で共有できます。";
+"Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it." = "おすすめは名前と写真とともにプロフィールに表示されます。リンクを知っている人は誰でも見られます。";
+"Recommended on Yingxia" = "映匣でのおすすめ";
+"Watch it with Yingxia" = "映匣で観る";
+"Scan to open" = "スキャンして開く";
+"Watch History" = "視聴履歴";
+"Recommendations: %lld" = "おすすめ：%lld";
+"Share Profile" = "プロフィールを共有";
+"View My Profile" = "自分のプロフィールを見る";
+"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "リンクを知っている人は、あなたの名前、写真、おすすめを見られます。「プロフィールに視聴履歴を表示」がオンのときは、視聴した作品も見られます。";
+"Report Note" = "コメントを報告";
+"Report this note?" = "このコメントを報告しますか？";
+"Report it if it's spam, abusive, or not about the title." = "スパムや嫂がらせ、作品と関係のない内容なら報告してください。";
+"Reported. Thanks, we'll take a look." = "報告しました。ご協力ありがとうございます。";
+"The note is too long. Keep it under %lld characters." = "コメントが長すぎます。%lld 文字以内にしてください。";
+"Notes can't have links or web addresses." = "コメントにリンクや URL は入れられません。";
+"Couldn't save this recommendation." = "このおすすめを保存できませんでした。";
+"Subscriptions are refreshing — profile switching will be available when it finishes." = "サブスクリプションを更新中です。完了するとプロフィールを切り替えられます。";
+/* Auto Update Subscriptions (#5736) */
+"Auto Update Subscriptions" = "配信設定の自動更新";
+"On Launch" = "起動時";
+"Every Day" = "毎日";
+"Every 3 Days" = "3日ごと";
+"Every 7 Days" = "7日ごと";
+"Popular on Yingxia" = "映匣で人気";

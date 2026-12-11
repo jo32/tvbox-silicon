@@ -25,6 +25,32 @@ public enum L10n {
     }
 }
 
+/// A source's own words — a title, its synopsis, remarks and tags — shown in the script the app is
+/// shown in: Traditional for a zh-Hant viewer, Simplified for zh-Hans, as written otherwise. Sources
+/// mostly write Simplified, so without this every detail page stayed Simplified under a Traditional
+/// interface. Display only: the raw text is what search, matching and history keep, so a title still
+/// finds itself on its source. The novel reader's transforms do the converting (#1007).
+///
+/// Off unless Settings › Show Source Text in the App's Script is on: then every text stays as the
+/// source wrote it, as before the setting existed.
+public enum ContentText {
+    /// Settings › Show Source Text in the App's Script; off by default.
+    public static let key = "content.appScript"
+    public static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// The setting means something only when the app is shown in Chinese.
+    public static var offered: Bool { ["zh-Hans", "zh-Hant"].contains(L10n.resolvedLanguage()) }
+
+    /// `enabled` nil reads the setting.
+    public static func display(_ text: String, language: String? = nil, enabled: Bool? = nil) -> String {
+        guard !text.isEmpty, enabled ?? isOn else { return text }
+        switch L10n.resolvedLanguage(language) {
+        case "zh-Hant": return NovelScript.traditional.convert(text)
+        case "zh-Hans": return NovelScript.simplified.convert(text)
+        default: return text
+        }
+    }
+}
+
 /// Counts on music rows and pages. English needs the singular ("1 song", not "1 songs"); the other languages say both alike.
 public enum MusicCount {
     public static func songs(_ count: Int, language: String? = nil) -> String {

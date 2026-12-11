@@ -163,8 +163,9 @@ struct DiscoverPersonView: View {
             }.frame(width: 12)
             HStack(alignment: .top, spacing: 10) {
                 PosterImage(url: work.item.poster).frame(width: 70, height: 105).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: work.item.key, size: 16).padding(4) }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(work.item.name).font(.system(size: 15, weight: .medium)).lineLimit(2)
+                    Text(work.item.displayName).font(.system(size: 15, weight: .medium)).lineLimit(2)
                     Text([L10n.text(work.item.mediaType == .tv ? "Series" : "Movies"), work.item.genreNames].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 11)).lineLimit(1).opacity(0.7)
                     Text(work.roles.joined(separator: " · ")).font(.system(size: 11)).lineLimit(2).opacity(0.85)
@@ -287,9 +288,10 @@ extension DiscoverPersonView {
         VStack(alignment: .leading, spacing: 5) {
             // Unclipped: the button's border shape rounds it, and a clip would cut off the focus rim.
             PosterImage(url: work.item.poster).frame(width: 250, height: 375)
+                .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: work.item.key, size: 34).padding(10) }
                 .padding(.bottom, 16)
             VStack(alignment: .leading, spacing: 5) {
-                Text(work.item.name).font(.system(size: 26, weight: .medium)).lineLimit(1)
+                Text(work.item.displayName).font(.system(size: 26, weight: .medium)).lineLimit(1)
                 Text([L10n.text(work.item.mediaType == .tv ? "Series" : "Movies"), work.item.genreNames].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 21)).lineLimit(1).opacity(0.6)
                 if !work.roles.isEmpty {

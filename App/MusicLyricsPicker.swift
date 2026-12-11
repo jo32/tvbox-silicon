@@ -91,7 +91,7 @@ import UniformTypeIdentifiers
                         ForEach(ttmlResults) { candidate in
                             Button { pickTTML(candidate) } label: {
                                 row(title: candidate.title,
-                                    detail: (candidate.artists + [candidate.album].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · "),
+                                    detail: ContentText.display((candidate.artists + [candidate.album].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")),
                                     trailing: nil, checked: false, entryID: "ttml:" + candidate.id, sourceName: candidate.sourceName)
                             }
                             .buttonStyle(.plain)
@@ -201,7 +201,7 @@ import UniformTypeIdentifiers
     }
 
     private func detail(_ candidate: MusicLyricsCandidate) -> String {
-        ([candidate.artistLine] + [candidate.album].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
+        ContentText.display(([candidate.artistLine] + [candidate.album].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · "))
     }
 
     private func row(title: String, detail: String, trailing candidate: MusicLyricsCandidate?, checked: Bool,

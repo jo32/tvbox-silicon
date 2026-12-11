@@ -62,28 +62,31 @@ extension Store {
         var video: Bool
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
+        /// Liked (#5822), which the Lock Screen's heart shows and the row's own heart changes.
+        var liked: Bool
         var advances: Bool
         var rate: Double
         var lyrics: String?
         /// Lyrics in Now Playing is on, and the line being sung (nil between lines and for lyrics without times).
         var showsLine: Bool
         var line: String?
-    var lyricMode: String?
-      var isCar: Bool
+        var lyricMode: String?
+        var isCar: Bool
     }
 
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
-                     repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
+                     repeatMode: music.activeRepeat, shuffled: music.shuffled,
+                     liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
                      lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar)
     }
 
     private var showsLine: Bool {
         lyricLineSetting.track()
-    lyricModeSetting.track()
+        lyricModeSetting.track()
         return UserDefaults.standard.bool(forKey: Self.lyricLineKey)
     }
 
@@ -93,7 +96,7 @@ extension Store {
         let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
-       // Slice by measured font width against the width budget.
+         // Slice by measured font width against the width budget.
         guard isCar else { return text }
         let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         let budget = Self.carTitleWidth
@@ -160,6 +163,9 @@ extension Store {
         case .one: .one
         }
         commands.changeShuffleModeCommand.currentShuffleType = music.shuffled ? .items : .off
+        // The heart some systems draw beside the transport (#5822), as Apple Music's: filled when the song is liked.
+        commands.likeCommand.isEnabled = true
+        commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
@@ -256,6 +262,17 @@ extension Store {
             music.setShuffle(event.shuffleType != .off)
             return .success
         }
+        // One tap on the Lock Screen's heart, without opening the app (#5822). The page's own heart is the same call,
+        // so a song starred on a server is starred there (`Favorites.musicToggled`).
+        commands.likeCommand.isEnabled = true
+        let likeTarget = commands.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let track = self.store.music.track else { return .noActionableNowPlayingItem }
+                self.store.favorites.toggle(.music(track))
+                return .success
+            }
+        }
+        targets.append((commands.likeCommand, likeTarget))
         on(commands.changePlaybackPositionCommand) { music, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success

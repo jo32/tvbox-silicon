@@ -10,6 +10,8 @@ import Foundation
 /// copy older than `lifetime` is never served.
 public actor StreamPrecache {
     public static let shared = StreamPrecache()
+    /// Its own copy for a player besides the video player's (the music player's next song).
+    public init() {}
     /// The prefix fetched ahead by default: enough to cover probing the file, reading its metadata and a
     /// stretch of playback, as Senplayer's default does.
     public static let defaultMegabytes = 100
@@ -44,8 +46,10 @@ public actor StreamPrecache {
     static let keptHandedOut = 2
 
     /// Fetches the beginning of `url` into copies the relay serves, unless it already holds one. Fails
-    /// quietly: precaching is an optimization, and the player plays as before without it.
-    public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes) async {
+    /// quietly: precaching is an optimization, and the player plays as before without it. `fileExtension` names a single
+    /// file's format when its address doesn't (a song's `?id=` link); otherwise the address's own extension is used.
+    public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes,
+                     fileExtension: String? = nil) async {
         if let entry {
             if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
@@ -62,7 +66,7 @@ public actor StreamPrecache {
                 local = try await MediaRelay.shared.add(session, entry: url, kind: .playlist, fileExtension: "m3u8")
                 try? await Self.prefetchSegments(of: local, session: session)
             } else {
-                local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: RelaySession.mediaExtension(url))
+                local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: fileExtension ?? RelaySession.mediaExtension(url))
                 guard await session.precache(url, prefix: Int64(megabytes) << 20) else {
                     MediaRelay.shared.remove(session.id)
                     return

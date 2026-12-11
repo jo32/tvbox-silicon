@@ -271,7 +271,7 @@ struct MusicSkinRefusalToast: ViewModifier {
 enum MusicSkinParts {
     /// "Artist — Album".
     static func byline(_ track: MusicTrack?) -> String {
-        [track?.artistLine, track?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+        [track?.displayArtistLine, track?.displayAlbum].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
     }
 
     /// The songs after this one, with their places in the queue.
@@ -654,7 +654,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 .glassInk(ink, secondary: true)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 10) {
-                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
@@ -713,7 +713,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         return Button { music.jump(to: index) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "music.note").font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
-                Text(track.title).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
+                Text(track.displayTitle).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
                 Spacer(minLength: 8)
                 if let duration = track.duration {
                     Text(MusicTime.text(duration)).font(.system(size: 14)).monospacedDigit().glassInk(ink, secondary: true)
@@ -743,10 +743,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(MusicTime.text(music.seekingTo ?? music.position))
-                    .font(.system(size: 52, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(Self.red)
-                    .contentTransition(.numericText())
+                MusicGlassElapsedTime(size: 52)
                 Spacer(minLength: 12)
                 // Like, across from the clock: the song's one-tap keep (#5519).
                 MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
@@ -819,6 +816,21 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
+}
+#endif
+
+#if !os(tvOS)
+/// The Glass clock on its own, so the quarter-second position ticks redraw only it, not the whole
+/// skin with its top buttons and song menu (#6000).
+private struct MusicGlassElapsedTime: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat
+    var body: some View {
+        Text(MusicTime.text(store.music.seekingTo ?? store.music.position))
+            .font(.system(size: size, weight: .bold)).monospacedDigit()
+            .foregroundStyle(Color(red: 0.96, green: 0.26, blue: 0.19))
+            .contentTransition(.numericText())
+    }
 }
 #endif
 
@@ -1082,7 +1094,7 @@ struct MusicGlassPhone<Menu: View>: View {
             VStack(alignment: .leading, spacing: 7) {
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
-                else if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                else if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if roomy, let credit = MusicSkinParts.credit(music) { infoRow("info.circle", credit, ink: ink) }
             }
@@ -1117,10 +1129,7 @@ struct MusicGlassPhone<Menu: View>: View {
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(MusicTime.text(music.seekingTo ?? music.position))
-                    .font(.system(size: 40, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(Self.red)
-                    .contentTransition(.numericText())
+                MusicGlassElapsedTime(size: 40)
                 Spacer(minLength: 12)
                 MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
             }
@@ -1393,7 +1402,7 @@ struct MusicGlassTV: View {
                 .glassInk(ink, secondary: true)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 14) {
-                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", album, ink: ink) }
+                if let album = music.track?.album, !album.isEmpty, album != music.track?.title { infoRow("opticaldisc", ContentText.display(album), ink: ink) }
                 if let format = MusicSkinParts.format(music) { infoRow("waveform", format, ink: ink) }
                 if let failure = music.failure { infoRow("exclamationmark.triangle", failure, ink: ink) }
                 else if music.phase == .resolving { infoRow("antenna.radiowaves.left.and.right", L10n.text("Finding the best channel…"), ink: ink) }
@@ -1437,7 +1446,7 @@ struct MusicGlassTV: View {
     private func upNextRow(_ track: MusicTrack, ink: LiquidGlassInk) -> some View {
         HStack(spacing: 16) {
             Image(systemName: "music.note").font(.system(size: 22, weight: .medium)).frame(width: 30).glassInk(ink, secondary: true)
-            Text(track.title).font(.system(size: 26, weight: .medium)).lineLimit(1).glassInk(ink)
+            Text(track.displayTitle).font(.system(size: 26, weight: .medium)).lineLimit(1).glassInk(ink)
             Spacer(minLength: 12)
             if let duration = track.duration {
                 Text(MusicTime.text(duration)).font(.system(size: 24)).monospacedDigit().glassInk(ink, secondary: true)

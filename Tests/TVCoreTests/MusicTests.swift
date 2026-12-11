@@ -265,6 +265,23 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(try JSONDecoder().decode([MusicProviderID].self, from: saved) == [.lx, two.id])
 }
 
+// #5698: the same channel listed twice showed as two rows whose switches moved together.
+@Test func aChannelListedTwiceIsOneChannel() throws {
+    let json = try JSONDecoder().decode(JSONValue.self, from: Data(#"""
+    {"api":"/x.js",
+     "channels":[{"id":"hyw","name":"HYW","platforms":["qq"]},
+                 {"id":"hyw","name":"HYW","platforms":["netease"],"budget":30},
+                 {"id":"two","name":"Two","platforms":["kuwo"]}],
+     "order":[["qq","hyw"],["netease","hyw"],["kuwo","two"]]}
+    """#.utf8))
+    let listing = try #require(CloudMusic.Listing(json: json))
+    #expect(listing.channels.map(\.id.rawValue) == ["hyw", "two"])
+    let hyw = try #require(listing.channel(MusicProviderID(rawValue: "hyw")))
+    // Both entries' catalogs survive, so a route through either is kept.
+    #expect(hyw.platforms == [.qq, .netease] && hyw.budget == 30)
+    #expect(listing.routes.order.map { $0.platform.rawValue + ":" + $0.provider.rawValue } == ["qq:hyw", "netease:hyw", "kuwo:two"])
+}
+
 @Test func gdRequestsEncodeTheQueryAndShareOneBudget() async throws {
     let health = MusicHealth(file: nil)
     let transport = FakeTransport { request in
