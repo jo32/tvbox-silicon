@@ -3853,3 +3853,5 @@
 "Every 3 Days" = "Every 3 Days";
 "Every 7 Days" = "Every 7 Days";
 "Popular on Yingxia" = "Popular on Yingxia";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
+"This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";

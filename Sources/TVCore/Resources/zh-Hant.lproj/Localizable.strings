@@ -3853,3 +3853,5 @@
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
 "Popular on Yingxia" = "映匣熱播";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "目前版本的影匣無法開啟這個私有腳本。請更新 App 後再試一次。";
+"This private script is damaged, or was changed after it was encrypted." = "這個私有腳本已損毀，或在加密後被改動過。";

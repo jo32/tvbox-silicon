@@ -3853,3 +3853,5 @@
 "Every 3 Days" = "3일마다";
 "Every 7 Days" = "7일마다";
 "Popular on Yingxia" = "영샤에서 인기";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "이 버전의 Yingxia에서는 이 비공개 스크립트를 열 수 없습니다. 앱을 업데이트한 후 다시 시도하세요.";
+"This private script is damaged, or was changed after it was encrypted." = "이 비공개 스크립트가 손상되었거나 암호화된 후 변경되었습니다.";

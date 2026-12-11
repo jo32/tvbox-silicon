@@ -125,6 +125,9 @@ targets:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
         basedOnDependencyAnalysis: false
+      - name: Embed private-script keys
+        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
+        basedOnDependencyAnalysis: false
       - name: Check the bundled Java host
         script: '"$SRCROOT/Scripts/check-java-host.sh" "$SRCROOT/build/JavaHost/host.jar" && touch "$DERIVED_FILE_DIR/java-host-checked"'
         # Declared, so the script sandbox lets it read them and it runs again only when one changes.
@@ -222,6 +225,9 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
+        basedOnDependencyAnalysis: false
+      - name: Embed private-script keys
+        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
         basedOnDependencyAnalysis: false
     platform: iOS
     sources:
@@ -394,6 +400,9 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
+        basedOnDependencyAnalysis: false
+      - name: Embed private-script keys
+        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
         basedOnDependencyAnalysis: false
     platform: tvOS
     sources:
