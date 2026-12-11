@@ -116,10 +116,11 @@ extension View {
 }
 
 private struct MusicBarInset: ViewModifier {
+    @StoredSetting(MusicBarPlacement.key) private var placement: MusicBarPlacement = .everywhere
     @Environment(Store.self) private var store
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            if store.music.showsStrip(videoPlaying: store.playing != nil) && placement.shows(in: store.section) {
                 // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
                 MusicMacBar()
                     .opacity(store.readerChromeVisible ? 1 : 0)
