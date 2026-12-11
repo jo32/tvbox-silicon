@@ -93,6 +93,45 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(fresh.lists.map(\.name) == ["我的书源"] && fresh.sources(in: address).count == 1)
     }
 
+    @Test func subtitleSourcesComeBackFromTheBackup() async throws {
+        // #6073: subtitle sources weren't in the backup at all. The app's own travel by key with their switch,
+        // added ones with their script; their keys stay in the Keychain.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "backup-subtitles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = """
+        const subtitleSource = {
+            manifest: { schema: 1, id: 'fixture', name: 'Fixture', version: '1', minimumHost: 1,
+                        domains: ['fixture.invalid'], credentials: [{ key: 'apiKey', title: 'API Key' }] },
+            async search() { return []; },
+            async resolve() { throw new SubtitleError('downloadFailed', 'gone'); },
+        };
+        """
+        let old = SubtitleSourceLibrary(folder: folder.appending(path: "old"), credentials: MemorySubtitleCredentials())
+        _ = await old.items()
+        await old.setEnabled("assrt", true)
+        _ = try await old.add(script: script, origin: URL(string: "https://fixture.invalid/s.js"))
+        var document = BackupDocument(device: "test", appVersion: "1.9.0")
+        document.subtitleSources = await BackupSources.subtitleScripts(of: old)
+        #expect(document.subtitleSources?.map(\.key) == ["opensubtitles", "assrt", "fixture"])
+        #expect(document.subtitleSources?.map(\.script) == [nil, nil, script])
+        let read = try BackupDocument.decode(document.encoded())
+        #expect(read.subtitleSources == document.subtitleSources)
+
+        let fresh = SubtitleSourceLibrary(folder: folder.appending(path: "new"), credentials: MemorySubtitleCredentials())
+        var report = BackupReport()
+        await BackupSources.restoreSubtitleSources(read, mode: .merge, report: &report, library: fresh)
+        #expect(report.sources == 1 && report.failed.isEmpty)
+        let items = await fresh.items()
+        #expect(items.map(\.id) == ["opensubtitles", "assrt", "fixture"])
+        #expect(items.map(\.enabled) == [false, true, true])
+
+        // A backup from before subtitle sources were kept leaves this device's alone, even on Replace.
+        let older = try BackupDocument.decode(BackupDocument(device: "test", appVersion: "1.8.0").encoded())
+        #expect(older.subtitleSources == nil)
+        await BackupSources.restoreSubtitleSources(older, mode: .replace, report: &report, library: fresh)
+        #expect(await fresh.items().map(\.id) == ["opensubtitles", "assrt", "fixture"])
+    }
+
     @Test func roundTrip() throws {
         let document = sample()
         let read = try BackupDocument.decode(document.encoded())
