@@ -252,7 +252,7 @@ struct SubtitleScene: View {
 // MARK: iPhone, iPad and Mac
 
 /// The preview pinned over a settings form: drag the subtitle on the picture, and pick the rest below it.
-private struct FormSubtitleStylePage: View {
+private struct FormSubtitleStylePage: View { @StoredSetting("subtitleLiveActivity") private var subtitleLiveActivity = true;
     @Binding var style: SubtitleStyle
     @Binding var slot: SubtitleStyle.Slot
     @Binding var adjusting: Bool
@@ -365,7 +365,7 @@ private struct FormSubtitleStylePage: View {
                                   standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
-                .accessibilityIdentifier("subtitles.style.pgsAspect")
+                .accessibilityIdentifier("subtitles.style.pgsAspect"); Toggle(L10n.text("Subtitles in Live Activity"), isOn: $subtitleLiveActivity).accessibilityIdentifier("subtitles.style.liveActivity")
             if slot == .primary {
                 SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Use Source Position")) { style.place(at: nil) }
                     .disabled(style.followsSourcePosition)
