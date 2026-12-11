@@ -114,7 +114,7 @@ struct PlaybackView: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
-    @State private var showsSubtitleSettings = false
+    @State private var showsSubtitleSettings = false    @StoredSetting("subtitleLiveActivity") private var subtitleLiveActivity = true
     @State private var showsEpisodes = false
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
@@ -377,7 +377,7 @@ struct PlaybackView: View {
             if !Task.isCancelled { toggleFullScreen() }
         }
         #endif
-        .onChange(of: channel) { _, channel in
+        .onAppear { syncSubtitleActivity() }         .onChange(of: session.subtitles.lines) { _, _ in syncSubtitleActivity() }         .onChange(of: session.paused) { _, _ in syncSubtitleActivity() }         .onChange(of: subtitleLiveActivity) { _, _ in syncSubtitleActivity() }         .onChange(of: session.subtitleTrackID) { _, _ in syncSubtitleActivity() }         .onChange(of: session.subtitles.document != nil) { _, _ in syncSubtitleActivity() }         .onChange(of: channel) { _, channel in
             startCatalogPlayback(session, channel: channel, store: store)
             #if os(iOS)
             updateDownloadPortrait(for: channel)
@@ -417,7 +417,7 @@ struct PlaybackView: View {
             #if os(macOS)
             macRemote.stop()
             #endif
-            hideTask?.cancel(); store.cancelEpisodeSelection()
+            PlaybackLiveActivity.shared.end(matchingPrefix: "video:"); hideTask?.cancel(); store.cancelEpisodeSelection()
             #if os(iOS)
             if watch == nil {
                 store.fullScreenPlayers = max(0, store.fullScreenPlayers - 1)
@@ -681,7 +681,7 @@ struct PlaybackView: View {
     }
     #endif
 
-    private func poke() {
+      private func poke() {
         #if os(iOS)
         quietStart = false
         #endif
@@ -806,7 +806,7 @@ struct PlaybackView: View {
     #endif
 
     /// The next episode or channel of the list it plays from, on the failure screen (#3687).
-    private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
+          private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
         store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
     }
     private var switchLineAction: (() -> Void)? {
@@ -4720,3 +4720,20 @@ private extension View {
     }
 }
 #endif
+
+
+extension PlaybackView {
+    private func syncSubtitleActivity() {
+        PlaybackLiveActivity.shared.sync(
+            enabled: subtitleLiveActivity,
+            sourceID: "video:" + channel.id,
+            title: channel.name,
+            subtitle: channel.group,
+            kind: "video",
+            line: session.subtitles.lines.joined(separator: " "),
+            next: "",
+            playing: !session.paused,
+            hasContent: session.subtitles.document != nil || session.subtitleTrackID != nil || !session.subtitles.lines.isEmpty,
+            pending: false)
+    }
+}
