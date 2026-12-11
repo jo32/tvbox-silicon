@@ -24,7 +24,9 @@ extension Store {
     /// Music Settings › Lyrics in Now Playing (#5249): the line being sung as the title in the car and on the Lock
     /// Screen. Off unless the listener turns it on; off, the info is what it always was.
     nonisolated static let lyricLineKey = "musicLyricsInNowPlaying"
+    nonisolated static let liveActivityKey = "musicLyricsLiveActivity"
     /// Changes when the switch does, so the info follows at once.
+    private let liveActivitySetting = StoredSettingSignal.signal(for: MusicRemoteControl.liveActivityKey, in: .standard)
     private let lyricLineSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricLineKey, in: .standard)
     /// The last state written while the lyric line shows: the line watches the position, which ticks four times a
     /// second, but the info only needs rewriting when the line or anything else changes.
@@ -55,6 +57,11 @@ extension Store {
         /// Lyrics in Now Playing is on, and the line being sung (nil between lines and for lyrics without times).
         var showsLine: Bool
         var line: String?
+        var activityLine: String?
+        var nextLine: String?
+        var activityEnabled: Bool
+        var hasLyrics: Bool
+        var lyricsLoading: Bool
     }
 
     private var state: State {
@@ -62,16 +69,16 @@ extension Store {
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
                      repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
-                     rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil)
+                     rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil, activityLine: activityEnabled ? line(music) : nil, nextLine: activityEnabled ? nextLine(music) : nil, activityEnabled: activityEnabled, hasLyrics: music.lyrics?.synced == true, lyricsLoading: music.lyricsLoading)
     }
 
     private var showsLine: Bool {
         lyricLineSetting.track()
-        return UserDefaults.standard.bool(forKey: Self.lyricLineKey)
+        return UserDefaults.standard.bool(forKey: Self.lyricLineKey)    }    private var activityEnabled: Bool { liveActivitySetting.track(); return UserDefaults.standard.object(forKey: Self.liveActivityKey) as? Bool ?? true
     }
 
     /// The line being sung. Only read while the switch is on: reading it watches the position.
-    private func line(_ music: MusicPlaybackSession) -> String? {
+    private func nextLine(_ music: MusicPlaybackSession) -> String? { guard music.lyrics?.synced == true, let lines = music.lyrics?.lines else { return nil }; return lines.first { $0.time > music.position }?.text.trimmingCharacters(in: .whitespacesAndNewlines) }      private func line(_ music: MusicPlaybackSession) -> String? {
         guard let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, lyrics.lines.indices.contains(index) else { return nil }
         let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
@@ -85,7 +92,7 @@ extension Store {
 
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
-        guard let track = music.track, store.playing == nil else {
+        guard let track = music.track, store.playing == nil else { PlaybackLiveActivity.shared.end(matchingPrefix: "music:");
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
@@ -96,7 +103,7 @@ extension Store {
             return
         }
         if !active { active = true; addTargets() }
-        let current = state
+        let current = state; PlaybackLiveActivity.shared.sync(enabled: current.activityEnabled, sourceID: "music:" + track.id, title: track.title, subtitle: track.artists.joined(separator: " / "), kind: "music", line: current.activityLine ?? "", next: current.nextLine ?? "", playing: current.phase == .playing || current.phase == .loading, hasContent: current.hasLyrics, pending: current.phase == .loading || current.lyricsLoading)
         // With the lyric line on, this runs on every tick of the position: nothing is written again until the line, the
         // cover or anything else of the state changes (a seek, a pause and a new speed all do). With it off nothing
         // is skipped, as before.
