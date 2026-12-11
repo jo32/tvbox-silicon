@@ -1333,8 +1333,9 @@ struct MobilePlayerView: View {
                     .onDisappear { menuFreeze = nil }
                 } label: {
                     // A wide, tall mark: a size down it sits level with AirPlay and the options beside it.
-                    // A text bubble, filled while comments show: the state at a glance. Subtitles' captions bubble sits beside it.
-                    Image(systemName: showsDanmaku ? "text.bubble.fill" : "text.bubble").font(.playerGlyph).frame(width: 24, height: 24)
+                    // Scrolling text, not a speech bubble: beside Subtitles' captions bubble the two read as one button
+                    // twice (#5984), which is why the desktop menus and the iPad player's chrome already draw it so.
+                    Image(systemName: DanmakuPreference.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                 }
                 .chromeButton()
                 .accessibilityLabel(L10n.text("Danmaku"))
