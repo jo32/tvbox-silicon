@@ -227,6 +227,10 @@ import TVCore
     /// The Mac sidebar folds away while the manga reader fills the window, and comes back when it closes.
     /// macOS 26 floats the sidebar over the page, so it covered the left part of every comic page.
     var hidesSidebar = false
+    #if os(macOS)
+    /// 小說／漫畫閱讀器的控制列是否顯示；Mac 的音樂列跟著它淡入淡出，不遮住正在閱讀的頁面。
+    var readerChromeVisible = true
+    #endif
     /// Whether the open profile itself has an enabled subscription with sources or live playlists.
     private var currentProfileUnlocksExtras: Bool {
         subscriptions.contains { $0.enabled && documents[$0.address].map { !$0.sites.isEmpty || !$0.lives.isEmpty } == true }
@@ -1062,6 +1066,19 @@ import TVCore
         saveSubscriptionList()
         rebuildSubscription()
     }
+
+    /// Dragging a subscription card onto another (#5911): the dragged card
+    /// takes the dropped-on card's place. Addresses are the identity, so
+    /// subscriptions filed away into a collection keep their place in the
+    /// full order.
+    func moveSubscription(address: String, toAddress: String) {
+        guard address != toAddress,
+              let source = subscriptions.firstIndex(where: { $0.address == address }),
+              let destination = subscriptions.firstIndex(where: { $0.address == toAddress }) else { return }
+        moveSubscriptions(fromOffsets: IndexSet(integer: source),
+                          toOffset: source < destination ? destination + 1 : destination)
+    }
+
     /// The pages' subscriptions in the order the Sources page shows them. A group is only there while it has a source
     /// to show, so this is not always the whole `subscriptions` list: a turned-off subscription, or one whose sources
     /// are all hidden, has no chip.
@@ -1319,7 +1336,7 @@ import TVCore
         document.comicHistory = BackupShelves.comics(MangaStore.shared.history)
         return await Task.detached(priority: .utility) { [document] in
             var full = document
-            BackupSources.snapshot(into: &full)
+            await BackupSources.snapshot(into: &full)
             return full
         }.value
     }
@@ -1581,7 +1598,8 @@ import TVCore
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
         var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
                                         folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
-        // The viewer's own order, while it is on, orders the sources inside each group too.
+        // The viewer's own order, while it is on, orders the sources inside each group too, but the Pinned
+        // group, which stays in pin order for its menu's moves (#6029).
         if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
         rememberSiteLists(stamp)
         groupsCache[includeHidden] = groups

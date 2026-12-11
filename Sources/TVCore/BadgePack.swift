@@ -141,7 +141,8 @@ public actor BadgePacks {
 
     /// At launch: fetches and saves the pack in Settings, off the main thread, so the player finds it ready.
     public static func refreshAtLaunch() {
-        guard let address else { return }
+        // Only the badges look shows a pack (#6001); the address is kept for the other looks, not fetched.
+        guard PlaybackTagStyle.load().look == .badges, let address else { return }
         Task.detached(priority: .utility) { await shared.refresh(address) }
     }
 
