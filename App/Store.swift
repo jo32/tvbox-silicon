@@ -2114,7 +2114,7 @@ import TVCore
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
                 // Which episode it was and how far in: the record is dropped here, so the message is all that is left
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
-                throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
+                if entry.context.resumeMatch(in: video.episodes) == .chooseAgain { notice = entry.context.episodeUnavailableMessage(stoppedAt: entry.position); searchVideos(entry.context.videoName); return }; throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
             }
             let channel: Channel
             do { channel = try await client.playback(episode) }
