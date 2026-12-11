@@ -101,10 +101,18 @@ struct AudienceStack: View {
     }
 }
 
-/// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched.
+extension AudienceDisplaySetting {
+    static var note: String {
+        L10n.text("Shows who watched a title on Discover covers and title pages.")
+    }
+}
+
+/// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched or
+/// when Show Audience is turned off in Settings.
 struct AudienceCoverBadge: View {
     let work: String
     var size: CGFloat = 22
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @State private var entry: AudienceStore.Entry
 
     init(work: String, size: CGFloat = 22) {
@@ -114,16 +122,18 @@ struct AudienceCoverBadge: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            if let summary = entry.summary, !summary.people.isEmpty {
-                AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
+        if showsAudience {
+            ZStack(alignment: .bottomLeading) {
+                if let summary = entry.summary, !summary.people.isEmpty {
+                    AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
+                }
             }
+            .animation(.spring(duration: 0.4, bounce: 0.25), value: entry.summary)
+            .onAppear { AudienceStore.shared.want(work) }
+            .allowsHitTesting(false)
         }
-        .animation(.spring(duration: 0.4, bounce: 0.25), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(work) }
-        .allowsHitTesting(false)
     }
 }
 
@@ -131,6 +141,7 @@ struct AudienceCoverBadge: View {
 struct AudienceReader: View {
     let work: String
     let changed: (Audience.Summary?) -> Void
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @State private var entry: AudienceStore.Entry
 
     init(work: String, changed: @escaping (Audience.Summary?) -> Void) {
@@ -141,8 +152,12 @@ struct AudienceReader: View {
 
     var body: some View {
         Color.clear
-            .onAppear { AudienceStore.shared.want(work) }
-            .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
+            .onAppear { if showsAudience { AudienceStore.shared.want(work) } }
+            .onChange(of: showsAudience, initial: true) { _, on in
+                if on { AudienceStore.shared.want(work) }
+                changed(on ? entry.summary : nil)
+            }
+            .onChange(of: entry.summary) { _, summary in changed(showsAudience ? summary : nil) }
             .accessibilityHidden(true)
     }
 }
@@ -150,6 +165,7 @@ struct AudienceReader: View {
 /// On a title's page: the line-up and who watched, opening the Audience page.
 struct AudienceRow: View {
     let item: TMDBCatalog.Item
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @State private var entry: AudienceStore.Entry
 
     init(item: TMDBCatalog.Item) {
@@ -158,31 +174,33 @@ struct AudienceRow: View {
     }
 
     var body: some View {
-        ZStack {
-            if let summary = entry.summary, summary.count > 0 {
-                RouteLink { AudienceView(item: item) } label: {
-                    HStack(spacing: 10) {
-                        AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))
-                        Text(Self.caption(summary)).font(.system(size: Self.font, weight: .medium)).lineLimit(1)
-                        Image(systemName: "chevron.forward").font(.system(size: Self.font * 0.85, weight: .semibold)).opacity(0.55)
+        if showsAudience {
+            ZStack {
+                if let summary = entry.summary, summary.count > 0 {
+                    RouteLink { AudienceView(item: item) } label: {
+                        HStack(spacing: 10) {
+                            AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))
+                            Text(Self.caption(summary)).font(.system(size: Self.font, weight: .medium)).lineLimit(1)
+                            Image(systemName: "chevron.forward").font(.system(size: Self.font * 0.85, weight: .semibold)).opacity(0.55)
+                        }
+                        .padding(.vertical, 5).padding(.leading, 5).padding(.trailing, 14)
+                        #if !os(tvOS)
+                        .glassSurface(.regular, in: Capsule())
+                        .contentShape(Capsule())
+                        #endif
                     }
-                    .padding(.vertical, 5).padding(.leading, 5).padding(.trailing, 14)
-                    #if !os(tvOS)
-                    .glassSurface(.regular, in: Capsule())
-                    .contentShape(Capsule())
+                    #if os(tvOS)
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    #else
+                    .buttonStyle(.plain)
                     #endif
+                    .accessibilityIdentifier("discover.detail.audience")
+                    .transition(.opacity)
                 }
-                #if os(tvOS)
-                .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                #else
-                .buttonStyle(.plain)
-                #endif
-                .accessibilityIdentifier("discover.detail.audience")
-                .transition(.opacity)
             }
+            .animation(.easeOut(duration: 0.3), value: entry.summary)
+            .onAppear { AudienceStore.shared.want(item.key) }
         }
-        .animation(.easeOut(duration: 0.3), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(item.key) }
     }
 
     #if os(tvOS)

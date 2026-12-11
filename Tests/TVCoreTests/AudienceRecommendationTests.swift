@@ -55,3 +55,15 @@ private let profileJSON = #"""
     let messages = Set(reasons.map { AccountService.Failure.note($0).errorDescription ?? "" })
     #expect(messages.count == reasons.count && !messages.contains(""))
 }
+
+@Test func audienceDisplaySettingDefaultsOnAndRespectsToggle() {
+    let suite = "test.audienceDisplay.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    #expect(AudienceDisplaySetting.isOn(defaults))
+    defaults.set(false, forKey: AudienceDisplaySetting.key)
+    #expect(!AudienceDisplaySetting.isOn(defaults))
+    defaults.set(true, forKey: AudienceDisplaySetting.key)
+    #expect(AudienceDisplaySetting.isOn(defaults))
+}

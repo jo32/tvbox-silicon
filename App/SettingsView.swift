@@ -1061,6 +1061,7 @@ struct FormSettingsView: View {
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1293,6 +1294,12 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.mediaBadges")
                 .settingsAnchor(.mediaBadges)
+                Toggle(isOn: $showsAudience) {
+                    FormLabel(symbol: "person.2.fill", tint: .teal, title: L10n.text("Show Audience"), subtitle: AudienceDisplaySetting.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.showAudience")
+                .settingsAnchor(.showAudience)
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
@@ -1900,6 +1907,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case appearance
     case iconStyle
     case mediaBadges
+    case showAudience
     case contentScript
     /// Which sites' scores show (#5393), on the Appearance page.
     case ratingSources
@@ -1989,7 +1997,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .showAudience, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2015,7 +2023,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .showAudience, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2331,6 +2339,8 @@ private extension FormSettingsView {
             keywords: ["icon", "icons", "kubai", "symbols", "sf symbols", "图标", "图标样式", "圖示", "アイコン", "아이콘"])
         add(.mediaBadges, title: L10n.text("Media Badges"), section: secGeneral,
             keywords: ["badge", "badges", "4k", "hdr", "dolby", "atmos", "徽章", "媒体徽章", "杜比", "バッジ", "배지"])
+        add(.showAudience, title: L10n.text("Show Audience"), section: secGeneral,
+            keywords: ["audience", "viewer", "viewers", "watched", "social", "avatars", "discover", "观众", "在线观众", "显示观众", "看过", "头像", "社交", "觀眾", "顯示觀眾", "視聴者", "시청자"])
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
                        "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
@@ -3032,6 +3042,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
@@ -3091,6 +3102,14 @@ struct AppearanceSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.mediaBadges")
                 .settingsAnchor(.mediaBadges)
+            }
+            SettingsGroup(footer: AudienceDisplaySetting.note) {
+                Toggle(isOn: $showsAudience) {
+                    FormLabel(symbol: "person.2.fill", tint: .teal, title: L10n.text("Show Audience"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.showAudience")
+                .settingsAnchor(.showAudience)
             }
             SettingsGroup {
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
@@ -4075,6 +4094,7 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @AppStorage(AudienceDisplaySetting.key) private var showsAudience = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
@@ -4136,6 +4156,10 @@ struct TVSettingsView: View {
             }
             TVSettingsSection(footer: MediaBadgeSetting.note) {
                 TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
+            }
+            TVSettingsSection(footer: AudienceDisplaySetting.note) {
+                TVSettingsToggle(title: L10n.text("Show Audience"), isOn: $showsAudience)
+                    .accessibilityIdentifier("settings.showAudience")
             }
             if ContentText.offered {
                 TVSettingsSection(footer: L10n.text("Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.")) {

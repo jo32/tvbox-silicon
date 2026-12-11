@@ -225,6 +225,8 @@ import TVCore
                          available: { _ in ContentText.offered }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
+        list.append(flag("show_audience", AudienceDisplaySetting.key, "Show Audience", page: general, standard: true, anchor: "showAudience",
+                         keywords: ["audience", "viewer", "viewers", "watched", "social", "观众", "在线观众", "显示观众"]))
         #if os(tvOS)
         list.append(flag("back_stays_in_app", TVBack.staysInAppKey, "Back Stays in the App", page: general, standard: false,
                          anchor: "backStaysInApp", keywords: ["back", "exit", "返回", "退出"]))

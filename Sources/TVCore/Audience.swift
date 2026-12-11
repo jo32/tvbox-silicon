@@ -262,3 +262,10 @@ public enum Audience {
         }
     }
 }
+
+/// Settings › Appearance › Show Audience. On unless turned off: controls whether Discover covers and title pages show
+/// who watched a title.
+public enum AudienceDisplaySetting {
+    public static let key = "showsAudience"
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+}

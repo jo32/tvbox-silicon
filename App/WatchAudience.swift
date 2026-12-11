@@ -79,6 +79,7 @@ actor WatchAudienceReporter {
 
     /// A cover with this title is on screen: its line-up comes with the next batch unless it is fresh.
     func want(_ work: String) {
+        guard AudienceDisplaySetting.isOn() else { return }
         if let at = fetched[work], Date().timeIntervalSince(at) < Self.freshFor { return }
         guard !wanted.contains(work) else { return }
         wanted.append(work)
@@ -95,6 +96,7 @@ actor WatchAudienceReporter {
 
     private func run() async {
         while !wanted.isEmpty {
+            guard AudienceDisplaySetting.isOn() else { wanted.removeAll(); break }
             let batch = Array(wanted.prefix(Audience.worksPerRequest))
             wanted.removeFirst(batch.count)
             let now = Date()
