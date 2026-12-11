@@ -292,7 +292,7 @@ private struct WatchNowPhoneHero: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { selectedID }, set: { id in
                 guard let id, id != state.selected else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id }
+                state.selected = id
             }))
             .scrollIndicators(.hidden)
             #endif
