@@ -3230,31 +3230,7 @@ private struct DesktopPlaybackView: View {
     }
 
     /// Mute and the volume, the same player.volume the wheel and the arrow keys change; dragging it also unmutes.
-    private var volumeControl: some View {
-        HStack(spacing: 0) {
-            Button { session.player.isMuted.toggle() } label: {
-                Image(systemName: DesktopVolumeHUD.symbol(level: session.muted ? 0 : session.volume, muted: session.muted))
-            }
-            .buttonStyle(PlayerCircleStyle(size: 36))
-            .help(L10n.text("Mute (M)"))
-            .accessibilityLabel(L10n.text("Mute (M)"))
-            Slider(value: Binding(
-                get: { session.muted ? 0 : session.volume },
-                set: { level in
-                    session.player.isMuted = false
-                    session.player.volume = level
-                }
-            ), in: 0...1)
-            .controlSize(.small)
-            // White like the controls around it, not the accent colour.
-            .tint(.white)
-            .frame(width: 80)
-            .padding(.trailing, 14)
-            .help(L10n.text("Volume"))
-            .accessibilityLabel(L10n.text("Volume"))
-        }
-        .chromeGroup()
-    }
+    private var volumeControl: some View { DesktopVolumeControl(session: session) }
 
     private static func speedLabel(_ speed: Float) -> String {
         Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
@@ -3685,6 +3661,42 @@ private struct DesktopAirPlayButton: NSViewRepresentable {
     }
 }
 
+/// The Mac player's mute button and volume slider. A view of its own, so a drag redraws only this capsule and not the
+/// whole bar of controls around it on every step. While dragging, the knob follows the pointer from its own state:
+/// `PlaybackSession.volume` catches up only after a hop to the main actor, and reading it back made the knob trail
+/// the pointer and jump.
+private struct DesktopVolumeControl: View {
+    let session: PlaybackSession
+    @State private var dragged: Float?
+
+    var body: some View {
+        let level = dragged ?? (session.muted ? 0 : session.volume)
+        HStack(spacing: 0) {
+            Button { session.player.isMuted.toggle() } label: {
+                Image(systemName: DesktopVolumeHUD.symbol(level: level, muted: dragged == nil && session.muted))
+            }
+            .buttonStyle(PlayerCircleStyle(size: 36))
+            .help(L10n.text("Mute (M)"))
+            .accessibilityLabel(L10n.text("Mute (M)"))
+            Slider(value: Binding(
+                get: { dragged ?? (session.muted ? 0 : session.volume) },
+                set: { level in
+                    dragged = level
+                    if session.player.isMuted { session.player.isMuted = false }
+                    session.player.volume = level
+                }
+            ), in: 0...1, onEditingChanged: { editing in if !editing { dragged = nil } })
+            .controlSize(.small)
+            // White like the controls around it, not the accent colour.
+            .tint(.white)
+            .frame(width: 80)
+            .padding(.trailing, 14)
+            .help(L10n.text("Volume"))
+            .accessibilityLabel(L10n.text("Volume"))
+        }
+        .chromeGroup()
+    }
+}
 #endif
 
 #if !os(tvOS)
