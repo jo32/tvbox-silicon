@@ -123,7 +123,14 @@ struct DiscoverDetailView: View {
         let choiceKey = doubanChoiceKey
         page
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
-        .onAppear { onScreen = true; startSources() }
+        .onAppear {
+            onScreen = true
+            // The season last opened for this show, unless the card this page came from named one (#4726).
+            if seasonNumber == nil, doubanItem?.season == nil, let remembered = TitleChoice.season(for: item.key) {
+                seasonNumber = remembered
+            }
+            startSources()
+        }
         .onDisappear { onScreen = false; stopSources() }
         .task(id: item.key) { await model.load(item) }
         .task(id: item.key) {
@@ -158,6 +165,11 @@ struct DiscoverDetailView: View {
         // title's other sources until it closes: their plugins ran flat out under the video and warmed the phone (#1428).
         .onChange(of: store.playing == nil) { _, idle in if idle { startSources() } else { stopSources() } }
         .task(id: catalogSeason) { await loadSeason() }
+        // The season the page shows is the one this show opens on next time: the viewer's pick, or the one remembered
+        // as the page appeared (#4726).
+        .onChange(of: seasonNumber) { _, season in
+            if let season { TitleChoice.remember(season: season, for: item.key) }
+        }
         .task(id: details?.id) { await loadAiring() }
         #if DEBUG
         .task(id: details?.id) {
@@ -902,6 +914,9 @@ private struct DiscoverSeasonPicker: View {
     /// Every source asked has answered.
     private(set) var finished = false
     @ObservationIgnored private let keyword: String
+    /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
+    private let titleKey: String
+    @ObservationIgnored private var rememberedSource: String?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
@@ -936,6 +951,8 @@ private struct DiscoverSeasonPicker: View {
     private init(_ item: TMDBCatalog.Item, name: String?) {
         let search = name ?? item.name
         keyword = search
+        titleKey = item.key
+        rememberedSource = TitleChoice.source(for: item.key)
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
         wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year)
     }
@@ -979,6 +996,9 @@ private struct DiscoverSeasonPicker: View {
     func choose(_ candidate: SourceTitleMatch.Candidate) {
         grace?.cancel(); grace = nil
         chosen = candidate
+        // The source the page played from is the one it opens on next time (#4726).
+        rememberedSource = candidate.id
+        TitleChoice.remember(source: candidate.id, for: titleKey)
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
@@ -1027,17 +1047,24 @@ private struct DiscoverSeasonPicker: View {
     /// The best match shows once nothing can beat it (the title itself, from its year), once every source answered, or
     /// four seconds after the first match, so a slow source doesn't hold the page up. Then it stays: a better match
     /// that comes later goes under Change Source rather than swapping the episodes under the viewer.
+    /// The source last played is chosen as soon as it has the title again (#4726).
     private func settle() {
         let done = pending == 0 && !search.suspended && search.completed >= search.total
         if finished != done { finished = done }
-        guard chosen == nil, let best = matches.first else { return }
-        if done || best.decisive { choose(best); return }
+        guard chosen == nil, let best = preferred() else { return }
+        if done || best.decisive || best.id == rememberedSource { choose(best); return }
         guard grace == nil else { return }
         grace = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.matches.first else { return }
+            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.preferred() else { return }
             self.choose(best)
         }
+    }
+
+    /// The source last played for this title, when it has the title again; else the search's best.
+    private func preferred() -> SourceTitleMatch.Candidate? {
+        if let rememberedSource, let match = matches.first(where: { $0.id == rememberedSource }) { return match }
+        return matches.first
     }
 }
 
@@ -1500,9 +1527,13 @@ extension DiscoverDetailView {
                     Text(overview).font(.system(size: 28)).lineLimit(2).lineSpacing(4)
                     Text(metadata).font(.system(size: 26)).opacity(0.65).lineLimit(1)
                     ratings(size: 28)
-                    AudienceRow(item: followItem).focusSection()
+                    AudienceRow(item: followItem)
                     if model.loading, details == nil { ProgressView() }
-                }.frame(maxWidth: 1150, alignment: .leading)
+                }
+                .frame(maxWidth: 1150, alignment: .leading)
+                // The whole column is the section, so Right from the actions finds who watched: it sits below the
+                // actions' foot, and a section only as big as the row itself was never in Right's path.
+                .focusSection()
             }
         }
         .padding(.horizontal, Self.tvGutter)

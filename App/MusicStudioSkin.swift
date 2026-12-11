@@ -64,7 +64,6 @@ struct MusicStudioNowPlaying<Menu: View>: View {
 
     private func info(_ music: MusicPlaybackSession) -> some View {
         let upcoming = MusicSkinParts.upcoming(music)
-        let elapsed = music.seekingTo ?? music.position
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -83,20 +82,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 .popover(isPresented: $showsQueue, arrowEdge: .bottom) { StudioQueue().environment(store) }
                 menu.frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             }
-            StudioTime(seconds: elapsed)
-                .padding(.top, 4)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                } else {
-                    Text(" ")
-                }
-            }
-            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+            StudioInfoTime(size: 100)
             // The waveform takes what height the row has left, so its foot is level with the turntable's.
             StudioWaveform().frame(maxHeight: .infinity).padding(.top, 14)
         }
@@ -285,6 +271,59 @@ private struct StudioSwitch: View {
 /// tall as the song is loud now (read from the player's audio, MusicAudioLevels), rippling along while it plays and a flat
 /// line of dots while paused. The dots left of where the song is are dark and the rest light, so the wave is the song's
 /// progress too. Click or drag across it to move through the song.
+/// The Studio clock and its status line on their own, so the quarter-second position ticks redraw
+/// only them, not the whole skin with its top buttons and song menu (#6000).
+private struct StudioInfoTime: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat
+    var topPadding: CGFloat = 4
+    var body: some View {
+        let music = store.music
+        let elapsed = music.seekingTo ?? music.position
+        let upcoming = MusicSkinParts.upcoming(music)
+        VStack(alignment: .leading, spacing: 0) {
+            StudioTime(seconds: elapsed, size: size).padding(.top, topPadding)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                } else {
+                    Text(" ")
+                }
+            }
+            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+        }
+    }
+}
+#if os(iOS)
+private struct StudioPhoneTime: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let music = store.music
+        let elapsed = music.seekingTo ?? music.position
+        let upcoming = MusicSkinParts.upcoming(music)
+        HStack(alignment: .lastTextBaseline, spacing: 12) {
+            StudioTime(seconds: elapsed, size: 58)
+            Spacer(minLength: 0)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                }
+            }
+            .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey)
+            .multilineTextAlignment(.trailing).lineLimit(2)
+        }
+    }
+}
+#endif
+
 private struct StudioWaveform: View {
     @Environment(Store.self) private var store
     @Environment(\.displayScale) private var displayScale
@@ -766,7 +805,7 @@ struct MusicStudioPhone<Menu: View>: View {
             VStack(spacing: 0) {
                 header(music)
                 StudioTurntable(side: Self.deck, volume: volume).padding(.top, 14)
-                time(music).padding(.top, 12)
+                StudioPhoneTime().padding(.top, 12)
                 // The line before and the one being sung, which can take two lines.
                 StudioWaveform(lyricLines: 2, lyricsHeight: 70, currentSize: 16, minWave: 40, inset: 14, showsTimes: false)
                     .frame(height: 178)
@@ -822,26 +861,7 @@ struct MusicStudioPhone<Menu: View>: View {
         .accessibilityLabel(L10n.text(label))
     }
 
-    /// The time large, and what comes next beside it.
-    private func time(_ music: MusicPlaybackSession) -> some View {
-        let elapsed = music.seekingTo ?? music.position
-        let upcoming = MusicSkinParts.upcoming(music)
-        return HStack(alignment: .lastTextBaseline, spacing: 12) {
-            StudioTime(seconds: elapsed, size: 58)
-            Spacer(minLength: 0)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                }
-            }
-            .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey)
-            .multilineTextAlignment(.trailing).lineLimit(2)
-        }
-    }
+
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 14) {
@@ -932,23 +952,10 @@ struct MusicStudioTV: View {
 
     private func info(_ music: MusicPlaybackSession) -> some View {
         let upcoming = MusicSkinParts.upcoming(music)
-        let elapsed = music.seekingTo ?? music.position
         return VStack(alignment: .leading, spacing: 0) {
             Text(music.track?.title ?? "").font(.system(size: 22, weight: .semibold)).lineLimit(1)
             Text(MusicSkinParts.byline(music.track)).font(.system(size: 14)).foregroundStyle(Studio.grey).lineLimit(1).padding(.top, 3)
-            StudioTime(seconds: elapsed, size: 96).padding(.top, 6)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                } else {
-                    Text(" ")
-                }
-            }
-            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+            StudioInfoTime(size: 96, topPadding: 6)
             StudioWaveform(lyricLines: showsLyrics ? 3 : 0, lyricsHeight: showsLyrics ? 92 : 0, currentSize: 19, minWave: 70, inset: 18, showsTimes: false)
                 .frame(height: 210)
                 .padding(.top, 14)

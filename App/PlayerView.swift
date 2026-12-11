@@ -245,7 +245,18 @@ struct PlaybackView: View {
             #endif
             status
             #if !os(tvOS)
+            #if os(iOS)
+            // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
+            // while the controls show, as the desktop player already does. The inline watch-page player is too
+            // short for that, and keeps the default.
+            if playerLayout == .inline {
+                SourceSkipButton(session: session)
+            } else {
+                SourceSkipButton(session: session, bottom: chromeVisible ? 176 : 40)
+            }
+            #else
             SourceSkipButton(session: session)
+            #endif
             SkipNoticeView(session: session)
             #endif
             #if DEBUG
@@ -2881,6 +2892,7 @@ private struct DesktopPlaybackView: View {
             controls
                 .opacity(showsChrome ? 1 : 0)
                 .allowsHitTesting(showsChrome)
+            persistentBar
         }
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -2977,14 +2989,38 @@ private struct DesktopPlaybackView: View {
                 topRow
                 Spacer(minLength: 0)
                 if showsTransport {
-                    infoRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing)
-                    bottomRow.padding(.horizontal, 16).padding(.bottom, 14)
+                    logoRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing)
+                    fadingBottomRow.padding(.horizontal, 16).padding(.bottom, 14)
                 }
             }
             if showsTransport { centerRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing) }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// Bottom bar that survives the chrome auto-hide: tags above the scrubber, the scrubber flush to the video's
+    /// bottom edge. The accessory capsule still appears only with the chrome (`seekRow`).
+    private var persistentBar: some View {
+        VStack {
+            Spacer(minLength: 0)
+            if showsTransport {
+                VStack(spacing: 2) {
+                    badgesRow
+                    seekRow
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .allowsHitTesting(showsTransport)
+            }
+        }
+        .background(alignment: .bottom) {
+            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 90).allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
     }
 
     /// The title beside the traffic lights, and the buttons in one glass capsule, as on iPhone: AirPlay (or Play On),
@@ -3054,11 +3090,18 @@ private struct DesktopPlaybackView: View {
         }
     }
 
-    /// Over the seek bar, as on iPhone: the title's logo on the left and the video's tags on the right, which show the
-    /// video's info or hide it (#520).
-    private var infoRow: some View {
+    /// Title's logo on the left, kept in the fading chrome. The tags live in the persistent bar (`badgesRow`).
+    private var logoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
             PlayerTitleLogo(channel: channel)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 2)
+    }
+
+    /// Video tags at the top-right of the seek bar, close to it, shown when Settings > Show Video Tags is on.
+    private var badgesRow: some View {
+        HStack(alignment: .bottom, spacing: 8) {
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: showsChrome) {
@@ -3066,10 +3109,12 @@ private struct DesktopPlaybackView: View {
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 2)
+        .padding(.bottom, 2)
     }
 
-    @ViewBuilder private var bottomRow: some View {
+    /// Bottom rows belonging to the fading chrome: the LIVE capsule and the no-timeline accessory. The timeline
+    /// seek bar is separate (`seekRow`) so it stays up after the chrome hides.
+    @ViewBuilder private var fadingBottomRow: some View {
         if session.isLive {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
@@ -3078,24 +3123,31 @@ private struct DesktopPlaybackView: View {
                 Spacer(minLength: 0)
                 accessory
             }
-        } else if session.hasTimeline {
-            // Held, the bar keeps the controls up (`ChromeIdle.hold`).
-            SeekBar(clock: clock, moving: showsChrome && !session.paused, hold: { scrubbing = $0; idle.hold($0) }, sought: { idle.poke() },
-                    marks: session.chapters.map(\.start),
-                    // Where the intro ends and the outro starts while skipping is on (#4420).
-                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) { accessory }
-                // Gone mid-drag (the next episode began): what made way for the frame comes back.
-                .onDisappear { scrubbing = false; idle.hold(false) }
         } else if let duration = session.replayProgressDuration {
             HStack(alignment: .bottom) {
                 ReplayProgressBar(session: session, duration: duration, hold: { idle.hold($0) })
                 accessory
             }
-        } else {
+        } else if !session.hasTimeline {
             HStack {
                 Spacer(minLength: 0)
                 accessory
             }
+        }
+    }
+
+    /// Persistent timeline bar: stays up after the chrome hides. The accessory rides along only with the chrome.
+    @ViewBuilder private var seekRow: some View {
+        if !session.isLive, session.hasTimeline {
+            // Held, the bar keeps the controls up (`ChromeIdle.hold`).
+            SeekBar(clock: clock, moving: !session.paused, hold: { scrubbing = $0; idle.hold($0) }, sought: { idle.poke() },
+                    marks: session.chapters.map(\.start),
+                    // Where the intro ends and the outro starts while skipping is on (#4420).
+                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) {
+                if showsChrome { accessory }
+            }
+            // Gone mid-drag (the next episode began): what made way for the frame comes back.
+            .onDisappear { scrubbing = false; idle.hold(false) }
         }
     }
 
@@ -3868,22 +3920,27 @@ struct PlaybackBadges: View {
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
     @State private var tags: [PlaybackInfo.Tag] = []
-    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
-    /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
+    /// A badge pack's address: its pictures show in place of the tags in the badges look (#6001).
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
 
     private var style: PlaybackTagStyle {
-        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        // The look in force (PlaybackTagStyle.look): no saved look keeps the default pack's badges, as before
+        // badges were a look of their own. Reading the two settings redraws the row when either changes.
+        _ = look; _ = badgePack
+        let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
+                                               badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
     }
 
     var body: some View {
         let shown = style.shown(tags)
-        let pictures = badgePack.isEmpty ? [] : badges
+        let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
             .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
@@ -3902,7 +3959,7 @@ struct PlaybackBadges: View {
     /// The pack's badges for the playing video, matched off the main thread, and only when its names or tags change.
     private func matchBadges(_ info: PlaybackInfo) async {
         let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, let url = URL(string: address) else {
+        guard style.look == .badges, !address.isEmpty, let url = URL(string: address) else {
             if !badges.isEmpty { badges = [] }
             matched = nil
             return
@@ -4034,7 +4091,7 @@ struct PlaybackTagRow: View {
 
     var body: some View {
         let scale = style.size.scale
-        let boxed = style.look != .plain
+        let boxed = style.look == .capsules || style.look == .colors
         HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
             if incognito {
@@ -4068,7 +4125,7 @@ struct PlaybackTagRow: View {
         let scale: Double
         func body(content: Content) -> some View {
             switch look {
-            case .plain:
+            case .plain, .badges:
                 content.shadow(color: .black.opacity(0.6), radius: 3)
             case .capsules:
                 content
@@ -4162,6 +4219,7 @@ struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -4174,9 +4232,11 @@ struct TVPlayerTitleRow: View {
             PlayerTitleLogo(channel: channel)
                 .padding(.bottom, Metrics.logoBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            PlaybackBadges(session: session, active: shows)
-                .padding(.bottom, Metrics.tagsBottom)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            if showsTags {
+                PlaybackBadges(session: session, active: shows)
+                    .padding(.bottom, Metrics.tagsBottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())

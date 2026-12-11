@@ -101,6 +101,20 @@ struct AudienceStack: View {
     }
 }
 
+/// Settings › Account › Audience › Show Who Watched (#5976): on by default. Off, Discover's covers and
+/// lists, search, browse, person and Upcoming pages and the cover's toolbar faces show no line-up and ask
+/// for none; a title's own page still has its Audience row. Separate from the sharing switch, which is
+/// about what this person shares. Read in a view's body, it redraws when the switch moves (StoredSetting's signal).
+enum AudienceFaces {
+    static let key = "audience.showFaces"
+}
+
+@MainActor var audienceLineupsVisible: Bool {
+    let store = UserDefaults.standard
+    StoredSettingSignal.signal(for: AudienceFaces.key, in: store).track()
+    return store.object(forKey: AudienceFaces.key) == nil ? true : store.bool(forKey: AudienceFaces.key)
+}
+
 /// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched.
 struct AudienceCoverBadge: View {
     let work: String
@@ -115,14 +129,15 @@ struct AudienceCoverBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let summary = entry.summary, !summary.people.isEmpty {
+            if audienceLineupsVisible, let summary = entry.summary, !summary.people.isEmpty {
                 AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                     .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
             }
         }
         .animation(.spring(duration: 0.4, bounce: 0.25), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(work) }
+        .onAppear { if audienceLineupsVisible { AudienceStore.shared.want(work) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { AudienceStore.shared.want(work) } }
         .allowsHitTesting(false)
     }
 }
@@ -276,6 +291,56 @@ struct AudiencePersonCell: View {
         return progress.formatted(.percent.precision(.fractionLength(0)))
     }
 }
+
+#if os(tvOS)
+/// Apple TV focus for a person on the Audience page and a recommendation card on a profile: a light glass plate
+/// with a white rim behind the label, lifted. `.cardButton()`'s borderless style only lifts a label's poster, and a
+/// person cell has none (its face and ring are drawn), so focus did not show at all. The plate sits `inset` outside
+/// the label, so focusing it moves nothing around it.
+struct AudienceTVFocusStyle: ButtonStyle {
+    var corner: CGFloat = 30
+    var inset: CGFloat = 16
+    var scale: CGFloat = 1.08
+    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, style: self) }
+    private struct Plate: View {
+        let configuration: ButtonStyleConfiguration
+        let style: AudienceTVFocusStyle
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: style.corner, style: .continuous)
+            configuration.label
+                .background {
+                    ZStack {
+                        if focused {
+                            Color.clear.glassSurface(.regular.tint(.white.opacity(0.22)), in: shape)
+                            shape.strokeBorder(.white.opacity(0.6), lineWidth: 2.5)
+                        }
+                    }
+                    .padding(-style.inset)
+                }
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? style.scale : 1)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 22, y: 12)
+                .animation(.easeOut(duration: 0.18), value: focused)
+        }
+    }
+}
+
+/// The top of an Audience page or profile on the TV: the first thing on the page to take focus, lifting while it has it,
+/// so the page opens at its top and Up from the rows below always scrolls back to it.
+struct AudienceTopFocus: ViewModifier {
+    var scale: CGFloat = 1.04
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focused($focused)
+            .scaleEffect(focused ? scale : 1)
+            .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
+            .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+#endif
 
 /// The title's art, blurred and darkened, behind the whole Audience page.
 struct AudienceBackdrop: View {

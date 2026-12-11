@@ -417,15 +417,18 @@ import TVCore
         var danmakuSettings: [AgentSetting] = []
         danmakuSettings.append(integers("danmaku_area", DanmakuArea.key, "Area", page: danmaku, standard: DanmakuArea.standard.rawValue,
                                         choices: { DanmakuArea.allCases.map { ($0.rawValue, $0.title) } }))
+        // The choices include the stored value, as the menus do: a value the older slider left between
+        // the standard choices stays listed, so it can be read back and set again.
         danmakuSettings.append(numbers("danmaku_text_size", DanmakuStyle.fontSizeKey, "Text Size", page: danmaku,
                                        standard: DanmakuStyle.standardFontSize,
-                                       choices: { DanmakuStyle.fontSizes(including: DanmakuStyle.standardFontSize) }, keywords: ["font", "字号"]))
+                                       choices: { DanmakuStyle.fontSizes(including: UserDefaults.standard.object(forKey: DanmakuStyle.fontSizeKey) as? Double ?? DanmakuStyle.standardFontSize) },
+                                       keywords: ["font", "字号"]))
         danmakuSettings.append(numbers("danmaku_opacity", DanmakuStyle.opacityKey, "Opacity", page: danmaku,
                                        standard: DanmakuStyle.standardOpacity,
-                                       choices: { DanmakuStyle.opacities(including: DanmakuStyle.standardOpacity) },
+                                       choices: { DanmakuStyle.opacities(including: UserDefaults.standard.object(forKey: DanmakuStyle.opacityKey) as? Double ?? DanmakuStyle.standardOpacity) },
                                        label: { "\(Int(($0 * 100).rounded()))%" }, keywords: ["transparency", "透明度"]))
         danmakuSettings.append(numbers("danmaku_speed", DanmakuStyle.speedKey, "Scroll Speed", page: danmaku, standard: DanmakuStyle.standardSpeed,
-                                       choices: { DanmakuStyle.speeds(including: DanmakuStyle.standardSpeed) },
+                                       choices: { DanmakuStyle.speeds(including: UserDefaults.standard.object(forKey: DanmakuStyle.speedKey) as? Double ?? DanmakuStyle.standardSpeed) },
                                        label: { PlaybackSpeed.speedLabel(Float($0)) }))
         let spacingTitles = ["Compact", "Standard", "Relaxed", "Wide"]
         danmakuSettings.append(numbers("danmaku_line_spacing", DanmakuStyle.spacingKey, "Line Spacing", page: danmaku,

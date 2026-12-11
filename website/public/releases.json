@@ -1,6 +1,125 @@
 {
   "releases": [
     {
+      "version": "1.8.47",
+      "build": 86,
+      "date": "2026-12-11",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.47/Yingxia-1.8.47-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.47/Yingxia-1.8.47-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "person.2.fill",
+          "title": {
+            "en": "See Who Watched",
+            "zh-Hans": "看看谁看过",
+            "zh-Hant": "看看誰看過",
+            "ja": "だれが観たかわかる",
+            "ko": "누가 봤는지 확인"
+          },
+          "detail": {
+            "en": "Covers on Discover, a title's page and the Following Calendar show the faces of people who watched the title; tap them to see everyone, and tap a face to open that person's profile. Add your own picture in your account, and choose in Settings whether to share what you watch and whether your profile shows your history.",
+            "zh-Hans": "“发现”的封面、作品页和“追剧日历”会显示看过这部作品的人的头像；轻点即可查看所有人，轻点头像可打开对方的个人资料。可以在账户中设置自己的头像，并在设置中选择是否“分享我看过的”，以及是否“在个人资料中显示观看记录”。",
+            "zh-Hant": "「探索」的封面、作品頁和「追劇日曆」會顯示看過這部作品的人的頭像；輕點即可查看所有人，輕點頭像可開啟對方的個人檔案。可以在帳號中設定自己的頭像，並在設定中選擇是否「分享我看過的」，以及是否「在個人檔案中顯示觀看紀錄」。",
+            "ja": "「見つける」のカバー、作品ページ、「フォロー中の番組」に、その作品を観た人の顔が並びます。タップすると全員が表示され、顔をタップするとその人のプロフィールが開きます。アカウントで自分の写真を設定でき、「視聴した作品をシェア」と「プロフィールに視聴履歴を表示」は設定で選べます。",
+            "ko": "'둘러보기'의 커버, 작품 페이지, '내 프로그램'에 그 작품을 본 사람들의 얼굴이 표시됩니다. 탭하면 모두 볼 수 있고, 얼굴을 탭하면 그 사람의 프로필이 열립니다. 계정에서 내 사진을 설정하고, '내가 본 작품 공유'와 '프로필에 시청 기록 표시'는 설정에서 고를 수 있습니다."
+          }
+        },
+        {
+          "symbol": "square.and.arrow.up",
+          "title": {
+            "en": "Recommend and Share",
+            "zh-Hans": "推荐与分享",
+            "zh-Hant": "推薦與分享",
+            "ja": "おすすめとシェア",
+            "ko": "추천과 공유"
+          },
+          "detail": {
+            "en": "Recommend a title with a short note: it shows on your profile and on its own web page. Share your profile or a recommendation as a link, or as a picture card made for chat apps.",
+            "zh-Hans": "为作品写一句推荐语即可推荐：它会显示在你的个人资料和专属网页上。你的个人资料和推荐都可以作为链接分享，也可以生成适合聊天 App 的图片卡片。",
+            "zh-Hant": "為作品寫一句推薦語即可推薦：它會顯示在你的個人檔案和專屬網頁上。你的個人檔案和推薦都可以作為連結分享，也可以產生適合聊天 App 的圖片卡片。",
+            "ja": "短いひと言を添えて作品をおすすめできます。おすすめはプロフィールと専用の Web ページに表示されます。プロフィールやおすすめは、リンクとして、またはチャットアプリ向けの画像カードとしてシェアできます。",
+            "ko": "짧은 한마디와 함께 작품을 추천할 수 있습니다. 추천은 내 프로필과 전용 웹 페이지에 표시됩니다. 프로필과 추천은 링크로, 또는 채팅 앱에 맞는 이미지 카드로 공유할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "tag.fill",
+          "title": {
+            "en": "Picture Badges",
+            "zh-Hans": "图片徽章",
+            "zh-Hant": "圖片徽章",
+            "ja": "画像バッジ",
+            "ko": "이미지 배지"
+          },
+          "detail": {
+            "en": "Over the seek bar, picture badges such as 4K, HDR10, HEVC and 5.1 can stand in for the plain video tags, each on its own small glass tile. They come from a badge pack in the format UZN and Rex use; one is set by default. Change or clear it in Settings › Playback › Video Tag Style › Badge Pack.",
+            "zh-Hans": "进度条上方可以用 4K、HDR10、HEVC、5.1 等图片徽章代替纯文字的视频标签，每个徽章都在一块小玻璃底板上。徽章来自与 UZN、Rex 格式相同的徽章包，并已默认设置一个。可在“设置 › 播放 › 视频标签样式 › 徽章包”中更换或清除。",
+            "zh-Hant": "進度列上方可以用 4K、HDR10、HEVC、5.1 等圖片徽章代替純文字的影片標籤，每個徽章都在一塊小玻璃底板上。徽章來自與 UZN、Rex 格式相同的徽章包，並已預設設定一個。可在「設定 › 播放 › 影片標籤樣式 › 徽章包」中更換或清除。",
+            "ja": "シークバーの上に、文字だけのビデオタグの代わりに 4K、HDR10、HEVC、5.1 などの画像バッジを、それぞれ小さなガラスのタイルに載せて表示できます。バッジは UZN や Rex と同じ形式のバッジパックから読み込まれ、初期設定で 1 つ設定されています。「設定 › 再生 › ビデオタグのスタイル › バッジパック」で変更、または解除できます。",
+            "ko": "탐색 막대 위에 글자로 된 동영상 태그 대신 4K, HDR10, HEVC, 5.1 같은 이미지 배지를 각각 작은 유리 타일에 얹어 표시할 수 있습니다. 배지는 UZN, Rex와 같은 형식의 배지 팩에서 가져오며 기본으로 하나가 설정되어 있습니다. '설정 › 재생 › 동영상 태그 스타일 › 배지 팩'에서 바꾸거나 지울 수 있습니다."
+          }
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Music Touches",
+            "zh-Hans": "音乐细节改进",
+            "zh-Hant": "音樂細節改進",
+            "ja": "ミュージックの改良",
+            "ko": "음악 개선"
+          },
+          "detail": {
+            "en": "The Turntable style has a Shuffle button. Your playlists have Cache All and a search field. Audiobooks get a speed button. The next song starts without a gap, an instrumental's placeholder no longer counts as lyrics, and music favorites stay out of Watch Now's Favorites.",
+            "zh-Hans": "“黑胶唱机”样式新增随机播放按钮。你的歌单新增“全部缓存”和搜索栏。有声书新增倍速按钮。下一首歌无缝衔接播放，纯音乐的占位文字不再被当作歌词，音乐收藏也不再出现在“现在观看”的收藏中。",
+            "zh-Hant": "「黑膠唱機」樣式新增隨機播放按鈕。你的歌單新增「全部快取」和搜尋欄。有聲書新增倍速按鈕。下一首歌無縫接續播放，純音樂的佔位文字不再被當作歌詞，音樂收藏也不再出現在「立即觀看」的收藏中。",
+            "ja": "「ターンテーブル」スタイルにシャッフルボタンが加わりました。自分のプレイリストに「すべてキャッシュ」と検索欄が付きます。オーディオブックには再生速度ボタンが付きます。次の曲が途切れずに始まり、インストゥルメンタルの仮の文字は歌詞として扱われず、音楽のお気に入りは「今すぐ観る」のお気に入りに表示されなくなりました。",
+            "ko": "'턴테이블' 스타일에 셔플 버튼이 생겼습니다. 내 플레이리스트에 '모두 캐시'와 검색창이 추가되었습니다. 오디오북에 재생 속도 버튼이 생겼습니다. 다음 곡이 끊김 없이 이어지고, 연주곡의 안내 문구는 더 이상 가사로 취급되지 않으며, 음악 즐겨찾기는 '지금 보기'의 즐겨찾기에 표시되지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "arrow.triangle.2.circlepath",
+          "title": {
+            "en": "Subscriptions on Your Schedule",
+            "zh-Hans": "按你的节奏更新订阅",
+            "zh-Hant": "按你的節奏更新訂閱",
+            "ja": "配信設定の更新タイミングを選べる",
+            "ko": "원하는 주기로 구독 업데이트"
+          },
+          "detail": {
+            "en": "Auto Update Subscriptions now offers On Launch, Every Day, Every 3 Days or Every 7 Days. Check Sources moves the failing sources you hide to the bottom and lets you choose how long each may take to respond. Plugins larger than 20 MB now load.",
+            "zh-Hans": "“自动更新订阅”现在可以选择启动时、每天、每 3 天或每 7 天。“检测源”会把你隐藏的失效源移到底部，并可选择每个源的响应时限。大于 20 MB 的插件现在也能加载。",
+            "zh-Hant": "「自動更新訂閱」現在可以選擇啟動時、每天、每 3 天或每 7 天。「檢測來源」會把你隱藏的失效來源移到底部，並可選擇每個來源的回應時限。大於 20 MB 的外掛現在也能載入。",
+            "ja": "「配信設定の自動更新」で、起動時、毎日、3日ごと、7日ごとから選べるようになりました。「ソースをチェック」では非表示にした失敗したソースが一番下に移り、各ソースの応答の制限時間も選べます。20 MB を超えるプラグインも読み込めるようになりました。",
+            "ko": "'구독 자동 업데이트'에서 실행 시, 매일, 3일마다, 7일마다 중에서 고를 수 있습니다. '소스 검사'는 숨긴 실패 소스를 맨 아래로 옮기고, 각 소스의 응답 제한 시간을 고를 수 있게 해 줍니다. 20MB가 넘는 플러그인도 이제 불러올 수 있습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Videos and live channels start with picture and sound in sync, and radio streams are no longer silent for their first seconds. Discover's cover shows the whole poster from the top, and a title's page tries another picture when its cover won't load. Opening a player menu no longer flashes the buttons, and switching seasons starts at episode 1.",
+            "zh-Hans": "视频和直播频道开始播放时音画同步，电台流开头几秒不再无声。“发现”的封面从顶部完整显示海报，作品页的封面加载失败时会改用其他图片。打开播放器菜单时按钮不再闪烁，切换季时从第 1 集开始。",
+            "zh-Hant": "影片和直播頻道開始播放時音畫同步，電台串流開頭幾秒不再無聲。「探索」的封面從頂部完整顯示海報，作品頁的封面載入失敗時會改用其他圖片。開啟播放器選單時按鈕不再閃爍，切換季時從第 1 集開始。",
+            "ja": "ビデオやライブチャンネルは映像と音声がそろった状態で始まり、ラジオのストリームが最初の数秒無音になることもなくなりました。「見つける」のカバーはポスターを上から全体表示し、作品ページのカバーが読み込めないときは別の画像を使います。プレーヤーのメニューを開いてもボタンがちらつかず、シーズンを切り替えると第1話から始まります。",
+            "ko": "동영상과 라이브 채널이 화면과 소리가 맞춰진 상태로 시작하고, 라디오 스트림의 처음 몇 초가 무음이 되지 않습니다. '둘러보기' 커버는 포스터를 위에서부터 전체로 보여 주고, 작품 페이지의 커버가 열리지 않으면 다른 이미지를 사용합니다. 플레이어 메뉴를 열어도 버튼이 깜빡이지 않으며, 시즌을 바꾸면 1화부터 시작합니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.46",
       "build": 85,
       "date": "2026-12-09",
@@ -8162,11 +8281,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 85,
+      "build": 86,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 85,
+      "build": 86,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

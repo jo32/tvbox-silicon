@@ -743,10 +743,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(MusicTime.text(music.seekingTo ?? music.position))
-                    .font(.system(size: 52, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(Self.red)
-                    .contentTransition(.numericText())
+                MusicGlassElapsedTime(size: 52)
                 Spacer(minLength: 12)
                 // Like, across from the clock: the song's one-tap keep (#5519).
                 MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
@@ -819,6 +816,21 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
+}
+#endif
+
+#if !os(tvOS)
+/// The Glass clock on its own, so the quarter-second position ticks redraw only it, not the whole
+/// skin with its top buttons and song menu (#6000).
+private struct MusicGlassElapsedTime: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat
+    var body: some View {
+        Text(MusicTime.text(store.music.seekingTo ?? store.music.position))
+            .font(.system(size: size, weight: .bold)).monospacedDigit()
+            .foregroundStyle(Color(red: 0.96, green: 0.26, blue: 0.19))
+            .contentTransition(.numericText())
+    }
 }
 #endif
 
@@ -1117,10 +1129,7 @@ struct MusicGlassPhone<Menu: View>: View {
     private func controlPane(_ music: MusicPlaybackSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(MusicTime.text(music.seekingTo ?? music.position))
-                    .font(.system(size: 40, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(Self.red)
-                    .contentTransition(.numericText())
+                MusicGlassElapsedTime(size: 40)
                 Spacer(minLength: 12)
                 MusicLikeCurrentButton(size: 17, frame: 38, on: Self.red, off: .white.opacity(0.8)) { Circle().fill(.white.opacity(0.1)) }
             }

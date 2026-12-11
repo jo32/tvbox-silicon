@@ -232,9 +232,9 @@ struct RootView: View {
         } message: { Text(store.error ?? "") }
         #if os(iOS)
         // Now Playing covers this on iPhone and iPad, so it asks while it is open.
-        .musicPlaylistPrompts(active: !store.music.presentsPlayer)
+        .musicPlaylistPrompts(active: !store.music.presentsPlayer).modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer, bottomPadding: 96))
         #else
-        .musicPlaylistPrompts()
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer))
         #endif
     }
 
@@ -351,14 +351,24 @@ struct RootView: View {
     }
     #if os(tvOS)
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
-    /// What Back on the sidebar does; nil lets it leave the app.
+    /// What Back on the sidebar does; nil lets it leave the app. Over a page pushed on the section's stack, Back first
+    /// returns to the page under it: going to Watch Now instead left no way back to the section's own first page, since
+    /// choosing the section again shows the pushed page again (Discover's title page, 1.8.47). The stack is read when
+    /// Back comes, not here, so a push or pop doesn't redraw the root.
     private var sidebarBack: (() -> Void)? {
         guard tvMore.isEmpty else { return nil }
+        let paths = sectionPaths
         if backStaysInApp {
             let launch = store.openingSection
-            return { if store.section != launch { store.section = launch } }
+            return {
+                let stack = paths.path(for: store.section)
+                if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
+            }
         }
-        return store.section == .home ? nil : { store.section = .home }
+        return store.section == .home ? nil : {
+            let stack = paths.path(for: store.section)
+            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = .home }
+        }
     }
     #endif
 
