@@ -652,6 +652,8 @@
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "Ticked sources are shown. Hidden sources stay out of Watch Now and search.";
 "Show All Sources" = "Show All Sources";
+"Hide All Sources" = "Hide All Sources";
+"Hide all %lld sources?" = "Hide all %lld sources?";
 "Show All" = "Show All";
 "Hide All" = "Hide All";
 "Pinned Sources" = "Pinned Sources";
@@ -3855,3 +3857,8 @@
 "Popular on Yingxia" = "Popular on Yingxia";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
 "This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "Show Who Watched";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
