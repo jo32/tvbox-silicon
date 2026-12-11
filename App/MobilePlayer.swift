@@ -1265,7 +1265,7 @@ struct MobilePlayerView: View {
         .padding(.bottom, 2)
     }
 
-    /// Video tags at the top-right of the seek bar, close to it, beside a toggle that shows or hides them.
+    /// Video tags at the top-right of the seek bar, close to it, shown when Settings > Show Video Tags is on.
     private var badgesRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Spacer(minLength: 0)
@@ -1275,16 +1275,6 @@ struct MobilePlayerView: View {
                     keepChrome()
                 }
             }
-            Button {
-                showsTags.wrappedValue.toggle()
-                keepChrome()
-            } label: {
-                Image(systemName: showsTags ? "tag.fill" : "tag")
-                    .font(.system(size: 14, weight: .semibold))
-            }
-            .buttonStyle(PlayerCircleStyle(size: 32))
-            .accessibilityLabel(L10n.text("Show Video Tags"))
-            .accessibilityIdentifier("player.tagsToggle")
         }
         .padding(.bottom, 2)
     }
@@ -1785,7 +1775,7 @@ struct MobilePlayerView: View {
                 SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
                         marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
                         slideStart: swipeOnBar ? swipeStart : nil,
-                        previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
+                        previewLength: inline ? SlideScrubBar.compactPreview : 160, stacked: inline) { stepButtons }
                     // Gone mid-drag (the next episode began): what made way for the frame comes back.
                     .onDisappear { scrubbingBar = false }
             }
@@ -2090,6 +2080,9 @@ struct SeekBar<Accessory: View>: View {
     var slideStart: Double? = nil
     /// The longer side of the frame above the handle: smaller in a watch page's player (#4272, #4280).
     var previewLength: CGFloat = 160
+    /// The watch page's player keeps its stacked layout (time over the bar, the accessory at the time's right); full
+    /// screen puts the time, the bar and the accessory in one row.
+    var stacked = false
     /// At the right of the time: the episode buttons.
     @ViewBuilder let accessory: () -> Accessory
     /// Where a drag began: the position then and the finger's start. The handle moves by as much as the finger does
@@ -2107,8 +2100,11 @@ struct SeekBar<Accessory: View>: View {
         TimelineView(.animation(minimumInterval: Self.frameInterval(duration: clock.duration, width: width), paused: !follows)) { _ in
             bar(clock.scrubbing ?? (follows ? clock.currentPosition : clock.position))
         }
-        // The accessory (episode/speed/channel capsule) sits in the bar's own row, at the right. Gone while
-        // scrubbing, when the time grows with the scrubbing speed's label and the finger is there to scrub.
+        // Stacked: over the bar, outside it (the bar is one accessibility element). Gone while scrubbing, when the time
+        // grows with the scrubbing speed's label and the finger is there to scrub.
+        .overlay(alignment: .topTrailing) {
+            if stacked && drag == nil && !sliding { accessory().frame(height: Self.timeRow).transition(.opacity) }
+        }
         .animation(.easeOut(duration: 0.15), value: drag == nil && !sliding)
         .sensoryFeedback(.selection, trigger: fineness)
         // The handle taken hold of, then a tick at each chapter and at either end (#1600): nothing while it only slides.
@@ -2131,7 +2127,8 @@ struct SeekBar<Accessory: View>: View {
         // How far the video has loaded past the position (#900): a lighter part of the bar ahead of the played one.
         let loaded = duration > 0 ? width * min(max(clock.buffered, value), duration) / duration : 0
         let held = drag != nil || sliding
-        return HStack(alignment: .center, spacing: 8) {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
             HStack(spacing: 8) {
                 Text(Self.format(value) + " / " + Self.format(duration))
                 if sliding, let slideStart {
@@ -2167,7 +2164,7 @@ struct SeekBar<Accessory: View>: View {
                 .onEnded { ended($0) })
             .animation(.spring(duration: 0.3, bounce: 0.3), value: held)
             // The episode/speed/channel capsule, trailing in the same row as the time and the bar.
-            if drag == nil && !sliding { accessory().transition(.opacity) }
+            if !stacked && drag == nil && !sliding { accessory().transition(.opacity) }
         }
         // The frame at the finger, above the time, centred on the handle and kept on screen.
         .overlay(alignment: .topLeading) {

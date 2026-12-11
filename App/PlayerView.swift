@@ -3099,7 +3099,7 @@ private struct DesktopPlaybackView: View {
         .padding(.horizontal, 16).padding(.bottom, 2)
     }
 
-    /// Video tags at the top-right of the seek bar, close to it, beside a toggle that shows or hides them.
+    /// Video tags at the top-right of the seek bar, close to it, shown when Settings > Show Video Tags is on.
     private var badgesRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Spacer(minLength: 0)
@@ -3108,16 +3108,6 @@ private struct DesktopPlaybackView: View {
                     withAnimation(.smooth(duration: 0.25)) { showsPlaybackInfo.toggle() }
                 }
             }
-            Button {
-                showsTags.wrappedValue.toggle()
-            } label: {
-                Image(systemName: showsTags ? "tag.fill" : "tag")
-                    .font(.system(size: 14, weight: .semibold))
-            }
-            .buttonStyle(PlayerCircleStyle(size: 32))
-            .help(L10n.text("Show Video Tags"))
-            .accessibilityLabel(L10n.text("Show Video Tags"))
-            .accessibilityIdentifier("player.tagsToggle")
         }
         .padding(.bottom, 2)
     }
