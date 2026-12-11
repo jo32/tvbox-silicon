@@ -8,7 +8,7 @@ public enum SubtitleDelay {
     /// Posted on the main thread when `save` stores a new delay, so a video playing takes it at once.
     public static let changed = Notification.Name("SubtitleDelayChanged")
     /// A subtitle running far ahead of the picture is a mismatched file, not a timing to correct by a minute.
-    public static let range: ClosedRange<Double> = 0...30
+    public static let range: ClosedRange<Double> = -30...30
     public static let step: Double = 0.5
 
     public static func load(_ defaults: UserDefaults = .standard) -> Double {
