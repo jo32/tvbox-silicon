@@ -392,9 +392,7 @@ struct SourcesLibraryView: View {
         .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
             subscriptionDropTarget = nil
             guard items.count == 1, let dragged = items.first?.address,
-                  dragged != entry.address,
-                  let draggedEntry = store.subscriptions.first(where: { $0.address == dragged }),
-                  !store.isFiledAway(draggedEntry, groups: groups) else { return false }
+                  dragged != entry.address else { return false }
             withAnimation { store.moveSubscription(address: dragged, toAddress: entry.address) }
             return true
         } isTargeted: { targeted in
