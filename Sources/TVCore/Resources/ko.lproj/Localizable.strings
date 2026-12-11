@@ -3189,6 +3189,7 @@
 "Seek" = "앞뒤로 건너뛰기";
 "Rotate" = "회전";
 "Player Buttons" = "플레이어 버튼";
+"Playback Buttons" = "재생 버튼";
 "Play Sound in Background" = "백그라운드에서 소리 재생";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "이중 탭을 ‘앞뒤로 건너뛰기’로 설정하면 비디오의 왼쪽이나 오른쪽을 이중 탭하여 뒤로 또는 앞으로 건너뛰고, 가운데를 이중 탭하여 재생하거나 일시 정지합니다.";
 "With Off, a tap shows or hides the controls at once." = "‘끔’으로 설정하면 탭하는 즉시 컨트롤을 보거나 가립니다.";

@@ -171,6 +171,17 @@ public enum LockButtonSide: String, CaseIterable, Sendable {
     public static func side(_ stored: String) -> LockButtonSide { LockButtonSide(rawValue: stored) ?? .left }
 }
 
+/// Where the full-screen transport sits: the middle of the picture, as it always has, or a column on either edge, with
+/// the lock button or the frame button closing it. On an edge the three buttons stack with that one as a single group,
+/// four 44-point circles centred in the picture, out of the way of a picture whose middle is the part watched.
+public enum TransportSide: String, CaseIterable, Sendable {
+    case middle, left, right
+    public static let key = "player.transportSide"
+
+    /// A stored value that isn't a place is the middle.
+    public static func side(_ stored: String) -> TransportSide { TransportSide(rawValue: stored) ?? .middle }
+}
+
 /// Picture in Picture on iPhone and iPad (#1731): off, the player has no button for it and leaving the app while a
 /// video plays doesn't start it.
 public enum PictureInPicturePreference {

@@ -3189,6 +3189,7 @@
 "Seek" = "快轉倒轉";
 "Rotate" = "旋轉";
 "Player Buttons" = "播放器按鈕";
+"Playback Buttons" = "播放按鈕";
 "Play Sound in Background" = "背景播放聲音";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "雙擊設為「快轉倒轉」時，雙擊影片左側或右側可倒轉或快轉，雙擊中間可播放或暫停。";
 "With Off, a tap shows or hides the controls at once." = "設為「關」時，點一下會立即顯示或隱藏控制項目。";

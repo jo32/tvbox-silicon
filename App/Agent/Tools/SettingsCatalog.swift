@@ -342,6 +342,10 @@ import TVCore
                          anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
+        list.append(texts("playback_buttons", TransportSide.key, "Playback Buttons", page: controls, standard: TransportSide.middle.rawValue,
+                          choices: {
+                              [("left", L10n.text("Left")), ("middle", L10n.text("Middle")), ("right", L10n.text("Right"))]
+                          }, anchor: "playback", keywords: ["play", "pause", "skip", "side", "播放", "暂停", "快进", "按钮"]))
         list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,
                           choices: {
                               [("playPause", L10n.text("Play/Pause")), ("seek", L10n.text("Seek"))]
@@ -458,7 +462,7 @@ import TVCore
         #if os(iOS)
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
         let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
-                                         "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
+                                         "picture_in_picture", "keep_controls_visible", "lock_button_side", "playback_buttons", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "danmaku_button",

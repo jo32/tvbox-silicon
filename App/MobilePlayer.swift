@@ -193,6 +193,8 @@ struct MobilePlayerView: View {
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    /// Where the transport sits (`TransportSide`): the middle, or a column with the lock or the frame button.
+    @StoredSetting(TransportSide.key) private var transportSide = TransportSide.middle.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @State private var level: (volume: Bool, start: Double, value: Double)?
@@ -333,8 +335,8 @@ struct MobilePlayerView: View {
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             persistentBar
-            if !inline { lockButton }
-            if !inline && showsSaveFrameButton { saveFrameButton }
+            if !inline && !transportHasLock { lockButton }
+            if !inline && showsSaveFrameButton && !transportHasFrame { saveFrameButton }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
         .playerControlsStyle())
@@ -922,8 +924,11 @@ struct MobilePlayerView: View {
     // MARK: Lock
 
     /// On the left edge, halfway down, as in Bilibili, or on the right when Settings says so (#1922): with the controls
-    /// while unlocked, alone for a moment after a tap while locked.
-    @ViewBuilder private var lockButton: some View {
+    /// while unlocked, alone for a moment after a tap while locked. Settings may put the transport on that same edge
+    /// (`TransportSide`); there the button is drawn unchanged, only placed inside the column (`inColumn`).
+    @ViewBuilder private var lockButton: some View { lockButton(inColumn: false) }
+
+    @ViewBuilder private func lockButton(inColumn: Bool) -> some View {
         let visible = locked ? showsLock : chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .right
         Button {
@@ -942,8 +947,7 @@ struct MobilePlayerView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityLabel(L10n.text(locked ? "Unlock Controls" : "Lock Controls"))
         .accessibilityIdentifier("player.lock")
-        .padding(right ? .trailing : .leading, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+        .modifier(EdgePlacement(inColumn: inColumn, right: right))
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .animation(.easeOut(duration: 0.2), value: visible)
@@ -951,8 +955,10 @@ struct MobilePlayerView: View {
 
     /// Save Frame on the edge across from the lock, as in Bilibili (#2182), when turned on in Settings: the options
     /// menu's Save Frame is three taps away and hides the picture while open. With the controls only, never while
-    /// locked.
-    @ViewBuilder private var saveFrameButton: some View {
+    /// locked. Placed in the column like the lock when the transport sits on its edge.
+    @ViewBuilder private var saveFrameButton: some View { saveFrameButton(inColumn: false) }
+
+    @ViewBuilder private func saveFrameButton(inColumn: Bool) -> some View {
         let visible = !locked && chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .left
         Button {
@@ -967,8 +973,7 @@ struct MobilePlayerView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityLabel(L10n.text("Save Frame"))
         .accessibilityIdentifier("player.saveFrameButton")
-        .padding(right ? .trailing : .leading, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+        .modifier(EdgePlacement(inColumn: inColumn, right: right))
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .animation(.easeOut(duration: 0.2), value: visible)
@@ -1145,7 +1150,15 @@ struct MobilePlayerView: View {
                 }
             }
             .padding(inline ? 8 : 16)
-            if showsTransport { centerRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar) }
+            // The transport in the middle of the picture, or a column on an edge with the lock or the frame button
+            // closing it (`TransportSide`, Settings' Playback Buttons).
+            if showsTransport {
+                if TransportSide.side(transportSide) == .middle {
+                    centerRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar)
+                } else {
+                    sideTransport.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar)
+                }
+            }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -1624,6 +1637,62 @@ struct MobilePlayerView: View {
             }
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
+    }
+
+    /// True while Settings puts the transport on the side the lock itself is on: the column takes the lock as its last
+    /// button (`TransportSide`), so the column stands as one group of four, centred in the picture.
+    private var transportHasLock: Bool {
+        guard !locked else { return false }
+        let side = TransportSide.side(transportSide)
+        return side != .middle && side.rawValue == LockButtonSide.side(lockSide).rawValue
+    }
+
+    /// The same for the frame button, which is across from the lock: four buttons again, and the edge keeps the one
+    /// button left over when the two sides don't match.
+    private var transportHasFrame: Bool {
+        guard !locked, showsSaveFrameButton else { return false }
+        let side = TransportSide.side(transportSide)
+        return side != .middle && (side == .right) == (LockButtonSide.side(lockSide) == .left)
+    }
+
+    /// The same three buttons in a column on an edge, the lock or the frame button closing it, when Settings puts the
+    /// transport there (`TransportSide`): Back, Play/Pause, Forward, then that button — four 44-point circles, as the
+    /// edge buttons are, a gap apart and centred as one group in the picture, so the middle of the picture stays clear.
+    @ViewBuilder private var sideTransport: some View {
+        let side = TransportSide.side(transportSide)
+        let right = side == .right
+        // Not on a watch page's small player: there the row is the picture's only chrome.
+        if !inline, side != .middle {
+            let skips = seekable && !tapsSkip
+            let step = SkipInterval.seconds(skipInterval)
+            VStack(spacing: 10) {
+                if skips {
+                    Button { session.skip(-step); sought() } label: {
+                        Image(systemName: SkipInterval.symbol(forward: false, seconds: step))
+                    }
+                    .buttonStyle(PlayerCircleStyle(size: 44))
+                    .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
+                }
+                Button { session.togglePlayback() } label: {
+                    Image(systemName: session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(PlayerCircleStyle(size: 44))
+                .accessibilityLabel(L10n.text(session.paused ? "Play" : "Pause"))
+                .accessibilityIdentifier("player.playPause")
+                if skips {
+                    Button { session.skip(step); sought() } label: {
+                        Image(systemName: SkipInterval.symbol(forward: true, seconds: step))
+                    }
+                    .buttonStyle(PlayerCircleStyle(size: 44))
+                    .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
+                }
+                if transportHasLock { lockButton(inColumn: true) }
+                if transportHasFrame { saveFrameButton(inColumn: true) }
+            }
+            .padding(right ? .trailing : .leading, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+            .simultaneousGesture(TapGesture().onEnded { keepChrome() })
+        }
     }
 
     /// Previous and Next Episode, small and at the right of the time above the seek bar. Beside ±10 and play, a tap
@@ -3553,6 +3622,23 @@ private final class AVKitParts: @unchecked Sendable {
         if center.nowPlayingInfo?[MPNowPlayingInfoPropertyMediaType] as? UInt == MPNowPlayingInfoMediaType.video.rawValue {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
+        }
+    }
+}
+
+/// Where the lock or the frame button sits: on its own edge, halfway down, or in the transport's column when Settings
+/// put the transport on that same edge (`TransportSide`) — the column's own stack places it there, so the button keeps
+/// its size and its look, and only loses the edge's padding and the frame that centred it.
+private struct EdgePlacement: ViewModifier {
+    let inColumn: Bool
+    let right: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if inColumn {
+            content
+        } else {
+            content
+                .padding(right ? .trailing : .leading, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
         }
     }
 }

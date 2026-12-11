@@ -3192,6 +3192,7 @@
 "Seek" = "快进快退";
 "Rotate" = "旋转";
 "Player Buttons" = "播放器按钮";
+"Playback Buttons" = "播放按钮";
 "Play Sound in Background" = "后台播放声音";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "双击设为“快进快退”时，双击视频左侧或右侧可快退或快进，双击中间可播放或暂停。";
 "With Off, a tap shows or hides the controls at once." = "设为“关”时，轻点一下会立即显示或隐藏控制项。";

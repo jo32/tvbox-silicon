@@ -2376,6 +2376,8 @@ private extension FormSettingsView {
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
+        add(.playbackRow("transportSide"), title: L10n.text("Playback Buttons"), section: secPlayback,
+            keywords: ["transport", "play", "pause", "skip", "forward", "back", "side", "middle", "播放", "暂停", "快进", "快退", "中间", "左侧", "右侧"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
@@ -2638,6 +2640,8 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    /// Where the transport sits (`TransportSide`): the middle, or a column above the lock or the frame button.
+    @StoredSetting(TransportSide.key) private var transportSide = TransportSide.middle.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
@@ -2830,6 +2834,17 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.lockSide")
                 .settingsAnchor(.playbackRow("lockSide"))
+                // The transport in the middle of the picture, or a column on an edge with the lock or the frame
+                // button, as the lock's own edge is chosen (`TransportSide`).
+                Picker(selection: Binding(get: { TransportSide.side(transportSide) }, set: { transportSide = $0.rawValue })) {
+                    Text(L10n.text("Left")).tag(TransportSide.left)
+                    Text(L10n.text("Middle")).tag(TransportSide.middle)
+                    Text(L10n.text("Right")).tag(TransportSide.right)
+                } label: {
+                    FormLabel(symbol: "playpause.fill", tint: .green, title: L10n.text("Playback Buttons"))
+                }
+                .accessibilityIdentifier("settings.transportSide")
+                .settingsAnchor(.playbackRow("transportSide"))
                 Toggle(isOn: $allowsPictureInPicture) {
                     FormLabel(symbol: "pip.fill", tint: .purple, title: L10n.text("Picture in Picture"))
                 }

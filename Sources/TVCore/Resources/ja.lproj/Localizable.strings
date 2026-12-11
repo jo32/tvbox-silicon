@@ -3189,6 +3189,7 @@
 "Seek" = "早送り・早戻し";
 "Rotate" = "回転";
 "Player Buttons" = "プレーヤーのボタン";
+"Playback Buttons" = "再生ボタン";
 "Play Sound in Background" = "バックグラウンドでサウンドを再生";
 "With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses." = "ダブルタップを「早送り・早戻し」にすると、動画の左側または右側のダブルタップで早戻し・早送りし、中央のダブルタップで再生/一時停止します。";
 "With Off, a tap shows or hides the controls at once." = "「オフ」にすると、タップですぐにコントロールを表示または非表示にします。";
