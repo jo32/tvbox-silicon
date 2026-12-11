@@ -188,6 +188,7 @@ struct SourceSkipButton: View {
 /// the outro is skipped, with Cancel, so a wrong time can be put right on the spot.
 struct SkipNoticeView: View {
     let session: PlaybackSession
+    var bottom: CGFloat = 96
     var body: some View {
         if let notice = session.skipNotice {
             HStack(spacing: 12) {
@@ -212,7 +213,7 @@ struct SkipNoticeView: View {
             .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
             .foregroundStyle(.white)
             .animation(.smooth(duration: 0.25), value: notice)
-            .padding(.leading, 20).padding(.bottom, 96)
+            .padding(.leading, 20).padding(.bottom, bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .transition(.opacity)
             .accessibilityIdentifier("player.skipNotice")
