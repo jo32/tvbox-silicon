@@ -79,6 +79,7 @@ struct AudienceProfileView: View {
         }
         #endif
         #endif
+        .audiencePage(allowed: isMine || audienceLineupsVisible)
     }
 
     // MARK: Parts
@@ -421,6 +422,7 @@ struct AudienceHistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #endif
+        .audiencePage(allowed: AccountStore.shared.account?.social?.id == id || audienceLineupsVisible)
     }
 
     private func loadMore() async {
@@ -634,6 +636,7 @@ struct AudienceRecommendationsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #endif
+        .audiencePage(allowed: mine || audienceLineupsVisible)
     }
 
     private func loadMore() async {
