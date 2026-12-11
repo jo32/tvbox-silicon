@@ -408,9 +408,7 @@ struct AccountView: View {
         let history = Binding(get: { social.showsHistory }, set: { on in setHistoryShown(on) })
         let footer = L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")
             + (social.sharing ? "\n\n" + L10n.text("People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.") : "")
-        SettingsGroup(title: L10n.text("Audience"), footer: footer + "
-
-" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) {
+        SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) {
             showFacesRow
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
