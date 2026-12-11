@@ -39,10 +39,11 @@ import Testing
     ]
     let order = SourceOrder(defaults: defaults)
     // Moving "d" to the top of the whole order moves it to the top of its own group; groups keep their places.
+    // The Pinned group is the exception: it stays in pin order, so its menu's moves show (#6029).
     order.save([sites[3], sites[1], sites[0], sites[2]], origin: origin)
     let arranged = order.arrange(groups, origin: origin)
     #expect(arranged.map(\.id) == ["pinned", "https://example.com/sub"])
-    #expect(arranged.map { $0.sites.map(\.key) } == [["b", "a"], ["d", "c"]])
+    #expect(arranged.map { $0.sites.map(\.key) } == [["a", "b"], ["d", "c"]])
 }
 
 /// Thousands of sources (#4088): the saved ones first in the saved order, the rest after them in the order given,

@@ -6,13 +6,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { layout, dataDir, ensureDir } from './paths.mjs';
-import { fetchBytes } from './fetch.mjs';
+import { download } from './download.mjs';
 import { runtimeOf, kindOf, scriptURL, extString, pluginURL } from './subscription.mjs';
 import { wrap } from './sandbox.mjs';
+import { Failure } from './errors.mjs';
 
-export class Failure extends Error {
-    constructor(message, { code, diag, envelope } = {}) { super(message); this.code = code; this.diag = diag ?? []; this.envelope = envelope; }
-}
+export { Failure };
 
 const NOISE = ['Stub!', '127.0.0.1/shutdown', 'at java.base', 'at com.github.unidbg', 'at tvbox.runtime'];
 export function interesting(stderr) {
@@ -39,14 +38,6 @@ export function cleanup() {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
-
-// Spider code fetched once per run; JARs are shared by every site of a subscription.
-const downloads = new Map();
-async function download(url) {
-    const key = url.href;
-    if (!downloads.has(key)) downloads.set(key, fetchBytes(url, { timeout: 60000 }).then(r => r.data));
-    try { return await downloads.get(key); } catch (error) { downloads.delete(key); throw new Failure(`download failed: ${url.href}: ${error.message}`); }
-}
 
 export class HostSession {
     // site: subscription entry; origin: subscription URL; jar: subscription-level spider URL or null.

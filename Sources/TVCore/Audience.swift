@@ -232,6 +232,28 @@ public enum Audience {
         return try JSONDecoder().decode(Page.self, from: data)
     }
 
+    /// What people watch on Yingxia lately: the works the most sharing people watched, hottest first.
+    public struct Popular: Codable, Sendable {
+        public struct Entry: Codable, Hashable, Sendable {
+            public var work: String
+            /// How many people watched it in the last `days`.
+            public var count: Int
+            public init(work: String, count: Int) { self.work = work; self.count = count }
+            public var title: (type: TMDBMatch.MediaType, id: Int)? { Audience.title(of: work) }
+        }
+        public var days: Int
+        public var works: [Entry]
+    }
+
+    /// The most watched titles of the last `days` (1-30), hottest first, at most 30 (yingxia-accounts GET /v1/popular).
+    public static func popular(days: Int = 7, session: URLSession = .shared) async throws -> Popular {
+        var parts = URLComponents(url: AccountService.base.appending(path: "v1/popular"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
+        let (data, response) = try await session.data(from: parts.url!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
+        return try JSONDecoder().decode(Popular.self, from: data)
+    }
+
     /// What the player reports for a TMDB match: the title as a whole, and the episode in TMDB's numbering.
     public static func report(for item: TraktScrobble.Item) -> (work: String, season: Int?, episode: Int?) {
         switch item {
