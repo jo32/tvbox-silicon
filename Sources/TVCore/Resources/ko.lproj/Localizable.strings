@@ -648,6 +648,8 @@
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "체크한 소스가 표시됩니다. 숨긴 소스는 ‘지금 보기’와 검색에 나타나지 않습니다.";
 "Show All Sources" = "모든 소스 표시";
+"Hide All Sources" = "모든 소스 숨기기";
+"Hide all %lld sources?" = "소스 %lld개를 모두 숨길까요?";
 "Show All" = "모두 표시";
 "Hide All" = "모두 숨기기";
 "Pinned Sources" = "고정된 소스";
