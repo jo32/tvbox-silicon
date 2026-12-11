@@ -518,6 +518,10 @@
 "The server closed the connection early." = "The server closed the connection early.";
 "Not enough storage: this needs %@ more, and %@ is free." = "Not enough storage: this needs %@ more, and %@ is free.";
 "Offline Cache" = "Offline Cache";
+"Delete Cached Items After" = "Delete Cached Items After";
+"Never" = "Never";
+"%lld days" = "%lld days";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept.";
 "Portrait Playback for Offline Downloads" = "Portrait Playback for Offline Downloads";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation.";
 "This cached video is no longer on this device." = "This cached video is no longer on this device.";
@@ -3400,6 +3404,7 @@
 "Plain" = "Plain";
 "Capsules" = "Capsules";
 "Colorful" = "Colorful";
+"Badges" = "Badges";
 "Hardware Decoding" = "Hardware Decoding";
 "Dynamic Range" = "Dynamic Range";
 "Video Format" = "Video Format";
@@ -3805,7 +3810,7 @@
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
 "Badge Pack" = "Badge Pack";
 "Badge Pack URL" = "Badge Pack URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags.";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.";
 "This badge pack can't be read." = "This badge pack can't be read.";
 "%@ badges" = "%@ badges";
 

@@ -1317,7 +1317,9 @@ private enum CachedShowAction: Identifiable {
 private extension View {
     @ViewBuilder func cachedShowAction(_ action: Binding<CachedShowAction?>) -> some View {
         #if os(tvOS)
-        fullScreenCover(item: action) { $0.content }
+        // A tvOS fullScreenCover is transparent underneath, so the content brings its own
+        // backdrop; without one the delete page floats unreadably over the cache page (#5269).
+        fullScreenCover(item: action) { $0.content.screenBackdrop() }
         #else
         sheet(item: action) { $0.content }
         #endif

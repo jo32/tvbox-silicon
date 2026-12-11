@@ -21,7 +21,7 @@ export function helperPath() {
 // The app sizes the heap from the device's memory: 1/16 of it, between 128 MB (Apple TV HD, 2 GB) and 256 MB.
 export const HEAP = { iphone: 256 << 20, tv: 128 << 20 };
 
-class Helper {
+export class Helper {
     constructor(file, memory, onLog) {
         this.child = track(spawn(file, [String(memory), String(12 << 20)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }));
         this.buffer = Buffer.alloc(0); this.waiters = []; this.stderr = '';
@@ -54,6 +54,37 @@ class Helper {
     close() { try { this.child.stdin.end('Q\n'); } catch { } setTimeout(() => { if (!this.exited) this.child.kill('SIGKILL'); }, 1500).unref(); }
 }
 
+/// The helper + host bridge, shared by TVBox spiders and Venera comic sources (both run on the app's QuickJS).
+export class QuickJSRunner {
+    constructor({ helper, bridge, onTrace }) {
+        Object.assign(this, { helper, bridge, onTrace });
+    }
+    // One command; answers the helper's __host calls until its result frame arrives.
+    async run(tag, seconds, ...parts) {
+        this.bridge.deadline = Date.now() + seconds * 1000;
+        if (tag === 'M') this.helper.send(`M ${seconds} ${parts[0].length} ${parts[1].length}`, ...parts);
+        else this.helper.send(`C ${seconds} ${parts[0].length}`, parts[0]);
+        for (; ;) {
+            const frame = await this.helper.next();
+            if (frame.tag === 'R') return frame.parts[0] === null ? null : frame.parts[0].toString('utf8');
+            if (frame.tag !== 'H') throw new Failure(`unexpected frame ${frame.tag} from the QuickJS helper`);
+            const operation = frame.parts[0].toString('utf8'), argument = frame.parts[1].toString('utf8');
+            let answer;
+            try { answer = await this.bridge.answer(operation, argument); }
+            catch (error) { answer = '\x01' + (error instanceof HostError ? error.message : String(error?.message ?? error)); }
+            if (operation === 'http' && this.onTrace) this.onTrace(argument, answer);
+            if (answer === null || answer === undefined) this.helper.send('A -1');
+            else { const bytes = Buffer.from(String(answer), 'utf8'); this.helper.send(`A ${bytes.length}`, bytes); }
+        }
+    }
+    async evaluate(expression, seconds) {
+        const text = await this.run('C', seconds, Buffer.from(expression, 'utf8'));
+        if (text === null) return { error: 'The script runtime stopped' };
+        try { return JSON.parse(text); } catch { return { error: 'unreadable script result: ' + text.slice(0, 300) }; }
+    }
+    close() { this.helper?.close(); }
+}
+
 export class QuickJSCaller {
     constructor({ site, origin, device, onLog }) {
         Object.assign(this, { site, origin, device, onLog });
@@ -74,11 +105,12 @@ export class QuickJSCaller {
         const profile = path.join(dataDir(), 'profiles-ios', crypto.createHash('sha256').update(`${this.site.key}\n${this.origin.href}`).digest('hex').slice(0, 24));
         this.bridge = new ScriptBridge({ assets: L.quickjs, profile, label: this.site.key, onLog: text => this.log(`[log] ${text}\n`) });
         this.helper = new Helper(file, HEAP[this.device] ?? HEAP.iphone, text => this.log(text));
+        this.runner = new QuickJSRunner({ helper: this.helper, bridge: this.bridge });
         const prelude = this.bridge.bundled('assets://tvbox/prelude.js');
         if (prelude === null) throw new Failure(`the app's prelude is missing from ${L.quickjs}`);
-        const error = await this.run('M', 60, Buffer.from('assets://tvbox/prelude.js'), Buffer.from(prelude));
+        const error = await this.runner.run('M', 60, Buffer.from('assets://tvbox/prelude.js'), Buffer.from(prelude));
         if (error) throw new Failure(`Plugin error: ${error.slice(0, 300)}`, { code: 'script_error' });
-        const envelope = await this.evaluate(`__tvbox.init(${JSON.stringify({ api: script.href, key: this.site.key, ext })})`, 60);
+        const envelope = await this.runner.evaluate(`__tvbox.init(${JSON.stringify({ api: script.href, key: this.site.key, ext })})`, 60);
         if (envelope?.value?.ready === undefined) {
             const failure = envelope?.value?.error ?? envelope?.error ?? 'The script did not start';
             throw new Failure(`Plugin error: ${String(failure).slice(0, 300)}`, { code: 'script_error' });
@@ -88,37 +120,12 @@ export class QuickJSCaller {
 
     log(text) { this.logs += text; this.onLog?.(text); }
 
-    // One command; answers the helper's __host calls until its result frame arrives.
-    async run(tag, seconds, ...parts) {
-        this.bridge.deadline = Date.now() + seconds * 1000;
-        if (tag === 'M') this.helper.send(`M ${seconds} ${parts[0].length} ${parts[1].length}`, ...parts);
-        else this.helper.send(`C ${seconds} ${parts[0].length}`, parts[0]);
-        for (; ;) {
-            const frame = await this.helper.next();
-            if (frame.tag === 'R') return frame.parts[0] === null ? null : frame.parts[0].toString('utf8');
-            if (frame.tag !== 'H') throw new Failure(`unexpected frame ${frame.tag} from the QuickJS helper`);
-            const operation = frame.parts[0].toString('utf8'), argument = frame.parts[1].toString('utf8');
-            let answer;
-            try { answer = await this.bridge.answer(operation, argument); }
-            catch (error) { answer = '\x01' + (error instanceof HostError ? error.message : String(error?.message ?? error)); }
-            if (operation === 'http' && this.onTrace) this.onTrace(argument, answer);
-            if (answer === null || answer === undefined) this.helper.send('A -1');
-            else { const bytes = Buffer.from(String(answer), 'utf8'); this.helper.send(`A ${bytes.length}`, bytes); }
-        }
-    }
-
-    async evaluate(expression, seconds) {
-        const text = await this.run('C', seconds, Buffer.from(expression, 'utf8'));
-        if (text === null) return { error: 'The script runtime stopped' };
-        try { return JSON.parse(text); } catch { return { error: 'unreadable script result: ' + text.slice(0, 300) }; }
-    }
-
     async call(params) {
         const started = Date.now();
         this.logs = '';
         try { if (!this.started) await this.start(); }
         catch (failure) { failure.log = this.logs; failure.ms = Date.now() - started; throw failure; }
-        const envelope = await this.evaluate(`__tvbox.call(${JSON.stringify(params)})`, 60);
+        const envelope = await this.runner.evaluate(`__tvbox.call(${JSON.stringify(params)})`, 60);
         const value = envelope.value && typeof envelope.value === 'object' ? envelope.value : { error: envelope.error ?? 'The script failed', errorCode: 'script_error' };
         return decode(value, this.logs, Date.now() - started);
     }
