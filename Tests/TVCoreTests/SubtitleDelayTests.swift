@@ -3,7 +3,8 @@ import Testing
 @testable import TVCore
 
 @Test func subtitleDelayKeepsItsRange() {
-    #expect(SubtitleDelay.clamped(-2) == 0)
+    #expect(SubtitleDelay.clamped(-2) == -2)
+    #expect(SubtitleDelay.clamped(-40) == -30)
     #expect(SubtitleDelay.clamped(4.5) == 4.5)
     #expect(SubtitleDelay.clamped(99) == 30)
     #expect(SubtitleDelay.clamped(.nan) == 0)
