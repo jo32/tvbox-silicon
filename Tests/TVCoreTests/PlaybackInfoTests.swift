@@ -148,5 +148,13 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     defaults.set("bitrate,fileSize", forKey: PlaybackTagStyle.hiddenKey)
     #expect(PlaybackTagStyle.load(defaults) == style)
     defaults.set("sparkly", forKey: PlaybackTagStyle.lookKey)
-    #expect(PlaybackTagStyle.load(defaults).look == .plain)
+    #expect(PlaybackTagStyle.load(defaults).look == .badges)
+
+    // #6001: badges are a look of their own. No saved look keeps what the viewer saw before: the default pack's
+    // badges, or the plain tags when the address was cleared. A picked look stands without deleting the address.
+    #expect(PlaybackTagStyle.look(stored: nil, badgeAddress: nil) == .badges)
+    #expect(PlaybackTagStyle.look(stored: nil, badgeAddress: "") == .plain)
+    #expect(PlaybackTagStyle.look(stored: "capsules", badgeAddress: BadgePack.defaultAddress) == .capsules)
+    #expect(PlaybackTagStyle.look(stored: "plain", badgeAddress: BadgePack.defaultAddress) == .plain)
+    #expect(PlaybackTagStyle.look(stored: "badges", badgeAddress: "") == .badges)
 }

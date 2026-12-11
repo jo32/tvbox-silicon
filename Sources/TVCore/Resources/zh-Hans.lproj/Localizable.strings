@@ -3400,6 +3400,7 @@
 "Plain" = "简洁";
 "Capsules" = "胶囊";
 "Colorful" = "多彩";
+"Badges" = "徽章";
 "Hardware Decoding" = "硬件解码";
 "Dynamic Range" = "动态范围";
 "Video Format" = "视频格式";
@@ -3805,7 +3806,7 @@
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包地址";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "徽章包是一个包含匹配规则和图片的 JSON 文件，格式与 UZN、Rex 相同。设置后，徽章会代替标签显示。地址留空则显示标签。";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "徽章包是一个包含匹配规则和图片的 JSON 文件，格式与 UZN、Rex 相同。上面的样式选“徽章”时，徽章会代替标签显示。";
 "This badge pack can't be read." = "无法读取此徽章包。";
 "%@ badges" = "%@ 个徽章";
 
