@@ -545,6 +545,7 @@
 "Pause All" = "모두 일시 정지";
 "Videos" = "동영상";
 "Cancel All" = "모두 취소";
+"Cancel all %lld cached items?" = "캐시 %lld개를 모두 취소할까요?";
 "Retry All" = "모두 다시 시도";
 "%@ left" = "%@ 남음";
 "Storage" = "저장 공간";
@@ -652,6 +653,8 @@
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "체크한 소스가 표시됩니다. 숨긴 소스는 ‘지금 보기’와 검색에 나타나지 않습니다.";
 "Show All Sources" = "모든 소스 표시";
+"Hide All Sources" = "모든 소스 숨기기";
+"Hide all %lld sources?" = "소스 %lld개를 모두 숨길까요?";
 "Show All" = "모두 표시";
 "Hide All" = "모두 숨기기";
 "Pinned Sources" = "고정된 소스";
@@ -2510,6 +2513,9 @@
 "Released %@" = "%@ 발매";
 "My Playlists" = "나의 플레이리스트";
 "Add to Playlist" = "플레이리스트에 추가";
+"Added to “%@”" = "‘%@’에 추가했습니다";
+"Already in “%@”" = "이미 ‘%@’에 있습니다";
+"Moved to “%@”" = "‘%@’ 플레이리스트로 이동했습니다";
 "New Playlist" = "새로운 플레이리스트";
 "Remove from Playlist" = "플레이리스트에서 제거";
 "Delete Playlist" = "플레이리스트 삭제";
@@ -3586,6 +3592,9 @@
 "Adding to the playlist…" = "플레이리스트에 추가하는 중…";
 "Added to the playlist" = "플레이리스트에 추가함";
 
+"CarPlay Long Lines" = "CarPlay 긴 가사";
+"Scrolling" = "스크롤";
+"Full Line" = "전체 줄";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "새로운 플레이리스트…";
 "Move to Playlist" = "플레이리스트로 이동";
@@ -3877,3 +3886,8 @@
 "Cookies and sign-ins for sources" = "소스용 쿠키 및 로그인 정보";
 "Variables" = "변수";
 "Popular on Yingxia" = "영샤에서 인기";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "시청한 사람 표시";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "둘러보기의 커버에 해당 작품을 본 사람들의 프로필 사진을 표시합니다. 끄면 커버에서는 숨겨지지만 작품 페이지에서는 계속 볼 수 있습니다.";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";

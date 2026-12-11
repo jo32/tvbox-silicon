@@ -412,7 +412,8 @@ struct MangaReaderView: View {
         .toolbar(store.music.presentsPlayer ? .automatic : .hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { store.hidesSidebar = true }
-        .onDisappear { store.hidesSidebar = false }
+        .onDisappear { store.hidesSidebar = false; store.readerChromeVisible = true }
+        .onChange(of: chrome, initial: true) { _, shown in store.readerChromeVisible = shown }
         #endif
         #if os(tvOS)
         .onExitCommand { if chrome { close() } else { withAnimation { chrome = true } } }
