@@ -1581,8 +1581,17 @@ import TVCore
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
         var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
                                         folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
-        // The viewer's own order, while it is on, orders the sources inside each group too.
-        if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
+        // The viewer's own order, while it is on, orders the sources inside each group too. The Pinned group is left
+        // alone: it is in pin order, which its menu's moves set (#6029), and the page's own order put a pinned source
+        // back where it was whichever way it was moved.
+        if sourceOrder.enabled {
+            groups = groups.map { group in
+                guard group.kind != .pinned else { return group }
+                var arranged = group
+                arranged.sites = sourceOrder.arrange(group.sites, origin: config.origin)
+                return arranged
+            }
+        }
         rememberSiteLists(stamp)
         groupsCache[includeHidden] = groups
         return groups
