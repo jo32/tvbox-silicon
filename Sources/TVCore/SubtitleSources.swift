@@ -72,6 +72,13 @@ public actor SubtitleSourceLibrary {
 
     public func hasEnabledSources() async -> Bool { await items().contains(where: \.enabled) }
 
+    /// An added source's kept script, for a backup; nil for the app's own, and when the kept copy is gone (the
+    /// backup then carries its address, and a restore fetches it again).
+    public func keptScript(for id: String) -> String? {
+        guard let item = saved.first(where: { $0.id == id }), !item.builtIn else { return nil }
+        return try? String(contentsOf: file(id), encoding: .utf8)
+    }
+
     public func setEnabled(_ id: String, _ enabled: Bool) {
         guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
         saved[index].enabled = enabled

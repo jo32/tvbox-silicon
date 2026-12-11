@@ -1360,6 +1360,8 @@ struct FormSettingsView: View {
                               subtitle: L10n.text("Offer 0.1× steps from 0.5× to 2× in the player and here."))
                 }
                 .settingsSwitch()
+                // Turning fine steps off can leave the picker below showing a speed its menu no longer offers.
+                .onChange(of: fineSpeedControl) { _, _ in startSpeed = PlaybackSpeed.load() }
                 // The speed every new title starts at, as on iPhone and iPad (the player's own menu changes this title's).
                 Picker(selection: Binding(get: { startSpeed }, set: { startSpeed = $0; PlaybackSpeed.save($0) })) {
                     ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
@@ -2013,7 +2015,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2356,6 +2358,8 @@ private extension FormSettingsView {
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
+        add(.playbackRow("loadingAnimation"), title: L10n.text("Loading Animation"), section: secPlayback,
+            keywords: ["loading", "animation", "spinner", "dots", "加载", "动画", "加载动画"])
         add(.playbackRow("scrubThumbnails"), title: L10n.text("Scrub Preview Thumbnails"), section: secPlayback,
             keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"])
         add(.playbackRow("startSpeed"), title: L10n.text("Start Speed"), section: secPlayback,
@@ -2380,6 +2384,8 @@ private extension FormSettingsView {
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "按钮", "投屏", "画面尺寸", "旋转", "截图"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
+        add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
+            keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
@@ -2745,6 +2751,8 @@ struct PlaybackSettingsView: View {
                               subtitle: L10n.text("Offer 0.1× steps from 0.5× to 2× in the player and here."))
                 }
                 .settingsSwitch()
+                // Turning fine steps off can leave the picker below showing a speed its menu no longer offers.
+                .onChange(of: fineSpeedControl) { _, _ in playbackSpeed = PlaybackSpeed.load() }
                 Picker(selection: Binding(get: { playbackSpeed }, set: { playbackSpeed = $0; PlaybackSpeed.save($0) })) {
                     ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
                 } label: {

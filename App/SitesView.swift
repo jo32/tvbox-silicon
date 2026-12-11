@@ -86,18 +86,34 @@ struct SitesView: View {
     private static var savedFold: Set<String> { Set(UserDefaults.standard.stringArray(forKey: foldKey) ?? []) }
     /// The sources two subscriptions carry under the same api, the later copies to hide (#4026): the first
     /// keeps its page, pins and order, so nothing the viewer relies on disappears.
+    ///
+    /// A plugin that serves several places is not one source: four Emby servers share `builtin.emby`'s api and its
+    /// plugin, and only the address in `ext` tells them apart, so hiding repeats kept one of the four (#5992).
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
         var seen = Set<String>()
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
             for site in group.sites {
-                let api = site.api.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !api.isEmpty else { continue }
-                if seen.contains(api) { later.append(site) } else { seen.insert(api) }
+                let key = Self.duplicateKey(site)
+                guard !key.isEmpty else { continue }
+                if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
         }
         return later
+    }
+
+    /// What makes two entries the same source: the api, and the address in `ext` when the entry names one — an Emby
+    /// server, a folder, a playlist. An entry without an `ext` is known by its api alone, as before. Keys sorted, so
+    /// two entries written with the same fields in another order compare equal.
+    private static func duplicateKey(_ site: Site) -> String {
+        let api = site.api.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !api.isEmpty else { return "" }
+        guard let ext = site.raw["ext"] else { return api }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let text = (try? encoder.encode(ext)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return api + "\n" + text
     }
 
     private func hideDuplicates() {

@@ -161,6 +161,9 @@ struct WatchNowPhonePage: View {
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowPhoneHeading(title: L10n.text("Pinned Sources"), action: { openSection(.sites) })
+                        // The cards below have their own pin menu (#5899); put the section jump on the
+                        // heading instead, so a long press on a card shows only that card's menu.
+                        .contextMenu { jumpMenu(in: section, jump: jump) }
                     LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
                         ForEach(pinned) { site in
                             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
@@ -171,7 +174,6 @@ struct WatchNowPhonePage: View {
                     .padding(.horizontal, DiscoverLayout.gutter)
                 }
                 .accessibilityIdentifier("home.pinnedSources")
-                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
