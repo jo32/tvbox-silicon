@@ -58,6 +58,7 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @StoredSetting(MusicBarPlacement.key) private var musicBarPlacement: MusicBarPlacement = .everywhere
     #endif
     /// Navigation paths live here rather than in each tab's `@State`: `TabView` rebuilds its pages (iOS 17's
     /// `.id(tabs)`, and a tab whose identity changes), which dropped the stack and sent the viewer back to the
@@ -311,7 +312,7 @@ struct RootView: View {
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
-            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
+            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs && musicBarPlacement.shows(in: store.section))
             // Opened from the mini player; swiping down closes it, as in Music.
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
