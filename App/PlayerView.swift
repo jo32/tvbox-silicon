@@ -114,7 +114,7 @@ struct PlaybackView: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
-    @State private var showsSubtitleSettings = false    @StoredSetting("subtitleLiveActivity") private var subtitleLiveActivity = true
+    @State private var showsSubtitleSettings = false;    @StoredSetting("subtitleLiveActivity") private var subtitleLiveActivity = true
     @State private var showsEpisodes = false
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
@@ -2755,7 +2755,7 @@ private struct DesktopPlaybackView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
-    @State private var showsSubtitleSettings = false
+    @State private var showsSubtitleSettings = false;
     @State private var showsSkip = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
