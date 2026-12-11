@@ -77,7 +77,9 @@ public enum ImportedFiles {
         let name = file.lastPathComponent.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         guard !name.isEmpty else { throw TVError.invalidURL }
         let data = try read(file)
-        guard data.count <= 20_000_000 else { throw TVError.unsupported(L10n.text("The playlist exceeds 20 MB. Use a smaller subscription.")) }
+        // A picked subscription can be a single-spider script: complete ones run past 20 MB (#5824), so the cap
+        // matches the subscription download limit instead of its own smaller one.
+        guard data.count <= HTTPClient.subscriptionLimit else { throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", HTTPClient.subscriptionLimit / 1_000_000)) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appending(path: name), options: .atomic)
         return address(name)
