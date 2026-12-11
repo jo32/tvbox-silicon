@@ -2046,6 +2046,13 @@ struct SeekBar<Accessory: View>: View {
     /// How often the playing bar is drawn: each time its handle moves about half a point, at most 60 times a second, and
     /// at least twice a second for the time beside it. A film's handle moves a tenth of a point a second, and the bar
     /// was drawn on every frame of a 120 Hz screen while the controls showed (#1428).
+    private var barHeight: CGFloat {
+        #if os(macOS)
+        return 40
+        #else
+        return 32
+        #endif
+    }
     static func frameInterval(duration: Double, width: CGFloat) -> Double {
         guard duration.isFinite, duration > 0, width > 0 else { return 0.5 }
         return min(0.5, max(1.0 / 60, duration / Double(width) / 2))
@@ -2085,7 +2092,7 @@ struct SeekBar<Accessory: View>: View {
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .offset(x: x - (held ? 12 : 7))
             }
-            .frame(maxWidth: .infinity, minHeight: 32)
+            .frame(maxWidth: .infinity, minHeight: barHeight)
             .contentShape(Rectangle())
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(DragGesture(minimumDistance: 0)
@@ -2130,6 +2137,12 @@ struct SeekBar<Accessory: View>: View {
             clock.scrub(to: value, secondsPerPoint: duration / Double(width))
         }
         guard let begin = drag else { return }
+        #if os(macOS)
+        let absoluteTarget = duration * Double(min(max(0, gesture.location.x / width), 1))
+        if ScrubPreview.ticks(from: clock.scrubbing ?? begin.position, to: absoluteTarget, marks: marks, duration: duration) { ticks += 1 }
+        clock.scrub(to: absoluteTarget, secondsPerPoint: duration / Double(width))
+        return
+        #endif
         let away = abs(gesture.location.y - begin.location.y)
         let wanted = away > 150 ? 0.1 : away > 100 ? 0.25 : away > 50 ? 0.5 : 1
         if wanted != fineness {
