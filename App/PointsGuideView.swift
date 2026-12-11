@@ -84,7 +84,7 @@ struct PointsGuideView: View {
                 ForEach(items) { item in card(item) }
                 fairPlay
             }
-            .padding(.horizontal, Layout.gutter).padding(.top, 20).padding(.bottom, 40)
+            .padding(.horizontal, Layout.gutter).padding(.top, 20).padding(.bottom, 120)
             .frame(maxWidth: Layout.settingsWidth)
             .frame(maxWidth: .infinity)
         }
