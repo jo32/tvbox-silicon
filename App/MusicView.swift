@@ -425,13 +425,20 @@ enum MusicLayout {
 
 /// The Music page with nothing searched: continue listening, shelves to browse, and what played recently.
 private struct MusicHome: View {
+#if !os(tvOS)
+    @StoredSetting(MusicBarPlacement.key) private var placement: MusicBarPlacement = .everywhere
+#endif
     @Environment(Store.self) private var store
     let openSettings: () -> Void
 
     var body: some View {
         let library = store.music.library
         let browse = store.musicBrowse
+#if os(tvOS)
         let resumable = store.music.track == nil ? library.resumePoint : nil
+#else
+        let resumable = placement == .everywhere && store.music.track == nil ? library.resumePoint : nil
+#endif
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && store.playlists.playlists.isEmpty
