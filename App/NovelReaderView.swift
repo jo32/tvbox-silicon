@@ -649,7 +649,8 @@ struct NovelReaderView: View {
         .toolbar(.hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { appStore.hidesSidebar = true }
-        .onDisappear { appStore.hidesSidebar = false }
+        .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
+        .onChange(of: chrome, initial: true) { _, shown in appStore.readerChromeVisible = shown }
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.downArrow, .space, .pageDown, .rightArrow]) { _ in turn(forward: true); return .handled }
