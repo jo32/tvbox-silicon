@@ -75,15 +75,22 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
 @MainActor @Observable public final class MusicPlaylists {
     public private(set) var playlists: [MusicPlaylist] = []
     private let defaults: UserDefaults
-    private static let storageKey = "musicPlaylists"
     /// Called after the listener changes the playlists (not after `adopt`), for iCloud sync (#1982).
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
-    public init(defaults: UserDefaults = .standard) {
+    /// How the playlists are saved: as JSON, or (Apple TV) compressed (#6152): see `Storage`.
+    private let compresses: Bool
+
+    #if os(tvOS)
+    nonisolated public static let compressesByDefault = true
+    #else
+    nonisolated public static let compressesByDefault = false
+    #endif
+
+    public init(defaults: UserDefaults = .standard, compresses: Bool = MusicPlaylists.compressesByDefault) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
-            playlists = saved
-        }
+        self.compresses = compresses
+        if let saved = Storage.load(defaults) { playlists = saved }
     }
 
     public func playlist(_ id: String) -> MusicPlaylist? { playlists.first { $0.id == id } }
@@ -168,8 +175,44 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         onChange?()
     }
 
-    fileprivate func save() {
-        if let data = try? JSONEncoder().encode(playlists) { defaults.set(data, forKey: Self.storageKey) }
+    fileprivate func save() { Storage.save(playlists, to: defaults, compressed: compresses) }
+
+    /// The saved playlists. tvOS aborts an app whose user defaults pass 1 MB (an Apple TV simulator dies on a 1.1 MB
+    /// value), and iCloud sync brings up to `MusicPlaylistSync.budget` (600 KB) of songs from the phone: an imported
+    /// playlist of about 800 songs beside the rest of the defaults stopped the TV app at every launch, since every launch
+    /// merged the playlist again (#6152). Apple TV keeps them compressed under their own key (songs compress about 4.5:1),
+    /// and keeps the last copy that fitted rather than save one that would still be too big.
+    enum Storage {
+        static let storageKey = "musicPlaylists"
+        /// Where Apple TV keeps them, LZFSE-compressed.
+        static let compressedKey = "musicPlaylists.lzfse"
+        /// The most the compressed playlists may take in Apple TV's defaults.
+        static let compressedLimit = 384 * 1024
+
+        static func load(_ defaults: UserDefaults) -> [MusicPlaylist]? {
+            if let packed = defaults.data(forKey: compressedKey),
+               let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
+               let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                return saved
+            }
+            guard let data = defaults.data(forKey: storageKey) else { return nil }
+            return try? JSONDecoder().decode([MusicPlaylist].self, from: data)
+        }
+
+        static func save(_ playlists: [MusicPlaylist], to defaults: UserDefaults, compressed: Bool) {
+            guard let data = try? JSONEncoder().encode(playlists) else { return }
+            guard compressed else { defaults.set(data, forKey: storageKey); return }
+            guard let packed = try? (data as NSData).compressed(using: .lzfse) as Data else { return }
+            // Synced songs alone come to about 130 KB compressed; only a vast list made on the TV itself gets here. The
+            // last copy that fitted stays.
+            guard packed.count <= compressedLimit else {
+                Diagnostics.shared.record(.warning, "music", "playlists are \(packed.count) bytes compressed, over the \(compressedLimit) byte limit; not saved")
+                return
+            }
+            defaults.set(packed, forKey: compressedKey)
+            // The JSON copy an earlier version saved goes, so the two never take room together.
+            defaults.removeObject(forKey: storageKey)
+        }
     }
 }
 
