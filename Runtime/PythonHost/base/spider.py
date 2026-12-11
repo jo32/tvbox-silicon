@@ -94,13 +94,18 @@ def _drive_value(runtime, key):
 class Env:
     """`Spider.env`, drpy-node's `ENV`: `self.env.get('quark_cookie')`. Drive keys (`_DRIVE_KEYS`) are the app's sign-ins,
     read only as the viewer allowed; `set` hands a renewed one back to the app, which keeps it while it names the same
-    account. Any other key is the source's own value, kept with its profile like `local`."""
+    account. The viewer's own values (Source Variables) come with the call too, under any key. Any other key is the
+    source's own value, kept with its profile like `local`."""
 
     def __init__(self, spider):
         self._spider = spider
 
     def get(self, key, default=''):
         key = str(key)
+        # What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
+        given = (getattr(_runtime_of(self._spider), 'drives', None) or {}).get(key)
+        if isinstance(given, str) and given:
+            return given
         if key in _DRIVE_KEYS:
             return _drive_value(_runtime_of(self._spider), key) or default
         value = self._spider.local.get('env:' + key)

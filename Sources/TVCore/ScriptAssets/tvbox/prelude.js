@@ -166,8 +166,9 @@ let drives = {}, driveRequests = new Set(), driveUpdates = {};
 const ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
-        if (!driveKeys.has(key)) return local.get('ENV', key) || fallback;
+        // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
         if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (!driveKeys.has(key)) return local.get('ENV', key) || fallback;
         driveRequests.add(key);
         return fallback;
     },

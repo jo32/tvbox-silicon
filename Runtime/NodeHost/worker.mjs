@@ -48,8 +48,9 @@ function keepOwn(values) { try { fs.writeFileSync(envFile, JSON.stringify(values
 globalThis.ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
-        if (!driveKeys.has(key)) return ownValues()[key] || fallback;
+        // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
         if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (!driveKeys.has(key)) return ownValues()[key] || fallback;
         parentPort.postMessage({ driveRequest: key });
         return fallback;
     },

@@ -46,6 +46,32 @@ public struct DriveKey: Sendable {
     let account: String?
 }
 
+/// A subscription's answer for one drive.
+public enum DriveAnswer: String, CaseIterable, Sendable {
+    case allowed, denied
+    /// No answer yet: the source's first read asks.
+    case asks
+}
+
+/// One value `ENV` holds for a subscription (Source Variables).
+public struct SourceVariableEntry: Identifiable, Sendable {
+    public enum Origin: Sendable {
+        case drive(DriveKind, DriveAnswer)
+        case custom(SourceVariable)
+    }
+    public let key: String
+    public let value: String
+    public let origin: Origin
+    /// Whether sources get it: an allowed sign-in or the viewer's own value that no other value replaces.
+    public let sent: Bool
+    public var id: String {
+        switch origin {
+        case .drive: "drive:" + key
+        case .custom(let variable): variable.id.uuidString
+        }
+    }
+}
+
 /// A subscription's answers: the drives its sources may read, and the ones the viewer refused.
 public struct DriveGrant: Codable, Hashable, Identifiable, Sendable {
     /// The subscription's address.
@@ -143,18 +169,21 @@ public actor DriveAccess {
     private let loadAccounts: @Sendable () -> CloudDriveAccounts
     private let saveAccounts: @Sendable (CloudDriveAccounts) throws -> Void
     private let ask: @Sendable (DriveAccessRequest) async -> Bool?
+    private let loadVariables: @Sendable () -> [SourceVariable]
     private var cache: [String: DriveGrant]?
     private var asking: [String: Task<Bool?, Never>] = [:]
 
     init(defaults: UserDefaults = .standard, storageKey: String = "driveAccessGrants",
          loadAccounts: @escaping @Sendable () -> CloudDriveAccounts = { (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts() },
          saveAccounts: @escaping @Sendable (CloudDriveAccounts) throws -> Void = { try $0.save() },
-         ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) }) {
+         ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
+         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] }) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.loadAccounts = loadAccounts
         self.saveAccounts = saveAccounts
         self.ask = ask
+        self.loadVariables = loadVariables
     }
 
     /// Every subscription the viewer answered for, by name.
@@ -179,16 +208,54 @@ public actor DriveAccess {
     }
 
     /// Starts a call for a source of the subscription at `config`, with the sign-ins it may read.
+    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key.
     public func begin(config: URL) -> DriveCall {
         let address = config.absoluteString
-        guard let allowed = stored()[address]?.allowed, !allowed.isEmpty else { return DriveCall(config: address, values: [:]) }
-        let accounts = loadAccounts()
         var values: [String: String] = [:]
-        for key in Self.keys where allowed.contains(key.drive) {
-            let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !value.isEmpty { values[key.name] = value }
+        if let allowed = stored()[address]?.allowed, !allowed.isEmpty {
+            let accounts = loadAccounts()
+            for key in Self.keys where allowed.contains(key.drive) {
+                let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { values[key.name] = value }
+            }
         }
+        values.merge(SourceVariables.values(for: address, in: loadVariables())) { _, own in own }
         return DriveCall(config: address, values: values)
+    }
+
+    /// Everything `ENV` holds for the subscription at `config`, for Source Variables: each drive sign-in the app has,
+    /// whether it is sent, and the viewer's own values. `sent` is false for a value another one replaces.
+    public func entries(config: String) -> [SourceVariableEntry] {
+        let grant = stored()[config]
+        let accounts = loadAccounts()
+        let variables = loadVariables()
+        let own = variables.filter { $0.config == config && !$0.value.isEmpty }
+        let shared = variables.filter { $0.config == nil && !$0.value.isEmpty }
+        let ownKeys = Set(own.map(\.key)), customKeys = ownKeys.union(shared.map(\.key))
+        var entries: [SourceVariableEntry] = []
+        for key in Self.keys {
+            let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { continue }
+            let state: DriveAnswer = grant?.allowed.contains(key.drive) == true ? .allowed : grant?.denied.contains(key.drive) == true ? .denied : .asks
+            entries.append(SourceVariableEntry(key: key.name, value: value, origin: .drive(key.drive, state),
+                                               sent: state == .allowed && !customKeys.contains(key.name)))
+        }
+        for variable in shared.sorted(by: { $0.key < $1.key }) {
+            entries.append(SourceVariableEntry(key: variable.key, value: variable.value, origin: .custom(variable), sent: !ownKeys.contains(variable.key)))
+        }
+        for variable in own.sorted(by: { $0.key < $1.key }) {
+            entries.append(SourceVariableEntry(key: variable.key, value: variable.value, origin: .custom(variable), sent: true))
+        }
+        return entries
+    }
+
+    /// Sets a subscription's answer for a drive from Source Variables; `.asks` forgets it, so a source asks again.
+    public func set(config: String, drive: DriveKind, to answer: DriveAnswer) {
+        switch answer {
+        case .allowed: record(config: config, drives: [drive], allowed: true)
+        case .denied: record(config: config, drives: [drive], allowed: false)
+        case .asks: revoke(config: config, drive: drive)
+        }
     }
 
     /// Ends a call: keeps the sign-ins the source renewed for drives it may read, and, when `asking`, asks the viewer
@@ -265,7 +332,7 @@ public actor DriveAccess {
     }
 
     /// The subscription's name as the viewer gave it, else from its address.
-    static func title(_ config: String) -> String {
+    public static func title(_ config: String) -> String {
         // BackupLibrary.savedSubscriptions, which is main-actor bound.
         let saved = UserDefaults.standard.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) } ?? []
         return saved.first { $0.address == config }?.title ?? SubscriptionEntry(address: config).title

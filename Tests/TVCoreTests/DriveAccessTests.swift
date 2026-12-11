@@ -18,11 +18,13 @@ struct DriveAccessTests {
     private let config = URL(string: "https://example.com/sub.json")!
     private let other = URL(string: "https://example.org/other.json")!
 
-    private func access(_ accounts: Box<CloudDriveAccounts>, asked: Box<[DriveAccessRequest]>, answer: Bool?) -> DriveAccess {
+    private func access(_ accounts: Box<CloudDriveAccounts>, asked: Box<[DriveAccessRequest]>, answer: Bool?,
+                        variables: Box<[SourceVariable]> = Box([])) -> DriveAccess {
         let defaults = UserDefaults(suiteName: "DriveAccessTests-\(UUID().uuidString)")!
         return DriveAccess(defaults: defaults, storageKey: "grants",
                            loadAccounts: { accounts.value }, saveAccounts: { accounts.value = $0 },
-                           ask: { request in asked.value.append(request); return answer })
+                           ask: { request in asked.value.append(request); return answer },
+                           loadVariables: { variables.value })
     }
 
     private func signedIn() -> CloudDriveAccounts {
@@ -112,6 +114,41 @@ struct DriveAccessTests {
         uc.absorb(["driveUpdates": .object(["uc_cookie": .string("__pus=uc; extra=1")])])
         _ = await access.finish(uc, source: "Spider", asking: false)
         #expect(accounts.value.ucCookie == "__pus=uc")
+    }
+
+    @Test func ownValuesComeWithEveryCallAndReplaceSignIns() async {
+        let accounts = Box(signedIn()), asked = Box<[DriveAccessRequest]>([])
+        let variables = Box([SourceVariable(key: "bili_cookie", value: "SESSDATA=all", config: nil),
+                             SourceVariable(key: "bili_cookie", value: "SESSDATA=one", config: config.absoluteString),
+                             SourceVariable(key: "quark_cookie", value: "__pus=mine", config: nil)])
+        let access = access(accounts, asked: asked, answer: true, variables: variables)
+        await access.record(config: config.absoluteString, drives: [.quark, .uc], allowed: true)
+
+        #expect(payload(await access.begin(config: config)) == ["bili_cookie": "SESSDATA=one", "quark_cookie": "__pus=mine", "uc_cookie": "__pus=uc"])
+        #expect(payload(await access.begin(config: other)) == ["bili_cookie": "SESSDATA=all", "quark_cookie": "__pus=mine"])
+
+        // Source Variables lists what is sent, and what another value replaces.
+        let entries = await access.entries(config: config.absoluteString)
+        #expect(entries.map(\.key) == ["quark_cookie", "uc_cookie", "bili_cookie", "quark_cookie", "bili_cookie"])
+        #expect(entries.map(\.sent) == [false, true, false, true, true])
+        #expect(await access.entries(config: other.absoluteString).filter(\.sent).map(\.key) == ["bili_cookie", "quark_cookie"])
+
+        await access.set(config: config.absoluteString, drive: .uc, to: .asks)
+        #expect(payload(await access.begin(config: config))["uc_cookie"] == nil)
+        await access.set(config: config.absoluteString, drive: .uc, to: .denied)
+        #expect(await access.grants().first?.denied == [.uc])
+    }
+
+    @Test func variableNamesAndMaskedValues() {
+        #expect(SourceVariables.isValidKey("bili_cookie"))
+        #expect(SourceVariables.isValidKey("site.token-2"))
+        #expect(!SourceVariables.isValidKey(""))
+        #expect(!SourceVariables.isValidKey("has space"))
+        #expect(!SourceVariables.isValidKey("中文"))
+        #expect(!SourceVariables.isValidKey(String(repeating: "a", count: 65)))
+        #expect(SourceVariables.masked("short") == "•••••")
+        #expect(SourceVariables.masked("__pus=0123456789abcdef") == "__pus=0123…")
+        #expect(!SourceVariables.masked("__pus=0123456789abcdef").contains("abcdef"))
     }
 
     @Test func cookieValuesAreReadFromAHeader() {

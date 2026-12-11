@@ -36,6 +36,8 @@ class Spider(BaseSpider):
             self.env.set("quark_cookie", "__pus=a; __puus=new")
             self.env.set("site_token", "kept")
             return {"list": []}
+        if key == "custom":
+            return {"list": [{"vod_id": "c", "vod_name": self.env.get("bili_cookie", "missing")}]}
         if key == "own":
             return {"list": [{"vod_id": "own", "vod_name": self.env.get("site_token", "missing")}]}
         if key == "fail":
@@ -116,6 +118,15 @@ class EnvTests(unittest.TestCase):
         self.tearDown(); self.setUp(); self.entry.write_text(INIT_SOURCE)
         answer = self.call({}, {'quark_cookie': '__pus=a'})
         self.assertEqual(self.names(answer), ['__pus=a'])
+        self.assertNotIn('driveRequests', answer)
+
+    def test_the_viewers_own_values_come_with_the_call_under_any_key(self):
+        answer = self.call({'wd': 'custom'}, {'bili_cookie': 'SESSDATA=x'})
+        self.assertEqual(self.names(answer), ['SESSDATA=x'])
+        self.assertNotIn('driveRequests', answer)
+        # Not a drive key: nothing to ask for when it is missing.
+        answer = self.call({'wd': 'custom'})
+        self.assertEqual(self.names(answer), ['missing'])
         self.assertNotIn('driveRequests', answer)
 
     def test_a_failed_call_still_reports_what_it_read(self):
