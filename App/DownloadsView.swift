@@ -242,6 +242,9 @@ private struct DownloadStorageSection: View {
 /// The active/queued downloads section, isolated so 1-second progress ticks don't invalidate the cached shows grid.
 private struct DownloadQueueSection: View {
     private var library: DownloadLibrary { .shared }
+    /// Cancel All asks once: the parts of a cancelled episode already fetched are thrown away with it, and a queue
+    /// of a whole season is easy to reach for by mistake (#5878).
+    @State private var confirmsCancelAll = false
 
     var body: some View {
         let pending = library.pendingItems
@@ -275,6 +278,9 @@ private struct DownloadQueueSection: View {
                 } else {
                     Button(L10n.text("Pause All")) { library.pauseAll() }.buttonStyle(.borderless)
                 }
+                Divider().frame(height: 12)
+                // #5878: a queue of a season's episodes came off one row at a time.
+                Button(L10n.text("Cancel All"), role: .destructive) { confirmsCancelAll = true }.buttonStyle(.borderless)
             }
             .font(.subheadline)
             .padding(.horizontal, 4)
@@ -286,6 +292,10 @@ private struct DownloadQueueSection: View {
             }
             .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.07)) }
+        }
+        .confirmationDialog(L10n.text("Cancel all %lld cached items?", pending.count), isPresented: $confirmsCancelAll,
+                            titleVisibility: .visible) {
+            Button(L10n.text("Cancel All"), role: .destructive) { library.remove(pending.map(\.id)) }
         }
     }
     #else
@@ -310,6 +320,10 @@ private struct DownloadQueueSection: View {
                 } else {
                     Button { library.pauseAll() } label: { FittingLabel(title: L10n.text("Pause All"), symbol: "pause.fill") }.controlButton()
                 }
+                // #5878: a queue of a season's episodes came off one row at a time.
+                Button { confirmsCancelAll = true } label: { FittingLabel(title: L10n.text("Cancel All"), symbol: "xmark") }
+                    .controlButton()
+                    .accessibilityIdentifier("downloads.cancelAll")
             }
             #if os(tvOS)
             VStack(spacing: DownloadMetrics.rowSpacing) {
@@ -328,6 +342,10 @@ private struct DownloadQueueSection: View {
         // Liquid Glass controls over the glass rows, as on the watch page.
         .environment(\.glassControls, true)
         .tvFocusSection()
+        .confirmationDialog(L10n.text("Cancel all %lld cached items?", pending.count), isPresented: $confirmsCancelAll,
+                            titleVisibility: .visible) {
+            Button(L10n.text("Cancel All"), role: .destructive) { library.remove(pending.map(\.id)) }
+        }
     }
     #endif
 
