@@ -261,7 +261,7 @@ struct DiscoverView: View {
         .toolbar {
             // Who watched the title on the cover, at the top left while the cover shows; opens its Audience page.
             // A toolbar item, not drawn on the cover: the cover runs under the bars, where the system blurs it.
-            if visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
+            if audienceLineupsVisible, visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
                 ToolbarItem(placement: Self.audiencePlacement) {
                     RouteLink { AudienceView(item: item) } label: {
                         AudienceStack(summary: summary, size: 26, ring: .white.opacity(0.9))
@@ -288,7 +288,7 @@ struct DiscoverView: View {
         #if !os(tvOS)
         // A toolbar doesn't observe the line-up itself: this hands it over, and the page's state redraws the toolbar.
         .background {
-            if let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
+            if audienceLineupsVisible, let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
         }
         #endif
         #if os(tvOS)
@@ -2090,9 +2090,10 @@ private struct DoubanAudienceBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
+            if audienceLineupsVisible, let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
         }
-        .onAppear { DoubanMatchStore.shared.want(item) }
+        .onAppear { if audienceLineupsVisible { DoubanMatchStore.shared.want(item) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { DoubanMatchStore.shared.want(item) } }
         .allowsHitTesting(false)
     }
 }
