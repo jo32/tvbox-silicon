@@ -271,7 +271,8 @@ enum DiscoverAiring {
         let ratings = work == nil ? own.bangumi.flatMap(RatingValue.bangumi).map { [$0] } ?? [] : []
         let detail = work == nil && ratings.isEmpty ? caption(item) : facts(item).joined(separator: " · ")
         return DiscoverTVNativeShelf.Entry(key: item.id, title: item.title, detail: detail, image: item.cover,
-                                           highlight: next, ratingItem: work, ratings: ratings, bangumi: own.bangumi)
+                                           highlight: next, ratingItem: work, ratings: ratings, bangumi: own.bangumi,
+                                           faces: work.map { .work($0.key) })
     }
     #endif
 

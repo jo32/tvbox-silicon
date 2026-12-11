@@ -161,6 +161,15 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
         var ratings: [RatingValue] = []
         /// Bangumi's score beside a TMDB title's (the airing calendar's anime).
         var bangumi: Double? = nil
+        /// Who watched it, in the cover's corner as on the phone's covers (`AudienceCoverBadge`).
+        var faces: Faces? = nil
+
+        enum Faces: Equatable {
+            /// A TMDB title's key (`movie:603`).
+            case work(String)
+            /// A Douban title, whose TMDB title the Worker matches first (`DoubanMatchStore`).
+            case douban(DoubanCatalog.Item)
+        }
     }
     let entries: [Entry]
     let identifier: String
@@ -175,7 +184,7 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
         let entries = items.map { item in
             Entry(key: item.key, title: item.name,
                   detail: [item.year.map(String.init), landscape && !item.genreNames.isEmpty ? item.genreNames : nil].compactMap { $0 }.joined(separator: " · "),
-                  image: landscape ? item.backdrop ?? item.poster : item.poster, ratingItem: item)
+                  image: landscape ? item.backdrop ?? item.poster : item.poster, ratingItem: item, faces: .work(item.key))
         }
         self.init(entries: entries, identifier: identifier, landscape: landscape) { index in select(index.map { items[$0] }) }
     }
@@ -312,6 +321,8 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
         private let detail = UILabel()
         /// The detail with the scores' badges, drawn by SwiftUI (`RatingBadgeRow`), in place of `detail`.
         private let badges = UIImageView()
+        /// Who watched (`Entry.faces`), drawn by SwiftUI on the poster's overlay, so it lifts and tilts with the poster.
+        private let faces = UIHostingController(rootView: AnyView(EmptyView()))
         private var posterHeight: NSLayoutConstraint!
         private var url: URL?
         private var size = CGSize.zero
@@ -331,6 +342,16 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
             detail.textColor = UIColor(white: 1, alpha: 0.55)
             for label in [title, detail] { label.textAlignment = .center; label.lineBreakMode = .byTruncatingTail }
             badges.contentMode = .scaleAspectFit
+            faces.view.backgroundColor = .clear
+            faces.view.isUserInteractionEnabled = false
+            faces.sizingOptions = .intrinsicContentSize
+            faces.safeAreaRegions = []
+            faces.view.translatesAutoresizingMaskIntoConstraints = false
+            poster.overlayContentView.addSubview(faces.view)
+            NSLayoutConstraint.activate([
+                faces.view.leadingAnchor.constraint(equalTo: poster.overlayContentView.leadingAnchor, constant: 10),
+                faces.view.bottomAnchor.constraint(equalTo: poster.overlayContentView.bottomAnchor, constant: -10)
+            ])
             for view in [poster, title, detail, badges] { view.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(view) }
             posterHeight = poster.heightAnchor.constraint(equalToConstant: 330)
             NSLayoutConstraint.activate([
@@ -384,6 +405,7 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
                 accessibilityLabel = ([entry.title, entry.detail] + ratings.map(\.label)).filter { !$0.isEmpty }.joined(separator: "、")
             }
             posterHeight.constant = size.height
+            faces.rootView = Self.faces(entry.faces, wide: size.width > size.height)
             let url = entry.image
             guard url != self.url || size != self.size || poster.image == nil else { return }
             self.url = url; self.size = size
@@ -393,6 +415,16 @@ struct DiscoverTVNativeShelf: UIViewControllerRepresentable {
             task = Task { [weak self] in
                 guard let image = await PosterPalette.image(url), !Task.isCancelled, let self, self.url == url else { return }
                 self.poster.image = Self.cover(image, size)
+            }
+        }
+
+        /// The line-up at the TV covers' size; `.id` gives each title its own state when the cell is reused.
+        static func faces(_ faces: Entry.Faces?, wide: Bool) -> AnyView {
+            let size: CGFloat = wide ? 26 : 34
+            switch faces {
+            case .work(let work): return AnyView(AudienceCoverBadge(work: work, size: size).id(work))
+            case .douban(let item): return AnyView(DoubanAudienceBadge(item: item, size: size).id(item.id))
+            case nil: return AnyView(EmptyView())
             }
         }
 
