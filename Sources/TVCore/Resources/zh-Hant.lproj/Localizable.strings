@@ -517,6 +517,10 @@
 "The server closed the connection early." = "伺服器提前中斷了連線。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
+"Delete Cached Items After" = "自動刪除早於此時長的快取";
+"Never" = "永不";
+"%lld days" = "%lld 天";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "開啟 App 時，超過此時長的快取會被刪除；仍在佇列中的下載會保留。";
 "Portrait Playback for Offline Downloads" = "離線快取直向播放";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "獨立播放器會以直向開啟已下載的影片；線上點播與直播的方向不受影響。";
 "This cached video is no longer on this device." = "此快取已不在本裝置上。";
@@ -3400,6 +3404,7 @@
 "Plain" = "簡潔";
 "Capsules" = "膠囊";
 "Colorful" = "多彩";
+"Badges" = "徽章";
 "Hardware Decoding" = "硬體解碼";
 "Dynamic Range" = "動態範圍";
 "Video Format" = "影片格式";
@@ -3805,7 +3810,7 @@
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包網址";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。設定後，徽章會取代標籤顯示。網址留空則顯示標籤。";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。上面的樣式選「徽章」時，徽章會取代標籤顯示。";
 "This badge pack can't be read." = "無法讀取此徽章包。";
 "%@ badges" = "%@ 個徽章";
 
@@ -3871,3 +3876,4 @@
 "%@ already has a value here." = "%@ 已在此處設定了值。";
 "Cookies and sign-ins for sources" = "提供給外掛來源的 Cookie 和登入資訊";
 "Variables" = "變數";
+"Popular on Yingxia" = "映匣熱播";
