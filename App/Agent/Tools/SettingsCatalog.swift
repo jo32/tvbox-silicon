@@ -342,6 +342,9 @@ import TVCore
                          anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
+        list.append(texts("center_control_side", CenterControlSide.key, "Control Buttons Position", page: controls, standard: CenterControlSide.center.rawValue,
+                          choices: { [("left", L10n.text("Left")), ("center", L10n.text("Center")), ("right", L10n.text("Right"))] },
+                          anchor: "playback", keywords: ["controls", "play", "pause", "skip", "button position", "控制", "播放", "按钮位置"]))
         list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,
                           choices: {
                               [("playPause", L10n.text("Play/Pause")), ("seek", L10n.text("Seek"))]

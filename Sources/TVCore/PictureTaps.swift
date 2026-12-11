@@ -171,6 +171,16 @@ public enum LockButtonSide: String, CaseIterable, Sendable {
     public static func side(_ stored: String) -> LockButtonSide { LockButtonSide(rawValue: stored) ?? .left }
 }
 
+/// Where the play/pause and skip buttons sit in the full-screen player (#6026 follow-up): centered in a row, or stacked
+/// as a column on the left or right edge.
+public enum CenterControlSide: String, CaseIterable, Sendable {
+    case left, center, right
+    public static let key = "player.centerControlSide"
+
+    /// A stored value that isn't a side stays centered.
+    public static func side(_ stored: String) -> CenterControlSide { CenterControlSide(rawValue: stored) ?? .center }
+}
+
 /// Picture in Picture on iPhone and iPad (#1731): off, the player has no button for it and leaving the app while a
 /// video plays doesn't start it.
 public enum PictureInPicturePreference {

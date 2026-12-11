@@ -2535,6 +2535,8 @@
 "Left" = "왼쪽";
 "Right" = "오른쪽";
 "Lock Button" = "잠금 버튼";
+"Center" = "가운데";
+"Control Buttons Position" = "제어 버튼 위치";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "PIP를 켜면 앱을 떠날 때 비디오가 작은 윈도우에서 계속 재생됩니다.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";

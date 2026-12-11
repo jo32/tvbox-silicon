@@ -193,6 +193,9 @@ struct MobilePlayerView: View {
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    /// Where the play/pause and skip buttons sit: a centered row, or a column on an edge (#6026 follow-up).
+    @StoredSetting(CenterControlSide.key) private var centerSide = CenterControlSide.center.rawValue
+    private var centerControlSide: CenterControlSide { CenterControlSide.side(centerSide) }
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @State private var level: (volume: Bool, start: Double, value: Double)?
@@ -333,8 +336,33 @@ struct MobilePlayerView: View {
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             persistentBar
-            if !inline { lockButton }
-            if !inline && showsSaveFrameButton { saveFrameButton }
+            if !inline {
+                if transportOnEdge {
+                    // Transport stacked on an edge: the lock and Save Frame button sit beneath that column, on the
+                    // same edge, in the capsule style they already use (#6026 follow-up).
+                    let lockVisible = locked ? showsLock : chromeVisible && showsTransport && !scrubbingBar
+                    let frameVisible = !locked && chromeVisible && showsTransport && !scrubbingBar
+                    let edgeTrailing = centerControlSide == .right
+                    VStack(spacing: 18) {
+                        transportControls(vertical: true)
+                            .simultaneousGesture(TapGesture().onEnded { keepChrome() })
+                            .opacity(chromeVisible && !locked && !scrubbingBar ? 1 : 0)
+                        lockButtonBody
+                            .opacity(lockVisible ? 1 : 0).allowsHitTesting(lockVisible)
+                            .animation(.easeOut(duration: 0.2), value: lockVisible)
+                        if showsSaveFrameButton {
+                            saveFrameButtonBody
+                                .opacity(frameVisible ? 1 : 0).allowsHitTesting(frameVisible)
+                                .animation(.easeOut(duration: 0.2), value: frameVisible)
+                        }
+                    }
+                    .padding(edgeTrailing ? .trailing : .leading, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: transportAlignment)
+                } else {
+                    lockButton
+                    if showsSaveFrameButton { saveFrameButton }
+                }
+            }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
         .playerControlsStyle())
@@ -926,6 +954,16 @@ struct MobilePlayerView: View {
     @ViewBuilder private var lockButton: some View {
         let visible = locked ? showsLock : chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .right
+        lockButtonBody
+            .padding(right ? .trailing : .leading, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .animation(.easeOut(duration: 0.2), value: visible)
+    }
+
+    /// The lock button without the edge placement, so it can sit under the stacked transport column on an edge.
+    @ViewBuilder private var lockButtonBody: some View {
         Button {
             setLocked(!locked)
         } label: {
@@ -942,11 +980,6 @@ struct MobilePlayerView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityLabel(L10n.text(locked ? "Unlock Controls" : "Lock Controls"))
         .accessibilityIdentifier("player.lock")
-        .padding(right ? .trailing : .leading, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .animation(.easeOut(duration: 0.2), value: visible)
     }
 
     /// Save Frame on the edge across from the lock, as in Bilibili (#2182), when turned on in Settings: the options
@@ -955,6 +988,16 @@ struct MobilePlayerView: View {
     @ViewBuilder private var saveFrameButton: some View {
         let visible = !locked && chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .left
+        saveFrameButtonBody
+            .padding(right ? .trailing : .leading, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .animation(.easeOut(duration: 0.2), value: visible)
+    }
+
+    /// The Save Frame button without the edge placement, beside the lock under the stacked transport column.
+    @ViewBuilder private var saveFrameButtonBody: some View {
         Button {
             frames.save(session.player, title: channel.name)
             keepChrome()
@@ -967,11 +1010,6 @@ struct MobilePlayerView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityLabel(L10n.text("Save Frame"))
         .accessibilityIdentifier("player.saveFrameButton")
-        .padding(right ? .trailing : .leading, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .animation(.easeOut(duration: 0.2), value: visible)
     }
 
     private func setLocked(_ lock: Bool) {
@@ -1145,7 +1183,11 @@ struct MobilePlayerView: View {
                 }
             }
             .padding(inline ? 8 : 16)
-            if showsTransport { centerRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar) }
+            if showsTransport {
+                centerRow
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: transportAlignment)
+                    .opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar)
+            }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -1165,11 +1207,11 @@ struct MobilePlayerView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 10)
                 .allowsHitTesting(!locked)
+                .background(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 90).allowsHitTesting(false)
+                }
             }
-        }
-        .background(alignment: .bottom) {
-            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 90).allowsHitTesting(false)
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -1207,7 +1249,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                MarqueeText(text: channel.historyContext?.displayName ?? channel.name)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1274,6 +1316,7 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(PlayerCircleStyle(size: 32))
             .accessibilityLabel(L10n.text("Show Video Tags"))
+            .accessibilityValue(L10n.text(showsTags ? "On" : "Off"))
             .accessibilityIdentifier("player.tagsToggle")
         }
         .padding(.bottom, 2)
@@ -1518,6 +1561,18 @@ struct MobilePlayerView: View {
                 pictureAspectPicker
             } label: { Label(L10n.text("Picture Aspect Ratio"), systemImage: "aspectratio") }
             .accessibilityIdentifier("player.pictureAspect")
+            if !inline {
+                Menu {
+                    Picker(L10n.text("Control Buttons Position"),
+                           selection: Binding(get: { centerControlSide }, set: { centerSide = $0.rawValue })) {
+                        Text(L10n.text("Left")).tag(CenterControlSide.left)
+                        Text(L10n.text("Center")).tag(CenterControlSide.center)
+                        Text(L10n.text("Right")).tag(CenterControlSide.right)
+                    }
+                    .pickerStyle(.inline)
+                } label: { Label(L10n.text("Control Buttons Position"), systemImage: "rectangle.split.3x1") }
+                .accessibilityIdentifier("player.centerControlSide")
+            }
             // The frame on screen, to Photos at the video's own size (#1342, #1332).
             Button { frames.save(session.player, title: channel.name) } label: { Label(L10n.text("Save Frame"), systemImage: "camera") }
                 .disabled(!session.showsPicture || frames.busy || playingOn != nil)
@@ -1600,29 +1655,59 @@ struct MobilePlayerView: View {
     /// The middle row: play/pause, with skip buttons beside it — unless two taps on a side already skip (#2061),
     /// in which case the buttons would only duplicate the gesture. Inline, at the top of a watch page, the skip
     /// buttons were left out entirely (#3207): smaller ones, as the play button already shrinks there.
+    /// Whether the play/pause and skip buttons stack on an edge instead of the centered row. Edge placement applies
+    /// to the full-screen player only: not in Picture in Picture, and not on the inline watch-page player.
+    private var transportOnEdge: Bool {
+        centerControlSide != .center && !inline && !pip.active
+    }
+
+    /// The full-screen alignment matching the chosen side; `.center` keeps the row centered.
+    private var transportAlignment: Alignment {
+        switch centerControlSide {
+        case .left: .leading
+        case .center: .center
+        case .right: .trailing
+        }
+    }
+
     private var centerRow: some View {
-        HStack(spacing: 20) {
-            if seekable && !tapsSkip {
-                let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(-step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
-                    .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
-                    .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
-            }
-            Button { session.togglePlayback() } label: {
-                // Swapped as the music player's is.
-                Image(systemName: session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
-            }
-                .buttonStyle(PlayerCircleStyle(size: inline ? 50 : 68))
-                .accessibilityLabel(L10n.text(session.paused ? "Play" : "Pause"))
-                .accessibilityIdentifier("player.playPause")
-            if seekable && !tapsSkip {
-                let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
-                    .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
-                    .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
+        Group {
+            // On an edge the transport column moves into the side group below, so the centered row stays empty.
+            if !transportOnEdge {
+                transportControls(vertical: false)
+                    .simultaneousGesture(TapGesture().onEnded { keepChrome() })
             }
         }
-        .simultaneousGesture(TapGesture().onEnded { keepChrome() })
+    }
+
+    @ViewBuilder private func transportControls(vertical: Bool) -> some View {
+        if vertical {
+            VStack(spacing: 20) { transportButtons }
+        } else {
+            HStack(spacing: 20) { transportButtons }
+        }
+    }
+
+    @ViewBuilder private var transportButtons: some View {
+        if seekable && !tapsSkip {
+            let step = SkipInterval.seconds(skipInterval)
+            Button { session.skip(-step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
+                .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
+                .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
+        }
+        Button { session.togglePlayback() } label: {
+            // Swapped as the music player's is.
+            Image(systemName: session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
+        }
+            .buttonStyle(PlayerCircleStyle(size: inline ? 50 : 68))
+            .accessibilityLabel(L10n.text(session.paused ? "Play" : "Pause"))
+            .accessibilityIdentifier("player.playPause")
+        if seekable && !tapsSkip {
+            let step = SkipInterval.seconds(skipInterval)
+            Button { session.skip(step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
+                .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
+                .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
+        }
     }
 
     /// Previous and Next Episode, small and at the right of the time above the seek bar. Beside ±10 and play, a tap
@@ -2156,7 +2241,9 @@ struct SeekBar<Accessory: View>: View {
                 .onEnded { ended($0) })
             .animation(.spring(duration: 0.3, bounce: 0.3), value: held)
             // The episode/speed/channel capsule, trailing in the same row as the time and the bar.
-            if drag == nil && !sliding { accessory().transition(.opacity) }
+            if drag == nil && !sliding {
+                accessory().frame(height: Self.timeRow).transition(.opacity)
+            }
         }
         // The frame at the finger, above the time, centred on the handle and kept on screen.
         .overlay(alignment: .topLeading) {

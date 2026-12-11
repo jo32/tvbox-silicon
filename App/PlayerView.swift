@@ -153,6 +153,9 @@ struct PlaybackView: View {
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    /// The player has turned for its first picture once; the episodes that follow keep the direction already held
+    /// instead of turning to their own aspect (#6026 follow-up).
+    @State private var didAutoTurn = false
     #endif
 
     private var chromeVisible: Bool {
@@ -401,6 +404,10 @@ struct PlaybackView: View {
         .onChange(of: session.showsPicture) { _, showing in
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
+            // The first picture only: an episode stepped to keeps the direction the player already holds, instead
+            // of turning again to the new episode's own aspect (#6026 follow-up).
+            guard !didAutoTurn else { return }
+            didAutoTurn = true
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
                 ? false : (session.pictureLandscape ?? true)
             PlayerOrientation.set(landscape: landscape)
@@ -3001,11 +3008,11 @@ private struct DesktopPlaybackView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
                 .allowsHitTesting(showsTransport)
+                .background(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 90).allowsHitTesting(false)
+                }
             }
-        }
-        .background(alignment: .bottom) {
-            LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 90).allowsHitTesting(false)
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -3016,7 +3023,7 @@ private struct DesktopPlaybackView: View {
     /// Picture in Picture, the catalog's actions, danmaku and the options.
     private var topRow: some View {
         HStack(spacing: 10) {
-            Text(channel.name).font(.headline).lineLimit(1)
+            MarqueeText(text: channel.name)
                 .shadow(color: .black.opacity(0.6), radius: 4)
                 .padding(.leading, 86)
                 .allowsHitTesting(false)
@@ -3106,6 +3113,7 @@ private struct DesktopPlaybackView: View {
             .buttonStyle(PlayerCircleStyle(size: 32))
             .help(L10n.text("Show Video Tags"))
             .accessibilityLabel(L10n.text("Show Video Tags"))
+            .accessibilityValue(L10n.text(showsTags ? "On" : "Off"))
             .accessibilityIdentifier("player.tagsToggle")
         }
         .padding(.bottom, 2)
@@ -4797,3 +4805,75 @@ private extension View {
     }
 }
 #endif
+
+/// A one-line title that scrolls through its full text only when it overflows the row. Each loop glides out and
+/// back, holding two seconds at either end, then repeats (#6026 follow-up). When the text fits, it stays put.
+struct MarqueeText: View {
+    let text: String
+    var font: Font = .headline
+    /// Pause held at each end of a loop, in seconds.
+    var hold: TimeInterval = 2
+
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var traveled: CGFloat = 0
+    @State private var loopTask: Task<Void, Never>?
+
+    private var overflow: CGFloat { max(0, textWidth - boxWidth) }
+    private var scrollable: Bool { overflow > 1 }
+    private var duration: TimeInterval { min(6, max(2, overflow / 40)) }
+
+    var body: some View {
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: -traveled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .clipped()
+            // A hidden copy measures the intrinsic text width; the visible copy is fixedSize, so a reader over it
+            // would report the available space instead.
+            .background(alignment: .leading) {
+                Text(text)
+                    .font(font)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .hidden()
+                    .background(alignment: .leading) {
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: MarqueeWidthKey.self, value: proxy.size.width)
+                        }
+                    }
+                    .onPreferenceChange(MarqueeWidthKey.self) { textWidth = $0 }
+            }
+            .onAppear { startLoop() }
+            .onDisappear { loopTask?.cancel() }
+            .onChange(of: text) { _, _ in restart() }
+            .onChange(of: overflow) { _, _ in startLoop() }
+    }
+
+    private func startLoop() {
+        guard scrollable else { return }
+        loopTask?.cancel()
+        loopTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(hold))
+                withAnimation(.linear(duration: duration)) { traveled = overflow }
+                try? await Task.sleep(for: .seconds(duration + hold))
+                withAnimation(.linear(duration: duration)) { traveled = 0 }
+                try? await Task.sleep(for: .seconds(hold))
+            }
+        }
+    }
+
+    private func restart() {
+        traveled = 0
+        startLoop()
+    }
+}
+
+private struct MarqueeWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+

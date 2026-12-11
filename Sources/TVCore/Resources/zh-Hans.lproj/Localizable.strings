@@ -2538,6 +2538,8 @@
 "Left" = "左侧";
 "Right" = "右侧";
 "Lock Button" = "锁定按钮";
+"Center" = "居中";
+"Control Buttons Position" = "控制按钮位置";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "打开画中画后，离开 App 时视频会在小窗口中继续播放。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "视频标签是全屏时进度条上方的简短标签，例如 4K 和 H265。";
 "Show Video Tags" = "显示视频标签";

@@ -2630,6 +2630,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
+    @StoredSetting(CenterControlSide.key) private var centerSide = CenterControlSide.center.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
@@ -2820,6 +2821,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.lockSide")
                 .settingsAnchor(.playbackRow("lockSide"))
+                Picker(selection: Binding(get: { CenterControlSide.side(centerSide) }, set: { centerSide = $0.rawValue })) {
+                    Text(L10n.text("Left")).tag(CenterControlSide.left)
+                    Text(L10n.text("Center")).tag(CenterControlSide.center)
+                    Text(L10n.text("Right")).tag(CenterControlSide.right)
+                } label: {
+                    FormLabel(symbol: "rectangle.split.3x1", tint: .cyan, title: L10n.text("Control Buttons Position"))
+                }
+                .accessibilityIdentifier("settings.centerControlSide")
+                .settingsAnchor(.playbackRow("centerControlSide"))
                 Toggle(isOn: $allowsPictureInPicture) {
                     FormLabel(symbol: "pip.fill", tint: .purple, title: L10n.text("Picture in Picture"))
                 }

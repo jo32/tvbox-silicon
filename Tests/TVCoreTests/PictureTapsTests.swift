@@ -148,6 +148,10 @@ import Testing
     #expect(LockButtonSide.side("right") == .right)
     #expect(LockButtonSide.side("") == .left)
     #expect(LockButtonSide.side("middle") == .left)
+    #expect(CenterControlSide.side("left") == .left)
+    #expect(CenterControlSide.side("right") == .right)
+    #expect(CenterControlSide.side("") == .center)
+    #expect(CenterControlSide.side("middle") == .center)
     // The battery as iOS reports it, in steps of 5%.
     #expect(BatteryPercentage.percent(0.6) == 60)
     #expect(BatteryPercentage.percent(0.05) == 5)
