@@ -135,7 +135,6 @@ extension Store {
             // An audiobook at 1.5x moves the Lock Screen's progress at 1.5x too, not ahead in jumps (#2540).
             MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? music.playbackRate : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: music.playbackRate,
-            MPMediaItemPropertyIsLiked: current.liked,
         ]
         if let lyrics = music.lyrics?.plainText, !lyrics.isEmpty {
             info[MPMediaItemPropertyLyrics] = lyrics
