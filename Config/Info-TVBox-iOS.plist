@@ -7,7 +7,7 @@
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).followrefresh</string>
 	</array>
-	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<key>NSSupportsLiveActivities</key><true/><key>NSSupportsLiveActivitiesFrequentUpdates</key><true/><key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
