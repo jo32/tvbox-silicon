@@ -101,6 +101,25 @@ struct AudienceStack: View {
     }
 }
 
+/// The audience follows Settings › Account › Audience's sharing switch (#5976): off, and Discover,
+/// its covers and a title's page show no faces, no watched line and no way into the audience, as
+/// before the audience arrived. Signed out (no switch to read) keeps today's behaviour.
+@MainActor var audienceLineupsVisible: Bool { AccountStore.shared.account?.social?.sharing != false }
+
+/// An audience page reached anyway (left open in its tab while sharing was turned off, say) leaves
+/// at once instead of standing blank.
+private struct AudiencePageGate: ViewModifier {
+    let allowed: Bool
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if allowed { content } else { Color.clear.onAppear { dismiss() } }
+    }
+}
+
+extension View {
+    func audiencePage(allowed: Bool) -> some View { modifier(AudiencePageGate(allowed: allowed)) }
+}
+
 /// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched.
 struct AudienceCoverBadge: View {
     let work: String
@@ -115,14 +134,15 @@ struct AudienceCoverBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let summary = entry.summary, !summary.people.isEmpty {
+            if audienceLineupsVisible, let summary = entry.summary, !summary.people.isEmpty {
                 AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                     .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
             }
         }
         .animation(.spring(duration: 0.4, bounce: 0.25), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(work) }
+        .onAppear { if audienceLineupsVisible { AudienceStore.shared.want(work) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { AudienceStore.shared.want(work) } }
         .allowsHitTesting(false)
     }
 }
@@ -142,7 +162,7 @@ struct AudienceReader: View {
     var body: some View {
         Color.clear
             .onAppear { AudienceStore.shared.want(work) }
-            .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
+        .onChange(of: entry.summary, initial: true) { _, summary in changed(summary) }
             .accessibilityHidden(true)
     }
 }
@@ -159,7 +179,7 @@ struct AudienceRow: View {
 
     var body: some View {
         ZStack {
-            if let summary = entry.summary, summary.count > 0 {
+            if audienceLineupsVisible, let summary = entry.summary, summary.count > 0 {
                 RouteLink { AudienceView(item: item) } label: {
                     HStack(spacing: 10) {
                         AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))
