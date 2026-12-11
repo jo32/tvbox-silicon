@@ -365,7 +365,7 @@ private struct FormSubtitleStylePage: View { @StoredSetting("subtitleLiveActivit
                                   standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
-                .accessibilityIdentifier("subtitles.style.pgsAspect"); Toggle(L10n.text("Subtitles in Live Activity"), isOn: $subtitleLiveActivity).accessibilityIdentifier("subtitles.style.liveActivity")
+                .accessibilityIdentifier("subtitles.style.pgsAspect"); if #available(iOS 16.1, macOS 999.0, *) { Toggle(L10n.text("Subtitles in Live Activity"), isOn: $subtitleLiveActivity).accessibilityIdentifier("subtitles.style.liveActivity") }
             if slot == .primary {
                 SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Use Source Position")) { style.place(at: nil) }
                     .disabled(style.followsSourcePosition)
