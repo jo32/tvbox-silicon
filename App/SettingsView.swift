@@ -2404,6 +2404,8 @@ private extension FormSettingsView {
         }
         add(.playbackRow("wifiOnly"), title: L10n.text("Cache on Wi-Fi Only"), section: secPlayback,
             keywords: ["wifi", "cache", "download", "缓存", "流量"])
+        add(.playbackRow("autoDelete"), title: L10n.text("Delete Cached Items After"), section: secPlayback,
+            keywords: ["cache", "download", "delete", "storage", "缓存", "下载", "删除", "空间"])
         add(.playbackRow("sharper"), title: L10n.text("Sharper Picture"), section: secPlayback,
             keywords: ["upscale", "sharp", "画质", "超分"])
         add(.playbackRow("smooth"), title: L10n.text("Smooth Motion (60 fps)"), section: secPlayback,
@@ -2960,13 +2962,25 @@ struct PlaybackSettingsView: View {
                 }
             }
             // Where #2746 looked for it: a phone or a cellular iPad off Wi-Fi spends no mobile data on downloads.
-            SettingsGroup(title: L10n.text("Offline Cache"), footer: L10n.text("With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.")) {
+            SettingsGroup(title: L10n.text("Offline Cache"),
+                          footer: L10n.text("With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.")
+                            + " " + L10n.text("Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept.")) {
                 Toggle(isOn: Binding(get: { DownloadLibrary.shared.wifiOnly }, set: { DownloadLibrary.shared.wifiOnly = $0 })) {
                     FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Cache on Wi-Fi Only"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.downloadsWifiOnly")
                 .settingsAnchor(.playbackRow("wifiOnly"))
+                // #5875: a season of cached episodes filled a phone, and taking them off was one row at a time.
+                Picker(selection: Binding(get: { DownloadLibrary.shared.autoDeleteDays },
+                                          set: { DownloadLibrary.shared.autoDeleteDays = $0 })) {
+                    Text(L10n.text("Never")).tag(0)
+                    ForEach(DownloadLibrary.autoDeleteAges, id: \.self) { Text(L10n.text("%lld days", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("Delete Cached Items After"))
+                }
+                .accessibilityIdentifier("settings.downloadsAutoDelete")
+                .settingsAnchor(.playbackRow("autoDelete"))
             }
             if VideoEnhancement.offered {
                 SettingsGroup(title: L10n.text("Picture"), footer: VideoEnhancement.note) {
