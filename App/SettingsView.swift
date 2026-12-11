@@ -4521,10 +4521,12 @@ struct TVSubscriptionPage: View {
             // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
-                    if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { store.moveSubscription(current, toTop: true) } }
+                    // Each end's row shows wherever there is a place to go: the second subscription had no Move to
+                    // Top, and the one before last no Move to Bottom, though both could still move that way (#5965).
+                    if index > 0 { TVSettingsAction(title: L10n.text("Move to Top")) { store.moveSubscription(current, toTop: true) } }
                     if index > 0 { TVSettingsAction(title: L10n.text("Move Up")) { store.moveSubscription(current, by: -1) } }
                     if index < store.subscriptions.count - 1 { TVSettingsAction(title: L10n.text("Move Down")) { store.moveSubscription(current, by: 1) } }
-                    if index < store.subscriptions.count - 2 { TVSettingsAction(title: L10n.text("Move to Bottom")) { store.moveSubscription(current, toTop: false) } }
+                    if index < store.subscriptions.count - 1 { TVSettingsAction(title: L10n.text("Move to Bottom")) { store.moveSubscription(current, toTop: false) } }
                 }
             }
             TVSettingsSection(title: L10n.text("Remove")) {
