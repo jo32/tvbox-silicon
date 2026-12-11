@@ -54,7 +54,16 @@ struct MusicPlaylistMenu: View {
             }
             ForEach(store.playlists.playlists.filter { $0.id != excluding && $0.id != moving }) { playlist in
                 Button {
-                    if let moving { store.playlists.move(tracks, from: moving, to: playlist.id); if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) } } else if !tracks.isEmpty { if store.playlists.add(tracks, to: playlist.id) > 0 { MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name)) } else { MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill") } }
+                    if let moving {
+                        store.playlists.move(tracks, from: moving, to: playlist.id)
+                        if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
+                    } else if !tracks.isEmpty {
+                        if store.playlists.add(tracks, to: playlist.id) > 0 {
+                            MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
+                        } else {
+                            MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
+                        }
+                    }
                     done?()
                 } label: { Label(playlist.name, systemImage: "music.note.list") }
             }
@@ -112,7 +121,14 @@ private struct MusicPlaylistPromptHost: ViewModifier {
         switch prompt.kind {
         case .create(let tracks, let source):
             let created = store.playlists.create(name: name, fallback: L10n.text("Untitled Playlist"), tracks: tracks)
-            if let source { store.playlists.remove(Set(tracks.map(\.id)), from: source) }; if !tracks.isEmpty { if source == nil { MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", created.name)) } else { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", created.name)) } }
+            if let source { store.playlists.remove(Set(tracks.map(\.id)), from: source) }
+            if !tracks.isEmpty {
+                if source == nil {
+                    MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", created.name))
+                } else {
+                    MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", created.name))
+                }
+            }
         case .rename(let id):
             store.playlists.rename(id, to: name)
         }
@@ -411,7 +427,6 @@ struct MusicPlaylistView: View {
         }
     }
 }
-
 
 /// Transient confirmation for adding/moving songs to a playlist (#5891).
 @MainActor

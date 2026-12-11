@@ -2512,7 +2512,10 @@
 "Open in Apple Music" = "Open in Apple Music";
 "Released %@" = "Released %@";
 "My Playlists" = "My Playlists";
-"Add to Playlist" = "Add to Playlist"; "Added to “%@”" = "Added to “%@”"; "Already in “%@”" = "Already in “%@”"; "Moved to “%@”" = "Moved to “%@”";
+"Add to Playlist" = "Add to Playlist";
+"Added to “%@”" = "Added to “%@”";
+"Already in “%@”" = "Already in “%@”";
+"Moved to “%@”" = "Moved to “%@”";
 "New Playlist" = "New Playlist";
 "Remove from Playlist" = "Remove from Playlist";
 "Delete Playlist" = "Delete Playlist";
