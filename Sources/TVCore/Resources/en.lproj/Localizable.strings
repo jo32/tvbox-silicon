@@ -903,6 +903,9 @@
 "Reset" = "Reset";
 "Up Next" = "Up Next";
 "Mini Player" = "Mini Player";
+"Everywhere" = "Everywhere";
+"Music Tab Only" = "Music Tab Only";
+"Music Tab Only hides the mini player outside Music and removes the Continue Playing card." = "Music Tab Only hides the mini player outside Music and removes the Continue Playing card.";
 "Not Playing" = "Not Playing";
 "Live Platforms" = "Live Platforms";
 "Tab Bar" = "Tab Bar";
