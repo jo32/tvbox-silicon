@@ -1693,13 +1693,13 @@ struct PosterCard: View {
     /// Told the loaded cover's own shape, for a list that works out its covers' shape from them.
     var measured: ((Double) -> Void)? = nil; var titleLines = 2
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
-         badges: [MediaBadge] = [], shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil, titleLines: Int = 2) {
+         badges: [MediaBadge] = [], shape: Double = CoverShape.poster, titleLines: Int = 2, measured: ((Double) -> Void)? = nil) {
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
         self.badges = badges; self.shape = shape; self.measured = measured; self.titleLines = titleLines
     }
-    init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil, titleLines: Int = 2) {
+    init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = video.displayName; poster = video.poster; headers = video.posterHeaders; remarks = video.displayRemarks
-        self.shape = shape; self.measured = measured; self.titleLines = titleLines
+        self.shape = shape; self.measured = measured
     }
     init(recommendation: Recommendation, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = ContentText.display(recommendation.name); poster = recommendation.poster?.url
