@@ -504,3 +504,19 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(await history.flushPersistence())
     #expect(PlaybackHistory(file: file).entries.count == 1)
 }
+
+@Test func detailsOpenedAsAnotherIDKeepTheOpenedIDForHistoryAndTheEpisodesOwnIDs() {
+    // A folder-like plugin answers a share's details with the movie's own ID (#6032).
+    let episodes = [Episode(id: "share/1", name: "Episode 1", address: "a", flag: "line", videoID: "share-id")]
+    let detail = Video(id: "movie-id", name: "Movie", year: "2026", episodes: episodes)
+    let opened = detail.opened(as: "share-id")
+    #expect(opened.id == "share-id")
+    #expect(opened.name == "Movie" && opened.year == "2026")
+    #expect(opened.episodes == episodes)
+    #expect(detail.opened(as: "movie-id").id == "movie-id")
+    #expect(detail.opened(as: "").id == "movie-id")
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_X", raw: [:])
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, site: site, video: opened, episode: episodes[0])
+    #expect(context.videoID == "share-id")
+    #expect(context.episode(in: opened.episodes)?.id == "share/1")
+}

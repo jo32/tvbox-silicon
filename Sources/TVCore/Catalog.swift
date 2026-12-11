@@ -189,6 +189,16 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
                      remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action,
                      credits: credits, doubanID: doubanID, tagIDs: tagIDs)
     }
+    /// This video under the ID its page was opened with. A plugin that lists a title as folders (a drive aggregator's
+    /// movie, its drives, its shares) answers a share's details with the movie's own `vod_id`, and asking for that ID
+    /// again gives the folders, with no episodes. History, resume and favorites keep the ID that asks for these
+    /// details again (#6032). The episodes keep theirs, which the source's playback request carries.
+    public func opened(as openedID: String) -> Video {
+        guard openedID != id, !openedID.isEmpty else { return self }
+        return Video(id: openedID, name: name, poster: poster, posterHeaders: posterHeaders, year: year, remarks: remarks,
+                     synopsis: synopsis, episodes: episodes, category: category, action: action, credits: credits,
+                     doubanID: doubanID, tagIDs: tagIDs)
+    }
     public init?(json: [String: JSONValue], origin: URL) {
         guard let id = json["vod_id"]?.string, !id.isEmpty else { return nil }
         self.id = id; name = json["vod_name"]?.string.map(HTMLText.name).flatMap { $0.isEmpty ? nil : $0 } ?? id
