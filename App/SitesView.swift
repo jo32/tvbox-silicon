@@ -6608,7 +6608,7 @@ struct SeasonsButton: View {
             SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, open: openRoute.map { openRoute in
                 { found in
                     showsSeasons = false
-                    openRoute?(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
+                    openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
                 }
             })
             // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
