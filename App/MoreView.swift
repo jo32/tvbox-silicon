@@ -378,7 +378,8 @@ private struct MoreTile: View {
                     Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)
                 } else if let count {
-                    Text(count, format: .number)
+                    // Five figures don't fit beside the icon, and RSS unread counts reach them: "10K", not "10,0…".
+                    Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
                         .font(.system(size: 26, weight: .bold, design: .rounded))
                         .monospacedDigit().lineLimit(1)
                         .foregroundStyle(.primary)
