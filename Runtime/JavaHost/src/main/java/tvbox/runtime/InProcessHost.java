@@ -25,6 +25,8 @@ public final class InProcessHost {
      * Each closes once that request returns. Guarded by the class lock.
      */
     private static final java.util.Set<Runtime> retired = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** Retired runtimes from an explicit restart: close once idle even if proxy-active is recent. */
+    private static final java.util.Set<Runtime> forceClose = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** {@code host} is a SharedPluginRuntime when shared, otherwise a single-source PluginSession. */
     private record Runtime(URLClassLoader loader, Object host, boolean shared, java.nio.file.Path cache, OpeningGate requests) {}
     /**
@@ -85,6 +87,7 @@ public final class InProcessHost {
             JSONObject input = new JSONObject(inputText);
             if ("recoverProxy".equals(input.optString("command"))) return recoverProxy(input.getString("url"));
             if ("directMedia".equals(input.optString("command"))) return directMedia(input.getString("url"));
+            if ("restart".equals(input.optString("command"))) return restart(input);
             if ("trim".equals(input.optString("command"))) { ConvertAhead.release(); return new JSONObject().put("result", trim("memory pressure", true)).toString(); }
             if ("cancel".equals(input.optString("command"))) return cancel(input.optString("request"));
             // Background work: it yields to every plugin request (see ConvertAhead).
@@ -186,6 +189,47 @@ public final class InProcessHost {
         } finally { gate.readLock().unlock(); }
     }
 
+    /**
+     * {@code {"command":"restart","runtime":…,"session":…}} retires and closes the matching runtime
+     * so the next request opens it in a fresh class loader (for a plugin whose own local playback
+     * server stopped listening after iOS/tvOS suspended the app). True when a runtime was found.
+     */
+    private static String restart(JSONObject input) throws Exception {
+        String runtimeKey = input.optString("runtime");
+        String sessionKey = input.optString("session");
+        gate.readLock().lock();
+        try {
+            Runtime target = null;
+            String matchedId = null;
+            boolean closeNow = false;
+            synchronized (InProcessHost.class) {
+                if (!runtimeKey.isEmpty()) {
+                    matchedId = "runtime:" + runtimeKey;
+                    target = runtimes.remove(matchedId);
+                }
+                if (target == null && !sessionKey.isEmpty()) {
+                    matchedId = "session:" + sessionKey;
+                    target = runtimes.remove(matchedId);
+                }
+                if (target == null) return "{\"result\":false}";
+                target.requests().retire();
+                if (!busy.containsKey(target)) {
+                    closeNow = true;
+                } else {
+                    retired.add(target);
+                    forceClose.add(target);
+                }
+                InProcessHost.class.notifyAll();
+            }
+            System.err.println("PLUGIN_RUNTIME_RESTART " + java.time.LocalTime.now().withNano(0) + " " + matchedId + " immediate=" + closeNow);
+            if (closeNow) {
+                try { close(target); } catch (Exception error) { error.printStackTrace(System.err); }
+                System.err.println("PLUGIN_RUNTIME_CLOSED restart");
+            }
+            return "{\"result\":true}";
+        } finally { gate.readLock().unlock(); }
+    }
+
     private static String cancelled() {
         return "{\"error\":\"The app no longer needs this request.\",\"errorCode\":\"cancelled\"}";
     }
@@ -256,9 +300,11 @@ public final class InProcessHost {
         boolean close;
         synchronized (InProcessHost.class) {
             busy.computeIfPresent(runtime, (key, count) -> count > 1 ? count - 1 : null);
-            // A retired runtime closes once its last request returns, unless it still serves a stream.
-            close = !busy.containsKey(runtime) && retired.contains(runtime) && !streamingQuietly(runtime);
-            if (close) retired.remove(runtime);
+            // A retired runtime closes once its last request returns, unless it still serves a stream
+            // (an explicit restart closes regardless, because its own playback listener is dead).
+            boolean forced = forceClose.contains(runtime);
+            close = !busy.containsKey(runtime) && retired.contains(runtime) && (forced || !streamingQuietly(runtime));
+            if (close) { retired.remove(runtime); forceClose.remove(runtime); }
             InProcessHost.class.notifyAll();
         }
         if (close) {
@@ -397,8 +443,8 @@ public final class InProcessHost {
         // Retired runtimes whose stuck request has returned but which were still streaming then.
         for (var stale = retired.iterator(); stale.hasNext(); ) {
             Runtime runtime = stale.next();
-            if (busy.containsKey(runtime) || streamingQuietly(runtime)) continue;
-            stale.remove(); closed++;
+            if (busy.containsKey(runtime) || (!forceClose.contains(runtime) && streamingQuietly(runtime))) continue;
+            stale.remove(); forceClose.remove(runtime); closed++;
             try { close(runtime); } catch (Exception error) { error.printStackTrace(System.err); }
         }
         // Collected heap is also returned to the OS (MaxHeapFreeRatio), which memory pressure needs.

@@ -47,7 +47,8 @@ public final class RequestCancellationTest {
         cancelWaitingSourceRequest(constructor.newInstance());
         replaceStuckRuntime();
         restartAfterSignIn();
-        System.out.println("RequestCancellationTest passed: early cancel, viewer before searches, abandoned openers stop, stuck runtimes replaced");
+        restartRuntime();
+        System.out.println("RequestCancellationTest passed: early cancel, viewer before searches, abandoned openers stop, stuck runtimes replaced, explicit restart closes runtimes");
     }
 
     /** A warm single-source runtime must release a cancelled waiter without running its plugin. */
@@ -150,6 +151,67 @@ public final class RequestCancellationTest {
             // The retry opened a fresh runtime (here a missing jar, so it fails to open, not to sign in).
             check(!new JSONObject(answer).has("result") && !answer.contains("SignedIn"), "Unexpected answer: " + answer);
         } finally { InProcessHost.closeAll(); }
+    }
+
+    /**
+     * Explicit restart closes an idle runtime immediately and closes a busy runtime once its
+     * in-flight request returns, even when proxy-active was touched recently.
+     */
+    private static void restartRuntime() throws Exception {
+        check(!new JSONObject(InProcessHost.request("{\"command\":\"restart\",\"runtime\":\"missing\",\"session\":\"missing\"}")).getBoolean("result"),
+            "Restart succeeded for an unknown runtime");
+        var type = Class.forName("tvbox.runtime.InProcessHost$Runtime");
+        var constructor = type.getDeclaredConstructors()[0]; constructor.setAccessible(true);
+        var gateType = Class.forName("tvbox.runtime.OpeningGate");
+        var gateConstructor = gateType.getDeclaredConstructor(boolean.class); gateConstructor.setAccessible(true);
+        var field = InProcessHost.class.getDeclaredField("runtimes"); field.setAccessible(true);
+        @SuppressWarnings("unchecked") var runtimes = (java.util.Map<String, Object>) field.get(null);
+        var retiredField = InProcessHost.class.getDeclaredField("retired"); retiredField.setAccessible(true);
+        var retired = (java.util.Set<?>) retiredField.get(null);
+
+        // Idle shared runtime closes right away.
+        var idleLoader = new java.net.URLClassLoader(new java.net.URL[0], RequestCancellationTest.class.getClassLoader());
+        var idlePlugin = new BlockingPlugin();
+        Object idleRuntime = constructor.newInstance(idleLoader, idlePlugin, true, java.nio.file.Path.of("/tmp"), gateConstructor.newInstance(true));
+        synchronized (InProcessHost.class) { runtimes.put("runtime:restart-shared", idleRuntime); }
+        try {
+            JSONObject answer = new JSONObject(InProcessHost.request("{\"command\":\"restart\",\"runtime\":\"restart-shared\",\"session\":\"s\"}"));
+            check(answer.getBoolean("result"), "Idle runtime restart returned false: " + answer);
+            synchronized (InProcessHost.class) { check(!runtimes.containsKey("runtime:restart-shared"), "Restarted runtime stayed in map"); }
+            check(idlePlugin.closed, "Idle runtime was not closed immediately");
+        } finally { InProcessHost.closeAll(); }
+
+        // Busy single-source runtime with recent proxy-active closes once its request returns.
+        var cacheDir = java.nio.file.Files.createTempDirectory("restart-runtime-test");
+        java.nio.file.Files.writeString(cacheDir.resolve("proxy-active"), "active");
+        var busyLoader = new java.net.URLClassLoader(new java.net.URL[0], RequestCancellationTest.class.getClassLoader());
+        var busyPlugin = new BlockingPlugin();
+        Object busyRuntime = constructor.newInstance(busyLoader, busyPlugin, false, cacheDir, gateConstructor.newInstance(true));
+        synchronized (InProcessHost.class) { runtimes.put("session:restart-busy", busyRuntime); }
+        Thread active = new Thread(() -> InProcessHost.request("{\"request\":\"active-restart\",\"session\":\"restart-busy\",\"params\":{\"play\":\"1\"}}"));
+        try {
+            active.start();
+            check(busyPlugin.started.await(2, java.util.concurrent.TimeUnit.SECONDS), "Busy plugin did not start");
+            JSONObject answer = new JSONObject(InProcessHost.request("{\"command\":\"restart\",\"runtime\":\"other\",\"session\":\"restart-busy\"}"));
+            check(answer.getBoolean("result"), "Busy runtime restart returned false: " + answer);
+            synchronized (InProcessHost.class) {
+                check(!runtimes.containsKey("session:restart-busy"), "Restarted busy runtime stayed in map");
+                check(retired.contains(busyRuntime), "Restarted busy runtime was not retired");
+            }
+            check(!busyPlugin.closed, "Busy runtime closed while a request was in flight");
+            busyPlugin.release.countDown();
+            active.join(2000);
+            synchronized (InProcessHost.class) { check(!retired.contains(busyRuntime), "Restarted runtime stayed retired after its request returned"); }
+            check(busyPlugin.closed, "Restarted runtime was not closed despite forceClose");
+        } finally {
+            busyPlugin.release.countDown(); active.join(2000);
+            InProcessHost.closeAll();
+            try (var files = java.nio.file.Files.walk(cacheDir)) {
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                    try { java.nio.file.Files.deleteIfExists(path); } catch (java.io.IOException ignored) {}
+                });
+            }
+        }
     }
 
     public static final class SigningInPlugin {

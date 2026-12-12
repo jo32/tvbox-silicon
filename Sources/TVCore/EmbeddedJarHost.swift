@@ -90,6 +90,25 @@ public actor EmbeddedJarHost {
         return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
     }
 
+    /// Most recent runtime/session identity used by each source, so `restart(site:origin:)` can target it without re-downloading its archive.
+    private var activeRuntimes: [String: (runtime: String, session: String)] = [:]
+
+    /// Retires and closes the plugin runtime for `site` so its next request opens it in a fresh
+    /// class loader. For a JAR spider that keeps its own local playback server (e.g. NanoHTTPD):
+    /// iOS and tvOS reclaim a suspended app's listening sockets, while the spider keeps returning
+    /// the dead port until its class loader is recreated. True when a runtime was found and closed.
+    public func restart(site: Site, origin: URL) async -> Bool {
+        let sourceKey = SourceHealth.key(site, origin: origin)
+        guard Self.available, let resources = Bundle.main.resourcePath,
+              let target = activeRuntimes[sourceKey],
+              let input = try? JSONEncoder().encode(["command": "restart", "runtime": target.runtime, "session": target.session]),
+              let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)) else { return false }
+        let restarted = envelope["result"] == .bool(true)
+        if restarted { activeRuntimes.removeValue(forKey: sourceKey) }
+        return restarted
+    }
+
     /// Starts the plugin runtime and opens the source (its spider's init) without asking it anything, on its own
     /// thread outside the request lanes (`PluginWarmUp`). A request for the source meanwhile waits for this opening
     /// instead of starting its own.
@@ -129,11 +148,14 @@ public actor EmbeddedJarHost {
         input["subscription"] = .string(configurationOrigin.absoluteString)
         // Saved Quark/UC sign-ins; the spider reads them when it is created.
         input["cloudAccounts"] = .string(CloudDriveAccounts.pluginFileURL.path)
+        var sessionKey = key
         #if !os(macOS)
         // The embedded JVM cannot restart, so a new sign-in opens a fresh session for the source.
         let accounts = CloudDriveAccounts.revision
-        if !accounts.isEmpty { input["session"] = .string(key + "-" + accounts) }
+        if !accounts.isEmpty { sessionKey = key + "-" + accounts }
         #endif
+        input["session"] = .string(sessionKey)
+        activeRuntimes[SourceHealth.key(site, origin: configurationOrigin)] = (runtime: digest, session: sessionKey)
         progress?.report(.queued)
         let monitor = progress?.observe(job.appendingPathComponent("preparation-progress.json"))
         defer { monitor?.cancel() }
