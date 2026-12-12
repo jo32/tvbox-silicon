@@ -33,7 +33,8 @@ extension Subscription {
         // same (#2156).
         if origin.pathExtension.lowercased() == "py", !data.starts(with: Data("PK".utf8)) { runtime = .python }
         else if Site.sniffedRuntime(data) == .python { runtime = .python }
-        else if Site.isJavaScriptSpider(data) { runtime = .javascript }
+        // A private `.yxjs` script is sealed, so its spider code can't be seen: its header names the language.
+        else if Site.isJavaScriptSpider(data) || PrivateScript.header(of: data)?.runtime == .javascript { runtime = .javascript }
         else { return nil }
         let file = origin.deletingPathExtension().lastPathComponent
         let key = file.isEmpty || file == "/" ? "spider" : file
@@ -70,7 +71,7 @@ public enum ImportedFiles {
         return files
     }
 
-    static func isScript(_ file: URL) -> Bool { ["js", "py"].contains(file.pathExtension.lowercased()) }
+    static func isScript(_ file: URL) -> Bool { ["js", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
 
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
     public static func add(_ file: URL) throws -> URL {
