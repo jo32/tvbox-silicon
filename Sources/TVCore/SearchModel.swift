@@ -43,6 +43,9 @@ import Observation
     public static let restrictsKey = "searchRestrictsToSource"
     /// 按来源: the results as each source's own, under a row of source chips (`GlobalSearchView`); off, one card per work.
     public static let bySourceKey = "searchBySource"
+    /// Exact titles only: results whose title is exactly the keyword (`SearchTitleGroups.isExact`), for sources
+    /// that answer a search with loosely related titles. Off (fuzzy) is every result, as before.
+    public static let exactKey = "searchExactTitles"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     private var generation = UUID()

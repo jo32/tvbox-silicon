@@ -151,6 +151,9 @@ struct GlobalSearchView: View {
     /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
     /// the page shows one card per work and no source chips: a card already says which sources have it.
     @AppStorage(SearchModel.bySourceKey) private var bySource = false
+    /// Exact titles only (`SearchTitleGroups.isExact`): off (fuzzy, the default) shows every result, as before;
+    /// on keeps only the titles that are exactly the keyword, the rest behind the same "Show Other Results".
+    @AppStorage(SearchModel.exactKey) private var exactTitles = false
     #if os(tvOS)
     /// The source chip the remote is on (`chipItems`).
     @FocusState private var focusedChip: String?
@@ -192,13 +195,13 @@ struct GlobalSearchView: View {
         // One chosen source shows all its cards, also those waiting on disk once the memory window filled (#4932).
         let matches = model.selectedSource.map { id in model.matches.filter { $0.id == id }.map(model.complete) } ?? model.matches
         return Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
-                         keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
+                         keyword: model.keyword, showsOthers: showsOthers, exactTitles: exactTitles, memo: cardCache.titles)
     }
 
     /// The same, as a function of the model's state alone. `memo` keeps which titles matched the keyword between
     /// the rebuilds a streaming search makes (#3993).
     static func resultsList(matches: [SearchSourceResult], batches: [SearchBatch], selectedSource: String?,
-                            keyword: String, showsOthers: Bool,
+                            keyword: String, showsOthers: Bool, exactTitles: Bool = false,
                             memo: TitleMatch.Memo? = nil) -> (posters: [SearchPoster], others: Int) {
         let shown = matches.filter { selectedSource == nil || $0.id == selectedSource }
         let sites = Dictionary(shown.map { ($0.id, $0.site) }) { first, _ in first }
@@ -209,6 +212,15 @@ struct GlobalSearchView: View {
             shown.flatMap { result in (result.page?.videos ?? []).map { SearchPoster(site: result.site, video: $0) } },
             keyword: keyword, title: { $0.video.name }, memo: memo)
         let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
+        // Exact titles: only the titles that are exactly the keyword show; everything else counts as the other
+        // results, shown again by turning exact off. Unlike the loosely related fold below, this holds even when
+        // nothing is exact — the empty state says so instead of showing what was asked to be hidden.
+        if exactTitles {
+            let exact = (first.matching + first.other + later).filter { SearchTitleGroups.isExact(title: $0.video.name, keyword: keyword) }
+            let posters = exact.filter { seen.insert($0.id).inserted }
+            let all = (first.matching + first.other + later).filter { seen.insert($0.id).inserted }.count
+            return (posters, all)
+        }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
         // shows everything, as before.
@@ -224,7 +236,7 @@ struct GlobalSearchView: View {
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
@@ -479,6 +491,15 @@ struct GlobalSearchView: View {
                                     Text(L10n.text("Searching for “%@”…", model.keyword)).font(.title3.weight(.semibold))
                                     Text(L10n.text("Results appear as each source responds.")).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity).padding(.vertical, 70)
+                            } else if exactTitles, display.others > 0 {
+                                EmptyResults(symbol: "text.magnifyingglass",
+                                             title: L10n.text("No Exact Matches"),
+                                             message: L10n.text("No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.", model.keyword),
+                                             hasActions: true) {
+                                    Button(L10n.text("Show All Results")) { exactTitles = false }
+                                        .controlButton(prominent: true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 420)
                             } else {
                                 emptyResults(config)
                             }
@@ -498,7 +519,7 @@ struct GlobalSearchView: View {
                                 // A focus section of its own: the results above are one, and without this the remote
                                 // has nowhere to move to when the results are folded (#2163).
                                 Group {
-                                    Button { othersShownFor = model.keyword } label: {
+                                    Button { if exactTitles { exactTitles = false } else { othersShownFor = model.keyword } } label: {
                                         searchActionLabel(L10n.text("Show %lld Other Results", display.others), symbol: "ellipsis")
                                     }
                                     .searchAction()
@@ -697,7 +718,7 @@ struct GlobalSearchView: View {
             #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // What the page shows: one per work across every source (`SearchCard`).
-                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
+                Text(L10n.text("%lld results", merged || exactTitles ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -864,6 +885,9 @@ struct GlobalSearchView: View {
         Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
             .searchAction(selected: bySource)
             .accessibilityAddTraits(bySource ? .isSelected : [])
+        Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
+            .searchAction(selected: exactTitles)
+            .accessibilityAddTraits(exactTitles ? .isSelected : [])
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -899,6 +923,11 @@ struct GlobalSearchView: View {
             Picker(selection: Binding(get: { bySource }, set: showBySource)) {
                 Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
                 Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: $exactTitles) {
+                Label(L10n.text("Fuzzy Match"), systemImage: "text.magnifyingglass").tag(false)
+                Label(L10n.text("Exact Titles"), systemImage: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Divider()

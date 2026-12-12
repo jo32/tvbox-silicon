@@ -92,6 +92,20 @@ public enum SearchTitleGroups {
         }
     }
 
+    /// Whether a title is exactly what was searched for, for exact-match search: the same work key as the
+    /// keyword, once both are normalized as grouping normalizes them (bracketed notes, case, width, script and
+    /// punctuation set aside, a set-off year and quality/language tags dropped). A season past the first on
+    /// either side still counts — searching the work's name finds its seasons, and searching one season finds
+    /// the work. An alias or another language's name is not exact, however right the copy is.
+    public static func isExact(title: String, keyword: String) -> Bool {
+        func core(_ text: String) -> String? {
+            guard let key = workKey(text) else { return nil }
+            return key.split(separator: "#", maxSplits: 1).first.map(String.init)
+        }
+        guard let wanted = core(keyword), let found = core(title) else { return false }
+        return found == wanted
+    }
+
     /// The work a title names: its core, normalized, with a season past the first kept apart (第二季 is another work to
     /// watch); nil when nothing of the name is left.
     static func workKey(_ title: String) -> String? {
