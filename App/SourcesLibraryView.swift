@@ -2265,7 +2265,7 @@ struct AddSourceSheet: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.text("Paste any of these links; Yingxia works out what it is."))
-            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive")
+            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS")
         }
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }

@@ -2,7 +2,7 @@ import SwiftUI
 import TVCore
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
+    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
@@ -12,7 +12,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case incognito = "Incognito"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
-    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
+    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads, .rss]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
     var title: String { self == .downloads ? L10n.text("Offline Cache") : L10n.text(rawValue) }
     /// Where Software Update lives: Settings, or More when Settings is folded into it.
@@ -26,6 +26,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .music: "music.note"
         case .manga: "book.fill"
         case .novels: "text.book.closed.fill"
+        case .rss: "dot.radiowaves.up.forward"
         case .sites: "square.grid.2x2.fill"
         case .files: "folder.fill"
         case .favorites: "heart.fill"
@@ -113,7 +114,7 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings, .rss]
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -574,6 +575,7 @@ struct SectionPage: View {
         case .music: MusicView()
         case .manga: MangaView()
         case .novels: NovelView()
+        case .rss: FeedView()
         case .sites: SourcesLibraryView()
         case .files: CloudFilesView()
         case .favorites: FavoritesView()
@@ -670,7 +672,7 @@ private struct MacSidebar: View {
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
     let reselect: () -> Void
     private var groups: [(title: String, items: [AppSection])] {
-        let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
+        let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files, .rss]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
         return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
     }

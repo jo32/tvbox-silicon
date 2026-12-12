@@ -3896,3 +3896,27 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "Added the RSS feed “%@” (%lld articles). Read it in RSS.";
+"“%@” is already added; its articles were refreshed." = "“%@” is already added; its articles were refreshed.";
+"Added %lld RSS feeds from this list. Read them in RSS." = "Added %lld RSS feeds from this list. Read them in RSS.";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.";
+"This address is now an RSS feed. Add it again to read it in RSS." = "This address is now an RSS feed. Add it again to read it in RSS.";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "This address is now a list of RSS feeds (OPML). Add it again to import them.";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "All Feeds";
+"No RSS Feeds Yet" = "No RSS Feeds Yet";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "Paste an RSS or Atom feed address, or an OPML list, in Add a Source.";
+"No Articles Yet" = "No Articles Yet";
+"Articles from your feeds appear here after they refresh." = "Articles from your feeds appear here after they refresh.";
+"Mark All as Read" = "Mark All as Read";
+"Remove Feed" = "Remove Feed";
+"Its saved articles and read state are removed too." = "Its saved articles and read state are removed too.";
+"Open Original Article" = "Open Original Article";
+"Original Article" = "Original Article";
+"This article has no text in the feed." = "This article has no text in the feed.";
+"Untitled Article" = "Untitled Article";
+"Unread" = "Unread";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
+"“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";

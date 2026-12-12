@@ -3896,3 +3896,27 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";
 "Copy Title" = "拷贝标题";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "已添加 RSS 订阅“%@”（%lld 篇文章）。在“RSS”中阅读。";
+"“%@” is already added; its articles were refreshed." = "“%@”已添加，文章已刷新。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅。在“RSS”中阅读。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅，另有 %lld 个此前已添加。在“RSS”中阅读。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "该地址现在是 RSS 订阅。重新添加即可在“RSS”中阅读。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "该地址现在是 RSS 订阅列表（OPML）。重新添加即可导入。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "全部订阅";
+"No RSS Feeds Yet" = "还没有 RSS 订阅";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在“添加源”中粘贴 RSS 或 Atom 订阅地址，或 OPML 列表。";
+"No Articles Yet" = "还没有文章";
+"Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
+"Mark All as Read" = "全部标为已读";
+"Remove Feed" = "移除订阅";
+"Its saved articles and read state are removed too." = "其已保存的文章和已读状态也会一并移除。";
+"Open Original Article" = "打开原文";
+"Original Article" = "原文";
+"This article has no text in the feed." = "该订阅中没有这篇文章的正文。";
+"Untitled Article" = "无标题文章";
+"Unread" = "未读";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
+"“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";

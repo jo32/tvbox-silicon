@@ -3896,3 +3896,27 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS フィード「%@」を追加しました（%lld 件）。RSS で読めます。";
+"“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "すべてのフィード";
+"No RSS Feeds Yet" = "RSS フィードがまだありません";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "「ソースを追加」に RSS または Atom フィードのアドレス、または OPML リストを貼り付けてください。";
+"No Articles Yet" = "記事がまだありません";
+"Articles from your feeds appear here after they refresh." = "フィードを更新すると記事がここに表示されます。";
+"Mark All as Read" = "すべて既読にする";
+"Remove Feed" = "フィードを削除";
+"Its saved articles and read state are removed too." = "保存された記事と既読状態も削除されます。";
+"Open Original Article" = "元の記事を開く";
+"Original Article" = "元の記事";
+"This article has no text in the feed." = "このフィードには記事の本文がありません。";
+"Untitled Article" = "無題の記事";
+"Unread" = "未読";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
+"“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";

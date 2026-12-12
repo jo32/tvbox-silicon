@@ -3896,3 +3896,27 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS 피드 “%@”을(를) 추가했습니다(기사 %lld개). RSS에서 읽을 수 있습니다.";
+"“%@” is already added; its articles were refreshed." = "“%@”은(는) 이미 추가되어 있습니다. 기사를 새로 고쳤습니다.";
+"Added %lld RSS feeds from this list. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다. RSS에서 읽을 수 있습니다.";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다(%lld개는 이미 추가됨). RSS에서 읽을 수 있습니다.";
+"This address is now an RSS feed. Add it again to read it in RSS." = "이 주소는 이제 RSS 피드입니다. 다시 추가하면 RSS에서 읽을 수 있습니다.";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "이 주소는 이제 RSS 피드 목록(OPML)입니다. 다시 추가하면 가져올 수 있습니다.";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "모든 피드";
+"No RSS Feeds Yet" = "아직 RSS 피드가 없습니다";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "‘소스 추가’에 RSS 또는 Atom 피드 주소나 OPML 목록을 붙여넣으세요.";
+"No Articles Yet" = "아직 기사가 없습니다";
+"Articles from your feeds appear here after they refresh." = "피드를 새로 고치면 기사가 여기에 표시됩니다.";
+"Mark All as Read" = "모두 읽음으로 표시";
+"Remove Feed" = "피드 제거";
+"Its saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
+"Open Original Article" = "원문 열기";
+"Original Article" = "원문";
+"This article has no text in the feed." = "이 피드에는 기사의 본문이 없습니다.";
+"Untitled Article" = "제목 없는 기사";
+"Unread" = "읽지 않음";
+"%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+"“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";

@@ -3896,3 +3896,27 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
 "Copy Title" = "拷貝標題";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "已加入 RSS 訂閱「%@」（%lld 篇文章）。在「RSS」中閱讀。";
+"“%@” is already added; its articles were refreshed." = "「%@」已加入，文章已重新整理。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱。在「RSS」中閱讀。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱，另有 %lld 個先前已加入。在「RSS」中閱讀。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "該地址現在是 RSS 訂閱。重新加入即可在「RSS」中閱讀。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "該地址現在是 RSS 訂閱列表（OPML）。重新加入即可匯入。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "全部訂閱";
+"No RSS Feeds Yet" = "還沒有 RSS 訂閱";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在「加入來源」中貼上 RSS 或 Atom 訂閱地址，或 OPML 列表。";
+"No Articles Yet" = "還沒有文章";
+"Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
+"Mark All as Read" = "全部標為已讀";
+"Remove Feed" = "移除訂閱";
+"Its saved articles and read state are removed too." = "其已儲存的文章和已讀狀態也會一併移除。";
+"Open Original Article" = "開啟原文";
+"Original Article" = "原文";
+"This article has no text in the feed." = "該訂閱中沒有這篇文章的內文。";
+"Untitled Article" = "無標題文章";
+"Unread" = "未讀";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
+"“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
