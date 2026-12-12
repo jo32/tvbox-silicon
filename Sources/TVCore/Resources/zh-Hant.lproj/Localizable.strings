@@ -1627,6 +1627,7 @@
 "p. %d" = "第 %d 頁";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "網站正在限制存取頻率，請稍等一分鐘後再試。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "無法與該來源建立安全連線。請檢查網路或代理後重試；如果是 jsDelivr 倉庫地址，可換一個鏡像域名。";
 "The site asked to slow down. Continuing in %d s…" = "網站要求放慢請求，%d 秒後繼續…";
 "Browse Comics" = "瀏覽漫畫";
 "Add comic sources under Sources › Comic Sources to read comics here." = "在 隨選來源 › 漫畫源 中加入漫畫源後，即可在這裡看漫畫。";
