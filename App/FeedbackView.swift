@@ -27,7 +27,7 @@ struct FeedbackView: View {
     @State private var message = ""
     @State private var context = ""
     @State private var contextLoaded = false
-    @AppStorage(Feedback.includeDetailsKey) private var includeDetails = true
+    @AppStorage(Feedback.includeDetailsKey) private var includeDetails = false
     @State private var sending = false
     @State private var sent: Feedback.Issue?
     /// The shown issue is one an identical message already opened, not a new one (#2322).
