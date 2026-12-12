@@ -804,7 +804,7 @@ struct DiscoverView: View {
                         // The native row, as the TMDB shelves: Left from the first title brings out See All.
                         sectionHeading(feed.title)
                         DiscoverTVNativeShelf(entries: items.map { .init(key: $0.id, title: $0.title, detail: $0.year.map(String.init) ?? "",
-                                                                             image: $0.cover, ratings: $0.ratingValues) },
+                                                                             image: $0.cover, ratings: $0.ratingValues, faces: .douban($0)) },
                                               identifier: "douban.\(feed.rawValue)") { index in
                             if let index {
                                 let item = items[index]
@@ -2172,7 +2172,7 @@ private struct DoubanTile: View {
 }
 
 /// A Douban cover's line-up, as TMDB covers have (`AudienceCoverBadge`), once the TMDB Worker gives its TMDB title.
-private struct DoubanAudienceBadge: View {
+struct DoubanAudienceBadge: View {
     let item: DoubanCatalog.Item
     let size: CGFloat
     @State private var entry: DoubanMatchStore.Entry

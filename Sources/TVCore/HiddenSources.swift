@@ -147,3 +147,52 @@ import Observation
         defaults.set(true, forKey: Self.autoRestoreKey)
     }
 }
+
+extension Site {
+    /// Identity "hide duplicate sources" compares: the actual api and ext,
+    /// with relative addresses resolved against the subscription that
+    /// offered the source. Two subscriptions can spell the same relative
+    /// rule (`./js/rule.js`) for different files, and one subscription
+    /// can run many rules through one shared engine api, so neither the
+    /// raw api nor the raw ext alone tells a repeat from a neighbour
+    /// (#6116). With no ext the api alone is the identity, and an empty
+    /// api names nothing, so it is never a repeat. An ext that cannot
+    /// be resolved or encoded is never a repeat either.
+    public func duplicateKey(origin: URL) -> String? {
+        let trimmedAPI = api.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedAPI.isEmpty else { return nil }
+        let resolvedAPI: String
+        if trimmedAPI.hasPrefix("./") || trimmedAPI.hasPrefix("../") || trimmedAPI.hasPrefix("//") {
+            // An address that can't be resolved names no file to compare: never a repeat.
+            guard let resolved = try? WebAddress.resolve(trimmedAPI, relativeTo: origin) else { return nil }
+            resolvedAPI = resolved.absoluteString
+        } else {
+            resolvedAPI = trimmedAPI
+        }
+        let resolvedExt: JSONValue?
+        do {
+            // A built-in's own ext, not the one it runs with: that one adds the app's language and reads the
+            // signed-in account's cookie from the Keychain, which this check (run as the Edit menu draws) needs neither of.
+            resolvedExt = isBuiltIn ? raw["ext"] : try pluginExtension(origin: origin)
+        } catch {
+            return nil
+        }
+        guard let ext = resolvedExt, !ext.isBlank else { return resolvedAPI }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(ext), let text = String(data: data, encoding: .utf8) else { return nil }
+        return resolvedAPI + "\n" + text
+    }
+}
+
+extension JSONValue {
+    fileprivate var isBlank: Bool {
+        switch self {
+        case .string(let value): value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .object(let value): value.isEmpty
+        case .array(let value): value.isEmpty
+        case .null: true
+        case .number(_), .bool(_): false
+        }
+    }
+}

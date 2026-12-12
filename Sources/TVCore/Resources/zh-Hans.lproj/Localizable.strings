@@ -1630,6 +1630,7 @@
 "p. %d" = "第 %d 页";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "网站正在限制访问频率，请稍等一分钟后再试。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "无法与该源建立安全连接。请检查网络或代理后重试；如果是 jsDelivr 仓库地址，可换一个镜像域名。";
 "The site asked to slow down. Continuing in %d s…" = "网站要求放慢请求，%d 秒后继续…";
 "Browse Comics" = "浏览漫画";
 "Add comic sources under Sources › Comic Sources to read comics here." = "在 点播源 › 漫画源 中添加漫画源后，即可在这里看漫画。";
@@ -3603,6 +3604,7 @@
 "Delete %lld Songs" = "删除 %lld 首歌曲";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "这个歌单建在另一台设备上，歌曲多到 iCloud 放不下，所以只同步了名称。在这里加入的歌曲只保存在这台设备上。";
 "Date Added" = "添加日期";
+"Custom Order" = "自定顺序";
 "Unknown Artist" = "未知艺人";
 "Unknown Album" = "未知专辑";
 "All Artists" = "所有艺人";
@@ -3894,3 +3896,45 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";
 "Copy Title" = "拷贝标题";
+"Simultaneous Searches" = "同时搜索数";
+"%@ (Default)" = "%@（默认）";
+"Restore Defaults" = "恢复默认";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "每种源同时搜索几个。越多结果出得越快，但更占内存和网络。";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "加密脚本";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "把 Python 或 JavaScript 爬虫做成私有脚本（.yxpy、.yxjs）来分享。";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "把 Python（.py）或 JavaScript（.js）爬虫变成只有影匣能打开的私有脚本。可以直接分享新文件，也可以把它上传，再把来源的 api 指向它。";
+"Choose a Script…" = "选择脚本…";
+"Choose Another Script…" = "选择其他脚本…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "只有脚本文件本身会被加密，它导入的模块仍以普通文件加载。CatPaw 包、JAR 爬虫和由多个文件组成的插件无法做成私有脚本。";
+"Save to Files…" = "存储到“文件”…";
+"Save…" = "存储…";
+"Saved." = "已存储。";
+"Keep the original file: a private script can't be turned back into it." = "请保留原文件：私有脚本无法再变回原文件。";
+"This file is already a private script." = "这个文件已经是私有脚本。";
+"Choose a Python (.py) or JavaScript (.js) script." = "请选择 Python（.py）或 JavaScript（.js）脚本。";
+"This file is empty, or isn't a script in plain text." = "这个文件是空的，或者不是纯文本脚本。";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "已添加 RSS 订阅“%@”（%lld 篇文章）。在“RSS”中阅读。";
+"“%@” is already added; its articles were refreshed." = "“%@”已添加，文章已刷新。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅。在“RSS”中阅读。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅，另有 %lld 个此前已添加。在“RSS”中阅读。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "该地址现在是 RSS 订阅。重新添加即可在“RSS”中阅读。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "该地址现在是 RSS 订阅列表（OPML）。重新添加即可导入。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "全部订阅";
+"No RSS Feeds Yet" = "还没有 RSS 订阅";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在“添加源”中粘贴 RSS 或 Atom 订阅地址，或 OPML 列表。";
+"No Articles Yet" = "还没有文章";
+"Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
+"Mark All as Read" = "全部标为已读";
+"Remove Feed" = "移除订阅";
+"Its saved articles and read state are removed too." = "其已保存的文章和已读状态也会一并移除。";
+"Open Original Article" = "打开原文";
+"Original Article" = "原文";
+"This article has no text in the feed." = "该订阅中没有这篇文章的正文。";
+"Untitled Article" = "无标题文章";
+"Unread" = "未读";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
+"“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";

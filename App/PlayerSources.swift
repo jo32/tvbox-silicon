@@ -2,8 +2,9 @@
 import SwiftUI
 import TVCore
 
-/// The title on the other sources, for Change Source in the player (#3981): a search of its own, as Discover's title page
-/// runs (`DiscoverSources`), so the Search tab's results stay as they were. The source playing is left out.
+/// The title on the other sources, for Change Source in the player (#3981) and on a title's page: a search of its own, as
+/// Discover's title page runs (`DiscoverSources`), so the Search tab's results stay as they were. The source being
+/// watched is left out.
 @MainActor @Observable final class PlayerSources {
     let search = SearchModel()
     /// The other sources' copies of the title, best first (`SourceTitleMatch.ranked`).
@@ -42,26 +43,23 @@ extension View {
     }
 }
 
-/// Change Source in the player (#3981), like its Episodes: the other sources that have the title, and choosing one plays
-/// the same episode from it in the same player, from where it was. Half the screen on a phone, so the picture stays in
-/// view. Search All Sources is still there, for a copy listed under another name.
-struct PlayerSourcesSheet: View {
-    let channel: Channel
-    @Environment(Store.self) private var store
+/// Change Source's list, the player's (`PlayerSourcesSheet`) and a title page's (`DetailSourcesSheet`) alike: the other
+/// sources that have the title, best first, and Search Other Sources for a copy listed under another name. Half the
+/// screen on a phone. What choosing does is the caller's.
+struct SourceMatchesSheet: View {
+    let sources: PlayerSources
+    /// Why the last choice didn't play, above the list.
+    var error: String? = nil
+    /// The copy being switched to: its row spins and the others wait.
+    var switching: String? = nil
+    let choose: (SourceTitleMatch.Candidate) -> Void
+    let searchAll: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var sources = PlayerSources()
-    @State private var picked = false
-
-    /// Only for a source's video: a drive's file or a link has no title to look for.
-    @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
-        guard store.subscription != nil, store.catalog(for: channel) != nil, let name = channel.historyContext?.videoName else { return false }
-        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 
     var body: some View {
         NavigationStack {
             List {
-                if let error = store.sourceSwitchError {
+                if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
@@ -77,13 +75,8 @@ struct PlayerSourcesSheet: View {
                     }
                 }
                 Section {
-                    Button {
-                        let name = channel.historyContext?.videoName ?? channel.name
-                        store.cancelSourceSwitch()
-                        store.playing = nil
-                        store.searchVideos(name)
-                    } label: { Label(L10n.text("Search Other Sources"), systemImage: "magnifyingglass") }
-                    .accessibilityIdentifier("player.sources.searchAll")
+                    Button(action: searchAll) { Label(L10n.text("Search Other Sources"), systemImage: "magnifyingglass") }
+                        .accessibilityIdentifier("player.sources.searchAll")
                 }
             }
             .navigationTitle(L10n.text("Change Source"))
@@ -101,6 +94,63 @@ struct PlayerSourcesSheet: View {
         #else
         .frame(minWidth: 480, idealWidth: 560, minHeight: 420, idealHeight: 520)
         #endif
+    }
+
+    private func row(_ match: SourceTitleMatch.Candidate) -> some View {
+        let spinning = switching == match.id
+        return Button { choose(match) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(match.site.name).font(.body).foregroundStyle(.primary).lineLimit(1)
+                    // The copy's own name can run to a whole filename (netdisk sources), so it gets two lines of
+                    // its own and the remarks — episode, quality, what tells copies apart — a line under it,
+                    // instead of trailing the name on one line where truncation always ate them (#5988).
+                    if !match.video.name.isEmpty {
+                        Text(match.video.name).font(.footnote).foregroundStyle(.secondary)
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    if !match.video.remarks.isEmpty {
+                        Text(match.video.remarks).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if spinning { ProgressView().appControlSize(.small) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(switching != nil && !spinning)
+        .accessibilityIdentifier("player.sources.option")
+    }
+}
+
+/// Change Source in the player (#3981), like its Episodes: choosing a source plays the same episode from it in the same
+/// player, from where it was, so the picture stays in view.
+struct PlayerSourcesSheet: View {
+    let channel: Channel
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var sources = PlayerSources()
+    @State private var picked = false
+
+    /// Only for a source's video: a drive's file or a link has no title to look for.
+    @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
+        guard store.subscription != nil, store.catalog(for: channel) != nil, let name = channel.historyContext?.videoName else { return false }
+        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        SourceMatchesSheet(sources: sources, error: store.sourceSwitchError, switching: store.switchingSource) { match in
+            guard let playing = store.playing, store.switchingSource == nil else { return }
+            picked = true
+            let seconds = PlaybackSession.current?.player.currentTime().seconds
+            store.switchSource(to: match, from: playing, position: seconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
+        } searchAll: {
+            let name = channel.historyContext?.videoName ?? channel.name
+            store.cancelSourceSwitch()
+            store.playing = nil
+            store.searchVideos(name)
+        }
         .task {
             store.sourceSwitchError = nil
             guard let context = channel.historyContext else { return }
@@ -110,29 +160,25 @@ struct PlayerSourcesSheet: View {
         // The other source plays: the sheet has done its job.
         .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
     }
+}
 
-    private func row(_ match: SourceTitleMatch.Candidate) -> some View {
-        let switching = store.switchingSource == match.id
-        return Button {
-            guard let playing = store.playing, store.switchingSource == nil else { return }
-            picked = true
-            let seconds = PlaybackSession.current?.player.currentTime().seconds
-            store.switchSource(to: match, from: playing, position: seconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(match.site.name).font(.body).foregroundStyle(.primary).lineLimit(1)
-                    let detail = [match.video.name, match.video.remarks].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
-                }
-                Spacer(minLength: 8)
-                if switching { ProgressView().appControlSize(.small) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(store.switchingSource != nil && !switching)
-        .accessibilityIdentifier("player.sources.option")
+/// Change Source on a title's page: the player's list over the page, so another source's copy is a tap away and the page
+/// stays where it was. What was chosen happens once the sheet has gone (`VideoDetailView`): a source opens its own page
+/// for the title on top of this one, Search Other Sources searches every source as the button always did.
+struct DetailSourcesSheet: View {
+    let name: String
+    let year: String?
+    /// The source of the page, left out.
+    let site: String
+    let choose: (SourceTitleMatch.Candidate) -> Void
+    let searchAll: () -> Void
+    @Environment(Store.self) private var store
+    @State private var sources = PlayerSources()
+
+    var body: some View {
+        SourceMatchesSheet(sources: sources, choose: choose, searchAll: searchAll)
+            .task { sources.start(store, name: name, year: year, playing: site) }
+            .onDisappear { sources.stop() }
     }
 }
 #endif
