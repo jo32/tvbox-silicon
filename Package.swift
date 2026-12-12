@@ -5,7 +5,12 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS(.v14), .iOS(.v17), .tvOS(.v17)],
     products: [.library(name: "TVCore", targets: ["TVCore"]), .library(name: "WidgetData", targets: ["WidgetData"]), .executable(name: "TVBoxProbe", targets: ["TVBoxProbe"])],
-    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "SMBClient", "CArchive", "WidgetData"], resources: [.process("Resources"), .copy("ScriptAssets")]),
+    // Read Aloud's GPU voice (KokoroMLX).
+    dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],
+    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "SMBClient", "CArchive", "WidgetData",
+                                                 // Read Aloud's Kokoro voice; Apple TV has no ONNX Runtime (Sources/TVCore/KokoroVoice.swift).
+                                                 .target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS])),
+                                                 .target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))], resources: [.process("Resources"), .copy("ScriptAssets")]),
         .target(name: "DexRuntime", path: "Vendor/DexRuntime", exclude: ["LICENSE", "UPSTREAM.md", "Core/Base/dx_fuzz.c", "Core/DEX/dx_verifier.c"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z")]), .target(name: "QuickJS", path: "Vendor/QuickJS", exclude: ["LICENSE", "UPSTREAM.md"], sources: ["quickjs.c", "libregexp.c", "libunicode.c", "dtoa.c", "TVScript.c"], publicHeadersPath: "include", cSettings: [.define("_GNU_SOURCE"), .define("QUICKJS_NG_BUILD"), .define("NDEBUG")]),
         // SMB shares in Cloud Files (Sources/TVCore/SMB.swift). Written before strict concurrency.
         .target(name: "SMBClient", path: "Vendor/SMBClient", exclude: ["LICENSE", "UPSTREAM.md"], swiftSettings: [.swiftLanguageMode(.v5)]),
@@ -15,6 +20,12 @@ let package = Package(
         .binaryTarget(name: "FFmpeg", path: "Vendor/FFmpeg/FFmpeg.xcframework"),
         // Scripts/build-apple-libass.sh makes the library Vendor/LibASS links to: libass, FreeType, HarfBuzz, FriBidi.
         .binaryTarget(name: "LibASS", path: "Vendor/LibASS/LibASS.xcframework"),
+        // Scripts/build-apple-sherpa-onnx.sh makes the library Vendor/SherpaOnnx links to: sherpa-onnx's C API and ONNX Runtime.
+        .binaryTarget(name: "SherpaOnnx", path: "Vendor/SherpaOnnx/SherpaOnnx.xcframework"),
+        // Kokoro on the GPU (Read Aloud): mlx-audio-swift's Kokoro network on MLX, Docs/novel-read-aloud.md.
+        .target(name: "KokoroMLX", dependencies: [.product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift"),
+                                                  .product(name: "MLXFast", package: "mlx-swift")],
+                exclude: ["LICENSE.mlx-audio-swift", "UPSTREAM.md"]),
         .target(name: "TVMedia", dependencies: ["FFmpeg", "LibASS"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z"), .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedLibrary("hvf"), .linkedFramework("CoreText"), .linkedFramework("AudioToolbox"), .linkedFramework("VideoToolbox"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("CoreFoundation"), .linkedFramework("Foundation"), .linkedFramework("Metal")]),
         // What the widgets show (Docs/widgets.md): the only module the widget extension links, so it stays tiny.
         .target(name: "WidgetData"),
