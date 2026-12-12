@@ -2846,7 +2846,8 @@ private struct DesktopPlaybackView: View {
                 // Over the logo and the seek bar while they show.
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                     .animation(.smooth(duration: 0.25), value: showsChrome)
-                if case .outroIn = session.skipNotice, !pip.active, playingOn == nil {
+                // The intro just skipped (with Undo) and the outro countdown (with Cancel), as the phone and iPad show them (#6042).
+                if session.skipNotice != nil, !pip.active, playingOn == nil {
                     SkipNoticeView(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                         .animation(.smooth(duration: 0.25), value: showsChrome)
                 }
