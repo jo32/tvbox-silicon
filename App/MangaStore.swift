@@ -45,6 +45,26 @@ import TVCore
     var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
         didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
     }
+
+    /// Screen brightness for comic pages, 0.5 (dimmer) to 2.0 (brighter), 1.0 unchanged. Applied as a colour
+    /// multiplier on the page layer only, so the reader's controls stay at their normal brightness.
+    var pageBrightness = min(2, max(0.5, UserDefaults.standard.object(forKey: "manga.pageBrightness") as? Double ?? 1)) {
+        didSet { UserDefaults.standard.set(pageBrightness, forKey: "manga.pageBrightness") }
+    }
+    /// Warmth for comic pages, -1 (cooler/bluer) to 1 (warmer/amber), 0 unchanged.
+    var pageWarmth = min(1, max(-1, UserDefaults.standard.object(forKey: "manga.pageWarmth") as? Double ?? 0)) {
+        didSet { UserDefaults.standard.set(pageWarmth, forKey: "manga.pageWarmth") }
+    }
+
+    /// Magnification a double-tap zooms a page to, clamped to the pinch limit of 4.
+    var pageZoomFactor = min(4, max(1.5, UserDefaults.standard.object(forKey: "manga.pageZoomFactor") as? Double ?? 2.5)) {
+        didSet { UserDefaults.standard.set(pageZoomFactor, forKey: "manga.pageZoomFactor") }
+    }
+    /// How many following pages to prefetch. 0 keeps the built-in default (4 paged, 6 scrolled); a larger value
+    /// loads further ahead for slow sources at the cost of more requests and memory.
+    var prefetchAhead = min(12, max(0, UserDefaults.standard.object(forKey: "manga.prefetchAhead") as? Int ?? 0)) {
+        didSet { UserDefaults.standard.set(prefetchAhead, forKey: "manga.prefetchAhead") }
+    }
     /// Comics whose reading direction differs from the default, by comic.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
 

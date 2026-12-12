@@ -152,7 +152,9 @@ import TVCore
     /// Downloads the next pages before the viewer gets there.
     func prefetch() {
         let pages = currentPages, chapter = position.chapter
-        let ahead = pages.dropFirst(position.page + 1).prefix(mode.paged ? 4 : 6)
+        let configured = MangaStore.shared.prefetchAhead
+        let defaultAhead = mode.paged ? 4 : 6
+        let ahead = pages.dropFirst(position.page + 1).prefix(configured == 0 ? defaultAhead : configured)
         // The paged reader's next pages are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
         let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
@@ -338,8 +340,40 @@ actor MangaDecodeGate {
 }
 
 /// Reads a comic full screen: vertical scroll (webtoons) or one page at a time in either direction.
+/// Brightness and warmth applied to the comic picture only. Brightness is a grey multiplier in an extended-linear
+/// drawing group so values above 1 really brighten (the subtitle HDR gain uses the same technique); warmth nudges the
+/// red and blue channels in opposite directions. The layer has no hit testing of its own, so pinch, double-tap zoom and
+/// the tap-to-turn zones on the reader below keep working.
+private struct MangaPictureTint: ViewModifier {
+    let brightness: Double
+    let warmth: Double
+
+    func body(content: Content) -> some View {
+        let warm = min(1, max(-1, warmth))
+        // At the defaults the picture is untouched, so avoid an offscreen drawing group on every scroll frame.
+        if abs(brightness - 1) < 0.001 && abs(warm) < 0.001 {
+            content
+        } else {
+            let red = brightness * (1 + 0.10 * warm)
+            let green = brightness
+            let blue = brightness * (1 - 0.10 * warm)
+            content
+                .colorMultiply(Color(.sRGBLinear, red: red, green: green, blue: blue))
+                .drawingGroup(opaque: false, colorMode: .extendedLinear)
+        }
+    }
+}
+
+private extension View {
+    func mangaPictureTint(brightness: Double, warmth: Double) -> some View {
+        modifier(MangaPictureTint(brightness: brightness, warmth: warmth))
+    }
+}
+
 struct MangaReaderView: View {
     @State private var model: MangaReaderModel
+    /// Observed so a brightness or warmth change in the page options redraws the picture layer at once.
+    @State private var mangaSettings = MangaStore.shared
     @State private var chrome = true
     @State private var showsChapters = false
     /// A chapter has been opening for over a second while another is on screen.
@@ -443,6 +477,9 @@ struct MangaReaderView: View {
         case .vertical: MangaVerticalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+        // Only the picture is tinted: the chrome and any error/wait overlay above it keep normal colours.
+        // A grey multiplier above 1 needs an extended-linear drawing group, the same way subtitle HDR gain works.
+        .mangaPictureTint(brightness: mangaSettings.pageBrightness, warmth: mangaSettings.pageWarmth)
     }
 
     private func close() {
@@ -598,7 +635,7 @@ struct MangaVerticalReader: View {
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
-                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
+                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : MangaStore.shared.pageZoomFactor } }
                 .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                 #endif
             #endif
@@ -1014,7 +1051,8 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
             guard let scroll = gesture.view as? UIScrollView else { return }
             if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true); return }
             let point = gesture.location(in: host.view)
-            let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
+            let factor = MangaStore.shared.pageZoomFactor
+            let size = CGSize(width: scroll.bounds.width / factor, height: scroll.bounds.height / factor)
             scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }
@@ -1180,7 +1218,8 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
     func toggleZoom(at point: CGPoint) {
         if scale > 1.01 { zoom(to: 1, offset: .zero); return }
         let location = centred(point)
-        zoom(to: 2.5, offset: anchored(location, at: location, scale: 2.5))
+        let factor = MangaStore.shared.pageZoomFactor
+        zoom(to: factor, offset: anchored(location, at: location, scale: factor))
     }
 
     private func zoom(to newScale: CGFloat, offset newOffset: CGPoint) {
@@ -1439,6 +1478,40 @@ private struct MangaPageOptions: View {
             store.trimsMargins = trim
             if !model.mode.paged { model.target = position }
         }))
+        // Page-only brightness and warmth: the reader's controls stay at their normal colours.
+        Section {
+            LabeledContent(L10n.text("Brightness")) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sun.min").foregroundStyle(.secondary)
+                    Slider(value: $store.pageBrightness, in: 0.5...2, step: 0.05)
+                    Image(systemName: "sun.max").foregroundStyle(.secondary)
+                }
+            }
+            LabeledContent(L10n.text("Warmth")) {
+                HStack(spacing: 8) {
+                    Image(systemName: "snowflake").foregroundStyle(.secondary)
+                    Slider(value: $store.pageWarmth, in: -1...1, step: 0.05)
+                    Image(systemName: "flame").foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(L10n.text("Page Colour"))
+        }
+        Section {
+            LabeledContent(L10n.text("Double-Tap Zoom")) {
+                Slider(value: $store.pageZoomFactor, in: 1.5...4, step: 0.1)
+            }
+            LabeledContent(L10n.text("Preload Pages")) {
+                HStack(spacing: 8) {
+                    Text(store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
+                        .foregroundStyle(.secondary)
+                    Stepper("", value: $store.prefetchAhead, in: 0...12)
+                        .labelsHidden()
+                }
+            }
+        } header: {
+            Text(L10n.text("Page Performance"))
+        }
     }
 }
 

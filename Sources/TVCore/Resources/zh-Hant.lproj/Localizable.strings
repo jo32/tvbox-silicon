@@ -3209,6 +3209,11 @@
 "Show Password" = "顯示密碼";
 "Hide Password" = "隱藏密碼";
 "Paste" = "貼上";
+"Double-Tap Zoom" = "雙擊縮放";
+"Preload Pages" = "預載入頁數";
+"Page Performance" = "頁面效能";
+"Warmth" = "色溫";
+"Page Colour" = "頁面色彩";
 "Split Wide Pages" = "拆分跨頁";
 "Trim Margins" = "裁切白邊";
 "Two Pages in Landscape" = "橫向雙頁";
