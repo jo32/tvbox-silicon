@@ -948,9 +948,10 @@ import TVCore
     /// identity, which is its address.
     func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
-        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard subscriptions[index].note != trimmed else { return }
-        subscriptions[index].note = trimmed
+        // Kept as typed, spaces and all; whitespace alone is no note.
+        let value = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : note
+        guard subscriptions[index].note != value else { return }
+        subscriptions[index].note = value
         saveSubscriptions()
     }
 
