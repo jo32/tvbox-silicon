@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "1.8.50",
+      "build": 89,
+      "date": "2026-12-13",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "headphones",
+          "title": {
+            "en": "Read Aloud",
+            "zh-Hans": "朗读",
+            "zh-Hant": "朗讀",
+            "ja": "読み上げ",
+            "ko": "소리 내어 읽기"
+          },
+          "detail": {
+            "en": "The novel reader can read to you: tap the headphones in the bottom bar to pick a voice, speed and sleep timer. The sentence being read is highlighted and the page follows it; press and hold a sentence to start there. The natural Kokoro voice downloads the first time you use it; on Apple TV and Intel Macs it uses the system voice.",
+            "zh-Hans": "小说阅读器可以为你朗读：点按底栏的耳机图标，可选择声音、倍速和定时关闭。正在朗读的句子会高亮显示，页面也会跟着走；按住某一句即可从那里开始朗读。自然的 Kokoro 声音会在首次使用时下载；Apple TV 和 Intel Mac 使用系统语音。",
+            "zh-Hant": "小說閱讀器可以為你朗讀：點按底列的耳機圖示，可選擇聲音、倍速和定時關閉。正在朗讀的句子會醒目顯示，頁面也會跟著走；按住某一句即可從那裡開始朗讀。自然的 Kokoro 聲音會在首次使用時下載；Apple TV 和 Intel Mac 使用系統語音。",
+            "ja": "小説リーダーが読み上げてくれます。下のバーのヘッドフォンをタップすると、声、速度、スリープタイマーを選べます。読んでいる文が強調され、ページもそれに合わせて進みます。文を長押しするとそこから読み上げます。自然な Kokoro の声は初めて使うときにダウンロードされます。Apple TV と Intel Mac ではシステムの声を使います。",
+            "ko": "소설 리더가 글을 읽어 줍니다. 아래 막대의 헤드폰을 탭하면 목소리, 배속, 잠자기 타이머를 고를 수 있습니다. 읽고 있는 문장이 강조되고 페이지도 따라갑니다. 문장을 길게 누르면 거기서부터 읽습니다. 자연스러운 Kokoro 목소리는 처음 쓸 때 내려받습니다. Apple TV와 Intel Mac에서는 시스템 음성을 사용합니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.49",
       "build": 88,
       "date": "2026-12-13",
