@@ -799,6 +799,10 @@ struct MobilePlayerView: View {
                     .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
                 Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
                     .frame(width: 26, height: 22)
+                // The bar only shows how much by its height; give the number too, as the spoken value already has.
+                // Monospaced digits keep the figure from shifting sideways as it changes during a slide.
+                Text(level.value, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
             }
             .font(inline ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(.white)
