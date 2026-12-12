@@ -3209,6 +3209,9 @@
 "Show Password" = "암호 보기";
 "Hide Password" = "암호 숨기기";
 "Paste" = "붙여넣기";
+"Double-Tap Zoom" = "더블 탭 확대";
+"Preload Pages" = "미리 로드 페이지";
+"Page Performance" = "페이지 성능";
 "Split Wide Pages" = "펼침 페이지 나누기";
 "Trim Margins" = "여백 자르기";
 "Two Pages in Landscape" = "가로 화면에서 두 쪽 보기";

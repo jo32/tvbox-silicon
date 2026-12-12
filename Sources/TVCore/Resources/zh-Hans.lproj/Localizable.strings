@@ -3209,6 +3209,9 @@
 "The source no longer offers this quality for this episode." = "源已不再为这一集提供这个画质。";
 "Try Another Line" = "换一条线路";
 "Another import or refresh is running. Try again when it finishes." = "另一个导入或刷新正在进行，请在它完成后再试。";
+"Double-Tap Zoom" = "双击缩放";
+"Preload Pages" = "预加载页数";
+"Page Performance" = "页面性能";
 "Split Wide Pages" = "拆分跨页";
 "Trim Margins" = "裁剪白边";
 "Two Pages in Landscape" = "横屏双页";

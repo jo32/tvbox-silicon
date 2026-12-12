@@ -3209,6 +3209,9 @@
 "Show Password" = "パスワードを表示";
 "Hide Password" = "パスワードを隠す";
 "Paste" = "ペースト";
+"Double-Tap Zoom" = "ダブルタップ拡大";
+"Preload Pages" = "先読みページ数";
+"Page Performance" = "ページ性能";
 "Split Wide Pages" = "見開きを分割";
 "Trim Margins" = "余白をカット";
 "Two Pages in Landscape" = "横向きで見開き表示";

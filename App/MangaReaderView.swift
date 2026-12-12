@@ -152,7 +152,9 @@ import TVCore
     /// Downloads the next pages before the viewer gets there.
     func prefetch() {
         let pages = currentPages, chapter = position.chapter
-        let ahead = pages.dropFirst(position.page + 1).prefix(mode.paged ? 4 : 6)
+        let configured = MangaStore.shared.prefetchAhead
+        let defaultAhead = mode.paged ? 4 : 6
+        let ahead = pages.dropFirst(position.page + 1).prefix(configured == 0 ? defaultAhead : configured)
         // The paged reader's next pages are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
         let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
@@ -598,7 +600,7 @@ struct MangaVerticalReader: View {
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
-                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
+                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : MangaStore.shared.pageZoomFactor } }
                 .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                 #endif
             #endif
@@ -1014,7 +1016,8 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
             guard let scroll = gesture.view as? UIScrollView else { return }
             if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true); return }
             let point = gesture.location(in: host.view)
-            let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
+            let factor = MangaStore.shared.pageZoomFactor
+            let size = CGSize(width: scroll.bounds.width / factor, height: scroll.bounds.height / factor)
             scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }
@@ -1180,7 +1183,8 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
     func toggleZoom(at point: CGPoint) {
         if scale > 1.01 { zoom(to: 1, offset: .zero); return }
         let location = centred(point)
-        zoom(to: 2.5, offset: anchored(location, at: location, scale: 2.5))
+        let factor = MangaStore.shared.pageZoomFactor
+        zoom(to: factor, offset: anchored(location, at: location, scale: factor))
     }
 
     private func zoom(to newScale: CGFloat, offset newOffset: CGPoint) {
@@ -1439,6 +1443,21 @@ private struct MangaPageOptions: View {
             store.trimsMargins = trim
             if !model.mode.paged { model.target = position }
         }))
+        Section {
+            LabeledContent(L10n.text("Double-Tap Zoom")) {
+                Slider(value: $store.pageZoomFactor, in: 1.5...4, step: 0.1)
+            }
+            LabeledContent(L10n.text("Preload Pages")) {
+                HStack(spacing: 8) {
+                    Text(store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
+                        .foregroundStyle(.secondary)
+                    Stepper("", value: $store.prefetchAhead, in: 0...12)
+                        .labelsHidden()
+                }
+            }
+        } header: {
+            Text(L10n.text("Page Performance"))
+        }
     }
 }
 
