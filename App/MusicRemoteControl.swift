@@ -87,12 +87,7 @@ extension Store {
     private var showsLine: Bool {
         lyricLineSetting.track()
         lyricModeSetting.track()
-        let defaults = UserDefaults.standard
-        // The car's screen has no own lyrics view: show the line being sung there by default, even when the
-        // listener never touched Music Settings › Lyrics in Now Playing. An explicit choice — on or off —
-        // is kept everywhere, and nothing is written back, so leaving the car restores the old behaviour.
-        if isCar, defaults.object(forKey: Self.lyricLineKey) == nil { return true }
-        return defaults.bool(forKey: Self.lyricLineKey)
+        return UserDefaults.standard.bool(forKey: Self.lyricLineKey)
     }
 
     /// The line being sung. Only read while the switch is on: reading it watches the position.
@@ -112,7 +107,7 @@ extension Store {
         let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
         let end = rawEnd > start ? rawEnd : start + 4
         // The line index comes from `lyricsTime`, which already includes the listener's timing offset; the
-        // scroll must use the same clock or a calibrated line scrolls from the wrong place (#carplay-now-playing).
+        // scroll must use the same clock or a calibrated line scrolls from the wrong place.
         let elapsed = music.lyricsTime - start
         let duration = min(end - start, max(2, Double(characters.count) * 0.25))
         let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
@@ -147,7 +142,7 @@ extension Store {
                 center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
                 center.playbackState = .stopped
                 // Clear the like button too: its target is gone, and leaving `isActive` set would show a
-                // filled heart for a song that is no longer in Now Playing (#carplay-now-playing).
+                // filled heart for a song that is no longer in Now Playing, e.g. while a video holds it.
                 let commands = MPRemoteCommandCenter.shared()
                 commands.likeCommand.isEnabled = false
                 commands.likeCommand.isActive = false
@@ -198,10 +193,7 @@ extension Store {
         if line != nil { info[MPMediaItemPropertyAlbumTitle] = track.artistLine }
         else if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = music.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
-        // The car's Now Playing builds its queue/song list from these two keys. Send them for every
-        // queue - even one track - so the list button has data and its state matches the app's queue
-        // (#carplay-now-playing). An empty queue has no index and must not send a count of zero.
-        if let queue = music.queue, !queue.tracks.isEmpty {
+        if let queue = music.queue, queue.tracks.count > 1 {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = queue.index
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.tracks.count
         }
