@@ -1495,7 +1495,7 @@ struct NovelReaderView: View {
     /// The press at `point` on the page: the sentence under it.
     private func readFromPoint(_ point: CGPoint, frame: NovelPageFrame, key: NovelPageKey) {
         guard let place = model.place, let pages = model.pages(place.chapter, key) else { return }
-        let x = point.x - frame.side, y = point.y - frame.top
+        let x = point.x - frame.leading, y = point.y - frame.top
         guard x >= 0, y >= 0, y <= frame.height else { return }
         let column = min(frame.columns - 1, max(0, Int(x / (frame.columnWidth + frame.gap))))
         let inColumn = CGPoint(x: x - CGFloat(column) * (frame.columnWidth + frame.gap), y: y)
