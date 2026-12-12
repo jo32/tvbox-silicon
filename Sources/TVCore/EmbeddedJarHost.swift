@@ -242,6 +242,7 @@ public actor EmbeddedJarHost {
             "limit": .number(Double(limit)), "batch": .number(Double(batch)),
         ]
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        conversionAheadRan = true
         let response = try await worker.background(resources: resources, json: String(decoding: try encoder.encode(input), as: UTF8.self))
         let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
         guard case .object(let result)? = envelope["result"] else { throw TVError.unsupported(envelope["error"]?.string ?? "The plugin runtime returned no response.") }
@@ -250,10 +251,19 @@ public actor EmbeddedJarHost {
                                done: result["done"] == .bool(true), stopped: result["stopped"]?.string ?? "")
     }
 
-    /// Drops the index of the archive ahead-of-time conversion was working on.
-    func releaseConversionAhead() async {
-        guard Self.available, let resources = Bundle.main.resourcePath else { return }
+    /// A `convertAhead` batch went to the runtime since the last release, so it may hold an archive's index.
+    private var conversionAheadRan = false
+
+    /// Drops the index of the archive ahead-of-time conversion was working on; true when the command went to the runtime.
+    /// Only after a batch ran: any command starts the runtime, so a launch whose archives were all prepared already (or
+    /// whose archive downloads failed) started the JVM, about 50 MB and seconds of CPU, only to release nothing, a
+    /// minute after launch while the viewer browsed.
+    @discardableResult func releaseConversionAhead() async -> Bool {
+        guard conversionAheadRan else { return false }
+        conversionAheadRan = false
+        guard Self.available, let resources = Bundle.main.resourcePath else { return false }
         _ = try? await worker.background(resources: resources, json: "{\"command\":\"convertAhead\",\"action\":\"release\"}")
+        return true
     }
 
     static func adoptPluginAccounts(in folder: URL) {
