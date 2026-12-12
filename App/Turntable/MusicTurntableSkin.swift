@@ -249,6 +249,12 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
     @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
 
+    /// The scene and its clocks run only while this skin is the one showing. Switching skins cross-fades the old
+    /// one out with the player still presented, so `presentsPlayer` alone left the turntable's SceneKit stage and
+    /// 60 fps clocks running through the fade; a clock still running can keep a removal transition from ever
+    /// finishing, leaving the hidden skin over the window eating clicks (#5847, as Glass did before 569e5066).
+    private var live: Bool { store.music.presentsPlayer && MusicSkinAccess.shared.showing == .turntable }
+
     var body: some View {
         let music = store.music
         GeometryReader { proxy in
@@ -264,7 +270,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(director: director, stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
+                    TurntableSceneView(director: director, stage: stage, active: live, pace: director.pace, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -312,7 +318,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     private var backdrop: some View {
         ZStack {
             Color(white: 0.04)
-            TurntableDots(tint: tint, playing: store.music.isPlaying && store.music.presentsPlayer)
+            TurntableDots(tint: tint, playing: store.music.isPlaying && live)
             RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.16), .clear], center: UnitPoint(x: 0.62, y: 0.32),
                            startRadius: 0, endRadius: 900)
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
@@ -328,7 +334,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !live || director.pace != .moving)) { _ in
                 let place = stage.captionPoint()
                 let width = min(screen.width * 0.4, max(120, place.width * screen.width))
                 let playing = index == store.music.queue?.index
