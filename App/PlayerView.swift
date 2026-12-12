@@ -915,6 +915,11 @@ struct PlaybackView: View {
                 .frame(maxWidth: 300)
                 .foregroundStyle(.white)
                 .padding(verticalSizeClass == .compact ? 16 : 32)
+                // Centred on the screen, not in the safe area: in landscape the home indicator's
+                // inset lifted the column half its height, so the title sat against the toolbar
+                // and the prompt read as off-centre (#6222). The wait layer already bleeds.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
                 .environment(\.colorScheme, .dark)
                 .onChange(of: session.error) { showsErrorDetails = false }
             }
