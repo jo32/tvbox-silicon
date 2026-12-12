@@ -2,6 +2,7 @@
 // URLSession behaviour it relies on: cookies shared by every script (ephemeral session), named jars, redirects
 // followed unless `redirect:false`, lower-cased answer headers, timeouts clamped to 1–30 s and the call's deadline.
 import { CookieJar } from '../cookies.mjs';
+import { takeCredentials, redact } from '../fetch.mjs';
 
 export const shared = new CookieJar();
 const jars = new Map();
@@ -28,12 +29,16 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs, signal })
     try {
         for (let hop = 0; hop < 16; hop++) {
             const headers = { ...requestHeaders };
+            // A login in the address (`user:pass@host`, #1180) becomes the Basic header URLSession would send;
+            // Node's fetch refuses the address itself. A script's own Authorization wins over the address's.
+            const { url: bare, authorization } = takeCredentials(current);
+            if (authorization && !Object.keys(headers).some(h => h.toLowerCase() === 'authorization')) headers.Authorization = authorization;
             if (cookies) {
-                const line = store.header(current);
+                const line = store.header(bare);
                 if (line && !Object.keys(headers).some(h => h.toLowerCase() === 'cookie')) headers.Cookie = line;
             }
-            const response = await fetch(current, { method, headers, body, redirect: 'manual', signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal });
-            if (cookies) store.store(current, response.headers.getSetCookie?.() ?? []);
+            const response = await fetch(bare, { method, headers, body, redirect: 'manual', signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal });
+            if (cookies) store.store(bare, response.headers.getSetCookie?.() ?? []);
             const location = response.headers.get('location');
             if (follow && location && [301, 302, 303, 307, 308].includes(response.status)) {
                 await response.arrayBuffer().catch(() => { });
@@ -41,11 +46,16 @@ async function attempt(url, init, { store, cookies, follow, timeoutMs, signal })
                     method = 'GET'; body = undefined;
                     for (const name of Object.keys(requestHeaders)) if (/^content-(encoding|language|location|type|length)$/i.test(name)) delete requestHeaders[name];
                 }
-                current = new URL(location, current);
+                const next = new URL(location, current);
+                // The login doesn't travel to another origin, as fetch's own redirect rule has it.
+                if (next.origin !== current.origin) {
+                    for (const name of Object.keys(requestHeaders)) if (name.toLowerCase() === 'authorization') delete requestHeaders[name];
+                }
+                current = next;
                 continue;
             }
             const data = method === 'HEAD' ? Buffer.alloc(0) : Buffer.from(await response.arrayBuffer());
-            return { response, data, url: current };
+            return { response, data, url: bare };
         }
         throw new Error('too many redirects');
     } finally { clearTimeout(timer); }
@@ -73,7 +83,8 @@ export async function perform(json, { deadline } = {}) {
     const named = typeof o.jar === 'string' && o.jar && o.jar.length <= 80 ? jar(o.jar) : null;
     const options = { store: named ?? shared, cookies: o.cookies !== false, follow: o.redirect !== false, timeoutMs: timeout * 1000 };
     const racers = named ? 1 : Math.min(4, Math.max(1, Number(o.racers) || 1));
-    const answer = { url: url.href, host: url.hostname };
+    // The answer never echoes a login back to the script or its logs (#1180).
+    const answer = { url: redact(url), host: url.hostname };
     let result, failure;
     try {
         if (racers > 1) result = await race(racers, (Number(o.hedge) || 2500) / 1000, signal => attempt(url, { method, headers, body }, { ...options, signal }));
@@ -88,7 +99,7 @@ export async function perform(json, { deadline } = {}) {
         const reason = failure.name === 'AbortError' ? 'The request timed out.' : (failure.cause?.message ?? failure.message);
         Object.assign(answer, { code: 0, content: '', failed: `Network request to ${url.hostname} failed: ${reason}` });
     } else {
-        answer.url = result.url.href;
+        answer.url = redact(result.url);
         answer.code = result.response.status;
         const fields = {};
         for (const [k, v] of result.response.headers) fields[k.toLowerCase()] = fields[k.toLowerCase()] ? `${fields[k.toLowerCase()]}, ${v}` : v;
