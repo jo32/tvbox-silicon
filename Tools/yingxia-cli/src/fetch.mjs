@@ -24,8 +24,12 @@ export async function fetchBytes(url, { headers = {}, timeout = 30000, limit } =
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error(`timed out after ${timeout / 1000}s`)), timeout);
+    const { url: bare, authorization } = takeCredentials(url);
+    const sent = { 'User-Agent': UA, ...headers };
+    if (authorization && !Object.keys(sent).some(h => h.toLowerCase() === 'authorization')) sent.Authorization = authorization;
     try {
-        const response = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: controller.signal, redirect: 'follow' });
+        // Redirects follow fetch's own rule: the Authorization header is dropped when the origin changes.
+        const response = await fetch(bare, { headers: sent, signal: controller.signal, redirect: 'follow' });
         let data;
         if (limit && response.body) {
             const chunks = []; let size = 0;
@@ -38,12 +42,45 @@ export async function fetchBytes(url, { headers = {}, timeout = 30000, limit } =
             error.status = response.status; error.data = data;
             throw error;
         }
-        return { data, status: response.status, headers: Object.fromEntries(response.headers), url: new URL(response.url || url) };
+        // The address handed back keeps the login while it stays on the same origin, so relative `api`/`ext`/`jar`
+        // entries resolve with it and authenticate the same way; a redirect elsewhere leaves it behind.
+        const landed = new URL(response.url || bare);
+        if (authorization && landed.origin === bare.origin) { landed.username = url.username; landed.password = url.password; }
+        return { data, status: response.status, headers: Object.fromEntries(response.headers), url: landed };
     } catch (error) {
         if (error.name === 'AbortError' || error.name === 'TimeoutError') throw new Error(`${url.host}: timed out after ${timeout / 1000}s`);
         if (error.status) throw error;
-        throw new Error(`${url.host || url.href}: ${error.cause?.code || error.cause?.message || error.message}`);
+        throw new Error(scrubbed(`${url.host || redact(url)}: ${error.cause?.code || error.cause?.message || error.message}`, url));
     } finally { clearTimeout(timer); }
 }
 
 export async function fetchText(url, options) { return (await fetchBytes(url, options)).data.toString('utf8'); }
+
+// A subscription address can carry its login (`https://user:pass@host/…`, Xiaoya #1180): the app's URLSession
+// answers the Basic challenge from it, but Node's fetch refuses a URL with credentials outright — and its error
+// message repeats the password. So the userinfo comes out of the address and goes in an Authorization header
+// instead, the way the challenge would have sent it.
+export function takeCredentials(url) {
+    if (!url.username && !url.password) return { url, authorization: null };
+    const user = decodeURIComponent(url.username), pass = decodeURIComponent(url.password);
+    const bare = new URL(url);
+    bare.username = ''; bare.password = '';
+    return { url: bare, authorization: 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64') };
+}
+
+/// The address as it may be shown: never with its password.
+export function redact(url) {
+    const text = url instanceof URL ? url.href : String(url);
+    try { return takeCredentials(new URL(text)).url.href; } catch { return text; }
+}
+
+/// An error's words with any password the address carried taken out.
+function scrubbed(text, url) {
+    let out = String(text);
+    for (const secret of [url.password, url.username]) {
+        if (!secret) continue;
+        out = out.split(secret).join('…');
+        try { out = out.split(decodeURIComponent(secret)).join('…'); } catch { }
+    }
+    return out;
+}
