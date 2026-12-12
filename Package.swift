@@ -5,7 +5,8 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS(.v14), .iOS(.v17), .tvOS(.v17)],
     products: [.library(name: "TVCore", targets: ["TVCore"]), .library(name: "WidgetData", targets: ["WidgetData"]), .executable(name: "TVBoxProbe", targets: ["TVBoxProbe"])],
-    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "SMBClient", "CArchive", "WidgetData"], resources: [.process("Resources"), .copy("ScriptAssets")]),
+    dependencies: [.package(url: "https://github.com/swhitty/SwiftDraw", exact: "0.29.0")],
+    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "SMBClient", "CArchive", "WidgetData", .product(name: "SwiftDraw", package: "SwiftDraw")], resources: [.process("Resources"), .copy("ScriptAssets")]),
         .target(name: "DexRuntime", path: "Vendor/DexRuntime", exclude: ["LICENSE", "UPSTREAM.md", "Core/Base/dx_fuzz.c", "Core/DEX/dx_verifier.c"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z")]), .target(name: "QuickJS", path: "Vendor/QuickJS", exclude: ["LICENSE", "UPSTREAM.md"], sources: ["quickjs.c", "libregexp.c", "libunicode.c", "dtoa.c", "TVScript.c"], publicHeadersPath: "include", cSettings: [.define("_GNU_SOURCE"), .define("QUICKJS_NG_BUILD"), .define("NDEBUG")]),
         // SMB shares in Cloud Files (Sources/TVCore/SMB.swift). Written before strict concurrency.
         .target(name: "SMBClient", path: "Vendor/SMBClient", exclude: ["LICENSE", "UPSTREAM.md"], swiftSettings: [.swiftLanguageMode(.v5)]),

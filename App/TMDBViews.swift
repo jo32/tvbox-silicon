@@ -1296,12 +1296,15 @@ struct TMDBArtwork: View {
     }
 
     /// Downloads and decodes `url` into the shared cache off the main thread; nil when it doesn't load.
-    static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:]) async -> CGImage? {
+    static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:], badge: Bool = false) async -> CGImage? {
         if let cached = cache.object(forKey: url as NSURL) { return cached.image }
         var request = URLRequest(url: url)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         guard let (data, _) = try? await MetadataProxy.data(for: request), !Task.isCancelled else { return nil }
-        guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
+        let decoded = await Task.detached(priority: .utility) {
+            badge ? BadgeImage.decode(data, maxPixels: maxPixels) : Self.decode(data, maxPixels: maxPixels)
+        }.value
+        guard let decoded else { return nil }
         cache.setObject(Box(decoded), forKey: url as NSURL, cost: decoded.bytesPerRow * decoded.height)
         return decoded
     }

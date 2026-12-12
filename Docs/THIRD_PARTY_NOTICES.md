@@ -93,6 +93,10 @@ The spider libraries are pinned in `Runtime/PythonHost/requirements.txt`. Each o
 
 [Sparkle](https://sparkle-project.org) 2.10.0 (MIT) updates the Mac app in place (`App/MacUpdater.swift`): it reads the release feed, downloads and installs signed updates in the background, and relaunches the app. Sparkle bundles code from bsdiff, sais-lite and Ed25519 under their own permissive licenses, reproduced with its own. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
 
+## SVG badge rendering (SwiftDraw)
+
+[SwiftDraw](https://github.com/swhitty/SwiftDraw) 0.29.0 (zlib license, © Simon Whitty) parses and renders SVG images from badge packs into bounded Core Graphics bitmaps (`Sources/TVCore/BadgeImage.swift`). It is used unmodified through Swift Package Manager. Its license is reproduced in `App/Resources/ThirdPartyNotices.txt`.
+
 ## Mac detail aurora (ColorfulX)
 
 [ColorfulX](https://github.com/Lakr233/ColorfulX) 6.2.1 (MIT) draws the aurora backdrop on the Mac detail page (`App/DetailAurora.swift`). It brings in three packages by the same author, all MIT: ColorVector 2.0.0, DisplayLink 3.0.1 and SpringInterpolation 3.0.1. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.

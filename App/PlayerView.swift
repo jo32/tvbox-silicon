@@ -4033,7 +4033,7 @@ struct PlaybackBadgeRow: View {
             }
             .task(id: url) {
                 guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil,
-                      let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
+                      let picture = await TMDBArtwork.load(url, maxPixels: 384, badge: true) else { return }
                 // Tips reach no further than the tile's padding.
                 let limit = Double(Metrics.tileInset * 0.6 / Metrics.height)
                 let (ink, tips) = await Task.detached(priority: .utility) { () -> (CGImage, (top: Double, bottom: Double)) in
