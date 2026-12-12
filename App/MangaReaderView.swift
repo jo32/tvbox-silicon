@@ -41,11 +41,17 @@ import TVCore
     @ObservationIgnored var targetFromEnd = false
     /// Pages decoded for the paged reader, the latest last: a page turned to shows at once rather than its placeholder
     /// for a moment, which flashed on every turn (#1280). A few pages, and at most `decodedBytes`.
-    @ObservationIgnored private var decoded: [(key: String, image: CGImage)] = []
+    @ObservationIgnored private var decoded: [(key: String, chapter: Int, page: Int, image: CGImage)] = []
     private static let decodedBytes = 160 << 20, decodedCount = 10
-    /// Prefetch tasks by the page and decode they are for: turning on keeps the ones still ahead and cancels
-    /// the rest, so pages already passed don't keep downloading and decoding behind the ones now ahead.
+    /// Prefetch tasks by the page and decode they are for: turning keeps the ones still around and cancels
+    /// the rest, so pages left behind don't keep downloading and decoding ahead of the ones now around.
     @ObservationIgnored private var prefetchTasks: [String: Task<Void, Never>] = [:]
+    /// Keys of those tasks that have finished, so one whose page was evicted since can be run again
+    /// rather than kept for a decode that is no longer there.
+    @ObservationIgnored private var prefetchDone: Set<String> = []
+    /// Pages already rerun from a given page on screen, so a byte cap that cannot hold both
+    /// neighbours cannot set them evicting and rerunning each other.
+    @ObservationIgnored private var prefetchRerun: Set<String> = []
     private var saved = Date.distantPast
     private var released = Date.distantPast
 
@@ -149,30 +155,57 @@ import TVCore
         prefetch()
     }
 
-    /// Downloads the next pages before the viewer gets there.
+    /// Downloads the pages around the viewer before they get there.
     func prefetch() {
         let pages = currentPages, chapter = position.chapter
-        let ahead = pages.dropFirst(position.page + 1).prefix(mode.paged ? 4 : 6)
-        // The paged reader's next pages are decoded too, so turning to them shows them at once (#1280), both halves of a
+        // Nearest first, so the pages a turn either way lands on are fetched before the ones further off.
+        let offsets = mode.paged ? [1, -1, 2, -2, 3, 4] : Array(1...6)
+        let around: [(offset: Int, url: String)] = offsets.compactMap { offset in
+            let index = position.page + offset
+            return pages.indices.contains(index) ? (offset, pages[index]) : nil
+        }
+        // The paged reader's pages around it are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
         let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
         var next: [String: Task<Void, Never>] = [:]
-        for (offset, url) in ahead.enumerated() {
+        // Done marks only matter for tasks still in the table, rerun marks only for this page.
+        prefetchDone = Set(prefetchDone.filter { prefetchTasks[$0] != nil })
+        prefetchRerun = Set(prefetchRerun.filter { $0.hasPrefix("\(chapter)\n\(position.page)\n") })
+        for (offset, url) in around {
+            // Three pages ahead and two behind are decoded; the fourth ahead is only downloaded and
+            // measured. Split halves can take the window past keepDecoded's ten images, whose caps
+            // then evict the farthest pages first.
+            let decodes = mode.paged && offset <= 3
+            let pageIndex = position.page + offset
             // The offset only matters as whether this page is decoded ahead, not merely downloaded.
-            let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(offset < 3)"
+            let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(decodes)"
             if let existing = prefetchTasks[taskKey] {
-                next[taskKey] = existing
-                continue
+                // A finished task is only worth keeping while its page is still decoded: evicted since,
+                // a neighbour is run again once, so turning to it does not flash. A task that has not
+                // finished is still on its way to decoding it, so it is always kept, and a page further
+                // off that the byte cap evicted is left to decode when turned to.
+                let parts: [MangaPiece.Part] = split && MangaSpreads.isSpread(aspect: shapes[url].map(Double.init)) ? [.left, .right] : [.whole]
+                let rerunKey = "\(chapter)\n\(position.page)\n\(taskKey)"
+                if !prefetchDone.contains(taskKey) || !decodes || width == 0 || abs(offset) != 1
+                    || shapes[url] == nil || prefetchRerun.contains(rerunKey)
+                    || parts.allSatisfy({ decodedPage(url, width: width, part: $0, trim: trim) != nil }) {
+                    next[taskKey] = existing
+                    continue
+                }
+                prefetchRerun.insert(rerunKey)
+                existing.cancel()
             }
-            next[taskKey] = Task(priority: .utility) {
+            prefetchDone.remove(taskKey)
+            next[taskKey] = Task(priority: mode.paged ? .medium : .utility) {
+                defer { if !Task.isCancelled { prefetchDone.insert(taskKey) } }
                 guard let data = try? await pageData(url, chapter: chapter), !Task.isCancelled else {
                     // A failed prefetch leaves the table, so the next turn can try it again.
                     if !Task.isCancelled { prefetchTasks[taskKey] = nil }
                     return
                 }
-                let shape = await Task.detached(priority: .utility) { MangaPageRender.aspect(data) }.value
+                let shape = await Task.detached(priority: width > 0 ? .medium : .utility) { MangaPageRender.aspect(data) }.value
                 if let shape, shapes[url] == nil { shapes[url] = CGFloat(shape) }
-                guard width > 0, offset < 3, !Task.isCancelled else { return }
+                guard width > 0, decodes, !Task.isCancelled else { return }
                 let parts: [MangaPiece.Part] = split && MangaSpreads.isSpread(aspect: shape) ? [.left, .right] : [.whole]
                 for part in parts where decodedPage(url, width: width, part: part, trim: trim) == nil {
                     guard !Task.isCancelled else { return }
@@ -181,11 +214,11 @@ import TVCore
                         MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)
                     }), !Task.isCancelled else { return }
                     shown(page, url: url, part: part)
-                    keepDecoded(page.image, url: url, width: width, part: part, trim: trim)
+                    keepDecoded(page.image, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     guard !Task.isCancelled else { return }
                     // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
                     if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width), !Task.isCancelled {
-                        keepDecoded(better, url: url, width: width, part: part, trim: trim)
+                        keepDecoded(better, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     }
                 }
             }
@@ -245,14 +278,33 @@ import TVCore
         return decoded.last { $0.key == key }?.image
     }
 
-    func keepDecoded(_ image: CGImage, url: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
+    func keepDecoded(_ image: CGImage, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
         let key = Self.decodedKey(url, width, part, trim)
         decoded.removeAll { $0.key == key }
-        decoded.append((key, image))
+        decoded.append((key, chapter, page, image))
         var bytes = decoded.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
         while decoded.count > 1, decoded.count > Self.decodedCount || bytes > Self.decodedBytes {
-            bytes -= decoded[0].image.bytesPerRow * decoded[0].image.height
-            decoded.removeFirst()
+            // Farthest from the page on screen goes first, the oldest of those: prefetching both ways,
+            // the nearest pages were decoded first and would otherwise be evicted first. A page that
+            // can't be shown again (another chapter, width, trim or upscaling, or whole before it
+            // turned out to be a spread the reader splits) is farthest of all.
+            func distance(_ entry: (key: String, chapter: Int, page: Int, image: CGImage)) -> Int {
+                let fields = entry.key.split(separator: "|", maxSplits: 4)
+                guard entry.chapter == position.chapter, fields.count == 5,
+                      String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
+                      String(fields[2]) == "\(MangaStore.shared.trimsMargins)",
+                      String(fields[3]) == "\(MangaPageUpscaling.current.rawValue)",
+                      !(mode.paged && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
+                        && MangaSpreads.isSpread(aspect: shapes[String(fields[4])].map(Double.init)))
+                else { return .max }
+                return abs(entry.page - position.page)
+            }
+            var victim = decoded.startIndex
+            for index in decoded.indices.dropFirst() where distance(decoded[index]) > distance(decoded[victim]) {
+                victim = index
+            }
+            bytes -= decoded[victim].image.bytesPerRow * decoded[victim].image.height
+            decoded.remove(at: victim)
         }
     }
 
@@ -285,7 +337,7 @@ actor MangaDecodeGate {
             await release(foreground: foreground)
             return nil
         }
-        let result = await Task.detached(priority: foreground ? .userInitiated : .utility) { operation() }.value
+        let result = await Task.detached(priority: foreground ? .userInitiated : .medium) { operation() }.value
         await release(foreground: foreground)
         return result
     }
@@ -520,7 +572,7 @@ struct MangaPageImage: View {
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
     private func upscale(_ shown: CGImage, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
         guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width), !Task.isCancelled else { return }
-        if fitsScreen { model.keepDecoded(better, url: url, width: width, part: part, trim: trim) }
+        if fitsScreen { model.keepDecoded(better, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
         image = better
     }
 
@@ -541,7 +593,7 @@ struct MangaPageImage: View {
             guard !Task.isCancelled else { return }
             if let page {
                 model.shown(page, url: url, part: part)
-                if fitsScreen { model.keepDecoded(page.image, url: url, width: width, part: part, trim: trim) }
+                if fitsScreen { model.keepDecoded(page.image, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
                 image = page.image
                 await upscale(page.image, width: width, part: part, trim: trim)
             } else {
@@ -798,7 +850,9 @@ struct MangaPagedReader: View {
                 #if os(iOS)
                 // Only a turn changes `piece`: the TabView sets its selection again as it is built.
                 TabView(selection: Binding(get: { start(piece, screens) }, set: { if $0 != start(piece, screens) { piece = $0 } })) {
-                    ForEach(screens, id: \.self) { screen in
+                    // A screen keeps its identity while its first piece stays, so pairing shifting around
+                    // it doesn't rebuild the page on screen.
+                    ForEach(screens, id: \.first) { screen in
                         // The page takes its own taps: a SwiftUI overlay over it would swallow the pinch.
                         MangaZoomablePage(tapped: { tapped($0, screens) }) { screenView(screen, pixelWidth: pixelWidth) }
                             .tag(screen[0])
@@ -809,9 +863,11 @@ struct MangaPagedReader: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-                // A paged TabView whose pages change under it goes back to its first page. Built again for the new
-                // pages instead, it opens on the one it is given: as pages turn out to be spreads, the reader stays put.
-                .id(screens)
+                // Built again only for a new chapter or reading direction, not whenever pairing shifts as
+                // page shapes arrive: rebuilding flashed and replayed the turn. The selection binding maps
+                // piece to the first piece of the screen now showing it, so the current page stays put
+                // instead of the TabView falling back to its first page (#6367).
+                .id("\(model.position.chapter)-\(model.mode.rawValue)")
                 #else
                 ZStack {
                     if at < screens.count {
