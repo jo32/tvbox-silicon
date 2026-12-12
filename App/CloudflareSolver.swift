@@ -7,7 +7,9 @@ import WebKit
 /// the sniffer's stage, where most checks pass by themselves within a second or two. A check that wants the viewer
 /// (a "Verify you are human" box) comes forward after a few seconds in the sniffer's Cloudflare window; closing that
 /// window gives up, and so does a check that hasn't passed after 55 seconds: within the Mac's 60-second source
-/// request, so the window never outlasts the request that opened it.
+/// request, so the window never outlasts the request that opened it. Closing the window also quiets later checks
+/// for a while (#6118): a search hitting mirror after mirror popped the white page up again seconds after each
+/// close, so while quiet a check that can't pass out of sight simply fails instead of coming forward.
 final class WKCloudflareSolver: CloudflareSolving {
     func solve(url: URL, userAgent: String) async -> CloudflareClearance? {
         let box = CloudflareCheckBox()
@@ -53,6 +55,11 @@ private final class CloudflareCheck {
     /// unloaded and without a stage window, in the order they arrived.
     private static var running: [CloudflareCheck] = []
     private static var waiting: [CloudflareCheck] = []
+    /// Until when checks stay out of sight because the viewer closed a check window (#6118). One close covers the
+    /// burst of mirrors a search works through; after it, a check may come forward again, so a later deliberate
+    /// retry isn't locked out for the session.
+    private static var quietUntil: Date?
+    private static let quietFor: TimeInterval = 10 * 60
     private static let tick: UInt64 = 500_000_000
     /// Ticks out of sight before a check that is still showing comes forward, and before giving up.
     private static let hiddenTicks = 12, totalTicks = 110
@@ -119,14 +126,21 @@ private final class CloudflareCheck {
                                    expires: pass.expiresDate ?? Date().addingTimeInterval(30 * 60))
     }
 
-    /// Shows the check when it is still on screen; a page that isn't a check by now won't give a clearance.
+    /// Shows the check when it is still on screen; a page that isn't a check by now won't give a clearance. While
+    /// quiet after the viewer closed a window, a check still showing fails here instead of coming forward: it had
+    /// its seconds out of sight, and one that wants the viewer won't pass without them (#6118).
     private func comeForward() async {
         guard let webView else { return }
         let script = "!!(window._cf_chl_opt || document.querySelector('#challenge-form, #challenge-stage, .cf-turnstile, [name=\"cf-turnstile-response\"]'))"
         let checking = (try? await webView.evaluateJavaScript(script)) as? Bool ?? false
         guard finish != nil else { return }
         guard checking else { return end(nil) }
-        challenge = SniffChallenge(webView: webView) { [weak self] in self?.end(nil) }
+        if let quietUntil = Self.quietUntil, quietUntil > Date() { return end(nil) }
+        // `onClose` fires only when the viewer closes the window themselves, never on `dismiss`.
+        challenge = SniffChallenge(webView: webView) { [weak self] in
+            Self.quietUntil = Date().addingTimeInterval(Self.quietFor)
+            self?.end(nil)
+        }
     }
 
     private func end(_ result: CloudflareClearance?) {
