@@ -1,0 +1,827 @@
+import AVFoundation
+import CryptoKit
+import SwiftUI
+import TVCore
+#if os(iOS)
+import MediaPlayer
+import UIKit
+#endif
+
+// Read Aloud in the novel reader (Docs/novel-read-aloud.md): the chapter is cut into sentences
+// (`NovelSpeechText`), each spoken by Kokoro on the device (or the system voice on Apple TV and until Kokoro is
+// downloaded), played back to back through one audio engine while the next ones are made ahead, and the sentence being
+// read is highlighted on the page, which turns with it. What was made is kept for the book being read, so going back
+// a few sentences or reopening the chapter plays at once; another book's sounds are cleared when a new book starts.
+
+/// One sentence of a chapter as it is read aloud.
+struct NovelUtterance: Hashable, Sendable {
+    let chapter: Int
+    /// Its place among the chapter's sentences.
+    let index: Int
+    /// Where it is in the chapter's set text (`NovelTypeStyle.text`): what is highlighted.
+    let range: NSRange
+    let text: String
+    /// The chapter's heading, read before its first sentence.
+    var heading = false
+}
+
+enum NovelSpeechScript {
+    /// The chapter's sentences in reading order: the heading, then the paragraphs', with places in the set text.
+    static func utterances(_ content: NovelContent, chapter: Int) -> [NovelUtterance] {
+        let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
+        let decoration = NovelTypeStyle.length(content) - (body as NSString).length
+        var result: [NovelUtterance] = []
+        let opening = NovelTypeStyle.opening(content.title)
+        let kicker = opening.kicker.map { ($0 as NSString).length + 1 } ?? 0
+        let spokenTitle = [opening.kicker, opening.title].compactMap { $0 }.joined(separator: "，")
+        if spokenTitle.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) {
+            // The set text starts with an empty line, then the kicker's line and the title's.
+            result.append(NovelUtterance(chapter: chapter, index: 0, range: NSRange(location: 1, length: kicker + (opening.title as NSString).length),
+                                         text: spokenTitle + "。", heading: true))
+        }
+        for sentence in NovelSpeechText.sentences(in: body) {
+            result.append(NovelUtterance(chapter: chapter, index: result.count,
+                                         range: NSRange(location: decoration + sentence.range.location, length: sentence.range.length), text: sentence.text))
+        }
+        return result
+    }
+}
+
+/// A voice to read with: one of Kokoro's (its speaker index), or the system's.
+enum NovelVoice: Hashable, Identifiable {
+    case kokoro(Int)
+    case system
+
+    static let defaultKokoro = NovelVoice.kokoro(Kokoro.speakers.firstIndex(of: "zf_001") ?? 3)
+
+    var id: String {
+        switch self {
+        case .kokoro(let speaker): "kokoro:" + (Kokoro.speakers.indices.contains(speaker) ? Kokoro.speakers[speaker] : "\(speaker)")
+        case .system: "system"
+        }
+    }
+
+    init?(id: String) {
+        if id == "system" { self = .system; return }
+        guard id.hasPrefix("kokoro:"), Kokoro.isAvailable else { return nil }
+        let name = String(id.dropFirst("kokoro:".count))
+        guard let index = Kokoro.speakers.firstIndex(of: name) else { return nil }
+        self = .kokoro(index)
+    }
+
+    var isKokoro: Bool { if case .kokoro = self { true } else { false } }
+
+    /// "Female 3", "Male 12", "English · Maple", or "System Voice".
+    var title: String {
+        switch self {
+        case .system: return L10n.text("System Voice")
+        case .kokoro(let speaker):
+            guard Kokoro.speakers.indices.contains(speaker) else { return "\(speaker)" }
+            let name = Kokoro.speakers[speaker]
+            if name.hasPrefix("zf_") { return L10n.text("Female %lld", Int64(Self.number(of: speaker, prefix: "zf_"))) }
+            if name.hasPrefix("zm_") { return L10n.text("Male %lld", Int64(Self.number(of: speaker, prefix: "zm_"))) }
+            let english = name.split(separator: "_").last.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? name
+            return L10n.text("English · %@", english)
+        }
+    }
+
+    /// The voice's place among the voices of its kind, from 1.
+    private static func number(of speaker: Int, prefix: String) -> Int {
+        (Kokoro.speakers[..<speaker].filter { $0.hasPrefix(prefix) }.count) + 1
+    }
+
+    static var kokoroWomen: [NovelVoice] { Kokoro.speakers.indices.filter { Kokoro.speakers[$0].hasPrefix("zf_") }.map(NovelVoice.kokoro) }
+    static var kokoroMen: [NovelVoice] { Kokoro.speakers.indices.filter { Kokoro.speakers[$0].hasPrefix("zm_") }.map(NovelVoice.kokoro) }
+    static var kokoroEnglish: [NovelVoice] { Kokoro.speakers.indices.filter { !Kokoro.speakers[$0].hasPrefix("z") }.map(NovelVoice.kokoro) }
+}
+
+/// When reading stops by itself.
+enum NovelSleepTimer: Hashable {
+    case minutes(Int)
+    case endOfChapter
+
+    var title: String {
+        switch self {
+        case .minutes(let minutes): L10n.text("%lld Minutes", Int64(minutes))
+        case .endOfChapter: L10n.text("End of Chapter")
+        }
+    }
+}
+
+/// Sounds made for the book being read, as 16-bit samples at 24 kHz, one file per sentence keyed by its words and
+/// the voice. Only one book's are kept: starting another book clears the rest, and the book's own stop at 400 MB
+/// (the oldest go first). Everything is in Caches, which the system may also clear.
+enum NovelSpeechCache {
+    static var root: URL { URL.cachesDirectory.appending(path: "NovelReadAloud", directoryHint: .isDirectory) }
+    private static let limit: Int64 = 400 << 20
+
+    static func folder(book: String, voice: NovelVoice) -> URL {
+        root.appending(path: digest(book).prefix(20) + "/" + voice.id.replacingOccurrences(of: ":", with: "-"), directoryHint: .isDirectory)
+    }
+
+    static func file(_ text: String, in folder: URL) -> URL { folder.appending(path: digest(text).prefix(32) + ".pcm") }
+
+    static func read(_ url: URL) -> [Float]? {
+        guard let data = try? Data(contentsOf: url), data.count >= 2 else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        return data.withUnsafeBytes { raw in raw.bindMemory(to: Int16.self).map { Float(Int16(littleEndian: $0)) / 32767 } }
+    }
+
+    static func write(_ samples: [Float], to url: URL) {
+        let pcm = samples.map { Int16(max(-1, min(1, $0)) * 32767).littleEndian }
+        let data = pcm.withUnsafeBytes { Data($0) }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// Clears every book's sounds but `book`'s, then the book's own oldest past the limit.
+    static func prune(keeping book: String) {
+        let manager = FileManager.default
+        let kept = String(digest(book).prefix(20))
+        for folder in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where folder.lastPathComponent != kept {
+            try? manager.removeItem(at: folder)
+        }
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        guard let files = manager.enumerator(at: root.appending(path: kept), includingPropertiesForKeys: keys) else { return }
+        var entries: [(url: URL, size: Int64, date: Date)] = []
+        for case let url as URL in files {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), let size = values.fileSize else { continue }
+            entries.append((url, Int64(size), values.contentModificationDate ?? .distantPast))
+        }
+        var total = entries.reduce(0) { $0 + $1.size }
+        for entry in entries.sorted(by: { $0.date < $1.date }) where total > limit {
+            try? manager.removeItem(at: entry.url)
+            total -= entry.size
+        }
+    }
+
+    static func size() -> Int64 {
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in files { total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return total
+    }
+
+    static func removeAll() { try? FileManager.default.removeItem(at: root) }
+
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Makes a sentence's sound: Kokoro's model, loaded once and dropped a while after reading stops, or the system's
+/// synthesizer, written to samples rather than spoken so both play the same way.
+private actor NovelSpeechMaker {
+    static let shared = NovelSpeechMaker()
+    private var kokoro: (any KokoroSpeaking)?
+    private var unload: Task<Void, Never>?
+
+    /// Mono samples at `Kokoro.sampleRate`.
+    func audio(_ text: String, voice: NovelVoice) async throws -> [Float] {
+        unload?.cancel(); unload = nil
+        switch voice {
+        case .kokoro(let speaker):
+            if kokoro == nil {
+                guard let folder = KokoroModel.installed else { throw KokoroError.missingModel }
+                // On the CPU, two to four threads: enough to stay well ahead of the voice without heating the phone.
+                let threads = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
+                let start = ContinuousClock.now
+                let loaded = try Kokoro.loadVoice(folder: folder, threads: threads)
+                kokoro = loaded
+                Diagnostics.shared.record(.debug, "readaloud", "Kokoro loaded in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) on the \(loaded.summary)")
+            }
+            guard let kokoro else { throw KokoroError.load }
+            return kokoro.speak(text, speaker: speaker, speed: 1) ?? []
+        case .system:
+            return try await SystemSpeech.audio(text)
+        }
+    }
+
+    /// Frees the model's memory a minute after reading stops (or at once, on a memory warning).
+    func release(after seconds: Double) {
+        unload?.cancel()
+        unload = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            kokoro = nil
+        }
+    }
+}
+
+/// The system's voice for Chinese, written to samples at 24 kHz.
+private enum SystemSpeech {
+    @MainActor private static let synthesizer = AVSpeechSynthesizer()
+
+    static func audio(_ text: String) async throws -> [Float] {
+        let collector = Collector()
+        return try await withCheckedThrowingContinuation { continuation in
+            collector.continuation = continuation
+            Task { @MainActor in
+                let utterance = AVSpeechUtterance(string: text)
+                utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+                synthesizer.write(utterance) { buffer in collector.take(buffer) }
+                // A voice that never answers (no Chinese voice installed) must not hold reading forever.
+                try? await Task.sleep(for: .seconds(15))
+                collector.finish(error: KokoroError.unavailable)
+            }
+        }
+    }
+
+    private final class Collector: @unchecked Sendable {
+        var continuation: CheckedContinuation<[Float], Error>?
+        private var samples: [Float] = []
+        private var converter: AVAudioConverter?
+        private let lock = NSLock()
+        private let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Kokoro.sampleRate), channels: 1, interleaved: false)!
+
+        func take(_ buffer: AVAudioBuffer) {
+            guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+            guard pcm.frameLength > 0 else { finish(error: nil); return }
+            lock.lock(); defer { lock.unlock() }
+            if converter == nil || converter?.inputFormat != pcm.format { converter = AVAudioConverter(from: pcm.format, to: output) }
+            guard let converter else { return }
+            let capacity = AVAudioFrameCount(Double(pcm.frameLength) * output.sampleRate / pcm.format.sampleRate) + 64
+            guard let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return }
+            var given = false
+            converter.convert(to: converted, error: nil) { _, status in
+                if given { status.pointee = .noDataNow; return nil }
+                given = true
+                status.pointee = .haveData
+                return pcm
+            }
+            if let channel = converted.floatChannelData?[0] {
+                samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(converted.frameLength)))
+            }
+        }
+
+        func finish(error: Error?) {
+            lock.lock()
+            let continuation = continuation
+            self.continuation = nil
+            let samples = samples
+            lock.unlock()
+            if let error, samples.isEmpty { continuation?.resume(throwing: error) } else { continuation?.resume(returning: samples) }
+        }
+    }
+}
+
+/// Read Aloud: one reading at a time, for the reader open now.
+@MainActor @Observable final class NovelReadAloud {
+    static let shared = NovelReadAloud()
+
+    enum Phase: Equatable { case idle, starting, playing, paused, buffering }
+
+    private(set) var phase: Phase = .idle
+    /// The sentence being read (or about to be, while buffering): the one highlighted.
+    private(set) var current: NovelUtterance?
+    /// How long `current` plays, in seconds at normal speed, and when it started; for turning a page in the middle
+    /// of a sentence that runs over it.
+    private(set) var currentDuration: Double = 0
+    private(set) var currentStarted = Date()
+    /// Why reading stopped by itself, until reading starts again.
+    private(set) var failure: String?
+    /// A reading asked for before the voice was downloaded: it starts once the download finishes.
+    private(set) var waitsForModel = false
+    var sleepTimer: NovelSleepTimer? {
+        didSet { sleepDeadline = sleepTimer.flatMap { if case .minutes(let m) = $0 { Date().addingTimeInterval(Double(m) * 60) } else { nil } } }
+    }
+    private(set) var sleepDeadline: Date?
+
+    var voice: NovelVoice {
+        didSet {
+            guard voice != oldValue else { return }
+            UserDefaults.standard.set(voice.id, forKey: Self.voiceKey)
+            // The sentence being read again in the new voice.
+            if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
+        }
+    }
+    /// 0.5–2.5, applied while playing (the sounds are made at normal speed, so the cache holds for every speed).
+    var rate: Double {
+        didSet {
+            UserDefaults.standard.set(rate, forKey: Self.rateKey)
+            output.rate = Float(rate)
+            updateNowPlaying()
+        }
+    }
+
+    @ObservationIgnored private(set) weak var reader: NovelReaderModel?
+    @ObservationIgnored private var output = NovelSpeechOutput()
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var producer: Task<Void, Never>?
+    @ObservationIgnored private var scheduled: [(utterance: NovelUtterance, seconds: Double)] = []
+    @ObservationIgnored private var wake: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var chapters: [Int: [NovelUtterance]] = [:]
+    @ObservationIgnored private var pending: (reader: NovelReaderModel, chapter: Int, location: Int, containing: Bool)?
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    #if os(iOS)
+    @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    #endif
+
+    static let voiceKey = "novel.readAloud.voice"
+    static let rateKey = "novel.readAloud.rate"
+    static let rates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2]
+    /// Sound made ahead of the voice: enough to ride out a slow sentence or a chapter fetch.
+    private static let ahead: Double = 40
+
+    private struct Cursor: Equatable { var chapter: Int; var index: Int }
+
+    private init() {
+        let stored = UserDefaults.standard.string(forKey: Self.voiceKey).flatMap(NovelVoice.init(id:))
+        voice = stored ?? (Kokoro.isAvailable ? NovelVoice.defaultKokoro : .system)
+        let savedRate = UserDefaults.standard.double(forKey: Self.rateKey)
+        rate = savedRate > 0 ? min(2.5, max(0.5, savedRate)) : 1
+        output.rate = Float(rate)
+        observe()
+    }
+
+    var isActive: Bool { phase != .idle }
+    var isPlaying: Bool { phase == .playing || phase == .buffering || phase == .starting }
+
+    /// Read Aloud is on for this reader's book.
+    func isReading(_ model: NovelReaderModel) -> Bool { isActive && reader === model }
+
+    /// The voice needs the Kokoro model, which isn't on the device yet.
+    var needsModel: Bool { voice.isKokoro && KokoroModel.installed == nil }
+
+    // MARK: Control
+
+    /// Starts reading `model`'s book in `chapter` at `location` (a place in the chapter's set text): from the sentence
+    /// holding it (`containing`, a line picked by hand), or from the first sentence that starts there or after (the
+    /// page on screen), else the one running into it.
+    func start(_ model: NovelReaderModel, chapter: Int, location: Int, containing: Bool) {
+        failure = nil
+        if needsModel {
+            pending = (model, chapter, location, containing)
+            waitsForModel = true
+            KokoroModel.shared.download()
+            watchDownload()
+            return
+        }
+        pending = nil; waitsForModel = false
+        if reader !== model {
+            chapters = [:]
+            let book = model.book.id
+            Task.detached(priority: .utility) { NovelSpeechCache.prune(keeping: book) }
+        }
+        reader = model
+        Task {
+            do {
+                let utterances = try await self.utterances(of: chapter)
+                restart(at: Cursor(chapter: chapter, index: Self.startIndex(in: utterances, at: location, containing: containing)))
+            } catch {
+                failure = error.novelMessage
+            }
+        }
+    }
+
+    private static func startIndex(in utterances: [NovelUtterance], at location: Int, containing: Bool) -> Int {
+        guard !utterances.isEmpty else { return 0 }
+        if containing { return utterances.lastIndex { $0.range.location <= location } ?? 0 }
+        guard let after = utterances.firstIndex(where: { $0.range.location >= location }) else { return utterances.count - 1 }
+        // A page that opens in the middle of a sentence starts at the next one, unless that one is far down: then the
+        // sentence running in is read from its start.
+        let running = after > 0 && NSMaxRange(utterances[after - 1].range) > location
+        return running && utterances[after].range.location - location > 120 ? after - 1 : after
+    }
+
+    /// Download finished: the reading asked for before it starts now.
+    func modelArrived() {
+        guard let pending, KokoroModel.installed != nil else { return }
+        start(pending.reader, chapter: pending.chapter, location: pending.location, containing: pending.containing)
+    }
+
+    /// Starts the waiting reading when the download finishes; a failed one waits for Try Again, a cancelled one gives up.
+    private func watchDownload() {
+        Task {
+            while pending != nil {
+                switch KokoroModel.shared.state {
+                case .ready: return modelArrived()
+                case .missing: return cancelPending()
+                default: try? await Task.sleep(for: .milliseconds(400))
+                }
+            }
+        }
+    }
+
+    func cancelPending() { pending = nil; waitsForModel = false }
+
+    func togglePause() {
+        switch phase {
+        case .paused: resume()
+        case .idle: break
+        default: pause()
+        }
+    }
+
+    func pause() {
+        guard isActive, phase != .paused else { return }
+        output.pause()
+        phase = .paused
+        updateNowPlaying()
+        // A pause can last all night: the voice's memory goes after a minute and comes back on resume (under a second).
+        Task { await NovelSpeechMaker.shared.release(after: 60) }
+    }
+
+    func resume() {
+        guard phase == .paused else { return }
+        activateSession()
+        do { try output.resume() } catch { return fail(error) }
+        phase = scheduled.isEmpty ? .buffering : .playing
+        // Time spent paused doesn't count towards the page turned in the middle of a sentence.
+        currentStarted = Date()
+        updateNowPlaying()
+    }
+
+    func stop() {
+        generation += 1
+        producer?.cancel(); producer = nil
+        wakeProducer()
+        output.stop()
+        scheduled = []
+        phase = .idle
+        current = nil
+        sleepTimer = nil
+        sleepTask?.cancel(); sleepTask = nil
+        pending = nil; waitsForModel = false
+        removeRemote()
+        #if os(iOS) || os(tvOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
+        Task { await NovelSpeechMaker.shared.release(after: 60) }
+    }
+
+    /// The sentence `delta` before or after the one being read.
+    func skip(_ delta: Int) {
+        guard isActive, let current else { return }
+        Task {
+            var cursor = Cursor(chapter: current.chapter, index: current.index + delta)
+            if cursor.index < 0 {
+                guard let reader, let previous = reader.previous(current.chapter),
+                      let before = try? await utterances(of: previous) else { cursor.index = 0; return restart(at: cursor) }
+                cursor = Cursor(chapter: previous, index: max(0, before.count - 1))
+            }
+            restart(at: cursor)
+        }
+    }
+
+    /// The next or previous chapter, from its start.
+    func skipChapter(forward: Bool) {
+        guard isActive, let current, let reader,
+              let chapter = forward ? reader.next(current.chapter) : reader.previous(current.chapter) else { return }
+        restart(at: Cursor(chapter: chapter, index: 0))
+    }
+
+    // MARK: Producing and playing
+
+    private func restart(at cursor: Cursor) {
+        generation += 1
+        let run = generation
+        producer?.cancel()
+        wakeProducer()
+        output.stop()
+        scheduled = []
+        let wasPaused = phase == .paused
+        phase = wasPaused ? .paused : .starting
+        activateSession()
+        do { try output.start(paused: wasPaused) } catch { return fail(error) }
+        claimRemote()
+        startSleepTimer()
+        producer = Task { await self.produce(from: cursor, run: run) }
+    }
+
+    /// Makes the sentences from `cursor` on and hands them to the player, keeping `ahead` seconds queued.
+    private func produce(from start: Cursor, run: Int) async {
+        var cursor: Cursor? = start
+        var failures = 0
+        while generation == run, !Task.isCancelled {
+            let queued = scheduled.reduce(0) { $0 + $1.seconds }
+            if queued >= Self.ahead || scheduled.count >= 30 {
+                await waitForPlayback(run)
+                continue
+            }
+            guard let at = cursor else {
+                // The book's end: done once the last sentence has played.
+                if scheduled.isEmpty { finish(); return }
+                await waitForPlayback(run)
+                continue
+            }
+            let utterance: NovelUtterance?
+            do {
+                utterance = try await next(at)
+            } catch {
+                // A chapter that won't load: try again a few times, then stop with the reason.
+                failures += 1
+                if failures >= 3 { if scheduled.isEmpty { fail(error) } else { cursor = nil }; continue }
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
+            guard generation == run else { return }
+            guard let utterance else { cursor = nil; continue }
+            failures = 0
+            if scheduled.isEmpty {
+                // Nothing left to play: this one is the next heard, highlighted while it is made.
+                current = utterance
+                if phase != .paused { phase = scheduled.isEmpty && phase == .playing ? .buffering : phase }
+            }
+            let samples: [Float]
+            do {
+                samples = try await sound(for: utterance)
+            } catch {
+                if generation == run { fail(error) }
+                return
+            }
+            guard generation == run, !Task.isCancelled else { return }
+            cursor = Cursor(chapter: utterance.chapter, index: utterance.index + 1)
+            guard !samples.isEmpty else { continue }
+            let pause = Self.pause(after: utterance)
+            let seconds = Double(samples.count) / Double(Kokoro.sampleRate) + pause
+            let first = scheduled.isEmpty
+            scheduled.append((utterance, seconds))
+            output.schedule(samples, pause: pause) { [weak self] in
+                Task { @MainActor in self?.played(run) }
+            }
+            if first { began(scheduled[0]) }
+        }
+    }
+
+    /// The sentence after `cursor`'s place: on in the chapter, else the next chapter's first; nil at the book's end.
+    private func next(_ cursor: Cursor) async throws -> NovelUtterance? {
+        var chapter = cursor.chapter, index = cursor.index
+        for _ in 0..<8 {
+            let list = try await utterances(of: chapter)
+            if list.indices.contains(index) { return list[index] }
+            guard let reader, let following = reader.next(chapter) else { return nil }
+            chapter = following; index = 0
+        }
+        return nil
+    }
+
+    private func utterances(of chapter: Int) async throws -> [NovelUtterance] {
+        if let list = chapters[chapter] { return list }
+        guard let reader else { throw CancellationError() }
+        let content = try await reader.load(chapter)
+        let list = NovelSpeechScript.utterances(content, chapter: chapter)
+        chapters[chapter] = list
+        // Keep a few chapters around the voice.
+        if chapters.count > 4, let far = chapters.keys.max(by: { abs($0 - chapter) < abs($1 - chapter) }) { chapters[far] = nil }
+        return list
+    }
+
+    /// A sentence's sound, from the book's cache or made now (then kept).
+    private func sound(for utterance: NovelUtterance) async throws -> [Float] {
+        let voice = voice
+        let file = NovelSpeechCache.file(utterance.text, in: NovelSpeechCache.folder(book: reader?.book.id ?? "", voice: voice))
+        if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
+            return cached
+        }
+        let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
+        let trimmed = Self.trimmed(made)
+        Task.detached(priority: .utility) { NovelSpeechCache.write(trimmed, to: file) }
+        return trimmed
+    }
+
+    /// The silence at either end of a made sentence cut off: the pauses between sentences are set here instead, the
+    /// same for every voice.
+    nonisolated static func trimmed(_ samples: [Float]) -> [Float] {
+        let threshold: Float = 0.004
+        guard let first = samples.firstIndex(where: { abs($0) > threshold }),
+              let last = samples.lastIndex(where: { abs($0) > threshold }) else { return [] }
+        let pad = Kokoro.sampleRate / 50
+        return Array(samples[max(0, first - pad)...min(samples.count - 1, last + pad)])
+    }
+
+    /// The silence after a sentence: longer at a paragraph's end and after the heading, short inside a cut sentence.
+    private static func pause(after utterance: NovelUtterance) -> Double {
+        if utterance.heading { return 0.7 }
+        guard let last = utterance.text.unicodeScalars.last(where: { !"”’」』）)》】\"'".unicodeScalars.contains($0) }) else { return 0.3 }
+        if "。！？!?…".unicodeScalars.contains(last) { return 0.32 }
+        if "；;：:".unicodeScalars.contains(last) { return 0.22 }
+        return 0.12
+    }
+
+    private func began(_ item: (utterance: NovelUtterance, seconds: Double)) {
+        current = item.utterance
+        currentDuration = item.seconds
+        currentStarted = Date()
+        if phase != .paused { phase = .playing }
+        updateNowPlaying()
+    }
+
+    /// The sentence at the head of the queue finished playing.
+    private func played(_ run: Int) {
+        guard run == generation, !scheduled.isEmpty else { return }
+        let done = scheduled.removeFirst().utterance
+        wakeProducer()
+        if case .endOfChapter = sleepTimer, let list = chapters[done.chapter], done.index == list.count - 1 {
+            stop()
+            return
+        }
+        if let head = scheduled.first {
+            began(head)
+        } else if phase != .paused {
+            phase = .buffering
+        }
+    }
+
+    private func waitForPlayback(_ run: Int) async {
+        guard generation == run else { return }
+        // Made ahead while paused: the voice isn't needed again until playback goes on.
+        if phase == .paused { Task { await NovelSpeechMaker.shared.release(after: 60) } }
+        await withCheckedContinuation { continuation in
+            if let old = wake { old.resume() }
+            wake = continuation
+        }
+    }
+
+    private func wakeProducer() {
+        let continuation = wake
+        wake = nil
+        continuation?.resume()
+    }
+
+    private func finish() {
+        stop()
+    }
+
+    private func fail(_ error: Error) {
+        let message = error.novelMessage
+        Diagnostics.shared.record(.warning, "readaloud", "stopped: \(Diagnostics.describe(error))")
+        stop()
+        failure = message
+    }
+
+    private func startSleepTimer() {
+        sleepTask?.cancel()
+        guard let deadline = sleepDeadline else { return }
+        sleepTask = Task {
+            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            pause()
+            sleepTimer = nil
+        }
+    }
+
+    /// Sets the timer and starts it counting.
+    func setSleepTimer(_ timer: NovelSleepTimer?) {
+        sleepTimer = timer
+        if isActive { startSleepTimer() } else { sleepTask?.cancel() }
+    }
+
+    // MARK: The system
+
+    private func activateSession() {
+        #if os(iOS) || os(tvOS)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        try? session.setActive(true)
+        #endif
+        #if os(iOS)
+        // Music and the reader's voice don't talk over each other.
+        if Store.shared.music.phase == .playing { Store.shared.music.pause() }
+        #endif
+    }
+
+    private func observe() {
+        let center = NotificationCenter.default
+        #if os(iOS) || os(tvOS)
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init) ?? []
+            MainActor.assumeIsolated {
+                let reading = NovelReadAloud.shared
+                switch type {
+                case .began: reading.pause()
+                case .ended: if options.contains(.shouldResume) { reading.resume() }
+                default: break
+                }
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            // Headphones taken off: stop talking out loud.
+            guard reason == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated { NovelReadAloud.shared.pause() }
+        })
+        #endif
+        #if os(iOS)
+        observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard !NovelReadAloud.shared.isActive || NovelReadAloud.shared.phase == .paused else { return }
+                Task { await NovelSpeechMaker.shared.release(after: 0) }
+            }
+        })
+        #endif
+        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { note in
+            let sender = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                // A new output (another speaker, AirPods) stops the engine: carry on from the sentence being read.
+                let reading = NovelReadAloud.shared
+                guard reading.isActive, sender == ObjectIdentifier(reading.output.engine), let current = reading.current else { return }
+                reading.restart(at: Cursor(chapter: current.chapter, index: current.index))
+            }
+        })
+    }
+
+    // MARK: Lock Screen
+
+    private func claimRemote() {
+        #if os(iOS)
+        guard remoteTargets.isEmpty else { return updateNowPlaying() }
+        let commands = MPRemoteCommandCenter.shared()
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (NovelReadAloud) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { _ in
+                MainActor.assumeIsolated {
+                    let reading = NovelReadAloud.shared
+                    guard reading.isActive else { return .noActionableNowPlayingItem }
+                    action(reading)
+                    return .success
+                }
+            }
+            remoteTargets.append((command, target))
+        }
+        on(commands.playCommand) { $0.resume() }
+        on(commands.pauseCommand) { $0.pause() }
+        on(commands.togglePlayPauseCommand) { $0.togglePause() }
+        on(commands.nextTrackCommand) { $0.skipChapter(forward: true) }
+        on(commands.previousTrackCommand) { $0.skipChapter(forward: false) }
+        updateNowPlaying()
+        #endif
+    }
+
+    private func removeRemote() {
+        #if os(iOS)
+        guard !remoteTargets.isEmpty else { return }
+        for (command, target) in remoteTargets { command.removeTarget(target) }
+        remoteTargets = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+        #endif
+    }
+
+    private func updateNowPlaying() {
+        #if os(iOS)
+        guard !remoteTargets.isEmpty, let reader else { return }
+        let chapter = current?.chapter ?? reader.currentChapter
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = [
+            MPMediaItemPropertyTitle: reader.title(of: chapter),
+            MPMediaItemPropertyArtist: ContentText.display(reader.book.name),
+            MPMediaItemPropertyAlbumTitle: voice.title,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyPlaybackRate: phase == .paused ? 0.0 : rate,
+        ]
+        center.playbackState = phase == .paused ? .paused : .playing
+        #endif
+    }
+}
+
+/// The audio engine reading plays through: sentence after sentence, at the chosen speed with the pitch kept.
+@MainActor final class NovelSpeechOutput {
+    let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let speed = AVAudioUnitTimePitch()
+    private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Kokoro.sampleRate), channels: 1, interleaved: false)!
+
+    init() {
+        engine.attach(player)
+        engine.attach(speed)
+        engine.connect(player, to: speed, format: format)
+        engine.connect(speed, to: engine.mainMixerNode, format: format)
+    }
+
+    var rate: Float {
+        get { speed.rate }
+        set { speed.rate = min(2.5, max(0.5, newValue)) }
+    }
+
+    func start(paused: Bool) throws {
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+        }
+        if !paused { player.play() }
+    }
+
+    func resume() throws {
+        if !engine.isRunning { try engine.start() }
+        player.play()
+    }
+
+    func pause() { player.pause() }
+
+    /// Drops everything queued; their completions still arrive and are ignored by the caller.
+    func stop() { player.stop() }
+
+    /// Queues `samples` and `pause` seconds of silence after them; `played` once both have been heard.
+    func schedule(_ samples: [Float], pause: Double, played: @escaping @Sendable () -> Void) {
+        let silence = Int(pause * format.sampleRate)
+        let frames = AVAudioFrameCount(samples.count + silence)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let channel = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = frames
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        (channel + samples.count).update(repeating: 0, count: silence)
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in played() }
+    }
+}
