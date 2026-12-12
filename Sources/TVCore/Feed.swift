@@ -102,11 +102,22 @@ public enum FeedParser {
             rfc = String(rfc.dropLast(name.count)) + offset
             break
         }
+        // RFC 822's obsolete two-digit year ("11 Dec 26"): expand it before
+        // formatting, or the yyyy formats below read it as the year 26.
+        // RFC 2822's rule: 00-49 are 2000-2049, 50-99 are 1950-1999.
+        if let match = rfc.range(of: #"(\d{1,2} [A-Za-z]{3} )(\d{2})( )"#,
+                                 options: .regularExpression) {
+            let parts = rfc[match].split(separator: " ")
+            if parts.count == 3, let short = Int(parts[2]) {
+                let year = short < 50 ? 2000 + short : 1900 + short
+                rfc.replaceSubrange(match, with: "\(parts[0]) \(parts[1]) \(year) ")
+            }
+        }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm Z",
-                       "dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yy HH:mm:ss Z",
+                       "dd MMM yyyy HH:mm:ss Z",
                        "EEE, dd MMM yyyy HH:mm:ss", "yyyy-MM-dd HH:mm:ss Z", "yyyy-MM-dd HH:mm:ss"] {
             formatter.dateFormat = format
             if let date = formatter.date(from: rfc) { return date }
