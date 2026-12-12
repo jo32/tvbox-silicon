@@ -579,6 +579,11 @@ enum QALaunch {
             // `-qaPage lan-add [-qaLANCode 123456] [-qaLANAnswer add|decline]`: Add from Another Device (#3719), with a
             // known code to post to and the received address answered without a remote.
             LANAddView()
+        } else if section == self.section, page == "private-script" {
+            // `-qaPage private-script [-qaSealScript <path> [-qaSealScriptAdd 1]]`: Add a Source › Encrypt a Script (#6264).
+            #if !os(tvOS)
+            PrivateScriptMakerView()
+            #endif
         } else if section == self.section, page == "add-source" {
             // `-qaPage add-source` (Apple TV): Add a Source, with Add from Another Device on it.
             #if os(tvOS)
@@ -773,7 +778,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "source-variables", "source-variables-sub", "source-variable-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

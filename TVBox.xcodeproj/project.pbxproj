@@ -201,6 +201,7 @@
 		3C61E485B73CBA13B9C441D3 /* MemberCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6858B2841CFD277A56DB119C /* MemberCard.swift */; };
 		3C881605253C551AFF6652EA /* DiscoverCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6941C03B313E9FC30883FFE /* DiscoverCalendarView.swift */; };
 		3CF08A06BB60B52BADFFEFCF /* AssistantPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1178301B3BA34F765CA1E4 /* AssistantPanel.swift */; };
+		3DA9C27613E87E04FF1155EC /* PrivateScriptMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D58841C30A1C67B339A34A /* PrivateScriptMaker.swift */; };
 		3DB703B04E4659AB8623A1A7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B442C75C212445F3786397ED /* SettingsView.swift */; };
 		3E10E4E62E4E47143AEA71B9 /* WatchNowTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB076E674CF0D07EFFAE17DA /* WatchNowTV.swift */; };
 		3E1798261160751423289BDA /* StoredSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */; };
@@ -395,6 +396,7 @@
 		7501CDB3C426861ACC7D981C /* turntable.glb in Resources */ = {isa = PBXBuildFile; fileRef = B099EC5950AF39FBB5C59579 /* turntable.glb */; };
 		75327F454262A1854A16C462 /* WebSniffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5F41819EAA3AFE7BD6E5AD /* WebSniffer.swift */; };
 		7589BB6DBACE799421F4B08F /* MusicLyricsPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E80533BC86D73D3ECBE6741 /* MusicLyricsPicker.swift */; };
+		75B8AD99EA7EB64805DEA8DF /* PrivateScriptMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D58841C30A1C67B339A34A /* PrivateScriptMaker.swift */; };
 		762AAE7DEDF6675A62474B19 /* CatalogPlaybackActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C4D3FABE1C6E7A7B63BA62 /* CatalogPlaybackActions.swift */; };
 		76E61A654D2CB475711A69A6 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
 		78691585AFF721C571D8F239 /* WidgetStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0393EFC545019767EE1DDA /* WidgetStyle.swift */; };
@@ -557,6 +559,7 @@
 		AC043E4B83A36550FA487318 /* MacUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */; };
 		ACA5E3296CAC1496D0C5606B /* PlayerEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */; };
 		ACAB0C21917411B77899CFF5 /* HeroCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B93943A92248AD063A7AE4 /* HeroCover.swift */; };
+		AD09113FFB3E9C13A558E911 /* PrivateScriptMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D58841C30A1C67B339A34A /* PrivateScriptMaker.swift */; };
 		ADC01607279358ADDDA89A78 /* LivePluginsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901EDEF85B9BA1B92932FEC1 /* LivePluginsView.swift */; };
 		AE450B354571A35DEECD3928 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */; };
 		AECD42F17C00E7471095F087 /* AssistantSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0927A1336A6B0A1E935631 /* AssistantSubtitles.swift */; };
@@ -881,6 +884,7 @@
 		084C8344E2997DB3ED8FE974 /* Keystone-GPL2.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Keystone-GPL2.txt"; sourceTree = "<group>"; };
 		0894F8B5758D4C02A76BCD8E /* MangaQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaQA.swift; sourceTree = "<group>"; };
 		08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Capstone-LLVM.txt"; sourceTree = "<group>"; };
+		08D58841C30A1C67B339A34A /* PrivateScriptMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateScriptMaker.swift; sourceTree = "<group>"; };
 		08D7BF6713A8519BEED17EE3 /* MobilePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePlayer.swift; sourceTree = "<group>"; };
 		0A376551EBD61EA05236FA12 /* AssistantDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantDictation.swift; sourceTree = "<group>"; };
 		0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredSetting.swift; sourceTree = "<group>"; };
@@ -1398,6 +1402,7 @@
 				16A2EAC1E601E2806E5CD63D /* PlexLinkView.swift */,
 				8C5AB58ECA34E84E70A20906 /* PluginSignInView.swift */,
 				C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */,
+				08D58841C30A1C67B339A34A /* PrivateScriptMaker.swift */,
 				EEDDAC928E6A409C758FC823 /* ProgrammeCatchupView.swift */,
 				252736119A397302F14C9EFF /* ProTestFlightView.swift */,
 				8B842401113B0BDFA7B532B4 /* QALaunch.swift */,
@@ -2407,6 +2412,7 @@
 				BD84AE79257BFD796DC69D08 /* PlexLinkView.swift in Sources */,
 				85586B8E5EBB58EE523F9FCE /* PluginSignInView.swift in Sources */,
 				34D062DE799B2153FBD1D492 /* PointsGuideView.swift in Sources */,
+				AD09113FFB3E9C13A558E911 /* PrivateScriptMaker.swift in Sources */,
 				73BDD96FB1E0B7A786D43D73 /* ProTestFlightView.swift in Sources */,
 				8F8F8550D3703EBC54FA127C /* ProgrammeCatchupView.swift in Sources */,
 				DF010807CD40F2180FDE6793 /* QALaunch.swift in Sources */,
@@ -2675,6 +2681,7 @@
 				D384C72655F00879B44090FC /* PlexLinkView.swift in Sources */,
 				2158BE026F2A22702C9A2890 /* PluginSignInView.swift in Sources */,
 				CCB9CE2A4CFCFFC566D72366 /* PointsGuideView.swift in Sources */,
+				3DA9C27613E87E04FF1155EC /* PrivateScriptMaker.swift in Sources */,
 				59C851CFBE6C3D360E2E50EB /* ProTestFlightView.swift in Sources */,
 				23657DC0BA725D9A98471E15 /* ProgrammeCatchupView.swift in Sources */,
 				0AF3C56A9798DD0C68EC63D8 /* QALaunch.swift in Sources */,
@@ -2906,6 +2913,7 @@
 				469F3E62517B026D7ED8FCB6 /* PlexLinkView.swift in Sources */,
 				9A75F15C645F052034EA6926 /* PluginSignInView.swift in Sources */,
 				1C4AAAB453787C73CB199E39 /* PointsGuideView.swift in Sources */,
+				75B8AD99EA7EB64805DEA8DF /* PrivateScriptMaker.swift in Sources */,
 				7D6D29B7F54BFD63D9DFAFF1 /* ProTestFlightView.swift in Sources */,
 				A36BCB45D899FBD447B78892 /* ProgrammeCatchupView.swift in Sources */,
 				C715A188F36F0CC004231464 /* QALaunch.swift in Sources */,

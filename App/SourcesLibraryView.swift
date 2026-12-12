@@ -2324,6 +2324,12 @@ struct AddSourceSheet: View {
                     Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
                 }
             }
+            // A spider made into a private script to share, without the CLI (#6264).
+            if store.extrasUnlocked {
+                NavigationLink { PrivateScriptMakerView() } label: { Label(L10n.text("Encrypt a Script"), systemImage: "lock.doc") }
+                    .help(L10n.text("Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share."))
+                    .accessibilityIdentifier("sources.add.encrypt")
+            }
         }
         .font(LibraryFont.subheadline.weight(.semibold))
         .buttonStyle(.plain)

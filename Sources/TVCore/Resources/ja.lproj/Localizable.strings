@@ -3895,3 +3895,17 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "スクリプトを暗号化";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python または JavaScript のスパイダーから、共有用の非公開スクリプト（.yxpy、.yxjs）を作ります。";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Python（.py）または JavaScript（.js）のスパイダーを、影匣でしか開けない非公開スクリプトにします。新しいファイルをそのまま共有するか、アップロードしてソースの api をそのファイルに向けてください。";
+"Choose a Script…" = "スクリプトを選択…";
+"Choose Another Script…" = "別のスクリプトを選択…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "暗号化されるのはスクリプトファイル本体だけで、読み込むモジュールは通常のファイルとして読み込まれます。CatPaw バンドル、JAR スパイダー、複数のファイルでできたプラグインは非公開スクリプトにできません。";
+"Save to Files…" = "「ファイル」に保存…";
+"Save…" = "保存…";
+"Saved." = "保存しました。";
+"Keep the original file: a private script can't be turned back into it." = "元のファイルは残しておいてください。非公開スクリプトを元に戻すことはできません。";
+"This file is already a private script." = "このファイルはすでに非公開スクリプトです。";
+"Choose a Python (.py) or JavaScript (.js) script." = "Python（.py）または JavaScript（.js）のスクリプトを選んでください。";
+"This file is empty, or isn't a script in plain text." = "このファイルは空か、プレーンテキストのスクリプトではありません。";
