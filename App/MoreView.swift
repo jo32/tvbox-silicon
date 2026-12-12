@@ -308,7 +308,11 @@ struct MoreView: View {
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
         case .favorites: store.visibleFavorites.count
-        case .downloads: DownloadLibrary.shared.items.count
+        case .downloads:
+            // Offline Cache holds episodes, songs and comic chapters; count all three (#6195).
+            DownloadLibrary.shared.items.count
+                + MusicDownloadLibrary.shared.items.count
+                + ComicDownloadLibrary.shared.items.count
         default: nil
         }
     }
