@@ -23,13 +23,13 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     // Newest first.
     #expect(playlists.playlists.map(\.id) == [named.id, second.id, first.id])
 
-    // A song is in a playlist once, in the order added.
+    // A song is in a playlist once; newly added songs go first, in their order (#6236).
     #expect(playlists.add([b, a, c], to: first.id) == 2)
     #expect(playlists.add([b], to: first.id) == 0)
     #expect(playlists.add([b], to: "missing") == 0)
-    #expect(playlists.playlist(first.id)?.tracks == [a, b, c])
+    #expect(playlists.playlist(first.id)?.tracks == [b, c, a])
     playlists.remove(b, from: first.id)
-    #expect(playlists.playlist(first.id)?.tracks == [a, c])
+    #expect(playlists.playlist(first.id)?.tracks == [c, a])
 
     playlists.rename(first.id, to: " Evening ")
     playlists.rename(second.id, to: "   ")
@@ -38,5 +38,5 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
 
     let reopened = MusicPlaylists(defaults: defaults)
     #expect(reopened.playlists.map(\.name) == ["Road", "Evening"])
-    #expect(reopened.playlist(first.id)?.tracks == [a, c])
+    #expect(reopened.playlist(first.id)?.tracks == [c, a])
 }
