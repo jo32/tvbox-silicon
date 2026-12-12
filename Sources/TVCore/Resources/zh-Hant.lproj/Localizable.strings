@@ -3896,6 +3896,20 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
 "Copy Title" = "拷貝標題";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "加密腳本";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "把 Python 或 JavaScript 爬蟲做成私有腳本（.yxpy、.yxjs）來分享。";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "把 Python（.py）或 JavaScript（.js）爬蟲變成只有影匣能開啟的私有腳本。可以直接分享新檔案，也可以把它上傳，再把來源的 api 指向它。";
+"Choose a Script…" = "選擇腳本…";
+"Choose Another Script…" = "選擇其他腳本…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "只有腳本檔案本身會被加密，它匯入的模組仍以一般檔案載入。CatPaw 套件、JAR 爬蟲和由多個檔案組成的外掛無法做成私有腳本。";
+"Save to Files…" = "儲存到「檔案」…";
+"Save…" = "儲存…";
+"Saved." = "已儲存。";
+"Keep the original file: a private script can't be turned back into it." = "請保留原始檔案：私有腳本無法再變回原始檔案。";
+"This file is already a private script." = "這個檔案已經是私有腳本。";
+"Choose a Python (.py) or JavaScript (.js) script." = "請選擇 Python（.py）或 JavaScript（.js）腳本。";
+"This file is empty, or isn't a script in plain text." = "這個檔案是空的，或者不是純文字腳本。";
 /* RSS feeds (#6035) */
 "Added the RSS feed “%@” (%lld articles). Read it in RSS." = "已加入 RSS 訂閱「%@」（%lld 篇文章）。在「RSS」中閱讀。";
 "“%@” is already added; its articles were refreshed." = "「%@」已加入，文章已重新整理。";

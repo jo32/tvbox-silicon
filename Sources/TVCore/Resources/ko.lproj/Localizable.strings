@@ -3896,6 +3896,20 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "스크립트 암호화";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python 또는 JavaScript 스파이더로 공유할 비공개 스크립트(.yxpy, .yxjs)를 만듭니다.";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Python(.py) 또는 JavaScript(.js) 스파이더를 Yingxia에서만 열 수 있는 비공개 스크립트로 바꿉니다. 새 파일을 공유하거나, 업로드한 뒤 소스의 api가 그 파일을 가리키게 하세요.";
+"Choose a Script…" = "스크립트 선택…";
+"Choose Another Script…" = "다른 스크립트 선택…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "스크립트 파일 자체만 암호화되며, 가져오는 모듈은 일반 파일로 불러옵니다. CatPaw 번들, JAR 스파이더, 여러 파일로 된 플러그인은 비공개 스크립트로 만들 수 없습니다.";
+"Save to Files…" = "파일에 저장…";
+"Save…" = "저장…";
+"Saved." = "저장했습니다.";
+"Keep the original file: a private script can't be turned back into it." = "원본 파일을 보관하세요. 비공개 스크립트는 원래 파일로 되돌릴 수 없습니다.";
+"This file is already a private script." = "이 파일은 이미 비공개 스크립트입니다.";
+"Choose a Python (.py) or JavaScript (.js) script." = "Python(.py) 또는 JavaScript(.js) 스크립트를 선택하세요.";
+"This file is empty, or isn't a script in plain text." = "이 파일은 비어 있거나 일반 텍스트 스크립트가 아닙니다.";
 /* RSS feeds (#6035) */
 "Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS 피드 “%@”을(를) 추가했습니다(기사 %lld개). RSS에서 읽을 수 있습니다.";
 "“%@” is already added; its articles were refreshed." = "“%@”은(는) 이미 추가되어 있습니다. 기사를 새로 고쳤습니다.";

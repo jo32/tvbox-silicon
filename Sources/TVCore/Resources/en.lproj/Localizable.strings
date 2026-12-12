@@ -3896,6 +3896,20 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "Encrypt a Script";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share.";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it.";
+"Choose a Script…" = "Choose a Script…";
+"Choose Another Script…" = "Choose Another Script…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts.";
+"Save to Files…" = "Save to Files…";
+"Save…" = "Save…";
+"Saved." = "Saved.";
+"Keep the original file: a private script can't be turned back into it." = "Keep the original file: a private script can't be turned back into it.";
+"This file is already a private script." = "This file is already a private script.";
+"Choose a Python (.py) or JavaScript (.js) script." = "Choose a Python (.py) or JavaScript (.js) script.";
+"This file is empty, or isn't a script in plain text." = "This file is empty, or isn't a script in plain text.";
 /* RSS feeds (#6035) */
 "Added the RSS feed “%@” (%lld articles). Read it in RSS." = "Added the RSS feed “%@” (%lld articles). Read it in RSS.";
 "“%@” is already added; its articles were refreshed." = "“%@” is already added; its articles were refreshed.";
