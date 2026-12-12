@@ -3185,6 +3185,7 @@ struct VideoDetailView: View {
     @State private var pendingPlan: PlaybackPlan?
     @State private var pendingEpisode: Episode?
     @State private var choosingQuality = false
+    @State private var showsChangeSource = false
     @State private var synopsisExpanded = false
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
@@ -3332,6 +3333,11 @@ struct VideoDetailView: View {
         }
         #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
+        #endif
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $showsChangeSource) { changeSourceSheet }
+        #else
+        .sheet(isPresented: $showsChangeSource) { changeSourceSheet }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
@@ -4011,23 +4017,20 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("detail.favorite")
     }
 
-    /// Searches every source for this title; Search shows the results (#2434). Selecting Search is the
-    /// navigation: it switches tab, or pushes the page when Search lives under More. Dismissing as well
-    /// popped that page and left a blank Search behind (#3382). Only a detail already on Search's own
-    /// stack needs a dismiss to reveal the results underneath.
-    private func searchOtherSources() {
-        let wasOnSearch = store.section == .search
-        store.searchVideos(currentVideo().name)
-        if wasOnSearch { dismiss() }
+    /// The other sources for this title, over the page: choosing one opens its detail, so
+    /// Change Source no longer leaves for Search.
+    private var changeSourceSheet: some View {
+        DetailSourceSheet(name: currentVideo().name, year: currentVideo().year, current: client.site.key) { match in
+            showsChangeSource = false
+            guard let config = store.subscription else { return }
+            let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+            openRoute(Route { VideoDetailView(video: match.video, client: client) })
+        }
     }
 
-    /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
-    /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
-    /// section to its search results, so the page goes back to show them.
-    /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
-        let title = L10n.text("Search Other Sources")
-        return Button { searchOtherSources() } label: {
+        let title = L10n.text("Change Source")
+        return Button { if let change = embed?.changeSource { change() } else { showsChangeSource = true } } label: {
             Group {
                 if labeled {
                     Label(L10n.text("Change Source"), systemImage: "magnifyingglass").labelStyle(DownloadLabelStyle(iconOnly: false))
@@ -4767,7 +4770,7 @@ struct VideoDetailView: View {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
-            Button { searchOtherSources() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
+            Button { if let change = embed?.changeSource { change() } else { showsChangeSource = true } } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
                 .accessibilityLabel(L10n.text("Search Other Sources")).accessibilityIdentifier("detail.searchOtherSources")
         }
         .buttonStyle(.plain)
