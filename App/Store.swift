@@ -945,6 +945,16 @@ import TVCore
         if enabled, documents[entry.address] == nil { await restoreSubscription() } else { rebuildSubscription() }
     }
     /// Names a subscription in Settings and Sources; an empty name shows where it lives again.
+    /// Sets the viewer's own note on it; empty clears it.
+    func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
+        guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
+        // Kept as typed, spaces and all; whitespace alone is no note.
+        let value = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : note
+        guard subscriptions[index].note != value else { return }
+        subscriptions[index].note = value
+        saveSubscriptions()
+    }
+
     func renameSubscription(_ entry: SubscriptionEntry, to name: String) {
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }), subscriptions[index].name != name else { return }
         subscriptions[index].name = name
