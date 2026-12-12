@@ -5,7 +5,7 @@ import SwiftUI
 import TVCore
 
 /// Now Playing, laid out as Music lays it out: the cover large on a backdrop tinted by it, the
-/// title, a thin scrubber, the transport, the system volume, then Lyrics, AirPlay and Up Next.
+/// title, a thin scrubber, the transport, then Shuffle, Lyrics, AirPlay, Up Next and Repeat in one row.
 /// Lyrics and Up Next take the cover's place, which shrinks into the corner beside the title.
 /// The cover is one view over the page that moves between the two places, as in Music (#857):
 /// two copies cross-faded instead, so the cover went see-through in flight.
@@ -220,14 +220,14 @@ struct MusicNowPlayingScreen: View {
         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
     }
 
-    /// The scrubber, the transport, the volume and Lyrics, AirPlay and Up Next: under the cover upright, beside it
-    /// sideways.
+    /// The scrubber, the transport and the row of Shuffle, Lyrics, AirPlay, Up Next and Repeat: under the cover
+    /// upright, beside it sideways. No volume slider (owner, 12-12): the phone's buttons, Control Center and the
+    /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
         playbackStatus(music)
         transport(music)
-        MusicVolumeSlider().padding(.top, 4)
-        bottomBar
+        bottomBar(music).padding(.top, 18)
     }
 
     private func hideTiming() {
@@ -391,19 +391,10 @@ struct MusicNowPlayingScreen: View {
                 MusicSpeedButton(music: music)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
-            // Shuffle and Repeat sit together, as in Music's own player (#5783): the Up Next panel has both, but a
-            // listener deciding how the next songs come had to open it first. Both step aside while it is open.
-            if panel != .queue, music.offersRepeat {
-                MusicShuffleButton(music: music)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
-                MusicRepeatButton(music: music)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
-            }
         }
         .animation(.smooth, value: SleepTimer.shared.isOn)
-        .animation(.smooth, value: panel)
-        // A fixed height: the repeat button's larger tap area overhangs the row instead of pushing the transport down,
-        // so the page doesn't move when the queue opens or for an audiobook, which has no repeat.
+        // A fixed height: the speed button's larger tap area overhangs the row instead of pushing the transport down,
+        // so the page doesn't move for an audiobook, which has it.
         .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
         .padding(.top, 2)
     }
@@ -441,16 +432,30 @@ struct MusicNowPlayingScreen: View {
         .accessibilityLabel(L10n.text(label))
     }
 
-    private var bottomBar: some View {
-        HStack {
+    /// Shuffle, Lyrics, AirPlay, Up Next and Repeat, evenly spaced (owner, 12-12): Shuffle and Repeat left the row over
+    /// the transport (#5783) for this one, where they are as big as its other buttons and lit the same way when on
+    /// (#6253). The Up Next panel has both too, so while it is open they step aside, keeping their places. An
+    /// audiobook has neither (#3907): the row is Lyrics, AirPlay and Up Next.
+    private func bottomBar(_ music: MusicPlaybackSession) -> some View {
+        let modes = music.offersRepeat
+        return HStack {
             Spacer()
+            if modes {
+                MusicShuffleButton(music: music, tint: tint).modifier(MusicBarStepAside(hidden: panel == .queue))
+                Spacer()
+            }
             toggle(.lyrics, symbol: "quote.bubble", label: "Lyrics")
             Spacer()
-            MusicRoutePicker().frame(width: 40, height: 40)
+            MusicRoutePicker().frame(width: 44, height: 44)
             Spacer()
             toggle(.queue, symbol: "list.bullet", label: "Up Next")
             Spacer()
+            if modes {
+                MusicRepeatButton(music: music, tint: tint).modifier(MusicBarStepAside(hidden: panel == .queue))
+                Spacer()
+            }
         }
+        .animation(.smooth, value: panel)
         .frame(height: 50)
     }
 
@@ -459,10 +464,7 @@ struct MusicNowPlayingScreen: View {
         return Button {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = on ? nil : target }
         } label: {
-            Image(systemName: symbol).font(.body.weight(.semibold))
-                .foregroundStyle(on ? AnyShapeStyle(tint.blend(with: .black, by: 0.4)) : AnyShapeStyle(.secondary))
-                .frame(width: 40, height: 40)
-                .background(on ? Color.white.opacity(0.9) : .clear, in: Circle())
+            MusicBarFace(on: on, tint: tint) { Image(systemName: symbol).font(.body.weight(.semibold)) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text(label))
@@ -515,21 +517,45 @@ private struct MusicSpeedButton: View {
     }
 }
 
-/// Shuffle beside the repeat button (#5783): the songs after this one in a random order, or back in the list's own.
-/// The Up Next panel's button does the same; this one is on the page the songs play on, where repeat already was.
-/// Off it is dim, so the row says at a glance whether the queue runs in order. An audiobook keeps its chapters in
-/// order as it keeps its repeat (#3907), and one song has nothing to shuffle.
+/// One of the bottom row's buttons: the glyph dim on its own, or dark on a bright disc when on (a panel open, Shuffle
+/// on, Repeat All or One), so the state reads at a glance (#6253). 40-point discs in 44-point tap areas.
+private struct MusicBarFace<Glyph: View>: View {
+    let on: Bool
+    /// The cover's colour, which the glyph takes on the disc.
+    let tint: Color
+    @ViewBuilder var glyph: Glyph
+
+    var body: some View {
+        glyph
+            .foregroundStyle(on ? AnyShapeStyle(tint.blend(with: .black, by: 0.4)) : AnyShapeStyle(.secondary))
+            .frame(width: 40, height: 40)
+            .background(on ? Color.white.opacity(0.9) : .clear, in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+            .animation(.smooth(duration: 0.2), value: on)
+    }
+}
+
+/// Shuffle and Repeat while the Up Next panel, which has its own, is open: still there, so the row doesn't move.
+private struct MusicBarStepAside: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
+    }
+}
+
+/// Shuffle, at the start of the bottom row (#5783): the songs after this one in a random order, or back in the list's
+/// own. Lit when on (#6253; a pale disc first, from #6313). An audiobook keeps its chapters in order as it keeps its
+/// repeat (#3907), and one song has nothing to shuffle.
 private struct MusicShuffleButton: View {
     let music: MusicPlaybackSession
+    let tint: Color
 
     var body: some View {
         Button { music.toggleShuffle() } label: {
-            Image(systemName: "shuffle")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(music.shuffled ? .white : .white.opacity(0.45))
-                // The repeat button's tap area, without pushing the transport down.
-                .frame(minWidth: 34, minHeight: 44, alignment: .trailing)
-                .contentShape(.rect)
+            MusicBarFace(on: music.shuffled, tint: tint) {
+                Image(systemName: "shuffle").font(.body.weight(.semibold))
+            }
         }
         .buttonStyle(.plain)
         .disabled((music.queue?.tracks.count ?? 0) < 2)
@@ -539,18 +565,16 @@ private struct MusicShuffleButton: View {
     }
 }
 
-/// The repeat mode under the scrubber, always shown: a tap moves Off to All to One and back to Off (#4871).
-/// Off is drawn as two arrows pointing right, so it reads apart from Repeat All.
+/// The repeat mode, at the end of the bottom row: a tap moves Off to All to One and back to Off (#4871). Off is drawn
+/// as two arrows pointing right, so it reads apart from Repeat All; All and One are lit as Shuffle is (#6253).
 private struct MusicRepeatButton: View {
-    private static let iconSize: CGFloat = 15
+    private static let iconSize: CGFloat = 17
     let music: MusicPlaybackSession
+    let tint: Color
 
     var body: some View {
         Button { music.cycleRepeat() } label: {
-            symbol
-                .foregroundStyle(.white)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(.rect)
+            MusicBarFace(on: music.activeRepeat != .off, tint: tint) { symbol }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Repeat"))
