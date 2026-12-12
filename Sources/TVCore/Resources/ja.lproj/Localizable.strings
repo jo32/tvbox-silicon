@@ -3939,3 +3939,12 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+
+"Note (Optional)" = "メモ（任意）";
+"Host" = "ホスト";
+"Path" = "パス";
+"Port" = "ポート";
+"HTTPS" = "HTTPS";
+"Sign-In" = "サインイン";
+"The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share." = "ホスト、/alist などの任意のパス、ポート（メディアサーバーは 8096、AList は 5244、Plex は 32400）、HTTPS。SMB 共有は smb://ホスト/共有 と入力できます。";
+"Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "Emby と fnOS は常にユーザー名が必要です。Plex はパスワードの代わりにアクセストークンを使用します。その他はゲスト閲覧を許可しない場合のみ必要です。";

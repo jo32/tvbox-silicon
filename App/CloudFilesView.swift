@@ -541,12 +541,57 @@ struct CloudFolderView: View {
     }
 }
 
+/// The Add Server address as four editable fields (host, path, port, HTTPS) that assemble back into the one
+/// URL `AListServer` stores. Non-HTTP addresses (an `smb://` share) stay whole in `host` and pass through, so
+/// every server kind this form supports still round-trips. Parsing and assembly are pure for testability.
+private struct ServerAddressFields {
+    var host = ""
+    var path = ""
+    var port = ""
+    var https = false
+
+    init(_ address: String) {
+        guard let components = URLComponents(string: address), let scheme = components.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let name = components.host else {
+            // An SMB share or any address outside http(s): keep it whole so nothing is lost.
+            host = address
+            return
+        }
+        https = scheme == "https"
+        host = name
+        port = components.port.map(String.init) ?? ""
+        let trimmed = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        path = trimmed.isEmpty ? "" : trimmed
+    }
+
+    /// The URL to probe and save. A host that already carries a scheme (an SMB share, or a pasted full
+    /// address) is used as-is; otherwise the four fields are joined into an http(s) address.
+    var address: String {
+        let name = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "" }
+        // A full address (smb://…) or a UNC share (\\host\share) passes through untouched.
+        if name.contains("://") || name.hasPrefix("\\\\") { return name }
+        var components = URLComponents()
+        components.scheme = https ? "https" : "http"
+        // URLComponents.host drops IPv6 brackets; restore them so an IPv6 host round-trips.
+        var hostName = name
+        if hostName.filter({ $0 == ":" }).count > 1, !hostName.hasPrefix("[") { hostName = "[" + hostName + "]" }
+        components.host = hostName
+        let digits = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !digits.isEmpty, let number = Int(digits), number > 0, number <= 65535 { components.port = number }
+        let folder = path.trimmingCharacters(in: CharacterSet(charactersIn: " /"))
+        components.path = folder.isEmpty ? "" : "/" + folder
+        return components.string ?? ""
+    }
+}
+
 /// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
 /// an account for servers that keep guests out. The server is checked before it is saved.
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
-    @State private var address: String
+    /// The address as four fields; assembled back into `server.address` on save.
+    @State private var fields: ServerAddressFields
     @State private var checking = false
     @State private var error: String?
     @State private var showsPassword = false
@@ -558,11 +603,20 @@ struct AListServerForm: View {
 
     init(server: AListServer, saved: @escaping () -> Void, linking: Bool = false) {
         _server = State(initialValue: server)
-        _address = State(initialValue: server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root))
+        // The browsing folder was once appended to the address in this form; keep that behaviour for
+        // servers saved that way, then split the result into host / path / port / HTTPS.
+        let combined = server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root)
+        _fields = State(initialValue: ServerAddressFields(combined))
         _linking = State(initialValue: linking)
         isNew = server.address.isEmpty
         self.saved = saved
     }
+
+    /// The one URL the core stores, assembled from the four fields.
+    private var address: String { fields.address }
+
+    /// Blank out the fields after a pasted address is picked out from the clipboard (#3754).
+    private func applyAddress(_ text: String) { fields = ServerAddressFields(text) }
 
     var body: some View {
         #if os(tvOS)
@@ -640,9 +694,21 @@ struct AListServerForm: View {
                 }
             }
             Section {
-                fields
+                identityFields
+            }
+            Section {
+                addressFields
+            } header: {
+                Text(L10n.text("Server Address"))
             } footer: {
-                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
+                Text(L10n.text("The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share."))
+            }
+            Section {
+                accountFields
+            } header: {
+                Text(L10n.text("Sign-In"))
+            } footer: {
+                Text(L10n.text("Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
         }
@@ -663,17 +729,26 @@ struct AListServerForm: View {
     private var title: String { isNew ? L10n.text("Add Server") : L10n.text("Edit Server") }
     private var canSave: Bool { !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    @ViewBuilder private var fields: some View {
+    /// Name and local note, in their own section on iOS/macOS (the screenshot's first group).
+    @ViewBuilder private var identityFields: some View {
+        TextField(L10n.text("Name (Optional)"), text: $server.name)
+            .accessibilityIdentifier("alist.name")
+        TextField(L10n.text("Note (Optional)"), text: $server.remark)
+            .accessibilityIdentifier("alist.remark")
+    }
+
+    /// Host / path / port / HTTPS that assemble into the one stored address (the screenshot's server group).
+    @ViewBuilder private var addressFields: some View {
         HStack {
-            TextField(L10n.text("Address"), text: $address, prompt: Text(verbatim: "http://192.168.1.10:5244"))
+            TextField(L10n.text("Host"), text: $fields.host, prompt: Text(verbatim: "192.168.1.10"))
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .keyboardType(.URL).textInputAutocapitalization(.never)
                 #endif
                 .accessibilityIdentifier("alist.address")
             #if os(iOS)
-            if address.trimmingCharacters(in: .whitespaces).isEmpty {
-                // Filling the address from the pasteboard: a NAS's address arrives inside a message and
+            if fields.host.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Filling the host from the pasteboard: a NAS's address arrives inside a message and
                 // is picked out of its text, scheme included or a bare "host:port" (#3754).
                 Button { pasteAddress() } label: { Image(systemName: "doc.on.clipboard") }
                     .buttonStyle(.borderless)
@@ -681,7 +756,24 @@ struct AListServerForm: View {
             }
             #endif
         }
-        TextField(L10n.text("Name (Optional)"), text: $server.name)
+        TextField(L10n.text("Path"), text: $fields.path, prompt: Text(verbatim: ""))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier("alist.path")
+        TextField(L10n.text("Port"), text: $fields.port, prompt: Text(verbatim: "8096"))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .keyboardType(.numberPad)
+            #endif
+            .accessibilityIdentifier("alist.port")
+        Toggle(L10n.text("HTTPS"), isOn: $fields.https)
+            .accessibilityIdentifier("alist.https")
+    }
+
+    /// Sign-in fields: Plex uses an access token, every other server a user name and password.
+    @ViewBuilder private var accountFields: some View {
         if server.isPlex {
             // A Plex server is added with its access token, not an account: the server itself has no
             // sign-in to exchange a user name and password for one.
@@ -730,6 +822,12 @@ struct AListServerForm: View {
         }
     }
 
+    @ViewBuilder private var fields: some View {
+        identityFields
+        addressFields
+        accountFields
+    }
+
     #if os(iOS)
     /// The server address in what was pasted: an http(s), smb or fnOS address picked out of a longer
     /// message, or a bare "host:port" that came alone.
@@ -745,7 +843,7 @@ struct AListServerForm: View {
             }
         }
         if found.isEmpty, !text.contains(where: \.isWhitespace), text.contains(".") { found = [text] }
-        if let picked = found.first { address = picked }
+        if let picked = found.first { applyAddress(picked) }
     }
     #endif
 
@@ -778,6 +876,7 @@ struct AListServerForm: View {
                 found.username = username
                 found.password = server.password
                 found.folderPassword = server.folderPassword
+                found.remark = server.remark
                 if found.isPlex, found.password.isEmpty {
                     error = L10n.text("A Plex server doesn't take a password. Enter its access token instead.")
                     return

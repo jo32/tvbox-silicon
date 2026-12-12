@@ -6,6 +6,8 @@ import Foundation
 public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
+    /// A local note for the server, shown only on this device and never synced to iCloud.
+    public var remark = ""
     /// Where the API lives: the server's address, with the path it is served under, if any.
     public var address: String
     /// The folder browsing starts in.
@@ -32,9 +34,43 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var isMediaLibrary: Bool { isEmby || isFnOS || isPlex }
 
     public init(id: String = UUID().uuidString, name: String, address: String, root: String = "/",
-                username: String = "", password: String = "", folderPassword: String = "", kind: Kind? = nil) {
+                username: String = "", password: String = "", folderPassword: String = "", kind: Kind? = nil,
+                remark: String = "") {
         self.id = id; self.name = name; self.address = address; self.root = root
         self.username = username; self.password = password; self.folderPassword = folderPassword; self.kind = kind
+        self.remark = remark
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, remark, address, root, username, password, folderPassword, kind
+    }
+
+    /// `remark` was added after servers were already on disk: old saves have no key, so decode it
+    /// optionally instead of failing the whole list (#6399).
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        remark = try values.decodeIfPresent(String.self, forKey: .remark) ?? ""
+        address = try values.decode(String.self, forKey: .address)
+        root = try values.decode(String.self, forKey: .root)
+        username = try values.decode(String.self, forKey: .username)
+        password = try values.decode(String.self, forKey: .password)
+        folderPassword = try values.decode(String.self, forKey: .folderPassword)
+        kind = try values.decodeIfPresent(Kind.self, forKey: .kind)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(name, forKey: .name)
+        try values.encode(remark, forKey: .remark)
+        try values.encode(address, forKey: .address)
+        try values.encode(root, forKey: .root)
+        try values.encode(username, forKey: .username)
+        try values.encode(password, forKey: .password)
+        try values.encode(folderPassword, forKey: .folderPassword)
+        try values.encodeIfPresent(kind, forKey: .kind)
     }
 
     /// The servers a TVBox AList configuration lists (`[{name, server, password, path, login}]`,

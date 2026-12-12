@@ -3939,3 +3939,12 @@
 "Unread" = "未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
+
+"Note (Optional)" = "备注（可选）";
+"Host" = "主机";
+"Path" = "路径";
+"Port" = "端口";
+"HTTPS" = "HTTPS";
+"Sign-In" = "登录信息";
+"The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share." = "主机、可选路径（如 /alist）、端口（媒体服务器为 8096，AList 为 5244，Plex 为 32400）以及 HTTPS。SMB 共享可填 smb://主机/共享名。";
+"Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "Emby 和飞牛需要用户名；Plex 用访问令牌代替密码；其他服务器仅在不允许游客浏览时需要。";

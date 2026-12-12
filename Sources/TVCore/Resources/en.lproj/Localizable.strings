@@ -3939,3 +3939,12 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+
+"Note (Optional)" = "Note (Optional)";
+"Host" = "Host";
+"Path" = "Path";
+"Port" = "Port";
+"HTTPS" = "HTTPS";
+"Sign-In" = "Sign-In";
+"The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share." = "The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share.";
+"Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
