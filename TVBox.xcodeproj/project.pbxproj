@@ -522,6 +522,7 @@
 		99E4AA932B42130A61B2E28A /* MusicPlaylistImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE533045644D7FCBAF701D1D /* MusicPlaylistImportView.swift */; };
 		9A75F15C645F052034EA6926 /* PluginSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C5AB58ECA34E84E70A20906 /* PluginSignInView.swift */; };
 		9A7AB523E205C8D0680AC023 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 759D4BB91E2192492FAFDDB5 /* AppShortcuts.strings */; };
+		9A844C42269252694B38D7A5 /* DiscoverCommented.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8822CBAA3E757650027B5330 /* DiscoverCommented.swift */; };
 		9AAF8720582AACFB87882AEB /* CloudComicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A7F29B95E4E662ABCDC94B /* CloudComicViews.swift */; };
 		9AD1AE51475719ED2DE59664 /* libffi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06D9469858E5C5A118DED875 /* libffi.txt */; };
 		9CB04426B553A005BE74B1B8 /* AppIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5194EB255D269658DD7A81E3 /* AppIcons.xcassets */; };
@@ -688,6 +689,7 @@
 		D4A131B02DE0A206E18B4F0A /* FavoriteControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD8F5818C392424F43FF0C9 /* FavoriteControls.swift */; };
 		D4D34F2AEEDF78BC5AB296C1 /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
 		D4F07F0BC7A8E9A4E21D96BA /* SettingsTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EB30B979996EA2BCFC6791F /* SettingsTools.swift */; };
+		D500327FF659E79A4A3CA4FE /* DiscoverCommented.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8822CBAA3E757650027B5330 /* DiscoverCommented.swift */; };
 		D5140B80F4BA053665F4D30A /* RuntimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2075419FEF0E1C161A31A9F0 /* RuntimeView.swift */; };
 		D54D6BFE675267FF2D16FC49 /* Announcements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43A8E3DBB135075D0CF9D44 /* Announcements.swift */; };
 		D5E6CDAD56F3272FD731DBDE /* Announcements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43A8E3DBB135075D0CF9D44 /* Announcements.swift */; };
@@ -804,6 +806,7 @@
 		FBE0D58826319D7544827004 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */; };
 		FC0F00688179660407FD70E1 /* CatalogPlaybackActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C4D3FABE1C6E7A7B63BA62 /* CatalogPlaybackActions.swift */; };
 		FC1415227BEA5EB0F4F56511 /* MusicStudioSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE00032BA1C8DC6A8597F75 /* MusicStudioSkin.swift */; };
+		FCD863140FDA8B7FE8EC553A /* DiscoverCommented.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8822CBAA3E757650027B5330 /* DiscoverCommented.swift */; };
 		FCE360BB15A162EBBEFE4EAA /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2BA43C3F49D3466F213BF9 /* FeedView.swift */; };
 		FD25F1D829F1DCE41BC6F191 /* ScriptTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B3C85C16FB09801FBBD992 /* ScriptTools.swift */; };
 		FD9721B84A06B25F362AF291 /* AppleRuntime.m in Sources */ = {isa = PBXBuildFile; fileRef = FFE4BA19E4F4F2797D929A6F /* AppleRuntime.m */; };
@@ -1029,6 +1032,7 @@
 		846F0B59129DEB3329D2C5DD /* DiscoverBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverBrowseView.swift; sourceTree = "<group>"; };
 		862792D7ACDC8220C09EC487 /* WidgetEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetEntry.swift; sourceTree = "<group>"; };
 		8729CD6973688D1A2EFBB7E5 /* MusicOwnViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicOwnViews.swift; sourceTree = "<group>"; };
+		8822CBAA3E757650027B5330 /* DiscoverCommented.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverCommented.swift; sourceTree = "<group>"; };
 		885149A167C2370B26E58B08 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		88B3C85C16FB09801FBBD992 /* ScriptTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptTools.swift; sourceTree = "<group>"; };
 		8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVBoxApp.swift; sourceTree = "<group>"; };
@@ -1307,6 +1311,7 @@
 				1E644254088B8C9E61B8363D /* DiscoverArtwork.swift */,
 				846F0B59129DEB3329D2C5DD /* DiscoverBrowseView.swift */,
 				B6941C03B313E9FC30883FFE /* DiscoverCalendarView.swift */,
+				8822CBAA3E757650027B5330 /* DiscoverCommented.swift */,
 				28110209CF4DBB819A2F3C74 /* DiscoverDetailView.swift */,
 				51C2CCCBC2CD58D4D132DE14 /* DiscoverFollowing.swift */,
 				51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */,
@@ -2317,6 +2322,7 @@
 				61A44E1F889577D84A761385 /* DiscoverArtwork.swift in Sources */,
 				1331896EA47189E426A4DE6C /* DiscoverBrowseView.swift in Sources */,
 				E56EBB8E41D7FDB1702F20F2 /* DiscoverCalendarView.swift in Sources */,
+				FCD863140FDA8B7FE8EC553A /* DiscoverCommented.swift in Sources */,
 				598C9B1ACA758778E88E48D5 /* DiscoverDetailView.swift in Sources */,
 				A0219F9153C87470719727CC /* DiscoverFollowing.swift in Sources */,
 				1236A790753CA813B297575D /* DiscoverPersonView.swift in Sources */,
@@ -2590,6 +2596,7 @@
 				2D5C517BA45AA3ACE1C53D73 /* DiscoverArtwork.swift in Sources */,
 				A75BCD1DBB7A45ED27CEBA63 /* DiscoverBrowseView.swift in Sources */,
 				525911655642125513C947A1 /* DiscoverCalendarView.swift in Sources */,
+				9A844C42269252694B38D7A5 /* DiscoverCommented.swift in Sources */,
 				68952BF47707079971D26F5A /* DiscoverDetailView.swift in Sources */,
 				04B932B7AFF6D997A26C7D3D /* DiscoverFollowing.swift in Sources */,
 				1D9F55E8F4446D174D346871 /* DiscoverPersonView.swift in Sources */,
@@ -2826,6 +2833,7 @@
 				90EE7DA8213C0720E113C6F1 /* DiscoverArtwork.swift in Sources */,
 				A02125568B4CAB3B33994198 /* DiscoverBrowseView.swift in Sources */,
 				3C881605253C551AFF6652EA /* DiscoverCalendarView.swift in Sources */,
+				D500327FF659E79A4A3CA4FE /* DiscoverCommented.swift in Sources */,
 				38395AAE5193EB91CF33602A /* DiscoverDetailView.swift in Sources */,
 				4D24EB78DDDCF156FD4A3E62 /* DiscoverFollowing.swift in Sources */,
 				AA2B9DEAC822A56D57A10055 /* DiscoverPersonView.swift in Sources */,

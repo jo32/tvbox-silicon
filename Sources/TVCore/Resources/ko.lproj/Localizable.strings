@@ -3888,6 +3888,7 @@
 "Cookies and sign-ins for sources" = "소스용 쿠키 및 로그인 정보";
 "Variables" = "변수";
 "Popular on Yingxia" = "영샤에서 인기";
+"Most Commented on Yingxia" = "영샤 화제의 한마디";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "이 버전의 Yingxia에서는 이 비공개 스크립트를 열 수 없습니다. 앱을 업데이트한 후 다시 시도하세요.";
 "This private script is damaged, or was changed after it was encrypted." = "이 비공개 스크립트가 손상되었거나 암호화된 후 변경되었습니다.";
 /* Show Who Watched (#5976) */

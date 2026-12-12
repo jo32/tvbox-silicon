@@ -431,10 +431,7 @@ struct DiscoverView: View {
         case .following: following
         case .favorites: favorites
         case .popular: popularShelf
-        case .commented:
-            if !store.visibleHistory.isEmpty {
-                DiscoverCommentedShelf(titles: model.commented, heading: DiscoverSection.commented.title, onRemove: model.dropNote)
-            }
+        case .commented: commentedShelf
         case .airingAnime: airing(.anime)
         case .airingSeries: airing(.tv)
         case .nowPlaying: shelf(.nowPlaying)
@@ -574,6 +571,30 @@ struct DiscoverView: View {
                 }
                 #endif
             }
+        }
+    }
+
+    /// The titles people write about most on Yingxia lately, each card with one of its newest notes and who wrote it
+    /// (yingxia-accounts GET /v1/commented, App/DiscoverCommented.swift). Like Popular on Yingxia, only for someone
+    /// with a watch history; left out while nobody has written anything.
+    @ViewBuilder private var commentedShelf: some View {
+        let titles = model.commented
+        if !titles.isEmpty, !store.visibleHistory.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeading(DiscoverSection.commented.title)
+                #if os(tvOS)
+                DiscoverTVRow {
+                    ForEach(titles) { title in DiscoverCommentCard(title: title, onRemove: model.dropNote) }
+                }
+                #else
+                DiscoverRail(arrowCenter: DiscoverCommentCard.height / 2) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(titles) { title in DiscoverCommentCard(title: title, onRemove: model.dropNote) }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
+            .padding(.bottom, 8)
         }
     }
 
