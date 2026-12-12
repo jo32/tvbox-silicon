@@ -37,6 +37,21 @@ import Testing
     #expect(Site.isJavaScriptSpider(Data("globalThis.__JS_SPIDER__ = { homeContent() {}, detailContent() {} }".utf8)))
 }
 
+/// #6314: a private script added by its own address or picked as a file imports as one source, in
+/// either language. The sealed JavaScript one used to fall through to the plain-script check, which
+/// can't see through the seal, and the import failed as "the data isn't in the correct format".
+@Test func aLonePrivateScriptImportsAsOneSource() throws {
+    let sealedJS = "YXS1.js.dev.EvNYFIb4QUUGvlz6aQgRH5O0gI899kHKFWDBGhX9QREMjSKcaQoKfk1ADVtDg6vRbP9ib-n2ONijPCERY5KRVs5dGQ-V6QTaMj7iEQXm36oWoDa9o48mSj_fRqPaXvOV-4fioqolMQ\n"
+    let sealedPY = "YXS1.py.dev.gwOhP1G_GH_3WYutJAZxj4vi5_l2R__ENZbx1gKFDkmEI5m_3v4VlFel0Av0Af6cmxTmbcGd_GvDQL2n4jP6392Wr1_7iOMV3BUV-VlYT_c5yaEKORIDdWwHz53esOMtHyXcEPay9mSGqAzIM8qG0w\n"
+    let js = try Subscription.parse(Data(sealedJS.utf8), origin: URL(string: "https://example.com/spider.yxjs")!)
+    #expect(js.sites.first?.key == "spider" && js.sites.first?.runtime == .javascript && js.isSingleSpider)
+    // A short link naming no file is read by its header, and the runtime it showed is kept.
+    let short = try Subscription.parse(Data(sealedJS.utf8), origin: URL(string: "https://example.com/s/abc")!)
+    #expect(short.sites.first?.runtime == .javascript && short.sites.first?.detectedRuntime == .javascript)
+    let py = try Subscription.parse(Data(sealedPY.utf8), origin: URL(string: "https://example.com/spider.yxpy")!)
+    #expect(py.sites.first?.key == "spider" && py.sites.first?.runtime == .python && py.isSingleSpider)
+}
+
 @Test func onlyRunnableScriptsImportAsSpiders() {
     let origin = URL(string: "https://example.com/a.js")!
     // A drpy rule needs a drpy engine beside it; a web page or a JAR is not a script.
@@ -113,7 +128,7 @@ import Testing
 // subscription, and the scripts sit beside it (#2902).
 @Test func pickedScriptsEachBecomeASubscription() {
     let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
-    let scripts = [file("a.py"), file("b.PY"), file("c.js")]
+    let scripts = [file("a.py"), file("b.PY"), file("c.js"), file("d.yxjs"), file("e.yxpy")]
     #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
     #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
     #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])

@@ -18,6 +18,8 @@ only Yingxia builds hold the private key that opens the scripts.
    `python3 Tools/private-scripts/yingxia-encrypt.py my_source.py`.
 3. Point the source's `api` at the new file. Nothing else changes: `ext`, `key`, `name` and the rest stay as they
    were. A short link with no file name works too: the app recognizes a private script by its content.
+   A private script can also be added on its own, by its address or as a picked file, like a plain
+   spider: it imports as a subscription holding just that source.
 
    ```json
    { "key": "my_source", "name": "My Source", "type": 3, "api": "https://example.com/my_source.yxpy", "ext": "" }

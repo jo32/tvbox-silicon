@@ -23,7 +23,8 @@ extension Site {
 extension Subscription {
     /// A lone spider added by its own address (`singleSpider`): the subscription's file is the script its source runs.
     var isSingleSpider: Bool { sites.count == 1 && sites[0].api == origin.absoluteString && raw["spider"] == nil }
-    /// A lone spider script, a Python `base.spider` class or a CatVod JavaScript spider, added as
+    /// A lone spider script, a Python `base.spider` class, a CatVod JavaScript spider or a private
+    /// script (`.yxpy` / `.yxjs`, recognised by its header), added as
     /// a subscription of its own that holds just that source, as a TVBox configuration would list
     /// it: type 3, with the script's address as its api. Nil when `data` is neither.
     static func singleSpider(_ data: Data, origin: URL) -> Subscription? {
@@ -32,7 +33,9 @@ extension Subscription {
         // `class Spider:` never imports base.spider, so its content says nothing, but the host runs it all the
         // same (#2156).
         if origin.pathExtension.lowercased() == "py", !data.starts(with: Data("PK".utf8)) { runtime = .python }
-        else if Site.sniffedRuntime(data) == .python { runtime = .python }
+        // What the content names: a Python spider, or a private script in either language. A sealed
+        // JavaScript script has no readable spider markers, so the plain check below never sees it (#6314).
+        else if let sniffed = Site.sniffedRuntime(data) { runtime = sniffed }
         else if Site.isJavaScriptSpider(data) { runtime = .javascript }
         else { return nil }
         let file = origin.deletingPathExtension().lastPathComponent
@@ -70,7 +73,7 @@ public enum ImportedFiles {
         return files
     }
 
-    static func isScript(_ file: URL) -> Bool { ["js", "py"].contains(file.pathExtension.lowercased()) }
+    static func isScript(_ file: URL) -> Bool { ["js", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
 
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
     public static func add(_ file: URL) throws -> URL {
