@@ -107,15 +107,16 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         return playlist
     }
 
-    /// Adds the songs not already in the playlist, at its end. Returns how many were added.
+    /// Adds the songs not already in the playlist, at its start, in their order (#6236). Returns how many were added.
     @discardableResult public func add(_ tracks: [MusicTrack], to id: String) -> Int {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
-        var added = 0
-        for track in tracks where !playlists[index].tracks.contains(where: { $0.id == track.id }) {
-            playlists[index].tracks.append(track); added += 1
+        var seen = Set(playlists[index].tracks.map(\.id))
+        let fresh = tracks.filter { seen.insert($0.id).inserted }
+        if !fresh.isEmpty {
+            playlists[index].tracks.insert(contentsOf: fresh, at: 0)
+            changed()
         }
-        if added > 0 { changed() }
-        return added
+        return fresh.count
     }
 
     public func remove(_ track: MusicTrack, from id: String) { remove([track.id], from: id) }
@@ -131,7 +132,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         return removed
     }
 
-    /// Moves songs from one playlist to another (#2022): added at the other's end (once), and gone from this one.
+    /// Moves songs from one playlist to another (#2022): added at the other's start (once), and gone from this one.
     /// Returns how many were added there; songs it already held leave this playlist all the same.
     @discardableResult public func move(_ tracks: [MusicTrack], from source: String, to target: String) -> Int {
         guard source != target, playlist(source) != nil, playlist(target) != nil else { return 0 }
