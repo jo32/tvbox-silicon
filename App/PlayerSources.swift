@@ -114,6 +114,9 @@ struct DetailSourceSheet: View {
     }
 }
 
+/// Change Source in the player (#3981): the same title on the other sources, searched as the
+/// sheet opens; choosing one keeps playing from it. The search page stays reachable for a
+/// title no source names the same way.
 #if !os(tvOS)
 struct PlayerSourcesSheet: View {
     let channel: Channel
