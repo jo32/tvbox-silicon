@@ -1,4 +1,4 @@
-#if !os(tvOS)
+
 import SwiftUI
 import TVCore
 
@@ -35,6 +35,7 @@ import TVCore
     func stop() { search.stop() }
 }
 
+#if !os(tvOS)
 extension View {
     /// Change Source's sheet over the player, on a view that stays while the controls come and go.
     func playerSourcesSheet(isPresented: Binding<Bool>, channel: Channel) -> some View {
@@ -42,9 +43,78 @@ extension View {
     }
 }
 
-/// Change Source in the player (#3981), like its Episodes: the other sources that have the title, and choosing one plays
-/// the same episode from it in the same player, from where it was. Half the screen on a phone, so the picture stays in
-/// view. Search All Sources is still there, for a copy listed under another name.
+#endif
+
+/// Change Source from a title's detail page: the other sources for the title in a sheet over
+/// the page, instead of handing the title to Search and leaving the page. Choosing a source
+/// opens its detail.
+struct DetailSourceSheet: View {
+    let name: String
+    let year: String?
+    let current: String
+    let onPick: (SourceTitleMatch.Candidate) -> Void
+
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var sources = PlayerSources()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(sources.matches) { match in row(match) }
+                    if sources.matches.isEmpty {
+                        HStack(spacing: 10) {
+                            if !sources.finished { ProgressView() }
+                            Text(L10n.text(sources.finished ? "No other source has this title." : "Searching other sources…"))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    if !sources.finished {
+                        Text(L10n.text("Still searching…")).font(.footnote)
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Change Source"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+            }
+        }
+        .environment(\.glassControls, true)
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #else
+        .frame(minWidth: 480, idealWidth: 560, minHeight: 420, idealHeight: 520)
+        #endif
+        .task { sources.start(store, name: name, year: year, playing: current) }
+        .onDisappear { sources.stop() }
+    }
+
+    private func row(_ match: SourceTitleMatch.Candidate) -> some View {
+        Button {
+            dismiss()
+            onPick(match)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(match.site.name).font(.body).foregroundStyle(.primary).lineLimit(1)
+                    let detail = [match.video.name, match.video.remarks].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+#if !os(tvOS)
 struct PlayerSourcesSheet: View {
     let channel: Channel
     @Environment(Store.self) private var store
