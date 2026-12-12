@@ -171,7 +171,7 @@ struct MusicFloatingLyricsView: View {
             if let content {
                 if let index = content.index, let line = music.lyrics?.lines[index], line.words?.isEmpty == false {
                     MusicLyricText(line: line, fontSize: size, active: true, synced: true, color: look.sung(.white),
-                                   music: music, alignment: .center, highlight: look.highlight)
+                                   music: music, alignment: .center, floating: true, highlight: look.highlight)
                         .id(index)
                 } else {
                     Text(content.current).font(look.font(size: size, weight: .bold)).foregroundStyle(look.sung(.white))

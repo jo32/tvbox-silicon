@@ -138,6 +138,10 @@ struct MusicLyricText: View {
     let color: Color
     let music: MusicPlaybackSession
     var alignment: MusicLyricAlignment = .leading
+    /// The floating lyrics window draws while Now Playing is closed, so its clock runs without the player;
+    /// everywhere else the clock stops once the player closes, or it can keep the closing transition from
+    /// finishing and leave the hidden player over the window (#5847, as Glass did before 569e5066).
+    var floating = false
     /// The other lines' colour, when the listener picked one; otherwise `color` faded, as before.
     var dim: Color? = nil
     /// The listener's word-by-word colour: the line being sung shows in `color` and the words sung turn this colour.
@@ -159,7 +163,7 @@ struct MusicLyricText: View {
         if synced, let words = line.words, !words.isEmpty {
             Group {
                 if active {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !music.isPlaying)) { _ in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !music.isPlaying || (!floating && !music.presentsPlayer))) { _ in
                         // Observe seeks even while the timeline is paused. Each frame still samples AVPlayer,
                         // rather than interpolating the session's quarter-second progress updates.
                         let _ = music.position
