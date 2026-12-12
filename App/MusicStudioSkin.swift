@@ -182,7 +182,7 @@ private enum Studio {
     static var highlight: Color { adaptive(light: 1, dark: 0.28) }
     static var volumeInner: Color { adaptive(light: 0.9, dark: 0.24) }
     static var volumeIcon: Color { adaptive(light: 0.3, dark: 0.75) }
-    static var tick: Color { adaptive(light: 1, dark: 0.55) }
+    static var tick: Color { adaptive(light: 0.55, dark: 0.55) }
     static var glow: Color { adaptive(light: (1, 1, 1), dark: (0.22, 0.22, 0.26)) }
     static var tint: Color { adaptive(light: (0.86, 0.86, 0.92), dark: (0.10, 0.10, 0.14)) }
 
