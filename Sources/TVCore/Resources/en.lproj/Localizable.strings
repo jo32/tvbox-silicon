@@ -3130,9 +3130,7 @@
 "Telegram channel" = "Telegram channel";
 "source" = "source";
 "sources" = "sources";
-"Subscription" = "Subscription";
-"Note" = "Note";
-"Main, backup, shared by a friend" = "Main, backup, shared by a friend";
+"subscription" = "subscription";
 "subscriptions" = "subscriptions";
 "Refresh when the app opens" = "Refresh when the app opens";
 "Paste or type a link" = "Paste or type a link";
