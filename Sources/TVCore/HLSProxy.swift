@@ -78,7 +78,7 @@ public actor HLSProxy {
         var budget: Duration {
             switch self {
             case .opening, .retryRenditions: .seconds(45)
-            case .adFiltering: .seconds(2)
+            case .adFiltering: .seconds(3)
             case .probe: .seconds(18)
             case .retry: .seconds(30)
             }

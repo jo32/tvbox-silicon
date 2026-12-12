@@ -54,3 +54,10 @@ import Testing
     PluginConversionAhead.requestEnded()
     #expect(PluginConversionAhead.current().idle < 30, "the request only just ended")
 }
+
+@Test func releasingConversionAheadLeavesAnIdleRuntimeAlone() async {
+    // Any command starts the plugin runtime: with no batch sent since the last release there is nothing to release, and
+    // a launch whose archives were all prepared must not start the JVM for it.
+    let host = EmbeddedJarHost()
+    #expect(await host.releaseConversionAhead() == false)
+}
