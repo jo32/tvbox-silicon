@@ -1630,6 +1630,7 @@
 "p. %d" = "p. %d";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "The site is limiting requests right now. Wait a minute, then try again.";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain.";
 "The site asked to slow down. Continuing in %d s…" = "The site asked to slow down. Continuing in %d s…";
 "Browse Comics" = "Browse Comics";
 "Add comic sources under Sources › Comic Sources to read comics here." = "Add comic sources under Sources › Comic Sources to read comics here.";
