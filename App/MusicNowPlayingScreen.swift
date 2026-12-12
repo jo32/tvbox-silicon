@@ -39,7 +39,6 @@ struct MusicNowPlayingScreen: View {
             if MusicSkinAccess.shared.showing == .studio && !sideways {
                 MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).contentShape(.rect) },
                                  close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
-                    .preferredColorScheme(Self.coversScreen ? .light : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
                 // The close button always: swipes are disabled here (they turn the deck), so in a sheet
@@ -740,16 +739,17 @@ private struct MusicNowPlayingOpening<Player: View>: View {
 }
 
 /// The dots, or Classic's spinner (Settings › Playback › Loading Animation), on the ground the style draws on: the
-/// cover's colour for Standard, black for Glass and Turntable, Studio's light grey.
+/// cover's colour for Standard, black for Glass and Turntable, Studio's ground.
 private struct MusicNowPlayingWait: View {
     let skin: MusicPlayerSkin
     let sideways: Bool
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @State private var tint = Color(white: 0.24)
 
     /// Sideways, Glass and Studio show the standard layout (MusicNowPlayingScreen).
     private var shown: MusicPlayerSkin { sideways && skin != .turntable ? .standard : skin }
-    private var light: Bool { shown == .studio }
+    private var light: Bool { shown == .studio && scheme == .light }
 
     var body: some View {
         ZStack {
@@ -763,7 +763,7 @@ private struct MusicNowPlayingWait: View {
                 BreathingField(pattern: .current).ignoresSafeArea()
             }
         }
-        .preferredColorScheme(MusicNowPlayingScreen.coversScreen ? (light ? .light : .dark) : nil)
+        .preferredColorScheme(MusicNowPlayingScreen.coversScreen && shown != .studio ? .dark : nil)
         .task(id: store.music.track?.artwork) {
             // The colour the standard player's ground starts from, when the cover gives one in time.
             guard shown == .standard, let url = store.music.track?.artwork, let color = await PosterPalette.average(url) else { return }
