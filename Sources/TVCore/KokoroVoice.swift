@@ -1,18 +1,19 @@
 import CryptoKit
 import Foundation
 import Observation
-#if canImport(SherpaOnnxC)
+#if canImport(SherpaOnnxC) && arch(arm64)
 import SherpaOnnxC
 #endif
 
 /// Kokoro (hexgrad/Kokoro-82M v1.1-zh, Apache-2.0), the voice the novel reader reads aloud with: a small neural
 /// text-to-speech model that runs on the device through sherpa-onnx and ONNX Runtime (`Scripts/build-apple-sherpa-onnx.sh`),
 /// with Chinese and English voices. The model isn't shipped in the app: `KokoroModel` downloads it from the CDN the first
-/// time Read Aloud is used. Apple TV has no ONNX Runtime and reads with the system voice instead.
+/// time Read Aloud is used. Apple TV (no ONNX Runtime) and Intel Macs (not needed there) read with the system voice
+/// instead: the engines are only built for arm64.
 public enum Kokoro {
-    /// Whether this build can run the model (iPhone, iPad, Mac).
+    /// Whether this build can run the model: iPhone, iPad and Apple silicon Macs, not Apple TV or the Intel slice.
     public static var isAvailable: Bool {
-        #if canImport(SherpaOnnxC)
+        #if canImport(SherpaOnnxC) && arch(arm64)
         true
         #else
         false
@@ -41,7 +42,7 @@ public enum Kokoro {
     static let supportFiles = ["voices.bin", "tokens.txt", "lexicon-zh.txt", "lexicon-us-en.txt", "number-zh.fst", "date-zh.fst", "phone-zh.fst"]
 }
 
-#if canImport(SherpaOnnxC)
+#if canImport(SherpaOnnxC) && arch(arm64)
 /// One loaded Kokoro model. Loading takes about a second and some 200 MB; synthesis runs one sentence at a time, on the
 /// caller's thread, so callers keep it off the main thread.
 public final class KokoroVoice: @unchecked Sendable {

@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(SherpaOnnxC)
+#if canImport(SherpaOnnxC) && arch(arm64)
 import SherpaOnnxC
 #endif
 
@@ -199,7 +199,7 @@ public final class KokoroTokenizer: @unchecked Sendable {
 
 /// One of the model's rule FSTs (`kaldifst::TextNormalizer`, through `Scripts/sherpa-onnx-extras`).
 final class KokoroTextNormalizer: @unchecked Sendable {
-    #if canImport(SherpaOnnxC)
+    #if canImport(SherpaOnnxC) && arch(arm64)
     private let handle: UnsafeMutableRawPointer
 
     init?(path: String) {

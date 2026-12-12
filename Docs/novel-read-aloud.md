@@ -14,6 +14,9 @@ marked with a soft blue band, the page follows it, and pressing and holding a se
 - The Lock Screen / Control Center shows the book; next/previous track there skip chapters. Music steps aside while
   reading (`MusicRemoteControl` yields while `NovelReadAloud.shared.isActive`).
 - Apple TV: the system voice (no ONNX Runtime for tvOS); Play/Pause on the remote pauses reading.
+- Intel Macs: the system voice too. Both engines are compiled only for arm64 (`#if canImport(SherpaOnnxC) && arch(arm64)`),
+  so `Kokoro.isAvailable` is false in the x86_64 slice, the Kokoro voices and download card are hidden, and that slice
+  links neither sherpa-onnx nor ONNX Runtime.
 
 ## The model
 

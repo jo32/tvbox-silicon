@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(KokoroMLX) && canImport(SherpaOnnxC)
+#if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
 import KokoroMLX
 import Metal
 #endif
@@ -22,7 +22,7 @@ extension Kokoro {
     /// Whether this device reads with Kokoro on the GPU (MLX): an Apple silicon GPU of the A14 / M1 generation or
     /// newer. Not the simulator (MLX has no simulator GPU) and not Intel Macs. Decides which model downloads.
     public static let usesGPU: Bool = {
-        #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && !targetEnvironment(simulator) && arch(arm64)
+        #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64) && !targetEnvironment(simulator)
         guard ProcessInfo.processInfo.environment["YINGXIA_KOKORO_CPU"] != "1",
               let device = MTLCreateSystemDefaultDevice() else { return false }
         return device.supportsFamily(.apple7)
@@ -33,7 +33,7 @@ extension Kokoro {
 
     /// The voice for a downloaded model folder: the GPU one when it holds the MLX weights, else the CPU one.
     public static func loadVoice(folder: URL, threads: Int) throws -> any KokoroSpeaking {
-        #if canImport(KokoroMLX) && canImport(SherpaOnnxC)
+        #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
         if FileManager.default.fileExists(atPath: folder.appending(path: "model.safetensors").path) {
             return try KokoroGPUVoice(folder: folder)
         }
@@ -42,7 +42,7 @@ extension Kokoro {
     }
 }
 
-#if canImport(KokoroMLX) && canImport(SherpaOnnxC)
+#if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
 /// Kokoro v1.1-zh on the GPU: the same model and voices as `KokoroVoice`, run by MLX (`Sources/KokoroMLX`), with
 /// sherpa-onnx's text front end ported to Swift (`KokoroTokenizer`). About seven times faster than the CPU on an M5,
 /// and a sentence is spoken in one piece (sherpa-onnx speaks each clause on its own).
