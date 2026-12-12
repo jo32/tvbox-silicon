@@ -2053,6 +2053,7 @@
 "No book source lists yet." = "아직 책 소스 목록이 없습니다.";
 "No search" = "검색 미지원";
 "No source found “%@”. Try a shorter title, or the author's name." = "‘%@’을(를) 찾은 소스가 없습니다. 더 짧은 제목이나 작가 이름으로 시도해 보세요.";
+"%lld new chapters" = "새 장 %lld개";
 "Not started" = "읽지 않음";
 "Novels" = "소설";
 "Novels shows while a Legado book source list is among your subscriptions." = "구독에 Legado 책 소스 목록이 있으면 ‘소설’이 표시됩니다.";

@@ -2053,6 +2053,7 @@
 "No book source lists yet." = "還沒有書源列表。";
 "No search" = "不支援搜尋";
 "No source found “%@”. Try a shorter title, or the author's name." = "沒有書源找到「%@」。試試更短的書名或作者名。";
+"%lld new chapters" = "%lld 章新內容";
 "Not started" = "未開始";
 "Novels" = "小說";
 "Novels shows while a Legado book source list is among your subscriptions." = "訂閱中有閱讀書源列表時會顯示「小說」。";

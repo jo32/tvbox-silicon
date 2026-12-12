@@ -2056,6 +2056,7 @@
 "No book source lists yet." = "还没有书源列表。";
 "No search" = "不支持搜索";
 "No source found “%@”. Try a shorter title, or the author's name." = "没有书源找到“%@”。试试更短的书名或作者名。";
+"%lld new chapters" = "%lld 章新内容";
 "Not started" = "未开始";
 "Novels" = "小说";
 "Novels shows while a Legado book source list is among your subscriptions." = "订阅中有阅读书源列表时会显示“小说”。";
