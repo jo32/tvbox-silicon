@@ -22,12 +22,28 @@ extension Store {
     /// Made once per cover: every new artwork object makes the Dynamic Island animate the cover again (#4099).
     private var artwork: MPMediaItemArtwork?
     private var artworkTask: Task<Void, Never>?
+     private var marqueeTask: Task<Void, Never>?
+     private var marqueeKey: String?
+     private var marqueeOffset = 0
+     private var marqueeLastElapsed = 0.0
+     private var marqueeWasSeeking = false
+     private var marqueeStepped = false
+     private var marqueeCachedPlan: MarqueePlan?
+     private var marqueeShortKey: String?
+     private var marqueeScheduledKey: String?
+     private var marqueeScheduledOffset = -1
+     private var marqueeScheduledRate = 0.0
+     private var marqueeGeneration = 0
     /// Music Settings › Lyrics in Now Playing (#5249): the line being sung as the title in the car and on the Lock
     /// Screen. Off unless the listener turns it on; off, the info is what it always was.
     nonisolated static let lyricLineKey = "musicLyricsInNowPlaying"
     nonisolated static let lyricModeKey = "musicLyricsInNowPlayingMode"
-    // Width budget for slicing a long line in Scrolling mode.
-    static let carTitleWidth: CGFloat = 153
+    // Width budget for slicing a long line in Scrolling mode, at the
+    // title's 17pt semibold. No CarPlay scene/entitlement and Now Playing
+    // exposes no title width, so this is a fixed budget: 187pt = eleven
+    // Chinese characters, as the reporter's car shows. Narrower cars may
+    // ellipsize the last character; wider ones still show eleven.
+    static let carTitleWidth: CGFloat = 187
     /// Changes when the switch does, so the info follows at once.
     private let lyricLineSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricLineKey, in: .standard)
     private let lyricModeSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricModeKey, in: .standard)
@@ -98,32 +114,174 @@ extension Store {
         guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
          // Slice by measured font width against the width budget.
         guard isCar else { return text }
-        let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        let budget = Self.carTitleWidth
-        let characters = Array(text)
-        let totalWidth = (text as NSString).size(withAttributes: [.font: font]).width
-        guard totalWidth > budget else { return text }
+        guard music.lyricsTime.isFinite,
+            music.seekingTo?.isFinite ?? true,
+            let plan = marqueePlan(music) else { return text }
+      // lyricsTime (with offset), not position, matches plan.start.
+        let elapsed = music.lyricsTime - plan.start
+        let rate = music.playbackRate.isFinite && music.playbackRate > 0 ? music.playbackRate : 1
+        if let seekingTo = music.seekingTo {
+            marqueeWasSeeking = true
+            marqueeStepped = false
+            marqueeOffset = plan.initialOffset(at: music.lyricsTime)
+            marqueeLastElapsed = elapsed
+            marqueeTask?.cancel()
+            marqueeTask = nil
+            marqueeScheduledKey = nil
+        } else if marqueeKey != plan.key || marqueeWasSeeking || elapsed < marqueeLastElapsed - 0.5 || elapsed > marqueeLastElapsed + max(1.5, rate * 0.75) {
+            marqueeWasSeeking = false
+            marqueeStepped = false
+            marqueeOffset = plan.initialOffset(at: music.lyricsTime)
+            marqueeLastElapsed = elapsed
+            marqueeTask?.cancel()
+            marqueeTask = nil
+            marqueeScheduledKey = nil
+        } else {
+            marqueeLastElapsed = max(marqueeLastElapsed, elapsed)
+        }
+        marqueeKey = plan.key
+        return marqueeSlice(plan, offset: marqueeOffset)
+    }
+
+    private struct MarqueePlan {
+        let key: String
+        let characters: [Character]
+        let maxOffset: Int
+        let start: Double
+        let startHold: Double
+        let stepInterval: Double
+
+        func initialOffset(at lyricsTime: Double) -> Int {
+            let elapsed = lyricsTime - start
+            guard elapsed.isFinite, elapsed > startHold else { return 0 }
+            guard elapsed < startHold + stepInterval * Double(maxOffset) else { return maxOffset }
+            return min(Int((elapsed - startHold) / stepInterval), maxOffset)
+        }
+    }
+
+    private func marqueeWidth(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width
+    }
+
+    private func marqueePlan(_ music: MusicPlaybackSession) -> MarqueePlan? {
+        guard isCar, UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling", let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, lyrics.lines.indices.contains(index) else { return nil }
+        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
         let start = lyrics.lines[index].time
         let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
+        guard start.isFinite, rawEnd.isFinite else { return nil }
+        let rateBucket = music.playbackRate.isFinite && music.playbackRate > 0 ? (music.playbackRate * 20).rounded(.up) / 20 : 1
+        guard text.utf8.count <= 3072 else {
+            marqueeShortKey = "\(music.queue?.index ?? -1)|\(music.track?.id ?? "")|\(index)|\(start)|\(rawEnd)|\(text.utf8.count)"
+            return nil
+        }
+        let key = "\(music.queue?.index ?? -1)|\(music.track?.id ?? "")|\(music.track?.title ?? "")|\(music.track?.artistLine ?? "")|\(music.track?.album ?? "")|\(music.track?.duration ?? -1)|\(index)|\(start)|\(rawEnd)|\(rateBucket)|\(text)"
+        if let cached = marqueeCachedPlan, cached.key == key { return cached }
+        if marqueeShortKey == key { return nil }
+        let characters = Array(text)
+        guard characters.count <= 1024 else { marqueeShortKey = key; return nil }
+        let totalWidth = marqueeWidth(text)
+        guard totalWidth.isFinite, totalWidth > Self.carTitleWidth else { marqueeShortKey = key; return nil }
+        var low = 0
+        var high = characters.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if marqueeWidth(String(characters[mid...])) <= Self.carTitleWidth { high = mid } else { low = mid + 1 }
+        }
+        let maxOffset = low
+        guard maxOffset > 0 else { marqueeShortKey = key; return nil }
         let end = rawEnd > start ? rawEnd : start + 4
-        // The line index comes from `lyricsTime`, which already includes the listener's timing offset; the
-        // scroll must use the same clock or a calibrated line scrolls from the wrong place.
-        let elapsed = music.lyricsTime - start
-        let duration = min(end - start, max(2, Double(characters.count) * 0.25))
-        let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
-        func fits(_ range: Range<Int>) -> Bool {
-            (String(characters[range]) as NSString).size(withAttributes: [.font: font]).width <= budget
+        let duration = end - start
+        let startHold = min(0.6, duration * 0.15)
+        let endHold = min(0.8, duration * 0.2)
+        let active = duration - startHold - endHold
+        guard duration > 0, active > 0 else { marqueeShortKey = key; return nil }
+        // Step one character at a time, and only when that can reach the
+        // tail within the line while updating at most 50 times a second
+        // in real time at the current rate. Otherwise show the whole line
+        // rather than skip characters or update faster.
+        guard Double(maxOffset) * 0.02 * rateBucket <= active else { marqueeShortKey = key; return nil }
+        let stepInterval = min(0.45, active / Double(maxOffset))
+        let plan = MarqueePlan(key: key, characters: characters, maxOffset: maxOffset, start: start, startHold: startHold, stepInterval: stepInterval)
+        marqueeCachedPlan = plan
+        return plan
+    }
+
+    private func marqueeSlice(_ plan: MarqueePlan, offset: Int) -> String {
+        let offset = min(max(offset, 0), plan.maxOffset)
+        var low = offset + 1
+        var high = plan.characters.count
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if marqueeWidth(String(plan.characters[offset..<mid])) <= Self.carTitleWidth { low = mid } else { high = mid - 1 }
         }
-        func slice(from offset: Int) -> String {
-            var sliceEnd = offset + 1
-            while sliceEnd < characters.count, fits(offset..<(sliceEnd + 1)) { sliceEnd += 1 }
-            return String(characters[offset..<sliceEnd])
+        return String(plan.characters[offset..<low])
+    }
+
+    private func scheduleMarquee(_ music: MusicPlaybackSession, showsLine: Bool) {
+        let currentPlan = showsLine ? marqueePlan(music) : nil
+        guard music.phase == .playing, music.seekingTo == nil, music.lyricsTime.isFinite, music.playbackRate.isFinite, let plan = currentPlan, marqueeKey == plan.key, marqueeOffset < plan.maxOffset, music.playbackRate > 0 else {
+            marqueeTask?.cancel()
+            marqueeTask = nil
+            marqueeScheduledKey = nil
+            marqueeStepped = false
+            marqueeGeneration += 1
+            if currentPlan == nil { marqueeKey = nil; marqueeWasSeeking = false }
+            return
         }
-        var maxOffset = 0
-        while maxOffset < characters.count - 1, !fits(maxOffset..<characters.count) { maxOffset += 1 }
-        let hold = 0.15
-        let t = min(max((ratio - hold) / (1 - 2 * hold), 0), 1)
-        return slice(from: min(Int(t * Double(maxOffset + 1)), maxOffset))
+        let rate = music.playbackRate
+        if marqueeTask != nil, marqueeScheduledKey == plan.key, marqueeScheduledOffset == marqueeOffset, marqueeScheduledRate == rate { return }
+        marqueeTask?.cancel()
+        marqueeTask = nil
+        let rawDelay: Double
+        if marqueeStepped { rawDelay = plan.stepInterval / rate } else {
+            let elapsed = music.lyricsTime - plan.start
+            let nextStep = plan.startHold + Double(marqueeOffset + 1) * plan.stepInterval
+            rawDelay = max(0, nextStep - elapsed) / rate
+        }
+        marqueeStepped = false
+        guard rawDelay.isFinite else { marqueeScheduledKey = nil; marqueeGeneration += 1; return }
+        let delay = max(0.02, rawDelay)
+        marqueeScheduledKey = plan.key
+        marqueeScheduledOffset = marqueeOffset
+        marqueeScheduledRate = rate
+        marqueeGeneration += 1
+        let generation = marqueeGeneration
+        marqueeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.marqueeStep(plan, music, generation: generation)
+        }
+    }
+
+    private func marqueeStep(_ plan: MarqueePlan, _ music: MusicPlaybackSession, generation: Int) {
+        guard generation == marqueeGeneration, marqueeKey == plan.key else { return }
+        marqueeTask = nil
+        marqueeScheduledKey = nil
+        guard music.phase == .playing, music.seekingTo == nil, music.lyricsTime.isFinite, marqueePlan(music)?.key == plan.key else {
+            marqueeStepped = false
+            update()
+            return
+        }
+        marqueeOffset = min(marqueeOffset + 1, plan.maxOffset)
+        marqueeStepped = true
+        update()
+    }
+
+    private func cancelMarquee(clearKey: Bool) {
+        marqueeTask?.cancel()
+        marqueeTask = nil
+        marqueeScheduledKey = nil
+        marqueeStepped = false
+        marqueeGeneration += 1
+        if clearKey {
+            marqueeKey = nil
+            marqueeOffset = 0
+            marqueeLastElapsed = 0
+            marqueeWasSeeking = false
+            marqueeCachedPlan = nil
+            marqueeShortKey = nil
+        }
     }
 
     private func observe() {
@@ -147,10 +305,12 @@ extension Store {
                 commands.likeCommand.isEnabled = false
                 commands.likeCommand.isActive = false
             }
-            return
+        cancelMarquee(clearKey: true)
+        return
         }
         if !active { active = true; addTargets() }
         let current = state
+        scheduleMarquee(music, showsLine: current.showsLine)
         // With the lyric line on, this runs on every tick of the position: nothing is written again until the line, the
         // cover or anything else of the state changes (a seek, a pause and a new speed all do). With it off nothing
         // is skipped, as before.
