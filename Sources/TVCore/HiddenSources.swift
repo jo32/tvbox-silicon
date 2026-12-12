@@ -148,7 +148,6 @@ import Observation
     }
 }
 
-
 extension Site {
     /// Identity "hide duplicate sources" compares: the actual api and ext,
     /// with relative addresses resolved against the subscription that
@@ -170,7 +169,9 @@ extension Site {
         }
         let resolvedExt: JSONValue?
         do {
-            resolvedExt = try pluginExtension(origin: origin)
+            // A built-in's own ext, not the one it runs with: that one adds the app's language and reads the
+            // signed-in account's cookie from the Keychain, which this check (run as the Edit menu draws) needs neither of.
+            resolvedExt = isBuiltIn ? raw["ext"] : try pluginExtension(origin: origin)
         } catch {
             return nil
         }

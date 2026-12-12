@@ -102,7 +102,6 @@ struct SitesView: View {
         return later
     }
 
-
     private func hideDuplicates() {
         guard let config = store.subscription else { return }
         store.hiddenSources.setHidden(duplicateSources, origin: config.origin, hidden: true)
