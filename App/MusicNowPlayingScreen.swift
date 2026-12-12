@@ -518,8 +518,9 @@ private struct MusicSpeedButton: View {
 
 /// Shuffle beside the repeat button (#5783): the songs after this one in a random order, or back in the list's own.
 /// The Up Next panel's button does the same; this one is on the page the songs play on, where repeat already was.
-/// Off it is dim, so the row says at a glance whether the queue runs in order. An audiobook keeps its chapters in
-/// order as it keeps its repeat (#3907), and one song has nothing to shuffle.
+/// Off it is dim; on it also sits on a pale disc, as the Glass skin's shuffle does, so the row says at a glance
+/// whether the queue runs in order (#6253). An audiobook keeps its chapters in order as it keeps its repeat
+/// (#3907), and one song has nothing to shuffle.
 private struct MusicShuffleButton: View {
     let music: MusicPlaybackSession
 
@@ -528,6 +529,8 @@ private struct MusicShuffleButton: View {
             Image(systemName: "shuffle")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(music.shuffled ? .white : .white.opacity(0.45))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(.white.opacity(music.shuffled ? 0.16 : 0)))
                 // The repeat button's tap area, without pushing the transport down.
                 .frame(minWidth: 34, minHeight: 44, alignment: .trailing)
                 .contentShape(.rect)
