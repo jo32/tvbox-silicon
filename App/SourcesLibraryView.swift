@@ -1,6 +1,11 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// Drag payload for reordering subscription cards (#5911), kept distinct
 /// from the plain-text address site cards drag. It travels as JSON so no
@@ -182,6 +187,7 @@ struct SourcesLibraryView: View {
     var body: some View {
         library
         #if !os(tvOS)
+        .modifier(ClipboardSubscriptions())
         .toolbar {
             #if os(macOS)
             if !store.subscriptions.isEmpty {
@@ -2612,3 +2618,93 @@ struct KeepsScrollPosition: ViewModifier {
         }
     }
 }
+
+#if os(iOS) || os(macOS)
+/// A subscription link copied in another app is added when the Sources page shows it (#6070): as the page
+/// appears, or as the app comes back while the page is on screen, never on other screens. Only a link that
+/// loads as something Add a Source accepts is added; one already added, or tried before, is left alone, and
+/// one copied item is looked at once. Asking whether the clipboard holds a link shows no paste prompt; the
+/// link is read only when there is one.
+private struct ClipboardSubscriptions: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    /// The page is on screen, not under a pushed page or in another tab.
+    @State private var showing = false
+
+    /// The clipboard's change count last looked at.
+    @MainActor private static var seenChange: Int?
+    /// Links already tried, kept across launches so the same copied link is never added twice.
+    private static let triedKey = "sources.clipboardLinksTried"
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { showing = true; Task { await check() } }
+            .onDisappear { showing = false }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, showing { Task { await check() } }
+            }
+    }
+
+    private func check() async {
+        guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link) else { return }
+        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+        guard !tried.contains(link),
+              !store.subscriptions.contains(where: { $0.address == link }),
+              !MangaStore.shared.repositories.contains(url),
+              !NovelStore.shared.lists.contains(where: { $0.address == url }) else { return }
+        UserDefaults.standard.set(Array((tried + [link]).suffix(50)), forKey: Self.triedKey)
+        await store.importSubscription(address: link, name: nil)
+        // A link that loads as nothing Add a Source accepts (a web page, say) is passed over without a word.
+        store.importError = nil
+    }
+
+    /// The http(s) link the clipboard holds, once per copied item; nil when it holds none.
+    @MainActor private static func copiedLink() async -> String? {
+        #if DEBUG
+        // QA: `-qaClipboardLink <text>` stands in for the clipboard once per launch, since a simulator's clipboard
+        // follows the Mac's.
+        if let text = UserDefaults.standard.string(forKey: "qaClipboardLink") {
+            guard seenChange == nil else { return nil }
+            seenChange = 0
+            return firstLink(text)
+        }
+        #endif
+        #if os(iOS)
+        let board = UIPasteboard.general
+        guard board.changeCount != seenChange else { return nil }
+        seenChange = board.changeCount
+        if board.hasURLs { return board.url.flatMap { firstLink($0.absoluteString) } }
+        guard board.hasStrings, await hasWebLink() else { return nil }
+        return UIPasteboard.general.string.flatMap(firstLink)
+        #else
+        let board = NSPasteboard.general
+        guard board.changeCount != seenChange else { return nil }
+        seenChange = board.changeCount
+        guard await hasWebLink() else { return nil }
+        return (board.string(forType: .URL) ?? board.string(forType: .string)).flatMap(firstLink)
+        #endif
+    }
+
+    /// Whether the clipboard's text looks like a web link, asked without reading it (so without a prompt).
+    nonisolated private static func hasWebLink() async -> Bool {
+        #if os(iOS)
+        await withCheckedContinuation { continuation in
+            UIPasteboard.general.detectPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) { @Sendable result in
+                let found = (try? result.get())?.contains(\UIPasteboard.DetectedValues.probableWebURL) ?? false
+                continuation.resume(returning: found)
+            }
+        }
+        #else
+        // Macs before 15.4 never prompt, and can't ask.
+        guard #available(macOS 15.4, *) else { return true }
+        let link = \NSPasteboard.DetectedValues.probableWebURL
+        return (try? await NSPasteboard.general.detectedPatterns(for: [link]))?.contains(link) ?? false
+        #endif
+    }
+
+    nonisolated private static func firstLink(_ text: String) -> String? {
+        text.split(whereSeparator: \.isWhitespace).map(String.init)
+            .first { $0.hasPrefix("http://") || $0.hasPrefix("https://") }
+    }
+}
+#endif
