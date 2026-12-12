@@ -2053,6 +2053,7 @@
 "No book source lists yet." = "ブックソースのリストはまだありません。";
 "No search" = "検索なし";
 "No source found “%@”. Try a shorter title, or the author's name." = "「%@」は見つかりませんでした。短いタイトルか著者名で試してください。";
+"%lld new chapters" = "新しい章が %lld 話";
 "Not started" = "未読";
 "Novels" = "小説";
 "Novels shows while a Legado book source list is among your subscriptions." = "Legado のブックソースリストを購読していると「小説」が表示されます。";

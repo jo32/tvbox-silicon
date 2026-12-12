@@ -27,9 +27,9 @@ struct NovelView: View {
                         .tvFocusSection()
                         #endif
                         if !store.shelf.isEmpty {
-                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(store.shelf.prefix(20)),
+                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(novelOrderedShelf(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
-                                NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry))
+                                NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                                     // The same removal the full Bookshelf offers: long press on iOS/tvOS, right click
                                     // on the Mac. Without it this shelf could only open a book, never remove one.
                                     .contextMenu {
@@ -615,12 +615,12 @@ struct NovelShelfView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(store.shelf) { entry in
+                ForEach(novelOrderedShelf(store.shelf)) { entry in
                     if editing {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                         } label: {
-                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry))
+                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                                 .overlay(alignment: .topTrailing) {
                                     Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
                                         .font(.title3)
@@ -632,7 +632,7 @@ struct NovelShelfView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("novel.shelf.select." + entry.id)
                     } else {
-                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry))
+                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                             .contextMenu {
                                 Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) { store.remove(entry) }
                             }
@@ -671,3 +671,14 @@ struct NovelShelfView: View {
     }
 }
 
+
+/// Books with new chapters first, keeping the recent-reading order inside each group. The shelf array itself stays
+/// in its saved order; only the display is reordered, so nothing here touches sync or backup.
+private func novelOrderedShelf(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] {
+    shelf.enumerated()
+        .sorted { a, b in
+            if (a.element.newChapters > 0) != (b.element.newChapters > 0) { return a.element.newChapters > 0 }
+            return a.offset < b.offset
+        }
+        .map(\.element)
+}
