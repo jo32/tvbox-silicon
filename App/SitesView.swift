@@ -95,25 +95,11 @@ struct SitesView: View {
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
             for site in group.sites {
-                let key = Self.duplicateKey(site)
-                guard !key.isEmpty else { continue }
+                guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
                 if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
         }
         return later
-    }
-
-    /// What makes two entries the same source: the api, and the address in `ext` when the entry names one — an Emby
-    /// server, a folder, a playlist. An entry without an `ext` is known by its api alone, as before. Keys sorted, so
-    /// two entries written with the same fields in another order compare equal.
-    private static func duplicateKey(_ site: Site) -> String {
-        let api = site.api.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !api.isEmpty else { return "" }
-        guard let ext = site.raw["ext"] else { return api }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let text = (try? encoder.encode(ext)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        return api + "\n" + text
     }
 
     private func hideDuplicates() {

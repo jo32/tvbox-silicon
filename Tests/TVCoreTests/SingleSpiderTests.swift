@@ -140,3 +140,21 @@ import Testing
     #expect(ImportedFiles.shape(of: "https://example.com/a.json") == nil)
     #expect(ImportedFiles.shape(of: ImportedFiles.address(named: "b17-not-there.JSON").absoluteString) == "ext=json looks=missing")
 }
+
+/// A private script picked on its own is one source, like the plain script it was made from (the `.yxjs` import said
+/// "the data isn't in the correct format": its sealed text has none of a JavaScript spider's words).
+@Test func aLonePrivateScriptImportsAsOneSource() throws {
+    let sealed = [
+        ("js", "YXS1.js.dev.EvNYFIb4QUUGvlz6aQgRH5O0gI899kHKFWDBGhX9QREMjSKcaQoKfk1ADVtDg6vRbP9ib-n2ONijPCERY5KRVs5dGQ-V6QTaMj7iEQXm36oWoDa9o48mSj_fRqPaXvOV-4fioqolMQ\n", SourceRuntime.javascript),
+        ("py", "YXS1.py.dev.gwOhP1G_GH_3WYutJAZxj4vi5_l2R__ENZbx1gKFDkmEI5m_3v4VlFel0Av0Af6cmxTmbcGd_GvDQL2n4jP6392Wr1_7iOMV3BUV-VlYT_c5yaEKORIDdWwHz53esOMtHyXcEPay9mSGqAzIM8qG0w\n", SourceRuntime.python),
+    ]
+    for (language, text, runtime) in sealed {
+        let origin = URL(string: "https://files.yingxia.invalid/%E8%A7%86%E9%A2%91.yx\(language)")!
+        let config = try Subscription.parse(Data(text.utf8), origin: origin)
+        let site = try #require(config.sites.first)
+        #expect(config.sites.count == 1 && config.isSingleSpider)
+        #expect(site.key == "视频" && site.type == 3 && site.runtime == runtime && site.detectedRuntime == nil)
+    }
+    #expect(ImportedFiles.isScript(URL(fileURLWithPath: "/tmp/a.yxjs")) && ImportedFiles.isScript(URL(fileURLWithPath: "/tmp/a.yxpy")))
+    #expect(ImportedFiles.subscriptions(among: [URL(fileURLWithPath: "/tmp/a.yxjs"), URL(fileURLWithPath: "/tmp/b.yxpy")]).count == 2)
+}

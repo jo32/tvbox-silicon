@@ -192,8 +192,16 @@ struct PlayerSourcesSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(match.site.name).font(.body).foregroundStyle(.primary).lineLimit(1)
-                    let detail = [match.video.name, match.video.remarks].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                    // The copy's own name can run to a whole filename (netdisk sources), so it gets two lines of
+                    // its own and the remarks — episode, quality, what tells copies apart — a line under it,
+                    // instead of trailing the name on one line where truncation always ate them (#5988).
+                    if !match.video.name.isEmpty {
+                        Text(match.video.name).font(.footnote).foregroundStyle(.secondary)
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    if !match.video.remarks.isEmpty {
+                        Text(match.video.remarks).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if switching { ProgressView().appControlSize(.small) }

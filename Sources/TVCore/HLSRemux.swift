@@ -31,6 +31,25 @@ public enum HLSRemux {
         }
     }
 
+    /// Whether `url` is a master playlist of VP9 alone (`convertedVariant`), which `open` plays with its picture
+    /// converted. Reads at most the first 512 KB, and only of a playlist: any other link answers false at once.
+    public static func convertsPicture(_ url: URL, headers: [String: String]) async -> Bool {
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        guard let (bytes, response) = try? await HLSRemuxSession.network.bytes(for: request),
+              (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return false }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count == 64, !Transfer.isPlaylist(data) { return false }
+                if data.count >= 512 * 1024 { break }
+            }
+        } catch { return false }
+        guard Transfer.isPlaylist(data) else { return false }
+        return convertedVariant(String(decoding: data, as: UTF8.self), base: response.url ?? url) != nil
+    }
+
     struct Segment: Equatable {
         struct Key: Equatable { var url: URL; var iv: Data? }
         var url: URL
@@ -40,13 +59,15 @@ public enum HLSRemux {
         var sequence: Int
         /// The segment begins a discontinuity (not counted before the first one).
         var discontinuity: Bool
+        /// The initialization section (EXT-X-MAP) a fragmented MP4 segment follows.
+        var initialization: URL? = nil
     }
 
-    /// A media playlist's segments; nil for one this doesn't handle: already fragmented MP4, byte ranges, or a key
-    /// other than AES-128.
-    static func segments(_ text: String, base: URL) -> [Segment]? {
+    /// A media playlist's segments; nil for one this doesn't handle: byte ranges, a key other than AES-128, or
+    /// fragmented MP4 unless `fragmented` (a picture converted, `convertsPicture`).
+    static func segments(_ text: String, base: URL, fragmented: Bool = false) -> [Segment]? {
         var result: [Segment] = []
-        var sequence = 0, duration: Double?, key: Segment.Key?, discontinuity = false
+        var sequence = 0, duration: Double?, key: Segment.Key?, discontinuity = false, initialization: URL?
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
@@ -65,12 +86,17 @@ public enum HLSRemux {
                     key = Segment.Key(url: url, iv: fields["IV"].flatMap(Self.hex))
                 default: return nil
                 }
-            } else if line.hasPrefix("#EXT-X-MAP:") || line.hasPrefix("#EXT-X-BYTERANGE:") {
+            } else if line.hasPrefix("#EXT-X-MAP:") {
+                let fields = HLS.attributes(String(line.dropFirst("#EXT-X-MAP:".count)))
+                guard fragmented, fields["BYTERANGE"] == nil, let uri = fields["URI"],
+                      let url = URL(string: uri, relativeTo: base)?.absoluteURL else { return nil }
+                initialization = url
+            } else if line.hasPrefix("#EXT-X-BYTERANGE:") {
                 return nil
             } else if !line.hasPrefix("#") {
                 guard let url = URL(string: line, relativeTo: base)?.absoluteURL else { return nil }
                 result.append(Segment(url: url, duration: duration ?? 0, key: key, sequence: sequence + result.count,
-                                      discontinuity: discontinuity && !result.isEmpty))
+                                      discontinuity: discontinuity && !result.isEmpty, initialization: initialization))
                 duration = nil; discontinuity = false
             }
         }
@@ -85,6 +111,63 @@ public enum HLSRemux {
             return Double(line.dropFirst("#EXT-X-TARGETDURATION:".count).trimmingCharacters(in: .whitespaces)).map { Int($0.rounded(.up)) }
         }
         return nil
+    }
+
+    /// A master playlist's variant that plays only with its picture converted, and its sound.
+    struct ConvertedVariant: Equatable {
+        var url: URL
+        var bandwidth: Int
+        /// The variant's sound codecs (`mp4a.40.2`), for the repackaged master's CODECS.
+        var soundCodecs: [String]
+        /// The sound renditions of its group, in group `audio`, their addresses absolute: they play from the source.
+        var renditions: [String]
+    }
+
+    /// Picture codecs as HLS names them; any other codec a variant lists is its sound's.
+    static let pictureCodecs: Set<String> = ["avc1", "avc3", "hvc1", "hev1", "dvh1", "dvhe", "vp09", "vp08", "av01", "dav1"]
+
+    /// The variant to convert when every variant of the master playlist `text` names a VP9 picture, which AVPlayer
+    /// doesn't decode in HLS: YouTube's 1440p and 4K are VP9 alone, their sound a separate rendition. The one with the
+    /// highest bandwidth. Nil when any variant is one AVPlayer plays, or names no codecs.
+    static func convertedVariant(_ text: String, base: URL) -> ConvertedVariant? {
+        var variants: [(fields: [String: String], url: URL)] = []
+        var media: [[String: String]] = []
+        var pending: [String: String]?
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXT-X-STREAM-INF:") { pending = HLS.attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count))) }
+            else if line.hasPrefix("#EXT-X-MEDIA:") { media.append(HLS.attributes(String(line.dropFirst("#EXT-X-MEDIA:".count)))) }
+            else if let fields = pending, !line.isEmpty, !line.hasPrefix("#") {
+                if let url = URL(string: line, relativeTo: base)?.absoluteURL { variants.append((fields, url)) }
+                pending = nil
+            }
+        }
+        func codecs(_ fields: [String: String]) -> [String] {
+            (fields["CODECS"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        func isPicture(_ codec: String) -> Bool { pictureCodecs.contains(String(codec.prefix(4)).lowercased()) }
+        let converts = !variants.isEmpty && variants.allSatisfy { variant in
+            let pictures = codecs(variant.fields).filter(isPicture)
+            return !pictures.isEmpty && pictures.allSatisfy { $0.lowercased().hasPrefix("vp09") }
+        }
+        guard converts, let best = variants.max(by: { Int($0.fields["BANDWIDTH"] ?? "") ?? 0 < Int($1.fields["BANDWIDTH"] ?? "") ?? 0 }) else {
+            return nil
+        }
+        var renditions: [String] = []
+        if let group = best.fields["AUDIO"] {
+            for fields in media where fields["TYPE"] == "AUDIO" && fields["GROUP-ID"] == group {
+                guard let uri = fields["URI"], let url = URL(string: uri, relativeTo: base)?.absoluteURL else { continue }
+                var attributes = ["TYPE=AUDIO", "GROUP-ID=\"audio\""]
+                for key in ["NAME", "LANGUAGE", "ASSOC-LANGUAGE", "CHANNELS", "CHARACTERISTICS"] {
+                    if let value = fields[key] { attributes.append("\(key)=\"\(value)\"") }
+                }
+                for key in ["DEFAULT", "AUTOSELECT"] { if let value = fields[key] { attributes.append("\(key)=\(value)") } }
+                attributes.append("URI=\"\(url.absoluteString)\"")
+                renditions.append("#EXT-X-MEDIA:" + attributes.joined(separator: ","))
+            }
+        }
+        return ConvertedVariant(url: best.url, bandwidth: Int(best.fields["BANDWIDTH"] ?? "") ?? 0,
+                                soundCodecs: codecs(best.fields).filter { !isPicture($0) }, renditions: renditions)
     }
 
     /// The bytes of an IV attribute (`0x` and 32 hex digits).
@@ -159,9 +242,12 @@ public enum HLSRemux {
     /// Repackages one segment's bytes: the picture (H.264 or HEVC) and the first audio, copied when Apple devices
     /// decode it, else converted (`RemuxPlan.videoTrack`): 4:2:2 or deeper-than-10-bit HEVC is re-encoded to 4:2:0
     /// Main10, so an iPhone that lists the track but shows no picture gets one. An HDR picture is tone mapped to SDR
-    /// when `device` shows no HDR. Times stay the segment's own, so segments line up as they did.
+    /// when `device` shows no HDR. Times stay the segment's own, so segments line up as they did, `offset` later.
+    /// With `vp9BitRate` a VP9 picture is taken too and converted, to HEVC where the device encodes it, at about that
+    /// rate at most (0: as `RemuxPlan.videoBitRate` has it).
     static func repackage(_ data: Data, device: RemuxPlan.Device = .init(), requireSourceAudio: Bool = false,
-                          audioNotBefore: Int64? = nil, audioNotBeforeTS: Int64? = nil) throws -> Output {
+                          audioNotBefore: Int64? = nil, audioNotBeforeTS: Int64? = nil, offset: Int64 = RemuxSession.offset,
+                          vp9BitRate: Int? = nil) throws -> Output {
         RemuxSession.installLog()
         let memory = MemoryMedia(data)
         let context = Unmanaged.passUnretained(memory).toOpaque()
@@ -177,9 +263,17 @@ public enum HLSRemux {
             var raw = TVMStream()
             guard tvm_stream(input, index, &raw) == 0 else { continue }
             let codec = withUnsafeBytes(of: raw.codec) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            if raw.kind == Int32(TVMKindVideo), video == nil, raw.width > 0, ["h264", "hevc"].contains(codec) {
+            let picture = ["h264", "hevc"].contains(codec) || codec == "vp9" && vp9BitRate != nil
+            if raw.kind == Int32(TVMKindVideo), video == nil, raw.width > 0, picture {
                 let stream = RemuxSession.stream(raw, index: Int(index))
                 var track = RemuxPlan.videoTrack(stream, device: device)
+                if codec == "vp9", let vp9BitRate {
+                    if !track.toneMap, device.hevc, device.hevcEncoder { track.mode = .hevc }
+                    var sized = stream
+                    if track.width > 0 { (sized.width, sized.height) = (track.width, track.height) }
+                    track.bitRate = RemuxPlan.videoBitRate(sized, hevc: track.mode == .hevc)
+                    if vp9BitRate > 0 { track.bitRate = min(track.bitRate, max(1_500_000, vp9BitRate * 6 / 5)) }
+                }
                 // Interlaced H.264 (CCTV's 1080i) is converted, deinterlaced, where AVPlayer would show it woven.
                 let deinterlace = device.deinterlace && stream.interlaced && codec == "h264" && track.mode == .copy
                 if deinterlace {
@@ -209,12 +303,12 @@ public enum HLSRemux {
                 output.audioProfile = copy ? Int(raw.profile) : 1
             }
         }
-        guard let video else { throw TVError.unsupported("no H.264 or HEVC picture in \(output.format)") }
+        guard let video else { throw TVError.unsupported("no H.264 or HEVC picture in \(output.format)\(vp9BitRate == nil ? "" : " or VP9")") }
         if requireSourceAudio, hasSourceAudio, audio == nil {
             throw TVError.unsupported(unreadableAudioMessage)
         }
         var tracks = [video] + (audio.map { [$0] } ?? [])
-        guard let cursor = tvm_cursor_create(input, &tracks, Int32(tracks.count), RemuxSession.offset) else {
+        guard let cursor = tvm_cursor_create(input, &tracks, Int32(tracks.count), offset) else {
             throw TVError.unsupported("remux cursor")
         }
         defer { tvm_cursor_free(cursor) }
@@ -275,12 +369,16 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     static let liveBehind = 3
     static let liveLongest = 30
     static let liveFetches = 4
+    /// Converted 4K segments are large (about 20 MB for 5 s): fewer are kept.
+    static let convertedKept = 3
 
     let id = UUID().uuidString.lowercased()
     /// The playlist has no end: it is read again as AVPlayer reloads the repackaged one (#361).
     let live: Bool
     /// Whether HDR plays here (`RemuxSession.device`), decided once so that every segment matches the first.
     let device: RemuxPlan.Device
+    /// The variant whose VP9 picture is converted, its sound played from the source (`HLSRemux.convertedVariant`).
+    let converted: HLSRemux.ConvertedVariant?
     /// The picture is HDR, copied as it is.
     private(set) var copiesHDR = false
     private(set) var master = ""
@@ -311,35 +409,43 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     /// The segment AVPlayer asked for last (its picture), kept listed while a slow server holds it far behind.
     private var playing: Int?
     private let gate = FetchGate(limit: liveFetches)
+    /// Converting keeps the CPU and the media engine busy for seconds a segment: one at a time, the earliest first,
+    /// which also holds half the memory two at once would.
+    private let conversions = FetchGate(limit: 1)
 
     private init(segments: [HLSRemux.Segment], source: URL, live: Bool, target: Int, headers: [String: String],
-                 network: URLSession, device: RemuxPlan.Device) {
+                 network: URLSession, device: RemuxPlan.Device, converted: HLSRemux.ConvertedVariant? = nil) {
         listed = segments; runs = Self.runs(segments, start: 0, run: 0)
         self.source = source; self.live = live; self.target = target
-        self.headers = headers; self.network = network; self.device = device
+        self.headers = headers; self.network = network; self.device = device; self.converted = converted
     }
 
     /// Reads the playlist (the variant with the highest bandwidth of a master one) and repackages one segment, which
-    /// must be MPEG-TS carrying HEVC or sound to convert: a VOD stream's first, a live one's newest.
+    /// must be MPEG-TS carrying HEVC or sound to convert: a VOD stream's first, a live one's newest. A master whose
+    /// every variant is VP9 has that variant's fragmented MP4 picture converted instead (`HLSRemux.convertedVariant`).
     static func make(_ url: URL, headers: [String: String], network: URLSession, device: RemuxPlan.Device) async throws -> HLSRemuxSession {
         let began = Date()
         var source = url
         var (text, address) = try await playlist(url, headers: headers, network: network)
         var variants = 1
+        var converted: HLSRemux.ConvertedVariant?
         if text.contains("#EXT-X-STREAM-INF") {
             let listed = HLS.variants(text, base: address)
             variants = listed.count
-            guard let variant = listed.max(by: { $0.bandwidth < $1.bandwidth }) else {
+            converted = HLSRemux.convertedVariant(text, base: address)
+            guard let variant = converted?.url ?? listed.max(by: { $0.bandwidth < $1.bandwidth })?.url else {
                 throw TVError.unsupported("no variant")
             }
-            source = variant.url
+            source = variant
             (text, address) = try await playlist(source, headers: headers, network: network)
         }
-        guard let segments = HLSRemux.segments(text, base: address) else { throw TVError.unsupported("playlist not repackaged") }
+        guard let segments = HLSRemux.segments(text, base: address, fragmented: converted != nil) else {
+            throw TVError.unsupported("playlist not repackaged")
+        }
         let live = !text.contains("#EXT-X-ENDLIST")
         let target = max(1, HLSRemux.targetDuration(text) ?? 0, Int((segments.map(\.duration).max() ?? 1).rounded(.up)))
         let session = HLSRemuxSession(segments: segments, source: source, live: live, target: target, headers: headers,
-                                      network: network, device: device)
+                                      network: network, device: device, converted: converted)
         let probe = live ? segments.count - 1 : 0
         if live {
             // Those AVPlayer starts with, three target durations from the end, beside the probe.
@@ -347,7 +453,9 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         }
         let first: HLSRemux.Output
         do { first = try await session.output(probe) } catch { session.close(); throw error }
-        guard first.format == "mpegts", first.video == "hevc" || first.audioConverted || first.deinterlaced else {
+        let repackages = converted != nil ? first.video == "vp9"
+            : first.format == "mpegts" && (first.video == "hevc" || first.audioConverted || first.deinterlaced)
+        guard repackages else {
             session.close()
             throw TVError.unsupported("nothing to repackage in \(first.format): \(first.video) \(first.audio ?? "-")")
         }
@@ -356,7 +464,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         // these were fetched, and start with one of them, not yet made (57 s to the picture from a slow server).
         session.lock.withLock { session.refreshed = Date() }
         // The codecs name the picture's profile and level, which tells a picture a device can't decode (#2737).
-        Diagnostics.shared.record(.info, "remux", "hls open host=\(address.host() ?? "-") segments=\(segments.count) live=\(live) audio=\(first.audio ?? "-") size=\(first.width)x\(first.height) transfer=\(first.transfer) hdr=\(device.hdr) sdr=\(first.toneMapped) deinterlaced=\(first.deinterlaced) discontinuities=\(segments.filter(\.discontinuity).count) codecs=\(session.codecs(first) ?? "-") variants=\(variants) bytes=\(first.bytes)/\(String(format: "%.1f", segments[probe].duration))s ms=\(Int(Date().timeIntervalSince(began) * 1000))")
+        Diagnostics.shared.record(.info, "remux", "hls open host=\(address.host() ?? "-") segments=\(segments.count) live=\(live) audio=\(first.audio ?? "-") size=\(first.width)x\(first.height) transfer=\(first.transfer) hdr=\(device.hdr) sdr=\(first.toneMapped) converted=\(converted != nil ? first.video + ">" + first.picture : "-") deinterlaced=\(first.deinterlaced) discontinuities=\(segments.filter(\.discontinuity).count) codecs=\(session.codecs(first) ?? "-") variants=\(variants) bytes=\(first.bytes)/\(String(format: "%.1f", segments[probe].duration))s ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         return session
     }
 
@@ -381,15 +489,21 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             return (listed[position - self.first].duration, listed.contains(where: \.discontinuity))
         }
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7"]
+        // A converted picture's sound plays from the source, as its own renditions.
+        let renditions = audio ? [] : converted?.renditions ?? []
         if audio {
             lines.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"1.m3u8\"")
         }
+        lines += renditions
         var attributes = ["BANDWIDTH=\(Self.bandwidth(bytes: first.bytes, seconds: seconds, width: first.width, height: first.height))"]
         // Codecs are named only when one picture runs throughout: an inserted advert can bring another.
-        if !discontinuous, let codecs = codecs(first) { attributes.append("CODECS=\"\(codecs)\"") }
+        if !discontinuous, let codecs = codecs(first) {
+            let sound = renditions.isEmpty ? [] : converted?.soundCodecs ?? []
+            attributes.append("CODECS=\"\(([codecs] + sound).joined(separator: ","))\"")
+        }
         if first.width > 0 { attributes.append("RESOLUTION=\(first.width)x\(first.height)") }
         if first.transfer == 16 || first.transfer == 18 { attributes.append("VIDEO-RANGE=\(first.transfer == 16 ? "PQ" : "HLG")") }
-        if audio { attributes.append("AUDIO=\"audio\"") }
+        if audio || !renditions.isEmpty { attributes.append("AUDIO=\"audio\"") }
         lines.append("#EXT-X-STREAM-INF:" + attributes.joined(separator: ","))
         lines.append("0.m3u8")
         master = lines.joined(separator: "\n") + "\n"
@@ -500,6 +614,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             closed = true
             refreshing?.cancel()
             gate.drain()
+            conversions.drain()
             defer { made = [:]; order = []; keys = [:] }
             return Array(made.values)
         }
@@ -563,7 +678,8 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             }
         }
         made[index] = task
-        while order.count > (live ? Self.liveKept : Self.kept) { made.removeValue(forKey: order.removeFirst()) }
+        let kept = converted != nil ? Self.convertedKept : live ? Self.liveKept : Self.kept
+        while order.count > kept { made.removeValue(forKey: order.removeFirst()) }
         return task
     }
 
@@ -576,13 +692,33 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         var data = try await fetch(segment.url)
         Diagnostics.shared.record(.debug, "remux", "hls fetched sequence=\(segment.sequence) bytes=\(data.count) seconds=\(String(format: "%.1f", segment.duration)) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         if let key = segment.key {
-            data = try HLSRemux.decrypt(data, key: try await keyData(key.url), iv: key.iv ?? HLSRemux.iv(segment.sequence))
+            data = try HLSRemux.decrypt(data, key: try await cached(key.url), iv: key.iv ?? HLSRemux.iv(segment.sequence))
         }
+        if let initialization = segment.initialization { data = try await cached(initialization) + data }
         try Task.checkCancellation()
-        return try HLSRemux.repackage(MediaPayload.transportStream(data), device: device)
+        guard let converted else { return try HLSRemux.repackage(MediaPayload.transportStream(data), device: device) }
+        await conversions.enter(position)
+        defer { conversions.leave() }
+        try Task.checkCancellation()
+        let converting = Date()
+        let output = try await Self.convert(data, device: device, bitRate: converted.bandwidth)
+        Diagnostics.shared.record(.debug, "remux", "hls converted sequence=\(segment.sequence) \(output.video)>\(output.picture) bytes=\(output.media[0]?.count ?? 0) ms=\(Int(Date().timeIntervalSince(converting) * 1000))")
+        return output
     }
 
-    private func keyData(_ url: URL) async throws -> Data {
+    /// Converts a segment's picture away from the cooperative threads it would hold for seconds. Its times stay the
+    /// source's own, with no offset: the sound renditions play from the source on the same clock. The encoder makes no
+    /// B-frames and VP9 reorders none, so no picture starts before zero.
+    private static func convert(_ data: Data, device: RemuxPlan.Device, bitRate: Int) async throws -> HLSRemux.Output {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result { try HLSRemux.repackage(data, device: device, offset: 0, vp9BitRate: bitRate) })
+            }
+        }
+    }
+
+    /// A key or initialization section, fetched once.
+    private func cached(_ url: URL) async throws -> Data {
         let task: Task<Data, Error> = lock.withLock {
             if let task = keys[url] { return task }
             let task = Task { [self] in try await fetch(url) }
