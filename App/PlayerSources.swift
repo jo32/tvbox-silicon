@@ -72,7 +72,7 @@ struct DetailSourceSheet: View {
                     }
                 } footer: {
                     if !sources.finished {
-                        Text(L10n.text("Still searching…")).font(.footnote)
+                        Text(L10n.text("Searched %lld of %lld sources", sources.search.completed, sources.search.total)).font(.footnote)
                     }
                 }
             }
@@ -114,9 +114,9 @@ struct DetailSourceSheet: View {
     }
 }
 
-/// Change Source in the player (#3981): the same title on the other sources, searched as the
-/// sheet opens; choosing one keeps playing from it. The search page stays reachable for a
-/// title no source names the same way.
+/// Change Source in the player (#3981), like its Episodes: the other sources that have the title, and choosing one plays
+/// the same episode from it in the same player, from where it was. Half the screen on a phone, so the picture stays in
+/// view. Search All Sources is still there, for a copy listed under another name.
 #if !os(tvOS)
 struct PlayerSourcesSheet: View {
     let channel: Channel
