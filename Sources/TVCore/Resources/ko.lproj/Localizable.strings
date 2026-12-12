@@ -3939,3 +3939,12 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+
+"Note (Optional)" = "메모(선택 사항)";
+"Host" = "호스트";
+"Path" = "경로";
+"Port" = "포트";
+"HTTPS" = "HTTPS";
+"Sign-In" = "로그인 정보";
+"The host, an optional path such as /alist, the port (8096 for media servers, 5244 for AList, 32400 for Plex), and HTTPS. An SMB share can be typed as smb://host/share." = "호스트, /alist 같은 선택 경로, 포트(미디어 서버 8096, AList 5244, Plex 32400), HTTPS. SMB 공유는 smb://호스트/공유 로 입력할 수 있습니다.";
+"Emby and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "Emby, fnOS는 항상 사용자 이름이 필요합니다. Plex는 비밀번호 대신 액세스 토큰을 사용합니다. 나머지는 게스트 열람을 허용하지 않을 때만 필요합니다.";
