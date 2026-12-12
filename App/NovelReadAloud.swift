@@ -181,58 +181,113 @@ enum NovelSpeechCache {
 
 /// Makes a sentence's sound: Kokoro's model, loaded once and dropped a while after reading stops, or the system's
 /// synthesizer, written to samples rather than spoken so both play the same way.
+///
+/// On iPhone and iPad with the GPU model, Kokoro reads on the GPU while the app is in front and on the CPU model in the
+/// background (iOS refuses GPU work there; loading the GPU voice in the background stopped the app, 12-12). Only one
+/// model is loaded at a time, since the system allows an app in the background less memory: the switch happens between
+/// two sentences, and the sound already queued (about 40 s) covers the load. Without the CPU model, the background is
+/// read by the system voice (`Background`, `NovelReadAloud.sound(for:)`).
 private actor NovelSpeechMaker {
     static let shared = NovelSpeechMaker()
     private var kokoro: (any KokoroSpeaking)?
+    /// The engine `kokoro` runs on.
+    private var engine: KokoroEngine = .none
     private var unload: Task<Void, Never>?
+    /// Sentences made by the CPU model in the background since it loaded, for the memory log.
+    private var madeInBackground = 0
 
     /// Mono samples at `Kokoro.sampleRate`.
     func audio(_ text: String, voice: NovelVoice) async throws -> [Float] {
         unload?.cancel(); unload = nil
         switch voice {
         case .kokoro(let speaker):
-            // Never on the GPU from the background (iOS refuses it; loading the voice there stopped the app, 12-12):
-            // the caller reads with the system voice meanwhile (`NovelReadAloud.sound(for:)`).
-            guard await readAloudMayUseGPU() || !Kokoro.usesGPU else { throw NovelSpeechMaker.Background() }
-            if kokoro == nil {
-                guard let folder = KokoroModel.installed else { throw KokoroError.missingModel }
-                // On the CPU, two to four threads: enough to stay well ahead of the voice without heating the phone.
-                let threads = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
-                let start = ContinuousClock.now
-                let loaded: any KokoroSpeaking
-                do {
-                    loaded = try Kokoro.loadVoice(folder: folder, threads: threads)
-                } catch {
-                    throw await Self.failure(error)
+            var wanted = await Self.wantedEngine()
+            for attempt in 0..<2 {
+                guard wanted != .none else {
+                    drop()
+                    throw Background()
                 }
-                kokoro = loaded
-                Diagnostics.shared.record(.debug, "readaloud", "Kokoro loaded in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) on the \(loaded.summary)")
+                do {
+                    let samples = try load(wanted).speak(text, speaker: speaker, speed: 1) ?? []
+                    if wanted == .cpu, Kokoro.usesGPU {
+                        madeInBackground += 1
+                        if madeInBackground % 20 == 0 {
+                            Diagnostics.shared.record(.debug, "readaloud", "\(madeInBackground) sentences on the CPU in the background, \(Kokoro.memorySummary())")
+                        }
+                    }
+                    return samples
+                } catch {
+                    // The model may be in a bad state (an MLX error, thrown since 12-13): load it again next time.
+                    drop()
+                    let now = await Self.wantedEngine()
+                    if attempt == 0, wanted == .gpu, now != .gpu {
+                        // The app went to the background in the middle of the sentence and the GPU was refused.
+                        Diagnostics.shared.record(.debug, "readaloud", "the app went to the background during a sentence (\(Diagnostics.describe(error)))")
+                        wanted = now
+                        continue
+                    }
+                    Diagnostics.shared.record(.warning, "readaloud", "Kokoro failed: \(Diagnostics.describe(error))")
+                    throw error is KokoroError ? error : KokoroError.load
+                }
             }
-            guard let kokoro else { throw KokoroError.load }
-            do {
-                return try kokoro.speak(text, speaker: speaker, speed: 1) ?? []
-            } catch {
-                // An MLX error (thrown since 12-13, no longer fatal). The model may be in a bad state: load it again next time.
-                self.kokoro = nil
-                throw await Self.failure(error)
-            }
+            throw KokoroError.load
         case .system:
             return try await SystemSpeech.audio(text)
         }
     }
 
-    /// Thrown when the GPU voice can't run because the app isn't in front.
+    /// Thrown when Kokoro can't run because the app isn't in front and there is no CPU model for the background.
     struct Background: Error {}
 
-    /// What a failed load or sentence is reported as: `Background` when the app went to the background meanwhile (the
-    /// GPU was refused), else the voice failed.
-    private static func failure(_ error: Error) async -> Error {
-        if Kokoro.usesGPU, await !readAloudMayUseGPU() {
-            Diagnostics.shared.record(.debug, "readaloud", "Kokoro stopped: the app went to the background (\(Diagnostics.describe(error)))")
-            return Background()
+    private static func wantedEngine() async -> KokoroEngine {
+        Kokoro.engine(gpuModel: Kokoro.usesGPU, gpuAllowed: await readAloudMayUseGPU(), backgroundModel: KokoroModel.installedBackground != nil)
+    }
+
+    /// The loaded voice for `wanted`, loading it (and letting the other go first) when needed.
+    private func load(_ wanted: KokoroEngine) throws -> any KokoroSpeaking {
+        if let kokoro, engine == wanted { return kokoro }
+        drop()
+        let start = ContinuousClock.now
+        let loaded: any KokoroSpeaking
+        if wanted == .cpu, Kokoro.usesGPU {
+            // The background's CPU model: two threads keep well ahead of the voice with the least memory.
+            guard let folder = KokoroModel.installedBackground else { throw KokoroError.missingModel }
+            loaded = try KokoroVoice(folder: folder, threads: 2)
+            madeInBackground = 0
+        } else {
+            guard let folder = KokoroModel.installed else { throw KokoroError.missingModel }
+            // On the CPU, two to four threads: enough to stay well ahead of the voice without heating the phone.
+            loaded = try Kokoro.loadVoice(folder: folder, threads: min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2)))
         }
-        Diagnostics.shared.record(.warning, "readaloud", "Kokoro failed: \(Diagnostics.describe(error))")
-        return error is KokoroError ? error : KokoroError.load
+        kokoro = loaded
+        engine = wanted
+        Diagnostics.shared.record(.debug, "readaloud", "Kokoro loaded in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) on the \(loaded.summary), \(Kokoro.memorySummary())")
+        return loaded
+    }
+
+    /// Lets the loaded model go; the GPU one's buffers too.
+    private func drop() {
+        guard kokoro != nil else { return }
+        let wasGPU = engine == .gpu
+        kokoro = nil
+        engine = .none
+        if wasGPU { Kokoro.releaseGPUMemory() }
+    }
+
+    /// The app is leaving the front while reading (it resigned active): swaps the GPU model for the CPU one now, while
+    /// the queued sound plays, so the background's first sentence doesn't wait for the load. Without the CPU model the
+    /// GPU one goes too (it can't run in the background, and its memory counts there).
+    func prepareForBackground() {
+        guard Kokoro.usesGPU, engine == .gpu else { return }
+        let before = Kokoro.memorySummary()
+        drop()
+        Diagnostics.shared.record(.debug, "readaloud", "leaving the front: GPU model freed (\(before) before)")
+        guard KokoroModel.installedBackground != nil else { return }
+        do {
+            _ = try load(.cpu)
+        } catch {
+            Diagnostics.shared.record(.warning, "readaloud", "CPU model not loaded for the background: \(Diagnostics.describe(error))")
+        }
     }
 
     /// Frees the model's memory a minute after reading stops (or at once, on a memory warning). While reading goes on
@@ -242,7 +297,7 @@ private actor NovelSpeechMaker {
         unload = Task {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
-            kokoro = nil
+            drop()
         }
     }
 }
@@ -362,6 +417,8 @@ private enum SystemSpeech {
     static let rates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2]
     /// Sound made ahead of the voice: enough to ride out a slow sentence or a chapter fetch.
     private static let ahead: Double = 40
+    /// The reader put off downloading the voice's background part (the panel's Not Now), until the app starts again.
+    var backgroundPartDeferred = false
     /// The system voice is reading for Kokoro while the app is in the background (`sound(for:)`).
     @ObservationIgnored private var systemVoiceStandsIn = false
 
@@ -400,6 +457,10 @@ private enum SystemSpeech {
             return
         }
         pending = nil; waitsForModel = false
+        // An earlier version downloaded only the GPU model: the part for the locked screen comes now, while reading.
+        if voice.isKokoro, KokoroModel.shared.lacksBackgroundPart, !backgroundPartDeferred, KokoroModel.shared.state == .missing {
+            KokoroModel.shared.download()
+        }
         if reader !== model {
             chapters = [:]
             let book = model.book.id
@@ -436,6 +497,8 @@ private enum SystemSpeech {
     private func watchDownload() {
         Task {
             while pending != nil {
+                // Reading starts once the main model is here; the background part may still be coming.
+                if KokoroModel.installed != nil { return modelArrived() }
                 switch KokoroModel.shared.state {
                 case .ready: return modelArrived()
                 case .missing: return cancelPending()
@@ -626,9 +689,9 @@ private enum SystemSpeech {
             Task.detached(priority: .utility) { NovelSpeechCache.write(trimmed, to: file) }
             return trimmed
         } catch is NovelSpeechMaker.Background {
-            // The app is in the background (screen locked) and Kokoro's GPU model can't run there: on the CPU it is far
-            // slower than speech (MLX, RTF about 6 on an M5). Reading goes on in the system voice until the app is in
-            // front again; what was made ahead in Kokoro's voice still plays first.
+            // The app is in the background (screen locked), Kokoro's GPU model can't run there (and on MLX's CPU it is far
+            // slower than speech, RTF about 6 on an M5), and the CPU model for the background isn't downloaded. Reading
+            // goes on in the system voice until the app is in front again; what was made ahead in Kokoro's voice plays first.
             if !systemVoiceStandsIn {
                 systemVoiceStandsIn = true
                 Diagnostics.shared.record(.debug, "readaloud", "in the background: the system voice reads until the app is in front")
@@ -772,6 +835,14 @@ private enum SystemSpeech {
         })
         #endif
         #if os(iOS)
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                // Locking the screen or leaving the app: the CPU model takes over (`NovelSpeechMaker`).
+                let reading = NovelReadAloud.shared
+                guard reading.isActive, reading.voice.isKokoro else { return }
+                Task { await NovelSpeechMaker.shared.prepareForBackground() }
+            }
+        })
         observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 guard !NovelReadAloud.shared.isActive || NovelReadAloud.shared.phase == .paused else { return }

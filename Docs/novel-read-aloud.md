@@ -20,10 +20,15 @@ marked with a soft blue band, the page follows it, and pressing and holding a se
 
 ## The model
 
-`KokoroModel` (`Sources/TVCore/KokoroVoice.swift`) downloads one entry (kind `kokoro`) from the same catalog as the
+`KokoroModel` (`Sources/TVCore/KokoroVoice.swift`) downloads entries of kind `kokoro` from the same catalog as the
 upscaling models, `https://download.getmegaportal.com/yingxia/models/v1/models.json`, into
 `Application Support/Voices/<id>` (excluded from backup): `kokoro-zh-v1_1-mlx` where `Kokoro.usesGPU` (below), else
-`kokoro-zh-v1_1`. Each file's size and SHA-256 are checked; files
+`kokoro-zh-v1_1`. iPhone and iPad with the GPU model also download `kokoro-zh-v1_1`, after it, for the background
+(`KokoroModel.modelIDs`, `keepsBackgroundModel`); the Mac doesn't (its GPU works in the background). Reading starts
+once the first part is in; the card counts both parts together. Someone who has only the GPU model (from 1.8.50 or
+earlier) gets the second part when Read Aloud next starts, through the same card ("Not Now" or Cancel puts it off
+until the app starts again). The voice menu's "Remove Natural Voice (size)" deletes every part (the whole `Voices`
+folder). Each file's size and SHA-256 are checked; files
 that arrived whole stay when a download is cut short. `model.onnx` (310 MiB) is stored as two parts, because
 Wrangler uploads at most 300 MiB: catalog entries that share a `name` are joined in order after each part is checked.
 
@@ -69,11 +74,22 @@ the simulator (MLX has no simulator GPU) and not on Intel Macs; `YINGXIA_KOKORO_
   thrown (`MLXError`) instead of reaching MLX's default handler, which calls `fatalError`. `TVBoxProbe --tts-mlx-errors`
   checks it on the GPU and the CPU; `KokoroGPUVoiceTests` on the CPU.
 - Background (iOS): iOS refuses GPU work from an app that isn't in front, and reloading the voice there after a
-  pause stopped the app (12-12). The GPU voice now never starts GPU work unless the app is active
-  (`readAloudMayUseGPU()`, checked before each sentence). In the background, sentences that weren't made ahead are
-  read by the system voice (cached under the system voice), and Kokoro takes over again for the first sentence made
-  once the app is in front. The same MLX model on the CPU is no substitute: RTF about 6 on an M5 (fp16 or fp32), far
-  slower than speech. Devices on the CPU (sherpa-onnx) model read with Kokoro in the background as before.
+  pause stopped the app (12-12). The GPU voice never starts GPU work unless the app is active (`readAloudMayUseGPU()`,
+  checked before each sentence; `Kokoro.engine(gpuModel:gpuAllowed:backgroundModel:)` picks the engine). iPhone and
+  iPad with 6 GB or more keep the CPU model too (`KokoroModel.keepsBackgroundModel`): when the app resigns active
+  (screen locked, app left, Control Center), `NovelSpeechMaker.prepareForBackground()` frees the GPU model and MLX's
+  cache and loads the CPU model while the queued sound (about 40 s) plays; the same speaker reads on, and the first
+  sentence made once the app is active again loads the GPU model back (the CPU one is let go). Only one model is loaded
+  at a time, and the switch falls between two sentences, so nothing is skipped or repeated. Without the CPU model (4 GB
+  devices, or before it is downloaded), sentences that weren't made ahead are read by the system voice (cached under the
+  system voice) until the app is in front. The MLX model on the CPU is no substitute: RTF about 6 on an M5. The
+  `readaloud` log has the footprint at each load and every 20 sentences in the background.
+- Background memory, `KOKORO_SWITCH_TO=<CPU model folder> TVBoxProbe --tts <GPU model folder> …` on the M5 (process
+  footprint; the probe alone is about 90 MB): GPU model loaded 263 MB, 517 MB peak while speaking; after freeing it
+  196 MB; CPU model (2 threads) loaded 780 MB, peak 795 MB after a sentence, 834 MB peak overall (`time -l`). The CPU
+  model alone (2 threads): 677 MB loaded, 764 MB peak; 1 thread: the same memory at half the speed (RTF 0.71 against
+  0.37 on the M5), so 2 threads. Most of it is the fp32 weights (325 MB), the voices (54 MB) and the lexicons; ONNX
+  Runtime's arena adds about 90 MB while speaking. That is why 4 GB devices don't keep the CPU model.
 - Memory: MLX's buffer cache is capped at 64 MB. The generator evaluates stage by stage, Snake is one compiled kernel,
   and the upsampling transposed convolutions are a matrix multiply plus an overlap-add (MLX convolves a zero-stuffed
   input, 620 MB for ten seconds of speech). `KOKORO_PEAK=1` prints MLX's peak per sentence.

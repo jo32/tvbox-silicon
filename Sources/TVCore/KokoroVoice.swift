@@ -122,25 +122,41 @@ extension Kokoro {
         // KOKORO_MLX_CPU=1: the MLX model on the CPU, as the app runs it in the background on iOS.
         let gpu = ProcessInfo.processInfo.environment["KOKORO_MLX_CPU"] != "1"
         let loading = ContinuousClock.now
-        let voice: any KokoroSpeaking = ProcessInfo.processInfo.environment["KOKORO_DEBUG"] == "1"
+        var voice: (any KokoroSpeaking)? = ProcessInfo.processInfo.environment["KOKORO_DEBUG"] == "1"
             ? try KokoroVoice(folder: folder, threads: threads, debug: true)
             : try Kokoro.loadVoice(folder: folder, threads: threads, gpu: gpu)
-        print("loaded in \(ContinuousClock.now - loading) on the \(voice.summary)\(gpu ? "" : " (MLX on the CPU)"), speaker \(Kokoro.speakers[speaker]), \(threads) threads")
-        // The first sentence also compiles the GPU's kernels: warm up so the timings below are steady-state.
-        _ = try voice.speak("你好。", speaker: speaker, speed: 1, gpu: gpu)
-        print("warmed up after \(ContinuousClock.now - loading)")
+        print("loaded in \(ContinuousClock.now - loading) on the \(voice!.summary)\(gpu ? "" : " (MLX on the CPU)"), speaker \(Kokoro.speakers[speaker]), \(threads) threads, \(memorySummary())")
         var all: [Float] = []
-        var spoken = 0.0, spent = 0.0
-        for sentence in NovelSpeechText.sentences(in: text) {
-            let start = ContinuousClock.now
-            let samples = try voice.speak(sentence.text, speaker: speaker, speed: 1, gpu: gpu) ?? []
-            let elapsed = (ContinuousClock.now - start) / .seconds(1)
-            let seconds = Double(samples.count) / Double(Kokoro.sampleRate)
-            spoken += seconds; spent += elapsed
-            print(String(format: "%5.2f s audio in %5.2f s (RTF %.2f)  %@", seconds, elapsed, seconds > 0 ? elapsed / seconds : 0, sentence.text))
-            all += samples
+        func read(_ voice: any KokoroSpeaking, gpu: Bool) throws {
+            // The first sentence also compiles the GPU's kernels: warm up so the timings below are steady-state.
+            let warming = ContinuousClock.now
+            _ = try voice.speak("你好。", speaker: speaker, speed: 1, gpu: gpu)
+            print("warmed up in \(ContinuousClock.now - warming)")
+            var spoken = 0.0, spent = 0.0, peak = 0
+            for sentence in NovelSpeechText.sentences(in: text) {
+                let start = ContinuousClock.now
+                let samples = try voice.speak(sentence.text, speaker: speaker, speed: 1, gpu: gpu) ?? []
+                let elapsed = (ContinuousClock.now - start) / .seconds(1)
+                let seconds = Double(samples.count) / Double(Kokoro.sampleRate)
+                spoken += seconds; spent += elapsed
+                peak = max(peak, ErrorReports.memory().footprint ?? 0)
+                print(String(format: "%5.2f s audio in %5.2f s (RTF %.2f)  %@", seconds, elapsed, seconds > 0 ? elapsed / seconds : 0, sentence.text))
+                all += samples
+            }
+            print(String(format: "total %.1f s audio in %.1f s, RTF %.3f; footprint peak %d MB after a sentence", spoken, spent, spoken > 0 ? spent / spoken : 0, peak))
         }
-        print(String(format: "total %.1f s audio in %.1f s, RTF %.3f", spoken, spent, spoken > 0 ? spent / spoken : 0))
+        try read(voice!, gpu: gpu)
+        // KOKORO_SWITCH_TO=<CPU model folder>: then as Read Aloud goes to the background on iPhone and iPad: the GPU
+        // model is let go with MLX's cache, and the CPU model (two threads) reads the text again.
+        if let cpuFolder = ProcessInfo.processInfo.environment["KOKORO_SWITCH_TO"] {
+            voice = nil
+            releaseGPUMemory()
+            print("GPU model freed: \(memorySummary())")
+            let switching = ContinuousClock.now
+            let cpu = try KokoroVoice(folder: URL(fileURLWithPath: cpuFolder), threads: 2)
+            print("CPU model loaded in \(ContinuousClock.now - switching), \(memorySummary())")
+            try read(cpu, gpu: false)
+        }
         var data = Data()
         func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
         let pcm = all.map { Int16(max(-1, min(1, $0)) * 32767) }
@@ -191,14 +207,71 @@ public enum KokoroError: LocalizedError, Sendable {
     }
 }
 
+/// Which Kokoro engine makes the next sentence (`Kokoro.engine`).
+public enum KokoroEngine: Sendable, Equatable {
+    /// MLX on the GPU (`KokoroGPUVoice`).
+    case gpu
+    /// sherpa-onnx on the CPU (`KokoroVoice`).
+    case cpu
+    /// None can run now: the reader reads with the system voice meanwhile.
+    case none
+}
+
+extension Kokoro {
+    /// The engine for the next sentence. `gpuModel`: the device reads with the GPU model (`usesGPU`). `gpuAllowed`: the
+    /// GPU may be used now (not on iOS in the background, which refuses it). `backgroundModel`: the CPU model that
+    /// iPhone and iPad keep for the background is downloaded. Same voices and speakers, so the switch isn't heard.
+    public static func engine(gpuModel: Bool, gpuAllowed: Bool, backgroundModel: Bool) -> KokoroEngine {
+        guard gpuModel else { return .cpu }
+        if gpuAllowed { return .gpu }
+        return backgroundModel ? .cpu : .none
+    }
+
+    /// Megabytes this process uses (its footprint, what the system counts) and, on iPhone and iPad, how much more it
+    /// may use before the system ends it; for Read Aloud's log.
+    public static func memorySummary() -> String {
+        let memory = ErrorReports.memory()
+        return "footprint \(memory.footprint.map(String.init) ?? "?") MB" + (memory.available.map { ", \($0) MB left" } ?? "")
+    }
+}
+
 /// The Kokoro model on this device: downloaded once from the app's CDN (the same `models.json` as the upscaling
-/// models, kind "kokoro": entry `kokoro-zh-v1_1-mlx` where `Kokoro.usesGPU`, else `kokoro-zh-v1_1`), file by file with each file's SHA-256 checked, into
-/// Application Support. A download cut short keeps the files that arrived whole and goes on from there.
+/// models, kind "kokoro"), file by file with each file's SHA-256 checked, into Application Support. A download cut
+/// short keeps the files that arrived whole and goes on from there. Where `Kokoro.usesGPU` the main model is
+/// `kokoro-zh-v1_1-mlx`, else `kokoro-zh-v1_1`; iPhone and iPad with the GPU model also get `kokoro-zh-v1_1` to read
+/// on in the background (iOS refuses GPU work there). The two parts download, show and delete as one voice.
 @MainActor @Observable public final class KokoroModel {
     public static let shared = KokoroModel()
+    nonisolated static let gpuModelID = "kokoro-zh-v1_1-mlx"
+    nonisolated static let cpuModelID = "kokoro-zh-v1_1"
     /// The GPU model holds MLX's weights (model.safetensors, half precision) where the CPU one holds sherpa-onnx's
     /// model.onnx; the voices and text files are the same.
-    public nonisolated static let modelID = Kokoro.usesGPU ? "kokoro-zh-v1_1-mlx" : "kokoro-zh-v1_1"
+    public nonisolated static let modelID = Kokoro.usesGPU ? gpuModelID : cpuModelID
+    /// iPhone and iPad reading on the GPU keep the CPU model too, for the background, where they have the memory for it.
+    /// The Mac may use its GPU there.
+    public nonisolated static let keepsBackgroundModel: Bool = {
+        #if os(iOS)
+        keepsBackgroundModel(gpu: Kokoro.usesGPU, memory: ProcessInfo.processInfo.physicalMemory)
+        #else
+        false
+        #endif
+    }()
+
+    /// The CPU model takes about 600 MB loaded and 700 MB while speaking (fp32 weights in ONNX Runtime; measured on an
+    /// M5 with `TVBoxProbe --tts`, 12-13), against about 250 MB for the GPU one. An app in the background with that
+    /// much is among the first the system ends when the app in front needs memory, so only devices with 6 GB or more
+    /// (they report a little under 6) keep it; on 4 GB ones the system voice reads in the background, as before.
+    nonisolated static func keepsBackgroundModel(gpu: Bool, memory: UInt64) -> Bool {
+        gpu && memory >= 5 << 30
+    }
+    /// Every part of the voice this device downloads, the main model first.
+    public nonisolated static let modelIDs = parts(gpu: Kokoro.usesGPU, background: keepsBackgroundModel)
+
+    /// The catalog entries a device downloads: the main model first, so reading can start before the rest arrives.
+    nonisolated static func parts(gpu: Bool, background: Bool) -> [String] {
+        guard gpu else { return [cpuModelID] }
+        return background ? [gpuModelID, cpuModelID] : [gpuModelID]
+    }
 
     public enum State: Equatable, Sendable {
         case missing
@@ -218,24 +291,37 @@ public enum KokoroError: LocalizedError, Sendable {
     @ObservationIgnored private var speedSample: (time: ContinuousClock.Instant, bytes: Int64)?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    private init() { state = Self.installed != nil ? .ready : .missing }
+    private init() { state = Self.missingIDs.isEmpty ? .ready : .missing }
 
     nonisolated static var root: URL { URL.applicationSupportDirectory.appending(path: "Voices", directoryHint: .isDirectory) }
-    nonisolated static var folder: URL { root.appending(path: modelID, directoryHint: .isDirectory) }
-    nonisolated static var partial: URL { root.appending(path: modelID + ".partial", directoryHint: .isDirectory) }
+    nonisolated static func folder(_ id: String) -> URL { root.appending(path: id, directoryHint: .isDirectory) }
+    nonisolated static func partial(_ id: String) -> URL { root.appending(path: id + ".partial", directoryHint: .isDirectory) }
 
-    /// The model's folder once every file is there.
-    public nonisolated static var installed: URL? {
-        let marker = folder.appending(path: ".complete")
-        return FileManager.default.fileExists(atPath: marker.path) ? folder : nil
+    /// A model's folder once every file is there.
+    nonisolated static func installed(_ id: String) -> URL? {
+        let marker = folder(id).appending(path: ".complete")
+        return FileManager.default.fileExists(atPath: marker.path) ? folder(id) : nil
     }
 
+    /// The main model's folder once every file is there: reading can start.
+    public nonisolated static var installed: URL? { installed(modelID) }
+
+    /// The CPU model kept for the background, where this device keeps one and it is here.
+    public nonisolated static var installedBackground: URL? { keepsBackgroundModel ? installed(cpuModelID) : nil }
+
+    /// The parts of the voice not on the device yet.
+    nonisolated static var missingIDs: [String] { modelIDs.filter { installed($0) == nil } }
+
+    /// Every part is here.
     public var isReady: Bool { state == .ready }
 
-    /// Starts the download, or does nothing while one runs or the model is here.
+    /// The main model is here and only the background part is missing (it came with an earlier version).
+    public var lacksBackgroundPart: Bool { state != .ready && Self.installed != nil && Self.keepsBackgroundModel }
+
+    /// Starts the download of the missing parts, or does nothing while one runs or all are here.
     public func download() {
-        guard task == nil, Self.installed == nil else {
-            if Self.installed != nil { state = .ready }
+        guard task == nil, !Self.missingIDs.isEmpty else {
+            if Self.missingIDs.isEmpty { state = .ready }
             return
         }
         state = .downloading(0)
@@ -282,11 +368,12 @@ public enum KokoroError: LocalizedError, Sendable {
         if case .downloading = state { state = .missing }
     }
 
-    /// Deletes the model (Settings, or the panel's Remove).
+    /// Deletes every part of the voice (the voice menu's Remove).
     public func remove() {
         cancel()
         try? FileManager.default.removeItem(at: Self.root)
         state = .missing
+        downloadSize = nil
     }
 
     public nonisolated static func size() -> Int64 {
@@ -296,10 +383,10 @@ public enum KokoroError: LocalizedError, Sendable {
         return total
     }
 
-    /// Reads the catalog's size for the model, to show before downloading.
+    /// Reads the catalog's size for the missing parts, to show before downloading.
     public func loadSize() async {
-        guard downloadSize == nil, let model = try? await Self.catalogEntry() else { return }
-        downloadSize = model.files.reduce(0) { $0 + Int64($1.size) }
+        guard downloadSize == nil, let models = try? await Self.catalogEntries(Self.missingIDs) else { return }
+        downloadSize = models.reduce(0) { $0 + $1.files.reduce(0) { $0 + Int64($1.size) } }
     }
 
     // MARK: Downloading
@@ -310,24 +397,39 @@ public enum KokoroError: LocalizedError, Sendable {
         let models: [Model]
     }
 
-    private nonisolated static func catalogEntry() async throws -> Catalog.Model {
+    /// The catalog's entries for `ids`, in that order.
+    private nonisolated static func catalogEntries(_ ids: [String]) async throws -> [Catalog.Model] {
         var request = URLRequest(url: AIUpscaleModels.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw KokoroError.download(AIUpscaleModels.catalogURL.lastPathComponent) }
-        guard let model = try JSONDecoder().decode(Catalog.self, from: data).models.first(where: { $0.id == modelID && $0.kind == "kokoro" }) else {
-            throw KokoroError.unavailable
+        let models = try JSONDecoder().decode(Catalog.self, from: data).models
+        return try ids.map { id in
+            guard let model = models.first(where: { $0.id == id && $0.kind == "kokoro" }) else { throw KokoroError.unavailable }
+            return model
         }
-        return model
     }
 
+    /// Downloads the missing parts one after the other, the main model first; the progress counts them together.
     private nonisolated static func fetch(progress: @escaping @Sendable (Int64, Int64) -> Void) async throws {
-        let model = try await catalogEntry()
-        let manager = FileManager.default
-        try manager.createDirectory(at: partial, withIntermediateDirectories: true)
-        let total = model.files.reduce(Int64(0)) { $0 + Int64($1.size) }
+        let models = try await catalogEntries(missingIDs)
+        let total = models.reduce(Int64(0)) { $0 + $1.files.reduce(Int64(0)) { $0 + Int64($1.size) } }
         var done: Int64 = 0
         progress(0, total)
+        for model in models {
+            let base = done
+            try await fetch(model) { progress(base + $0, total) }
+            done += model.files.reduce(Int64(0)) { $0 + Int64($1.size) }
+        }
+    }
+
+    /// Downloads one catalog entry into its folder.
+    private nonisolated static func fetch(_ model: Catalog.Model, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        let manager = FileManager.default
+        let partial = Self.partial(model.id), folder = Self.folder(model.id)
+        try manager.createDirectory(at: partial, withIntermediateDirectories: true)
+        var done: Int64 = 0
+        progress(0)
         // A file over the CDN's upload limit comes in parts: entries sharing a `name`, each with its own path and
         // checksum, joined in catalog order once all are here.
         for file in model.files {
@@ -340,13 +442,13 @@ public enum KokoroError: LocalizedError, Sendable {
             if let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size == file.size,
                (try? sha256(of: destination)) == file.sha256 {
                 done += Int64(file.size)
-                progress(done, total)
+                progress(done)
                 continue
             }
             try? manager.removeItem(at: destination)
             guard let url = URL(string: file.path, relativeTo: AIUpscaleModels.catalogURL)?.absoluteURL else { throw KokoroError.download(file.name) }
             let base = done
-            let temporary = try await FileDownload.run(url) { written in progress(base + written, total) }
+            let temporary = try await FileDownload.run(url) { written in progress(base + written) }
             defer { try? manager.removeItem(at: temporary) }
             try Task.checkCancellation()
             let size = (try? temporary.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? -1
@@ -357,7 +459,7 @@ public enum KokoroError: LocalizedError, Sendable {
             }
             try manager.moveItem(at: temporary, to: destination)
             done += Int64(file.size)
-            progress(done, total)
+            progress(done)
         }
         var names: [String] = []
         for file in model.files where !names.contains(file.name) { names.append(file.name) }

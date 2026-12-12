@@ -10,10 +10,18 @@ struct NovelReadAloudPanel: View {
     let start: () -> Void
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
+    /// What the downloaded voice takes, for the voice menu's Remove.
+    @State private var voiceBytes: Int64 = 0
+
+    /// The card shows while a part of the voice is missing, unless only the background part is and the reader said
+    /// Not Now this time (reading works without it).
+    private var showsModelCard: Bool {
+        reading.voice.isKokoro && !kokoro.isReady && !(kokoro.lacksBackgroundPart && reading.backgroundPartDeferred && kokoro.state == .missing)
+    }
 
     var body: some View {
         VStack(spacing: 14) {
-            if reading.voice.isKokoro, !kokoro.isReady {
+            if showsModelCard {
                 modelCard.transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
             }
             HStack(spacing: 10) {
@@ -34,6 +42,7 @@ struct NovelReadAloudPanel: View {
         }
         .animation(.smooth, value: kokoro.isReady)
         .task { await kokoro.loadSize() }
+        .task(id: kokoro.state) { voiceBytes = await Task.detached(priority: .utility) { KokoroModel.size() }.value }
     }
 
     private var active: Bool { reading.isReading(model) }
@@ -140,6 +149,17 @@ struct NovelReadAloudPanel: View {
                 }
                 Text(NovelVoice.system.title).tag(NovelVoice.system)
             }
+            // Both parts of the voice (iPhone and iPad keep a second one for the background) go together.
+            if Kokoro.isAvailable, voiceBytes > 0, !isDownloading {
+                Divider()
+                Button(role: .destructive) {
+                    if reading.isActive, reading.voice.isKokoro { reading.stop() }
+                    kokoro.remove()
+                    voiceBytes = 0
+                } label: {
+                    Label(L10n.text("Remove Natural Voice (%@)", Self.bytes(voiceBytes)), systemImage: "trash")
+                }
+            }
         } label: {
             Label(reading.voice.title, systemImage: "person.wave.2").font(.footnote).lineLimit(1)
         }
@@ -203,23 +223,35 @@ struct NovelReadAloudPanel: View {
                     Text(downloadDetail).font(.caption.monospacedDigit()).opacity(0.65).lineLimit(1).minimumScaleFactor(0.8)
                         .transaction { $0.animation = nil }
                     Spacer(minLength: 0)
-                    Button(L10n.text("Cancel")) { kokoro.cancel(); reading.cancelPending() }.font(.caption.weight(.semibold))
+                    Button(L10n.text("Cancel")) {
+                        if kokoro.lacksBackgroundPart { reading.backgroundPartDeferred = true }
+                        kokoro.cancel(); reading.cancelPending()
+                    }.font(.caption.weight(.semibold))
                 }
             case .failed(let message):
                 Text(message).font(.caption).opacity(0.75).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     capsuleButton(L10n.text("Try Again"), systemImage: "arrow.clockwise") { kokoro.download() }
                     Spacer(minLength: 0)
-                    Button(L10n.text("Use System Voice")) { reading.voice = .system }.font(.caption).opacity(0.8)
+                    secondaryButton
                 }
             default:
-                Text(L10n.text("Kokoro reads in a natural voice, right on this device. It downloads once (%@).", modelSize))
-                    .font(.caption).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+                if kokoro.lacksBackgroundPart {
+                    Text(L10n.text("Download one more part (%@) so Kokoro keeps reading while the screen is locked.", modelSize))
+                        .font(.caption).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(L10n.text("Kokoro reads in a natural voice, right on this device. It downloads once (%@).", modelSize))
+                        .font(.caption).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+                    if KokoroModel.keepsBackgroundModel {
+                        Text(L10n.text("Part of it keeps reading while the screen is locked."))
+                            .font(.caption).opacity(0.6).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 HStack(spacing: 12) {
                     capsuleButton(L10n.text("Download Voice"), systemImage: "arrow.down.circle.fill") { kokoro.download() }
                         .accessibilityIdentifier("novel.readAloud.download")
                     Spacer(minLength: 0)
-                    Button(L10n.text("Use System Voice")) { reading.voice = .system }.font(.caption).opacity(0.8)
+                    secondaryButton
                 }
             }
         }
@@ -233,8 +265,22 @@ struct NovelReadAloudPanel: View {
         .animation(.smooth, value: kokoro.state)
     }
 
+    /// Use System Voice; Not Now when only the background part is missing (Kokoro reads without it).
+    @ViewBuilder private var secondaryButton: some View {
+        if kokoro.lacksBackgroundPart {
+            Button(L10n.text("Not Now")) { withAnimation(.smooth) { reading.backgroundPartDeferred = true } }.font(.caption).opacity(0.8)
+        } else {
+            Button(L10n.text("Use System Voice")) { reading.voice = .system }.font(.caption).opacity(0.8)
+        }
+    }
+
+    private var isDownloading: Bool { if case .downloading = kokoro.state { true } else { false } }
+
+    /// The missing parts' size: the catalog's, else about what it was when this was written.
     private var modelSize: String {
-        kokoro.downloadSize.map(Self.bytes) ?? (Kokoro.usesGPU ? "226 MB" : "388 MB")
+        if let size = kokoro.downloadSize { return Self.bytes(size) }
+        if kokoro.lacksBackgroundPart || !Kokoro.usesGPU { return "388 MB" }
+        return KokoroModel.keepsBackgroundModel ? "614 MB" : "226 MB"
     }
 
     /// "0 KB", not "Zero KB".

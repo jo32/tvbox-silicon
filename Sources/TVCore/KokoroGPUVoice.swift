@@ -41,6 +41,13 @@ extension Kokoro {
         #endif
     }()
 
+    /// Frees what MLX keeps after the GPU model is let go (its buffer cache).
+    public static func releaseGPUMemory() {
+        #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
+        KokoroMLXModel.clearCache()
+        #endif
+    }
+
     /// `TVBoxProbe --tts-mlx-errors`: a failing MLX call on the GPU and on the CPU must throw, not stop the process.
     /// (`swift test` covers the CPU; the GPU needs MLX's Metal shaders, which only an xcodebuild build has.)
     public static func checkMLXErrors() {

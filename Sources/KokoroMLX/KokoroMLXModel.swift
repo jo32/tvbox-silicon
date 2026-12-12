@@ -51,6 +51,11 @@ public final class KokoroMLXModel: Module, @unchecked Sendable {
         }
     }
 
+    /// Yingxia: gives back what MLX keeps for reuse once the model is gone (Read Aloud frees it in the background).
+    public static func clearCache() {
+        Memory.clearCache()
+    }
+
     /// Yingxia: a call that fails (ten numbers reshaped to 3 x 7) through `run`, for the tests.
     public static func failingCall(onGPU: Bool) throws {
         _ = try run(onGPU: onGPU) {

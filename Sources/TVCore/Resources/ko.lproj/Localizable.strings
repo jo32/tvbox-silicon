@@ -3925,6 +3925,9 @@
 "The voice model isn't downloaded." = "음성 모델을 아직 내려받지 않았습니다.";
 "The voice model couldn't be loaded." = "음성 모델을 불러올 수 없습니다.";
 "The voice model isn't available." = "음성 모델을 사용할 수 없습니다.";
+"Remove Natural Voice (%@)" = "자연스러운 음성 제거(%@)";
+"Download one more part (%@) so Kokoro keeps reading while the screen is locked." = "추가 데이터(%@)를 내려받으면 화면이 잠겨 있어도 Kokoro가 계속 읽어 줍니다.";
+"Part of it keeps reading while the screen is locked." = "일부는 화면이 잠겨 있을 때 계속 읽어 주는 데 쓰입니다.";
 "Simultaneous Searches" = "동시 검색 수";
 "%@ (Default)" = "%@ (기본값)";
 "Restore Defaults" = "기본값으로 복원";

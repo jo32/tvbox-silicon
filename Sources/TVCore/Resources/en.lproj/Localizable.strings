@@ -3925,6 +3925,9 @@
 "The voice model isn't downloaded." = "The voice model isn't downloaded.";
 "The voice model couldn't be loaded." = "The voice model couldn't be loaded.";
 "The voice model isn't available." = "The voice model isn't available.";
+"Remove Natural Voice (%@)" = "Remove Natural Voice (%@)";
+"Download one more part (%@) so Kokoro keeps reading while the screen is locked." = "Download one more part (%@) so Kokoro keeps reading while the screen is locked.";
+"Part of it keeps reading while the screen is locked." = "Part of it keeps reading while the screen is locked.";
 "Simultaneous Searches" = "Simultaneous Searches";
 "%@ (Default)" = "%@ (Default)";
 "Restore Defaults" = "Restore Defaults";

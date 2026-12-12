@@ -3925,6 +3925,9 @@
 "The voice model isn't downloaded." = "语音模型尚未下载。";
 "The voice model couldn't be loaded." = "无法加载语音模型。";
 "The voice model isn't available." = "语音模型暂不可用。";
+"Remove Natural Voice (%@)" = "移除自然人声（%@）";
+"Download one more part (%@) so Kokoro keeps reading while the screen is locked." = "再下载一部分（%@），锁屏时 Kokoro 也能继续朗读。";
+"Part of it keeps reading while the screen is locked." = "其中一部分用于锁屏时继续朗读。";
 "Simultaneous Searches" = "同时搜索数";
 "%@ (Default)" = "%@（默认）";
 "Restore Defaults" = "恢复默认";

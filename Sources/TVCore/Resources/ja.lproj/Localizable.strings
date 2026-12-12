@@ -3925,6 +3925,9 @@
 "The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
 "The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
 "The voice model isn't available." = "音声モデルを利用できません。";
+"Remove Natural Voice (%@)" = "自然な音声を削除（%@）";
+"Download one more part (%@) so Kokoro keeps reading while the screen is locked." = "追加データ（%@）をダウンロードすると、画面ロック中も Kokoro が読み上げを続けます。";
+"Part of it keeps reading while the screen is locked." = "一部は画面ロック中の読み上げに使われます。";
 "Simultaneous Searches" = "同時検索数";
 "%@ (Default)" = "%@（デフォルト）";
 "Restore Defaults" = "デフォルトに戻す";
