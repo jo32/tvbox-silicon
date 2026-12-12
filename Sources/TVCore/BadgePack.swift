@@ -70,16 +70,7 @@ public struct BadgePack: Sendable {
     /// packs pad their pictures unevenly (streambridge's 96-pixel pictures fill 51% to 85% of their height).
     public static func ink(_ picture: CGImage) -> CGImage {
         let width = picture.width, height = picture.height
-        guard width > 0, height > 0, width * height <= 4_000_000 else { return picture }
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { return false }
-            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard drawn else { return picture }
+        guard let pixels = pixels(picture) else { return picture }
         // Faint pixels (a soft glow's edge) don't count; rows run from the top, as `cropping(to:)` measures.
         var left = width, top = height, right = -1, bottom = -1
         for y in 0..<height {
@@ -90,6 +81,41 @@ public struct BadgePack: Sendable {
         }
         guard right >= left, bottom >= top, right - left + 1 < width || bottom - top + 1 < height else { return picture }
         return picture.cropping(to: CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)) ?? picture
+    }
+
+    /// How far a trimmed picture's thin tips reach above and below the band that gives it its height, as shares of
+    /// that band: its outer rows under 6% as wide as its widest row, such as the points of HDR10's star or the
+    /// descenders of "Hulu Japan". Drawn with that band at the row's height, such a badge looks as tall as the others,
+    /// its tips standing into the tile's padding; drawn whole, its letters were a sixth shorter. None when a tip would
+    /// reach further than `limit`: it would leave the tile.
+    public static func tips(_ picture: CGImage, limit: Double) -> (top: Double, bottom: Double) {
+        let width = picture.width, height = picture.height
+        guard let pixels = pixels(picture) else { return (0, 0) }
+        let rows = (0..<height).map { y in (0..<width).count { x in pixels[(y * width + x) * 4 + 3] > 24 } }
+        guard let widest = rows.max(), widest > 0, let first = rows.firstIndex(where: { $0 > 0 }),
+              let last = rows.lastIndex(where: { $0 > 0 }) else { return (0, 0) }
+        let thin = Double(widest) * 0.06
+        var top = first, bottom = last
+        while top < bottom, Double(rows[top]) < thin { top += 1 }
+        while bottom > top, Double(rows[bottom]) < thin { bottom -= 1 }
+        let band = Double(bottom - top + 1)
+        let above = Double(top - first) / band, below = Double(last - bottom) / band
+        return above <= limit && below <= limit ? (above, below) : (0, 0)
+    }
+
+    /// `picture` drawn as premultiplied RGBA, rows from the top; nil when it is empty, too big, or can't be drawn.
+    private static func pixels(_ picture: CGImage) -> [UInt8]? {
+        let width = picture.width, height = picture.height
+        guard width > 0, height > 0, width * height <= 4_000_000 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? pixels : nil
     }
 
     public func badges(for text: String) -> [Badge] {

@@ -35,6 +35,12 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    #if !os(tvOS)
+    /// The Copy Title button hides until the title is tapped, then fades away by itself.
+    @State private var copyShown = false
+    @State private var titleCopied = false
+    @State private var copyReset: Task<Void, Never>?
+    #endif
     #if os(tvOS)
     @State private var tvScrolled = false
     @State private var tvOverviewShown = false
@@ -131,7 +137,12 @@ struct DiscoverDetailView: View {
             }
             startSources()
         }
-        .onDisappear { onScreen = false; stopSources() }
+        .onDisappear {
+            onScreen = false; stopSources()
+            #if !os(tvOS)
+            copyReset?.cancel(); copyShown = false; titleCopied = false
+            #endif
+        }
         .task(id: item.key) { await model.load(item) }
         .task(id: item.key) {
             guard doubanItem == nil else { return }
@@ -346,6 +357,12 @@ struct DiscoverDetailView: View {
                         .frame(minHeight: 70)
                 }
             }
+            #if !os(tvOS)
+            .contentShape(Rectangle())
+            .onTapGesture { toggleCopy() }
+            .overlay(alignment: .top) { copyTitleButton.offset(y: -14) }
+            .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
+            #endif
             Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
             HStack(spacing: 12) {
                 sourceButton
@@ -375,6 +392,53 @@ struct DiscoverDetailView: View {
         #endif
         .frame(maxWidth: .infinity)
     }
+
+    #if !os(tvOS)
+    private var plainTitle: String {
+        let name = details?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ContentText.display(name.isEmpty ? item.name : name)
+    }
+
+    /// A small pill over the title, there only after the title is tapped.
+    @ViewBuilder private var copyTitleButton: some View {
+        if copyShown {
+            Button { copyTitle() } label: {
+                Label(titleCopied ? L10n.text("Copied") : L10n.text("Copy Title"),
+                      systemImage: titleCopied ? "checkmark" : "doc.on.doc")
+                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7)
+                    .glassSurface(.regular, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("discover.detail.copyTitle")
+            .transition(.opacity)
+        }
+    }
+
+    private func scheduleHide(after seconds: Double) {
+        copyReset?.cancel()
+        copyReset = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { copyShown = false; titleCopied = false }
+        }
+    }
+
+    private func toggleCopy() {
+        if copyShown { copyReset?.cancel(); withAnimation(.easeOut(duration: 0.25)) { copyShown = false; titleCopied = false } }
+        else { withAnimation(.easeOut(duration: 0.2)) { copyShown = true }; scheduleHide(after: 4) }
+    }
+
+    private func copyTitle() {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(plainTitle, forType: .string)
+        #else
+        UIPasteboard.general.string = plainTitle
+        #endif
+        withAnimation { copyShown = true; titleCopied = true }
+        scheduleHide(after: 1.5)
+    }
+    #endif
 
     /// The title's scores as logo badges on one line (`RatingBadgeRow`): Douban's (the picked season's), then the other
     /// sites' that came with TMDB's details. A Douban score matched to the wrong title is put right from its menu (#2898).

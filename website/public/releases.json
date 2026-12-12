@@ -1,6 +1,129 @@
 {
   "releases": [
     {
+      "version": "1.8.48",
+      "build": 87,
+      "date": "2026-12-12",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "flame.fill",
+          "title": {
+            "en": "Popular on Yingxia",
+            "zh-Hans": "映匣热播",
+            "zh-Hant": "映匣熱播",
+            "ja": "映匣で人気",
+            "ko": "영샤에서 인기"
+          },
+          "detail": {
+            "en": "Discover has a new row of the titles people on Yingxia watched most this week, the most watched first. It appears once you have a watch history, and only people who share what they watch are counted.",
+            "zh-Hans": "“发现”新增一排本周映匣用户看得最多的作品，按观看人数从多到少排列。有观看记录后才会显示，只统计选择分享观看记录的用户。",
+            "zh-Hant": "「探索」新增一排本週映匣使用者看得最多的作品，依觀看人數由多到少排列。有觀看紀錄後才會顯示，只統計選擇分享觀看紀錄的使用者。",
+            "ja": "「見つける」に、今週映匣でいちばん観られた作品の列が加わりました。観た人の多い順に並びます。視聴履歴があると表示され、視聴した作品をシェアしている人だけが数えられます。",
+            "ko": "'둘러보기'에 이번 주 영샤에서 가장 많이 본 작품 줄이 생겼습니다. 본 사람이 많은 순서로 나옵니다. 시청 기록이 있으면 표시되며, 본 작품을 공유하는 사람만 집계됩니다."
+          }
+        },
+        {
+          "symbol": "slider.horizontal.below.rectangle",
+          "title": {
+            "en": "Controls in One Row",
+            "zh-Hans": "控件排成一行",
+            "zh-Hant": "控制項排成一行",
+            "ja": "コントロールを1列に",
+            "ko": "컨트롤을 한 줄로"
+          },
+          "detail": {
+            "en": "On the Mac, and in full screen on iPhone (held sideways) and iPad, the time, the seek bar and the buttons share one row, so more of the picture stays clear. Video tags can also look like badges (Video Tag Style), and on iPhone full screen turns the screen while a link is still loading.",
+            "zh-Hans": "在 Mac 上，以及 iPhone（横握）和 iPad 全屏播放时，时间、进度条和按钮排成一行，画面露出更多。视频标签也可以显示为徽章（视频标签样式）；在 iPhone 上，链接仍在加载时全屏也会转动屏幕。",
+            "zh-Hant": "在 Mac 上，以及 iPhone（橫握）和 iPad 全螢幕播放時，時間、進度條和按鈕排成一行，畫面露出更多。影片標籤也可以顯示為徽章（影片標籤樣式）；在 iPhone 上，連結仍在載入時全螢幕也會轉動螢幕。",
+            "ja": "Mac と、iPhone（横向き）・iPad のフルスクリーンでは、時間、シークバー、ボタンが1列に並び、映像がより広く見えます。ビデオタグはバッジの見た目にもできます（ビデオタグのスタイル）。iPhone では、リンクの読み込み中でもフルスクリーンで画面が回転します。",
+            "ko": "Mac과, iPhone(가로)과 iPad의 전체 화면에서 시간, 탐색 막대, 버튼이 한 줄에 놓여 화면이 더 넓게 보입니다. 동영상 태그를 배지 모양으로도 쓸 수 있고(동영상 태그 스타일), iPhone에서는 링크를 불러오는 중에도 전체 화면이 화면을 돌립니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "square.stack.3d.up",
+          "title": {
+            "en": "Tidier Sources",
+            "zh-Hans": "片源更好管理",
+            "zh-Hant": "片源更好管理",
+            "ja": "ソースを整理しやすく",
+            "ko": "소스 정리가 쉬워짐"
+          },
+          "detail": {
+            "en": "Hide every source at once (Hide All Sources), then tick back the ones you keep. Drag subscriptions into the order you want. Discover opens a show again on the season and source you left it on, and a subtitle file you picked is kept for its episode.",
+            "zh-Hans": "可以一次隐藏所有片源（隐藏全部源），再勾选要保留的。拖动即可调整订阅顺序。“发现”再次打开剧集时，会回到上次的季和片源；选过的字幕文件也会为该集保留。",
+            "zh-Hant": "可以一次隱藏所有片源（隱藏全部源），再勾選要保留的。拖動即可調整訂閱順序。「探索」再次開啟劇集時，會回到上次的季和片源；選過的字幕檔也會為該集保留。",
+            "ja": "すべてのソースを一度に隠し（すべてのソースを非表示）、残したいものだけ選び直せます。配信設定はドラッグで並べ替えられます。「見つける」で番組を開き直すと、前回のシーズンとソースに戻り、選んだ字幕ファイルもそのエピソードに残ります。",
+            "ko": "모든 소스를 한 번에 숨기고(모든 소스 숨기기) 남길 것만 다시 고를 수 있습니다. 구독은 드래그해서 순서를 바꿀 수 있습니다. '둘러보기'에서 프로그램을 다시 열면 지난번 시즌과 소스로 돌아가고, 고른 자막 파일도 그 에피소드에 남습니다."
+          }
+        },
+        {
+          "symbol": "lock.shield",
+          "title": {
+            "en": "Your Drive Sign-ins Stay Yours",
+            "zh-Hans": "网盘登录由你掌控",
+            "zh-Hant": "網盤登入由你掌控",
+            "ja": "ドライブのサインインはあなたのもの",
+            "ko": "드라이브 로그인은 내 것"
+          },
+          "detail": {
+            "en": "Python and JavaScript sources in a subscription now ask before they read your cloud-drive sign-ins; allow or revoke it for each subscription. Source Variables let you give a source your own cookies.",
+            "zh-Hans": "订阅中的 Python 和 JavaScript 片源在读取你的网盘登录信息前会先询问；可以按订阅允许或撤销。“插件源变量”可以为片源提供你自己的 Cookie。",
+            "zh-Hant": "訂閱中的 Python 和 JavaScript 片源在讀取你的網盤登入資訊前會先詢問；可以依訂閱允許或撤銷。「外掛來源變數」可以為片源提供你自己的 Cookie。",
+            "ja": "配信設定に含まれる Python と JavaScript のソースは、クラウドドライブのサインイン情報を読む前に確認するようになりました。配信設定ごとに許可・取り消しができます。「ソース変数」でソースに自分の Cookie を渡せます。",
+            "ko": "구독에 있는 Python과 JavaScript 소스는 클라우드 드라이브 로그인 정보를 읽기 전에 먼저 묻습니다. 구독마다 허용하거나 취소할 수 있습니다. '소스 변수'로 소스에 내 쿠키를 줄 수 있습니다."
+          }
+        },
+        {
+          "symbol": "shuffle",
+          "title": {
+            "en": "Shuffle in Music",
+            "zh-Hans": "音乐随机播放",
+            "zh-Hant": "音樂隨機播放",
+            "ja": "ミュージックでシャッフル",
+            "ko": "음악 셔플"
+          },
+          "detail": {
+            "en": "Shuffle sits beside Repeat in Now Playing. Adding songs to a playlist says so, Liked Songs keeps its header in place, and on the Mac the music bar hides with a reader's controls.",
+            "zh-Hans": "“正在播放”里的“随机播放”就在“重复”旁边。加入歌单时会有提示，“我喜欢的歌曲”的标题栏不再错位；在 Mac 上，音乐条会随阅读器的控件一起隐藏。",
+            "zh-Hant": "「正在播放」裡的「隨機播放」就在「重複」旁邊。加入播放列表時會有提示，「我喜歡的歌曲」的標題列不再錯位；在 Mac 上，音樂列會隨閱讀器的控制項一起隱藏。",
+            "ja": "再生中画面の「シャッフル」はリピートの隣にあります。プレイリストに追加すると知らせが出て、「お気に入りの曲」の見出しもずれなくなりました。Mac では、ミュージックバーがリーダーのコントロールと一緒に隠れます。",
+            "ko": "재생 중 화면의 '셔플'이 반복 옆에 있습니다. 재생목록에 추가하면 알려 주고, '좋아하는 노래'의 머리글도 제자리에 있습니다. Mac에서는 음악 막대가 리더의 컨트롤과 함께 숨겨집니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Titles from drives and shares resume from Recently Played again instead of saying the episode is gone. Settings › Account › Audience can hide who watched (Show Who Watched). Downloads: Cancel All in the queue, and Delete Cached Items After. Bigger subscription files open, live chats reconnect after a drop, tapping a title on Discover lets you copy it, and the Mac volume slider follows the pointer smoothly.",
+            "zh-Hans": "网盘和分享链接里的作品可以从“最近播放”继续播放，不再提示“此源已没有记录中的剧集”。可以在 设置 › 账户 › 观众 中隐藏看过的人（显示观看者）。离线缓存：队列里可以“全部取消”，还可以设置自动删除旧缓存。更大的订阅文件也能打开，直播弹幕断线后会重连，在“发现”中轻点标题即可拷贝，Mac 的音量滑块拖动更跟手。",
+            "zh-Hant": "網盤和分享連結裡的作品可以從「最近播放」繼續播放，不再顯示「此來源已沒有紀錄中的劇集」。可以在 設定 › 帳號 › 觀眾 中隱藏看過的人（顯示觀看者）。離線快取：佇列裡可以「全部取消」，還可以設定自動刪除舊快取。更大的訂閱檔也能開啟，直播彈幕斷線後會重新連線，在「探索」中輕點標題即可拷貝，Mac 的音量滑桿拖動更跟手。",
+            "ja": "ドライブや共有リンクの作品を、最近再生した一覧からまた続きを再生できるようになりました。設定 › アカウント › 視聴者で、観た人の表示をオフにできます（視聴者を表示）。ダウンロード：キューの「すべてキャンセル」と、古いキャッシュの自動削除。大きな配信設定ファイルも開け、ライブのコメントは切断後に再接続し、「見つける」でタイトルをタップするとコピーでき、Mac の音量スライダーがなめらかに動きます。",
+            "ko": "드라이브와 공유 링크의 작품을 '최근 재생'에서 다시 이어서 볼 수 있습니다. 설정 › 계정 › 시청자에서 본 사람 표시를 끌 수 있습니다(시청한 사람 표시). 다운로드: 대기열의 '모두 취소'와 오래된 캐시 자동 삭제. 더 큰 구독 파일도 열리고, 라이브 채팅은 끊겨도 다시 연결되며, '둘러보기'에서 제목을 탭해 복사할 수 있고, Mac의 음량 슬라이더가 부드럽게 움직입니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.47",
       "build": 86,
       "date": "2026-12-11",
@@ -8281,11 +8404,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 86,
+      "build": 87,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 86,
+      "build": 87,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

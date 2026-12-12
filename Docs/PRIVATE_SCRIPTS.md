@@ -1,0 +1,90 @@
+# Private scripts (`.yxpy`, `.yxjs`)
+
+A private script is a Python or JavaScript TVBox source encrypted so that only Yingxia opens it. Other players, and
+people reading the file, see a line of letters and numbers. Authors encrypt with a public key, which anyone may have;
+only Yingxia builds hold the private key that opens the scripts.
+
+## For source authors
+
+1. Write and test the source as usual (`yingxia run`, `yingxia check`, or the app).
+2. Encrypt it:
+
+   ```sh
+   yingxia encrypt my_source.py        # writes my_source.yxpy
+   yingxia encrypt spider.js           # writes spider.yxjs
+   ```
+
+   Without the CLI: `pip install cryptography`, then
+   `python3 Tools/private-scripts/yingxia-encrypt.py my_source.py`.
+3. Point the source's `api` at the new file. Nothing else changes: `ext`, `key`, `name` and the rest stay as they
+   were. A short link with no file name works too: the app recognizes a private script by its content.
+
+   ```json
+   { "key": "my_source", "name": "My Source", "type": 3, "api": "https://example.com/my_source.yxpy", "ext": "" }
+   ```
+
+4. Keep the original file. A private script can't be turned back into it, by you or by anyone else's tools.
+
+What works: Python spiders (`base.spider`) and JavaScript spiders, on every platform the app runs them (Mac, iPhone,
+iPad, Apple TV), with everything a plain script has (`ENV`, sign-ins, local storage, the proxy). What doesn't:
+
+- Only the source file itself is private. Modules it imports by address (other `.py` or `.js` files) load as
+  plain files; put what must stay private in the one file.
+- CatPaw bundles and JAR spiders can't be private scripts.
+- The CLI can't run private scripts (it has no private key). Test the plain file, then encrypt.
+- `--key dev` makes scripts that open only in debug builds of the app, for testing. Its private key is public.
+
+## How private it is
+
+Private scripts stop people copying a source into other players and reading it in a text editor or a browser. They
+can't stop someone determined: the app has to hold the key that opens them, and anyone who takes the app apart can
+find it. Every player that offers encrypted sources has the same limit. Don't put anything in a source that would do
+harm if it were read: passwords, your own accounts' cookies, private servers.
+
+The app never keeps an opened script on disk: caches keep the encrypted file; iOS and tvOS pass the source to Python
+in memory; on the Mac the host deletes the session's copy as it reads it. Python caches no bytecode for it, and
+error reports carry line numbers but no lines of it.
+
+## Format
+
+One line of ASCII text (line breaks and a leading byte order mark are ignored):
+
+```
+YXS1.<language>.<key id>.<payload>
+```
+
+- `YXS1`: format version 1.
+- `<language>`: `py` or `js`.
+- `<key id>`: 1–16 characters of `A-Z a-z 0-9 _ -`; the key the script was sealed to (`k1` for releases, `dev` for
+  debug builds).
+- `<payload>`: base64url (padding optional) of
+  `ephemeral public key (32 bytes) | nonce (12) | ciphertext | tag (16)`.
+
+Sealing, for a recipient X25519 public key `R`:
+
+1. Make an ephemeral X25519 key pair `(e, E)`; `secret = X25519(e, R)`.
+2. `key = HKDF-SHA256(secret, salt = E | R, info = "yingxia-script-v1", 32 bytes)`.
+3. `plaintext = zlib(UTF-8 source)` (RFC 1950, with its header).
+4. `ciphertext | tag = ChaCha20-Poly1305(key, nonce, plaintext, associated data = "YXS1.<language>.<key id>")`.
+
+Opening reverses it with the private key of `R`; a changed header or payload fails the tag check.
+
+Public keys (base64 of the raw 32 bytes):
+
+| key id | public key | opens in |
+| --- | --- | --- |
+| `k1` | `H7TNnYRRXL16DbUgifM7N8lKE/kDZd4sGMuZljdMhnw=` | Yingxia releases and TestFlight builds |
+| `dev` | `faWU5dd+mmOvd8Rs7AvL8pAJeNO8OCojGvZR6XW7UGY=` | debug builds (private key `uMtYJqOdl1Csrau3GJ+Gtb19UTvqhLwDIKEMmFMT2FI=`) |
+
+Implementations: `Tools/yingxia-cli/src/private-script.mjs` (Node, seals and opens), `Tools/private-scripts/
+yingxia-encrypt.py` (Python, seals), `Sources/TVCore/PrivateScript.swift` (the app, opens).
+
+## For maintainers
+
+- Release keys live on the release Mac as `~/.config/yingxia/script-keys/<key id>.key` (base64 of the raw private
+  key, mode 600). `Scripts/embed-script-keys.py` puts them into each app build as `ScriptKeys.dat`, scrambled so
+  they don't show in a plain search; `Scripts/package-mac-release.sh` and `Scripts/testflight-upload.sh` stop when a
+  build lacks it. Builds without keys print a warning and open only `dev` scripts (debug builds).
+- A passphrase-encrypted backup of the release keys is kept outside this repository.
+- If a key leaks: make `k2`, add its public half to the CLI, the Python tool and this page, and ship builds with both.
+  Old scripts keep opening; new ones use `k2`.

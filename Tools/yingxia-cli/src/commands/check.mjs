@@ -36,7 +36,7 @@ Options:
 const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api', comic: 'comic' };
 
 export default async function check(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], alias: { v: 'verbose' } });
+    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose' } });
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');

@@ -770,6 +770,15 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.arrangeSubscriptions")
                 }
                 #endif
+                // What Python and JavaScript sources read through ENV: drive sign-ins and the viewer's own cookies.
+                if sites.contains(where: DriveAccess.applies(to:)) {
+                    RouteLink { SourceVariablesView() } label: {
+                        LibraryRow(symbol: "k-key-round-orange", tint: .orange, title: L10n.text("Source Variables"),
+                                   value: L10n.text("Cookies and sign-ins for sources"))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.variables")
+                }
                 // Only when the subscription lists DoH servers to choose from (#3661).
                 if !EncryptedDNS.shared.providers.isEmpty {
                     RouteLink { EncryptedDNSView() } label: {

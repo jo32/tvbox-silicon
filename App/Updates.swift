@@ -96,7 +96,7 @@ import TVCore
         self.address = address
         let bundled = bundle.url(forResource: "releases", withExtension: "json")
             .flatMap { try? JSONDecoder().decode(ReleaseFeed.self, from: Data(contentsOf: $0)) } ?? ReleaseFeed(releases: [])
-        let cached = defaults.data(forKey: Keys.feed).flatMap { try? JSONDecoder().decode(ReleaseFeed.self, from: $0) }
+        let cached = Self.cachedFeed(defaults).flatMap { try? JSONDecoder().decode(ReleaseFeed.self, from: $0) }
         feed = cached.map(bundled.merged(with:)) ?? bundled
         lastChecked = defaults.object(forKey: Keys.checked) as? Date
         #if os(macOS)
@@ -146,7 +146,7 @@ import TVCore
         do {
             let fetched = try await ReleaseFeed.fetch(address)
             feed = feed.merged(with: fetched)
-            defaults.set(try? JSONEncoder().encode(fetched), forKey: Keys.feed)
+            if let data = try? JSONEncoder().encode(fetched) { Self.keepFeed(data, defaults: defaults) }
             lastChecked = Date()
             defaults.set(lastChecked, forKey: Keys.checked)
             Diagnostics.shared.record(.info, "updates", "Release feed checked: current=\(displayVersion) latest=\(latestVersion ?? displayVersion)")
@@ -177,6 +177,30 @@ import TVCore
         guard sheet == nil, let latest = available.first,
               defaults.string(forKey: Keys.announced).map({ AppVersion($0) < AppVersion(latest.version) }) ?? true else { return }
         show()
+    }
+
+    /// The last feed fetched, as a file in Caches. It used to be kept in user defaults, but the feed carries every
+    /// release's notes in five languages: 650 KB in December 2026 and about 100 KB more each week. tvOS ends an app whose
+    /// defaults pass 1 MB in all, so beside the music playlists and liked songs it would soon stop the Apple TV app at
+    /// every launch, and on every platform each check rewrote the whole defaults file. A purged file only means the
+    /// bundled copy until the next check.
+    static let feedFile = URL.cachesDirectory.appending(path: "release-feed.json")
+
+    /// The cached feed's JSON: the file, or the defaults copy an earlier version saved, moved to the file.
+    static func cachedFeed(_ defaults: UserDefaults, file: URL = feedFile) -> Data? {
+        if let data = try? Data(contentsOf: file) {
+            defaults.removeObject(forKey: Keys.feed)
+            return data
+        }
+        guard let data = defaults.data(forKey: Keys.feed) else { return nil }
+        keepFeed(data, defaults: defaults, file: file)
+        return data
+    }
+
+    static func keepFeed(_ data: Data, defaults: UserDefaults, file: URL = feedFile) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+        defaults.removeObject(forKey: Keys.feed)
     }
 
     private enum Keys {

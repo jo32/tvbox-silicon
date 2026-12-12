@@ -138,6 +138,7 @@ struct RootView: View {
     /// A message from the website waits while a video plays or another alert or sheet is up.
     private var messageWaits: Bool {
         var busy = store.playing != nil || store.error != nil || updates.sheet != nil || updates.message != nil || PluginSignIn.shared.prompt != nil
+            || DriveAccessPrompt.shared.request != nil
         #if os(tvOS)
         busy = busy || store.music.presentsPlayer
         #endif
@@ -230,6 +231,8 @@ struct RootView: View {
         .alert(L10n.text("Unable to Complete"), isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button(L10n.text("OK"), role: .cancel) { store.error = nil }
         } message: { Text(store.error ?? "") }
+        // A source's first read of a drive sign-in: may its subscription use it?
+        .driveAccessDialog()
         #if os(iOS)
         // Now Playing covers this on iPhone and iPad, so it asks while it is open.
         .musicPlaylistPrompts(active: !store.music.presentsPlayer).modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer, bottomPadding: 96))

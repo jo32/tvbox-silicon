@@ -1885,6 +1885,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case douyin
     case sourceSignIn(String)
     case cloudDrive
+    case sourceVariables
     case profiles
     case backup
     case iCloudSync
@@ -2003,7 +2004,7 @@ extension SettingsSearchTarget {
     var inSourcesTab: Bool {
         switch self {
         case .subscription, .hiddenSources, .hiddenLive, .arrangeSubscriptions, .removeSubscriptions, .addSubscription,
-             .livePlugins, .comicSources, .bookSources, .extra, .bilibili, .douyin, .sourceSignIn, .cloudDrive: true
+             .livePlugins, .comicSources, .bookSources, .extra, .bilibili, .douyin, .sourceSignIn, .cloudDrive, .sourceVariables: true
         default: false
         }
     }
@@ -2292,6 +2293,10 @@ private extension FormSettingsView {
         }
         add(.cloudDrive, title: L10n.text("Cloud Drive Accounts"), section: secSubs, subtitle: cloudSummary,
             keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里"])
+        if let subscription = store.subscription, subscription.sites.contains(where: DriveAccess.applies(to:)) {
+            add(.sourceVariables, title: L10n.text("Source Variables"), section: secSubs, subtitle: L10n.text("Cookies and sign-ins for sources"),
+                keywords: ["cookie", "env", "variable", "token", "变量", "环境变量"])
+        }
 
         add(.profiles, title: L10n.text("Profiles"), section: secGeneral, subtitle: store.profile.title,
             keywords: ["profile", "user", "switch", "多用户", "档案", "切换"])

@@ -49,6 +49,7 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each (comic sources show `QuickJS-ng 0.17 + Venera`). |
 | `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
 | `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
+| `yingxia encrypt <file.py\|file.js>…` | Encrypts sources into private scripts (`.yxpy`, `.yxjs`) that only the Yingxia app opens. `--check` shows what one holds. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md). |
 | `yingxia doctor` | The bundled runtimes and whether they start. |
 | `yingxia update` | Installs the newest release. |
 

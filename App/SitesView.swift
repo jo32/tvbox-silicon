@@ -3888,7 +3888,9 @@ struct VideoDetailView: View {
     }
     private var isWide: Bool { containerWidth >= wideMinWidth }
     /// The details, with the list's poster when the details came without one.
-    private func currentVideo() -> Video { (detail ?? video).keepingPoster(video.poster, headers: video.posterHeaders) }
+    /// The details, under the ID the page was opened with: it is what History and Continue ask the source for again,
+    /// and a source's details can carry another ID that asks for something else (#6032).
+    private func currentVideo() -> Video { (detail ?? video).opened(as: video.id).keepingPoster(video.poster, headers: video.posterHeaders) }
 
     private func videoFavorite() -> FavoriteItem {
         .video(FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()))

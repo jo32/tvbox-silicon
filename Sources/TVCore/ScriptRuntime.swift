@@ -41,7 +41,8 @@ public actor ScriptRuntime {
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         let session = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
-        let envelope = try await session.call(params)
+        let envelope = try await session.call(params, drives: DriveAccess.call?.payload ?? .object([:]))
+        DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
             Diagnostics.shared.record(.error, "script.request", PluginFailure.diagnostic(source: site.key, envelope))
             throw TVError.unsupported(message)
@@ -216,9 +217,11 @@ final class ScriptSession: @unchecked Sendable {
         let session = ScriptSession(thread: ScriptThread(label: label), bridge: ScriptBridge(profile: profile, label: label, supplied: source.map { [api: $0] } ?? [:]),
                                     memoryLimit: memoryLimit)
         session.thread.start()
+        // The sign-ins the starting call may read: a spider's init() may read `ENV` too.
+        let drives = DriveAccess.call?.values ?? [:]
         let failure: String? = await session.perform(seconds: 60, stopped: "The script runtime stopped") { token in
             if let failure = session.boot(token) { return failure }
-            let input = (try? String(decoding: JSONSerialization.data(withJSONObject: ["api": api, "key": key, "ext": ext]), as: UTF8.self)) ?? "{}"
+            let input = (try? String(decoding: JSONSerialization.data(withJSONObject: ["api": api, "key": key, "ext": ext, "drives": drives] as [String: Any]), as: UTF8.self)) ?? "{}"
             guard let envelope = session.evaluate("__tvbox.init(\(input))", seconds: 60, token: token) else { return "The script runtime stopped" }
             if envelope["value"]?.object?["ready"] != nil { return nil }
             return envelope["value"]?.object?["error"]?.string ?? envelope["error"]?.string ?? "The script did not start"
@@ -302,10 +305,12 @@ final class ScriptSession: @unchecked Sendable {
         return nil
     }
 
-    func call(_ params: [String: String]) async throws -> [String: JSONValue] {
+    /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
+    func call(_ params: [String: String], drives: JSONValue = .object([:])) async throws -> [String: JSONValue] {
         try Task.checkCancellation()
         let json = (try? String(decoding: JSONSerialization.data(withJSONObject: params), as: UTF8.self)) ?? "{}"
-        let envelope = await evaluate("__tvbox.call(\(json))", within: 60)
+        let given = (try? String(decoding: JSONEncoder().encode(drives), as: UTF8.self)) ?? "{}"
+        let envelope = await evaluate("__tvbox.call(\(json), \(given))", within: 60)
         try Task.checkCancellation()
         if let value = envelope["value"]?.object { return value }
         return ["error": .string(envelope["error"]?.string ?? "The script failed"), "errorCode": .string("script_error")]
@@ -487,7 +492,10 @@ final class ScriptBridge: @unchecked Sendable {
     }
 
     /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
-    private func module(_ address: String) throws -> String {
+    /// A private script is opened here, as it loads; the cache keeps it sealed.
+    private func module(_ address: String) throws -> String { try PrivateScript.openIfSealed(storedModule(address)) }
+
+    private func storedModule(_ address: String) throws -> String {
         if let source = supplied[address] { return source }
         // A sandboxed script (a subtitle source) runs the app's modules and its own, nothing fetched or read.
         if handler?.allowsRemoteModules == false, !address.hasPrefix("assets://") { throw ScriptHostError("this script can't load \(address)") }

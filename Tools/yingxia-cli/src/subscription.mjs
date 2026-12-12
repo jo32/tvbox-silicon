@@ -3,6 +3,7 @@
 import { fetchBytes, toURL, SUBSCRIPTION_UA } from './fetch.mjs';
 import { decodeDocument } from './document.mjs';
 import { download } from './download.mjs';
+import { header as privateHeader } from './private-script.mjs';
 
 export function parseConfig(text) { return decodeDocument(Buffer.from(text, 'utf8')); }
 
@@ -54,6 +55,9 @@ export function runtimeOf(site, device = 'mac') {
     if (site.detectedRuntime) return site.detectedRuntime;
     const api = String(site.api).toLowerCase();
     if (api.endsWith('.js') || api.includes('.js?')) return 'javascript';
+    // Yingxia private scripts (src/private-script.mjs): the app opens them; the CLI can't.
+    if (api.endsWith('.yxjs') || api.includes('.yxjs?')) return 'javascript';
+    if (api.endsWith('.yxpy') || api.includes('.yxpy?')) return 'python';
     if (api.includes('.py') || (String(site.api).startsWith('py_') && typeof site.ext === 'string' && site.ext.toLowerCase().includes('.py'))) return 'python';
     return 'jar';
 }
@@ -108,6 +112,8 @@ export const COMIC_SOURCE = /class\s+\w+\s+extends\s+ComicSource\b/;
 export function sniffRuntime(data) {
     if (data.subarray(0, 2).toString() === 'PK') return null;
     const text = data.subarray(0, 256 * 1024).toString('utf8');
+    const sealed = privateHeader(text);
+    if (sealed) return sealed.language === 'py' ? 'python' : 'javascript';
     if (PYTHON.test(text)) return 'python';
     return COMIC_SOURCE.test(text) ? 'comic' : null;
 }

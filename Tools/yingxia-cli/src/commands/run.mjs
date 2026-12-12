@@ -37,7 +37,7 @@ Examples:
 const METHODS = ['home', 'category', 'detail', 'search', 'play', 'init', 'explore', 'info', 'ep', 'settings', 'call'];
 
 export default async function run(argv) {
-    const { options, positional } = parse(argv, { boolean: ['raw', 'verbose', 'exact'], alias: { v: 'verbose' } });
+    const { options, positional } = parse(argv, { boolean: ['raw', 'verbose', 'exact'], value: ['device', 'api', 'ext', 'timeout', 'simulator', 'sandbox', 'filters'], alias: { v: 'verbose' } });
     const [input, ...rest] = positional;
     let siteName, method, args;
     const at = rest.findIndex(word => METHODS.includes(word));
