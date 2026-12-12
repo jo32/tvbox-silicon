@@ -274,6 +274,13 @@ requests.Session.send = send
 
 
 def envelope(error):
+    """The app's answer for a failed call, with what the source asked of `self.env` before it failed (`Session.call`)."""
+    response = _failure(error)
+    response.update(getattr(error, 'tvbox_drive_report', None) or {})
+    return response
+
+
+def _failure(error):
     if isinstance(error, RequestStopped):
         return {'error': str(error), 'errorCode': error.code}
     log(''.join(traceback.format_exception(error)))
@@ -284,8 +291,43 @@ def envelope(error):
     return {'error': f'{type(error).__name__}: {error}', 'errorCode': 'script_error'}
 
 
-def load_source(name, path, session, dependency=None):
-    loader = SourceFileLoader(name, path)
+class OpenedSourceLoader(SourceFileLoader):
+    """Runs a private script's opened source (Docs/PRIVATE_SCRIPTS.md), which is never kept as a file: no bytecode
+    is cached for it, and tracebacks show no lines of it."""
+
+    def __init__(self, name, path, text):
+        super().__init__(name, path)
+        self.text = text.encode('utf-8')
+
+    def get_data(self, path):
+        return self.text if path == self.path else super().get_data(path)
+
+    def path_stats(self, path):
+        raise OSError('no file')
+
+    def set_data(self, *args, **kwargs):
+        pass
+
+    def get_source(self, name):
+        return None
+
+
+def refuse_private_script(path, text=None):
+    """A clear failure for a private script that reached the host unopened (the CLI, or a build without its key)."""
+    if text is None:
+        try:
+            with open(path, 'rb') as file:
+                text = file.read(96).decode('utf-8', 'replace')
+        except OSError:
+            return
+    if re.match(r'\ufeff?\s*YXS1\.', text[:96]):
+        raise RuntimeError('This is a Yingxia private script: only the Yingxia app opens it. Run the original .py file instead.')
+
+
+def load_source(name, path, session, dependency=None, text=None):
+    if dependency is None:
+        refuse_private_script(path, text)
+    loader = SourceFileLoader(name, path) if text is None else OpenedSourceLoader(name, path, text)
     module = module_from_spec(spec_from_loader(name, loader))
     module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
     with session.module_lock:
@@ -529,10 +571,13 @@ class Session:
         self.runtime.cache_file = os.path.join(self.profile, 'cache.json')
         self.runtime.load_module = self.load_dependency
         self.runtime.site_key = str(request.get('key') or '')
-        # The app's Cloud-drive JSON file (Settings -> Cloud Drive Accounts), which spiders read
-        # through `self.cloudDrive`. Absent on the CLI's requests and on hosts that don't pass it.
-        cloud_accounts = request.get('cloudAccounts')
-        self.runtime.cloud_drive_path = cloud_accounts if isinstance(cloud_accounts, str) and cloud_accounts else None
+        # Drive sign-ins come with each call (`drives`), only those the source's subscription may read: `call`. The
+        # session's first ones are here too, for a spider that reads `self.cloudDrive` in init(); what init() read
+        # without a value is reported with the first answer.
+        given = request.get('drives')
+        self.runtime.drives = {str(key): value for key, value in given.items() if isinstance(value, str)} if isinstance(given, dict) else {}
+        self.runtime.drive_requests = set()
+        self.runtime.drive_updates = {}
         self.modules = {}  # this source's loadModule/getDependence modules
         self.declared_dependencies = set()
         self.module_name = 'tvbox_spider_' + uuid4().hex  # independent even for two versions of one API
@@ -654,7 +699,14 @@ class Session:
 
     def initialize(self):
         request = self.request
-        module = load_source(self.module_name, request['script'], self)
+        text = request.get('source')
+        if text is None and request.get('scriptEphemeral'):
+            # A private script's opened source on the Mac: read once, then gone from the disk (Docs/PRIVATE_SCRIPTS.md).
+            with open(request['script'], encoding='utf-8') as file:
+                text = request['source'] = file.read()
+            with contextlib.suppress(OSError):
+                os.remove(request['script'])
+        module = load_source(self.module_name, request['script'], self, text=text)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
         spider_class = module.Spider
@@ -732,9 +784,37 @@ class Session:
                 body = buffered(body, MANIFEST_LIMIT)
         return status, mime, headers, body
 
-    def call(self, params):
-        with self.owning():
-            return self.respond(params)
+    def call(self, params, drives=None):
+        """Answers one TVBox call. `drives`: the sign-ins the source's subscription may read through `self.env`, by
+        key. The answer reports the keys read without a value (`driveRequests`) and written (`driveUpdates`); a failed
+        call's error carries them to `envelope`."""
+        runtime = self.runtime
+        given = drives if isinstance(drives, dict) else {}
+        runtime.drives = {str(key): value for key, value in given.items() if isinstance(value, str)}
+        try:
+            with self.owning():
+                response = self.respond(params)
+        except BaseException as error:
+            report = self.drive_report()
+            if report:
+                try:
+                    error.tvbox_drive_report = report
+                except Exception:
+                    pass
+            raise
+        response.update(self.drive_report())
+        return response
+
+    def drive_report(self):
+        """What the spider asked of `self.env` since the last answer (init() included), then forgotten."""
+        runtime, report = self.runtime, {}
+        if runtime.drive_requests:
+            report['driveRequests'] = sorted(runtime.drive_requests)
+        if runtime.drive_updates:
+            report['driveUpdates'] = dict(runtime.drive_updates)
+        runtime.drive_requests = set()
+        runtime.drive_updates = {}
+        return report
 
     def respond(self, params):
         spider = self.spider
@@ -801,7 +881,7 @@ MAX_SESSIONS = 8
 
 def handle(text):
     """One request from the app (iOS and tvOS): `session` names the source's spider, opened on first use
-    from `script`, `cache`, `profile`, `api`, `key`, `ext` and `cloudAccounts`, and `params` is the TVBox call. Answers like
+    from `script`, `cache`, `profile`, `api`, `key` and `ext`, `params` is the TVBox call and `drives` the sign-ins it may read. Answers like
     `responses/<id>.json`. Requests for different sources run side by side."""
     global _shared, _uses
     _shared = False
@@ -838,7 +918,7 @@ def handle(text):
                     scope.check()
                     if slot.session is None:
                         slot.session = Session(request)
-                    response = slot.session.call(request.get('params') or {})
+                    response = slot.session.call(request.get('params') or {}, request.get('drives'))
                 finally:
                     # HTTP cancellation wakes the read, but capacity belongs to actual work until it leaves.
                     scope.drain(stopping=sys.exc_info()[0] is not None)
@@ -919,7 +999,7 @@ def main(arguments):
                 if not re.fullmatch(r'[A-Za-z0-9-]{1,80}', str(command.get('id'))):
                     raise ValueError('Invalid request identifier')
                 try:
-                    response = session.call(command.get('params') or {})
+                    response = session.call(command.get('params') or {}, command.get('drives'))
                 except Exception as error:
                     response = envelope(error)
                 write_json(os.path.join(cache, 'responses', command['id'] + '.json'), response)

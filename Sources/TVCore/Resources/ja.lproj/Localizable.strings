@@ -517,6 +517,10 @@
 "The server closed the connection early." = "サーバーが接続を途中で切断しました。";
 "Not enough storage: this needs %@ more, and %@ is free." = "空き容量が足りません：あと %@ 必要ですが、空きは %@ です。";
 "Offline Cache" = "オフラインキャッシュ";
+"Delete Cached Items After" = "次の期間より古いキャッシュを削除";
+"Never" = "なし";
+"%lld days" = "%lld 日";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "アプリを開いたとき、選択した期間より古いキャッシュは削除されます。待機中のダウンロードは残ります。";
 "Portrait Playback for Offline Downloads" = "オフライン保存した動画を縦向きで再生";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "ダウンロードした動画は独立プレーヤーで縦向きに開きます。オンライン動画とライブ配信の向きは変わりません。";
 "This cached video is no longer on this device." = "このキャッシュはこのデバイスにありません。";
@@ -540,6 +544,7 @@
 "Pause All" = "すべて一時停止";
 "Videos" = "ビデオ";
 "Cancel All" = "すべてキャンセル";
+"Cancel all %lld cached items?" = "キャッシュ %lld 件をすべてキャンセルしますか？";
 "Retry All" = "すべて再試行";
 "%@ left" = "残り %@";
 "Storage" = "ストレージ";
@@ -647,6 +652,8 @@
 "Choose many sources at once, or a whole subscription." = "複数のソースや配信設定全体をまとめて選べます。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "チェックしたソースが表示されます。非表示のソースは「今すぐ観る」と検索に表示されません。";
 "Show All Sources" = "すべてのソースを表示";
+"Hide All Sources" = "すべてのソースを非表示";
+"Hide all %lld sources?" = "すべての %lld 件のソースを非表示にしますか？";
 "Show All" = "すべて表示";
 "Hide All" = "すべて隠す";
 "Pinned Sources" = "固定したソース";
@@ -2506,6 +2513,9 @@
 "Released %@" = "%@ リリース";
 "My Playlists" = "マイプレイリスト";
 "Add to Playlist" = "プレイリストに追加";
+"Added to “%@”" = "「%@」に追加しました";
+"Already in “%@”" = "「%@」に追加済みです";
+"Moved to “%@”" = "「%@」に移動しました";
 "New Playlist" = "新規プレイリスト";
 "Remove from Playlist" = "プレイリストから削除";
 "Delete Playlist" = "プレイリストを削除";
@@ -3400,6 +3410,7 @@
 "Plain" = "シンプル";
 "Capsules" = "カプセル";
 "Colorful" = "カラフル";
+"Badges" = "バッジ";
 "Hardware Decoding" = "ハードウェアデコード";
 "Dynamic Range" = "ダイナミックレンジ";
 "Video Format" = "ビデオ形式";
@@ -3581,6 +3592,9 @@
 "Adding to the playlist…" = "プレイリストに追加しています…";
 "Added to the playlist" = "プレイリストに追加しました";
 
+"CarPlay Long Lines" = "CarPlay 長い歌詞";
+"Scrolling" = "スクロール";
+"Full Line" = "全文";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新規プレイリスト…";
 "Move to Playlist" = "プレイリストに移動";
@@ -3805,7 +3819,7 @@
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
 "Badge Pack" = "バッジパック";
 "Badge Pack URL" = "バッジパックの URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。設定すると、タグの代わりにバッジが表示されます。アドレスを空にするとタグが表示されます。";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "バッジパックは、パターンと画像をまとめた JSON ファイルです（UZN や Rex と同じ形式）。上のスタイルで「バッジ」を選ぶと、タグの代わりにバッジが表示されます。";
 "This badge pack can't be read." = "このバッジパックを読み込めません。";
 "%@ badges" = "バッジ %@ 個";
 
@@ -3841,3 +3855,42 @@
 "Every Day" = "毎日";
 "Every 3 Days" = "3日ごと";
 "Every 7 Days" = "7日ごと";
+"%@ and %@" = "%@と%@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@ がドライブのアカウントを求めています。許可すると、この配信設定のソースがあなたのアカウントを使えるようになります。「クラウドドライブのアカウント」でいつでも取り消せます。";
+"Allow “%@” to Use Your %@ Sign-In?" = "“%@”に %@ のサインイン情報の使用を許可しますか？";
+"Subscription Access" = "配信設定のアクセス";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "ソースが初めてドライブのサインイン情報を読み取るときに確認します。回答はその配信設定全体に適用されます。取り消すと、次回もう一度確認します。";
+"Revoke" = "取り消す";
+"Allowed: %@" = "許可：%@";
+"Not Allowed: %@" = "許可しない：%@";
+"Source Variables" = "ソース変数";
+"All Subscriptions" = "すべての配信設定";
+"Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python と JavaScript のソースは ENV でこれらを読み取ります（サイトの Cookie など）。1 つの配信設定用の値はすべて用の値より優先され、どちらも同じ名前のドライブのサインイン情報より優先されます。JAR ソースは読み取りません。";
+"No subscription has Python or JavaScript sources." = "Python または JavaScript のソースがある配信設定はありません。";
+"%lld sent to sources" = "%lld 件をソースに送信";
+"Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "この配信設定のソースは ENV でこれらを読み取ります。ドライブのサインイン情報は許可した場合にのみ送信され、ソースが初めて読み取るときに確認します。";
+"Drive Access" = "ドライブへのアクセス";
+"%@ sign-in" = "%@ のサインイン情報";
+"Replaced by your own value" = "自分で設定した値が優先";
+"Not sent" = "送信しない";
+"Ask First" = "最初に確認";
+"This Subscription" = "この配信設定";
+"Replaced by this subscription's value" = "この配信設定の値が優先";
+"Add Variable" = "変数を追加";
+"Sources ask ENV for it by this name, for example quark_cookie or bili_cookie. A drive's name replaces that drive's sign-in." = "ソースはこの名前で ENV から読み取ります（例：quark_cookie、bili_cookie）。ドライブの名前にすると、そのドライブのサインイン情報の代わりに使われます。";
+"Value" = "値";
+"For %@ only." = "%@ のみ。";
+"For every subscription." = "すべての配信設定に適用されます。";
+"A name can use letters, digits, _, - and ., up to 64 of them." = "名前には英字、数字、_、-、. を 64 文字まで使えます。";
+"%@ already has a value here." = "%@ はここで既に設定されています。";
+"Cookies and sign-ins for sources" = "ソース用の Cookie とサインイン情報";
+"Variables" = "変数";
+"Popular on Yingxia" = "映匣で人気";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "このバージョンの影匣ではこの非公開スクリプトを開けません。アプリをアップデートしてもう一度お試しください。";
+"This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "視聴者を表示";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "「見つける」のカバーに、その作品を観た人のアイコンを表示します。オフにするとカバーでは非表示になりますが、作品のページでは引き続き確認できます。";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
+"Copy Title" = "タイトルをコピー";

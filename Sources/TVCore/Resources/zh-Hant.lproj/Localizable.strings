@@ -517,6 +517,10 @@
 "The server closed the connection early." = "伺服器提前中斷了連線。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
+"Delete Cached Items After" = "自動刪除早於此時長的快取";
+"Never" = "永不";
+"%lld days" = "%lld 天";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "開啟 App 時，超過此時長的快取會被刪除；仍在佇列中的下載會保留。";
 "Portrait Playback for Offline Downloads" = "離線快取直向播放";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "獨立播放器會以直向開啟已下載的影片；線上點播與直播的方向不受影響。";
 "This cached video is no longer on this device." = "此快取已不在本裝置上。";
@@ -540,6 +544,7 @@
 "Pause All" = "全部暫停";
 "Videos" = "影片";
 "Cancel All" = "全部取消";
+"Cancel all %lld cached items?" = "取消全部 %lld 個快取任務？";
 "Retry All" = "全部重試";
 "%@ left" = "剩餘 %@";
 "Storage" = "儲存空間";
@@ -647,6 +652,8 @@
 "Choose many sources at once, or a whole subscription." = "一次選擇多個來源，或整個訂閱。";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "勾選的來源會顯示。已隱藏的來源不會出現在「立即觀看」和搜尋中。";
 "Show All Sources" = "顯示全部來源";
+"Hide All Sources" = "隱藏全部源";
+"Hide all %lld sources?" = "隱藏全部 %lld 個源？";
 "Show All" = "全部顯示";
 "Hide All" = "全部隱藏";
 "Pinned Sources" = "置頂點播來源";
@@ -2506,6 +2513,9 @@
 "Released %@" = "發行於 %@";
 "My Playlists" = "我的歌單";
 "Add to Playlist" = "加入歌單";
+"Added to “%@”" = "已加入「%@」";
+"Already in “%@”" = "已在「%@」中";
+"Moved to “%@”" = "已移到「%@」";
 "New Playlist" = "新增歌單";
 "Remove from Playlist" = "從歌單中移除";
 "Delete Playlist" = "刪除歌單";
@@ -3400,6 +3410,7 @@
 "Plain" = "簡潔";
 "Capsules" = "膠囊";
 "Colorful" = "多彩";
+"Badges" = "徽章";
 "Hardware Decoding" = "硬體解碼";
 "Dynamic Range" = "動態範圍";
 "Video Format" = "影片格式";
@@ -3581,6 +3592,9 @@
 "Adding to the playlist…" = "正在加入歌單…";
 "Added to the playlist" = "加入了歌單";
 
+"CarPlay Long Lines" = "CarPlay 長歌詞";
+"Scrolling" = "滾動";
+"Full Line" = "整行";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "新增歌單…";
 "Move to Playlist" = "移到歌單";
@@ -3805,7 +3819,7 @@
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包網址";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。設定後，徽章會取代標籤顯示。網址留空則顯示標籤。";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "徽章包是一個包含比對規則和圖片的 JSON 檔案，格式與 UZN、Rex 相同。上面的樣式選「徽章」時，徽章會取代標籤顯示。";
 "This badge pack can't be read." = "無法讀取此徽章包。";
 "%@ badges" = "%@ 個徽章";
 
@@ -3841,3 +3855,42 @@
 "Every Day" = "每天";
 "Every 3 Days" = "每 3 天";
 "Every 7 Days" = "每 7 天";
+"%@ and %@" = "%@和%@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "「%@」要求使用你的網盤帳號。允許後，此訂閱中的外掛來源可以使用你的帳號。你可以在「網盤帳號」中隨時撤銷。";
+"Allow “%@” to Use Your %@ Sign-In?" = "允許「%@」使用你的%@登入資訊嗎？";
+"Subscription Access" = "訂閱存取權限";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "外掛來源首次讀取網盤登入資訊時會詢問你，你的選擇適用於整個訂閱。撤銷後會再次詢問。";
+"Revoke" = "撤銷";
+"Allowed: %@" = "已允許：%@";
+"Not Allowed: %@" = "未允許：%@";
+"Source Variables" = "外掛來源變數";
+"All Subscriptions" = "所有訂閱";
+"Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 和 JavaScript 外掛來源透過 ENV 讀取這些值，例如網站的 Cookie。單一訂閱的值會覆蓋所有訂閱的值，兩者都會覆蓋同名的網盤登入資訊。JAR 外掛來源不會讀取。";
+"No subscription has Python or JavaScript sources." = "沒有訂閱包含 Python 或 JavaScript 外掛來源。";
+"%lld sent to sources" = "向外掛來源提供 %lld 項";
+"Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "此訂閱中的外掛來源透過 ENV 讀取這些值。網盤登入資訊只提供給你允許的訂閱；外掛來源首次讀取時會詢問你。";
+"Drive Access" = "網盤存取權限";
+"%@ sign-in" = "%@登入資訊";
+"Replaced by your own value" = "已被你設定的值覆蓋";
+"Not sent" = "不提供";
+"Ask First" = "先詢問";
+"This Subscription" = "此訂閱";
+"Replaced by this subscription's value" = "已被此訂閱的值覆蓋";
+"Add Variable" = "加入變數";
+"Sources ask ENV for it by this name, for example quark_cookie or bili_cookie. A drive's name replaces that drive's sign-in." = "外掛來源透過這個名稱從 ENV 讀取，例如 quark_cookie 或 bili_cookie。使用網盤的名稱會取代該網盤的登入資訊。";
+"Value" = "值";
+"For %@ only." = "僅用於「%@」。";
+"For every subscription." = "用於所有訂閱。";
+"A name can use letters, digits, _, - and ., up to 64 of them." = "名稱可使用字母、數字、_、- 和 .，最多 64 個字元。";
+"%@ already has a value here." = "%@ 已在此處設定了值。";
+"Cookies and sign-ins for sources" = "提供給外掛來源的 Cookie 和登入資訊";
+"Variables" = "變數";
+"Popular on Yingxia" = "映匣熱播";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "目前版本的影匣無法開啟這個私有腳本。請更新 App 後再試一次。";
+"This private script is damaged, or was changed after it was encrypted." = "這個私有腳本已損毀，或在加密後被改動過。";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "顯示觀看者";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在探索頁的封面上顯示看過該作品的人的頭像。關閉後封面上不再顯示，作品詳情頁仍可查看觀看者。";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
+"Copy Title" = "拷貝標題";

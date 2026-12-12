@@ -133,10 +133,16 @@ import UniformTypeIdentifiers
         // Files already tracks of the stream are AVPlayer's, and the secondary menu offers them as those tracks:
         // downloading them again would only list them twice.
         let wanted = SubtitleMatch.candidates(channel.subtitles, video: video).filter { !included.contains($0.url) }.prefix(Self.limit)
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else {
+            restoreFileChoice()
+            return
+        }
         entries = wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0, sourceURL: $0.url) }
         Diagnostics.shared.record(.info, "subtitles", "external files=\(wanted.count) of=\(channel.subtitles.count) in-stream=\(included.count)")
         fetch(Array(wanted))
+        // The subtitle picked from a source's results for this episode last time comes back without another
+        // search (#6044): beside the source's own files, where the viewer's pick still wins.
+        restoreFileChoice()
     }
 
     /// Files the source names after the picture started (a Bilibili part's subtitles), joining those of `begin`.
@@ -206,6 +212,9 @@ import UniformTypeIdentifiers
     func select(_ id: String?, in slot: Slot = .primary) {
         _ = intendSelection(in: slot)
         choose(id, in: slot)
+        // The pick kept for this episode follows what the viewer chooses (#6044): another file, one of the source's
+        // own, or Off — the subtitle comes back next time only while it is the pick.
+        if slot == .primary { SubtitleFileChoiceStore.remember(entries.first { $0.id == id }?.candidate, for: scope) }
     }
 
     @discardableResult private func intendSelection(in slot: Slot) -> UUID {
@@ -362,6 +371,38 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// The subtitle picked from a source's results for this episode last time, fetched again (#6044). What the
+    /// source said about the file is kept, not its address: those are often signed and short-lived, so the file is
+    /// asked for through its source again, as a search would.
+    private func restoreFileChoice() {
+        guard let candidate = SubtitleFileChoiceStore.choice(for: scope) else { return }
+        let active = generation
+        Task { [weak self] in
+            let sources = await SubtitleSourceLibrary.shared.searchSources()
+            guard let self, self.generation == active, !Task.isCancelled,
+                  let source = sources.first(where: { $0.provider.manifest.id == candidate.provider }) else { return }
+            // A file the source offers beside the video is already listed, and loading: choosing it is all that is left.
+            if self.entries.contains(where: { $0.id == candidate.id && $0.document != nil }) {
+                self.select(candidate.id)
+                return
+            }
+            if let index = self.entries.firstIndex(where: { $0.id == candidate.id }) {
+                self.entries[index].state = .loading
+            } else {
+                // The pick is one file more than a source's own offer, so it is added past the source's limit.
+                self.entries.append(Entry(id: candidate.id, name: candidate.title, imported: true, state: .loading, candidate: candidate))
+            }
+            Diagnostics.shared.record(.info, "subtitles", "kept file provider=\(candidate.provider) language=\(candidate.language)")
+            let revision = self.intendSelection(in: .primary)
+            self.retries[candidate.id] = Task { [weak self] in
+                let result = await Self.fetch(candidate, from: source)
+                guard let self, self.generation == active, !Task.isCancelled else { return }
+                self.retries[candidate.id] = nil
+                self.finish(candidate.id, result, selection: (.primary, revision))
+            }
+        }
+    }
+
     /// The playing video as a search: the catalog's names, and the file's when the address has one.
     static func hint(for channel: Channel) -> SubtitleHint {
         let context = channel.historyContext
@@ -420,6 +461,11 @@ import UniformTypeIdentifiers
             guard let document = documents.first else { return }
             entries[index].state = .ready(document)
             if let target { choose(id, in: target) }
+            // The viewer's own pick from a source's results, kept for this episode (#6044). A file that fails is not
+            // kept: the next time the episode plays, the source's own files are offered as before.
+            if let candidate = entries[index].candidate, selected(in: .primary) == id {
+                SubtitleFileChoiceStore.remember(candidate, for: scope)
+            }
         case .failure(let error):
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             Diagnostics.shared.record(.warning, "subtitles", "external host=\(entries[index].subtitle?.url.host() ?? "-") \(error.localizedDescription)")

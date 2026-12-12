@@ -209,11 +209,46 @@ const local = {
     set(group, key, value) { preferences[JSON.stringify([group, key])] = String(value); writeJSON(prefsFile, preferences); },
     delete(group, key) { delete preferences[JSON.stringify([group, key])]; writeJSON(prefsFile, preferences); }
 };
+// drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
+// those the source's subscription may read, which come with each command. A key read without a value is reported with
+// the answer, and the app asks the viewer whether this subscription may read that drive; `set` hands a renewed sign-in
+// back. Any other key is the source's own value, kept like `local`. Mirrored in the app's prelude.js and worker.mjs.
+const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+// The starting call's sign-ins: a drpy spider's init() may read `ENV` too.
+let drives = input.drives && typeof input.drives === 'object' ? input.drives : {}, driveRequests = new Set(), driveUpdates = {};
+const ENV = Object.freeze({
+    get(key, fallback = '') {
+        key = String(key);
+        // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
+        if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (!driveKeys.has(key)) return local.get('ENV', key) || fallback;
+        driveRequests.add(key);
+        return fallback;
+    },
+    set(key, value) {
+        key = String(key);
+        if (driveKeys.has(key)) driveUpdates[key] = value == null ? '' : String(value);
+        else local.set('ENV', key, value == null ? '' : String(value));
+    },
+    delete(key) { key = String(key); if (!driveKeys.has(key)) local.delete('ENV', key); }
+});
+// CatPaw bundles run in this realm, drpy scripts in `context` below.
+globalThis.ENV = ENV;
+// What the source asked of `ENV` since the last answer (init() included), then forgotten.
+function withDriveReport(answer) {
+    if (answer && typeof answer === 'object') {
+        if (driveRequests.size) answer.driveRequests = [...driveRequests].sort();
+        if (Object.keys(driveUpdates).length) answer.driveUpdates = { ...driveUpdates };
+    }
+    driveRequests = new Set(); driveUpdates = {};
+    return answer;
+}
 const globals = {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
     req: request, _http: request, fetch: request,
     http: (url, options = {}) => options.async === false ? request(url, options) : Promise.resolve(request(url, options)),
-    local, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, crypto: crypto.webcrypto,
+    local, ENV, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, crypto: crypto.webcrypto,
     setTimeout, clearTimeout, setInterval, clearInterval,
     joinUrl: (parent, child) => new URL(child, parent).href,
     base64Encode: text => Buffer.from(String(text)).toString('base64'),
@@ -241,8 +276,17 @@ function moduleURL(specifier, parent) {
     if (retired && retiredLibraries[retired[1]]) return 'assets://js/lib/' + retiredLibraries[retired[1]];
     return url;
 }
+let scriptSource;
 function sourceFor(url) {
-    if (url === input.api) return fs.readFileSync(input.script, 'utf8');
+    if (url === input.api) {
+        if (scriptSource === undefined) {
+            scriptSource = fs.readFileSync(input.script, 'utf8');
+            // A private script's opened source: read once, then gone from the disk (Docs/PRIVATE_SCRIPTS.md).
+            if (input.scriptEphemeral) fs.rmSync(input.script, { force: true });
+        }
+        if (/^\uFEFF?\s*YXS1\./.test(scriptSource.slice(0, 96))) throw new Error('This is a Yingxia private script: only the Yingxia app opens it. Run the original .js file instead.');
+        return scriptSource;
+    }
     if (url.startsWith('assets://')) {
         const relative = url.slice('assets://'.length);
         const file = path.resolve(assets, relative);
@@ -628,9 +672,11 @@ try {
         for await (const line of readline.createInterface({ input: process.stdin })) {
             const command = JSON.parse(line);
             if (!/^[A-Za-z0-9-]{1,80}$/.test(command.id)) throw new Error('Invalid request identifier');
+            // The drive sign-ins this command may read through `ENV`.
+            drives = command.drives && typeof command.drives === 'object' ? command.drives : {};
             let response;
             try { response = await answer(command.params); } catch (error) { response = envelope(error); }
-            writeJSON(path.join(cache, 'responses', command.id + '.json'), response);
+            writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));
         }
     } else process.stdout.write(JSON.stringify(await answer(input.params)) + '\n');
     process.exit(0);

@@ -1304,30 +1304,46 @@ struct MusicLikedView: View {
             #endif
             Text(MusicCount.songs(tracks.count))
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                Group {
-                    Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
-                        Label(L10n.text("Play"), systemImage: "play.fill")
-                    }
-                    .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
-                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                    }
-                    .controlButton()
-                    Button { store.music.addToUpNext(tracks) } label: {
-                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
-                    }
-                    .controlButton()
-                }
-                .disabled(tracks.isEmpty)
+            // Three labelled buttons are wider than a phone's page (添加到待播清单 alone is seven
+            // characters), and fixedSize pushed the last one off the edge, where it couldn't be
+            // tapped (#5821); where they don't fit, Add to Up Next is its icon alone, as on the Mac.
+            ViewThatFits(in: .horizontal) {
+                headerButtons(tracks, upNextLabel: true)
+                headerButtons(tracks, upNextLabel: false)
             }
-            .fixedSize()
             .tvFocusSection()
             if !liked.isEmpty {
                 MusicLikedOptions(liked: liked, order: Binding(get: { order }, set: { orderKey = $0.rawValue }), artist: $artist,
                                   picker: tracks.isEmpty || picker.active ? nil : picker)
             }
         }
+    }
+
+    private func headerButtons(_ tracks: [MusicTrack], upNextLabel: Bool) -> some View {
+        HStack(spacing: 10) {
+            Group {
+                Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
+                    Label(L10n.text("Play"), systemImage: "play.fill")
+                }
+                .controlButton(prominent: true)
+                Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
+                    Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                }
+                .controlButton()
+                Button { store.music.addToUpNext(tracks) } label: {
+                    if upNextLabel {
+                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+                    } else {
+                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+                            .labelStyle(.iconOnly)
+                    }
+                }
+                .controlButton()
+                .accessibilityLabel(L10n.text("Add to Up Next"))
+            }
+            .disabled(tracks.isEmpty)
+        }
+        .fixedSize()
     }
 }
 

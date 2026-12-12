@@ -95,3 +95,27 @@ private let pack = """
                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
     #expect(BadgePack.ink(empty).width == 8)
 }
+
+/// HDR10's star: its points, narrow rows above and below the letters, don't set the badge's height.
+@Test func badgeTipsLeaveThinPointsOutOfTheHeight() throws {
+    let context = try #require(CGContext(data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 160, space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    // CoreGraphics counts rows from the bottom: the band is rows 5..<25 from the top, a 1-pixel point above it
+    // (rows 2..<5) and below it (rows 25..<28).
+    context.fill(CGRect(x: 0, y: 5, width: 40, height: 20))
+    context.fill(CGRect(x: 10, y: 25, width: 1, height: 3))
+    context.fill(CGRect(x: 10, y: 2, width: 1, height: 3))
+    let ink = BadgePack.ink(try #require(context.makeImage()))
+    #expect(ink.height == 26)
+    let tips = BadgePack.tips(ink, limit: 0.3)
+    #expect(tips.top == 0.15 && tips.bottom == 0.15)
+    // Tips past the limit would leave the tile: the whole picture sets the height.
+    let none = BadgePack.tips(ink, limit: 0.1)
+    #expect(none.top == 0 && none.bottom == 0)
+    // A plain block has no tips.
+    context.clear(CGRect(x: 0, y: 0, width: 40, height: 30))
+    context.fill(CGRect(x: 0, y: 5, width: 40, height: 20))
+    let block = BadgePack.tips(BadgePack.ink(try #require(context.makeImage())), limit: 0.3)
+    #expect(block.top == 0 && block.bottom == 0)
+}

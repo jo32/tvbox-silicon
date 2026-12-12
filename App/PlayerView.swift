@@ -245,7 +245,18 @@ struct PlaybackView: View {
             #endif
             status
             #if !os(tvOS)
+            #if os(iOS)
+            // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
+            // while the controls show, as the desktop player already does. The inline watch-page player is too
+            // short for that, and keeps the default.
+            if playerLayout == .inline {
+                SourceSkipButton(session: session)
+            } else {
+                SourceSkipButton(session: session, bottom: chromeVisible ? 176 : 40)
+            }
+            #else
             SourceSkipButton(session: session)
+            #endif
             SkipNoticeView(session: session)
             #endif
             #if DEBUG
@@ -1183,11 +1194,15 @@ private struct PlayerSurface: NSViewRepresentable {
 
     private static func apply(_ request: OrientationPolicy.Request) {
         guard let scene = UIApplication.shared.appWindowScene else { return }
-        // Invalidate the whole controller chain, not only the topmost presented controller (which may be dismissing).
-        var controller = scene.keyWindow?.rootViewController
-        while let current = controller {
-            current.setNeedsUpdateOfSupportedInterfaceOrientations()
-            controller = current.presentedViewController
+        // Invalidate the whole controller chain, not only the topmost presented controller (which may be dismissing),
+        // in every window of the scene, not only the key one: a sniff page's clear window (`SniffStage`) sits above the
+        // app's while a link is found, and its controller's cached upright-only answer refused Full Screen's turn (#5636).
+        for window in scene.windows {
+            var controller = window.rootViewController
+            while let current = controller {
+                current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                controller = current.presentedViewController
+            }
         }
         let target: UIInterfaceOrientationMask? = switch request {
         case .refresh: nil
@@ -3178,31 +3193,7 @@ private struct DesktopPlaybackView: View {
     }
 
     /// Mute and the volume, the same player.volume the wheel and the arrow keys change; dragging it also unmutes.
-    private var volumeControl: some View {
-        HStack(spacing: 0) {
-            Button { session.player.isMuted.toggle() } label: {
-                Image(systemName: DesktopVolumeHUD.symbol(level: session.muted ? 0 : session.volume, muted: session.muted))
-            }
-            .buttonStyle(PlayerCircleStyle(size: 36))
-            .help(L10n.text("Mute (M)"))
-            .accessibilityLabel(L10n.text("Mute (M)"))
-            Slider(value: Binding(
-                get: { session.muted ? 0 : session.volume },
-                set: { level in
-                    session.player.isMuted = false
-                    session.player.volume = level
-                }
-            ), in: 0...1)
-            .controlSize(.small)
-            // White like the controls around it, not the accent colour.
-            .tint(.white)
-            .frame(width: 80)
-            .padding(.trailing, 14)
-            .help(L10n.text("Volume"))
-            .accessibilityLabel(L10n.text("Volume"))
-        }
-        .chromeGroup()
-    }
+    private var volumeControl: some View { DesktopVolumeControl(session: session) }
 
     private static func speedLabel(_ speed: Float) -> String {
         Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
@@ -3633,6 +3624,42 @@ private struct DesktopAirPlayButton: NSViewRepresentable {
     }
 }
 
+/// The Mac player's mute button and volume slider. A view of its own, so a drag redraws only this capsule and not the
+/// whole bar of controls around it on every step. While dragging, the knob follows the pointer from its own state:
+/// `PlaybackSession.volume` catches up only after a hop to the main actor, and reading it back made the knob trail
+/// the pointer and jump.
+private struct DesktopVolumeControl: View {
+    let session: PlaybackSession
+    @State private var dragged: Float?
+
+    var body: some View {
+        let level = dragged ?? (session.muted ? 0 : session.volume)
+        HStack(spacing: 0) {
+            Button { session.player.isMuted.toggle() } label: {
+                Image(systemName: DesktopVolumeHUD.symbol(level: level, muted: dragged == nil && session.muted))
+            }
+            .buttonStyle(PlayerCircleStyle(size: 36))
+            .help(L10n.text("Mute (M)"))
+            .accessibilityLabel(L10n.text("Mute (M)"))
+            Slider(value: Binding(
+                get: { dragged ?? (session.muted ? 0 : session.volume) },
+                set: { level in
+                    dragged = level
+                    if session.player.isMuted { session.player.isMuted = false }
+                    session.player.volume = level
+                }
+            ), in: 0...1, onEditingChanged: { editing in if !editing { dragged = nil } })
+            .controlSize(.small)
+            // White like the controls around it, not the accent colour.
+            .tint(.white)
+            .frame(width: 80)
+            .padding(.trailing, 14)
+            .help(L10n.text("Volume"))
+            .accessibilityLabel(L10n.text("Volume"))
+        }
+        .chromeGroup()
+    }
+}
 #endif
 
 #if !os(tvOS)
@@ -3872,22 +3899,27 @@ struct PlaybackBadges: View {
     var action: (() -> Void)? = nil
     @State private var sampler = PlaybackInfoSampler()
     @State private var tags: [PlaybackInfo.Tag] = []
-    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.plain.rawValue
+    @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
-    /// A badge pack's address: its pictures show in place of the tags; empty for the tags.
+    /// A badge pack's address: its pictures show in place of the tags in the badges look (#6001).
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
     /// The pack and text `badges` were matched for: they are matched again only when either changes.
     @State private var matched: String?
 
     private var style: PlaybackTagStyle {
-        PlaybackTagStyle(look: .init(rawValue: look) ?? .plain, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        // The look in force (PlaybackTagStyle.look): no saved look keeps the default pack's badges, as before
+        // badges were a look of their own. Reading the two settings redraws the row when either changes.
+        _ = look; _ = badgePack
+        let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
+                                               badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
     }
 
     var body: some View {
         let shown = style.shown(tags)
-        let pictures = badgePack.isEmpty ? [] : badges
+        let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
             .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
@@ -3906,7 +3938,7 @@ struct PlaybackBadges: View {
     /// The pack's badges for the playing video, matched off the main thread, and only when its names or tags change.
     private func matchBadges(_ info: PlaybackInfo) async {
         let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, let url = URL(string: address) else {
+        guard style.look == .badges, !address.isEmpty, let url = URL(string: address) else {
             if !badges.isEmpty { badges = [] }
             matched = nil
             return
@@ -3971,23 +4003,31 @@ struct PlaybackBadgeRow: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall.
+    /// A badge's picture without its transparent margins (BadgePack.ink), so every badge's picture is `height` tall;
+    /// thin tips (BadgePack.tips: HDR10's star, a "p"'s descender) stand out of that height into the tile's padding.
     private struct BadgePicture: View {
         let url: URL
         let height: CGFloat
         let scale: Double
-        @State private var image: CGImage?
+        @State private var trimmed: Trimmed?
+        final class Trimmed {
+            let image: CGImage, top: CGFloat, bottom: CGFloat
+            init(_ image: CGImage, top: CGFloat, bottom: CGFloat) { self.image = image; self.top = top; self.bottom = bottom }
+        }
         /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
-        private static let trimmed: NSCache<NSURL, TMDBArtwork.Box> = {
-            let cache = NSCache<NSURL, TMDBArtwork.Box>()
+        private static let cache: NSCache<NSURL, Trimmed> = {
+            let cache = NSCache<NSURL, Trimmed>()
             cache.countLimit = 64
             return cache
         }()
         var body: some View {
             Group {
                 // The tile shows with its picture: no empty glass while it loads.
-                if let image = image ?? Self.trimmed.object(forKey: url as NSURL)?.image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                if let shown = trimmed ?? Self.cache.object(forKey: url as NSURL) {
+                    Image(decorative: shown.image, scale: 1).resizable().scaledToFit()
+                        .frame(height: height * (1 + shown.top + shown.bottom))
+                        // The band where the whole picture would be: the tips stand above and below it.
+                        .offset(y: height * (shown.bottom - shown.top) / 2)
                         .frame(height: height)
                         .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
                         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
@@ -3996,18 +4036,24 @@ struct PlaybackBadgeRow: View {
                 }
             }
             .task(id: url) {
-                guard image == nil, Self.trimmed.object(forKey: url as NSURL) == nil,
+                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil,
                       let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
-                let ink = await Task.detached(priority: .utility) { BadgePack.ink(picture) }.value
-                Self.trimmed.setObject(TMDBArtwork.Box(ink), forKey: url as NSURL)
-                image = ink
+                // Tips reach no further than the tile's padding.
+                let limit = Double(Metrics.tileInset * 0.6 / Metrics.height)
+                let (ink, tips) = await Task.detached(priority: .utility) { () -> (CGImage, (top: Double, bottom: Double)) in
+                    let ink = BadgePack.ink(picture)
+                    return (ink, BadgePack.tips(ink, limit: limit))
+                }.value
+                let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
+                Self.cache.setObject(shown, forKey: url as NSURL)
+                trimmed = shown
             }
         }
     }
 
     private enum Metrics {
-        // The pictures' drawn height (BadgePicture trims their margins), a little taller than the tags' capitals, and
-        // the glass tile around each.
+        // The pictures' drawn height (BadgePicture trims their margins; thin tips stand into the tile's vertical
+        // padding, `tileInset * 0.6`), a little taller than the tags' capitals, and the glass tile around each.
         #if os(tvOS)
         static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
         #else
@@ -4024,7 +4070,7 @@ struct PlaybackTagRow: View {
 
     var body: some View {
         let scale = style.size.scale
-        let boxed = style.look != .plain
+        let boxed = style.look == .capsules || style.look == .colors
         HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
             if incognito {
@@ -4058,7 +4104,7 @@ struct PlaybackTagRow: View {
         let scale: Double
         func body(content: Content) -> some View {
             switch look {
-            case .plain:
+            case .plain, .badges:
                 content.shadow(color: .black.opacity(0.6), radius: 3)
             case .capsules:
                 content
@@ -4285,6 +4331,8 @@ struct ReplayProgressBar: View {
 /// and ask it once a second while they show.
 @MainActor final class PlaybackInfoSampler {
     private let formats = PlaybackFormats()
+    /// The measured frame rate held for the item last read (`PlaybackInfo.steadyFrameRate`).
+    private var measuredRate: (item: ObjectIdentifier, rate: Double?)?
 
     /// Nil while the item changes under the read; an empty info without an item.
     func sample(_ session: PlaybackSession) async -> PlaybackInfo? {
@@ -4306,9 +4354,11 @@ struct ReplayProgressBar: View {
         if let asset = item.asset as? AVURLAsset { next.droppedDolbyVisionProfile = Remux.droppedDolbyVision(asset.url) }
         // The track's own rate; the measured one (a stream that declares none) wanders around it. A streamed MP4 can
         // declare about 1 fps (a 4K drama showed "1FPS"): no video plays that slowly, so then the measured one.
-        let measured = Double(video?.currentVideoFrameRate ?? 0)
+        let held = measuredRate?.item == ObjectIdentifier(item) ? measuredRate?.rate : nil
+        let measured = PlaybackInfo.steadyFrameRate(measured: Double(video?.currentVideoFrameRate ?? 0), held: held)
+        measuredRate = (ObjectIdentifier(item), measured)
         let declaredRate = picture?.frameRate.flatMap { $0 >= 5 ? $0 : nil }
-        next.frameRate = declaredRate ?? (measured > 0 ? measured : nil)
+        next.frameRate = declaredRate ?? measured
         // Smooth Motion's in-between frames reach the screen at its grid's rate (#519).
         let enhancement = session.enhancer.status
         if enhancement.smoothing {

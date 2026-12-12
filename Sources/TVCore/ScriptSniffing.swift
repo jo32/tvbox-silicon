@@ -10,9 +10,10 @@ extension Site {
     }
 
     /// What a downloaded spider is, when its content says so. Python spiders all build on the
-    /// shell's `base.spider` module.
+    /// shell's `base.spider` module; a private script names its language.
     static func sniffedRuntime(_ data: Data) -> SourceRuntime? {
         guard !data.starts(with: Data("PK".utf8)) else { return nil }
+        if let sealed = PrivateScript.header(of: data) { return sealed.runtime }
         let text = String(decoding: data.prefix(256 * 1024), as: UTF8.self)
         let python = #/(?m)^[ \t]*(from[ \t]+base(\.spider)?[ \t]+import|import[ \t]+base\.spider)\b/#
         return text.contains(python) ? .python : nil
@@ -31,7 +32,7 @@ extension Subscription {
                 let site = sites[index], origin = origin
                 group.addTask {
                     guard let url = try? site.scriptURL(origin: origin),
-                          let (data, _) = try? await http.get(url) else { return (index, nil) }
+                          let (data, _) = try? await http.get(url, limit: HTTPClient.subscriptionLimit) else { return (index, nil) }
                     return (index, Site.sniffedRuntime(data))
                 }
             }

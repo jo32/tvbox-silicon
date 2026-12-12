@@ -518,6 +518,10 @@
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
+"Delete Cached Items After" = "다음 기간이 지난 캐시 삭제";
+"Never" = "안 함";
+"%lld days" = "%lld일";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "앱을 열 때 선택한 기간이 지난 캐시는 삭제됩니다. 대기 중인 다운로드는 유지됩니다.";
 "Portrait Playback for Offline Downloads" = "오프라인 다운로드 동영상을 세로로 재생";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "다운로드한 동영상은 독립 플레이어에서 세로 화면으로 열립니다. 온라인 동영상과 실시간 방송 방향은 변경되지 않습니다.";
 "This cached video is no longer on this device." = "이 캐시된 동영상은 더 이상 이 기기에 없습니다.";
@@ -541,6 +545,7 @@
 "Pause All" = "모두 일시 정지";
 "Videos" = "동영상";
 "Cancel All" = "모두 취소";
+"Cancel all %lld cached items?" = "캐시 %lld개를 모두 취소할까요?";
 "Retry All" = "모두 다시 시도";
 "%@ left" = "%@ 남음";
 "Storage" = "저장 공간";
@@ -648,6 +653,8 @@
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "체크한 소스가 표시됩니다. 숨긴 소스는 ‘지금 보기’와 검색에 나타나지 않습니다.";
 "Show All Sources" = "모든 소스 표시";
+"Hide All Sources" = "모든 소스 숨기기";
+"Hide all %lld sources?" = "소스 %lld개를 모두 숨길까요?";
 "Show All" = "모두 표시";
 "Hide All" = "모두 숨기기";
 "Pinned Sources" = "고정된 소스";
@@ -2506,6 +2513,9 @@
 "Released %@" = "%@ 발매";
 "My Playlists" = "나의 플레이리스트";
 "Add to Playlist" = "플레이리스트에 추가";
+"Added to “%@”" = "‘%@’에 추가했습니다";
+"Already in “%@”" = "이미 ‘%@’에 있습니다";
+"Moved to “%@”" = "‘%@’ 플레이리스트로 이동했습니다";
 "New Playlist" = "새로운 플레이리스트";
 "Remove from Playlist" = "플레이리스트에서 제거";
 "Delete Playlist" = "플레이리스트 삭제";
@@ -3400,6 +3410,7 @@
 "Plain" = "기본";
 "Capsules" = "캡슐";
 "Colorful" = "컬러풀";
+"Badges" = "배지";
 "Hardware Decoding" = "하드웨어 디코딩";
 "Dynamic Range" = "다이내믹 레인지";
 "Video Format" = "동영상 형식";
@@ -3581,6 +3592,9 @@
 "Adding to the playlist…" = "플레이리스트에 추가하는 중…";
 "Added to the playlist" = "플레이리스트에 추가함";
 
+"CarPlay Long Lines" = "CarPlay 긴 가사";
+"Scrolling" = "스크롤";
+"Full Line" = "전체 줄";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "새로운 플레이리스트…";
 "Move to Playlist" = "플레이리스트로 이동";
@@ -3805,7 +3819,7 @@
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
 "Badge Pack" = "배지 팩";
 "Badge Pack URL" = "배지 팩 URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 설정하면 태그 대신 배지가 표시됩니다. 주소를 비워 두면 태그가 표시됩니다.";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "배지 팩은 패턴과 이미지로 이루어진 JSON 파일로, UZN과 Rex에서 쓰는 형식과 같습니다. 위 스타일에서 “배지”를 선택하면 태그 대신 배지가 표시됩니다.";
 "This badge pack can't be read." = "이 배지 팩을 읽을 수 없습니다.";
 "%@ badges" = "배지 %@개";
 
@@ -3841,3 +3855,42 @@
 "Every Day" = "매일";
 "Every 3 Days" = "3일마다";
 "Every 7 Days" = "7일마다";
+"%@ and %@" = "%@ 및 %@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@에서 드라이브 계정을 요청했습니다. 허용하면 이 구독의 소스가 계정을 사용할 수 있습니다. '클라우드 드라이브 계정'에서 언제든지 철회할 수 있습니다.";
+"Allow “%@” to Use Your %@ Sign-In?" = "“%@”에서 %@ 로그인 정보를 사용하도록 허용하겠습니까?";
+"Subscription Access" = "구독 접근 권한";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "소스가 드라이브 로그인 정보를 처음 읽을 때 묻습니다. 답변은 해당 구독 전체에 적용됩니다. 철회하면 다시 묻습니다.";
+"Revoke" = "철회";
+"Allowed: %@" = "허용: %@";
+"Not Allowed: %@" = "허용 안 함: %@";
+"Source Variables" = "소스 변수";
+"All Subscriptions" = "모든 구독";
+"Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 및 JavaScript 소스는 ENV로 이 값을 읽습니다(예: 사이트의 쿠키). 한 구독의 값은 모든 구독의 값보다 우선하며, 둘 다 같은 이름의 드라이브 로그인 정보보다 우선합니다. JAR 소스는 읽지 않습니다.";
+"No subscription has Python or JavaScript sources." = "Python 또는 JavaScript 소스가 있는 구독이 없습니다.";
+"%lld sent to sources" = "소스에 %lld개 전송";
+"Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "이 구독의 소스는 ENV로 이 값을 읽습니다. 드라이브 로그인 정보는 허용한 경우에만 전송되며, 소스가 처음 읽을 때 묻습니다.";
+"Drive Access" = "드라이브 접근";
+"%@ sign-in" = "%@ 로그인 정보";
+"Replaced by your own value" = "직접 설정한 값으로 대체됨";
+"Not sent" = "전송 안 함";
+"Ask First" = "먼저 묻기";
+"This Subscription" = "이 구독";
+"Replaced by this subscription's value" = "이 구독의 값으로 대체됨";
+"Add Variable" = "변수 추가";
+"Sources ask ENV for it by this name, for example quark_cookie or bili_cookie. A drive's name replaces that drive's sign-in." = "소스는 이 이름으로 ENV에서 읽습니다(예: quark_cookie, bili_cookie). 드라이브 이름을 쓰면 해당 드라이브의 로그인 정보 대신 사용됩니다.";
+"Value" = "값";
+"For %@ only." = "%@에만 적용됩니다.";
+"For every subscription." = "모든 구독에 적용됩니다.";
+"A name can use letters, digits, _, - and ., up to 64 of them." = "이름에는 영문자, 숫자, _, -, .를 최대 64자까지 쓸 수 있습니다.";
+"%@ already has a value here." = "%@에 이미 값이 있습니다.";
+"Cookies and sign-ins for sources" = "소스용 쿠키 및 로그인 정보";
+"Variables" = "변수";
+"Popular on Yingxia" = "영샤에서 인기";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "이 버전의 Yingxia에서는 이 비공개 스크립트를 열 수 없습니다. 앱을 업데이트한 후 다시 시도하세요.";
+"This private script is damaged, or was changed after it was encrypted." = "이 비공개 스크립트가 손상되었거나 암호화된 후 변경되었습니다.";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "시청한 사람 표시";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "둘러보기의 커버에 해당 작품을 본 사람들의 프로필 사진을 표시합니다. 끄면 커버에서는 숨겨지지만 작품 페이지에서는 계속 볼 수 있습니다.";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
+"Copy Title" = "제목 복사";

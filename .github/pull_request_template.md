@@ -1,5 +1,27 @@
-<!-- What this changes and why, and how you checked it. -->
+<!--
+Write in English and Simplified Chinese: English first, then Chinese, in every section. Full rules: Docs/PR_STANDARD.md
+中英双语：每一节先写英文，再写中文。完整规范：Docs/PR_STANDARD.md
+-->
 
+## Why · 为什么
+
+<!-- The problem or need, and the issue it fixes (Fixes #123). 要解决的问题或需求，以及对应的 issue（Fixes #123）。 -->
+
+
+## How · 怎么做
+
+<!-- How the change solves it, and what it leaves out. 改动如何解决问题，以及没有做的事。 -->
+
+
+## Screenshots · 截图
+
+<!-- Required for any visible change: before and after, every platform that changed. Delete this section if nothing
+visible changed. 有可见变化就必须附：改动前后对比，每个有变化的平台。没有可见变化就删掉这一节。 -->
+
+
+## Checks · 测试
+
+<!-- What you ran and the results. 跑了什么测试，结果如何。 -->
 
 
 <!--

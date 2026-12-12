@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import MediaPlayer
 import TVCore
 import UIKit
@@ -24,15 +25,27 @@ extension Store {
     /// Music Settings › Lyrics in Now Playing (#5249): the line being sung as the title in the car and on the Lock
     /// Screen. Off unless the listener turns it on; off, the info is what it always was.
     nonisolated static let lyricLineKey = "musicLyricsInNowPlaying"
+    nonisolated static let lyricModeKey = "musicLyricsInNowPlayingMode"
+    // Width budget for slicing a long line in Scrolling mode.
+    static let carTitleWidth: CGFloat = 153
     /// Changes when the switch does, so the info follows at once.
     private let lyricLineSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricLineKey, in: .standard)
+    private let lyricModeSetting = StoredSettingSignal.signal(for: MusicRemoteControl.lyricModeKey, in: .standard)
     /// The last state written while the lyric line shows: the line watches the position, which ticks four times a
     /// second, but the info only needs rewriting when the line or anything else changes.
     private var written: State?
     private var writtenArtwork: ObjectIdentifier?
+    private var routeObserver: NSObjectProtocol?
+    private var isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
 
     private init(store: Store) {
         self.store = store
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                let isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+                if self?.isCar != isCar { self?.isCar = isCar; self?.update() }
+            }
+        }
         update()
         observe()
     }
@@ -49,24 +62,31 @@ extension Store {
         var video: Bool
         var repeatMode: MusicRepeatMode
         var shuffled: Bool
+        /// Liked (#5822), which the Lock Screen's heart shows and the row's own heart changes.
+        var liked: Bool
         var advances: Bool
         var rate: Double
         var lyrics: String?
         /// Lyrics in Now Playing is on, and the line being sung (nil between lines and for lyrics without times).
         var showsLine: Bool
         var line: String?
+        var lyricMode: String?
+        var isCar: Bool
     }
 
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
                      count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
-                     repeatMode: music.activeRepeat, shuffled: music.shuffled, advances: music.canAdvance,
-                     rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil)
+                     repeatMode: music.activeRepeat, shuffled: music.shuffled,
+                     liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
+                     rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
+                     lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar)
     }
 
     private var showsLine: Bool {
         lyricLineSetting.track()
+        lyricModeSetting.track()
         return UserDefaults.standard.bool(forKey: Self.lyricLineKey)
     }
 
@@ -74,7 +94,34 @@ extension Store {
     private func line(_ music: MusicPlaybackSession) -> String? {
         guard let lyrics = music.lyrics, lyrics.synced, let index = music.currentLyric, lyrics.lines.indices.contains(index) else { return nil }
         let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        guard !text.isEmpty else { return nil }
+        guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
+         // Slice by measured font width against the width budget.
+        guard isCar else { return text }
+        let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        let budget = Self.carTitleWidth
+        let characters = Array(text)
+        let totalWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        guard totalWidth > budget else { return text }
+        let start = lyrics.lines[index].time
+        let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
+        let end = rawEnd > start ? rawEnd : start + 4
+        let elapsed = music.position - start
+        let duration = min(end - start, max(2, Double(characters.count) * 0.25))
+        let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
+        func fits(_ range: Range<Int>) -> Bool {
+            (String(characters[range]) as NSString).size(withAttributes: [.font: font]).width <= budget
+        }
+        func slice(from offset: Int) -> String {
+            var sliceEnd = offset + 1
+            while sliceEnd < characters.count, fits(offset..<(sliceEnd + 1)) { sliceEnd += 1 }
+            return String(characters[offset..<sliceEnd])
+        }
+        var maxOffset = 0
+        while maxOffset < characters.count - 1, !fits(maxOffset..<characters.count) { maxOffset += 1 }
+        let hold = 0.15
+        let t = min(max((ratio - hold) / (1 - 2 * hold), 0), 1)
+        return slice(from: min(Int(t * Double(maxOffset + 1)), maxOffset))
     }
 
     private func observe() {
@@ -116,6 +163,9 @@ extension Store {
         case .one: .one
         }
         commands.changeShuffleModeCommand.currentShuffleType = music.shuffled ? .items : .off
+        // The heart some systems draw beside the transport (#5822), as Apple Music's: filled when the song is liked.
+        commands.likeCommand.isEnabled = true
+        commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
@@ -212,6 +262,17 @@ extension Store {
             music.setShuffle(event.shuffleType != .off)
             return .success
         }
+        // One tap on the Lock Screen's heart, without opening the app (#5822). The page's own heart is the same call,
+        // so a song starred on a server is starred there (`Favorites.musicToggled`).
+        commands.likeCommand.isEnabled = true
+        let likeTarget = commands.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let track = self.store.music.track else { return .noActionableNowPlayingItem }
+                self.store.favorites.toggle(.music(track))
+                return .success
+            }
+        }
+        targets.append((commands.likeCommand, likeTarget))
         on(commands.changePlaybackPositionCommand) { music, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success
