@@ -332,10 +332,10 @@ struct PlayerEpisodesSheet: View {
     private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
-    /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
-    /// it. A card's line holds about 26 Latin letters or digits, or 13 Chinese characters.
+    /// Whether a card at its narrowest shows less than the whole title: two lines above the file's detail, three without
+    /// it. A card's line holds about 20 Latin letters or digits, or 10 Chinese characters, at the title's size; the old estimate truncated long variety titles (#5988, #6279).
     static func overflowsCard(_ title: String, withDetail: Bool) -> Bool {
-        title.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } > (withDetail ? 26 : 52)
+        title.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } > (withDetail ? 40 : 60)
     }
 
     /// TMDB's details as the video's page has them: the answer this device kept, else the same lookup the page runs.
@@ -449,7 +449,7 @@ private struct EpisodeCell: View {
         HStack(spacing: 6) {
             if loading { ProgressView().appControlSize(.small) }
             VStack(alignment: compact ? .center : .leading, spacing: whole ? 3 : 1) {
-                Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact || detail != nil ? 1 : 2)
+                Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact ? 1 : detail != nil ? 2 : 3)
                     .multilineTextAlignment(compact ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: whole)
                 if let detail { EpisodeFileDetail(detail: detail) }
