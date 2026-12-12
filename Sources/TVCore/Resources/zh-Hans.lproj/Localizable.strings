@@ -3604,6 +3604,7 @@
 "Delete %lld Songs" = "删除 %lld 首歌曲";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "这个歌单建在另一台设备上，歌曲多到 iCloud 放不下，所以只同步了名称。在这里加入的歌曲只保存在这台设备上。";
 "Date Added" = "添加日期";
+"Custom Order" = "自定顺序";
 "Unknown Artist" = "未知艺人";
 "Unknown Album" = "未知专辑";
 "All Artists" = "所有艺人";
