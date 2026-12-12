@@ -1593,8 +1593,10 @@ private struct SubscriptionCard: View {
 
     /// What kind of list it is, and its file (or, for a named one, where it lives).
     private func detail(live: Bool, loaded: Bool) -> String {
-        if ImportedFiles.isImported(entry.address) { return L10n.text("Added from a file") }
-        var parts: [String] = []
+        var parts: [String] = entry.note.isEmpty ? [] : [entry.note]
+        if ImportedFiles.isImported(entry.address) {
+            return (parts + [L10n.text("Added from a file")]).joined(separator: " · ")
+        }
         if loaded {
             parts.append(live ? L10n.text("Live playlist")
                 : SubscriptionFiling.isTelegramChannel(store.documents[entry.address]) ? L10n.text("Telegram channel") : L10n.text("TVBox subscription"))
