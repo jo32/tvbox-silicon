@@ -8,14 +8,24 @@ import Metal
 /// else sherpa-onnx on the CPU.
 public protocol KokoroSpeaking: AnyObject, Sendable {
     /// `text` spoken by `speaker` (an index into `Kokoro.speakers`), as mono samples at `Kokoro.sampleRate`; nil
-    /// when there is nothing to say in it.
-    func speak(_ text: String, speaker: Int, speed: Float) -> [Float]?
+    /// when there is nothing to say in it. `gpu: false` keeps the GPU voice off the GPU: iOS refuses GPU work from an
+    /// app in the background, so it then runs the same model on the CPU. Throws when the model fails (an MLX error).
+    func speak(_ text: String, speaker: Int, speed: Float, gpu: Bool) throws -> [Float]?
     /// "GPU" or "CPU, n threads", for the log.
     var summary: String { get }
 }
 
+extension KokoroSpeaking {
+    public func speak(_ text: String, speaker: Int, speed: Float) throws -> [Float]? {
+        try speak(text, speaker: speaker, speed: speed, gpu: true)
+    }
+}
+
 extension KokoroVoice: KokoroSpeaking {
     public var summary: String { "CPU" }
+    public func speak(_ text: String, speaker: Int, speed: Float, gpu: Bool) throws -> [Float]? {
+        speak(text, speaker: speaker, speed: speed)
+    }
 }
 
 extension Kokoro {
@@ -31,11 +41,29 @@ extension Kokoro {
         #endif
     }()
 
-    /// The voice for a downloaded model folder: the GPU one when it holds the MLX weights, else the CPU one.
-    public static func loadVoice(folder: URL, threads: Int) throws -> any KokoroSpeaking {
+    /// `TVBoxProbe --tts-mlx-errors`: a failing MLX call on the GPU and on the CPU must throw, not stop the process.
+    /// (`swift test` covers the CPU; the GPU needs MLX's Metal shaders, which only an xcodebuild build has.)
+    public static func checkMLXErrors() {
+        #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
+        for gpu in [true, false] {
+            do {
+                try KokoroGPUVoice.failingMLXCall(gpu: gpu)
+                print("\(gpu ? "GPU" : "CPU"): no error (unexpected)")
+            } catch {
+                print("\(gpu ? "GPU" : "CPU"): threw \(error.localizedDescription)")
+            }
+        }
+        #else
+        print("no MLX in this build")
+        #endif
+    }
+
+    /// The voice for a downloaded model folder: the GPU one when it holds the MLX weights, else the CPU one. `gpu: false`
+    /// loads the MLX weights without the GPU (the app is in the background).
+    public static func loadVoice(folder: URL, threads: Int, gpu: Bool = true) throws -> any KokoroSpeaking {
         #if canImport(KokoroMLX) && canImport(SherpaOnnxC) && arch(arm64)
         if FileManager.default.fileExists(atPath: folder.appending(path: "model.safetensors").path) {
-            return try KokoroGPUVoice(folder: folder)
+            return try KokoroGPUVoice(folder: folder, gpu: gpu)
         }
         #endif
         return try KokoroVoice(folder: folder, threads: threads)
@@ -56,7 +84,7 @@ public final class KokoroGPUVoice: KokoroSpeaking, @unchecked Sendable {
     public let speakerCount: Int
     public var summary: String { "GPU" }
 
-    public init(folder: URL) throws {
+    public init(folder: URL, gpu: Bool = true) throws {
         tokenizer = try KokoroTokenizer(folder: folder)
         guard let voices = try? Data(contentsOf: folder.appending(path: "voices.bin"), options: .alwaysMapped) else {
             throw KokoroError.missingModel
@@ -64,7 +92,7 @@ public final class KokoroGPUVoice: KokoroSpeaking, @unchecked Sendable {
         self.voices = voices
         do {
             KokoroMLXModel.limitMemoryCache()
-            model = try KokoroMLXModel.load(folder: folder)
+            model = try KokoroMLXModel.load(folder: folder, onGPU: gpu)
         } catch {
             Diagnostics.shared.record(.warning, "readaloud", "Kokoro GPU model not loaded: \(Diagnostics.describe(error))")
             throw KokoroError.load
@@ -73,13 +101,13 @@ public final class KokoroGPUVoice: KokoroSpeaking, @unchecked Sendable {
         guard speakerCount > 0 else { throw KokoroError.load }
     }
 
-    public func speak(_ text: String, speaker: Int, speed: Float = 1) -> [Float]? {
+    public func speak(_ text: String, speaker: Int, speed: Float, gpu: Bool) throws -> [Float]? {
         lock.lock()
         defer { lock.unlock() }
         let pieces = pieces(of: text)
         var samples: [Float] = []
         for (index, piece) in pieces.enumerated() {
-            var audio = say(piece, speaker: speaker, speed: speed)[...]
+            var audio = try say(piece, speaker: speaker, speed: speed, gpu: gpu)[...]
             // Each piece comes with half a second of silence at both ends; where two meet, keep a comma's pause.
             if index > 0 { audio = Self.trimmed(audio, start: true) }
             if index < pieces.count - 1 { audio = Self.trimmed(audio, start: false) }
@@ -127,7 +155,7 @@ public final class KokoroGPUVoice: KokoroSpeaking, @unchecked Sendable {
         return pieces
     }
 
-    private func say(_ text: String, speaker: Int, speed: Float) -> [Float] {
+    private func say(_ text: String, speaker: Int, speed: Float, gpu: Bool) throws -> [Float] {
         var tokens = tokenizer.tokens(text)
         guard tokens.count > 2 else { return [] }
         // The model takes at most 510 tokens with the PADs.
@@ -140,7 +168,13 @@ public final class KokoroGPUVoice: KokoroSpeaking, @unchecked Sendable {
         let style: [Float] = voices.withUnsafeBytes { raw in
             Array(raw.bindMemory(to: Float.self)[row..<(row + width)])
         }
-        return model.synthesize(tokens: tokens, style: style, speed: speed)
+        return try model.synthesize(tokens: tokens, style: style, speed: speed, onGPU: gpu)
+    }
+
+    /// An MLX failure (a reshape that can't be done) on the GPU or the CPU, as Read Aloud's calls run it: it must
+    /// throw, not stop the app (`KokoroGPUVoiceTests`).
+    static func failingMLXCall(gpu: Bool) throws {
+        try KokoroMLXModel.failingCall(onGPU: gpu)
     }
 }
 #endif

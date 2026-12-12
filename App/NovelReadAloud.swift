@@ -169,6 +169,16 @@ enum NovelSpeechCache {
     }
 }
 
+/// Whether Kokoro may use the GPU now: on iOS only while the app is active, since iOS refuses GPU work from an app in
+/// the background (Metal fails, and MLX's default handler then stopped the app: 12-12). Always on the Mac.
+@MainActor func readAloudMayUseGPU() -> Bool {
+    #if os(iOS)
+    UIApplication.shared.applicationState == .active
+    #else
+    true
+    #endif
+}
+
 /// Makes a sentence's sound: Kokoro's model, loaded once and dropped a while after reading stops, or the system's
 /// synthesizer, written to samples rather than spoken so both play the same way.
 private actor NovelSpeechMaker {
@@ -181,23 +191,52 @@ private actor NovelSpeechMaker {
         unload?.cancel(); unload = nil
         switch voice {
         case .kokoro(let speaker):
+            // Never on the GPU from the background (iOS refuses it; loading the voice there stopped the app, 12-12):
+            // the caller reads with the system voice meanwhile (`NovelReadAloud.sound(for:)`).
+            guard await readAloudMayUseGPU() || !Kokoro.usesGPU else { throw NovelSpeechMaker.Background() }
             if kokoro == nil {
                 guard let folder = KokoroModel.installed else { throw KokoroError.missingModel }
                 // On the CPU, two to four threads: enough to stay well ahead of the voice without heating the phone.
                 let threads = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
                 let start = ContinuousClock.now
-                let loaded = try Kokoro.loadVoice(folder: folder, threads: threads)
+                let loaded: any KokoroSpeaking
+                do {
+                    loaded = try Kokoro.loadVoice(folder: folder, threads: threads)
+                } catch {
+                    throw await Self.failure(error)
+                }
                 kokoro = loaded
                 Diagnostics.shared.record(.debug, "readaloud", "Kokoro loaded in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) on the \(loaded.summary)")
             }
             guard let kokoro else { throw KokoroError.load }
-            return kokoro.speak(text, speaker: speaker, speed: 1) ?? []
+            do {
+                return try kokoro.speak(text, speaker: speaker, speed: 1) ?? []
+            } catch {
+                // An MLX error (thrown since 12-13, no longer fatal). The model may be in a bad state: load it again next time.
+                self.kokoro = nil
+                throw await Self.failure(error)
+            }
         case .system:
             return try await SystemSpeech.audio(text)
         }
     }
 
-    /// Frees the model's memory a minute after reading stops (or at once, on a memory warning).
+    /// Thrown when the GPU voice can't run because the app isn't in front.
+    struct Background: Error {}
+
+    /// What a failed load or sentence is reported as: `Background` when the app went to the background meanwhile (the
+    /// GPU was refused), else the voice failed.
+    private static func failure(_ error: Error) async -> Error {
+        if Kokoro.usesGPU, await !readAloudMayUseGPU() {
+            Diagnostics.shared.record(.debug, "readaloud", "Kokoro stopped: the app went to the background (\(Diagnostics.describe(error)))")
+            return Background()
+        }
+        Diagnostics.shared.record(.warning, "readaloud", "Kokoro failed: \(Diagnostics.describe(error))")
+        return error is KokoroError ? error : KokoroError.load
+    }
+
+    /// Frees the model's memory a minute after reading stops (or at once, on a memory warning). While reading goes on
+    /// it stays: every sentence made cancels this, and it is only asked for on pause and stop.
     func release(after seconds: Double) {
         unload?.cancel()
         unload = Task {
@@ -323,6 +362,8 @@ private enum SystemSpeech {
     static let rates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2]
     /// Sound made ahead of the voice: enough to ride out a slow sentence or a chapter fetch.
     private static let ahead: Double = 40
+    /// The system voice is reading for Kokoro while the app is in the background (`sound(for:)`).
+    @ObservationIgnored private var systemVoiceStandsIn = false
 
     private struct Cursor: Equatable { var chapter: Int; var index: Int }
 
@@ -575,8 +616,34 @@ private enum SystemSpeech {
         if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
             return cached
         }
-        let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
-        let trimmed = Self.trimmed(made)
+        do {
+            let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
+            if systemVoiceStandsIn {
+                systemVoiceStandsIn = false
+                Diagnostics.shared.record(.debug, "readaloud", "in front again: Kokoro reads on")
+            }
+            let trimmed = Self.trimmed(made)
+            Task.detached(priority: .utility) { NovelSpeechCache.write(trimmed, to: file) }
+            return trimmed
+        } catch is NovelSpeechMaker.Background {
+            // The app is in the background (screen locked) and Kokoro's GPU model can't run there: on the CPU it is far
+            // slower than speech (MLX, RTF about 6 on an M5). Reading goes on in the system voice until the app is in
+            // front again; what was made ahead in Kokoro's voice still plays first.
+            if !systemVoiceStandsIn {
+                systemVoiceStandsIn = true
+                Diagnostics.shared.record(.debug, "readaloud", "in the background: the system voice reads until the app is in front")
+            }
+            return try await sound(for: utterance, voice: .system)
+        }
+    }
+
+    /// `utterance` in `voice`, from the cache or made now; for the system voice standing in for Kokoro.
+    private func sound(for utterance: NovelUtterance, voice: NovelVoice) async throws -> [Float] {
+        let file = NovelSpeechCache.file(utterance.text, in: NovelSpeechCache.folder(book: reader?.book.id ?? "", voice: voice))
+        if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
+            return cached
+        }
+        let trimmed = Self.trimmed(try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice))
         Task.detached(priority: .utility) { NovelSpeechCache.write(trimmed, to: file) }
         return trimmed
     }

@@ -206,6 +206,11 @@ import TVCore
             try await soundRender(input: args[2], output: args[3], settings: Array(args.dropFirst(4)))
             return
         }
+        if args[1] == "--tts-mlx-errors" {
+            // --tts-mlx-errors: an MLX error on the GPU and on the CPU is thrown, not fatal (Read Aloud, 12-12 crash).
+            Kokoro.checkMLXErrors()
+            exit(0)
+        }
         if args[1] == "--tts-tokens", args.count >= 4 {
             // --tts-tokens <model folder> <text file>: the GPU voice's token IDs for each line, to compare with sherpa-onnx's.
             try Kokoro.printTokens(Array(args[2...]))
