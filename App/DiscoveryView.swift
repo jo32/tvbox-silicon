@@ -1961,17 +1961,38 @@ struct SourceStrip: View {
 
     var body: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
-            HStack(spacing: 6) {
-                ForEach(items) { item in
-                    let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
-                    Group {
-                        if skipsUnchangedChips { chip.equatable() } else { chip }
-                    }
-                    .id(item.id)
+            Group {
+                // Global Search's row holds a chip for every source still being asked: with several hundred sources a
+                // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
+                // for most of a search and froze the app on a phone (#6235). Lazily, only the chips on screen are built.
+                // A lazy stack takes all the height offered, so it keeps the chips' own height as the plain one does.
+                // iPhone and iPad only: the Mac's arrows read the row's full width, which a lazy stack only estimates.
+                if lazily {
+                    LazyHStack(spacing: 6) { chips }.fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: 6) { chips }
                 }
             }
             .padding(.vertical, 4)
             .scrollTargetLayout()
+        }
+    }
+
+    private var lazily: Bool {
+        #if os(iOS)
+        skipsUnchangedChips
+        #else
+        false
+        #endif
+    }
+
+    private var chips: some View {
+        ForEach(items) { item in
+            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
+            Group {
+                if skipsUnchangedChips { chip.equatable() } else { chip }
+            }
+            .id(item.id)
         }
     }
 }
