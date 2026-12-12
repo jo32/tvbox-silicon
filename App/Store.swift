@@ -1301,6 +1301,22 @@ import TVCore
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
         VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        // General and appearance
+        "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, "content.appScript": .bool,
+        "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
+        // Playback
+        "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
+        "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "videoSDRToHDRStrength": .string,
+        "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
+        // Controls, gestures and player buttons
+        "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
+        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool,
+        "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool,
+        // Danmaku
+        "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
+        "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
+        "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
     ]
 
     /// The open profile's library, through the objects the app shows.
