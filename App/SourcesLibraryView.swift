@@ -2660,6 +2660,15 @@ private struct ClipboardSubscriptions: ViewModifier {
 
     /// The http(s) link the clipboard holds, once per copied item; nil when it holds none.
     @MainActor private static func copiedLink() async -> String? {
+        #if DEBUG
+        // QA: `-qaClipboardLink <text>` stands in for the clipboard once per launch, since a simulator's clipboard
+        // follows the Mac's.
+        if let text = UserDefaults.standard.string(forKey: "qaClipboardLink") {
+            guard seenChange == nil else { return nil }
+            seenChange = 0
+            return firstLink(text)
+        }
+        #endif
         #if os(iOS)
         let board = UIPasteboard.general
         guard board.changeCount != seenChange else { return nil }
