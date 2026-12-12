@@ -88,7 +88,7 @@ struct DetailSourceSheet: View {
         #if os(iOS)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        #else
+        #elseif os(macOS)
         .frame(minWidth: 480, idealWidth: 560, minHeight: 420, idealHeight: 520)
         #endif
         .task { sources.start(store, name: name, year: year, playing: current) }
@@ -96,9 +96,7 @@ struct DetailSourceSheet: View {
     }
 
     private func row(_ match: SourceTitleMatch.Candidate) -> some View {
-        Button {
-            dismiss()
-            onPick(match)
+        Button { onPick(match)
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
