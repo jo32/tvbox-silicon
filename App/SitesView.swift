@@ -4024,7 +4024,7 @@ struct VideoDetailView: View {
             showsChangeSource = false
             guard let config = store.subscription else { return }
             let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-            openRoute(Route { VideoDetailView(video: match.video, client: client) })
+            openRoute?(Route { VideoDetailView(video: match.video, client: client) })
         }
     }
 
@@ -4771,7 +4771,7 @@ struct VideoDetailView: View {
             }
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
             Button { if let change = embed?.changeSource { change() } else { showsChangeSource = true } } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
-                .accessibilityLabel(L10n.text("Search Other Sources")).accessibilityIdentifier("detail.searchOtherSources")
+                .accessibilityLabel(L10n.text("Change Source")).accessibilityIdentifier("detail.searchOtherSources")
         }
         .buttonStyle(.plain)
         .padding(.leading, -7)
@@ -6608,7 +6608,7 @@ struct SeasonsButton: View {
             SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, open: openRoute.map { openRoute in
                 { found in
                     showsSeasons = false
-                    openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
+                    openRoute?(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
                 }
             })
             // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
