@@ -25,6 +25,8 @@
 "Updated %@" = "Updated %@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "You can also enter another TVBox JSON subscription URL in Settings.";
 "Subscription" = "Subscription";
+"Note" = "Note";
+"Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "Subscription URL (TVBox JSON, M3U or TXT)";
 "Subscription URL" = "Subscription URL";
 "Save and Refresh" = "Save and Refresh";
@@ -3128,7 +3130,9 @@
 "Telegram channel" = "Telegram channel";
 "source" = "source";
 "sources" = "sources";
-"subscription" = "subscription";
+"Subscription" = "Subscription";
+"Note" = "Note";
+"Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "subscriptions" = "subscriptions";
 "Refresh when the app opens" = "Refresh when the app opens";
 "Paste or type a link" = "Paste or type a link";
