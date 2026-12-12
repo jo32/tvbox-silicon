@@ -922,50 +922,58 @@ private struct MacSwipeBack: NSViewRepresentable {
     var isEnabled: () -> Bool
     var goBack: () -> Void
 
-    // The monitor belongs to the app, not to this view: SwiftUI removes the background view from its
-    // window during navigation, which used to remove the monitor with it and leave the gesture dead.
-    // The view only keeps the current page's closures up to date.
-    func makeNSView(context: Context) -> NSView {
-        MacSwipeBackController.shared.update(isEnabled: isEnabled, goBack: goBack)
-        return NSView()
+    // The monitor belongs to the app, not to this view: when SwiftUI took the background view out of its window
+    // during navigation, the monitor went with it. The view still marks the area a swipe counts in (the detail
+    // column, not the sidebar) and the window it belongs to; it only hands the controller the current page's
+    // closures.
+    func makeNSView(context: Context) -> AreaView {
+        let view = AreaView()
+        MacSwipeBackController.shared.update(area: view, isEnabled: isEnabled, goBack: goBack)
+        return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        MacSwipeBackController.shared.update(isEnabled: isEnabled, goBack: goBack)
+    func updateNSView(_ view: AreaView, context: Context) {
+        MacSwipeBackController.shared.update(area: view, isEnabled: isEnabled, goBack: goBack)
+    }
+
+    final class AreaView: NSView {
+        // The page above takes every click; this view only sizes the area a swipe counts in.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
-private final class MacSwipeBackController: @unchecked Sendable {
+@MainActor private final class MacSwipeBackController {
     static let shared = MacSwipeBackController()
 
+    private weak var area: NSView?
     private var isEnabled: () -> Bool = { false }
     private var goBack: () -> Void = {}
     private var monitor: Any?
     private var tracker = SwipeBackTracker()
 
-    func update(isEnabled: @escaping () -> Bool, goBack: @escaping () -> Void) {
+    func update(area: NSView, isEnabled: @escaping () -> Bool, goBack: @escaping () -> Void) {
+        self.area = area
         self.isEnabled = isEnabled
         self.goBack = goBack
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self else { return event }
-            // The monitor callback runs on the main thread.
-            return self.handle(event)
+        // Local monitors run on the main thread.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            MainActor.assumeIsolated { MacSwipeBackController.shared.handle(event) }
         }
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
-        // a modifier makes it a zoom or the like, which stays the page's.
-        guard isEnabled(), event.window === NSApp.mainWindow, event.hasPreciseScrollingDeltas,
+        // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
+        guard let area, let window = area.window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
-              !belongsToPage(event)
+              area.bounds.contains(area.convert(event.locationInWindow, from: nil)),
+              !belongsToPage(event, in: window)
         else { return event }
-        let outcome = tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                                    directionInverted: event.isDirectionInvertedFromDevice,
-                                    starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                                    momentum: !event.momentumPhase.isEmpty)
-        switch outcome {
+        switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                             directionInverted: event.isDirectionInvertedFromDevice,
+                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
+                             momentum: !event.momentumPhase.isEmpty) {
         case .ignore:
             return event
         case .sideways:
@@ -978,12 +986,12 @@ private final class MacSwipeBackController: @unchecked Sendable {
 
     /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.
     /// The page's own scroll view only scrolls up and down, so it does not count.
-    private func belongsToPage(_ event: NSEvent) -> Bool {
-        var view = event.window?.contentView?.hitTest(event.locationInWindow)
+    private func belongsToPage(_ event: NSEvent, in window: NSWindow) -> Bool {
+        var view = window.contentView?.hitTest(event.locationInWindow)
         while let current = view {
             if current is NSTextField || current is NSTextView { return true }
             if let scroll = current as? NSScrollView, let document = scroll.documentView,
-               document.frame.width > scroll.contentView.bounds.width + 40 { return true }
+               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
             view = current.superview
         }
         return false
