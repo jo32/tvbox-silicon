@@ -2680,8 +2680,9 @@ private struct ClipboardSubscriptions: ViewModifier {
     nonisolated private static func hasWebLink() async -> Bool {
         #if os(iOS)
         await withCheckedContinuation { continuation in
-            UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { @Sendable result in
-                continuation.resume(returning: (try? result.get())?.contains(.probableWebURL) ?? false)
+            UIPasteboard.general.detectPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) { @Sendable result in
+                let found = (try? result.get())?.contains(\UIPasteboard.DetectedValues.probableWebURL) ?? false
+                continuation.resume(returning: found)
             }
         }
         #else
