@@ -159,34 +159,34 @@ struct MusicStudioNowPlaying<Menu: View>: View {
 /// The Studio skin's colours.
 /// Studio's ground, for Now Playing's wait while it opens (`MusicNowPlayingWait`).
 enum MusicStudioLook {
-    static let ground: Color { Studio.ground }
+    static let ground: Color = Studio.ground
 }
 
 private enum Studio {
     static var red: Color { Color(red: 0.93, green: 0.2, blue: 0.2) }
     /// Studio follows the appearance (#6331): the same soft greys, inverted in the dark.
-    static let ink: Color { adaptive(light: 0.07, dark: 0.93) }
-    static let grey: Color { adaptive(light: 0.55, dark: 0.62) }
-    static let ground: Color { adaptive(light: (0.925, 0.925, 0.94), dark: (0.09, 0.09, 0.10)) }
-    static let cardTop: Color { adaptive(light: 0.995, dark: 0.17) }
-    static let cardBottom: Color { adaptive(light: 0.965, dark: 0.13) }
-    static let knobTop: Color { adaptive(light: 1, dark: 0.34) }
-    static let knobBottom: Color { adaptive(light: 0.93, dark: 0.24) }
-    static let surface: Color { adaptive(light: 0.975, dark: 0.18) }
-    static let pill: Color { adaptive(light: 0.95, dark: 0.22) }
-    static let pillStroke: Color { adaptive(light: 0.82, dark: 0.32) }
-    static let pillLabel: Color { adaptive(light: 0.4, dark: 0.68) }
-    static let track: Color { adaptive(light: 0.84, dark: 0.30) }
-    static let dots: Color { adaptive(light: 0.8, dark: 0.32) }
-    static let faint: Color { adaptive(light: 0.5, dark: 0.62) }
-    static let highlight: Color { adaptive(light: 1, dark: 0.28) }
-    static let volumeInner: Color { adaptive(light: 0.9, dark: 0.24) }
-    static let volumeIcon: Color { adaptive(light: 0.3, dark: 0.75) }
-    static let tick: Color { adaptive(light: 0.55, dark: 0.55) }
-    static let tickShort: Color { adaptive(light: 0.72, dark: 0.44) }
-    static let playGlyph: Color { adaptive(light: 1, dark: 0.09) }
-    static let glow: Color { adaptive(light: (1, 1, 1), dark: (0.22, 0.22, 0.26)) }
-    static let tint: Color { adaptive(light: (0.86, 0.86, 0.92), dark: (0.10, 0.10, 0.14)) }
+    static let ink: Color = adaptive(light: 0.07, dark: 0.93)
+    static let grey: Color = adaptive(light: 0.55, dark: 0.62)
+    static let ground: Color = adaptive(light: (0.925, 0.925, 0.94), dark: (0.09, 0.09, 0.10))
+    static let cardTop: Color = adaptive(light: 0.995, dark: 0.17)
+    static let cardBottom: Color = adaptive(light: 0.965, dark: 0.13)
+    static let knobTop: Color = adaptive(light: 1, dark: 0.34)
+    static let knobBottom: Color = adaptive(light: 0.93, dark: 0.24)
+    static let surface: Color = adaptive(light: 0.975, dark: 0.18)
+    static let pill: Color = adaptive(light: 0.95, dark: 0.22)
+    static let pillStroke: Color = adaptive(light: 0.82, dark: 0.32)
+    static let pillLabel: Color = adaptive(light: 0.4, dark: 0.68)
+    static let track: Color = adaptive(light: 0.84, dark: 0.30)
+    static let dots: Color = adaptive(light: 0.8, dark: 0.32)
+    static let faint: Color = adaptive(light: 0.5, dark: 0.62)
+    static let highlight: Color = adaptive(light: 1, dark: 0.28)
+    static let volumeInner: Color = adaptive(light: 0.9, dark: 0.24)
+    static let volumeIcon: Color = adaptive(light: 0.3, dark: 0.75)
+    static let tick: Color = adaptive(light: 0.55, dark: 0.55)
+    static let tickShort: Color = adaptive(light: 0.72, dark: 0.44)
+    static let playGlyph: Color = adaptive(light: 1, dark: 0.09)
+    static let glow: Color = adaptive(light: (1, 1, 1), dark: (0.22, 0.22, 0.26))
+    static let tint: Color = adaptive(light: (0.86, 0.86, 0.92), dark: (0.10, 0.10, 0.14))
 
     private static func adaptive(light: Double, dark: Double) -> Color {
         adaptive(light: (light, light, light), dark: (dark, dark, dark))
