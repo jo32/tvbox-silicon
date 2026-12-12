@@ -163,7 +163,9 @@ extension Site {
         guard !trimmedAPI.isEmpty else { return nil }
         let resolvedAPI: String
         if trimmedAPI.hasPrefix("./") || trimmedAPI.hasPrefix("../") || trimmedAPI.hasPrefix("//") {
-            resolvedAPI = WebAddress.resolve(trimmedAPI, relativeTo: origin).absoluteString
+            // An address that can't be resolved names no file to compare: never a repeat.
+            guard let resolved = try? WebAddress.resolve(trimmedAPI, relativeTo: origin) else { return nil }
+            resolvedAPI = resolved.absoluteString
         } else {
             resolvedAPI = trimmedAPI
         }
