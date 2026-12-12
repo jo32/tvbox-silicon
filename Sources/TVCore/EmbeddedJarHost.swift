@@ -14,7 +14,8 @@ private func nativePluginRequest(_ resources: UnsafePointer<CChar>, _ request: U
 /// long-lived desktop JVM (`PluginProcess`), which has a JIT and needs no embedding.
 public actor EmbeddedJarHost {
     public static let shared = EmbeddedJarHost()
-    public static let searchWidth = 5
+    /// Plugin searches at once: the Java lane of `SearchWidths`, 5 unless the viewer changed it.
+    public static var searchWidth: Int { SearchWidths.width(.java) }
     public static var available: Bool {
         #if os(macOS)
         PluginProcess.available

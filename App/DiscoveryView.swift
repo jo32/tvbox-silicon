@@ -904,6 +904,7 @@ struct GlobalSearchView: View {
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
+            SearchWidthMenu()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")

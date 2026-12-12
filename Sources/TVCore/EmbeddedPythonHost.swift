@@ -18,7 +18,7 @@ public actor EmbeddedPythonHost {
               Bundle.main.url(forResource: "host", withExtension: "py", subdirectory: "PythonHost") != nil else { return false }
         return FileManager.default.fileExists(atPath: frameworks.appendingPathComponent("Python.framework/Python").path)
     }()
-    private let worker = SerializedPluginWorker(timeout: 150, width: EmbeddedJarHost.searchWidth, abandon: { resources, id in
+    private let worker = SerializedPluginWorker(timeout: 150, width: SearchWidths.width(.python), abandon: { resources, id in
         let json = "{\"command\":\"cancel\",\"request\":\"\(id)\"}"
         resources.withCString { resources in
             json.withCString { json in

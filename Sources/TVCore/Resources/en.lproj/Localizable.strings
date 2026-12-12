@@ -3894,3 +3894,7 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
+"Simultaneous Searches" = "Simultaneous Searches";
+"%@ (Default)" = "%@ (Default)";
+"Restore Defaults" = "Restore Defaults";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network.";
