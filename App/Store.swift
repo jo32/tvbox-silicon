@@ -826,6 +826,21 @@ import TVCore
                 let saved = try AListServers.add(servers)
                 notice = saved.count == 1 ? L10n.text("Added the AList server %@. Browse it in Cloud Files.", saved[0].name)
                     : L10n.text("Added %lld AList servers. Browse them in Cloud Files.", saved.count)
+            case .feed(let address, let document):
+                // An RSS/Atom feed feeds the RSS section (#6035); adding it again refreshes it.
+                let known = FeedLibrary.shared.subscription(address) != nil
+                let feed = FeedLibrary.shared.add(address, document: document)
+                notice = known ? L10n.text("“%@” is already added; its articles were refreshed.", feed.title)
+                    : L10n.text("Added the RSS feed “%@” (%lld articles). Read it in RSS.", feed.title, document.items.count)
+            case .feedList(let outlines):
+                // An OPML list adds every feed it names at once (#6035); their articles arrive on
+                // each feed's first refresh, so importing a directory fetches nothing more.
+                var added = 0
+                for outline in outlines where FeedLibrary.shared.add(outline.address, title: outline.title) { added += 1 }
+                notice = added == outlines.count
+                    ? L10n.text("Added %lld RSS feeds from this list. Read them in RSS.", added)
+                    : L10n.text("Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.",
+                                added, outlines.count - added)
             }
             if address == nil { subscriptionAddress = ""; subscriptionName = "" }
             saveSubscriptionList()
@@ -1140,6 +1155,10 @@ import TVCore
                 subscriptionErrors[entry.address] = L10n.text("This address is now an AList server. Add it again to browse it in Cloud Files.")
             case .success(.lxMusicSource):
                 subscriptionErrors[entry.address] = L10n.text("This address is now an LX Music source. Add it again to play music through it.")
+            case .success(.feed):
+                subscriptionErrors[entry.address] = L10n.text("This address is now an RSS feed. Add it again to read it in RSS.")
+            case .success(.feedList):
+                subscriptionErrors[entry.address] = L10n.text("This address is now a list of RSS feeds (OPML). Add it again to import them.")
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
                 subscriptionErrors[entry.address] = error.localizedDescription
