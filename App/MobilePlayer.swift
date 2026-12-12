@@ -2130,7 +2130,9 @@ struct SeekBar<Accessory: View>: View {
     @ViewBuilder private func time(_ value: Double, duration: Double) -> some View {
         let label = Text(Self.format(value) + " / " + Self.format(duration))
         if oneRow {
-            ZStack(alignment: .leading) {
+            // Centred in the room the longest time needs (#6182): left-aligned, the
+            // shorter "37:48 / 1:48:54" sat off-centre with empty glass trailing it.
+            ZStack(alignment: .center) {
                 // The room the time needs at its longest: the duration on both sides.
                 Text(Self.format(duration) + " / " + Self.format(duration)).hidden()
                 label
