@@ -308,9 +308,20 @@ struct MoreView: View {
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
         case .favorites: store.visibleFavorites.count
-        case .downloads: DownloadLibrary.shared.items.count
+        case .downloads:
+            // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
+            // show only videos, so a cache holding just one downloaded song read as 0 (#6195).
+            DownloadLibrary.shared.items.count + MusicDownloadLibrary.shared.items.count + Self.cachedComics
         default: nil
         }
+    }
+
+    private static var cachedComics: Int {
+        #if os(tvOS)
+        0
+        #else
+        ComicDownloadLibrary.shared.items.count
+        #endif
     }
 }
 
