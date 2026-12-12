@@ -915,6 +915,11 @@ struct PlaybackView: View {
                 .frame(maxWidth: 300)
                 .foregroundStyle(.white)
                 .padding(verticalSizeClass == .compact ? 16 : 32)
+                // Centred on the screen, not in the safe area: in landscape the home indicator's
+                // inset lifted the column half its height, so the title sat against the toolbar
+                // and the prompt read as off-centre (#6222). The wait layer already bleeds.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
                 .environment(\.colorScheme, .dark)
                 .onChange(of: session.error) { showsErrorDetails = false }
             }
@@ -2846,6 +2851,11 @@ private struct DesktopPlaybackView: View {
                 // Over the logo and the seek bar while they show.
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                     .animation(.smooth(duration: 0.25), value: showsChrome)
+                // The intro just skipped (with Undo) and the outro countdown (with Cancel), as the phone and iPad show them (#6042).
+                if session.skipNotice != nil, !pip.active, playingOn == nil {
+                    SkipNoticeView(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
+                        .animation(.smooth(duration: 0.25), value: showsChrome)
+                }
                 DesktopBoostLabel(session: session)
                 // With Always Show on, the time and battery stay in the corner while the controls are hidden; while they
                 // show, the top row has them (#3327, #3061).
@@ -3098,9 +3108,7 @@ private struct DesktopPlaybackView: View {
             SeekBar(clock: clock, moving: showsChrome && !session.paused, hold: { scrubbing = $0; idle.hold($0) }, sought: { idle.poke() },
                     marks: session.chapters.map(\.start),
                     // Where the intro ends and the outro starts while skipping is on (#4420).
-                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : [],
-                    // The time, the bar and the buttons in one row: a Mac window is wide enough.
-                    oneRow: true) { accessory }
+                    skipMarks: session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []) { accessory }
                 // Gone mid-drag (the next episode began): what made way for the frame comes back.
                 .onDisappear { scrubbing = false; idle.hold(false) }
         } else if let duration = session.replayProgressDuration {

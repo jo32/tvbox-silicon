@@ -1630,6 +1630,7 @@
 "p. %d" = "第 %d 页";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "网站正在限制访问频率，请稍等一分钟后再试。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "无法与该源建立安全连接。请检查网络或代理后重试；如果是 jsDelivr 仓库地址，可换一个镜像域名。";
 "The site asked to slow down. Continuing in %d s…" = "网站要求放慢请求，%d 秒后继续…";
 "Browse Comics" = "浏览漫画";
 "Add comic sources under Sources › Comic Sources to read comics here." = "在 点播源 › 漫画源 中添加漫画源后，即可在这里看漫画。";

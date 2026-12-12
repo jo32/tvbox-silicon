@@ -590,61 +590,82 @@ struct MusicTrackRow: View {
         return Button {
             if picking, let picker { picker.toggle(track) } else { action() }
         } label: {
-            HStack(spacing: MusicLayout.gap) {
-                if picking { MusicPickMark(on: picker?.contains(track) == true) }
-                if let number {
-                    Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
-                } else {
-                    MusicArtwork(url: track.artwork, size: MusicLayout.art)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(track.displayTitle).font(.headline).lineLimit(1)
-                        .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                    Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
-                if current { MusicActivityMark() }
-                // A slot for the download state on every row, saved or not, and lengths at least as wide
-                // as "00:00", trailing: the marks and the lengths each stay in a column.
-                Group {
-                    if let saved = MusicDownloadLibrary.shared.item(for: track) { DownloadState(status: saved.status, fraction: saved.fraction) }
-                }
-                .frame(width: DownloadState.size * 1.2)
-                #if os(tvOS)
-                if showsFavoriteMark, store.favorites.contains(.music(track)) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: DownloadState.size, weight: .semibold))
-                        .foregroundStyle(Brand.rose)
-                        .accessibilityHidden(true)
-                }
-                #endif
-                if let duration = track.duration {
-                    ZStack(alignment: .trailing) {
-                        Text(verbatim: "00:00").hidden()
-                        Text(MusicTime.text(duration))
-                    }
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, number == nil ? 6 : 10)
-            .contentShape(Rectangle())
+            label(picking: picking, current: current)
         }
         .glassRow()
         // On Apple TV, a long press. In edit mode it acts on every picked song there; elsewhere edit mode has the bar.
+        #if os(iOS)
+        // The row itself has no background on iOS, so the system's own preview let the rows under it show through
+        // and their titles overlapped the lifted row's (#6203); the preview draws the same row on an opaque surface.
         .contextMenu {
-            if picking {
-                #if os(tvOS)
-                if let picker { MusicPickerActions(picker: picker, tracks: pickable) }
-                #endif
-            } else {
-                menu
-            }
+            menuContent(picking: picking)
+        } preview: {
+            label(picking: picking, current: current)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
+                .background { Surface() }
         }
+        #else
+        .contextMenu {
+            menuContent(picking: picking)
+        }
+        #endif
         .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
         .accessibilityAddTraits(picking && picker?.contains(track) == true ? .isSelected : [])
+    }
+
+    @ViewBuilder private func menuContent(picking: Bool) -> some View {
+        if picking {
+            #if os(tvOS)
+            if let picker { MusicPickerActions(picker: picker, tracks: pickable) }
+            #endif
+        } else {
+            menu
+        }
+    }
+
+    private func label(picking: Bool, current: Bool) -> some View {
+        HStack(spacing: MusicLayout.gap) {
+            if picking { MusicPickMark(on: picker?.contains(track) == true) }
+            if let number {
+                Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
+            } else {
+                MusicArtwork(url: track.artwork, size: MusicLayout.art)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.displayTitle).font(.headline).lineLimit(1)
+                    .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
+                Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
+            if current { MusicActivityMark() }
+            // A slot for the download state on every row, saved or not, and lengths at least as wide
+            // as "00:00", trailing: the marks and the lengths each stay in a column.
+            Group {
+                if let saved = MusicDownloadLibrary.shared.item(for: track) { DownloadState(status: saved.status, fraction: saved.fraction) }
+            }
+            .frame(width: DownloadState.size * 1.2)
+            #if os(tvOS)
+            if showsFavoriteMark, store.favorites.contains(.music(track)) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: DownloadState.size, weight: .semibold))
+                    .foregroundStyle(Brand.rose)
+                    .accessibilityHidden(true)
+            }
+            #endif
+            if let duration = track.duration {
+                ZStack(alignment: .trailing) {
+                    Text(verbatim: "00:00").hidden()
+                    Text(MusicTime.text(duration))
+                }
+                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, number == nil ? 6 : 10)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private var menu: some View {

@@ -2,7 +2,7 @@ import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
 import { findSite, spiderURL, runtimeOf, kindOf, sniffSites } from '../subscription.mjs';
 import { createCaller } from '../callers.mjs';
-import { device, sandboxMode, printFailure } from './common.mjs';
+import { callTimeout, device, sandboxMode, printFailure } from './common.mjs';
 import { bold, dim, green, cyan, out, err } from '../log.mjs';
 import { episodesOf } from '../pipeline.mjs';
 
@@ -38,6 +38,7 @@ const METHODS = ['home', 'category', 'detail', 'search', 'play', 'init', 'explor
 
 export default async function run(argv) {
     const { options, positional } = parse(argv, { boolean: ['raw', 'verbose', 'exact'], value: ['device', 'api', 'ext', 'timeout', 'simulator', 'sandbox', 'filters'], alias: { v: 'verbose' } });
+    const timeout = callTimeout(options);
     const [input, ...rest] = positional;
     let siteName, method, args;
     const at = rest.findIndex(word => METHODS.includes(word));
@@ -57,7 +58,7 @@ export default async function run(argv) {
     const dev = device(options);
     if (!options.raw) err(dim(`${site.name ?? site.key} · ${kindOf(site)} · ${method} · device ${dev}`));
     const caller = await createCaller({ site, origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox: sandboxMode(options), exact: options.simulator ?? (options.exact ? true : undefined),
-        timeout: Number(options.timeout ?? 0) || undefined, onLog: options.verbose && !options.raw ? text => process.stderr.write(dim(text)) : undefined });
+        timeout, onLog: options.verbose && !options.raw ? text => process.stderr.write(dim(text)) : undefined });
     if (caller.note && !options.raw) err(dim(caller.note));
     try {
         const { result, log, ms } = await caller.call(params);
