@@ -1829,6 +1829,7 @@ private struct PlayerSubtitleItems: View {
 }
 
 /// A subtitle track that runs ahead of its picture (#599): each step holds it back half a second.
+/// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
 private struct PlayerSubtitleDelayMenu: View {
     let session: PlaybackSession
 
@@ -1839,12 +1840,15 @@ private struct PlayerSubtitleDelayMenu: View {
                 SubtitleDelay.save(session.subtitles.delay - SubtitleDelay.step)
             }
             .disabled(session.subtitles.delay <= SubtitleDelay.range.lowerBound)
+            .menuActionDismissBehavior(.disabled)
             Button(String(format: "%+.1f s", SubtitleDelay.step)) {
                 SubtitleDelay.save(session.subtitles.delay + SubtitleDelay.step)
             }
             .disabled(session.subtitles.delay >= SubtitleDelay.range.upperBound)
+            .menuActionDismissBehavior(.disabled)
             if session.subtitles.delay != 0 {
                 Button(L10n.text("Reset")) { SubtitleDelay.save(0) }
+                    .menuActionDismissBehavior(.disabled)
             }
         } label: { Label(L10n.text("Subtitle Delay"), systemImage: "clock.arrow.2.circlepath") }
     }
