@@ -13,12 +13,15 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     public var added: Date
     /// When its articles were last fetched; nil while an OPML-added feed has never been fetched.
     public var updated: Date?
+    /// How many of its cached articles are unread, kept with the list so counts need no article read; nil in a
+    /// list saved before the count was kept, until `FeedLibrary` counts it.
+    public var unread: Int?
     public var id: URL { address }
 
     public init(address: URL, title: String, site: URL? = nil, summary: String? = nil, image: URL? = nil,
-                added: Date = Date(), updated: Date? = nil) {
+                added: Date = Date(), updated: Date? = nil, unread: Int? = nil) {
         self.address = address; self.title = title; self.site = site; self.summary = summary
-        self.image = image; self.added = added; self.updated = updated
+        self.image = image; self.added = added; self.updated = updated; self.unread = unread
     }
 }
 
@@ -95,12 +98,20 @@ public enum OPMLParser {
 
 /// The feeds the viewer subscribed to, their cached articles and which of them have been read
 /// (#6035). A feed is added like any subscription (Add Subscription detects it, and an OPML list
-/// adds every feed it names) and will feed the RSS section. Files, not UserDefaults: a feed's
+/// adds every feed it names) and feeds the RSS section. Files, not UserDefaults: a feed's
 /// articles run to hundreds of kilobytes, and tvOS defaults have a low ceiling.
+///
+/// Only the list of feeds, with each feed's unread count, stays in memory. Articles stay on disk: lists read a
+/// light copy of a feed's articles (titles, dates, short summaries) when they show it, and the reader reads one
+/// article's full text when it opens. An OPML directory can subscribe thousands of feeds, and holding every
+/// one's articles and HTML from launch would cost hundreds of megabytes.
 public final class FeedLibrary: @unchecked Sendable {
     public static let shared = FeedLibrary()
-    /// Posted on the main queue when subscriptions, articles or read state change.
+
+    /// Posted on the main queue when subscriptions, articles or read state change. `userInfo["articles"]` is false
+    /// when only read state changed, which lists that already show the change need not read again.
     public static let changedNotification = Notification.Name("FeedLibrary.changed")
+
     /// The most articles kept per feed. A feed's own window is usually far smaller (plink's run
     /// about twenty); this keeps a prolific feed's cache bounded without dropping its recent past.
     public static let maxArticlesPerFeed = 200
@@ -112,31 +123,42 @@ public final class FeedLibrary: @unchecked Sendable {
     /// feed lists again does not come back unread.
     private static let maxReadKeysPerFeed = 1_000
 
-    /// Where the RSS section keeps its files, as the Novels section keeps its own.
+    /// Where the RSS section keeps its files, as the Novels section keeps its own. QA runs with `-qaIsolatedData`
+    /// keep feeds of their own beside it, so a test never reads or changes the viewer's.
     public static var defaultRoot: URL {
+        let folder = UserDefaults.standard.bool(forKey: "qaIsolatedData") ? "com.tvbox.yingxia/Feeds-QA" : "com.tvbox.yingxia/Feeds"
         #if os(tvOS)
         // tvOS apps have no persistent Application Support; Caches is what they keep.
-        URL.cachesDirectory.appending(path: "com.tvbox.yingxia/Feeds", directoryHint: .isDirectory)
+        return URL.cachesDirectory.appending(path: folder, directoryHint: .isDirectory)
         #else
-        URL.applicationSupportDirectory.appending(path: "com.tvbox.yingxia/Feeds", directoryHint: .isDirectory)
+        return URL.applicationSupportDirectory.appending(path: folder, directoryHint: .isDirectory)
         #endif
     }
 
-    /// One feed's cached articles and read keys, newest first.
+    /// One feed's cached articles and read keys, newest first. Stored twice: in full (`Articles/`, for the
+    /// reader) and as listing copies without the full text (`Lists/`, for lists and counts).
     private struct Cache: Codable {
         var items: [FeedDocument.Item] = []
         /// Read item keys, oldest marked first, so the cap drops the longest-read.
         var read: [String] = []
+
+        var unread: Int {
+            let read = Set(read)
+            return items.count { !read.contains($0.id) }
+        }
+        var listing: Cache { Cache(items: items.map(\.listing), read: read) }
     }
 
+    /// Guards `listed`; held only briefly, never across file work.
     private let lock = NSLock()
+    /// Serialises the read-modify-write of article files, so two changes to one feed never lose either.
+    private let fileLock = NSLock()
     private var listed: [FeedSubscription]
-    private var caches: [URL: Cache] = [:]
     private let root: URL
     private var feedsFile: URL { root.appendingPathComponent("feeds.json") }
-    private var folder: URL { root.appendingPathComponent("Articles", isDirectory: true) }
-    private func file(_ address: URL) -> URL {
-        folder.appendingPathComponent(PluginChecksum.sha256(Data(address.absoluteString.utf8)) + ".json")
+    private func file(_ address: URL, in folder: String) -> URL {
+        root.appendingPathComponent(folder, isDirectory: true)
+            .appendingPathComponent(PluginChecksum.sha256(Data(address.absoluteString.utf8)) + ".json")
     }
 
     /// `root` is the RSS section's folder; tests pass their own.
@@ -144,35 +166,24 @@ public final class FeedLibrary: @unchecked Sendable {
         self.root = root
         listed = (try? JSONDecoder().decode([FeedSubscription].self,
                                              from: Data(contentsOf: root.appendingPathComponent("feeds.json")))) ?? []
-        // Article caches load off the main thread, as the book source lists do; a lookup that
-        // needs one before it arrives reads its file itself (`cacheLocked`).
-        let saved = listed.map(\.address)
-        let files = Dictionary(saved.map { ($0, root.appendingPathComponent("Articles", isDirectory: true)
-            .appendingPathComponent(PluginChecksum.sha256(Data($0.absoluteString.utf8)) + ".json")) },
-                               uniquingKeysWith: { first, _ in first })
-        loading = Task.detached(priority: .userInitiated) { [weak self] in
-            var read: [URL: Cache] = [:]
-            for address in saved {
-                if let file = files[address], let data = try? Data(contentsOf: file),
-                   let cache = try? JSONDecoder().decode(Cache.self, from: data) {
-                    read[address] = cache
-                }
-            }
-            guard let self, !read.isEmpty else { return }
-            self.lock.withLock {
-                // A feed refreshed meanwhile is newer; a feed removed meanwhile stays removed.
-                for (address, cache) in read where self.caches[address] == nil
-                    && self.listed.contains(where: { $0.address == address }) {
-                    self.caches[address] = cache
-                }
-            }
-            self.changed()
+        // A list saved before it kept unread counts: count them once, off the main thread, a feed at a time.
+        let uncounted = listed.filter { $0.unread == nil }.map(\.address)
+        if !uncounted.isEmpty {
+            Task.detached(priority: .utility) { [weak self] in self?.count(uncounted) }
         }
     }
 
-    private var loading: Task<Void, Never>?
-    /// Returns once the saved article caches are read.
-    public func loaded() async { await loading?.value }
+    private func count(_ feeds: [URL]) {
+        var counts: [URL: Int] = [:]
+        for address in feeds { counts[address] = listCache(address).unread }
+        lock.withLock {
+            for index in listed.indices where listed[index].unread == nil {
+                listed[index].unread = counts[listed[index].address] ?? 0
+            }
+            saveLocked()
+        }
+        changed(articles: false)
+    }
 
     public var subscriptions: [FeedSubscription] { lock.withLock { listed } }
     public var isEmpty: Bool { lock.withLock { listed.isEmpty } }
@@ -180,31 +191,37 @@ public final class FeedLibrary: @unchecked Sendable {
         lock.withLock { listed.first { $0.address == address } }
     }
 
-    /// A feed's cached articles, newest first.
+    /// A feed's articles for a list, newest first: titles, dates and short summaries, without the full text
+    /// (`item(_:in:)` reads that). Reads a file: call it off the main thread.
     public func articles(in feed: URL) -> [FeedArticle] {
-        lock.withLock {
-            let cache = cacheLocked(feed)
-            let read = Set(cache.read)
-            return cache.items.map { FeedArticle(feed: feed, item: $0, read: read.contains($0.id)) }
+        let cache = listCache(feed)
+        let read = Set(cache.read)
+        return cache.items.map { FeedArticle(feed: feed, item: $0.listing, read: read.contains($0.id)) }
+    }
+
+    /// The newest `limit` articles across every feed, for lists. The feeds are read one at a time and only the
+    /// newest `limit` are kept between them, so a large directory of feeds never sits in memory together.
+    public func newestArticles(limit: Int) -> [FeedArticle] {
+        var kept: [FeedArticle] = []
+        for feed in subscriptions where feed.updated != nil {
+            kept = Array(Self.newestFirst(kept + articles(in: feed.address)).prefix(limit))
         }
+        return kept
     }
 
     /// Every feed's cached articles together, newest first; undated ones keep their feed's order
     /// after the dated ones.
-    public var allArticles: [FeedArticle] {
-        let feeds = subscriptions
-        return Self.newestFirst(feeds.flatMap { articles(in: $0.address) })
+    public var allArticles: [FeedArticle] { newestArticles(limit: .max) }
+
+    /// One article in full, as the reader shows it: read from the feed's file when it opens, never kept here.
+    public func item(_ id: String, in feed: URL) -> FeedDocument.Item? {
+        (try? Data(contentsOf: file(feed, in: "Articles")))
+            .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) }?
+            .items.first { $0.id == id }
     }
 
-    public func unreadCount(in feed: URL) -> Int {
-        lock.withLock {
-            let cache = cacheLocked(feed)
-            let read = Set(cache.read)
-            return cache.items.count { !read.contains($0.id) }
-        }
-    }
-
-    public var unreadCount: Int { subscriptions.reduce(0) { $0 + unreadCount(in: $1.address) } }
+    public func unreadCount(in feed: URL) -> Int { subscription(feed)?.unread ?? 0 }
+    public var unreadCount: Int { subscriptions.reduce(0) { $0 + ($1.unread ?? 0) } }
 
     // MARK: Adding and removing
 
@@ -213,25 +230,27 @@ public final class FeedLibrary: @unchecked Sendable {
     /// is updated in place. Adding a feed already subscribed is how it is refreshed by hand.
     @discardableResult
     public func add(_ address: URL, document: FeedDocument) -> FeedSubscription {
-        let subscription: FeedSubscription = lock.withLock {
-            var cache = cacheLocked(address)
+        let unread: Int = fileLock.withLock {
+            var cache = fullCache(address)
             cache.items = Self.merged(existing: cache.items, incoming: document.items)
-            caches[address] = cache
-            saveLocked(cache, for: address)
-            let known = listed.first { $0.address == address }
-            var next = known ?? FeedSubscription(address: address, title: "")
+            write(cache, for: address)
+            return cache.unread
+        }
+        let subscription: FeedSubscription = lock.withLock {
+            var next = listed.first { $0.address == address } ?? FeedSubscription(address: address, title: "")
             if !document.title.isEmpty { next.title = document.title }
             if next.title.isEmpty { next.title = address.host() ?? address.absoluteString }
             if let site = document.link { next.site = site }
             if let summary = document.summary { next.summary = summary }
             if let image = document.image { next.image = image }
             next.updated = Date()
+            next.unread = unread
             if let index = listed.firstIndex(where: { $0.address == address }) { listed[index] = next }
             else { listed.append(next) }
             saveLocked()
             return next
         }
-        changed()
+        changed(articles: true)
         Diagnostics.shared.record(.info, "feed.add",
                                   "host=\(address.host() ?? "-") articles=\(document.items.count)")
         return subscription
@@ -242,26 +261,40 @@ public final class FeedLibrary: @unchecked Sendable {
     /// a list again adds only what is new.
     @discardableResult
     public func add(_ address: URL, title: String) -> Bool {
-        let added: Bool = lock.withLock {
-            guard !listed.contains(where: { $0.address == address }) else { return false }
-            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            listed.append(FeedSubscription(address: address,
-                                           title: name.isEmpty ? (address.host() ?? address.absoluteString) : name))
-            saveLocked()
-            return true
+        add([FeedOutline(title: title, address: address)]) == 1
+    }
+
+    /// Adds every feed an OPML list names, as `add(_:title:)` adds one, saving the list once. Returns how many
+    /// were new.
+    @discardableResult
+    public func add(_ outlines: [FeedOutline]) -> Int {
+        let added: Int = lock.withLock {
+            var known = Set(listed.map(\.address))
+            var added = 0
+            for outline in outlines where known.insert(outline.address).inserted {
+                let name = outline.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                listed.append(FeedSubscription(address: outline.address,
+                                               title: name.isEmpty ? (outline.address.host() ?? outline.address.absoluteString) : name,
+                                               unread: 0))
+                added += 1
+            }
+            if added > 0 { saveLocked() }
+            return added
         }
-        if added { changed() }
+        if added > 0 { changed(articles: false) }
         return added
     }
 
     public func remove(_ address: URL) {
         lock.withLock {
             listed.removeAll { $0.address == address }
-            caches[address] = nil
             saveLocked()
         }
-        try? FileManager.default.removeItem(at: file(address))
-        changed()
+        fileLock.withLock {
+            try? FileManager.default.removeItem(at: file(address, in: "Articles"))
+            try? FileManager.default.removeItem(at: file(address, in: "Lists"))
+        }
+        changed(articles: true)
     }
 
     // MARK: Refreshing
@@ -281,33 +314,42 @@ public final class FeedLibrary: @unchecked Sendable {
     // MARK: Read state
 
     public func setRead(_ read: Bool, feed: URL, item: String) {
-        lock.withLock {
-            var cache = cacheLocked(feed)
+        updateReadState(of: feed) { cache in
             if read {
                 if !cache.read.contains(item) { cache.read.append(item) }
-                if cache.read.count > Self.maxReadKeysPerFeed {
-                    cache.read.removeFirst(cache.read.count - Self.maxReadKeysPerFeed)
-                }
             } else {
                 cache.read.removeAll { $0 == item }
             }
-            caches[feed] = cache
-            saveLocked(cache, for: feed)
         }
-        changed()
     }
 
     public func markAllRead(in feed: URL) {
-        lock.withLock {
-            var cache = cacheLocked(feed)
-            for item in cache.items where !cache.read.contains(item.id) { cache.read.append(item.id) }
+        updateReadState(of: feed) { cache in
+            let read = Set(cache.read)
+            for item in cache.items where !read.contains(item.id) { cache.read.append(item.id) }
+        }
+    }
+
+    private func updateReadState(of feed: URL, _ change: (inout Cache) -> Void) {
+        let unread: Int = fileLock.withLock {
+            // Read state is in both copies; the listing copy is the small one to read, and both are written.
+            var cache = listCache(feed)
+            change(&cache)
             if cache.read.count > Self.maxReadKeysPerFeed {
                 cache.read.removeFirst(cache.read.count - Self.maxReadKeysPerFeed)
             }
-            caches[feed] = cache
-            saveLocked(cache, for: feed)
+            var full = fullCache(feed)
+            full.read = cache.read
+            write(full, for: feed)
+            return cache.unread
         }
-        changed()
+        lock.withLock {
+            if let index = listed.firstIndex(where: { $0.address == feed }), listed[index].unread != unread {
+                listed[index].unread = unread
+                saveLocked()
+            }
+        }
+        changed(articles: false)
     }
 
     // MARK: Merging
@@ -345,13 +387,25 @@ public final class FeedLibrary: @unchecked Sendable {
 
     // MARK: Files
 
-    /// A feed's cache, read from its file when the background load hasn't reached it; callers hold `lock`.
-    private func cacheLocked(_ address: URL) -> Cache {
-        if let cache = caches[address] { return cache }
-        let cache = (try? Data(contentsOf: file(address)))
+    /// A feed's listing copy; made from the full copy when there is none yet.
+    private func listCache(_ address: URL) -> Cache {
+        if let data = try? Data(contentsOf: file(address, in: "Lists")),
+           let cache = try? JSONDecoder().decode(Cache.self, from: data) { return cache }
+        return fullCache(address).listing
+    }
+
+    private func fullCache(_ address: URL) -> Cache {
+        (try? Data(contentsOf: file(address, in: "Articles")))
             .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) } ?? Cache()
-        caches[address] = cache
-        return cache
+    }
+
+    /// Writes both copies of a feed's cache; callers hold `fileLock`.
+    private func write(_ cache: Cache, for address: URL) {
+        for (folder, copy) in [("Articles", cache), ("Lists", cache.listing)] {
+            let target = file(address, in: folder)
+            try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(copy) { try? data.write(to: target, options: .atomic) }
+        }
     }
 
     /// Writes the subscription list; callers hold `lock`.
@@ -360,12 +414,19 @@ public final class FeedLibrary: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(listed) { try? data.write(to: feedsFile, options: .atomic) }
     }
 
-    private func saveLocked(_ cache: Cache, for address: URL) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(cache) { try? data.write(to: file(address), options: .atomic) }
+    private func changed(articles: Bool) {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.changedNotification, object: nil, userInfo: ["articles": articles])
+        }
     }
+}
 
-    private func changed() {
-        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changedNotification, object: nil) }
+extension FeedDocument.Item {
+    /// The item as lists show it: no full text, and the summary cut to what a row has room for.
+    var listing: FeedDocument.Item {
+        var item = self
+        item.content = nil
+        if let summary, summary.count > 280 { item.summary = String(summary.prefix(280)) }
+        return item
     }
 }

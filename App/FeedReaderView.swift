@@ -7,15 +7,15 @@ import TVCore
 struct FeedReaderView: View {
     let article: FeedArticle
     let feedTitle: String
-    /// Worked out once: stripping the article's HTML on every redraw would stutter scrolling.
-    private let paragraphs: [String]
+    /// The article's text, read from the feed's file when the page opens (lists hold no full text) and stripped
+    /// of its HTML once, off the main thread; let go when the page closes.
+    @State private var paragraphs: [String]?
     @State private var store = FeedStore.shared
     @Environment(\.openURL) private var openURL
 
     init(article: FeedArticle, feedTitle: String) {
         self.article = article
         self.feedTitle = feedTitle
-        paragraphs = article.item.paragraphs
     }
 
     var body: some View {
@@ -30,10 +30,10 @@ struct FeedReaderView: View {
                 }
                 controls
                 Divider()
-                if paragraphs.isEmpty {
+                if let paragraphs, paragraphs.isEmpty {
                     Text(L10n.text("This article has no text in the feed."))
                         .font(.system(size: store.fontSize)).foregroundStyle(.secondary)
-                } else {
+                } else if let paragraphs {
                     ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                         Text(paragraph)
                             .font(.system(size: store.fontSize))
@@ -41,6 +41,8 @@ struct FeedReaderView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
                 if let link = article.item.link {
                     Divider()
@@ -65,6 +67,13 @@ struct FeedReaderView: View {
         .background { Backdrop() }
         .screenTitle(feedTitle)
         .onAppear { if !article.read { store.setRead(true, article: article) } }
+        .task(id: article.id) {
+            let feed = article.feed, id = article.item.id, summary = article.item.summary
+            paragraphs = await Task.detached(priority: .userInitiated) {
+                FeedLibrary.shared.item(id, in: feed)?.paragraphs ?? summary.map { [$0] } ?? []
+            }.value
+        }
+        .onDisappear { paragraphs = nil }
     }
 
     /// Text size, in the page so the remote reaches it too; the size is remembered (`FeedStore`).

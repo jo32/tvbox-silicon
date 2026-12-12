@@ -836,8 +836,7 @@ import TVCore
             case .feedList(let outlines):
                 // An OPML list adds every feed it names at once (#6035); their articles arrive on
                 // each feed's first refresh, so importing a directory fetches nothing more.
-                var added = 0
-                for outline in outlines where FeedLibrary.shared.add(outline.address, title: outline.title) { added += 1 }
+                let added = FeedLibrary.shared.add(outlines)
                 notice = added == outlines.count
                     ? L10n.text("Added %lld RSS feeds from this list. Read them in RSS.", added)
                     : L10n.text("Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.",

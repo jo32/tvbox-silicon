@@ -247,3 +247,44 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     #expect(library.articles(in: address).map(\.read) == [true, false])
     #expect(library.subscriptions.count == 1)
 }
+
+/// Lists hold no full text: a feed's articles come back as listing copies with a short summary, the reader
+/// reads one article in full from disk, and the unread counts live with the feed list, so a library opened
+/// again counts without reading any article.
+@Test func feedLibraryListsLightCopiesAndKeepsCounts() throws {
+    let (library, root) = temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let address = URL(string: "https://feeds.example.com/long")!
+    let body = String(repeating: "<p>A long paragraph of the article.</p>", count: 200)
+    let items = (0..<3).map { index in
+        FeedDocument.Item(id: "\(index)", title: "Story \(index)", published: Date(timeIntervalSince1970: TimeInterval(index) * 86_400),
+                          summary: String(repeating: "s", count: 1_000), content: body)
+    }
+    library.add(address, document: FeedDocument(title: "Long Reads", items: items))
+    let listed = library.articles(in: address)
+    #expect(listed.count == 3)
+    #expect(listed.allSatisfy { $0.item.content == nil && ($0.item.summary?.count ?? 0) <= 280 })
+    #expect(library.item("1", in: address)?.content == body)
+    #expect(library.item("1", in: address)?.paragraphs.count == 200)
+    #expect(library.newestArticles(limit: 2).map(\.item.id) == ["2", "1"])
+
+    library.setRead(true, feed: address, item: "2")
+    #expect(library.unreadCount == 2)
+    let reopened = FeedLibrary(root: root)
+    #expect(reopened.subscription(address)?.unread == 2)
+    #expect(reopened.articles(in: address).map(\.read) == [true, false, false])
+    #expect(reopened.item("2", in: address)?.content == body)
+}
+
+/// An OPML list's feeds are added in one go, each once, with nothing unread until fetched.
+@Test func feedLibraryAddsAnOPMLListAtOnce() {
+    let (library, root) = temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let outlines = (0..<250).map { FeedOutline(title: "Feed \($0)", address: URL(string: "https://feeds.example.com/\($0 % 200)")!) }
+    #expect(library.add(outlines) == 200)
+    #expect(library.add(outlines) == 0)
+    #expect(library.subscriptions.count == 200)
+    #expect(library.unreadCount == 0)
+    #expect(library.newestArticles(limit: 300).isEmpty)
+    #expect(FeedLibrary(root: root).subscriptions.count == 200)
+}

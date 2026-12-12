@@ -13,7 +13,8 @@ struct FeedView: View {
     @State private var adding = false
     @State private var removing: FeedSubscription?
 
-    private var shown: [FeedArticle] { store.articles(in: selected) }
+    /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
+    private var shown: [FeedArticle] { store.articles }
     private var selectedFeed: FeedSubscription? {
         selected.flatMap { address in store.feeds.first { $0.address == address } }
     }
@@ -51,7 +52,9 @@ struct FeedView: View {
                                 .font(.subheadline).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        if shown.isEmpty {
+                        if shown.isEmpty, store.loading {
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                        } else if shown.isEmpty {
                             EmptyResults(symbol: "doc.text", title: L10n.text("No Articles Yet"),
                                          message: L10n.text("Articles from your feeds appear here after they refresh."))
                         } else {
@@ -113,6 +116,19 @@ struct FeedView: View {
             Text(L10n.text("Its saved articles and read state are removed too."))
         }
         .task { await store.refreshStale() }
+        // The list is read when the section first shows it or another feed is chosen; a feed chosen before it
+        // was ever fetched (an OPML import's) is fetched then.
+        .task(id: selected) {
+            await store.show(selected)
+            if let feed = selectedFeed, feed.updated == nil { await store.refresh(feed) }
+            #if DEBUG
+            // QA: `-qaFeedArticle 1` opens the first article, for the reader's screenshots.
+            if UserDefaults.standard.bool(forKey: "qaFeedArticle"), let article = store.articles.first {
+                let title = store.title(of: article.feed)
+                openRoute?(Route { AnyView(FeedReaderView(article: article, feedTitle: title)) })
+            }
+            #endif
+        }
         .onChange(of: store.feeds) { _, feeds in
             if let selected, !feeds.contains(where: { $0.address == selected }) { self.selected = nil }
         }
@@ -126,7 +142,7 @@ struct FeedView: View {
                      selected: selected == nil) { selected = nil }
                     .accessibilityIdentifier("feed.all")
                 ForEach(store.feeds) { feed in
-                    Chip(title: chipTitle(feed.title, unread: store.unreadCount(in: feed.address)),
+                    Chip(title: chipTitle(feed.title, unread: feed.unread ?? 0),
                          selected: selected == feed.address) { selected = feed.address }
                         .contextMenu { feedMenu(feed) }
                         .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
@@ -152,7 +168,7 @@ struct FeedView: View {
             Button { store.markAllRead(in: feed.address) } label: {
                 Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
             }
-            .disabled(store.unreadCount(in: feed.address) == 0)
+            .disabled((feed.unread ?? 0) == 0)
             Button(role: .destructive) { removing = feed } label: {
                 Label(L10n.text("Remove Feed"), systemImage: "trash")
             }
