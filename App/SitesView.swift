@@ -3186,6 +3186,7 @@ struct VideoDetailView: View {
     @State private var pendingEpisode: Episode?
     @State private var choosingQuality = false
     @State private var showsChangeSource = false
+    @State private var pendingSource: SourceTitleMatch.Candidate?
     @State private var synopsisExpanded = false
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
@@ -3335,9 +3336,9 @@ struct VideoDetailView: View {
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
         #if os(tvOS)
-        .fullScreenCover(isPresented: $showsChangeSource) { changeSourceSheet }
+        .fullScreenCover(isPresented: $showsChangeSource, onDismiss: openPendingSource) { changeSourceSheet }
         #else
-        .sheet(isPresented: $showsChangeSource) { changeSourceSheet }
+        .sheet(isPresented: $showsChangeSource, onDismiss: openPendingSource) { changeSourceSheet }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
@@ -4021,11 +4022,19 @@ struct VideoDetailView: View {
     /// Change Source no longer leaves for Search.
     private var changeSourceSheet: some View {
         DetailSourceSheet(name: currentVideo().name, year: currentVideo().year, current: client.site.key) { match in
+            pendingSource = match
             showsChangeSource = false
-            guard let config = store.subscription else { return }
-            let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-            openRoute?(Route { VideoDetailView(video: match.video, client: client) })
         }
+    }
+
+    /// The picked source's detail opens once the sheet has gone, so the route
+    /// isn't pushed under a dismissing sheet.
+    private func openPendingSource() {
+        guard let match = pendingSource else { return }
+        pendingSource = nil
+        guard let config = store.subscription else { return }
+        let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        openRoute?(Route { VideoDetailView(video: match.video, client: client) })
     }
 
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
