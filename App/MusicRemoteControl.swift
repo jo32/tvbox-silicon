@@ -199,8 +199,8 @@ extension Store {
         else if let album = track.album ?? music.queue?.source { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = music.duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
         // The car's Now Playing builds its queue/song list from these two keys. Send them for every
-        // queue — even one track — so the list button has data and its state matches the app's queue
-        (#carplay-now-playing). An empty queue has no index and must not send a count of zero.
+        // queue - even one track - so the list button has data and its state matches the app's queue
+        // (#carplay-now-playing). An empty queue has no index and must not send a count of zero.
         if let queue = music.queue, !queue.tracks.isEmpty {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = queue.index
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.tracks.count
