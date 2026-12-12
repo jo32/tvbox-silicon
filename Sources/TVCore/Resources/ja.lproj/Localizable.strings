@@ -1627,6 +1627,7 @@
 "p. %d" = "%d ページ";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "サイトが現在アクセスを制限しています。少し待ってからもう一度お試しください。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "このソースへの安全な接続を確立できませんでした。ネットワークまたはプロキシを確認して再試行してください。jsDelivr リポジトリのアドレスの場合は、別のミラードメインをお試しください。";
 "The site asked to slow down. Continuing in %d s…" = "サイトからアクセスを控えるよう求められました。%d 秒後に続行します…";
 "Browse Comics" = "マンガを探す";
 "Add comic sources under Sources › Comic Sources to read comics here." = "配信ソース › コミックソース でソースを追加すると、ここで漫画を読めます。";
