@@ -33,8 +33,37 @@ import TVCore
         popularLoading = true
         defer { popularLoading = false }
         guard let list = try? await Audience.popular() else { return }
-        let titles = list.works.compactMap { $0.title }.prefix(Self.popularShown)
-        // Resolved together (TMDB details are kept on the device), then put back in the server's order.
+        let found = await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown))
+        if !Task.isCancelled { popular = found.compactMap { $0 } }
+    }
+
+    /// The titles people write about most on Yingxia, with their newest notes (the Most Commented on Yingxia shelf).
+    /// Empty until it loads, and when the server or TMDB doesn't answer: the shelf is just left out.
+    private(set) var commented: [CommentedTitle] = []
+    private var commentedLoading = false
+
+    func loadCommented() async {
+        guard !commentedLoading, commented.isEmpty else { return }
+        commentedLoading = true
+        defer { commentedLoading = false }
+        guard let list = try? await Audience.commented() else { return }
+        let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
+        let found = await Self.items(entries.compactMap { $0.title })
+        if !Task.isCancelled { commented = zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } } }
+    }
+
+    /// A note was reported or deleted: it leaves its card at once (and the card, with its last note).
+    func dropNote(_ id: String) {
+        commented = commented.compactMap { title in
+            var title = title
+            title.entry.notes.removeAll { $0.id == id }
+            return title.entry.notes.isEmpty ? nil : title
+        }
+    }
+
+    /// TMDB's details for each title, looked up together (they are kept on the device), in the order asked; nil for
+    /// one TMDB doesn't answer or that has no poster.
+    private static func items(_ titles: some Collection<(type: TMDBMatch.MediaType, id: Int)>) async -> [TMDBCatalog.Item?] {
         let found = await withTaskGroup(of: (Int, TMDBCatalog.Item?).self) { group in
             for (position, title) in titles.enumerated() {
                 group.addTask {
@@ -44,11 +73,11 @@ import TVCore
                                                        backdrop: value.backdrop, rating: value.rating, genreIDs: [], date: value.date))
                 }
             }
-            var out: [(Int, TMDBCatalog.Item)] = []
-            for await (position, item) in group { if let item, item.poster != nil { out.append((position, item)) } }
+            var out = [TMDBCatalog.Item?](repeating: nil, count: titles.count)
+            for await (position, item) in group where item?.poster != nil { out[position] = item }
             return out
         }
-        if !Task.isCancelled { popular = found.sorted { $0.0 < $1.0 }.map(\.1) }
+        return found
     }
 
     func load(refresh: Bool = false) async {
@@ -336,6 +365,7 @@ struct DiscoverView: View {
         #endif
         .task { await model.load() }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
+        .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
         .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
         #if DEBUG
         // `-qaPage douban-list:<movie_hot_gaia|tv_hot|show_hot>` opens that list's See All once it has loaded.
@@ -401,6 +431,10 @@ struct DiscoverView: View {
         case .following: following
         case .favorites: favorites
         case .popular: popularShelf
+        case .commented:
+            if !store.visibleHistory.isEmpty {
+                DiscoverCommentedShelf(titles: model.commented, heading: DiscoverSection.commented.title, onRemove: model.dropNote)
+            }
         case .airingAnime: airing(.anime)
         case .airingSeries: airing(.tv)
         case .nowPlaying: shelf(.nowPlaying)
@@ -1917,7 +1951,7 @@ private extension TMDBCatalog.Feed {
 #endif
 
 private enum DiscoverSection: String, CaseIterable, Identifiable {
-    case hero, following, favorites, popular, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
+    case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
     static func ordered(_ saved: String) -> [DiscoverSection] {
@@ -1930,6 +1964,7 @@ private enum DiscoverSection: String, CaseIterable, Identifiable {
         case .following: L10n.text("Following Calendar")
         case .favorites: L10n.text("Favorite Movies")
         case .popular: L10n.text("Popular on Yingxia")
+        case .commented: L10n.text("Most Commented on Yingxia")
         case .airingAnime: TMDBCalendar.Kind.anime.shelfTitle
         case .airingSeries: TMDBCalendar.Kind.tv.shelfTitle
         case .douban: L10n.text("Douban Hot Lists")
