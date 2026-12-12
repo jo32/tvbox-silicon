@@ -23,8 +23,10 @@ let package = Package(
         // Scripts/build-apple-sherpa-onnx.sh makes the library Vendor/SherpaOnnx links to: sherpa-onnx's C API and ONNX Runtime.
         .binaryTarget(name: "SherpaOnnx", path: "Vendor/SherpaOnnx/SherpaOnnx.xcframework"),
         // Kokoro on the GPU (Read Aloud): mlx-audio-swift's Kokoro network on MLX, Docs/novel-read-aloud.md.
-        .target(name: "KokoroMLX", dependencies: [.product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift"),
-                                                  .product(name: "MLXFast", package: "mlx-swift")],
+        // The products carry the platform condition too: without it Xcode links MLX into the Apple TV app as well.
+        .target(name: "KokoroMLX", dependencies: [.product(name: "MLX", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS])),
+                                                  .product(name: "MLXNN", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS])),
+                                                  .product(name: "MLXFast", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS]))],
                 exclude: ["LICENSE.mlx-audio-swift", "UPSTREAM.md"]),
         .target(name: "TVMedia", dependencies: ["FFmpeg", "LibASS"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z"), .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedLibrary("hvf"), .linkedFramework("CoreText"), .linkedFramework("AudioToolbox"), .linkedFramework("VideoToolbox"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("CoreFoundation"), .linkedFramework("Foundation"), .linkedFramework("Metal")]),
         // What the widgets show (Docs/widgets.md): the only module the widget extension links, so it stays tiny.
