@@ -708,7 +708,8 @@ extension View {
 /// loading dots on the player's own ground. The player itself, with its style's cover and backdrop, lyrics, Up Next and
 /// Turntable's 3D deck, is built once the screen has landed and fades in over the dots. Built in the first frame of
 /// the zoom, it held the animation for 170 to 310 ms (`-qaFrameGaps`, iPhone simulator, -O build). Closing keeps the
-/// player as it is: nothing is built again on the way down.
+/// player as it is: nothing is built again on the way down. The classic (Standard) skin skips the wait: it needs no
+/// initialization, so it shows at once with no centered loading (#6177).
 private struct MusicNowPlayingOpening<Player: View>: View {
     @ViewBuilder var player: () -> Player
     @State private var phase = Phase.opening
@@ -717,12 +718,23 @@ private struct MusicNowPlayingOpening<Player: View>: View {
     /// The dots alone, then the player fading in over them, then the player alone (the dots and their clock gone).
     private enum Phase { case opening, fading, open }
 
+    /// Whether this opening needs the wait: the classic (Standard) layout needs no initialization — no 3D deck to
+    /// build — so it shows at once. The other styles keep the wait. Sideways, Glass and Studio show the standard
+    /// layout too (the same rule as MusicNowPlayingWait.shown), so they skip the wait as well; only the Turntable
+    /// deck keeps it sideways. This only gates what is visible: the phase machine below still runs to .open, so
+    /// switching to another style later cannot strand the player on the wait screen.
+    private var needsWait: Bool {
+        let skin = MusicSkinAccess.shared.showing
+        let shown = verticalSizeClass == .compact && skin != .turntable ? MusicPlayerSkin.standard : skin
+        return shown != .standard
+    }
+
     var body: some View {
         ZStack {
-            if phase != .open {
+            if needsWait && phase != .open {
                 MusicNowPlayingWait(skin: MusicSkinAccess.shared.showing, sideways: verticalSizeClass == .compact)
             }
-            if phase != .opening {
+            if !needsWait || phase != .opening {
                 player().transition(.opacity)
             }
         }
