@@ -3895,3 +3895,8 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+"Exact Titles" = "完全一致";
+"Fuzzy Match" = "あいまい一致";
+"No Exact Matches" = "完全一致なし";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "タイトルが「%@」と完全に一致する結果はありません。完全一致がオンの間、別名や他言語のタイトルは隠れます。";
+"Show All Results" = "すべての結果を表示";

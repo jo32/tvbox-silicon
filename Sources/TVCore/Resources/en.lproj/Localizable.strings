@@ -3895,3 +3895,8 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
+"Exact Titles" = "Exact Titles";
+"Fuzzy Match" = "Fuzzy Match";
+"No Exact Matches" = "No Exact Matches";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.";
+"Show All Results" = "Show All Results";

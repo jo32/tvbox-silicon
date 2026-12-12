@@ -3895,3 +3895,8 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+"Exact Titles" = "정확히 일치";
+"Fuzzy Match" = "유사 일치";
+"No Exact Matches" = "정확히 일치하는 결과 없음";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "제목이 “%@”와 정확히 일치하는 결과가 없습니다. 정확히 일치가 켜져 있는 동안 별칭과 다른 언어의 제목은 숨겨집니다.";
+"Show All Results" = "모든 결과 보기";
