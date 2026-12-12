@@ -1,6 +1,25 @@
 {
   "messages": [
     {
+      "id": "2026-12-13-search-width-20",
+      "title": {
+        "en": "Global Search Now Runs 20 Searches at Once",
+        "zh-Hans": "全局搜索现在默认同时搜索 20 个片源",
+        "zh-Hant": "全域搜尋現在預設同時搜尋 20 個片源",
+        "ja": "横断検索は同時に20件まで検索するようになりました",
+        "ko": "통합 검색이 이제 한 번에 20개씩 검색합니다"
+      },
+      "body": {
+        "en": "Starting with 1.8.49, Global Search asks up to 20 Python, JavaScript and CatPawOpen sources at once by default, up from 5. Some sources may limit how many searches they accept at once, for example 🦋 蝴蝶. Please hold off on using sources like these until we've tested them. Or, to keep using them, turn the setting back down to 5 in the search page's View Options › Simultaneous Searches (on Apple TV, in Sources to Search).",
+        "zh-Hans": "从 1.8.49 起，全局搜索默认同时询问最多 20 个 Python、JavaScript 和 CatPawOpen 片源（原来是 5 个）。部分片源可能限制同时搜索的数量，例如 🦋 蝴蝶源。在我们测试完之前，请先暂停使用这类片源；如果要继续使用，请在搜索页的“显示选项”›“同时搜索数”中把数量调回 5（Apple TV 在“搜索范围”中设置）。",
+        "zh-Hant": "從 1.8.49 起，全域搜尋預設同時詢問最多 20 個 Python、JavaScript 和 CatPawOpen 片源（原本是 5 個）。部分片源可能限制同時搜尋的數量，例如 🦋 蝴蝶源。在我們測試完成之前，請先暫停使用這類片源；如果要繼續使用，請在搜尋頁的「顯示選項」›「同時搜尋數」中把數量調回 5（Apple TV 在「搜尋範圍」中設定）。",
+        "ja": "1.8.49 から、横断検索は Python、JavaScript、CatPawOpen のソースに標準で最大20件ずつ同時に問い合わせます（これまでは5件）。🦋 蝴蝶 のように、同時に受け付ける検索の数を制限しているソースもあります。こうしたソースは、こちらでテストが終わるまで使用を控えてください。引き続き使う場合は、検索画面の「表示オプション」›「同時検索数」で5に戻してください（Apple TV では「検索対象」で設定します）。",
+        "ko": "1.8.49부터 통합 검색은 기본적으로 Python, JavaScript, CatPawOpen 소스에 최대 20개씩 동시에 묻습니다(이전에는 5개). 🦋 蝴蝶처럼 동시에 받는 검색 수를 제한하는 소스도 있을 수 있습니다. 저희가 테스트를 마칠 때까지 이런 소스는 사용을 미뤄 주세요. 계속 사용하려면 검색 화면의 '보기 옵션' › '동시 검색 수'에서 5로 다시 낮춰 주세요(Apple TV에서는 '검색할 소스'에서 설정)."
+      },
+      "minBuild": 88,
+      "end": "2026-12-31"
+    },
+    {
       "id": "2026-11-13-recommended-sources-subscription",
       "title": {
         "en": "Recommended sources are now a subscription",
