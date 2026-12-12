@@ -12,6 +12,17 @@ struct SearchSourcesEditor: View {
     /// A lone group starts open, as there is nothing below it to reach.
     @State private var expanded = Set<String>()
     @State private var query = ""
+    #if os(tvOS)
+    /// A Simultaneous Searches page shown in the sources' place, or nil for the sources.
+    @State private var widthPage: SearchWidthTVPage?
+    /// The runtime whose choices were open last, focused again on the way back.
+    @State private var lastLane: SearchWidths.Lane?
+    /// Set on the way back from Simultaneous Searches, so its row takes focus rather than the first rule.
+    @State private var returnsToWidths = false
+    @FocusState private var tvFocus: TVFocus?
+    /// The rows focus goes to on arrival: the first rule, or Simultaneous Searches on the way back from its pages.
+    private enum TVFocus: Hashable { case rule(SearchSources.Mode), widths }
+    #endif
 
     private var scope: SearchSources { store.searchSources }
     private var origin: URL? { store.subscription?.origin }
@@ -58,51 +69,68 @@ struct SearchSourcesEditor: View {
     }
 
     #if os(tvOS)
-    /// Two columns, as in Settings: the page and how many sources it asks on the left, the rule and the sources on the
-    /// right. Each group has one Select All / Deselect All beside its name and count, and a source's tick leads its row.
+    /// Two columns, as in Settings: the page, how many sources it asks and Simultaneous Searches on the left, the rule
+    /// and the sources on the right. Each group has one Select All / Deselect All beside its name and count, and a
+    /// source's tick leads its row. Simultaneous Searches' pages take the sheet's place, and Menu steps back through them.
     private var tvBody: some View {
-        let groups = groups
-        let all = groups.flatMap(\.sites)
-        return HStack(alignment: .top, spacing: 64) {
-            tvSummary(on: all.count(where: included), total: all.count)
-                .frame(width: 330, alignment: .leading)
-                .frame(maxHeight: .infinity, alignment: .topLeading)
-                .padding(.top, 64)
-                .tvFocusSection()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 40) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
-                            Button { setMode(mode, groups) } label: {
-                                TVSettingsRowLabel(title: title(mode), detail: note(mode)) {
-                                    if scope.mode == mode { Image(systemName: "checkmark").font(.system(size: 28, weight: .semibold)) }
-                                }
-                            }
-                            .glassRow()
-                            .accessibilityAddTraits(scope.mode == mode ? [.isSelected] : [])
-                        }
-                    }
-                    ForEach(groups) { group in tvGroup(group) }
-                    SearchWidthTVRows()
-                }
-                .glassRowInsets()
-                .padding(.vertical, 48)
+        Group {
+            switch widthPage {
+            case nil: tvSources
+            case .lanes: SearchWidthTVLanes(returning: lastLane) { lane in lastLane = lane; widthPage = .choices(lane) }
+            case .choices(let lane): SearchWidthTVChoices(lane: lane) { widthPage = .lanes }
             }
-            .tvFocusSection()
         }
         .padding(.leading, 64)
         .padding(.trailing, 24)
         .frame(width: 1240, height: 800)
         .screenBackdrop()
-        .onExitCommand { dismiss() }
+        .onExitCommand {
+            switch widthPage {
+            case .choices: widthPage = .lanes
+            case .lanes: widthPage = nil; returnsToWidths = true
+            case nil: dismiss()
+            }
+        }
+        #if DEBUG
+        // `-qaSearchWidthPage entry|lanes|python|javascript|node|java` opens Simultaneous Searches' pages, or focuses its row.
+        .onAppear {
+            guard let page = UserDefaults.standard.string(forKey: "qaSearchWidthPage") else { return }
+            if let lane = SearchWidths.Lane(rawValue: page) { widthPage = .choices(lane) }
+            else if page == "lanes" { widthPage = .lanes }
+            else { returnsToWidths = true }
+        }
+        #endif
+    }
+
+    private var tvSources: some View {
+        let groups = groups
+        let all = groups.flatMap(\.sites)
+        return SearchTVColumns {
+            tvSummary(on: all.count(where: included), total: all.count)
+        } rows: {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
+                    Button { setMode(mode, groups) } label: {
+                        TVSettingsRowLabel(title: title(mode), detail: note(mode)) {
+                            if scope.mode == mode { Image(systemName: "checkmark").font(.system(size: 28, weight: .semibold)) }
+                        }
+                    }
+                    .glassRow()
+                    .focused($tvFocus, equals: .rule(mode))
+                    .accessibilityAddTraits(scope.mode == mode ? [.isSelected] : [])
+                }
+            }
+            ForEach(groups) { group in tvGroup(group) }
+        }
+        // The first rule, as before Simultaneous Searches joined the left column; its row again on the way back from it.
+        .defaultFocus($tvFocus, returnsToWidths ? .widths : .rule(SearchSources.Mode.allCases[0]))
+        .onAppear { if returnsToWidths { Task { @MainActor in tvFocus = .widths; returnsToWidths = false } } }
     }
 
     private func tvSummary(on: Int, total: Int) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "checklist").font(.system(size: 60, weight: .medium)).foregroundStyle(.secondary)
-            Text(L10n.text("Sources to Search")).font(.system(size: 46, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(L10n.text("Ticked sources are searched. Hidden sources are never searched."))
-                .font(.system(size: 24)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SearchTVHeading(symbol: "checklist", title: L10n.text("Sources to Search"),
+                            note: L10n.text("Ticked sources are searched. Hidden sources are never searched."), titleLines: 1)
             Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(total)"))
                 .font(.system(size: 26, weight: .semibold)).monospacedDigit()
                 .padding(.top, 14)
@@ -112,6 +140,12 @@ struct SearchSourcesEditor: View {
                     .glassPill()
                     .padding(.top, 6)
             }
+            // How the search asks them, a step away rather than under every source (#6285). The row's text lines up
+            // with the column; its glass reaches into the gutter.
+            SearchWidthTVEntry { lastLane = nil; widthPage = .lanes }
+                .focused($tvFocus, equals: .widths)
+                .padding(.leading, -28)
+                .padding(.top, 30)
         }
     }
 
@@ -359,6 +393,55 @@ struct SourceFilterField: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(Capsule().fill(Color.primary.opacity(0.06)))
+    }
+}
+#endif
+
+#if os(tvOS)
+/// Sources to Search's two columns on the TV, shared with its Simultaneous Searches pages: what the page is on the left,
+/// its rows on the right, each a focus section so the remote moves straight across.
+struct SearchTVColumns<Summary: View, Rows: View>: View {
+    @ViewBuilder var summary: Summary
+    @ViewBuilder var rows: Rows
+    var body: some View {
+        HStack(alignment: .top, spacing: 64) {
+            summary
+                .frame(width: 330, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, 64)
+                .tvFocusSection()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 40) { rows }
+                    .glassRowInsets()
+                    .padding(.vertical, 48)
+            }
+            .tvFocusSection()
+        }
+    }
+}
+
+/// The top of a left column: a symbol, an optional caption naming the page above, the page's title and a note.
+struct SearchTVHeading: View {
+    let symbol: String
+    var caption: String? = nil
+    let title: String
+    var note: String? = nil
+    /// Lines the title may wrap to before it shrinks. Two for Simultaneous Searches' pages: "Simultaneous Searches" and
+    /// "CatPawOpen (Node.js)" are wider than the column.
+    var titleLines = 2
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: symbol).font(.system(size: 60, weight: .medium)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                if let caption { Text(caption).font(.system(size: 24, weight: .medium)).foregroundStyle(.secondary) }
+                Text(title).font(.system(size: 46, weight: .bold)).lineLimit(titleLines).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note {
+                Text(note).font(.system(size: 24)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 #endif
