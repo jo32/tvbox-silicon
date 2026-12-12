@@ -16,6 +16,11 @@ only Yingxia builds hold the private key that opens the scripts.
 
    Without the CLI: `pip install cryptography`, then
    `python3 Tools/private-scripts/yingxia-encrypt.py my_source.py`.
+
+   Without a computer: in the app on iPhone, iPad or Mac, open Sources › Add a Source › **Encrypt a Script**
+   (shown once a subscription is added), choose the `.py` or `.js` file, then Share it or save it (Save to Files on
+   iPhone and iPad, Save… on the Mac). It makes the same file as `yingxia encrypt`, sealed to `k1`, and adds
+   nothing to your library. Apple TV has no files to choose, so it has no such page.
 3. Point the source's `api` at the new file. Nothing else changes: `ext`, `key`, `name` and the rest stay as they
    were. A short link with no file name works too: the app recognizes a private script by its content.
 
@@ -77,7 +82,8 @@ Public keys (base64 of the raw 32 bytes):
 | `dev` | `faWU5dd+mmOvd8Rs7AvL8pAJeNO8OCojGvZR6XW7UGY=` | debug builds (private key `uMtYJqOdl1Csrau3GJ+Gtb19UTvqhLwDIKEMmFMT2FI=`) |
 
 Implementations: `Tools/yingxia-cli/src/private-script.mjs` (Node, seals and opens), `Tools/private-scripts/
-yingxia-encrypt.py` (Python, seals), `Sources/TVCore/PrivateScript.swift` (the app, opens).
+yingxia-encrypt.py` (Python, seals), `Sources/TVCore/PrivateScript.swift` (the app, opens, and seals for Encrypt a
+Script, always to `k1`; `App/PrivateScriptMaker.swift` is the page).
 
 ## For maintainers
 

@@ -1627,6 +1627,7 @@
 "p. %d" = "%d ページ";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "サイトが現在アクセスを制限しています。少し待ってからもう一度お試しください。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "このソースへの安全な接続を確立できませんでした。ネットワークまたはプロキシを確認して再試行してください。jsDelivr リポジトリのアドレスの場合は、別のミラードメインをお試しください。";
 "The site asked to slow down. Continuing in %d s…" = "サイトからアクセスを控えるよう求められました。%d 秒後に続行します…";
 "Browse Comics" = "マンガを探す";
 "Add comic sources under Sources › Comic Sources to read comics here." = "配信ソース › コミックソース でソースを追加すると、ここで漫画を読めます。";
@@ -3603,6 +3604,7 @@
 "Delete %lld Songs" = "%lld 曲を削除";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
+"Custom Order" = "カスタム順";
 "Unknown Artist" = "不明なアーティスト";
 "Unknown Album" = "不明なアルバム";
 "All Artists" = "すべてのアーティスト";
@@ -3898,3 +3900,41 @@
 "%@ (Default)" = "%@（デフォルト）";
 "Restore Defaults" = "デフォルトに戻す";
 "How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "種類ごとに同時に検索するソースの数です。多いほど結果が早く出ますが、メモリと通信をより多く使います。";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "スクリプトを暗号化";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python または JavaScript のスパイダーから、共有用の非公開スクリプト（.yxpy、.yxjs）を作ります。";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Python（.py）または JavaScript（.js）のスパイダーを、影匣でしか開けない非公開スクリプトにします。新しいファイルをそのまま共有するか、アップロードしてソースの api をそのファイルに向けてください。";
+"Choose a Script…" = "スクリプトを選択…";
+"Choose Another Script…" = "別のスクリプトを選択…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "暗号化されるのはスクリプトファイル本体だけで、読み込むモジュールは通常のファイルとして読み込まれます。CatPaw バンドル、JAR スパイダー、複数のファイルでできたプラグインは非公開スクリプトにできません。";
+"Save to Files…" = "「ファイル」に保存…";
+"Save…" = "保存…";
+"Saved." = "保存しました。";
+"Keep the original file: a private script can't be turned back into it." = "元のファイルは残しておいてください。非公開スクリプトを元に戻すことはできません。";
+"This file is already a private script." = "このファイルはすでに非公開スクリプトです。";
+"Choose a Python (.py) or JavaScript (.js) script." = "Python（.py）または JavaScript（.js）のスクリプトを選んでください。";
+"This file is empty, or isn't a script in plain text." = "このファイルは空か、プレーンテキストのスクリプトではありません。";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS フィード「%@」を追加しました（%lld 件）。RSS で読めます。";
+"“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "すべてのフィード";
+"No RSS Feeds Yet" = "RSS フィードがまだありません";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "「ソースを追加」に RSS または Atom フィードのアドレス、または OPML リストを貼り付けてください。";
+"No Articles Yet" = "記事がまだありません";
+"Articles from your feeds appear here after they refresh." = "フィードを更新すると記事がここに表示されます。";
+"Mark All as Read" = "すべて既読にする";
+"Remove Feed" = "フィードを削除";
+"Its saved articles and read state are removed too." = "保存された記事と既読状態も削除されます。";
+"Open Original Article" = "元の記事を開く";
+"Original Article" = "元の記事";
+"This article has no text in the feed." = "このフィードには記事の本文がありません。";
+"Untitled Article" = "無題の記事";
+"Unread" = "未読";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
+"“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
