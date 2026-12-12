@@ -120,12 +120,26 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var address: String
     public var name: String
     public var enabled: Bool
+    /// The user's own note on this subscription, shown beside its name so several
+    /// subscriptions can be told apart. Empty when unset.
+    public var note: String
     public var id: String { address }
-    public init(address: String, name: String = "", enabled: Bool = true) {
-        self.address = address; self.name = name; self.enabled = enabled
+    public init(address: String, name: String = "", enabled: Bool = true, note: String = "") {
+        self.address = address; self.name = name; self.enabled = enabled; self.note = note
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, note }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        address = try values.decode(String.self, forKey: .address)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        // Entries saved before notes existed have no key; they must still load.
+        note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+
     public var title: String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name.isEmpty else { return name }
