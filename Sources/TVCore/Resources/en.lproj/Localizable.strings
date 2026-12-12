@@ -518,6 +518,10 @@
 "The server closed the connection early." = "The server closed the connection early.";
 "Not enough storage: this needs %@ more, and %@ is free." = "Not enough storage: this needs %@ more, and %@ is free.";
 "Offline Cache" = "Offline Cache";
+"Delete Cached Items After" = "Delete Cached Items After";
+"Never" = "Never";
+"%lld days" = "%lld days";
+"Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept." = "Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept.";
 "Portrait Playback for Offline Downloads" = "Portrait Playback for Offline Downloads";
 "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation." = "Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation.";
 "This cached video is no longer on this device." = "This cached video is no longer on this device.";
@@ -541,6 +545,7 @@
 "Pause All" = "Pause All";
 "Videos" = "Videos";
 "Cancel All" = "Cancel All";
+"Cancel all %lld cached items?" = "Cancel all %lld cached items?";
 "Retry All" = "Retry All";
 "%@ left" = "%@ left";
 "Storage" = "Storage";
@@ -648,6 +653,8 @@
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";
 "Ticked sources are shown. Hidden sources stay out of Watch Now and search." = "Ticked sources are shown. Hidden sources stay out of Watch Now and search.";
 "Show All Sources" = "Show All Sources";
+"Hide All Sources" = "Hide All Sources";
+"Hide all %lld sources?" = "Hide all %lld sources?";
 "Show All" = "Show All";
 "Hide All" = "Hide All";
 "Pinned Sources" = "Pinned Sources";
@@ -1623,6 +1630,7 @@
 "p. %d" = "p. %d";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "The site is limiting requests right now. Wait a minute, then try again.";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain.";
 "The site asked to slow down. Continuing in %d s…" = "The site asked to slow down. Continuing in %d s…";
 "Browse Comics" = "Browse Comics";
 "Add comic sources under Sources › Comic Sources to read comics here." = "Add comic sources under Sources › Comic Sources to read comics here.";
@@ -2509,6 +2517,9 @@
 "Released %@" = "Released %@";
 "My Playlists" = "My Playlists";
 "Add to Playlist" = "Add to Playlist";
+"Added to “%@”" = "Added to “%@”";
+"Already in “%@”" = "Already in “%@”";
+"Moved to “%@”" = "Moved to “%@”";
 "New Playlist" = "New Playlist";
 "Remove from Playlist" = "Remove from Playlist";
 "Delete Playlist" = "Delete Playlist";
@@ -3400,6 +3411,7 @@
 "Plain" = "Plain";
 "Capsules" = "Capsules";
 "Colorful" = "Colorful";
+"Badges" = "Badges";
 "Hardware Decoding" = "Hardware Decoding";
 "Dynamic Range" = "Dynamic Range";
 "Video Format" = "Video Format";
@@ -3581,6 +3593,9 @@
 "Adding to the playlist…" = "Adding to the playlist…";
 "Added to the playlist" = "Added to the playlist";
 
+"CarPlay Long Lines" = "CarPlay Long Lines";
+"Scrolling" = "Scrolling";
+"Full Line" = "Full Line";
 /* Music library: several songs at once, liked artists, Liked Songs order */
 "New Playlist…" = "New Playlist…";
 "Move to Playlist" = "Move to Playlist";
@@ -3805,7 +3820,7 @@
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
 "Badge Pack" = "Badge Pack";
 "Badge Pack URL" = "Badge Pack URL";
-"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags." = "A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags. Leave the address empty for the tags.";
+"A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges." = "A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.";
 "This badge pack can't be read." = "This badge pack can't be read.";
 "%@ badges" = "%@ badges";
 
@@ -3841,3 +3856,42 @@
 "Every Day" = "Every Day";
 "Every 3 Days" = "Every 3 Days";
 "Every 7 Days" = "Every 7 Days";
+"%@ and %@" = "%@ and %@";
+"%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts." = "%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts.";
+"Allow “%@” to Use Your %@ Sign-In?" = "Allow “%@” to Use Your %@ Sign-In?";
+"Subscription Access" = "Subscription Access";
+"A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again." = "A source asks the first time it reads a drive sign-in, and the answer applies to its whole subscription. Revoke an answer to be asked again.";
+"Revoke" = "Revoke";
+"Allowed: %@" = "Allowed: %@";
+"Not Allowed: %@" = "Not Allowed: %@";
+"Source Variables" = "Source Variables";
+"All Subscriptions" = "All Subscriptions";
+"Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them.";
+"No subscription has Python or JavaScript sources." = "No subscription has Python or JavaScript sources.";
+"%lld sent to sources" = "%lld sent to sources";
+"Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.";
+"Drive Access" = "Drive Access";
+"%@ sign-in" = "%@ sign-in";
+"Replaced by your own value" = "Replaced by your own value";
+"Not sent" = "Not sent";
+"Ask First" = "Ask First";
+"This Subscription" = "This Subscription";
+"Replaced by this subscription's value" = "Replaced by this subscription's value";
+"Add Variable" = "Add Variable";
+"Sources ask ENV for it by this name, for example quark_cookie or bili_cookie. A drive's name replaces that drive's sign-in." = "Sources ask ENV for it by this name, for example quark_cookie or bili_cookie. A drive's name replaces that drive's sign-in.";
+"Value" = "Value";
+"For %@ only." = "For %@ only.";
+"For every subscription." = "For every subscription.";
+"A name can use letters, digits, _, - and ., up to 64 of them." = "A name can use letters, digits, _, - and ., up to 64 of them.";
+"%@ already has a value here." = "%@ already has a value here.";
+"Cookies and sign-ins for sources" = "Cookies and sign-ins for sources";
+"Variables" = "Variables";
+"Popular on Yingxia" = "Popular on Yingxia";
+"This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
+"This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
+/* Show Who Watched (#5976) */
+"Show Who Watched" = "Show Who Watched";
+"Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
+/* What the feedback page sends (#6010) */
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
+"Copy Title" = "Copy Title";

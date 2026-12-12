@@ -164,6 +164,8 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     { echo "$scheme does not export JIMAGE_Open: its global symbols were stripped" >&2; exit 1; }
   # Early OS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52).
   Scripts/check-weak-imports.sh "$archive/Products/Applications/$scheme.app/$scheme"
+  # A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): Scripts/embed-script-keys.py found the keys.
+  [ -s "$archive/Products/Applications/$scheme.app/ScriptKeys.dat" ] || { echo "error: no private-script keys in $scheme (~/.config/yingxia/script-keys); see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
   # tvOS 17 Apple TVs quit at launch when a required SwiftUI symbol is missing (#634).
   if [ "$platform" = tvOS ]; then Scripts/check-tvos17-symbols.sh "$archive/Products/Applications/$scheme.app/$scheme"; fi
 

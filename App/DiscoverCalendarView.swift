@@ -11,6 +11,11 @@ struct DiscoverCalendarView: View {
     @State private var region = TMDBCalendar.Region.all
     /// The day picked, by date; today until the viewer picks another.
     @State private var picked: [String: String] = [:]
+    #if !os(tvOS)
+    /// How big the day's covers are drawn, the same choice every See All page of Discover keeps (#3915). Two across
+    /// was the only size this page had (#5484).
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    #endif
 
     init(initial: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:], kind: TMDBCalendar.Kind = .anime) {
         var weeks: [String: TMDBCalendar.Week] = [:]
@@ -138,7 +143,7 @@ struct DiscoverCalendarView: View {
                     }.scrollIndicators(.hidden)
                 }
                 if let day, !day.items.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing)], alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
                                 DiscoverAiringTile(item: item, next: item.id == next, source: week?.source)
@@ -158,6 +163,8 @@ struct DiscoverCalendarView: View {
         }
         }
         .navigationTitle(L10n.text("Airing Schedule"))
+        // The size menu the other See All pages carry (#5484): the day's grid and its neighbours share one choice.
+        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,

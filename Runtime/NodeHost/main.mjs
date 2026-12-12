@@ -212,8 +212,12 @@ async function start({ bundle, api, profile }, slot) {
     const instance = {
         worker, bundle, slot, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
         calls: 0, busy: false, usedAt: Date.now(), requests: new Map(),
+        // What the bundle read through `ENV` without a value, and the sign-ins it renewed: reported with the next answer.
+        driveRequests: new Set(), driveUpdates: {},
     };
     worker.on('message', reply => {
+        if (reply.driveRequest) instance.driveRequests.add(String(reply.driveRequest));
+        if (Array.isArray(reply.driveUpdate)) instance.driveUpdates[String(reply.driveUpdate[0])] = String(reply.driveUpdate[1] ?? '');
         if (reply.requestFinished) {
             instance.requests.get(reply.requestFinished)?.();
             instance.requests.delete(reply.requestFinished);
@@ -393,10 +397,12 @@ async function sendFresh(send, route, body) {
         return send(route, body);
     }
 }
-async function call(instance, params, operation) {
+// `drives`: the sign-ins this call may read through the bundle's `ENV` (worker.mjs), in a header the worker takes off.
+async function call(instance, params, operation, drives = {}) {
     operation.controller.signal.throwIfAborted();
+    const given = { 'x-yingxia-drives': Buffer.from(JSON.stringify(drives && typeof drives === 'object' ? drives : {})).toString('base64') };
     const send = async (route, body) => {
-        const init = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+        const init = body === undefined ? { headers: given } : { method: 'POST', headers: { ...given, 'content-type': 'application/json' }, body: JSON.stringify(body) };
         // The control port is published before each worker has rebound: a call that arrives meanwhile waits for
         // its own worker's rebind (at most its 2 s reply deadline), never for another bundle's.
         const ask = async () => { await waitForRebind(instance); return workerRequest(instance, route, init, operation); };
@@ -535,7 +541,13 @@ const control = http.createServer(async (req, res) => {
         try {
             await waitForRebind(instance);
             await shareAccounts(instance, input.cloudAccounts, input.profile, operation).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
-            reply(await call(instance, input.params || {}, operation));
+            const answer = await call(instance, input.params || {}, operation, input.drives);
+            // The worker's reports are messages: let those sent before its answer arrive.
+            await new Promise(resolve => setImmediate(resolve));
+            if (instance.driveRequests.size) answer.driveRequests = [...instance.driveRequests].sort();
+            if (Object.keys(instance.driveUpdates).length) answer.driveUpdates = { ...instance.driveUpdates };
+            instance.driveRequests = new Set(); instance.driveUpdates = {};
+            reply(answer);
         } finally {
             await Promise.all(operation.handlers);
             instance.calls--;

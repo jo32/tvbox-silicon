@@ -1,6 +1,32 @@
 {
   "messages": [
     {
+      "id": "2026-12-12-pro-sale",
+      "title": {
+        "en": "12.12: Yingxia Pro is 40% off",
+        "zh-Hans": "双十二：映匣 Pro 限时 6 折",
+        "zh-Hant": "雙十二：映匣 Pro 限時 6 折",
+        "ja": "12.12 限定：Yingxia Pro が 40% オフ",
+        "ko": "12.12 한정: Yingxia Pro 40% 할인"
+      },
+      "body": {
+        "en": "Today only, Yingxia Pro costs ¥52.80 instead of ¥88 on ifdian, or 360 Telegram Stars instead of 600. It's a lifetime code: pay once and join Yingxia Pro, your own TestFlight app, any time, with no daily wait. The sale ends at midnight Beijing time.",
+        "zh-Hans": "仅限今天：映匣 Pro 在爱发电只要 ¥52.80（原价 ¥88），Telegram Stars 只要 360（原价 600）。终身兑换码，一次付款，随时加入专属的 TestFlight App「映匣 Pro」，不用每天抢名额。活动在北京时间今晚 24 点结束。",
+        "zh-Hant": "僅限今天：映匣 Pro 在愛發電只要 ¥52.80（原價 ¥88），Telegram Stars 只要 360（原價 600）。終身兌換碼，一次付款，隨時加入專屬的 TestFlight App「映匣 Pro」，不用每天搶名額。活動在北京時間今晚 24 點結束。",
+        "ja": "本日限定で、Yingxia Pro が愛発電（ifdian）で ¥88 → ¥52.80、Telegram Stars で 600 → 360 になります。買い切りのコードなので、一度の支払いで専用の TestFlight アプリ「Yingxia Pro」にいつでも参加でき、毎日の枠を待つ必要はありません。セールは北京時間の今夜 24 時に終了します。",
+        "ko": "오늘만 Yingxia Pro가 ifdian(爱发电)에서 ¥88 → ¥52.80, Telegram Stars로는 600 → 360입니다. 평생 쓰는 코드라 한 번 결제하면 전용 TestFlight 앱 Yingxia Pro에 언제든 참여할 수 있고, 매일 자리를 기다릴 필요가 없습니다. 할인은 베이징 시간 오늘 밤 24시에 끝납니다."
+      },
+      "link": "https://yingxia.getmegaportal.com/#pro",
+      "linkTitle": {
+        "en": "Get Pro",
+        "zh-Hans": "获取 Pro",
+        "zh-Hant": "取得 Pro",
+        "ja": "Pro を入手",
+        "ko": "Pro 받기"
+      },
+      "end": "2026-12-12T16:00:00Z"
+    },
+    {
       "id": "2026-11-13-recommended-sources-subscription",
       "title": {
         "en": "Recommended sources are now a subscription",

@@ -19,13 +19,31 @@ public final class BilibiliLiveChat: LiveChat, @unchecked Sendable {
 
     public func start(_ handler: @escaping Handler) {
         lock.withLock { self.handler = handler }
-        Task { await connect() }
+        Task { await run() }
     }
 
     public func stop() {
         lock.withLock { handler = nil }
         heartbeat?.cancel(); heartbeat = nil
         socket?.cancel(with: .goingAway, reason: nil); socket = nil
+    }
+
+    /// Connects again when a connection ends, waiting longer each time, as a plugin room's chat
+    /// already does (#5874). Each try fetches a fresh token: the old one may be what expired.
+    private func run() async {
+        var failures = 0
+        while lock.withLock({ handler != nil }) {
+            let started = ContinuousClock.now
+            await connect()
+            guard lock.withLock({ handler != nil }) else { break }
+            // 2, 4, 8 … 64 s between tries; a connection that lasted a minute starts the count again.
+            failures = ContinuousClock.now - started > .seconds(60) ? 1 : failures + 1
+            guard failures <= 8 else {
+                Diagnostics.shared.record(.warning, "live.chat", "room=\(room) gave up after \(failures - 1) tries")
+                break
+            }
+            try? await Task.sleep(for: .seconds(1 << failures))
+        }
     }
 
     private func connect() async {
@@ -64,6 +82,9 @@ public final class BilibiliLiveChat: LiveChat, @unchecked Sendable {
             guard let message = try? await socket.receive() else { break }
             if case .data(let data) = message { read(data) }
         }
+        // Not left beating against a dead socket while the next try waits.
+        heartbeat?.cancel(); heartbeat = nil
+        socket.cancel(with: .goingAway, reason: nil)
     }
 
     static func packet(operation: UInt32, body: Data) -> Data {

@@ -52,6 +52,10 @@ struct FeedbackView: View {
     static var logNote: String {
         L10n.text("The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong.")
     }
+    /// Said above the Send button: what goes along besides the message, and where to switch it off (#6010).
+    static var attachedNote: String {
+        L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
+    }
     static var mediaNote: String {
         L10n.text("Pictures and videos you add appear in the public issue, without where they were taken.")
     }
@@ -112,7 +116,7 @@ struct FeedbackView: View {
         #if os(tvOS)
         // The note goes under the rows: the hero's subtitle stops at three lines.
         TVSettingsSubpage(symbol: "bubble.left.and.text.bubble.right", title: L10n.text("Send Feedback")) {
-            TVSettingsSection(title: L10n.text("Feedback"), footer: [error ?? thanks, Self.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            TVSettingsSection(title: L10n.text("Feedback"), footer: [error ?? thanks, includeDetails || attachLog ? Self.attachedNote : nil, Self.note].compactMap { $0 }.joined(separator: "\n\n")) {
                 TVSettingsAction(title: L10n.text("Type"), value: kind.title) {
                     let kinds = Feedback.Kind.allCases
                     kind = kinds[((kinds.firstIndex(of: kind) ?? 0) + 1) % kinds.count]
@@ -369,6 +373,7 @@ private struct FeedbackPage: View {
                     FeedbackKindCard(kind: option, selected: option == kind, compact: compact) { kind = option; editing = true }
                 }
             }
+            if includeDetails || attachLog { attachedBanner }
             composer
             included
             if let error = error ?? attachError {
@@ -383,6 +388,17 @@ private struct FeedbackPage: View {
             }
             details
         }
+    }
+
+    /// Above the composer, so it is read before Send: what is attached and how to turn it off (#6010).
+    private var attachedBanner: some View {
+        Label(FeedbackView.attachedNote, systemImage: "info.circle.fill")
+            .font(compact ? .footnote : .callout)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var composer: some View {

@@ -150,6 +150,16 @@ enum QALaunch {
             store.playbackDefaults.removeObject(forKey: "episodeSkip.auto.v2")
         }
         if UserDefaults.standard.bool(forKey: "qaResetCache") { MediaCache.shared.clear() }
+        // `-qaSourceVariables 1`: sample Source Variables, a made-up Quark and UC sign-in and an answer for
+        // `sampleConfig`, in the Keychain of the simulator it runs in. Never on the user's own Mac or phone.
+        if UserDefaults.standard.bool(forKey: "qaSourceVariables") { await seedSourceVariables() }
+        // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks.
+        if UserDefaults.standard.bool(forKey: "qaDriveAccessPrompt") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: [.quark, .uc])
+            }
+        }
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
             // With isolated data the QA subscription is the only one, as before several subscriptions:
             // one left from an earlier run would come first and win the duplicate source keys.
@@ -335,6 +345,8 @@ enum QALaunch {
                 } catch { store.error = error.localizedDescription }
             }
         }
+        // `-qaResumeHistory 1` resumes the latest watched title, as Continue Watching does (#5856).
+        if UserDefaults.standard.bool(forKey: "qaResumeHistory"), let entry = store.playbackHistory.entries.first { store.resume(entry) }
         // `-qaDownload <site key>:<video id>[:<count>]` queues that video's first episodes (2 by default).
         if let target = UserDefaults.standard.string(forKey: "qaDownload"), let config = store.subscription {
             let parts = target.split(separator: ":", maxSplits: 2).map(String.init)
@@ -457,6 +469,23 @@ enum QALaunch {
         #endif
     }
 
+    static let sampleConfig = "https://example.com/tvbox/sub.json"
+
+    private static func seedSourceVariables() async {
+        try? SourceVariables.save([
+            SourceVariable(key: "bili_cookie", value: "SESSDATA=8f2c1a9e%2C1767225600%2C7b3d4*c1; bili_jct=5e6f7081", config: nil),
+            SourceVariable(key: "douban_cookie", value: "dbcl2=183920451:Vb8sQx0pHk4; ck=Yk3d", config: nil),
+            SourceVariable(key: "bili_cookie", value: "SESSDATA=1c0de2f3a4b5c6d7e8f9; bili_jct=0a1b2c3d", config: sampleConfig),
+            SourceVariable(key: "site_token", value: "tk_4b1f9c2e7a6d5c4b3a29180f", config: sampleConfig),
+        ])
+        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        accounts.quarkCookie = "__pus=a1b2c3d4e5f60718293a4b5c6d7e8f90; __puus=0f9e8d7c6b5a4938271605f4e3d2c1b0"
+        accounts.ucCookie = "__pus=9a8b7c6d5e4f30211203f4e5d6c7b8a9; __puus=11aa22bb33cc44dd"
+        try? accounts.save()
+        await DriveAccess.shared.set(config: sampleConfig, drive: .quark, to: .allowed)
+        await DriveAccess.shared.set(config: sampleConfig, drive: .uc, to: .denied)
+    }
+
     /// The pushed page to show as the section's root, so detail screens can be captured without taps.
     @MainActor @ViewBuilder static func page(for section: AppSection, store: Store) -> some View {
         // Pages that need no subscription, so an App Store build (`-qaAppStore 1`) can show them before one is added.
@@ -470,6 +499,13 @@ enum QALaunch {
                   let drive = filesDrive(parts[1]) {
             // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
             CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
+        } else if section == self.section, page == "source-variables" {
+            // Sources › Manage › Source Variables, with `-qaSourceVariables 1` for something to list.
+            SourceVariablesView()
+        } else if section == self.section, page == "source-variables-sub" {
+            SubscriptionVariablesView(config: sampleConfig)
+        } else if section == self.section, page == "source-variable-new" {
+            SourceVariableEditor(original: nil, config: sampleConfig)
         } else if section == self.section, page == "plex-link" {
             // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
@@ -737,7 +773,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "source-variables", "source-variables-sub", "source-variable-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

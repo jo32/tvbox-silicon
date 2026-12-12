@@ -61,7 +61,7 @@ struct MusicNowPlayingScreen: View {
         .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
         .modifier(MusicSkinRefusalToast())
         // Add to Playlist › New Playlist… asks for its name here, over the root's (#3551).
-        .musicPlaylistPrompts()
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(bottomPadding: 140))
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -392,8 +392,11 @@ struct MusicNowPlayingScreen: View {
                 MusicSpeedButton(music: music)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
-            // Up Next has its own repeat button, so this one steps aside while the queue is open.
+            // Shuffle and Repeat sit together, as in Music's own player (#5783): the Up Next panel has both, but a
+            // listener deciding how the next songs come had to open it first. Both step aside while it is open.
             if panel != .queue, music.offersRepeat {
+                MusicShuffleButton(music: music)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
                 MusicRepeatButton(music: music)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
@@ -510,6 +513,30 @@ private struct MusicSpeedButton: View {
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
         .accessibilityIdentifier("music.speedBadge")
+    }
+}
+
+/// Shuffle beside the repeat button (#5783): the songs after this one in a random order, or back in the list's own.
+/// The Up Next panel's button does the same; this one is on the page the songs play on, where repeat already was.
+/// Off it is dim, so the row says at a glance whether the queue runs in order. An audiobook keeps its chapters in
+/// order as it keeps its repeat (#3907), and one song has nothing to shuffle.
+private struct MusicShuffleButton: View {
+    let music: MusicPlaybackSession
+
+    var body: some View {
+        Button { music.toggleShuffle() } label: {
+            Image(systemName: "shuffle")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(music.shuffled ? .white : .white.opacity(0.45))
+                // The repeat button's tap area, without pushing the transport down.
+                .frame(minWidth: 34, minHeight: 44, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled((music.queue?.tracks.count ?? 0) < 2)
+        .accessibilityLabel(L10n.text("Shuffle"))
+        .accessibilityValue(music.shuffled ? L10n.text("On") : L10n.text("Off"))
+        .accessibilityIdentifier("music.shuffleBadge")
     }
 }
 

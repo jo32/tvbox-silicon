@@ -1,8 +1,8 @@
 import Foundation
 
-/// How the video's tags over the seek bar look (#3935): plain type as MiraPlay draws them, each on a dark capsule, or
-/// each on a capsule colored by what it tells; at one of three sizes; and which of them show. Kept in user defaults,
-/// read by the player on every platform.
+/// How the video's tags over the seek bar look (#3935): plain type as MiraPlay draws them, each on a dark capsule,
+/// each on a capsule colored by what it tells, or a badge pack's pictures in their place (#6001); at one of three
+/// sizes; and which of them show. Kept in user defaults, read by the player on every platform.
 public struct PlaybackTagStyle: Equatable, Sendable {
     public enum Look: String, CaseIterable, Identifiable, Sendable {
         /// White type on the controls' scrim, as before.
@@ -11,12 +11,15 @@ public struct PlaybackTagStyle: Equatable, Sendable {
         case capsules
         /// Each tag on a capsule colored by its kind.
         case colors
+        /// A badge pack's pictures in place of the tags; the pack's address is kept beside the style.
+        case badges
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .plain: L10n.text("Plain")
             case .capsules: L10n.text("Capsules")
             case .colors: L10n.text("Colorful")
+            case .badges: L10n.text("Badges")
             }
         }
     }
@@ -92,13 +95,23 @@ public struct PlaybackTagStyle: Equatable, Sendable {
     public var size: Size
     public var hidden: Set<Kind>
 
-    public init(look: Look = .plain, size: Size = .standard, hidden: Set<Kind> = []) {
+    public init(look: Look = .badges, size: Size = .standard, hidden: Set<Kind> = []) {
         self.look = look; self.size = size; self.hidden = hidden
+    }
+
+    /// The look in force for a saved look and badge-pack address. A look the viewer picked stands, so picking plain,
+    /// capsules or colors shows the tags again without deleting the pack's address (#6001). Before badges were a
+    /// look, a pack address (the default one included) replaced the tags whatever look was saved; a viewer who
+    /// never picked a look keeps the badges they see now, and one who cleared the address keeps the plain tags.
+    public static func look(stored: String?, badgeAddress: String?) -> Look {
+        if let stored, let look = Look(rawValue: stored) { return look }
+        let address = (badgeAddress ?? BadgePack.defaultAddress).trimmingCharacters(in: .whitespacesAndNewlines)
+        return address.isEmpty ? .plain : .badges
     }
 
     /// The style saved in `defaults`, or the standard one.
     public static func load(_ defaults: UserDefaults = .standard) -> Self {
-        Self(look: defaults.string(forKey: lookKey).flatMap(Look.init) ?? .plain,
+        Self(look: look(stored: defaults.string(forKey: lookKey), badgeAddress: defaults.string(forKey: BadgePack.addressKey)),
              size: defaults.string(forKey: sizeKey).flatMap(Size.init) ?? .standard,
              hidden: hidden(defaults.string(forKey: hiddenKey) ?? ""))
     }

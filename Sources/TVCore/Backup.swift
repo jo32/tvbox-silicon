@@ -5,7 +5,7 @@ import Foundation
 /// own, apart from iCloud sync's ledgers: a file someone keeps for years must not change when sync does.
 ///
 /// It holds each profile's library (subscriptions, favorites, Continue Watching, followed shows, source choices, a few
-/// preferences) and what is added for the whole app (music, comic, book and live plugin sources, Cloud Files servers).
+/// preferences) and what is added for the whole app (music, comic, book, live plugin and subtitle sources, Cloud Files servers).
 /// It never holds a secret: no cookies, tokens, passwords or drive sign-ins (`encoded()` removes any that a header map
 /// carried), so a backup can sit on a shared drive.
 public struct BackupDocument: Codable, Sendable, Equatable {
@@ -13,7 +13,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// Raised when a field changes meaning or the document gains a kind of data. New fields are optional and older builds
     /// skip them; a newer document still restores what this build knows of it, and an older one restores in full.
     /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
-    public static let currentVersion = 2
+    /// 3: the subtitle sources (`subtitleSources`, #6073).
+    public static let currentVersion = 3
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -44,6 +45,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var comicHistory: [MangaLibrary.Progress] = []
     /// Danmaku servers asked in order, addresses only: one with a private token in its path is left out.
     public var danmakuServers: [String] = []
+    /// The subtitle sources: the app's own by key with their switch, and added ones with their script, so one added
+    /// from a file restores too. Their keys stay in the Keychain and are entered again. Nil in a backup from before
+    /// they were kept (#6073), which then leaves this device's sources as they are, even on Replace.
+    public var subtitleSources: [BackupScript]?
 
     public init(created: Date = Date(), device: String, appVersion: String) {
         self.created = created; self.device = device; self.appVersion = appVersion
@@ -52,7 +57,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
              bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
-             danmakuServers
+             danmakuServers, subtitleSources
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -80,6 +85,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         comicFavorites = c.lossy(.comicFavorites)
         comicHistory = c.lossy(.comicHistory)
         danmakuServers = c.lossy(.danmakuServers)
+        subtitleSources = c.contains(.subtitleSources) ? c.lossy(.subtitleSources) : nil
     }
 
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
@@ -107,7 +113,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicRepositories.count + comicSources.count
-                        + livePluginSources.count + livePlugins.count + danmakuServers.count,
+                        + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
                       books: bookShelf.count,
                       comics: Set(comicFavorites.map(\.id) + comicHistory.map(\.id)).count)
@@ -216,7 +222,7 @@ public struct BackupServer: Codable, Sendable, Equatable {
 /// it, so one imported from a file (with no address to fetch it again from) restores too.
 public struct BackupScript: Codable, Sendable, Equatable {
     public var name: String
-    /// A comic source's key.
+    /// A comic or subtitle source's key.
     public var key: String?
     public var origin: URL?
     public var enabled = true

@@ -18,6 +18,7 @@ struct AccountView: View {
     @State private var showsAllPullRequests = false
     @State private var appleRequest = AppleSignInRequest()
     @Environment(\.scenePhase) private var scenePhase
+    @StoredSetting(AudienceFaces.key) private var showFaces = true
     #if !os(tvOS)
     /// The viewer's own picture (#4038): asked for as the reader asks for its background.
     @State private var choosingPhoto = false
@@ -52,6 +53,7 @@ struct AccountView: View {
                 endSection
             } else {
                 if accounts.telegramLogin != nil { telegramSection } else { signedOutSection }
+                SettingsGroup(title: L10n.text("Audience"), footer: L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) { showFacesRow }
                 guideSection
                 messages
             }
@@ -406,7 +408,8 @@ struct AccountView: View {
         let history = Binding(get: { social.showsHistory }, set: { on in setHistoryShown(on) })
         let footer = L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")
             + (social.sharing ? "\n\n" + L10n.text("People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.") : "")
-        SettingsGroup(title: L10n.text("Audience"), footer: footer) {
+        SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) {
+            showFacesRow
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
             if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
@@ -426,6 +429,18 @@ struct AccountView: View {
             if social.sharing, let id = social.id { myProfileRow(id) }
             #endif
         }
+    }
+
+    /// Show Who Watched: the faces on Discover's covers, on this device only (#5976).
+    @ViewBuilder private var showFacesRow: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("Show Who Watched"), isOn: $showFaces)
+        #else
+        Toggle(isOn: $showFaces) {
+            Label { Text(L10n.text("Show Who Watched")) } icon: { SettingsIcon(symbol: "person.crop.circle.badge.checkmark", tint: .orange) }
+        }
+        .accessibilityIdentifier("account.audience.showFaces")
+        #endif
     }
 
     /// The profile others open, as they see it, with its Share button (the link to its web page, or a picture).
@@ -507,8 +522,13 @@ struct AccountView: View {
                         GridRow { tiles[2]; tiles[3] }
                     }
                 }
+                #if os(iOS)
+                // The tiles' glass shadow spreads past the row's edges; a plain cell clips it off in a hard line (#6228).
+                .settingsCardRow()
+                #else
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
+                #endif
             } header: {
                 // The whole explanation, one tap from the tiles.
                 HStack {

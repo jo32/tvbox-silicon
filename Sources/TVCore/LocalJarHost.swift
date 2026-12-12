@@ -98,17 +98,27 @@ public actor LocalJarHost {
                     if let pluginData { data = pluginData }
                     else { data = try await PluginDownloads.shared.data(at: jarURL, http: http) }
                     if runtime == .python { try PluginDownloads.refuseWebPageScript(data) }
+                    // A private script runs from a session file that its host deletes as it reads it (PrivateScript).
+                    let sealed = script && catPawOpen == nil && PrivateScript.header(of: data) != nil
+                    let contents = sealed ? Data(try PrivateScript.open(String(decoding: data, as: UTF8.self)).utf8) : data
                     Diagnostics.shared.record(.info, "jar.download", "\(context) downloaded bytes=\(data.count)")
                     try Task.checkCancellation()
                     let jar = job.appendingPathComponent(runtime == .python ? "plugin.py" : runtime == .javascript ? "plugin.js" : "plugin.jar")
-                    try data.write(to: jar)
+                    try contents.write(to: jar)
                     var ext: String
                     if let value = try site.pluginExtension(origin: scriptOrigin ?? configurationOrigin) { ext = try value.string ?? String(data: encoder.encode(value), encoding: .utf8) ?? "" } else { ext = "" }
                     // JavaScript ext names a rule script. Python ext is the spider's own string, except that a
                     // legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
                     if runtime == .python, site.api.hasPrefix("py_") { ext = "" }
                     if runtime == .javascript, let scriptOrigin, !ext.isEmpty, !ext.hasPrefix("{") { ext = (try? WebAddress.resolve(ext, relativeTo: scriptOrigin).absoluteString) ?? ext }
-                    var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "cloudAccounts": CloudDriveAccounts.pluginFileURL.path, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
+                    var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
+                    // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
+                    // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
+                    let sharesAccounts = runtime == .jar || catPawOpen != nil
+                    if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
+                    // The starting call's sign-ins, for a spider that reads them in init().
+                    else { input["drives"] = DriveAccess.call?.values ?? [:] }
+                    if sealed { input["scriptEphemeral"] = true }
                     // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
                     if runtime == .python, case .object(let relay) = await CloudflareRelay.shared.settings(),
                        let port = relay["port"]?.int, let token = relay["token"]?.string {
@@ -117,7 +127,7 @@ public actor LocalJarHost {
                     let request = job.appendingPathComponent("request.json")
                     try JSONSerialization.data(withJSONObject: input).write(to: request)
                     let host = resources.appendingPathComponent(runtime == .python ? "PythonHost" : script ? "ScriptHost" : "JavaHost")
-                    return try LocalJarProcess(host: host, job: job, request: request, cacheRoot: root, profile: root.appendingPathComponent("Profiles/" + profileKey), context: "source=\(site.key) session=\(job.lastPathComponent)", runtime: runtime)
+                    return try LocalJarProcess(host: host, job: job, request: request, cacheRoot: root, profile: root.appendingPathComponent("Profiles/" + profileKey), context: "source=\(site.key) session=\(job.lastPathComponent)", runtime: runtime, accounts: sharesAccounts)
                 } catch { try? FileManager.default.removeItem(at: job); throw error }
             }
             entry = Entry(task, sourceKey: site.key, catPawOpen: catPawOpen != nil); sessions[key] = entry
@@ -130,14 +140,15 @@ public actor LocalJarHost {
             let monitor = progress?.observe(process.preparationURL)
             defer { monitor?.cancel() }
             try Task.checkCancellation()
-            var envelope = try await process.request(params, trace: trace)
+            var envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
+            DriveAccess.call?.absorb(envelope)
             entry.ready = true
             // NewCz's upstream cookie challenge is intermittent. Retry at most once,
             // retaining the cookie/profile instead of starting another empty process.
             if site.api == "csp_NewCzGuard", envelope["errorCode"]?.string == "source_http", envelope["status"]?.int == 403 {
                 Diagnostics.shared.record(.warning, "jar.retry", "\(context) HTTP 403 retry=1")
                 try await Task.sleep(for: .milliseconds(300))
-                envelope = try await process.request(params, trace: trace)
+                envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
             }
             try Task.checkCancellation()
             if let error = Self.errorMessage(envelope) { throw TVError.unsupported(error) }
@@ -173,6 +184,16 @@ public actor LocalJarHost {
         return true
     }
 
+    /// Stops a Python or JavaScript source's idle process, so that its next call starts it afresh: its subscription was
+    /// just allowed a drive sign-in that its spider may have looked for in init() (`DriveAccess`).
+    public func close(sourceKey: String) {
+        for (key, entry) in sessions where entry.sourceKey == sourceKey && !entry.catPawOpen && entry.active == 0 {
+            sessions.removeValue(forKey: key)
+            let retired = entry.task
+            Task { if let process = try? await retired.value { process.stop() } }
+        }
+    }
+
     public func reloadCloudAccounts() async {
         let old = sessions.values.map(\.task)
         sessions.removeAll()
@@ -205,7 +226,7 @@ final class LocalJarProcess: @unchecked Sendable {
         return Date().timeIntervalSince(date) < 300
     }
 
-    init(host: URL, job: URL, request: URL, cacheRoot: URL, profile: URL, context: String, timeout: TimeInterval = 60, runtime: SourceRuntime = .jar) throws {
+    init(host: URL, job: URL, request: URL, cacheRoot: URL, profile: URL, context: String, timeout: TimeInterval = 60, runtime: SourceRuntime = .jar, accounts: Bool = true) throws {
         self.job = job; self.context = context; self.timeout = timeout
         self.startupTimeout = runtime == .jar ? max(timeout, 180) : timeout
         let capturedOutput = DiagnosticOutput(context: context)
@@ -228,7 +249,7 @@ final class LocalJarProcess: @unchecked Sendable {
         if runtime == .jar { process.arguments?.insert("-Djava.io.tmpdir=\(job.path)", at: 0) }
         // Confine the child to the kernel Seatbelt sandbox (no-op on fallback). macOS only.
         if let executable = process.executableURL {
-            let confined = SpiderSandbox.wrap(executable: executable, arguments: process.arguments ?? [], host: host, cacheRoot: cacheRoot, job: job, profile: profile)
+            let confined = SpiderSandbox.wrap(executable: executable, arguments: process.arguments ?? [], host: host, cacheRoot: cacheRoot, job: job, profile: profile, accounts: accounts)
             process.executableURL = confined.executable
             process.arguments = confined.arguments
         }
@@ -256,7 +277,8 @@ final class LocalJarProcess: @unchecked Sendable {
         self.timer = timer; timer.resume()
     }
 
-    func request(_ params: [String: String], trace: String) async throws -> [String: JSONValue] {
+    /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
+    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil) async throws -> [String: JSONValue] {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 self.lastUse = Date()
@@ -268,7 +290,8 @@ final class LocalJarProcess: @unchecked Sendable {
                     if ready["error"] != nil { continuation.resume(returning: ready); self.shutdown(); return }
                     let id = UUID().uuidString
                     Diagnostics.shared.record(.info, "jar.command", "\(self.context) request=\(trace) command=\(id)")
-                    let command: [String: Any] = ["id": id, "params": params]
+                    let given = drives.flatMap { try? JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? [String: Any]()
+                    let command: [String: Any] = ["id": id, "params": params, "drives": given]
                     var data = try JSONSerialization.data(withJSONObject: command); data.append(0x0A)
                     try self.input.fileHandleForWriting.write(contentsOf: data)
                     let response = self.job.appendingPathComponent("responses/" + id + ".json")

@@ -35,6 +35,12 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    #if !os(tvOS)
+    /// The Copy Title button hides until the title is tapped, then fades away by itself.
+    @State private var copyShown = false
+    @State private var titleCopied = false
+    @State private var copyReset: Task<Void, Never>?
+    #endif
     #if os(tvOS)
     @State private var tvScrolled = false
     @State private var tvOverviewShown = false
@@ -123,8 +129,20 @@ struct DiscoverDetailView: View {
         let choiceKey = doubanChoiceKey
         page
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
-        .onAppear { onScreen = true; startSources() }
-        .onDisappear { onScreen = false; stopSources() }
+        .onAppear {
+            onScreen = true
+            // The season last opened for this show, unless the card this page came from named one (#4726).
+            if seasonNumber == nil, doubanItem?.season == nil, let remembered = TitleChoice.season(for: item.key) {
+                seasonNumber = remembered
+            }
+            startSources()
+        }
+        .onDisappear {
+            onScreen = false; stopSources()
+            #if !os(tvOS)
+            copyReset?.cancel(); copyShown = false; titleCopied = false
+            #endif
+        }
         .task(id: item.key) { await model.load(item) }
         .task(id: item.key) {
             guard doubanItem == nil else { return }
@@ -158,6 +176,11 @@ struct DiscoverDetailView: View {
         // title's other sources until it closes: their plugins ran flat out under the video and warmed the phone (#1428).
         .onChange(of: store.playing == nil) { _, idle in if idle { startSources() } else { stopSources() } }
         .task(id: catalogSeason) { await loadSeason() }
+        // The season the page shows is the one this show opens on next time: the viewer's pick, or the one remembered
+        // as the page appeared (#4726).
+        .onChange(of: seasonNumber) { _, season in
+            if let season { TitleChoice.remember(season: season, for: item.key) }
+        }
         .task(id: details?.id) { await loadAiring() }
         #if DEBUG
         .task(id: details?.id) {
@@ -334,6 +357,12 @@ struct DiscoverDetailView: View {
                         .frame(minHeight: 70)
                 }
             }
+            #if !os(tvOS)
+            .contentShape(Rectangle())
+            .onTapGesture { toggleCopy() }
+            .overlay(alignment: .top) { copyTitleButton.offset(y: -14) }
+            .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
+            #endif
             Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
             HStack(spacing: 12) {
                 sourceButton
@@ -363,6 +392,53 @@ struct DiscoverDetailView: View {
         #endif
         .frame(maxWidth: .infinity)
     }
+
+    #if !os(tvOS)
+    private var plainTitle: String {
+        let name = details?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ContentText.display(name.isEmpty ? item.name : name)
+    }
+
+    /// A small pill over the title, there only after the title is tapped.
+    @ViewBuilder private var copyTitleButton: some View {
+        if copyShown {
+            Button { copyTitle() } label: {
+                Label(titleCopied ? L10n.text("Copied") : L10n.text("Copy Title"),
+                      systemImage: titleCopied ? "checkmark" : "doc.on.doc")
+                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7)
+                    .glassSurface(.regular, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("discover.detail.copyTitle")
+            .transition(.opacity)
+        }
+    }
+
+    private func scheduleHide(after seconds: Double) {
+        copyReset?.cancel()
+        copyReset = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { copyShown = false; titleCopied = false }
+        }
+    }
+
+    private func toggleCopy() {
+        if copyShown { copyReset?.cancel(); withAnimation(.easeOut(duration: 0.25)) { copyShown = false; titleCopied = false } }
+        else { withAnimation(.easeOut(duration: 0.2)) { copyShown = true }; scheduleHide(after: 4) }
+    }
+
+    private func copyTitle() {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(plainTitle, forType: .string)
+        #else
+        UIPasteboard.general.string = plainTitle
+        #endif
+        withAnimation { copyShown = true; titleCopied = true }
+        scheduleHide(after: 1.5)
+    }
+    #endif
 
     /// The title's scores as logo badges on one line (`RatingBadgeRow`): Douban's (the picked season's), then the other
     /// sites' that came with TMDB's details. A Douban score matched to the wrong title is put right from its menu (#2898).
@@ -902,6 +978,9 @@ private struct DiscoverSeasonPicker: View {
     /// Every source asked has answered.
     private(set) var finished = false
     @ObservationIgnored private let keyword: String
+    /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
+    private let titleKey: String
+    @ObservationIgnored private var rememberedSource: String?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
@@ -936,6 +1015,8 @@ private struct DiscoverSeasonPicker: View {
     private init(_ item: TMDBCatalog.Item, name: String?) {
         let search = name ?? item.name
         keyword = search
+        titleKey = item.key
+        rememberedSource = TitleChoice.source(for: item.key)
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
         wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year)
     }
@@ -979,6 +1060,9 @@ private struct DiscoverSeasonPicker: View {
     func choose(_ candidate: SourceTitleMatch.Candidate) {
         grace?.cancel(); grace = nil
         chosen = candidate
+        // The source the page played from is the one it opens on next time (#4726).
+        rememberedSource = candidate.id
+        TitleChoice.remember(source: candidate.id, for: titleKey)
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
@@ -1027,17 +1111,24 @@ private struct DiscoverSeasonPicker: View {
     /// The best match shows once nothing can beat it (the title itself, from its year), once every source answered, or
     /// four seconds after the first match, so a slow source doesn't hold the page up. Then it stays: a better match
     /// that comes later goes under Change Source rather than swapping the episodes under the viewer.
+    /// The source last played is chosen as soon as it has the title again (#4726).
     private func settle() {
         let done = pending == 0 && !search.suspended && search.completed >= search.total
         if finished != done { finished = done }
-        guard chosen == nil, let best = matches.first else { return }
-        if done || best.decisive { choose(best); return }
+        guard chosen == nil, let best = preferred() else { return }
+        if done || best.decisive || best.id == rememberedSource { choose(best); return }
         guard grace == nil else { return }
         grace = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.matches.first else { return }
+            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.preferred() else { return }
             self.choose(best)
         }
+    }
+
+    /// The source last played for this title, when it has the title again; else the search's best.
+    private func preferred() -> SourceTitleMatch.Candidate? {
+        if let rememberedSource, let match = matches.first(where: { $0.id == rememberedSource }) { return match }
+        return matches.first
     }
 }
 
