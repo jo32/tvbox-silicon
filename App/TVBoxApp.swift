@@ -1,8 +1,5 @@
 import SwiftUI
 import TVCore
-#if os(iOS)
-import UIKit
-#endif
 
 @main struct TVBoxApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -18,8 +15,6 @@ import UIKit
     #if os(iOS)
     /// An Apple TV's Douyin code, scanned with the Camera.
     @State private var douyinHandoff: DouyinHandoff.Link?
-    @State private var clipboardChangeCount: Int?
-    @State private var handledClipboardLinks: Set<String> = []
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #endif
     #if os(iOS) || os(macOS)
@@ -215,13 +210,7 @@ import UIKit
                     // Apple TV and Mac sessions run for days; look again when the app comes back.
                     if phase == .active { Task { await updates.check(); await announcements.check() } }
                 }
-                #if os(iOS)
-                        .onChange(of: scenePhase, initial: true) { _, phase in if phase == .active { checkClipboardSubscription() } }
-                        .onChange(of: store.playing == nil) { _, idle in if idle { checkClipboardSubscription() } }
-                        .onChange(of: subscriptionRequest == nil) { _, idle in if idle { checkClipboardSubscription() } }
-                        .onChange(of: pluginSourceLink == nil) { _, idle in if idle { checkClipboardSubscription() } }
-                        #endif
-            #if os(tvOS)
+                #if os(tvOS)
                 .preferredColorScheme(.dark)
                 #endif
                 #if os(macOS)
@@ -275,25 +264,6 @@ import UIKit
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #endif
     }
-    #if os(iOS)
-        private func checkClipboardSubscription() {
-            guard scenePhase == .active, subscriptionRequest == nil, pluginSourceLink == nil, store.playing == nil, !store.importing else { return }
-            let pasteboard = UIPasteboard.general
-            let changeCount = pasteboard.changeCount
-            guard changeCount != clipboardChangeCount else { return }
-            clipboardChangeCount = changeCount
-            guard pasteboard.hasStrings, let text = pasteboard.string,
-            let link = text.split(whereSeparator: { $0.isWhitespace }).first(where: { $0.hasPrefix("http://") || $0.hasPrefix("https://") }).map(String.init),
-            !handledClipboardLinks.contains(link) else { return }
-            handledClipboardLinks.insert(link)
-            Task {
-                store.importError = nil
-                await store.importSubscription(address: link, name: nil)
-                store.importError = nil
-        
-            }
-        }
-    #endif
 }
 
 #if os(iOS)
