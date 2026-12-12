@@ -997,6 +997,93 @@ import VideoToolbox
         #expect(text.contains("CODECS=\"hvc1.2.") && text.contains("RESOLUTION=320x180"), "\(text)")
     }
 
+    /// A master whose every variant is VP9 (YouTube's 1440p and 4K): AVPlayer decodes no VP9 in HLS. The picture,
+    /// fragmented MP4 after its EXT-X-MAP, is converted to HEVC; the sound stays the source's own rendition, so the
+    /// picture keeps the source's clock (no offset) to stay in step with it.
+    @Test func vp9HLSPictureIsConvertedAndItsSoundPlaysFromTheSource() async throws {
+        let prefix = "vp9-\(UUID().uuidString)"
+        func playlist(_ name: String, files: [String]) throws -> URL {
+            var text = String(decoding: try Data(contentsOf: fixture("\(name).m3u8")), as: UTF8.self)
+            for file in files {
+                _ = RangeServer.add("\(prefix)-\(file)", try Data(contentsOf: fixture(file)))
+                text = text.replacingOccurrences(of: "\"\(file)\"", with: "\"\(prefix)-\(file)\"")
+                    .replacingOccurrences(of: "\n\(file)\n", with: "\n\(prefix)-\(file)\n")
+            }
+            return RangeServer.add("\(prefix)-\(name).m3u8", Data(text.utf8))
+        }
+        let video = try playlist("remux-vp9", files: ["remux-vp9-init.mp4", "remux-vp9-0.m4s", "remux-vp9-1.m4s"])
+        let sound = try playlist("remux-vp9-audio", files: ["remux-vp9-audio-0.ts", "remux-vp9-audio-1.ts"])
+        let source = RangeServer.add("\(prefix).m3u8", Data("""
+            #EXTM3U
+            #EXT-X-INDEPENDENT-SEGMENTS
+            #EXT-X-MEDIA:URI="\(sound.lastPathComponent)",TYPE=AUDIO,GROUP-ID="234",LANGUAGE="en",NAME="English, original",DEFAULT=NO,AUTOSELECT=YES
+            #EXT-X-STREAM-INF:BANDWIDTH=90000,CODECS="vp09.00.10.08,mp4a.40.2",RESOLUTION=320x180,FRAME-RATE=30,AUDIO="234",SUBTITLES="vtt"
+            \(video.lastPathComponent)
+
+            """.utf8))
+        let master = try await HLSRemux.open(source, headers: [:], network: RangeServer.session)
+        defer { Remux.stop(master) }
+        let text = String(decoding: try await fetch(master), as: UTF8.self)
+        #expect(text.contains("CODECS=\"hvc1.") && text.contains(",mp4a.40.2\"") && text.contains("RESOLUTION=320x180"), "\(text)")
+        #expect(text.contains("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"English, original\",LANGUAGE=\"en\",DEFAULT=NO,AUTOSELECT=YES,URI=\"\(sound.absoluteString)\""), "\(text)")
+        #expect(text.contains("AUDIO=\"audio\"") && !text.contains("SUBTITLES") && !text.contains("1.m3u8"), "\(text)")
+        let pictures = try await self.playlist(master, track: 0)
+        #expect(pictures.segments == ["0-0.m4s", "0-1.m4s"] && abs(pictures.seconds - 4) < 0.01)
+        let initialization = try await fetch(master.deletingLastPathComponent().appending(path: "0-0.mp4"))
+        #expect(RemuxPlan.box("hvcC", in: initialization) != nil)
+        // The second segment starts at the source's 2 s, on the 90 kHz clock of an HEVC track at 30 fps or its own.
+        let second = try await fetch(master.deletingLastPathComponent().appending(path: "0-1.m4s"))
+        let box = try #require(second.range(of: Data("tfdt".utf8)))
+        let wide = second[box.upperBound] == 1, start = box.upperBound + 4
+        let decodeTime = second[start..<start + (wide ? 8 : 4)].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        let timescale = try #require(Self.timescale(initialization))
+        #expect(abs(Double(decodeTime) / Double(timescale) - 2) < 0.05, "\(decodeTime)/\(timescale)")
+        // AVPlayer shows the converted picture (the sound's test server is one only this process's session reaches).
+        let played = await picture(master.deletingLastPathComponent().appending(path: "0.m3u8"))
+        #expect(played.status == .readyToPlay && abs(played.duration - 4) < 0.2)
+        #expect(played.size == CGSize(width: 320, height: 180) && played.video)
+    }
+
+    /// The media timescale of the first track in an initialization segment (`mdhd`).
+    private static func timescale(_ data: Data) -> UInt32? {
+        guard let box = data.range(of: Data("mdhd".utf8)) else { return nil }
+        let start = box.upperBound + (data[box.upperBound] == 1 ? 20 : 12)
+        guard start + 4 <= data.endIndex else { return nil }
+        return data[start..<start + 4].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+    }
+
+    @Test func onlyAMasterOfVP9AloneIsConverted() throws {
+        let base = URL(string: "https://cdn.test/hls/master.m3u8")!
+        let master = """
+            #EXTM3U
+            #EXT-X-MEDIA:URI="a/en.m3u8",TYPE=AUDIO,GROUP-ID="233",LANGUAGE="en",NAME="English",DEFAULT=NO,AUTOSELECT=YES
+            #EXT-X-MEDIA:URI="a/en-hi.m3u8",TYPE=AUDIO,GROUP-ID="234",LANGUAGE="en",NAME="English",DEFAULT=YES,AUTOSELECT=YES
+            #EXT-X-MEDIA:URI="s/zh.m3u8",TYPE=SUBTITLES,GROUP-ID="vtt",LANGUAGE="zh",NAME="Chinese"
+            #EXT-X-STREAM-INF:BANDWIDTH=14412549,CODECS="vp09.00.50.08,mp4a.40.2",RESOLUTION=2560x1440,AUDIO="234"
+            v/1440.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=28892035,CODECS="vp09.00.51.08,mp4a.40.2",RESOLUTION=3840x2160,AUDIO="234",SUBTITLES="vtt"
+            v/2160.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=90430,CODECS="vp09.00.10.08,mp4a.40.5",RESOLUTION=256x144,AUDIO="233"
+            v/144.m3u8
+
+            """
+        let converted = try #require(HLSRemux.convertedVariant(master, base: base))
+        #expect(converted.url.absoluteString == "https://cdn.test/hls/v/2160.m3u8" && converted.bandwidth == 28892035)
+        #expect(converted.soundCodecs == ["mp4a.40.2"])
+        #expect(converted.renditions == ["#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES,AUTOSELECT=YES,URI=\"https://cdn.test/hls/a/en-hi.m3u8\""])
+        // Any variant AVPlayer plays (YouTube's own list, H.264 to 1080p beside VP9), or one naming no codecs: as it is.
+        let withH264 = master + "#EXT-X-STREAM-INF:BANDWIDTH=6229969,CODECS=\"avc1.64002A,mp4a.40.2\",RESOLUTION=1920x1080\nv/1080.m3u8\n"
+        #expect(HLSRemux.convertedVariant(withH264, base: base) == nil)
+        #expect(HLSRemux.convertedVariant(master + "#EXT-X-STREAM-INF:BANDWIDTH=1\nv/x.m3u8\n", base: base) == nil)
+        #expect(HLSRemux.convertedVariant("#EXTM3U\n#EXTINF:1,\na.ts\n", base: base) == nil)
+        // Its fragmented MP4 is read with each segment's initialization section; still not for an MPEG-TS conversion.
+        let media = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:5,\n1.m4s\n#EXT-X-MAP:URI=\"init2.mp4\"\n#EXTINF:5,\n2.m4s\n#EXT-X-ENDLIST"
+        let segments = try #require(HLSRemux.segments(media, base: base, fragmented: true))
+        #expect(segments.map { $0.initialization?.lastPathComponent } == ["init.mp4", "init2.mp4"])
+        #expect(HLSRemux.segments(media, base: base) == nil)
+        #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-MAP:URI=\"i.mp4\",BYTERANGE=\"700@0\"\n#EXTINF:1,\na.m4s", base: base, fragmented: true) == nil)
+    }
+
     /// A live channel's HEVC in MPEG-TS (an IPTV channel in 4K, #361). The repackaged playlist stays live and follows
     /// the source's as AVPlayer reloads it: segments keep their names as the window moves, a discontinuity's
     /// initialization segment outlasts the segment it began with, and a gap in the media sequence begins one.

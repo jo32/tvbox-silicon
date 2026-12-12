@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.49",
+          "buildVersion": "88",
+          "date": "2026-12-13",
+          "localizedDescription": "• 映匣热评\n• RSS 订阅\n• 全局搜索更快\n• 加密脚本\n• 音乐播放器更简洁\n• YouTube 4K 等播放改进\n• 其他修复\n\n• Most Commented on Yingxia\n• RSS Feeds\n• Faster Global Search\n• Encrypt a Script\n• Tidier Music Player\n• YouTube in 4K, and More\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.49/Yingxia-1.8.49-ios.ipa",
+          "size": 217172139,
+          "sha256": "3738f467ee8cd95800be6143def8d5de91d84787563d4c52636ce65e600ee420",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.48",
           "buildVersion": "87",
           "date": "2026-12-12",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.45/Yingxia-1.8.45-ios.ipa",
           "size": 214091951,
           "sha256": "fb18200e39c6ed0cb1d50199a30be9d84b240b1217244cbe383fdf5b9adc8418",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.44",
-          "buildVersion": "83",
-          "date": "2026-12-08",
-          "localizedDescription": "• 更省内存\n• 更流畅的“正在播放”\n• 播放器快捷操作\n• 助手服务商\n• 源与搜索\n• 小说与漫画\n• 音乐与收听\n• 浏览\n\n• Lighter on Memory\n• Smoother Now Playing\n• Player Shortcuts\n• Assistant Providers\n• Sources and Search\n• Novels and Comics\n• Music and Listening\n• Browsing",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.44/Yingxia-1.8.44-ios.ipa",
-          "size": 213679959,
-          "sha256": "37cfba9adcf6048bee783d02c084a3b8afeec6c18bdfa22283e4196e6415d873",
           "minOSVersion": "17.0"
         }
       ],

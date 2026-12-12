@@ -1,6 +1,11 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// Drag payload for reordering subscription cards (#5911), kept distinct
 /// from the plain-text address site cards drag. It travels as JSON so no
@@ -182,6 +187,7 @@ struct SourcesLibraryView: View {
     var body: some View {
         library
         #if !os(tvOS)
+        .modifier(ClipboardSubscriptions())
         .toolbar {
             #if os(macOS)
             if !store.subscriptions.isEmpty {
@@ -2152,6 +2158,9 @@ struct AddSourceSheet: View {
     @State private var failure: String?
     @State private var adding = false
     @State private var customName = ""
+    #if os(iOS)
+    @State private var detent = PresentationDetent.medium
+    #endif
 
     private var links: [String] { PastedLinks.find(in: text) }
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
@@ -2181,8 +2190,7 @@ struct AddSourceSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addButton
-                    Divider().padding(.vertical, 4)
-                    otherWays
+                    otherWays.padding(.top, 6)
                 }
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
@@ -2199,9 +2207,10 @@ struct AddSourceSheet: View {
             }
         }
         #if os(iOS)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         #else
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 440, idealHeight: 480)
+        // Tall enough for the ways-to-add card and the Encrypt a Script row below the Add button without scrolling.
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 440, idealHeight: 630)
         #endif
         .onAppear {
             store.importError = nil
@@ -2210,7 +2219,12 @@ struct AddSourceSheet: View {
             // `-qaAddText "…"` fills the box, to see what it picks out.
             if let sample = UserDefaults.standard.string(forKey: "qaAddText") { text = sample }
             #endif
-            focused = text.isEmpty
+            var autofocus = text.isEmpty
+            #if DEBUG && os(iOS)
+            // `-qaAddSheetFull 1`: the sheet at full height without the keyboard, to see all of it in one screenshot.
+            if UserDefaults.standard.bool(forKey: "qaAddSheetFull") { detent = .large; autofocus = false }
+            #endif
+            focused = autofocus
         }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task {
@@ -2265,7 +2279,7 @@ struct AddSourceSheet: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.text("Paste any of these links; Yingxia works out what it is."))
-            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive")
+            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS")
         }
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }
@@ -2307,28 +2321,52 @@ struct AddSourceSheet: View {
         .accessibilityIdentifier("sources.add.confirm")
     }
 
+    /// The other ways to add, as rows of one card under the Add button (owner, 12-12: the row of small grey links read
+    /// poorly and cut its titles short), then Encrypt a Script, a tool rather than a way to add, in a card of its own.
     private var otherWays: some View {
-        FlowLayout(spacing: 18) {
-            Button { choosesFile = true } label: { Label(L10n.text("Add from File…"), systemImage: "doc.badge.plus") }
+        VStack(alignment: .leading, spacing: 10) {
+            AddSheetCard {
+                Button { choosesFile = true } label: {
+                    AddSheetRow(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"), opensPage: false)
+                }
                 .disabled(adding || store.importing)
                 .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
                 .accessibilityIdentifier("sources.add.file")
-            // A phone on the same network pastes the address into a page this device serves (#3719).
-            NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
+                AddSheetDivider()
+                // A phone on the same network pastes the address into a page this device serves (#3719).
+                NavigationLink { LANAddView() } label: {
+                    AddSheetRow(symbol: "qrcode", tint: .blue, title: L10n.text("From Another Device"), opensPage: true)
+                }
                 .disabled(adding || store.importing)
                 .accessibilityIdentifier("sources.add.lan")
-            Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
+                AddSheetDivider()
+                Button { server = AListServer(name: "", address: "") } label: {
+                    AddSheetRow(symbol: "server.rack", tint: .blue, title: L10n.text("Media Server"), opensPage: false)
+                }
                 .help(L10n.text("AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files"))
-            if store.extrasUnlocked {
-                NavigationLink { LivePluginsView() } label: {
-                    Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
+                if store.extrasUnlocked {
+                    AddSheetDivider()
+                    NavigationLink { LivePluginsView() } label: {
+                        AddSheetRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Plugins"), opensPage: true)
+                    }
                 }
             }
+            // A spider made into a private script to share, without the CLI (#6264).
+            if store.extrasUnlocked {
+                AddSheetCard {
+                    NavigationLink { PrivateScriptMakerView() } label: {
+                        AddSheetRow(symbol: "lock.fill", tint: .blue, title: L10n.text("Encrypt a Script"), opensPage: true)
+                    }
+                    .accessibilityIdentifier("sources.add.encrypt")
+                }
+                .padding(.top, 10)
+                Text(L10n.text("Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share."))
+                    .font(LibraryFont.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+            }
         }
-        .font(LibraryFont.subheadline.weight(.semibold))
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        .buttonStyle(AddSheetRowStyle())
     }
 
     /// Adds every link found, one after another. The ones that fail stay in the box with the reason; when all go in,
@@ -2392,6 +2430,66 @@ enum PastedLinks {
         if path.hasSuffix(".js") || path.hasSuffix(".py") { return "chevron.left.forwardslash.chevron.right" }
         if path.hasSuffix(".json") { return "list.bullet.rectangle" }
         return "link"
+    }
+}
+
+/// A card of rows in Add a Source, drawn as the paste box above it is.
+private struct AddSheetCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1) }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// One way to add: its icon on a small tile (as Settings rows have), its title in full, and a chevron when it opens a
+/// page of its own.
+private struct AddSheetRow: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let opensPage: Bool
+    var body: some View {
+        HStack(spacing: 12) {
+            SettingsIcon(symbol: symbol, tint: tint)
+            Text(title).font(LibraryFont.body).foregroundStyle(.primary)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if opensPage {
+                Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, AddSheetRow.verticalPadding)
+        .frame(maxWidth: .infinity, minHeight: AddSheetRow.minHeight, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    #if os(macOS)
+    static let minHeight: CGFloat = 40, verticalPadding: CGFloat = 6
+    #else
+    static let minHeight: CGFloat = 50, verticalPadding: CGFloat = 8
+    #endif
+}
+
+/// The line between two rows, starting under the titles as in a grouped list.
+private struct AddSheetDivider: View {
+    var body: some View { Divider().padding(.leading, 14 + AddSheetDivider.icon + 12) }
+    #if os(macOS)
+    static let icon: CGFloat = 22
+    #else
+    static let icon: CGFloat = 30
+    #endif
+}
+
+/// A row lights up while pressed, as a list row does; a disabled row fades.
+private struct AddSheetRowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.primary.opacity(configuration.isPressed ? 0.08 : 0))
+            .opacity(enabled ? 1 : 0.45)
     }
 }
 
@@ -2612,3 +2710,93 @@ struct KeepsScrollPosition: ViewModifier {
         }
     }
 }
+
+#if os(iOS) || os(macOS)
+/// A subscription link copied in another app is added when the Sources page shows it (#6070): as the page
+/// appears, or as the app comes back while the page is on screen, never on other screens. Only a link that
+/// loads as something Add a Source accepts is added; one already added, or tried before, is left alone, and
+/// one copied item is looked at once. Asking whether the clipboard holds a link shows no paste prompt; the
+/// link is read only when there is one.
+private struct ClipboardSubscriptions: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    /// The page is on screen, not under a pushed page or in another tab.
+    @State private var showing = false
+
+    /// The clipboard's change count last looked at.
+    @MainActor private static var seenChange: Int?
+    /// Links already tried, kept across launches so the same copied link is never added twice.
+    private static let triedKey = "sources.clipboardLinksTried"
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { showing = true; Task { await check() } }
+            .onDisappear { showing = false }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, showing { Task { await check() } }
+            }
+    }
+
+    private func check() async {
+        guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link) else { return }
+        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+        guard !tried.contains(link),
+              !store.subscriptions.contains(where: { $0.address == link }),
+              !MangaStore.shared.repositories.contains(url),
+              !NovelStore.shared.lists.contains(where: { $0.address == url }) else { return }
+        UserDefaults.standard.set(Array((tried + [link]).suffix(50)), forKey: Self.triedKey)
+        await store.importSubscription(address: link, name: nil)
+        // A link that loads as nothing Add a Source accepts (a web page, say) is passed over without a word.
+        store.importError = nil
+    }
+
+    /// The http(s) link the clipboard holds, once per copied item; nil when it holds none.
+    @MainActor private static func copiedLink() async -> String? {
+        #if DEBUG
+        // QA: `-qaClipboardLink <text>` stands in for the clipboard once per launch, since a simulator's clipboard
+        // follows the Mac's.
+        if let text = UserDefaults.standard.string(forKey: "qaClipboardLink") {
+            guard seenChange == nil else { return nil }
+            seenChange = 0
+            return firstLink(text)
+        }
+        #endif
+        #if os(iOS)
+        let board = UIPasteboard.general
+        guard board.changeCount != seenChange else { return nil }
+        seenChange = board.changeCount
+        if board.hasURLs { return board.url.flatMap { firstLink($0.absoluteString) } }
+        guard board.hasStrings, await hasWebLink() else { return nil }
+        return UIPasteboard.general.string.flatMap(firstLink)
+        #else
+        let board = NSPasteboard.general
+        guard board.changeCount != seenChange else { return nil }
+        seenChange = board.changeCount
+        guard await hasWebLink() else { return nil }
+        return (board.string(forType: .URL) ?? board.string(forType: .string)).flatMap(firstLink)
+        #endif
+    }
+
+    /// Whether the clipboard's text looks like a web link, asked without reading it (so without a prompt).
+    nonisolated private static func hasWebLink() async -> Bool {
+        #if os(iOS)
+        await withCheckedContinuation { continuation in
+            UIPasteboard.general.detectPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) { @Sendable result in
+                let found = (try? result.get())?.contains(\UIPasteboard.DetectedValues.probableWebURL) ?? false
+                continuation.resume(returning: found)
+            }
+        }
+        #else
+        // Macs before 15.4 never prompt, and can't ask.
+        guard #available(macOS 15.4, *) else { return true }
+        let link = \NSPasteboard.DetectedValues.probableWebURL
+        return (try? await NSPasteboard.general.detectedPatterns(for: [link]))?.contains(link) ?? false
+        #endif
+    }
+
+    nonisolated private static func firstLink(_ text: String) -> String? {
+        text.split(whereSeparator: \.isWhitespace).map(String.init)
+            .first { $0.hasPrefix("http://") || $0.hasPrefix("https://") }
+    }
+}
+#endif

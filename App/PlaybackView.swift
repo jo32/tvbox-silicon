@@ -658,7 +658,7 @@ import CoreAudio
                 self.error = L10n.text("Playback was interrupted.")
                 return
             }
-            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0
+            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0; self.pictureLookedAt = false
             self.loopbackRecovered = nil; self.dropRecovery = PlaybackDropRecovery(); self.reopenedAfterDrop = false
             self.adoptHLSAdapter(prepared, channel: reopened, generation: active)
             self.playing = reopened; self.automatic = prepared.url
@@ -705,6 +705,8 @@ import CoreAudio
     private var rangeRetried = false
     /// How often a link AVPlayer refused to open was looked at again (`retryUnopened`).
     private var rescues = 0
+    /// The episode's link was read for a VP9 picture to convert (`retryConvertingPicture`).
+    private var pictureLookedAt = false
     /// An episode resolved again by its source, for a fresh link when the one playing expires; set for catalog episodes.
     var renewLink: (@MainActor (Channel) async -> Channel?)?
     /// Starts the episode's plugin afresh, for one whose own local playback server stays dead (`recoverLoopback`).
@@ -1446,6 +1448,51 @@ import CoreAudio
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
+        }
+        return true
+    }
+
+    /// HLS whose every variant is VP9, as YouTube's 1440p and 4K: AVPlayer decodes no VP9 in HLS and refuses the stream,
+    /// with an error that differs by device. Once per episode, for a link that may be a playlist and failed with no
+    /// network error, its master playlist is read; one of VP9 alone opens again with its picture converted (`HLSRemux`),
+    /// its sound played from the source. Any other link goes on through the rest of the chain (`otherwise`).
+    private func retryConvertingPicture(after failure: Error?, channel: Channel, url: URL, generation active: UUID,
+                                        otherwise rest: @escaping @MainActor () -> Void) -> Bool {
+        let media = ["mp4", "m4v", "mov", "mkv", "webm", "flv", "avi", "ts", "mp3", "m4a", "aac", "flac"]
+        guard !pictureLookedAt, !isLive, failure != nil, Self.urlErrorCode(failure) == nil, ["http", "https"].contains(url.scheme),
+              !media.contains(url.pathExtension.lowercased()), !Remux.isRemuxed(url) else { return false }
+        pictureLookedAt = true
+        let source = proxy?.serves(url) == true ? proxyOrigin ?? url : url
+        preparation = Task { [weak self] in
+            let converts = await HLSRemux.convertsPicture(source, headers: channel.headers)
+            guard let self, self.generation == active, !Task.isCancelled else { return }
+            guard converts else { return rest() }
+            self.retrying(via: "vp9")
+            self.detachItem(); self.observation = nil
+            Diagnostics.shared.record(.warning, "player", "hls of vp9 alone; converting host=\(source.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
+            self.note(L10n.text("Repackaging the video for this device"))
+            self.loading = true
+            var remuxed: URL?
+            do { remuxed = try await HLSRemux.open(source, headers: channel.headers) }
+            catch { if !Task.isCancelled { Diagnostics.shared.record(.warning, "player", "vp9 not converted \(Self.describe(error))") } }
+            guard self.generation == active, !Task.isCancelled else {
+                if let remuxed { Remux.stop(remuxed) }
+                return
+            }
+            guard let remuxed else {
+                if self.tryNextLine(after: failure) { return }
+                let summary = PlaybackFailure.describe(failure, host: self.transfer.host ?? channel.url.host())
+                if self.tryCatalogFallback(after: failure, channel: channel, details: summary.details) { return }
+                self.loading = false
+                self.errorSymbol = summary.symbol
+                self.errorDetails = summary.details
+                self.error = summary.message
+                return
+            }
+            self.repackagedForPicture = true
+            self.configure(channel, url: remuxed, generation: active)
+            self.externalSubtitles.playing(remuxed)
+            self.automatic = remuxed
         }
         return true
     }
@@ -2229,7 +2276,7 @@ import CoreAudio
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
-        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; refusalRenewedAt = nil
+        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
@@ -3106,29 +3153,35 @@ import CoreAudio
                     }
                 }
                 if status == .failed {
-                    if self.retryDirectHLS(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    if self.rescueFailed(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    if Self.refusedVariant(failure), self.retryRemuxHLG(item, channel: channel, url: url, generation: activeGeneration) { return }
-                    if self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, gatewayOnly: true, otherwise: { _ in }) { return }
-                    if self.retryRange(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    if self.rescueLink(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    if self.retryHDR(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    if self.retryConvertingAudio(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                    let giveUp = { @MainActor [weak self] (reason: String?) -> Void in
-                        guard let self, self.generation == activeGeneration else { return }
+                    // Everything below, after a stream of VP9 alone (`retryConvertingPicture`) is ruled out.
+                    let chain: @MainActor () -> Void = { [weak self] in
+                        guard let self, self.generation == activeGeneration, self.item === item else { return }
                         if self.retryDirectHLS(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                        self.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: reason)
+                        if self.rescueFailed(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        if Self.refusedVariant(failure), self.retryRemuxHLG(item, channel: channel, url: url, generation: activeGeneration) { return }
+                        if self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, gatewayOnly: true, otherwise: { _ in }) { return }
+                        if self.retryRange(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        if self.rescueLink(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        if self.retryHDR(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        if self.retryConvertingAudio(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        let giveUp = { @MainActor [weak self] (reason: String?) -> Void in
+                            guard let self, self.generation == activeGeneration else { return }
+                            if self.retryDirectHLS(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                            self.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: reason)
+                        }
+                        // The rest of the chain; a link the container rescue finds nothing for comes back here. One tail: `giveUp`.
+                        let rest: @MainActor () -> Void = { [weak self] in
+                            guard let self, self.generation == activeGeneration else { return }
+                            if self.recoverLoopback(Self.urlErrorCode(failure), channel: channel, url: url, generation: activeGeneration) { return }
+                            if self.reopenedAfterDrop, self.resumeAfterDrop(failure, channel: channel, url: url, generation: activeGeneration) { return }
+                            if self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: giveUp) { return }
+                            giveUp(nil)
+                        }
+                        if self.retryUnopened(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: rest) { return }
+                        rest()
                     }
-                    // The rest of the chain; a link the container rescue finds nothing for comes back here. One tail: `giveUp`.
-                    let rest: @MainActor () -> Void = { [weak self] in
-                        guard let self, self.generation == activeGeneration else { return }
-                        if self.recoverLoopback(Self.urlErrorCode(failure), channel: channel, url: url, generation: activeGeneration) { return }
-                        if self.reopenedAfterDrop, self.resumeAfterDrop(failure, channel: channel, url: url, generation: activeGeneration) { return }
-                        if self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: giveUp) { return }
-                        giveUp(nil)
-                    }
-                    if self.retryUnopened(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: rest) { return }
-                    rest()
+                    if self.retryConvertingPicture(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: chain) { return }
+                    chain()
                 }
             }
         }
