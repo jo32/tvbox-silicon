@@ -968,8 +968,10 @@ struct SourceCreditsRow: View {
                                                  (L10n.text("Cast"), credits.filter { $0.role == .actor })].filter { !$0.1.isEmpty }
         VStack(alignment: .leading, spacing: 10) {
             ForEach(groups, id: \.0) { title, people in
-                ChipRow {
-                    HStack(spacing: 8) {
+                // A plain horizontal ScrollView, as TMDB's people row uses. The shared ChipRow/ScrollStrip
+                // wrapper can leave a short strip stuck on iOS 17; this row stays scrollable at any length.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
                         Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                         ForEach(people, id: \.self) { person in
                             if let category = person.category {
@@ -985,6 +987,7 @@ struct SourceCreditsRow: View {
                     }
                     .padding(.vertical, 4)
                 }
+                .scrollClipDisabled()
                 .tvFocusSection()
             }
         }
