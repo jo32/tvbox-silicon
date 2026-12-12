@@ -25,6 +25,8 @@
 "Updated %@" = "%@ 업데이트됨";
 "You can also enter another TVBox JSON subscription URL in Settings." = "설정에서 다른 TVBox JSON 구독 URL을 입력할 수도 있습니다.";
 "Subscription" = "구독";
+"Note" = "메모";
+"Main, backup, shared by a friend" = "메인, 백업, 친구가 공유";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "구독 URL(TVBox JSON, M3U 또는 TXT)";
 "Subscription URL" = "구독 URL";
 "Save and Refresh" = "저장 및 새로 고침";
@@ -3126,6 +3128,8 @@
 "source" = "소스";
 "sources" = "소스";
 "subscription" = "구독";
+"Note" = "메모";
+"Main, backup, shared by a friend" = "메인, 백업, 친구가 공유";
 "subscriptions" = "구독";
 "Refresh when the app opens" = "앱을 열 때 새로고침";
 "Paste or type a link" = "링크 붙여넣기 또는 입력";
