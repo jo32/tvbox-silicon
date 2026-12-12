@@ -2064,7 +2064,6 @@
 "Remove %lld books" = "移除 %lld 本";
 "Remove %lld books from the Bookshelf?" = "要從書架移除 %lld 本？";
 "Search All Sources" = "搜尋全部書源";
-"Searching other sources…" = "正在搜尋其他來源…";
 "Search Books" = "搜尋書籍";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "搜尋會詢問所有已開啟的書源。關掉從不回應的書源可以搜得更快。";
 "Searches all %lld switched-on book sources." = "搜尋全部 %lld 個已開啟的書源。";

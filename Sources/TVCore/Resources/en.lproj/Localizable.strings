@@ -2067,7 +2067,6 @@
 "Remove %lld books" = "Remove %lld books";
 "Remove %lld books from the Bookshelf?" = "Remove %lld books from the Bookshelf?";
 "Search All Sources" = "Search All Sources";
-"Searching other sources…" = "Searching other sources…";
 "Search Books" = "Search Books";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "Search asks every source that is on. Turn off the ones that never answer to make it faster.";
 "Searches all %lld switched-on book sources." = "Searches all %lld switched-on book sources.";

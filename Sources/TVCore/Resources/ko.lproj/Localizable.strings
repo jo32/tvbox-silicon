@@ -2064,7 +2064,6 @@
 "Remove %lld books" = "책 %lld권 제거";
 "Remove %lld books from the Bookshelf?" = "책장에서 책 %lld권을 제거하겠습니까?";
 "Search All Sources" = "모든 소스 검색";
-"Searching other sources…" = "다른 소스 검색 중…";
 "Search Books" = "책 검색";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "검색은 켜져 있는 모든 소스에 요청합니다. 응답하지 않는 소스를 끄면 더 빨라집니다.";
 "Searches all %lld switched-on book sources." = "켜져 있는 책 소스 %lld개를 모두 검색합니다.";

@@ -3171,8 +3171,12 @@ struct VideoDetailView: View {
     @State private var pendingPlan: PlaybackPlan?
     @State private var pendingEpisode: Episode?
     @State private var choosingQuality = false
-    @State private var showsChangeSource = false
-    @State private var pendingSource: SourceTitleMatch.Candidate?
+    #if !os(tvOS)
+    /// Change Source's list over the page (`changeSource`), and what was chosen in it, done once the list has gone.
+    @State private var changingSource = false
+    @State private var sourceChoice: SourceChoice?
+    private enum SourceChoice { case source(SourceTitleMatch.Candidate), searchAll }
+    #endif
     @State private var synopsisExpanded = false
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
@@ -3321,10 +3325,17 @@ struct VideoDetailView: View {
         #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
-        #if os(tvOS)
-        .fullScreenCover(isPresented: $showsChangeSource, onDismiss: openPendingSource) { changeSourceSheet }
-        #else
-        .sheet(isPresented: $showsChangeSource, onDismiss: openPendingSource) { changeSourceSheet }
+        #if !os(tvOS)
+        .sheet(isPresented: $changingSource, onDismiss: finishSourceChoice) {
+            DetailSourcesSheet(name: currentVideo().name, year: currentVideo().year, site: client.site.key) { match in
+                sourceChoice = .source(match)
+                changingSource = false
+            } searchAll: {
+                sourceChoice = .searchAll
+                changingSource = false
+            }
+            .environment(store)
+        }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
@@ -4004,28 +4015,51 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("detail.favorite")
     }
 
-    /// The other sources for this title, over the page: choosing one opens its detail, so
-    /// Change Source no longer leaves for Search.
-    private var changeSourceSheet: some View {
-        DetailSourceSheet(name: currentVideo().name, year: currentVideo().year, current: client.site.key) { match in
-            pendingSource = match
-            showsChangeSource = false
+    /// Searches every source for this title; Search shows the results (#2434). Selecting Search is the
+    /// navigation: it switches tab, or pushes the page when Search lives under More. Dismissing as well
+    /// popped that page and left a blank Search behind (#3382). Only a detail already on Search's own
+    /// stack needs a dismiss to reveal the results underneath.
+    private func searchOtherSources() {
+        let wasOnSearch = store.section == .search
+        store.searchVideos(currentVideo().name)
+        if wasOnSearch { dismiss() }
+    }
+
+    /// Change Source on the page (#2434). On iPhone, iPad and the Mac the other sources' copies of the title come up over
+    /// the page, as in the player (`DetailSourcesSheet`), with Search Other Sources under them. Discover's title page
+    /// keeps its own picker. Apple TV has no such list and searches every source, as before; so does a page with no
+    /// way to open another page on top of it.
+    private func changeSource() {
+        if let embed { embed.changeSource(); return }
+        #if os(tvOS)
+        searchOtherSources()
+        #else
+        if openRoute == nil { searchOtherSources() } else { changingSource = true }
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// What was chosen in Change Source, done once its sheet has gone, so nothing is pushed or switched under a sheet
+    /// still closing: another source's page for the title opens on top of this one, or Search searches every source.
+    private func finishSourceChoice() {
+        guard let choice = sourceChoice else { return }
+        sourceChoice = nil
+        switch choice {
+        case .searchAll:
+            searchOtherSources()
+        case .source(let match):
+            guard let config = store.subscription, let openRoute else { return }
+            let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+            openRoute(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
         }
     }
+    #endif
 
-    /// The picked source's detail opens once the sheet has gone, so the route
-    /// isn't pushed under a dismissing sheet.
-    private func openPendingSource() {
-        guard let match = pendingSource else { return }
-        pendingSource = nil
-        guard let config = store.subscription else { return }
-        let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-        openRoute?(Route { VideoDetailView(video: match.video, client: client) })
-    }
-
+    /// Change Source beside Play, Cache and the heart (`changeSource`).
+    /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
         let title = L10n.text("Change Source")
-        return Button { if let change = embed?.changeSource { change() } else { showsChangeSource = true } } label: {
+        return Button { changeSource() } label: {
             Group {
                 if labeled {
                     Label(L10n.text("Change Source"), systemImage: "magnifyingglass").labelStyle(DownloadLabelStyle(iconOnly: false))
@@ -4765,7 +4799,7 @@ struct VideoDetailView: View {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
-            Button { if let change = embed?.changeSource { change() } else { showsChangeSource = true } } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
+            Button { changeSource() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
                 .accessibilityLabel(L10n.text("Change Source")).accessibilityIdentifier("detail.searchOtherSources")
         }
         .buttonStyle(.plain)
@@ -5989,7 +6023,7 @@ extension VideoDetailView {
                         .disabled(detail?.episodes.isEmpty ?? true)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
-                            searchOtherSources()
+                            changeSource()
                         }
                     }
                 }
@@ -6344,7 +6378,7 @@ extension VideoDetailView {
                     }
                     .disabled(detail?.episodes.isEmpty ?? true)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
-                    MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { searchOtherSources() }
+                    MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }
             }
         } side: {
