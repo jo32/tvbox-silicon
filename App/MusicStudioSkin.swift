@@ -196,12 +196,12 @@ private enum Studio {
 #if os(macOS)
         Color(nsColor: NSColor(name: nil) { appearance in
             let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+            return NSColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1)
         })
 #else
         Color(uiColor: UIColor { traits in
             let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+            return UIColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1)
         })
 #endif
     }
