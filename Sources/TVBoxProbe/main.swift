@@ -206,6 +206,18 @@ import TVCore
             try await soundRender(input: args[2], output: args[3], settings: Array(args.dropFirst(4)))
             return
         }
+        if args[1] == "--tts-tokens", args.count >= 4 {
+            // --tts-tokens <model folder> <text file>: the GPU voice's token IDs for each line, to compare with sherpa-onnx's.
+            try Kokoro.printTokens(Array(args[2...]))
+            exit(0)
+        }
+        if args[1] == "--tts", args.count >= 5 {
+            // --tts <model folder> <out.wav> <text or text file> [speaker] [threads]: Read Aloud's Kokoro voice as the novel
+            // reader uses it, timed sentence by sentence.
+            setvbuf(stdout, nil, _IONBF, 0)
+            try Kokoro.benchmark(Array(args[2...]))
+            return
+        }
         if args[1] == "--upscale", args.count >= 5 {
             // --upscale <out.png> <picture> <model>...: a picture through Anime4K (.a4k) or Waifu2x (.mlpackage or
             // .mlmodelc) models as the app runs them, timed (the second run, after the models load).

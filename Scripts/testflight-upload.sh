@@ -79,6 +79,7 @@ fi
 echo "== FFmpeg and libass"
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
+Scripts/build-apple-sherpa-onnx.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
