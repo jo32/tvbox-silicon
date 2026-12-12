@@ -32,6 +32,7 @@
 		092273A045D5CE34648001FB /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1819C3301453239179637903 /* AppLock.swift */; };
 		097AD9094FA7E5DAD5E5391A /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF91FA9A33437C335253F10 /* MangaView.swift */; };
 		0A3D1B454504EBFEC82D76B6 /* MusicOwnViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8729CD6973688D1A2EFBB7E5 /* MusicOwnViews.swift */; };
+		0ACD49D312AECC47B5B2B361 /* SearchWidthControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */; };
 		0AF3C56A9798DD0C68EC63D8 /* QALaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B842401113B0BDFA7B532B4 /* QALaunch.swift */; };
 		0B054FAD288B46927DE11BA0 /* MusicLyricsLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7908D11708695F4F559A8F /* MusicLyricsLook.swift */; };
 		0BAEA44063C146779B061BB1 /* ApplePython.c in Sources */ = {isa = PBXBuildFile; fileRef = E740CFD276F4B76892EB0AF1 /* ApplePython.c */; };
@@ -252,6 +253,7 @@
 		4B5EB0D44B643E8439A44818 /* NovelQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF046FB7D8F99B3EC47C9069 /* NovelQA.swift */; };
 		4B76CC4F7FB5F9F0FB478060 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DF44D8C9834F382473436E6 /* ContentProvider.swift */; };
 		4B8AE7CF4195B5B420C23E23 /* MusicLocalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53C537A54BA19973BBCA27A2 /* MusicLocalViews.swift */; };
+		4B9270203DC57D56E218E635 /* SearchWidthControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */; };
 		4BAF0943739F85C530148F50 /* LivePluginSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79ABEF8CC3883B021CEF3CEE /* LivePluginSignIn.swift */; };
 		4C10AE29307F2F5C354403A3 /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
 		4C52C4EDCE2F23F015FD65F6 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1819C3301453239179637903 /* AppLock.swift */; };
@@ -481,6 +483,7 @@
 		8F64ACD8353C8B57C8A5427C /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24C3A21F10F41307AF2937E /* MusicIntents.swift */; };
 		8F795717D0D0DC2F6996B47A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C911ACB6C027C8F9A096409 /* RootView.swift */; };
 		8F8F8550D3703EBC54FA127C /* ProgrammeCatchupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDDAC928E6A409C758FC823 /* ProgrammeCatchupView.swift */; };
+		8FFBC4EBF31D8BE882897613 /* SearchWidthControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */; };
 		90733989470EBAE42E5D9942 /* releases.json in Resources */ = {isa = PBXBuildFile; fileRef = 73945256FDDE0952A22BF98C /* releases.json */; };
 		90EE7DA8213C0720E113C6F1 /* DiscoverArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E644254088B8C9E61B8363D /* DiscoverArtwork.swift */; };
 		90F4C8847D5EE49C3388A326 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B442C75C212445F3786397ED /* SettingsView.swift */; };
@@ -999,6 +1002,7 @@
 		69A47AF22039E463B396CDEF /* WidgetLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLinks.swift; sourceTree = "<group>"; };
 		69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 		6DF44D8C9834F382473436E6 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
+		6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchWidthControls.swift; sourceTree = "<group>"; };
 		6ED191398E2CD8C453477460 /* MusicAudioLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAudioLevels.swift; sourceTree = "<group>"; };
 		6FF91FA9A33437C335253F10 /* MangaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaView.swift; sourceTree = "<group>"; };
 		71C97B5632AB71507313100D /* WidgetSamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSamples.swift; sourceTree = "<group>"; };
@@ -1426,6 +1430,7 @@
 				9C911ACB6C027C8F9A096409 /* RootView.swift */,
 				2075419FEF0E1C161A31A9F0 /* RuntimeView.swift */,
 				19A032EFD817F299B29874C2 /* SearchSourcesEditor.swift */,
+				6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */,
 				353B70203CD2C927921F44D0 /* SearchWorkViews.swift */,
 				7638BD2C52DFF6521545A485 /* SettingsDashboard.swift */,
 				B442C75C212445F3786397ED /* SettingsView.swift */,
@@ -2440,6 +2445,7 @@
 				3F2E64D0FAA75B78026F115A /* RuntimeView.swift in Sources */,
 				54B2D06F67CEB56287404FA9 /* ScriptTools.swift in Sources */,
 				3304CDC37934E862CA0FA529 /* SearchSourcesEditor.swift in Sources */,
+				8FFBC4EBF31D8BE882897613 /* SearchWidthControls.swift in Sources */,
 				0E693E19B206FE223C3A8710 /* SearchWorkViews.swift in Sources */,
 				865394AAABB2DD52813EA8BC /* SettingsCatalog.swift in Sources */,
 				6AB1F088EC41756388F7F2F2 /* SettingsDashboard.swift in Sources */,
@@ -2712,6 +2718,7 @@
 				B5DCC83D47D5AEB70A55028D /* RuntimeView.swift in Sources */,
 				FD25F1D829F1DCE41BC6F191 /* ScriptTools.swift in Sources */,
 				969CEAC51252CE9FEF529FA9 /* SearchSourcesEditor.swift in Sources */,
+				4B9270203DC57D56E218E635 /* SearchWidthControls.swift in Sources */,
 				A75B0856702D95FF6946E1A3 /* SearchWorkViews.swift in Sources */,
 				4889C66DBE8C2DAEB4821551 /* SettingsCatalog.swift in Sources */,
 				DD862ACBF508C6671C0088CE /* SettingsDashboard.swift in Sources */,
@@ -2947,6 +2954,7 @@
 				D5140B80F4BA053665F4D30A /* RuntimeView.swift in Sources */,
 				A6A581B41E8F355B10CF2B35 /* ScriptTools.swift in Sources */,
 				B45581563EF9ECF6CCF1BFE1 /* SearchSourcesEditor.swift in Sources */,
+				0ACD49D312AECC47B5B2B361 /* SearchWidthControls.swift in Sources */,
 				71962BA355CD0877FDDF0EEA /* SearchWorkViews.swift in Sources */,
 				CBDE414B498EDD055608760B /* SettingsCatalog.swift in Sources */,
 				D3FE45482C06E72D246A65A4 /* SettingsDashboard.swift in Sources */,

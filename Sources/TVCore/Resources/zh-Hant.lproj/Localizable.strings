@@ -3896,6 +3896,10 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
 "Copy Title" = "拷貝標題";
+"Simultaneous Searches" = "同時搜尋數";
+"%@ (Default)" = "%@（預設）";
+"Restore Defaults" = "恢復預設";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "每種來源同時搜尋幾個。越多結果出得越快，但更占記憶體和網路。";
 /* Encrypt a Script: private scripts made in the app (#6264) */
 "Encrypt a Script" = "加密腳本";
 "Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "把 Python 或 JavaScript 爬蟲做成私有腳本（.yxpy、.yxjs）來分享。";

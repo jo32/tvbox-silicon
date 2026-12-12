@@ -3896,6 +3896,10 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+"Simultaneous Searches" = "동시 검색 수";
+"%@ (Default)" = "%@ (기본값)";
+"Restore Defaults" = "기본값으로 복원";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "종류별로 동시에 검색할 소스 수입니다. 많을수록 결과가 빨리 나오지만 메모리와 네트워크를 더 씁니다.";
 /* Encrypt a Script: private scripts made in the app (#6264) */
 "Encrypt a Script" = "스크립트 암호화";
 "Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python 또는 JavaScript 스파이더로 공유할 비공개 스크립트(.yxpy, .yxjs)를 만듭니다.";

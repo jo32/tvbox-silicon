@@ -3896,6 +3896,10 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+"Simultaneous Searches" = "同時検索数";
+"%@ (Default)" = "%@（デフォルト）";
+"Restore Defaults" = "デフォルトに戻す";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "種類ごとに同時に検索するソースの数です。多いほど結果が早く出ますが、メモリと通信をより多く使います。";
 /* Encrypt a Script: private scripts made in the app (#6264) */
 "Encrypt a Script" = "スクリプトを暗号化";
 "Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python または JavaScript のスパイダーから、共有用の非公開スクリプト（.yxpy、.yxjs）を作ります。";
