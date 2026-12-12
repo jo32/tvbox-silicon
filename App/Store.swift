@@ -227,6 +227,10 @@ import TVCore
     /// The Mac sidebar folds away while the manga reader fills the window, and comes back when it closes.
     /// macOS 26 floats the sidebar over the page, so it covered the left part of every comic page.
     var hidesSidebar = false
+    #if os(macOS)
+    /// 小說／漫畫閱讀器的控制列是否顯示；Mac 的音樂列跟著它淡入淡出，不遮住正在閱讀的頁面。
+    var readerChromeVisible = true
+    #endif
     /// Whether the open profile itself has an enabled subscription with sources or live playlists.
     private var currentProfileUnlocksExtras: Bool {
         subscriptions.contains { $0.enabled && documents[$0.address].map { !$0.sites.isEmpty || !$0.lives.isEmpty } == true }
@@ -1062,6 +1066,19 @@ import TVCore
         saveSubscriptionList()
         rebuildSubscription()
     }
+
+    /// Dragging a subscription card onto another (#5911): the dragged card
+    /// takes the dropped-on card's place. Addresses are the identity, so
+    /// subscriptions filed away into a collection keep their place in the
+    /// full order.
+    func moveSubscription(address: String, toAddress: String) {
+        guard address != toAddress,
+              let source = subscriptions.firstIndex(where: { $0.address == address }),
+              let destination = subscriptions.firstIndex(where: { $0.address == toAddress }) else { return }
+        moveSubscriptions(fromOffsets: IndexSet(integer: source),
+                          toOffset: source < destination ? destination + 1 : destination)
+    }
+
     /// The pages' subscriptions in the order the Sources page shows them. A group is only there while it has a source
     /// to show, so this is not always the whole `subscriptions` list: a turned-off subscription, or one whose sources
     /// are all hidden, has no chip.
@@ -1319,7 +1336,7 @@ import TVCore
         document.comicHistory = BackupShelves.comics(MangaStore.shared.history)
         return await Task.detached(priority: .utility) { [document] in
             var full = document
-            BackupSources.snapshot(into: &full)
+            await BackupSources.snapshot(into: &full)
             return full
         }.value
     }
@@ -1581,7 +1598,8 @@ import TVCore
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
         var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
                                         folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
-        // The viewer's own order, while it is on, orders the sources inside each group too.
+        // The viewer's own order, while it is on, orders the sources inside each group too, but the Pinned
+        // group, which stays in pin order for its menu's moves (#6029).
         if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
         rememberSiteLists(stamp)
         groupsCache[includeHidden] = groups
@@ -1667,8 +1685,21 @@ import TVCore
     func renewedChannel(for channel: Channel) async -> Channel? {
         guard let context = channel.historyContext, let catalog = catalog(for: channel),
               let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
-                ?? catalog.video.episodes.first(where: { $0.id == context.episodeID }) else { return nil }
-        do { return try await catalog.client.playback(episode) }
+                ?? catalog.video.episodes.first(where: { $0.id == context.episodeID })
+                ?? context.episode(in: catalog.video.episodes) else { return nil }
+        do {
+            let renewed = try await catalog.client.playback(episode)
+            // The episode list can be one read while the plugin's own local server listened on another port (saved
+            // details, a relaunch): the id then names a port nothing listens on (#5856, #5894). Read the list again,
+            // and keep it for the episode buttons and the other lines too.
+            guard await PlaybackFailure.loopbackPortRefuses(renewed.url),
+                  let fresh = try? await catalog.client.detail(catalog.video.id),
+                  let refreshed = context.episode(in: fresh.episodes) else { return renewed }
+            let again = try await catalog.client.playback(refreshed)
+            if self.catalog(for: channel) != nil { remember(fresh, client: catalog.client, for: channel) }
+            Diagnostics.shared.record(.info, "catalog", "renew \(catalog.client.reportContext) details named a dead loopback port; read again")
+            return again
+        }
         catch {
             if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "renew episode \(catalog.client.reportContext) flag=\(episode.flag)", error) }
             return nil
@@ -2116,7 +2147,7 @@ import TVCore
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
                 throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
             }
-            let channel: Channel
+            var channel: Channel
             do { channel = try await client.playback(episode) }
             catch {
                 try Task.checkCancellation()
@@ -2138,6 +2169,18 @@ import TVCore
                     }
                     guard let resolved else { throw firstError }
                     channel = resolved
+                }
+            }
+            // A plugin's episode ids can carry the address of its own local server (127.0.0.1:<port>). The six-hour
+            // snapshot names the port the plugin had when it was saved; started again (a relaunch), it listens on
+            // another, and every line of the title refused until the cache was cleared (#5856, #5894). Read afresh,
+            // the details name the port it has now.
+            if useCache, await PlaybackFailure.loopbackPortRefuses(channel.url) {
+                try Task.checkCancellation()
+                if let fresh = try? await client.detail(entry.context.videoID), let refreshed = entry.context.episode(in: fresh.episodes),
+                   let renewed = try? await client.playback(refreshed) {
+                    Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) saved details named a dead loopback port; read again")
+                    video = fresh; episode = refreshed; channel = renewed
                 }
             }
             guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }

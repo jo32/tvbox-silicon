@@ -156,6 +156,38 @@ const local = {
     set(group, key, value) { host('local', JSON.stringify(['set', String(group), String(key), String(value)])); },
     delete(group, key) { host('local', JSON.stringify(['delete', String(group), String(key)])); }
 };
+// drpy-node's `ENV`: the app's drive sign-ins by key (DriveAccess.swift; keep these keys in step), only those the
+// source's subscription may read, which come with each call. A key read without a value is reported with the answer,
+// and the app asks the viewer whether this subscription may read that drive. `set` hands a renewed sign-in back. Any
+// other key is the source's own value, kept like `local`. Mirrored in host.mjs and NodeHost/worker.mjs.
+const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+let drives = {}, driveRequests = new Set(), driveUpdates = {};
+const ENV = Object.freeze({
+    get(key, fallback = '') {
+        key = String(key);
+        // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
+        if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (!driveKeys.has(key)) return local.get('ENV', key) || fallback;
+        driveRequests.add(key);
+        return fallback;
+    },
+    set(key, value) {
+        key = String(key);
+        if (driveKeys.has(key)) driveUpdates[key] = value == null ? '' : String(value);
+        else local.set('ENV', key, value == null ? '' : String(value));
+    },
+    delete(key) { key = String(key); if (!driveKeys.has(key)) local.delete('ENV', key); }
+});
+// What the source asked of `ENV` since the last answer (init() included), then forgotten.
+function withDriveReport(answer) {
+    if (answer && typeof answer === 'object') {
+        if (driveRequests.size) answer.driveRequests = [...driveRequests].sort();
+        if (Object.keys(driveUpdates).length) answer.driveUpdates = { ...driveUpdates };
+    }
+    driveRequests = new Set(); driveUpdates = {};
+    return answer;
+}
 
 // --- Timers (run by the native loop through __tvbox.tick) -----------------------------------
 const timers = new Map();
@@ -173,7 +205,7 @@ Object.assign(globalThis, {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
     req: request, _http: request, fetch: request,
     http: (url, options = {}) => options.async === false ? request(url, options) : Promise.resolve(request(url, options)),
-    local, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer,
+    local, ENV, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer,
     setTimeout: (callback, delay, ...args) => addTimer(callback, delay, args, false),
     setInterval: (callback, delay, ...args) => addTimer(callback, delay, args, true),
     clearTimeout: id => { timers.delete(id); }, clearInterval: id => { timers.delete(id); },
@@ -243,6 +275,7 @@ globalThis.__tvbox = {
         return next < 0 ? -1 : Math.max(0, next);
     },
     async init(input) {
+        if (input.drives && typeof input.drives === 'object') drives = input.drives;
         try {
             const namespace = await import(input.api);
             spider = globalThis.__JS_SPIDER__;
@@ -256,7 +289,12 @@ globalThis.__tvbox = {
             return { ready: true };
         } catch (error) { return envelope(error); }
     },
-    async call(params) {
+    // `given`: the drive sign-ins this call may read through `ENV`.
+    async call(params, given) {
+        drives = given && typeof given === 'object' ? given : {};
+        return withDriveReport(await this.answer(params));
+    },
+    async answer(params) {
         try {
             lastFailure = undefined;
             let method, args;

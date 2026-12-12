@@ -218,10 +218,28 @@ private func cut(_ text: String) throws -> (result: AdSkip.Result, segments: Int
     #expect(!second.result.text.contains("RCP0FQBQ"))
 }
 
-@Test func anAdsKeyStaysWhenTheFilmAfterItReliesOnIt() {
-    // The film after the ad doesn't set its key again, so it plays with the ad's: cutting the ad would change it.
+@Test func anAdsKeyIsCarriedAcrossARemovedRun() throws {
+    // The film after the ad doesn't set its key again, so it plays with the ad's METHOD=NONE. The old
+    // code left the whole playlist alone rather than change that; the key is now carried across the
+    // removed run instead, so the ad goes and every kept segment plays with exactly the key it had.
     let text = playlist([part(60, seconds: 6, key: aes), run(ad, prefix: "ad", count: 2, discontinuity: true, extra: [plain]), part(60, seconds: 6, key: nil)])
-    #expect(AdSkip.clean(text, origin: origin) == nil)
+    let (result, segments) = try cut(text)
+    #expect(segments == 2 && result.runs == 1 && abs(result.seconds - 20) < 0.01)
+    #expect(!result.text.contains("/a/ad"))
+    // The second film part still plays with METHOD=NONE, as it did: the carried key sits right before it.
+    let lines = result.text.components(separatedBy: "\n")
+    #expect(lines.filter { $0 == plain }.count == 1 && lines.filter { $0 == aes }.count == 1)
+    #expect((lines.firstIndex(of: plain) ?? 0) > (lines.firstIndex(of: aes) ?? 0))
+}
+
+@Test func aRunThatReassertsTheFilmsOwnKeyNeedsNoCarry() throws {
+    // The ad run carries the film's own AES key again: cutting it changes nothing downstream, so the
+    // key is not inserted a second time.
+    let text = playlist([part(60, seconds: 6, key: aes), run(ad, prefix: "ad", count: 2, discontinuity: true, extra: [aes]), part(60, seconds: 6, key: nil)])
+    let (result, segments) = try cut(text)
+    #expect(segments == 2 && result.runs == 1 && abs(result.seconds - 20) < 0.01)
+    #expect(!result.text.contains("/a/ad"))
+    #expect(result.text.components(separatedBy: aes).count - 1 == 1) // only the one before the first part
 }
 
 @Test func manyDifferentShortRunsAreNotAds() {

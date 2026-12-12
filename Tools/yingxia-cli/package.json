@@ -1,6 +1,6 @@
 {
   "name": "yingxia-cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Develop and test TVBox sources with the runtimes the Yingxia app uses",
   "license": "GPL-3.0-only",
   "type": "module",

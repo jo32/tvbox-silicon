@@ -43,6 +43,8 @@ public actor EmbeddedPythonHost {
         }
         let data = try await PluginDownloads.shared.data(at: scriptURL, http: http)
         try PluginDownloads.refuseWebPageScript(data)
+        // A private script's source goes to the host in the request, never to a file (PrivateScript).
+        let opened = PrivateScript.header(of: data) == nil ? nil : try PrivateScript.open(String(decoding: data, as: UTF8.self))
         try Task.checkCancellation()
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let profileKey = try Self.profileKey(site: site, scriptURL: scriptURL, origin: origin)
@@ -54,22 +56,23 @@ public actor EmbeddedPythonHost {
         let job = root.appendingPathComponent("Sessions/" + session, isDirectory: true)
         try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: script.path) { try data.write(to: script, options: .atomic) }
+        if opened == nil, !FileManager.default.fileExists(atPath: script.path) { try data.write(to: script, options: .atomic) }
         var ext = ""
         if let value = try site.pluginExtension(origin: origin) { ext = try value.string ?? String(decoding: encoder.encode(value), as: UTF8.self) }
         // A legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
         if site.api.hasPrefix("py_") { ext = "" }
         // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
         let cloudflare = await CloudflareRelay.shared.settings()
-        let input: [String: JSONValue] = [
+        var input: [String: JSONValue] = [
             "session": .string(session), "script": .string(script.path), "cache": .string(job.path),
             "profile": .string(root.appendingPathComponent("Profiles/" + profileKey).path),
-            // Saved Quark/UC/Baidu sign-ins, which Python spiders read through `self.cloudDrive`.
-            "cloudAccounts": .string(CloudDriveAccounts.pluginFileURL.path),
+            // The drive sign-ins this source's subscription may read (`self.env`, `self.cloudDrive`), never the accounts file.
+            "drives": DriveAccess.call?.payload ?? .object([:]),
             "api": .string(scriptURL.absoluteString), "key": .string(site.sourceKey), "ext": .string(ext),
             "params": .object(params.mapValues(JSONValue.string)), "proxy": EmbeddedNodeHost.systemProxy(),
             "timeoutSeconds": .number(140), "cloudflare": cloudflare,
         ]
+        if let opened { input["source"] = .string(opened) }
         let json = String(decoding: try encoder.encode(input), as: UTF8.self)
         let kind = EmbeddedJarHost.kind(params)
         let started = ContinuousClock.now
@@ -77,6 +80,7 @@ public actor EmbeddedPythonHost {
         let response = try await worker.request(resources: resources, json: json, search: params["wd"] != nil)
         try Task.checkCancellation()
         let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+        DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
             Diagnostics.shared.record(.error, "jar.request", "source=\(site.key) python \(kind) failed duration=\(started.duration(to: .now)) error=\(message)")
             throw TVError.unsupported(message)

@@ -21,6 +21,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function createAppleCaller(context) {
     const kind = kindOf(context.site);
+    if (kind === 'comic') {
+        const { VeneraCaller } = await import('./venera.mjs');
+        return new VeneraCaller(context);
+    }
     const exact = context.exact ?? process.env.YINGXIA_EXACT;
     if ((kind === 'jar' || kind === 'python') && exact) {
         const simulator = findSimulator(exact === true || exact === '1' ? undefined : exact);

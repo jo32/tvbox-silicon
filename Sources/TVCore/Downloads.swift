@@ -171,6 +171,19 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// The ages Offline Cache can keep a finished download before deleting it by itself (#5875); 0 keeps them all.
+    /// A hundred episodes of a season fill a phone, and taking them off was one row at a time.
+    public var autoDeleteDays: Int {
+        didSet {
+            guard autoDeleteDays != oldValue else { return }
+            defaults.set(max(0, autoDeleteDays), forKey: Self.autoDeleteKey)
+            pruneOld()
+        }
+    }
+    /// UserDefaults key for `autoDeleteDays`.
+    public static let autoDeleteKey = "downloadsAutoDeleteDays"
+    /// The ages the setting offers, in days.
+    public static let autoDeleteAges = [7, 14, 30, 60]
     /// Cache on Wi-Fi only: off Wi-Fi, downloads wait for Wi-Fi instead of spending mobile data (#2746).
     public var wifiOnly: Bool {
         didSet {
@@ -242,6 +255,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         wifiNetwork = Self.makeSession(wifiOnly: true)
         let stored = defaults.integer(forKey: "downloadsSimultaneous")
         simultaneous = stored > 0 ? min(stored, 4) : 2
+        autoDeleteDays = max(0, defaults.integer(forKey: Self.autoDeleteKey))
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         #if os(iOS)
         var values = URLResourceValues(); values.isExcludedFromBackup = true
@@ -351,7 +365,35 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         for id in running.keys { stop(id); update(id) { $0.status = .queued } }
         save()
     }
-    public func wake() { schedule() }
+    public func wake() {
+        pruneOldOnceADay()
+        schedule()
+    }
+
+    /// Deletes the finished downloads older than `autoDeleteDays`, through the same `remove` a row's Delete uses.
+    /// A download still running, paused or failed is left alone: it is work in hand, not a cache. Returns how many
+    /// went, for the tests and for the note a page may show.
+    @discardableResult
+    public func pruneOld(now: Date = Date()) -> Int {
+        let days = autoDeleteDays
+        guard days > 0 else { return 0 }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let ids = items.filter { $0.status == .completed && $0.created < cutoff }.map(\.id)
+        guard !ids.isEmpty else { return 0 }
+        remove(ids)
+        return ids.count
+    }
+
+    /// The same sweep, at most once a day: `wake()` runs every time the app comes back, and walking the list on each
+    /// return to delete nothing would spend the viewer's battery on nothing.
+    private func pruneOldOnceADay(now: Date = Date()) {
+        guard autoDeleteDays > 0 else { return }
+        if let last = defaults.object(forKey: Self.lastPruneKey) as? Date, now.timeIntervalSince(last) < 86_400 { return }
+        defaults.set(now, forKey: Self.lastPruneKey)
+        pruneOld(now: now)
+    }
+    /// UserDefaults key for the day of the last automatic sweep.
+    private static let lastPruneKey = "downloadsLastPrune"
 
     /// Starts waiting downloads, oldest first, while fewer than `simultaneous` run.
     private func schedule() {

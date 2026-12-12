@@ -1171,7 +1171,7 @@ struct MobilePlayerView: View {
     }
 
     private var screenTopRow: some View {
-        PlayerTopBar(fitsButtons: upright) {
+        PlayerTopBar {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
             Button(action: close) { Image(systemName: "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
                 .chromeButton(reach: 10)
@@ -1186,23 +1186,33 @@ struct MobilePlayerView: View {
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
             // Upright, the Picture Size and Picture Aspect Ratio shortcuts (#5305) show while the buttons still fit beside
-            // Back: with both, the capsule was wider than the row on most iPhones, so Back dropped to the title's row, and
-            // with a live room's buttons it ran off the screen. Short of room the ratio goes first, then the size; both
-            // stay in Options. `PlayerTopBar` offers that room, and `ViewThatFits` takes the first set it holds.
-            Group {
-                if upright {
-                    ViewThatFits(in: .horizontal) {
-                        screenButtons(.both)
-                        screenButtons(.size)
-                        screenButtons(.none)
-                    }
-                } else {
-                    screenButtons(.both)
-                }
-            }
+            // Back: computed from the known 44pt button width rather than `ViewThatFits`, which evaluated three copies
+            // of `toolbar` (including `AVRoutePickerView`, `Menu`, and glass effects) inside a custom `Layout` and
+            // froze the main thread when entering full screen on iOS 27 (#5636, #5787, #5857).
+            screenButtons(upright ? uprightShortcuts : .both)
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
+    }
+
+    /// Which picture shortcuts fit beside Back in upright full screen without overflowing the top row.
+    private var uprightShortcuts: PictureShortcuts {
+        let rowWidth = pictureArea.width > 0 ? pictureArea.width - 32 : 358
+        // Back button (44pt) + bar spacing (12pt) + capsule padding (~8pt).
+        let maxButtons = max(1, Int((rowWidth - 64) / 44))
+        var base = 1 // optionsMenu
+        if showsAirPlayButton || !tvBrowser.receivers.isEmpty || !CastController.shared.devices.isEmpty { base += 1 }
+        if session.isLive { base += 1 }
+        if pip.supported && allowsPictureInPicture { base += 1 }
+        if showsDanmakuButton { base += 1 }
+        if showsSubtitlesButton { base += 1 }
+        if !inline && showsRotateButton && PlayerOrientation.available
+            && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { base += 1 }
+        if session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) { base += 1 }
+        let sizeExtra = showsPictureSizeButton ? 1 : 0
+        if base + sizeExtra + 1 <= maxButtons { return .both }
+        if base + sizeExtra <= maxButtons { return .size }
+        return .none
     }
 
     /// The full-screen buttons in their capsule, with these picture shortcuts among them.
@@ -1323,8 +1333,9 @@ struct MobilePlayerView: View {
                     .onDisappear { menuFreeze = nil }
                 } label: {
                     // A wide, tall mark: a size down it sits level with AirPlay and the options beside it.
-                    // A text bubble, filled while comments show: the state at a glance. Subtitles' captions bubble sits beside it.
-                    Image(systemName: showsDanmaku ? "text.bubble.fill" : "text.bubble").font(.playerGlyph).frame(width: 24, height: 24)
+                    // Scrolling text, not a speech bubble: beside Subtitles' captions bubble the two read as one button
+                    // twice (#5984), which is why the desktop menus and the iPad player's chrome already draw it so.
+                    Image(systemName: DanmakuPreference.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                 }
                 .chromeButton()
                 .accessibilityLabel(L10n.text("Danmaku"))
@@ -1818,6 +1829,7 @@ private struct PlayerSubtitleItems: View {
 }
 
 /// A subtitle track that runs ahead of its picture (#599): each step holds it back half a second.
+/// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
 private struct PlayerSubtitleDelayMenu: View {
     let session: PlaybackSession
 
@@ -1828,12 +1840,15 @@ private struct PlayerSubtitleDelayMenu: View {
                 SubtitleDelay.save(session.subtitles.delay - SubtitleDelay.step)
             }
             .disabled(session.subtitles.delay <= SubtitleDelay.range.lowerBound)
+            .menuActionDismissBehavior(.disabled)
             Button(String(format: "%+.1f s", SubtitleDelay.step)) {
                 SubtitleDelay.save(session.subtitles.delay + SubtitleDelay.step)
             }
             .disabled(session.subtitles.delay >= SubtitleDelay.range.upperBound)
+            .menuActionDismissBehavior(.disabled)
             if session.subtitles.delay != 0 {
                 Button(L10n.text("Reset")) { SubtitleDelay.save(0) }
+                    .menuActionDismissBehavior(.disabled)
             }
         } label: { Label(L10n.text("Subtitle Delay"), systemImage: "clock.arrow.2.circlepath") }
     }
@@ -2278,16 +2293,8 @@ private struct PlayerTopBar: SwiftUI.Layout {
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 10
     var minimumTitle: CGFloat = 160
-    /// The buttons are a `ViewThatFits`: they are offered the room beside Back and answer with the widest set of
-    /// buttons it holds, instead of what all of them would take (an iPhone held upright, #5305).
-    var fitsButtons = false
 
     private enum Arrangement { case oneRow, titleBelow, buttonsAlone }
-
-    private func buttonsSize(_ subviews: LayoutSubviews, back: CGSize, width: CGFloat?) -> CGSize {
-        guard fitsButtons, let width else { return subviews[2].sizeThatFits(.unspecified) }
-        return subviews[2].sizeThatFits(ProposedViewSize(width: max(0, width - back.width - spacing), height: nil))
-    }
 
     private func arrangement(_ width: CGFloat, back: CGSize, buttons: CGSize) -> Arrangement {
         if back.width + spacing + minimumTitle + spacing + buttons.width <= width { return .oneRow }
@@ -2296,7 +2303,7 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         guard subviews.count == 3 else { return .zero }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = buttonsSize(subviews, back: back, width: proposal.width)
+        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
         let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + buttons.width + 2 * spacing
         func title(_ room: CGFloat) -> CGSize { subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)) }
         switch arrangement(width, back: back, buttons: buttons) {
@@ -2312,7 +2319,7 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = buttonsSize(subviews, back: back, width: bounds.width)
+        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
         /// Places a subview with its vertical centre at `middle`; the title gets `room` and truncates to it.
         func place(_ index: Int, x: CGFloat, middle: CGFloat, room: CGFloat? = nil) {
             let size = index == 2 ? buttons

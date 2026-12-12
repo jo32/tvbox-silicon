@@ -2,6 +2,8 @@
 // pluginExtension, scriptURL; ScriptSniffing.swift). Keep these rules in step with the app.
 import { fetchBytes, toURL, SUBSCRIPTION_UA } from './fetch.mjs';
 import { decodeDocument } from './document.mjs';
+import { download } from './download.mjs';
+import { header as privateHeader } from './private-script.mjs';
 
 export function parseConfig(text) { return decodeDocument(Buffer.from(text, 'utf8')); }
 
@@ -53,6 +55,9 @@ export function runtimeOf(site, device = 'mac') {
     if (site.detectedRuntime) return site.detectedRuntime;
     const api = String(site.api).toLowerCase();
     if (api.endsWith('.js') || api.includes('.js?')) return 'javascript';
+    // Yingxia private scripts (src/private-script.mjs): the app opens them; the CLI can't.
+    if (api.endsWith('.yxjs') || api.includes('.yxjs?')) return 'javascript';
+    if (api.endsWith('.yxpy') || api.includes('.yxpy?')) return 'python';
     if (api.includes('.py') || (String(site.api).startsWith('py_') && typeof site.ext === 'string' && site.ext.toLowerCase().includes('.py'))) return 'python';
     return 'jar';
 }
@@ -101,20 +106,34 @@ export function extString(site, origin, script) {
 }
 
 const PYTHON = /^[ \t]*(from[ \t]+base(\.spider)?[ \t]+import|import[ \t]+base\.spider)\b/m;
+// Venera loads a comic source with eval, so its class declaration must be in the source text (#4703).
+export const COMIC_SOURCE = /class\s+\w+\s+extends\s+ComicSource\b/;
+
 export function sniffRuntime(data) {
     if (data.subarray(0, 2).toString() === 'PK') return null;
-    return PYTHON.test(data.subarray(0, 256 * 1024).toString('utf8')) ? 'python' : null;
+    const text = data.subarray(0, 256 * 1024).toString('utf8');
+    const sealed = privateHeader(text);
+    if (sealed) return sealed.language === 'py' ? 'python' : 'javascript';
+    if (PYTHON.test(text)) return 'python';
+    return COMIC_SOURCE.test(text) ? 'comic' : null;
 }
 
-// Type 3 sites whose api is a web address naming no .js/.py file get downloaded once to see what they are.
+// Type 3 sites whose api is a web address get downloaded once to see what they are: a Python spider, or a Venera
+// comic source (which looks like a JavaScript TVBox source but runs on `class X extends ComicSource`).
 export async function sniffSites(sites, origin) {
     await Promise.all(sites.map(async site => {
-        if (site.type !== 3 || site.detectedRuntime || runtimeOf(site) !== 'jar') return;
-        let url; try { url = toURL(site.api, origin); } catch { return; }
+        if (site.type !== 3 || site.detectedRuntime) return;
+        const runtime = runtimeOf(site);
+        if (runtime !== 'jar' && runtime !== 'javascript') return;
+        let url; try { url = toURL(scriptURL(site, origin), origin); } catch { return; }
         if (!/^(https?|file):$/.test(url.protocol) || !/^(https?:|\.|\/)/.test(String(site.api).trim())) return;
-        try { const found = sniffRuntime((await fetchBytes(url, { timeout: 15000 })).data); if (found) site.detectedRuntime = found; } catch { }
+        try {
+            const found = sniffRuntime(await download(url));
+            if (found) site.detectedRuntime = found;
+        } catch { }
     }));
 }
+
 
 export function selectSites(config, { only = [], runtimes = [], keys = [] } = {}) {
     return config.sites.filter(site => {

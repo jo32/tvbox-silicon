@@ -150,10 +150,10 @@ public struct BackupReport: Sendable, Equatable {
     public init() {}
 }
 
-/// The sources added for the whole app (music, books, comics, live plugins) and the Cloud Files servers.
+/// The sources added for the whole app (music, books, comics, live plugins, subtitles) and the Cloud Files servers.
 public enum BackupSources {
     /// Reads them into `document`. Off the main thread: it reads every script file.
-    public static func snapshot(into document: inout BackupDocument) {
+    public static func snapshot(into document: inout BackupDocument) async {
         document.servers = AListServers.load().map(BackupServer.init)
         let lx = LXSourceLibrary.shared
         document.musicSources = lx.sources.map { source in
@@ -180,6 +180,18 @@ public enum BackupSources {
         document.livePlugins = LivePlugins.shared.installed.map(BackupLivePlugin.init)
         // A self-hosted server's private token sits in its path; like every other secret it stays out of the file.
         document.danmakuServers = DanmakuService.servers().filter { !DanmakuService.carriesToken($0) }
+        document.subtitleSources = await subtitleScripts(of: .shared)
+    }
+
+    /// The subtitle sources for a backup (#6073): the app's own by key with their switch (their script ships with
+    /// the app), added ones with their script. Their keys are in the Keychain and never reach the file.
+    static func subtitleScripts(of library: SubtitleSourceLibrary) async -> [BackupScript] {
+        var scripts: [BackupScript] = []
+        for item in await library.items() {
+            scripts.append(BackupScript(name: item.name, key: item.id, origin: item.origin, enabled: item.enabled,
+                                        script: item.builtIn ? nil : await library.keptScript(for: item.id)))
+        }
+        return scripts
     }
 
     private static func text(_ file: URL) -> String? {
@@ -196,6 +208,7 @@ public enum BackupSources {
         await restoreComics(document, mode: mode, report: &report)
         await restoreLivePlugins(document, mode: mode, report: &report)
         restoreDanmakuServers(document, mode: mode, report: &report)
+        await restoreSubtitleSources(document, mode: mode, report: &report)
     }
 
     static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
@@ -339,6 +352,38 @@ public enum BackupSources {
             report.sources += merged.filter { !local.contains($0) }.count
         } catch {
             Diagnostics.shared.failure("backup", "restore danmaku servers", error)
+        }
+    }
+
+    /// The subtitle sources (#6073). One already here keeps its keys: Merge only turns it on when the backup had
+    /// it on, Replace takes the backup's switch. An older backup has none and leaves this device's as they are.
+    static func restoreSubtitleSources(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport,
+                                       library: SubtitleSourceLibrary = .shared) async {
+        guard let backup = document.subtitleSources else { return }
+        let existing = await library.items()
+        var kept = Set<String>(), seen = Set<String>()
+        for item in backup {
+            if let key = item.key {
+                guard seen.insert(key).inserted else { continue }
+                if let here = existing.first(where: { $0.id == key }) {
+                    kept.insert(here.id)
+                    if mode == .replace { await library.setEnabled(here.id, item.enabled) }
+                    else if item.enabled && !here.enabled { await library.setEnabled(here.id, true) }
+                    continue
+                }
+            }
+            guard let script = await script(item) else { report.failed.append(item.name); continue }
+            do {
+                let added = try await library.add(script: script, origin: item.origin)
+                if !item.enabled { await library.setEnabled(added.id, false) }
+                kept.insert(added.id)
+                report.sources += 1
+            } catch {
+                report.failed.append(item.name)
+            }
+        }
+        if mode == .replace {
+            for item in await library.items() where !item.builtIn && !kept.contains(item.id) { await library.remove(item.id) }
         }
     }
 

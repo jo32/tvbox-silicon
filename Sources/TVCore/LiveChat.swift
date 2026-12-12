@@ -31,7 +31,8 @@ public enum LiveChats {
 }
 
 /// The WebSocket a chat listens on: once open it sends the greeting, then the heartbeat every
-/// `interval`, and passes each binary message on until `close`.
+/// `interval`, and passes each binary message on until `close`. A socket that ends is opened
+/// again, waiting longer each time, as a plugin room's chat already does (#5874).
 final class LiveChatLink: @unchecked Sendable {
     private static let session = URLSession(configuration: .default)
     private let lock = NSLock()
@@ -39,6 +40,23 @@ final class LiveChatLink: @unchecked Sendable {
     private var closed = false
 
     func open(_ request: URLRequest, greeting: [Data], heartbeat: Data, every interval: Duration, read: @escaping (Data) -> Void) async {
+        var failures = 0
+        while !lock.withLock({ closed }) {
+            let started = ContinuousClock.now
+            await listen(request, greeting: greeting, heartbeat: heartbeat, every: interval, read: read)
+            guard !lock.withLock({ closed }) else { break }
+            // 2, 4, 8 … 64 s between tries; a connection that lasted a minute starts the count again.
+            failures = ContinuousClock.now - started > .seconds(60) ? 1 : failures + 1
+            guard failures <= 8 else {
+                Diagnostics.shared.record(.warning, "live.chat", "socket host=\(request.url?.host() ?? "-") gave up after \(failures - 1) tries")
+                break
+            }
+            try? await Task.sleep(for: .seconds(1 << failures))
+        }
+    }
+
+    /// One connection, from the greeting until the socket ends or `close`.
+    private func listen(_ request: URLRequest, greeting: [Data], heartbeat: Data, every interval: Duration, read: @escaping (Data) -> Void) async {
         let socket = Self.session.webSocketTask(with: request)
         guard lock.withLock({ () -> Bool in
             guard !closed else { return false }

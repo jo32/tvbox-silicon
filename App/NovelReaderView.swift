@@ -507,7 +507,10 @@ private struct NovelPageFrame {
     var size: CGSize
     var top: CGFloat
     var bottom: CGFloat
-    var side: CGFloat
+    /// From the left and right edges to the text: the margin plus that side's own inset (#6206). The iPhone Duo's
+    /// outer screen has its camera on one side only; adding it to both squeezed the text into the middle.
+    var leading: CGFloat
+    var trailing: CGFloat
     var columns: Int
     var columnWidth: CGFloat
     var gap: CGFloat
@@ -530,14 +533,19 @@ private struct NovelPageFrame {
         bottom = insets.bottom + band + vertical
         headY = insets.top + band / 2
         footY = size.height - insets.bottom - band / 2
-        side = margin + max(insets.leading, insets.trailing)
-        let width = max(100, size.width - side * 2)
+        leading = margin + insets.leading
+        trailing = margin + insets.trailing
+        let width = max(100, size.width - leading - trailing)
         // Two columns where a line would otherwise run too long to read comfortably.
         columns = width > 1000 ? 2 : 1
         gap = columns > 1 ? max(56, margin * 1.5) : 0
         columnWidth = floor((width - gap * CGFloat(columns - 1)) / CGFloat(columns))
         height = max(100, floor(size.height - top - bottom))
     }
+
+    /// The width between the margins, and its middle, where the running head and the page count are centred.
+    var textWidth: CGFloat { size.width - leading - trailing }
+    var midX: CGFloat { leading + textWidth / 2 }
 }
 
 /// The reader. In the page layout a swipe, or a tap at either side, turns the page; the middle shows the controls.
@@ -649,7 +657,8 @@ struct NovelReaderView: View {
         .toolbar(.hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { appStore.hidesSidebar = true }
-        .onDisappear { appStore.hidesSidebar = false }
+        .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
+        .onChange(of: chrome, initial: true) { _, shown in appStore.readerChromeVisible = shown }
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.downArrow, .space, .pageDown, .rightArrow]) { _ in turn(forward: true); return .handled }
@@ -891,7 +900,7 @@ struct NovelReaderView: View {
                     if pages.hasColumn(index) {
                         NovelColumn(pages: pages, index: index)
                             .frame(width: frame.columnWidth, height: frame.height)
-                            .offset(x: frame.side + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
+                            .offset(x: frame.leading + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
                     }
                 }
                 // The running head stays off a chapter's first page, where its title is printed large.
@@ -900,8 +909,8 @@ struct NovelReaderView: View {
                         .font(.system(size: chromeFont, weight: .light))
                         .lineLimit(1)
                         .opacity(chrome ? 0 : 0.6)
-                        .frame(width: frame.size.width - frame.side * 2)
-                        .position(x: frame.size.width / 2, y: frame.headY)
+                        .frame(width: frame.textWidth)
+                        .position(x: frame.midX, y: frame.headY)
                 }
                 HStack(spacing: 12) {
                     Text(remaining(pages.spreadCount - spread - 1))
@@ -912,15 +921,15 @@ struct NovelReaderView: View {
                 .font(.system(size: chromeFont, weight: .light).monospacedDigit())
                 .lineLimit(1)
                 .opacity(chrome ? 0 : 0.6)
-                .frame(width: frame.size.width - frame.side * 2)
-                .position(x: frame.size.width / 2, y: frame.footY)
+                .frame(width: frame.textWidth)
+                .position(x: frame.midX, y: frame.footY)
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
                     Text(failure).font(.footnote).multilineTextAlignment(.center).opacity(0.7)
                     Button(L10n.text("Retry")) { Task { await model.refetch(place.chapter) } }
                         .buttonStyle(.bordered)
                 }
-                .padding(.horizontal, frame.side)
+                .padding(.leading, frame.leading).padding(.trailing, frame.trailing)
                 .frame(width: frame.size.width)
                 .position(x: frame.size.width / 2, y: frame.size.height / 2)
             } else {

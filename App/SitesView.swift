@@ -86,15 +86,17 @@ struct SitesView: View {
     private static var savedFold: Set<String> { Set(UserDefaults.standard.stringArray(forKey: foldKey) ?? []) }
     /// The sources two subscriptions carry under the same api, the later copies to hide (#4026): the first
     /// keeps its page, pins and order, so nothing the viewer relies on disappears.
+    ///
+    /// A plugin that serves several places is not one source: four Emby servers share `builtin.emby`'s api and its
+    /// plugin, and only the address in `ext` tells them apart, so hiding repeats kept one of the four (#5992).
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
         var seen = Set<String>()
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
             for site in group.sites {
-                let api = site.api.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !api.isEmpty else { continue }
-                if seen.contains(api) { later.append(site) } else { seen.insert(api) }
+                guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
+                if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
         }
         return later
@@ -1761,6 +1763,9 @@ struct HiddenSourcesEditor: View {
     @Environment(\.dismiss) private var dismiss
     /// Groups folded away, by group id (#2282): a long subscription list no longer has to be scrolled through.
     @State private var collapsed = Set<String>()
+    /// Hide All Sources asks first (#6015): hiding a hundred sources in one tap is easy to reach for when the ones to
+    /// keep were the next taps.
+    @State private var confirmsHideAll = false
 
     private func isHidden(_ site: Site) -> Bool {
         store.subscription.map { store.hiddenSources.contains(site, origin: $0.origin) } ?? false
@@ -1780,9 +1785,16 @@ struct HiddenSourcesEditor: View {
         }
     }
 
+    /// How many sources are shown: all of them but the hidden ones, each counted once however many groups list it.
+    private func shownCount(_ groups: [SourceGroup]) -> Int {
+        var seen = Set<Site.ID>()
+        return groups.flatMap(\.sites).filter { seen.insert($0.id).inserted && !isHidden($0) }.count
+    }
+
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
         let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
+        let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
         #if os(tvOS)
         NavigationStack {
@@ -1790,10 +1802,15 @@ struct HiddenSourcesEditor: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Ticked sources are shown. Hidden sources stay out of Watch Now and search."))
                         .font(.system(size: 24)).foregroundStyle(.secondary).padding(.bottom, 12)
-                    if hiddenCount > 0 {
-                        TVSettingsAction(title: L10n.text("Show All Sources")) { setHidden(groups.flatMap(\.sites), false) }
-                            .padding(.bottom, failing.isEmpty ? 16 : 0)
+                    HStack(spacing: 16) {
+                        if hiddenCount > 0 {
+                            TVSettingsAction(title: L10n.text("Show All Sources")) { setHidden(groups.flatMap(\.sites), false) }
+                        }
+                        TVSettingsAction(title: L10n.text("Hide All Sources")) { confirmsHideAll = true }
+                            .disabled(shownTotal == 0)
                     }
+                    .focusSection()
+                    .padding(.bottom, failing.isEmpty ? 16 : 0)
                     if !failing.isEmpty {
                         TVSettingsAction(title: L10n.text("Hide Sources That Aren't Working (%lld)", failing.count)) { setHidden(failing, true) }
                             .padding(.bottom, 16)
@@ -1829,6 +1846,9 @@ struct HiddenSourcesEditor: View {
         }
         .frame(width: 1100, height: 800)
         .onExitCommand { dismiss() }
+        .confirmationDialog(L10n.text("Hide all %lld sources?", shownTotal), isPresented: $confirmsHideAll, titleVisibility: .visible) {
+            Button(L10n.text("Hide All Sources"), role: .destructive) { setHidden(groups.flatMap(\.sites), true) }
+        }
         #else
         NavigationStack {
             List {
@@ -1895,6 +1915,9 @@ struct HiddenSourcesEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .navigationTitle(L10n.text("Hide or Show Sources"))
+            .confirmationDialog(L10n.text("Hide all %lld sources?", shownTotal), isPresented: $confirmsHideAll, titleVisibility: .visible) {
+                Button(L10n.text("Hide All Sources"), role: .destructive) { setHidden(groups.flatMap(\.sites), true) }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold)
@@ -1904,9 +1927,19 @@ struct HiddenSourcesEditor: View {
                 ToolbarItem(placement: .bottomBar) {
                     Button(L10n.text("Show All Sources")) { setHidden(groups.flatMap(\.sites), false) }.disabled(hiddenCount == 0)
                 }
+                ToolbarItem(placement: .bottomBar) {
+                    // #6015: with a subscription of a hundred sources, keeping ten meant hiding ninety through their
+                    // own menus. Hiding them all and ticking the ten back on is the same list, read the other way.
+                    Button(L10n.text("Hide All Sources")) { confirmsHideAll = true }.disabled(shownTotal == 0)
+                        .accessibilityIdentifier("sources.hidden.hideAll")
+                }
                 #else
                 ToolbarItem(placement: .destructiveAction) {
                     Button(L10n.text("Show All Sources")) { setHidden(groups.flatMap(\.sites), false) }.disabled(hiddenCount == 0)
+                }
+                ToolbarItem(placement: .destructiveAction) {
+                    Button(L10n.text("Hide All Sources")) { confirmsHideAll = true }.disabled(shownTotal == 0)
+                        .accessibilityIdentifier("sources.hidden.hideAll")
                 }
                 #endif
             }
@@ -3854,7 +3887,9 @@ struct VideoDetailView: View {
     }
     private var isWide: Bool { containerWidth >= wideMinWidth }
     /// The details, with the list's poster when the details came without one.
-    private func currentVideo() -> Video { (detail ?? video).keepingPoster(video.poster, headers: video.posterHeaders) }
+    /// The details, under the ID the page was opened with: it is what History and Continue ask the source for again,
+    /// and a source's details can carry another ID that asks for something else (#6032).
+    private func currentVideo() -> Video { (detail ?? video).opened(as: video.id).keepingPoster(video.poster, headers: video.posterHeaders) }
 
     private func videoFavorite() -> FavoriteItem {
         .video(FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()))

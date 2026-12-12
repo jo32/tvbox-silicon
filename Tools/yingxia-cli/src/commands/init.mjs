@@ -9,7 +9,7 @@ export const help = `yingxia init [folder] [--type js|py|api] [--name <name>] [-
 Creates a folder with a tvbox.json and a starter spider that already passes \`yingxia check\`.`;
 
 export default async function init(argv) {
-    const { options, positional } = parse(argv, {});
+    const { options, positional } = parse(argv, { value: ['type', 'name', 'key'] });
     const folder = path.resolve(positional[0] ?? '.');
     const type = { javascript: 'js', python: 'py' }[options.type] ?? options.type ?? 'js';
     if (!['js', 'py', 'api'].includes(type)) throw new Error('--type must be js, py or api');
