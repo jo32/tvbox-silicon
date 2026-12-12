@@ -106,15 +106,22 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             return text.isEmpty || isPlaceholderOnly(text) ? nil
                 : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
         }
-        var result = timed.map { MusicLyricLine(time: max(0, $0.time - offset), text: $0.text) }
-            .enumerated().sorted { $0.element.time == $1.element.time ? $0.offset < $1.offset : $0.element.time < $1.element.time }.map(\.element)
+        // The raw stamps ride along: translation matching compares them as written, and a line stamped before
+        // the offset clamps to 0, so its raw stamp can't be recovered from the result time afterwards.
+        let entries = timed.enumerated()
+            .map { (raw: $0.element.time, order: $0.offset, line: MusicLyricLine(time: max(0, $0.element.time - offset), text: $0.element.text)) }
+            .sorted { $0.line.time == $1.line.time ? $0.order < $1.order : $0.line.time < $1.line.time }
+        var result = entries.map(\.line)
         guard result.contains(where: { !$0.text.isEmpty }), !isPlaceholderOnly(result.map(\.text)) else { return nil }
         if let translation {
-            let (translated, _, translatedOffset) = lines(of: translation)
-            let usable = translated.filter { !$0.text.isEmpty && $0.text != "//" }.map { (time: max(0, $0.time - translatedOffset), text: $0.text) }
+            let (translated, _, _) = lines(of: translation)
+            // Translations are stamped like the original file, before its offset, so their stamps compare
+            // against the original stamps as written. Applying the translation's own [offset:] here as well
+            // shifted every stamp a second time: with the same offset on both files, nothing within the
+            // 0.35 s window matched once the offset passed it, and the translation silently vanished.
+            let usable = translated.filter { !$0.text.isEmpty && $0.text != "//" }
             for index in result.indices where !result[index].text.isEmpty {
-                // Translations are stamped like the original file, before its offset.
-                let time = result[index].time + offset
+                let time = entries[index].raw
                 if let match = usable.min(by: { abs($0.time - time) < abs($1.time - time) }), abs(match.time - time) < 0.35,
                    match.text != result[index].text {
                     result[index].translation = match.text
@@ -167,7 +174,9 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             let line = raw.trimmingCharacters(in: .whitespaces)
             let range = NSRange(line.startIndex..., in: line)
             if let match = tag.firstMatch(in: line, range: range), let name = Range(match.range(at: 1), in: line), let value = Range(match.range(at: 2), in: line) {
-                if line[name].lowercased() == "offset", let milliseconds = Double(line[value].trimmingCharacters(in: .whitespaces)) { offset = milliseconds / 1000 }
+                // An offset no lyric sheet means (`inf`, `nan`, hours) would move every line off the song.
+                if line[name].lowercased() == "offset", let milliseconds = Double(line[value].trimmingCharacters(in: .whitespaces)),
+                   milliseconds.isFinite { offset = min(max(milliseconds / 1000, -120), 120) }
                 continue
             }
             var times: [Double] = [], end = line.startIndex
