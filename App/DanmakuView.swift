@@ -43,7 +43,8 @@ struct DanmakuOverlay: View {
 
     private var canvas: some View {
         DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: running,
-                      clockAt: { [player] host in Self.time(of: player, at: host) }) { player.currentTime().seconds }
+                      clockAt: { [player] host in Self.time(of: player, at: host) },
+                      rate: { [player] in Double(player.rate) }) { player.currentTime().seconds }
     }
 
     /// `-qaDanmakuCanvas 1` (debug builds) draws the player's comments the old way, one picture a frame, to compare (#3612).
@@ -231,7 +232,8 @@ final class DanmakuLayerView: UIView {
         guard time.isFinite else { return }
         let scale = traitCollection.displayScale
         let sprites = engine.frame(time: time, size: bounds.size, scale: scale, area: style.area, textScale: style.textScale,
-                                   spacing: style.spacing, speed: style.speed, scroll: style.scroll, top: style.top, bottom: style.bottom)
+                                   spacing: style.spacing, speed: style.speed, scroll: style.scroll, top: style.top, bottom: style.bottom,
+                                   rate: Double(player.rate))
         var current = Set<Int>()
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for sprite in sprites {
@@ -285,6 +287,9 @@ struct DanmakuCanvas: View {
     /// for the moment the frame reaches the screen, not the moment it happens to be drawn: read when drawn, a frame drawn
     /// late in its interval and the next one early moved a comment 12 then 5 pixels instead of 9 and 9, and the text shook.
     var clockAt: ((CFTimeInterval) -> Double)? = nil
+    /// The player's rate, so the engine can tell a seek from a fast frame's ordinary advance (#6328). The settings
+    /// preview plays at 1×.
+    var rate: () -> Double = { 1 }
     let clock: () -> Double
     @AppStorage(DanmakuArea.key) private var area = DanmakuArea.standard
     @AppStorage(DanmakuStyle.fontSizeKey) private var fontSize = DanmakuStyle.standardFontSize
@@ -350,7 +355,7 @@ struct DanmakuCanvas: View {
             #endif
             guard time.isFinite else { return }
             for sprite in engine.frame(time: time, size: size, scale: scale, area: area, textScale: DanmakuStyle.textScale(fontSize),
-                                       spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom) {
+                                       spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom, rate: rate()) {
                 context.draw(Image(decorative: sprite.image, scale: scale), in: sprite.frame)
             }
         }
@@ -486,9 +491,13 @@ final class DanmakuEngine: @unchecked Sendable {
     private var active: [Active] = []
     private var serial = 0
     private var lastTime = -1.0
-    /// When (system uptime) the clock last moved more than `step` between two frames: a seek, which the player's
-    /// time-jump notification reports a few frames later.
+    /// When (system uptime) the clock last moved more than `step` beyond what playing at the frame's rate explains
+    /// between two frames: a seek, which the player's time-jump notification reports a few frames later.
     private var lastStep = -Double.infinity
+    /// The last frame's system uptime and the rate it was playing at, so a step can be told from ordinary advance:
+    /// at 4× on the layer view's 15 Hz link a normal frame moves the clock 0.27 s, more than `step` alone (#6328).
+    private var lastFrame = -Double.infinity
+    private var lastRate = 1.0
     private static let step = 0.25
     /// Rendered text, reused: busy tracks repeat the same few words, and drawing text is the costly part.
     private var images: [String: CGImage] = [:]
@@ -516,14 +525,22 @@ final class DanmakuEngine: @unchecked Sendable {
     /// boost. Those keep the comments on screen (#1056); only a clock that moved now, or a moment ago, clears them.
     func jumped(to time: Double) {
         lock.withLock {
-            let moved = !time.isFinite || abs(time - lastTime) > Self.step || ProcessInfo.processInfo.systemUptime - lastStep < 0.5
+            // Where the clock should be if it only played on from the last frame at that frame's rate. A rate change
+            // inside the gap (the boost's release) lands short of it by less than the gap times the rate dropped,
+            // which `step` covers at these frame rates; a seek lands further off. Long after the last frame (paused),
+            // only the distance from it counts.
+            let now = ProcessInfo.processInfo.systemUptime
+            let elapsed = now - lastFrame
+            let expected = elapsed < 0.5 ? lastTime + elapsed * lastRate : lastTime
+            let moved = !time.isFinite || abs(time - expected) > Self.step || now - lastStep < 0.5
             if moved { layout = nil }
         }
     }
 
     func frame(time: Double, size: CGSize, scale: CGFloat, area: DanmakuArea = .standard, textScale: Double = 1,
                spacing: Double = DanmakuStyle.standardSpacing,
-               speed: Double = DanmakuStyle.standardSpeed, scroll: Bool = true, top: Bool = true, bottom: Bool = true) -> [Sprite] {
+               speed: Double = DanmakuStyle.standardSpeed, scroll: Bool = true, top: Bool = true, bottom: Bool = true,
+               rate: Double = 1) -> [Sprite] {
         lock.withLock {
             guard time.isFinite, !comments.isEmpty, size.width > 0, size.height > 0 else { return [] }
             let speed = DanmakuStyle.clampedSpeed(speed), spacing = DanmakuStyle.lineSpacing(spacing)
@@ -542,8 +559,16 @@ final class DanmakuEngine: @unchecked Sendable {
                 // Discard the rest of a burst while paused, so resuming cannot replay that backlog.
                 next = comments.partitioningIndex { $0.time > time }
             }
-            if abs(time - lastTime) > Self.step { lastStep = ProcessInfo.processInfo.systemUptime }
+            // A step is movement playing at this rate doesn't explain, not movement past a fixed size: at 4× a
+            // 15 Hz frame advances the clock 0.27 s, and taken for a seek it cleared the screen when the held
+            // boost was released and the player reported its time jump (#6328).
+            let now = ProcessInfo.processInfo.systemUptime
+            // Only between frames close together: after a pause the gap explains nothing, and a seek made while
+            // paused is `jumped`'s distance check to catch, not this.
+            if lastTime >= 0, now - lastFrame < 0.5, abs((time - lastTime) - (now - lastFrame) * rate) > Self.step { lastStep = now }
             lastTime = time
+            lastFrame = now
+            lastRate = rate
             var budget = Self.perFrame
             while advances, next < comments.count, comments[next].time <= time {
                 let comment = comments[next]
