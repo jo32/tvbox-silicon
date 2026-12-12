@@ -956,31 +956,34 @@ private struct MacSwipeBack: NSViewRepresentable {
         self.isEnabled = isEnabled
         self.goBack = goBack
         guard monitor == nil else { return }
-        // Local monitors run on the main thread.
+        // Local monitors run on the main thread; the event only passes through, so it need not be Sendable.
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            MainActor.assumeIsolated { MacSwipeBackController.shared.handle(event) }
+            nonisolated(unsafe) let event = event
+            let passes = MainActor.assumeIsolated { MacSwipeBackController.shared.passes(event) }
+            return passes ? event : nil
         }
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
+    /// Whether the event goes on to the page; a swipe this takes (back, or sideways while it decides) does not.
+    private func passes(_ event: NSEvent) -> Bool {
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let area, let window = area.window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               area.bounds.contains(area.convert(event.locationInWindow, from: nil)),
               !belongsToPage(event, in: window)
-        else { return event }
+        else { return true }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
                              starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
                              momentum: !event.momentumPhase.isEmpty) {
         case .ignore:
-            return event
+            return true
         case .sideways:
-            return nil
+            return false
         case .back:
             goBack()
-            return nil
+            return false
         }
     }
 
