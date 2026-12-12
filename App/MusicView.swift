@@ -487,36 +487,45 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
         if !library.history.isEmpty {
-            HStack {
-                SectionHeader(title: L10n.text("Recently Played"))
-                Spacer()
-                Button(L10n.text("Clear")) { library.clearHistory() }.controlButton()
-            }
-            .padding(.bottom, 8)
-            .tvFocusSection()
-            ForEach(library.history.prefix(20)) { entry in
-                // One entry can go on its own, from its menu, besides Clear for all of them (#1742).
-                if let collection = entry.collection {
-                    MusicCollectionRow(collection: collection) { library.remove(entry) }
-                } else if let track = entry.track {
-                    MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
-                }
-            }
-            if library.history.count > 20 {
-                // The rest of a long history waits on its own page, as the liked songs have (#2004).
-                RouteLink { MusicRecentlyPlayedView() } label: {
-                    HStack(spacing: MusicLayout.gap) {
-                        Text(L10n.text("See All")).font(.headline).foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+            // One stack, so clearing removes a single lazy item instead of the header, twenty rows and See All at
+            // once, which could leave overlapping rows behind. Identity transition: no fade left over the shelves
+            // moving up.
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                HStack {
+                    SectionHeader(title: L10n.text("Recently Played"))
+                    Spacer()
+                    Button(L10n.text("Clear")) {
+                        withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
                     }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                    .controlButton()
                 }
-                .glassRow()
+                .padding(.bottom, 8)
                 .tvFocusSection()
-                .accessibilityIdentifier("music.recentlyPlayed.all")
+                ForEach(library.history.prefix(20)) { entry in
+                    // One entry can go on its own, from its menu, besides Clear for all of them (#1742).
+                    if let collection = entry.collection {
+                        MusicCollectionRow(collection: collection) { library.remove(entry) }
+                    } else if let track = entry.track {
+                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                    }
+                }
+                if library.history.count > 20 {
+                    // The rest of a long history waits on its own page, as the liked songs have (#2004).
+                    RouteLink { MusicRecentlyPlayedView() } label: {
+                        HStack(spacing: MusicLayout.gap) {
+                            Text(L10n.text("See All")).font(.headline).foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .glassRow()
+                    .tvFocusSection()
+                    .accessibilityIdentifier("music.recentlyPlayed.all")
+                }
             }
+            .transition(.identity)
         } else if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
                       message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
@@ -1550,15 +1559,20 @@ struct MusicRecentlyPlayedView: View {
                 HStack {
                     SectionHeader(title: L10n.text("Recently Played"))
                     Spacer()
-                    Button(L10n.text("Clear")) { library.clearHistory() }.controlButton()
+                    Button(L10n.text("Clear")) {
+                        withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
+                    }
+                    .controlButton()
                 }
                 .padding(.bottom, 8)
                 .tvFocusSection()
                 ForEach(library.history) { entry in
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
+                            .transition(.identity)
                     } else if let track = entry.track {
                         MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                            .transition(.identity)
                     }
                 }
             }

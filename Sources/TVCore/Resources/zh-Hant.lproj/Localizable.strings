@@ -3604,6 +3604,7 @@
 "Delete %lld Songs" = "刪除 %lld 首歌曲";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "這個歌單建在另一台裝置上，歌曲多到 iCloud 放不下，所以只同步了名稱。在這裡加入的歌曲只保存在這台裝置上。";
 "Date Added" = "加入日期";
+"Custom Order" = "自訂順序";
 "Unknown Artist" = "未知藝人";
 "Unknown Album" = "未知專輯";
 "All Artists" = "所有藝人";
@@ -3909,3 +3910,27 @@
 "This file is already a private script." = "這個檔案已經是私有腳本。";
 "Choose a Python (.py) or JavaScript (.js) script." = "請選擇 Python（.py）或 JavaScript（.js）腳本。";
 "This file is empty, or isn't a script in plain text." = "這個檔案是空的，或者不是純文字腳本。";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "已加入 RSS 訂閱「%@」（%lld 篇文章）。在「RSS」中閱讀。";
+"“%@” is already added; its articles were refreshed." = "「%@」已加入，文章已重新整理。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱。在「RSS」中閱讀。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱，另有 %lld 個先前已加入。在「RSS」中閱讀。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "該地址現在是 RSS 訂閱。重新加入即可在「RSS」中閱讀。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "該地址現在是 RSS 訂閱列表（OPML）。重新加入即可匯入。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "全部訂閱";
+"No RSS Feeds Yet" = "還沒有 RSS 訂閱";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在「加入來源」中貼上 RSS 或 Atom 訂閱地址，或 OPML 列表。";
+"No Articles Yet" = "還沒有文章";
+"Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
+"Mark All as Read" = "全部標為已讀";
+"Remove Feed" = "移除訂閱";
+"Its saved articles and read state are removed too." = "其已儲存的文章和已讀狀態也會一併移除。";
+"Open Original Article" = "開啟原文";
+"Original Article" = "原文";
+"This article has no text in the feed." = "該訂閱中沒有這篇文章的內文。";
+"Untitled Article" = "無標題文章";
+"Unread" = "未讀";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
+"“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
