@@ -271,3 +271,64 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     #expect(phone.data(forKey: "musicPlaylists") != nil)
     #expect(phone.data(forKey: "musicPlaylists.lzfse") == nil)
 }
+
+/// Liked songs are kept in the favorites list in user defaults, and grow without bound: 4,000 of them are well over 1 MB
+/// of JSON, past what tvOS allows an app's defaults in all. Apple TV keeps them compressed like playlists (#6152), and an
+/// older JSON copy moves over once, when the list first opens.
+@MainActor @Test func appleTVKeepsFourThousandLikedSongsCompressed() throws {
+    let store = defaults()
+    // Songs as iCloud sync brings them from the phone (`syncCopy`: without the merge notes).
+    let songs = (0..<4000).map(catalogSong).map(\.syncCopy)
+    let json = try JSONEncoder().encode(FavoriteDocument(version: 2, items: songs.map { .music($0) }))
+    store.set(json, forKey: "favorites")
+    let bare = song("Bare", "bare-1")
+    store.set(try JSONEncoder().encode(FavoriteOwnDocument(tracks: [], order: [])), forKey: "favoriteOwnSongs")
+
+    // A version before the fix saved JSON: it still opens, and moves to the compressed keys at once.
+    let tv = Favorites(defaults: store, compresses: true)
+    #expect(tv.musicTracks.count == 4000)
+    #expect(store.data(forKey: "favorites") == nil)
+    #expect(store.data(forKey: "favoriteOwnSongs") == nil)
+    let packed = try #require(store.data(forKey: "favorites.lzfse"))
+    #expect(json.count > 1_000_000)
+    #expect(packed.count < Favorites.Storage.compressedLimit)
+    print("4,000 liked songs: JSON \(json.count) bytes; compressed \(packed.count) bytes")
+
+    // Likes and fuller copies made on the TV save compressed too, and read back in their order.
+    tv.toggle(.music(bare))
+    var fuller = bare
+    fuller.artwork = URL(string: "https://example.com/cover.jpg")
+    #expect(tv.widen(fuller))
+    #expect(store.data(forKey: "favoriteMusicWidened") == nil)
+    #expect(store.data(forKey: "favoriteMusicWidened.lzfse") != nil)
+    let again = Favorites(defaults: store, compresses: true)
+    #expect(again.musicTracks.map(\.id) == [bare.id] + songs.map(\.id))
+    #expect(again.musicTracks.first?.artwork == fuller.artwork)
+
+    // Elsewhere favorites stay JSON, as before.
+    let phone = defaults()
+    Favorites(defaults: phone, compresses: false).like(songs)
+    #expect(phone.data(forKey: "favorites") != nil)
+    #expect(phone.data(forKey: "favorites.lzfse") == nil)
+}
+
+/// Liked songs of the listener's own servers are saved apart from the rest (#4817): on Apple TV that list is compressed
+/// as well, and keeps its songs' places among the others.
+@MainActor @Test func appleTVKeepsOwnLikedSongsCompressed() throws {
+    let store = defaults()
+    let catalog = song("Catalog", "c-1")
+    let served = MusicTrack(platform: .server, songID: MusicServerRef.encode(server: "S1", id: "tr-1"), title: "Served", artists: ["C"])
+    let phone = Favorites(defaults: store, compresses: false)
+    for track in [catalog, served] { phone.toggle(.music(track)) }
+    #expect(store.data(forKey: "favoriteOwnSongs") != nil)
+
+    let tv = Favorites(defaults: store, compresses: true)
+    #expect(tv.musicTracks.map(\.title) == ["Served", "Catalog"])
+    #expect(store.data(forKey: "favoriteOwnSongs") == nil)
+    #expect(store.data(forKey: "favoriteOwnSongs.lzfse") != nil)
+    #expect(Favorites(defaults: store, compresses: true).musicTracks.map(\.title) == ["Served", "Catalog"])
+
+    tv.unlike([served])
+    #expect(store.data(forKey: "favoriteOwnSongs.lzfse") == nil)
+    #expect(Favorites(defaults: store, compresses: true).musicTracks.map(\.title) == ["Catalog"])
+}
