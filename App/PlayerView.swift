@@ -2851,6 +2851,11 @@ private struct DesktopPlaybackView: View {
                 // Over the logo and the seek bar while they show.
                 SourceSkipButton(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
                     .animation(.smooth(duration: 0.25), value: showsChrome)
+                // The intro just skipped (with Undo) and the outro countdown (with Cancel), as the phone and iPad show them (#6042).
+                if session.skipNotice != nil, !pip.active, playingOn == nil {
+                    SkipNoticeView(session: session, bottom: showsChrome && showsTransport ? 176 : 40)
+                        .animation(.smooth(duration: 0.25), value: showsChrome)
+                }
                 DesktopBoostLabel(session: session)
                 // With Always Show on, the time and battery stay in the corner while the controls are hidden; while they
                 // show, the top row has them (#3327, #3061).
