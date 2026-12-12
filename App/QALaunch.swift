@@ -345,6 +345,8 @@ enum QALaunch {
                 } catch { store.error = error.localizedDescription }
             }
         }
+        // `-qaResumeHistory 1` resumes the latest watched title, as Continue Watching does (#5856).
+        if UserDefaults.standard.bool(forKey: "qaResumeHistory"), let entry = store.playbackHistory.entries.first { store.resume(entry) }
         // `-qaDownload <site key>:<video id>[:<count>]` queues that video's first episodes (2 by default).
         if let target = UserDefaults.standard.string(forKey: "qaDownload"), let config = store.subscription {
             let parts = target.split(separator: ":", maxSplits: 2).map(String.init)
