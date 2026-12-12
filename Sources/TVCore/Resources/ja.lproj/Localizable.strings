@@ -3128,8 +3128,6 @@
 "source" = "件のソース";
 "sources" = "件のソース";
 "subscription" = "件の配信設定";
-"Note" = "メモ";
-"Main, backup, shared by a friend" = "メイン、予備、友人から共有";
 "subscriptions" = "件の配信設定";
 "Refresh when the app opens" = "アプリを開いたときに更新";
 "Paste or type a link" = "リンクを貼り付けるか入力";
