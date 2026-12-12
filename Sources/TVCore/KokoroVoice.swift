@@ -119,19 +119,21 @@ extension Kokoro {
         let text = FileManager.default.fileExists(atPath: args[2]) ? try String(contentsOfFile: args[2], encoding: .utf8) : args[2]
         let speaker = args.count > 3 ? Kokoro.speakers.firstIndex(of: args[3]) ?? Int(args[3]) ?? 3 : 3
         let threads = args.count > 4 ? Int(args[4]) ?? 2 : 2
+        // KOKORO_MLX_CPU=1: the MLX model on the CPU, as the app runs it in the background on iOS.
+        let gpu = ProcessInfo.processInfo.environment["KOKORO_MLX_CPU"] != "1"
         let loading = ContinuousClock.now
         let voice: any KokoroSpeaking = ProcessInfo.processInfo.environment["KOKORO_DEBUG"] == "1"
             ? try KokoroVoice(folder: folder, threads: threads, debug: true)
-            : try Kokoro.loadVoice(folder: folder, threads: threads)
-        print("loaded in \(ContinuousClock.now - loading) on the \(voice.summary), speaker \(Kokoro.speakers[speaker]), \(threads) threads")
+            : try Kokoro.loadVoice(folder: folder, threads: threads, gpu: gpu)
+        print("loaded in \(ContinuousClock.now - loading) on the \(voice.summary)\(gpu ? "" : " (MLX on the CPU)"), speaker \(Kokoro.speakers[speaker]), \(threads) threads")
         // The first sentence also compiles the GPU's kernels: warm up so the timings below are steady-state.
-        _ = voice.speak("你好。", speaker: speaker, speed: 1)
+        _ = try voice.speak("你好。", speaker: speaker, speed: 1, gpu: gpu)
         print("warmed up after \(ContinuousClock.now - loading)")
         var all: [Float] = []
         var spoken = 0.0, spent = 0.0
         for sentence in NovelSpeechText.sentences(in: text) {
             let start = ContinuousClock.now
-            let samples = voice.speak(sentence.text, speaker: speaker, speed: 1) ?? []
+            let samples = try voice.speak(sentence.text, speaker: speaker, speed: 1, gpu: gpu) ?? []
             let elapsed = (ContinuousClock.now - start) / .seconds(1)
             let seconds = Double(samples.count) / Double(Kokoro.sampleRate)
             spoken += seconds; spent += elapsed

@@ -65,6 +65,15 @@ the simulator (MLX has no simulator GPU) and not on Intel Macs; `YINGXIA_KOKORO_
 - The style vector is the voice's row in `voices.bin` for the sentence's token count, as sherpa-onnx picks it.
 - A sentence is spoken whole (sherpa-onnx speaks each clause on its own), except that one over 64 tokens is cut
   after commas into pieces of at most 64, joined with a comma's pause (0.12 s of each piece's silence kept).
+- Errors: every MLX call runs in `KokoroMLXModel.run(onGPU:)`, inside mlx-swift's `withError`, so an MLX error is
+  thrown (`MLXError`) instead of reaching MLX's default handler, which calls `fatalError`. `TVBoxProbe --tts-mlx-errors`
+  checks it on the GPU and the CPU; `KokoroGPUVoiceTests` on the CPU.
+- Background (iOS): iOS refuses GPU work from an app that isn't in front, and reloading the voice there after a
+  pause stopped the app (12-12). The GPU voice now never starts GPU work unless the app is active
+  (`readAloudMayUseGPU()`, checked before each sentence). In the background, sentences that weren't made ahead are
+  read by the system voice (cached under the system voice), and Kokoro takes over again for the first sentence made
+  once the app is in front. The same MLX model on the CPU is no substitute: RTF about 6 on an M5 (fp16 or fp32), far
+  slower than speech. Devices on the CPU (sherpa-onnx) model read with Kokoro in the background as before.
 - Memory: MLX's buffer cache is capped at 64 MB. The generator evaluates stage by stage, Snake is one compiled kernel,
   and the upsampling transposed convolutions are a matrix multiply plus an overlap-add (MLX convolves a zero-stuffed
   input, 620 MB for ten seconds of speech). `KOKORO_PEAK=1` prints MLX's peak per sentence.

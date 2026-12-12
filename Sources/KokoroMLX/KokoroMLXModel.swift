@@ -2,6 +2,7 @@
 // Kokoro/KokoroModel.swift: the network, its forward pass and its weight loading, unchanged. Not taken: Hugging Face
 // downloads, the text processors and the voice files. The app makes the token IDs itself (KokoroTokenizer, the same
 // front end sherpa-onnx runs for Kokoro v1.1-zh) and picks the style vector from the model's voices.bin.
+// Yingxia: every MLX call goes through `run` (GPU or CPU, MLX's errors thrown instead of stopping the app).
 import Foundation
 @preconcurrency import MLX
 import MLXNN
@@ -41,36 +42,59 @@ public final class KokoroMLXModel: Module, @unchecked Sendable {
         MLX.GPU.set(cacheLimit: bytes)
     }
 
+    /// Yingxia: runs `body` on the GPU or on the CPU, with MLX's errors thrown (`MLXError`) instead of passed to MLX's
+    /// default handler, which calls `fatalError`. iOS refuses GPU work from an app in the background: reloading the
+    /// voice there stopped the app (12-12). Every MLX call of the model goes through here.
+    public static func run<R>(onGPU: Bool, _ body: () throws -> R) throws -> R {
+        try Device.withDefaultDevice(onGPU ? .gpu : .cpu) {
+            try withError { try body() }
+        }
+    }
+
+    /// Yingxia: a call that fails (ten numbers reshaped to 3 x 7) through `run`, for the tests.
+    public static func failingCall(onGPU: Bool) throws {
+        _ = try run(onGPU: onGPU) {
+            let samples = MLXArray(Array(repeating: Float(0), count: 10)).reshaped([3, 7])
+            MLX.eval(samples)
+            return samples.shape
+        }
+    }
+
     /// Loads `config.json` and `model.safetensors` (hexgrad's checkpoint with PyTorch's names,
-    /// Scripts/read-aloud/convert-mlx.py) from `folder`.
-    public static func load(folder: URL) throws -> KokoroMLXModel {
+    /// Scripts/read-aloud/convert-mlx.py) from `folder`. The weights serve both devices afterwards (unified memory).
+    public static func load(folder: URL, onGPU: Bool = true) throws -> KokoroMLXModel {
         let config = try JSONDecoder().decode(KokoroConfig.self, from: Data(contentsOf: folder.appending(path: "config.json")))
-        let model = KokoroMLXModel(config: config)
-        let weights = try MLX.loadArrays(url: folder.appending(path: "model.safetensors"))
-        try model.update(parameters: ModuleParameters.unflattened(model.sanitize(weights: weights)), verify: .noUnusedKeys)
-        model.train(false)
-        MLX.eval(model.parameters())
-        return model
+        return try run(onGPU: onGPU) {
+            let model = KokoroMLXModel(config: config)
+            let weights = try MLX.loadArrays(url: folder.appending(path: "model.safetensors"))
+            try model.update(parameters: ModuleParameters.unflattened(model.sanitize(weights: weights)), verify: .noUnusedKeys)
+            model.train(false)
+            MLX.eval(model.parameters())
+            return model
+        }
     }
 
     /// Speech for `tokens` (the model's token IDs with the PAD, 0, at both ends) in the voice `style` (`styleSize`
-    /// floats: the voice's row for this many tokens), as mono samples at `sampleRate`.
-    public func synthesize(tokens: [Int32], style: [Float], speed: Float = 1) -> [Float] {
-        let ids = MLXArray(tokens).reshaped([1, tokens.count])
-        let refS = MLXArray(style).reshaped([1, style.count])
-        let (audio, _) = self(inputIds: ids, refS: refS, speed: speed)
-        let samples = audio.asType(.float32).reshaped([-1])
-        MLX.eval(samples)
-        if ProcessInfo.processInfo.environment["KOKORO_PEAK"] == "1" {
-            print("  GPU peak \(Memory.peakMemory >> 20) MB for \(tokens.count) tokens, \(Memory.activeMemory >> 20) MB held")
-            Memory.peakMemory = 0
+    /// floats: the voice's row for this many tokens), as mono samples at `sampleRate`, made on the GPU or the CPU.
+    public func synthesize(tokens: [Int32], style: [Float], speed: Float = 1, onGPU: Bool = true) throws -> [Float] {
+        try Self.run(onGPU: onGPU) {
+            let ids = MLXArray(tokens).reshaped([1, tokens.count])
+            let refS = MLXArray(style).reshaped([1, style.count])
+            let (audio, _) = try self(inputIds: ids, refS: refS, speed: speed)
+            let samples = audio.asType(.float32).reshaped([-1])
+            // Checked before the samples are read: an array that failed to evaluate has no data to read.
+            try withError { MLX.eval(samples) }
+            if ProcessInfo.processInfo.environment["KOKORO_PEAK"] == "1" {
+                print("  GPU peak \(Memory.peakMemory >> 20) MB for \(tokens.count) tokens, \(Memory.activeMemory >> 20) MB held")
+                Memory.peakMemory = 0
+            }
+            return samples.asArray(Float.self)
         }
-        return samples.asArray(Float.self)
     }
 
     // MARK: - Forward pass (upstream)
 
-    func callAsFunction(inputIds: MLXArray, refS: MLXArray, speed: Float = 1.0) -> (audio: MLXArray, predDur: MLXArray) {
+    func callAsFunction(inputIds: MLXArray, refS: MLXArray, speed: Float = 1.0) throws -> (audio: MLXArray, predDur: MLXArray) {
         let seqLen = inputIds.shape[inputIds.ndim - 1]
         let inputLengths = MLXArray([Int32(seqLen)])
         var textMask = MLXArray(Array(0..<Int32(seqLen))).reshaped([1, -1])
@@ -93,6 +117,8 @@ public final class KokoroMLXModel: Module, @unchecked Sendable {
         let durSafe = nanToNum(durRaw, nan: 1.0)
         let predDur = MLX.clip(MLX.round(durSafe), min: 1, max: Float(maxFramesPerPhoneme)).asType(.int32)[0]
 
+        // Yingxia: an MLX error so far is thrown here, before the durations are read (see `run`).
+        try withError { MLX.eval(predDur) }
         let durArray: [Int32] = predDur.asArray(Int32.self)
         var indices = [MLXArray]()
         for (i, n) in durArray.enumerated() {
