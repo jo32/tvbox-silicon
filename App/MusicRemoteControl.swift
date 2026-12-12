@@ -106,7 +106,9 @@ extension Store {
         let start = lyrics.lines[index].time
         let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
         let end = rawEnd > start ? rawEnd : start + 4
-        let elapsed = music.position - start
+        // The line index comes from `lyricsTime`, which already includes the listener's timing offset; the
+        // scroll must use the same clock or a calibrated line scrolls from the wrong place.
+        let elapsed = music.lyricsTime - start
         let duration = min(end - start, max(2, Double(characters.count) * 0.25))
         let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
         func fits(_ range: Range<Int>) -> Bool {
@@ -139,6 +141,11 @@ extension Store {
                 targets = []
                 center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
                 center.playbackState = .stopped
+                // Clear the like button too: its target is gone, and leaving `isActive` set would show a
+                // filled heart for a song that is no longer in Now Playing, e.g. while a video holds it.
+                let commands = MPRemoteCommandCenter.shared()
+                commands.likeCommand.isEnabled = false
+                commands.likeCommand.isActive = false
             }
             return
         }
