@@ -55,3 +55,23 @@ private let profileJSON = #"""
     let messages = Set(reasons.map { AccountService.Failure.note($0).errorDescription ?? "" })
     #expect(messages.count == reasons.count && !messages.contains(""))
 }
+
+// Discover's Most Commented on Yingxia shelf (yingxia-accounts GET /v1/commented).
+@Test func mostCommentedDecodesWorksWithTheirNotesAndWriters() throws {
+    let list = try JSONDecoder().decode(Audience.Commented.self, from: Data(#"""
+    {"days":30,"works":[
+    {"work":"tv:324502","count":3,"notes":[
+     {"id":"UoeWA8G3jc","note":"Rough, but fun.","created":1796999389,"updated":1797000000,
+      "person":{"id":"f0077cf2a1ef34b2ecff1f14","name":"Kusu","avatar":"https://example.com/a.jpg?v=1","tier":"pro"}},
+     {"id":"F2SB28iFzx","note":"还不错","created":1796951574,"person":{"id":"8b462c14b956992de7112464","name":"","avatar":null,"tier":"member"}}]},
+    {"work":"book:1","count":1,"notes":[]}]}
+    """#.utf8))
+    #expect(list.days == 30 && list.works.count == 2)
+    let first = try #require(list.works.first)
+    #expect(first.count == 3 && first.notes.count == 2 && first.title?.type == .tv && first.title?.id == 324_502)
+    #expect(first.notes[0].person.isPro && first.notes[0].updated == 1_797_000_000 && first.notes[0].person.avatar != nil)
+    // A note without `updated`, and a writer without a name, still decode; the shelf shows the stand-in name.
+    #expect(first.notes[1].updated == nil && first.notes[1].person.avatar == nil && first.notes[1].person.shownName == L10n.text("Yingxia Viewer"))
+    // A work this app doesn't know has no title, so the shelf leaves it out.
+    #expect(list.works[1].title == nil)
+}

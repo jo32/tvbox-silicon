@@ -3888,6 +3888,7 @@
 "Cookies and sign-ins for sources" = "ソース用の Cookie とサインイン情報";
 "Variables" = "変数";
 "Popular on Yingxia" = "映匣で人気";
+"Most Commented on Yingxia" = "映匣で話題のひとこと";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "このバージョンの影匣ではこの非公開スクリプトを開けません。アプリをアップデートしてもう一度お試しください。";
 "This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
 /* Show Who Watched (#5976) */
