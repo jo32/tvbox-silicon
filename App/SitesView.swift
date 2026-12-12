@@ -3171,6 +3171,12 @@ struct VideoDetailView: View {
     @State private var pendingPlan: PlaybackPlan?
     @State private var pendingEpisode: Episode?
     @State private var choosingQuality = false
+    #if !os(tvOS)
+    /// Change Source's list over the page (`changeSource`), and what was chosen in it, done once the list has gone.
+    @State private var changingSource = false
+    @State private var sourceChoice: SourceChoice?
+    private enum SourceChoice { case source(SourceTitleMatch.Candidate), searchAll }
+    #endif
     @State private var synopsisExpanded = false
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
@@ -3318,6 +3324,18 @@ struct VideoDetailView: View {
         }
         #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
+        #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $changingSource, onDismiss: finishSourceChoice) {
+            DetailSourcesSheet(name: currentVideo().name, year: currentVideo().year, site: client.site.key) { match in
+                sourceChoice = .source(match)
+                changingSource = false
+            } searchAll: {
+                sourceChoice = .searchAll
+                changingSource = false
+            }
+            .environment(store)
+        }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
@@ -4007,13 +4025,41 @@ struct VideoDetailView: View {
         if wasOnSearch { dismiss() }
     }
 
-    /// Searches this title across the other sources (#2434): the detail page had no way to switch sources — the
-    /// embedded Discover page already has Change Source, but the full page did not. Searching switches the Sources
-    /// section to its search results, so the page goes back to show them.
+    /// Change Source on the page (#2434). On iPhone, iPad and the Mac the other sources' copies of the title come up over
+    /// the page, as in the player (`DetailSourcesSheet`), with Search Other Sources under them. Discover's title page
+    /// keeps its own picker. Apple TV has no such list and searches every source, as before; so does a page with no
+    /// way to open another page on top of it.
+    private func changeSource() {
+        if let embed { embed.changeSource(); return }
+        #if os(tvOS)
+        searchOtherSources()
+        #else
+        if openRoute == nil { searchOtherSources() } else { changingSource = true }
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// What was chosen in Change Source, done once its sheet has gone, so nothing is pushed or switched under a sheet
+    /// still closing: another source's page for the title opens on top of this one, or Search searches every source.
+    private func finishSourceChoice() {
+        guard let choice = sourceChoice else { return }
+        sourceChoice = nil
+        switch choice {
+        case .searchAll:
+            searchOtherSources()
+        case .source(let match):
+            guard let config = store.subscription, let openRoute else { return }
+            let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+            openRoute(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
+        }
+    }
+    #endif
+
+    /// Change Source beside Play, Cache and the heart (`changeSource`).
     /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
-        let title = L10n.text("Search Other Sources")
-        return Button { searchOtherSources() } label: {
+        let title = L10n.text("Change Source")
+        return Button { changeSource() } label: {
             Group {
                 if labeled {
                     Label(L10n.text("Change Source"), systemImage: "magnifyingglass").labelStyle(DownloadLabelStyle(iconOnly: false))
@@ -4753,8 +4799,8 @@ struct VideoDetailView: View {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
-            Button { searchOtherSources() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
-                .accessibilityLabel(L10n.text("Search Other Sources")).accessibilityIdentifier("detail.searchOtherSources")
+            Button { changeSource() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
+                .accessibilityLabel(L10n.text("Change Source")).accessibilityIdentifier("detail.searchOtherSources")
         }
         .buttonStyle(.plain)
         .padding(.leading, -7)
@@ -5977,7 +6023,7 @@ extension VideoDetailView {
                         .disabled(detail?.episodes.isEmpty ?? true)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
-                            searchOtherSources()
+                            changeSource()
                         }
                     }
                 }
@@ -6332,7 +6378,7 @@ extension VideoDetailView {
                     }
                     .disabled(detail?.episodes.isEmpty ?? true)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
-                    MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { searchOtherSources() }
+                    MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }
             }
         } side: {
