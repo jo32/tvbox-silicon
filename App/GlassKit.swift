@@ -1430,7 +1430,14 @@ private actor PosterLoader {
     private nonisolated(unsafe) let cache = NSCache<NSString, PosterBitmap>()
     private var pending: [String: Task<PosterBitmap, Error>] = [:]
     private var revision = MediaCache.shared.revision
-    init() { cache.countLimit = 96; cache.totalCostLimit = 48 * 1024 * 1024 }
+    init() {
+        cache.countLimit = 96; cache.totalCostLimit = 48 * 1024 * 1024
+        #if DEBUG
+        // `-qaPosterCacheLimit <n>`: a small memory cache, so covers leave it while their cards are still on screen (#6213).
+        let limit = UserDefaults.standard.integer(forKey: "qaPosterCacheLimit")
+        if limit > 0 { cache.countLimit = limit }
+        #endif
+    }
 
     /// The longest side posters are decoded at. A view drawn larger asks for more (`PosterImage.pixels`): music's
     /// Now Playing cover is 1000 pixels and more on a phone, and soft at 720 (#3184).
@@ -1554,18 +1561,35 @@ struct PosterImage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #endif
     private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
+    /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
+    /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
+    /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
+    /// again: Recent Plays and Discover rails lost covers after a detail page and back (#6213, #6233).
+    @State private var kept = Kept()
     /// The loaded image or, until it arrives, the one the loader already holds for this address (#857).
-    private var shown: PosterBitmap? { bitmap ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape) } }
+    private var shown: PosterBitmap? {
+        bitmap ?? kept.bitmap(for: request) ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape) }
+    }
     private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat? }
+    private var request: Request { Request(resource: resource, pixels: pixels, shape: shape) }
+    /// A reference the view holds on to; writing it redraws nothing.
+    private final class Kept {
+        private var request: Request?
+        private var bitmap: PosterBitmap?
+        func keep(_ bitmap: PosterBitmap, for request: Request) { self.request = request; self.bitmap = bitmap }
+        func bitmap(for request: Request) -> PosterBitmap? { self.request == request ? bitmap : nil }
+    }
     var body: some View {
         artwork(shown)
         .contentShape(.rect)
-        .task(id: Request(resource: resource, pixels: pixels, shape: shape)) {
+        .task(id: request) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
             if bitmap != nil { bitmap = nil }
             guard let resource else { return }
-            // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set.
+            // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set, only a
+            // reference to keep, as the loader may let it go.
             if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape) {
+                kept.keep(cached, for: request)
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
