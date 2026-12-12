@@ -687,6 +687,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
     /// Paused on an in-between frame, the picture would stay on it; the latest real frame replaces it.
     private var latestReal: CMSampleBuffer?
     private var showingReal = true
+    /// A flush waiting for the main thread (true: it also clears the picture). Frames stay in `pending` until it ran.
+    private var flushWaiting: Bool?
     private var presentTimer: DispatchSourceTimer?
     /// The marker is read on a queue of its own: `queue` is busy for most of each frame while processing.
     private let probeQueue = DispatchQueue(label: "com.tvbox.video-enhancement.probe", qos: .userInteractive)
@@ -715,9 +717,31 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
 
     deinit { timer?.cancel(); probeTimer?.cancel(); presentTimer?.cancel() }
 
+    /// The layer's flush commits a Core Animation transaction, which lays out the views around the layer. Off the main
+    /// thread UIKit throws "Modifications to the layout engine must not be performed from a background thread" (tvOS 26,
+    /// flushing a renderer that needed it to resume decoding), so it runs there: once, however often it was asked meanwhile.
     private func flush(removingImage: Bool = false) {
-        pendingLock.lock(); pending.removeAll(); latestReal = nil; showingReal = true; pendingLock.unlock()
-        if removingImage { renderer.flush(removingDisplayedImage: true, completionHandler: nil) } else { renderer.flush() }
+        pendingLock.lock()
+        pending.removeAll(); latestReal = nil; showingReal = true
+        let waiting = flushWaiting != nil
+        flushWaiting = (flushWaiting ?? false) || removingImage
+        pendingLock.unlock()
+        guard !waiting else { return }
+        DispatchQueue.main.async { [weak self] in self?.flushWaitingFlush() }
+    }
+
+    /// On the main thread. Nothing reached the layer since the flush was asked for, so one flush does, unless clearing the
+    /// picture was asked for while a plain one ran.
+    private func flushWaitingFlush() {
+        var cleared: Bool?
+        while true {
+            pendingLock.lock()
+            let removing = flushWaiting ?? false
+            if let cleared, cleared || !removing { flushWaiting = nil; pendingLock.unlock(); return }
+            pendingLock.unlock()
+            if removing { renderer.flush(removingDisplayedImage: true, completionHandler: nil) } else { renderer.flush() }
+            cleared = removing
+        }
     }
 
     /// Every 2 ms: the newest frame whose time has come (a few ms early, for the next refresh) goes to the layer.
@@ -725,6 +749,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         let due = CMTimebaseGetTime(renderer.timebase).seconds + 0.004
         let paused = CMTimebaseGetRate(renderer.timebase) == 0
         pendingLock.lock()
+        // Frames for after a flush wait for it, or it would take them off the layer too.
+        guard flushWaiting == nil else { return pendingLock.unlock() }
         var ready: (sample: CMSampleBuffer, real: Bool)?
         var skipped = 0
         while let first = pending.first, CMSampleBufferGetPresentationTimeStamp(first.sample).seconds <= due {

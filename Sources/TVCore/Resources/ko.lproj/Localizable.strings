@@ -1627,6 +1627,7 @@
 "p. %d" = "%d페이지";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "사이트에서 현재 요청을 제한하고 있습니다. 잠시 기다린 후 다시 시도하세요.";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "이 소스에 안전하게 연결할 수 없습니다. 네트워크나 프록시를 확인한 뒤 다시 시도하세요. jsDelivr 저장소 주소라면 다른 미러 도메인을 사용해 보세요.";
 "The site asked to slow down. Continuing in %d s…" = "사이트에서 요청 속도를 줄이도록 요청했습니다. %d초 후에 계속합니다…";
 "Browse Comics" = "만화 둘러보기";
 "Add comic sources under Sources › Comic Sources to read comics here." = "소스 › 만화 소스에서 만화 소스를 추가하면 여기에서 만화를 읽을 수 있습니다.";
@@ -3603,6 +3604,7 @@
 "Delete %lld Songs" = "%lld곡 삭제";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "이 플레이리스트는 다른 기기에서 만들어졌고 iCloud가 옮길 수 있는 것보다 곡이 많아 이름만 동기화되었습니다. 여기서 추가한 곡은 이 기기에만 저장됩니다.";
 "Date Added" = "추가한 날짜";
+"Custom Order" = "사용자 지정 순서";
 "Unknown Artist" = "알 수 없는 아티스트";
 "Unknown Album" = "알 수 없는 앨범";
 "All Artists" = "모든 아티스트";
@@ -3894,3 +3896,45 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+"Simultaneous Searches" = "동시 검색 수";
+"%@ (Default)" = "%@ (기본값)";
+"Restore Defaults" = "기본값으로 복원";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "종류별로 동시에 검색할 소스 수입니다. 많을수록 결과가 빨리 나오지만 메모리와 네트워크를 더 씁니다.";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "스크립트 암호화";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python 또는 JavaScript 스파이더로 공유할 비공개 스크립트(.yxpy, .yxjs)를 만듭니다.";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Python(.py) 또는 JavaScript(.js) 스파이더를 Yingxia에서만 열 수 있는 비공개 스크립트로 바꿉니다. 새 파일을 공유하거나, 업로드한 뒤 소스의 api가 그 파일을 가리키게 하세요.";
+"Choose a Script…" = "스크립트 선택…";
+"Choose Another Script…" = "다른 스크립트 선택…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "스크립트 파일 자체만 암호화되며, 가져오는 모듈은 일반 파일로 불러옵니다. CatPaw 번들, JAR 스파이더, 여러 파일로 된 플러그인은 비공개 스크립트로 만들 수 없습니다.";
+"Save to Files…" = "파일에 저장…";
+"Save…" = "저장…";
+"Saved." = "저장했습니다.";
+"Keep the original file: a private script can't be turned back into it." = "원본 파일을 보관하세요. 비공개 스크립트는 원래 파일로 되돌릴 수 없습니다.";
+"This file is already a private script." = "이 파일은 이미 비공개 스크립트입니다.";
+"Choose a Python (.py) or JavaScript (.js) script." = "Python(.py) 또는 JavaScript(.js) 스크립트를 선택하세요.";
+"This file is empty, or isn't a script in plain text." = "이 파일은 비어 있거나 일반 텍스트 스크립트가 아닙니다.";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS 피드 “%@”을(를) 추가했습니다(기사 %lld개). RSS에서 읽을 수 있습니다.";
+"“%@” is already added; its articles were refreshed." = "“%@”은(는) 이미 추가되어 있습니다. 기사를 새로 고쳤습니다.";
+"Added %lld RSS feeds from this list. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다. RSS에서 읽을 수 있습니다.";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다(%lld개는 이미 추가됨). RSS에서 읽을 수 있습니다.";
+"This address is now an RSS feed. Add it again to read it in RSS." = "이 주소는 이제 RSS 피드입니다. 다시 추가하면 RSS에서 읽을 수 있습니다.";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "이 주소는 이제 RSS 피드 목록(OPML)입니다. 다시 추가하면 가져올 수 있습니다.";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "모든 피드";
+"No RSS Feeds Yet" = "아직 RSS 피드가 없습니다";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "‘소스 추가’에 RSS 또는 Atom 피드 주소나 OPML 목록을 붙여넣으세요.";
+"No Articles Yet" = "아직 기사가 없습니다";
+"Articles from your feeds appear here after they refresh." = "피드를 새로 고치면 기사가 여기에 표시됩니다.";
+"Mark All as Read" = "모두 읽음으로 표시";
+"Remove Feed" = "피드 제거";
+"Its saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
+"Open Original Article" = "원문 열기";
+"Original Article" = "원문";
+"This article has no text in the feed." = "이 피드에는 기사의 본문이 없습니다.";
+"Untitled Article" = "제목 없는 기사";
+"Unread" = "읽지 않음";
+"%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+"“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";

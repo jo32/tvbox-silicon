@@ -114,23 +114,24 @@ extension Store {
         guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
          // Slice by measured font width against the width budget.
         guard isCar else { return text }
-        guard music.position.isFinite,
+        guard music.lyricsTime.isFinite,
             music.seekingTo?.isFinite ?? true,
             let plan = marqueePlan(music) else { return text }
-        let elapsed = music.position - plan.start
+      // lyricsTime (with offset), not position, matches plan.start.
+        let elapsed = music.lyricsTime - plan.start
         let rate = music.playbackRate.isFinite && music.playbackRate > 0 ? music.playbackRate : 1
         if let seekingTo = music.seekingTo {
             marqueeWasSeeking = true
             marqueeStepped = false
-            marqueeOffset = plan.initialOffset(at: seekingTo)
-            marqueeLastElapsed = seekingTo - plan.start
+            marqueeOffset = plan.initialOffset(at: music.lyricsTime)
+            marqueeLastElapsed = elapsed
             marqueeTask?.cancel()
             marqueeTask = nil
             marqueeScheduledKey = nil
         } else if marqueeKey != plan.key || marqueeWasSeeking || elapsed < marqueeLastElapsed - 0.5 || elapsed > marqueeLastElapsed + max(1.5, rate * 0.75) {
             marqueeWasSeeking = false
             marqueeStepped = false
-            marqueeOffset = plan.initialOffset(at: music.position)
+            marqueeOffset = plan.initialOffset(at: music.lyricsTime)
             marqueeLastElapsed = elapsed
             marqueeTask?.cancel()
             marqueeTask = nil
@@ -150,8 +151,8 @@ extension Store {
         let startHold: Double
         let stepInterval: Double
 
-        func initialOffset(at position: Double) -> Int {
-            let elapsed = position - start
+        func initialOffset(at lyricsTime: Double) -> Int {
+            let elapsed = lyricsTime - start
             guard elapsed.isFinite, elapsed > startHold else { return 0 }
             guard elapsed < startHold + stepInterval * Double(maxOffset) else { return maxOffset }
             return min(Int((elapsed - startHold) / stepInterval), maxOffset)
@@ -219,7 +220,7 @@ extension Store {
 
     private func scheduleMarquee(_ music: MusicPlaybackSession, showsLine: Bool) {
         let currentPlan = showsLine ? marqueePlan(music) : nil
-        guard music.phase == .playing, music.seekingTo == nil, music.position.isFinite, music.playbackRate.isFinite, let plan = currentPlan, marqueeKey == plan.key, marqueeOffset < plan.maxOffset, music.playbackRate > 0 else {
+        guard music.phase == .playing, music.seekingTo == nil, music.lyricsTime.isFinite, music.playbackRate.isFinite, let plan = currentPlan, marqueeKey == plan.key, marqueeOffset < plan.maxOffset, music.playbackRate > 0 else {
             marqueeTask?.cancel()
             marqueeTask = nil
             marqueeScheduledKey = nil
@@ -234,7 +235,7 @@ extension Store {
         marqueeTask = nil
         let rawDelay: Double
         if marqueeStepped { rawDelay = plan.stepInterval / rate } else {
-            let elapsed = music.position - plan.start
+            let elapsed = music.lyricsTime - plan.start
             let nextStep = plan.startHold + Double(marqueeOffset + 1) * plan.stepInterval
             rawDelay = max(0, nextStep - elapsed) / rate
         }
@@ -257,7 +258,7 @@ extension Store {
         guard generation == marqueeGeneration, marqueeKey == plan.key else { return }
         marqueeTask = nil
         marqueeScheduledKey = nil
-        guard music.phase == .playing, music.seekingTo == nil, music.position.isFinite, marqueePlan(music)?.key == plan.key else {
+        guard music.phase == .playing, music.seekingTo == nil, music.lyricsTime.isFinite, marqueePlan(music)?.key == plan.key else {
             marqueeStepped = false
             update()
             return
@@ -298,6 +299,11 @@ extension Store {
                 targets = []
                 center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
                 center.playbackState = .stopped
+                // Clear the like button too: its target is gone, and leaving `isActive` set would show a
+                // filled heart for a song that is no longer in Now Playing, e.g. while a video holds it.
+                let commands = MPRemoteCommandCenter.shared()
+                commands.likeCommand.isEnabled = false
+                commands.likeCommand.isActive = false
             }
         cancelMarquee(clearKey: true)
         return

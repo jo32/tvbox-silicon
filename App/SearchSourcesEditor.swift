@@ -83,6 +83,7 @@ struct SearchSourcesEditor: View {
                         }
                     }
                     ForEach(groups) { group in tvGroup(group) }
+                    SearchWidthTVRows()
                 }
                 .glassRowInsets()
                 .padding(.vertical, 48)

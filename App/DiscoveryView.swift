@@ -649,7 +649,11 @@ struct GlobalSearchView: View {
                 if bySource, chipItems.count > 1 {
                     #if os(tvOS)
                     ChipRow {
-                        HStack(spacing: 8) {
+                        // One chip per source still being asked: with several hundred sources a plain stack built every chip
+                        // each time sources answered (#6235), so only the ones on screen are. The remote moving along the
+                        // row scrolls it, and the next chips are built as they come into view. A lazy stack takes all the
+                        // height offered, so it keeps the chips' own.
+                        LazyHStack(spacing: 8) {
                             ForEach(chipItems) { item in
                                 Chip(title: item.count.map { "\(ContentText.display(item.name)) · \($0)" } ?? ContentText.display(item.name), selected: (model.selectedSource ?? "") == item.id,
                                      mark: item.id == Bilibili.siteKey, dot: item.dot) {
@@ -658,6 +662,7 @@ struct GlobalSearchView: View {
                                 .focused($focusedChip, equals: item.id)
                             }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     // The chips sit at the left, under the field and the summary row's far end: as a section, Down
                     // from anywhere above lands on them (#481).
@@ -904,6 +909,7 @@ struct GlobalSearchView: View {
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
+            SearchWidthMenu()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
@@ -1961,17 +1967,61 @@ struct SourceStrip: View {
 
     var body: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
-            HStack(spacing: 6) {
-                ForEach(items) { item in
-                    let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
-                    Group {
-                        if skipsUnchangedChips { chip.equatable() } else { chip }
-                    }
-                    .id(item.id)
+            Group {
+                // Global Search's row holds a chip for every source still being asked: with several hundred sources a
+                // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
+                // for most of a search and froze the app on a phone (#6235). Lazily, only the chips on screen are built.
+                // A lazy stack takes all the height offered, so it keeps the chips' own height as the plain one does.
+                if skipsUnchangedChips {
+                    LazyHStack(spacing: 6) { chips }
+                        .fixedSize(horizontal: false, vertical: true)
+                        #if os(macOS)
+                        // The Mac's arrows scroll by the row's width, which a lazy stack only estimates from the chips it
+                        // has built: scrolled back from the far end, it lost its place and both arrows turned off midway.
+                        // The chips' labels alone, laid out unseen, give the row its exact width.
+                        .frame(width: rowWidth, alignment: .leading)
+                        #endif
+                } else {
+                    HStack(spacing: 6) { chips }
                 }
             }
             .padding(.vertical, 4)
             .scrollTargetLayout()
+        }
+        #if os(macOS)
+        // Outside the scroll view, which would otherwise look through all the labels for its position and edges too.
+        .background(alignment: .leading) { if skipsUnchangedChips { widthProbe } }
+        #endif
+    }
+
+    #if os(macOS)
+    /// The lazy row's width: its chips' labels side by side, as wide as the plain row of chips.
+    @State private var rowWidth: CGFloat?
+
+    private var widthProbe: some View {
+        HStack(spacing: 6) {
+            ForEach(items) { item in
+                // Each at its own size, so the stack asks it for that alone and its text is measured once, not
+                // again for every size a stack tries each time a source answers.
+                SourceChipLabel(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: item.id == selection)
+                    .equatable()
+                    .fixedSize()
+            }
+        }
+        .fixedSize()
+        .hidden()
+        .accessibilityHidden(true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+    }
+    #endif
+
+    private var chips: some View {
+        ForEach(items) { item in
+            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
+            Group {
+                if skipsUnchangedChips { chip.equatable() } else { chip }
+            }
+            .id(item.id)
         }
     }
 }
@@ -2221,16 +2271,7 @@ private struct SourceChip: View {
         let label = SourceLabel(name)
         // The chip under the pointer receives the mouse-up that ends a drag.
         Button { if drag?.active != true { action() } } label: {
-            HStack(spacing: 6) {
-                if pinned { Image(systemName: "pin.fill").font(.system(size: 10)) }
-                if name == CloudSources.site(where: \.isBilibili)?.name { BilibiliGlyph(size: 15).foregroundStyle(selected ? Brand.onAccent : BilibiliMark.blue) } else if let symbol = label.symbol { Text(symbol) }
-                Text(label.title).lineLimit(1)
-                if let count { Text("\(count)").monospacedDigit().opacity(0.55) }
-                if let dot { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(dot) }
-            }
-            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-            .foregroundStyle(selected ? Brand.onAccent : Color.primary.opacity(0.82))
-            .padding(.horizontal, 12)
+            SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected)
             .frame(height: SourceStrip.controlSize)
             .glassOrFill(glass ? (selected ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()) : nil, fill, in: Capsule())
             .contentShape(Capsule())
@@ -2247,6 +2288,29 @@ private struct SourceChip: View {
     private var fill: Color {
         if selected { return Brand.accent }
         return Color.primary.opacity(hovering ? 0.12 : 0.06)
+    }
+}
+
+/// What a `SourceChip` shows inside its capsule; on the Mac a lazy `SourceStrip` also lays these out unseen for its width.
+private struct SourceChipLabel: View, Equatable {
+    let name: String
+    let count: Int?
+    let dot: Color?
+    let pinned: Bool
+    let selected: Bool
+
+    var body: some View {
+        let label = SourceLabel(name)
+        HStack(spacing: 6) {
+            if pinned { Image(systemName: "pin.fill").font(.system(size: 10)) }
+            if name == CloudSources.site(where: \.isBilibili)?.name { BilibiliGlyph(size: 15).foregroundStyle(selected ? Brand.onAccent : BilibiliMark.blue) } else if let symbol = label.symbol { Text(symbol) }
+            Text(label.title).lineLimit(1)
+            if let count { Text("\(count)").monospacedDigit().opacity(0.55) }
+            if let dot { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(dot) }
+        }
+        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+        .foregroundStyle(selected ? Brand.onAccent : Color.primary.opacity(0.82))
+        .padding(.horizontal, 12)
     }
 }
 
