@@ -145,7 +145,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
             StudioRoundButton(symbol: "backward.fill", label: "Previous") { music.previous() }
-            MusicSkinPlayButton(diameter: 64, fill: Studio.ink, ink: Studio.ground)
+            MusicSkinPlayButton(diameter: 64, fill: Studio.ink, ink: Studio.playGlyph)
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
             StudioRoundButton(symbol: "forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
         }
@@ -183,6 +183,8 @@ private enum Studio {
     static let volumeInner: Color { adaptive(light: 0.9, dark: 0.24) }
     static let volumeIcon: Color { adaptive(light: 0.3, dark: 0.75) }
     static let tick: Color { adaptive(light: 0.55, dark: 0.55) }
+    static let tickShort: Color { adaptive(light: 0.72, dark: 0.44) }
+    static let playGlyph: Color { adaptive(light: 1, dark: 0.09) }
     static let glow: Color { adaptive(light: (1, 1, 1), dark: (0.22, 0.22, 0.26)) }
     static let tint: Color { adaptive(light: (0.86, 0.86, 0.92), dark: (0.10, 0.10, 0.14)) }
 
@@ -593,7 +595,7 @@ private struct StudioVolume: View {
                             let length: CGFloat = long ? 9 : 5
                             for top in [true, false] {
                                 let y = top ? 6 : size.height - 6 - length
-                                context.fill(Path(CGRect(x: x - 0.5, y: y, width: 1, height: length)), with: .color(Studio.tick.opacity(long ? 1 : 0.65)))
+                                context.fill(Path(CGRect(x: x - 0.5, y: y, width: 1, height: length)), with: .color(long ? Studio.tick : Studio.tickShort))
                             }
                         }
                     }
@@ -905,7 +907,7 @@ struct MusicStudioPhone<Menu: View>: View {
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 14) {
             StudioRoundButton(symbol: "backward.fill", label: "Previous", diameter: 56) { music.previous() }
-            MusicSkinPlayButton(diameter: 68, fill: Studio.ink, ink: Studio.ground)
+            MusicSkinPlayButton(diameter: 68, fill: Studio.ink, ink: Studio.playGlyph)
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
             StudioRoundButton(symbol: "forward.fill", label: "Next", diameter: 56) { music.next() }.disabled(!music.canAdvance)
         }
