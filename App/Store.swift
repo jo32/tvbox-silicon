@@ -389,6 +389,8 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
+        // Incognito is each profile's own switch (#6542), kept with the rest of its library.
+        Incognito.shared.use(library.defaults)
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
         pinnedSources = PinnedSources(defaults: library.playback)
@@ -526,6 +528,7 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
+        Incognito.shared.use(library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)

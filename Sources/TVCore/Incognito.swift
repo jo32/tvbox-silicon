@@ -11,10 +11,11 @@ import Observation
 /// Thread-safe: some writers (the Bilibili heartbeat) are off the main actor.
 @Observable public final class Incognito: @unchecked Sendable {
     public static let shared = Incognito()
-    /// The device's standard defaults, not a profile's: the switch is about who is holding the device right now.
+    /// Kept in each profile's own defaults (#6542); the main profile's is the standard defaults, where the switch
+    /// has always lived, so it carries over as it is.
     public static let defaultsKey = "incognitoMode"
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var defaults: UserDefaults
     @ObservationIgnored private let lock = NSLock()
     @ObservationIgnored private var on: Bool
 
@@ -32,13 +33,23 @@ import Observation
         set {
             guard newValue != lock.withLock({ on }) else { return }
             withMutation(keyPath: \.isOn) {
-                lock.withLock { on = newValue }
+                let defaults = lock.withLock { on = newValue; return self.defaults }
                 defaults.set(newValue, forKey: Self.defaultsKey)
             }
         }
     }
 
     public func toggle() { isOn.toggle() }
+
+    /// Points the switch at another profile's defaults and reads that profile's own setting (#6542): turning
+    /// incognito on for one profile no longer turns it on for every profile on the device. The store calls this
+    /// when a profile opens, after the old profile's playback has stopped and saved its place under its own switch.
+    public func use(_ defaults: UserDefaults) {
+        let value = defaults.bool(forKey: Self.defaultsKey)
+        withMutation(keyPath: \.isOn) {
+            lock.withLock { self.defaults = defaults; on = value }
+        }
+    }
 
     /// The one check before history, a resume position, search history or reading progress is written.
     /// Not observed: writers ask at the moment they write, and views use `isOn`.

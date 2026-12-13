@@ -30,6 +30,24 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     #expect(Incognito(defaults: defaults).remembers)
 }
 
+@Test func incognitoSwitchIsKeptPerProfile() throws {
+    // Each profile's defaults hold its own switch (#6542): opening another profile reads its setting, and
+    // changing it there leaves the first profile's as it was.
+    let main = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let other = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let incognito = Incognito(defaults: main)
+    incognito.isOn = true
+    incognito.use(other)
+    #expect(!incognito.isOn && incognito.remembers)
+    incognito.isOn = true
+    incognito.use(main)
+    #expect(incognito.isOn)
+    incognito.isOn = false
+    #expect(!main.bool(forKey: Incognito.defaultsKey) && other.bool(forKey: Incognito.defaultsKey))
+    incognito.use(other)
+    #expect(incognito.isOn && !incognito.remembers)
+}
+
 @Test func incognitoSwitchIsObservable() throws {
     let incognito = try freshIncognito()
     // onChange runs synchronously, on this thread, as the switch changes.
