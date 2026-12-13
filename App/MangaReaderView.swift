@@ -850,9 +850,7 @@ struct MangaPagedReader: View {
                 #if os(iOS)
                 // Only a turn changes `piece`: the TabView sets its selection again as it is built.
                 TabView(selection: Binding(get: { start(piece, screens) }, set: { if $0 != start(piece, screens) { piece = $0 } })) {
-                    // A screen keeps its identity while its first piece stays, so pairing shifting around
-                    // it doesn't rebuild the page on screen.
-                    ForEach(screens, id: \.first) { screen in
+                    ForEach(screens, id: \.self) { screen in
                         // The page takes its own taps: a SwiftUI overlay over it would swallow the pinch.
                         MangaZoomablePage(tapped: { tapped($0, screens) }) { screenView(screen, pixelWidth: pixelWidth) }
                             .tag(screen[0])
@@ -863,11 +861,11 @@ struct MangaPagedReader: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-                // Built again only for a new chapter or reading direction, not whenever pairing shifts as
-                // page shapes arrive: rebuilding flashed and replayed the turn. The selection binding maps
-                // piece to the first piece of the screen now showing it, so the current page stays put
-                // instead of the TabView falling back to its first page (#6367).
-                .id("\(model.position.chapter)-\(model.mode.rawValue)")
+                // A paged TabView whose pages change under it goes back to its first page. Built again for the new
+                // pages instead, it opens on the one it is given: as pages turn out to be spreads, the reader stays put.
+                // Kept instead (#6420 tried), it reloads the page on screen with a half-second crossfade that dims it.
+                // The rebuild costs no blank frame now that a page lays out with its cell (MangaPageScrollView).
+                .id(screens)
                 #else
                 ZStack {
                     if at < screens.count {
@@ -1024,7 +1022,7 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(UIHostingController(rootView: content)) }
 
     func makeUIView(context: Context) -> UIScrollView {
-        let scroll = UIScrollView()
+        let scroll = MangaPageScrollView()
         scroll.minimumZoomScale = 1
         scroll.maximumZoomScale = 4
         scroll.bouncesZoom = true
@@ -1037,6 +1035,7 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = true
         scroll.addSubview(host.view)
+        scroll.page = host.view
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(doubleTap)
@@ -1052,9 +1051,7 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
     func updateUIView(_ scroll: UIScrollView, context: Context) {
         context.coordinator.host.rootView = content
         context.coordinator.tapped = tapped
-        DispatchQueue.main.async {
-            if scroll.zoomScale == 1 { context.coordinator.host.view.frame = scroll.bounds; scroll.contentSize = scroll.bounds.size }
-        }
+        scroll.setNeedsLayout()
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
@@ -1074,6 +1071,22 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
             scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }
+}
+
+/// A paged reader page's scroll view: unzoomed, the page fills it in the same layout pass the cell gets its size in, so
+/// a page turned to is drawn in its first frame rather than one run loop later (a blank frame on every turn, #6367).
+final class MangaPageScrollView: UIScrollView {
+    weak var page: UIView?
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let page, zoomScale == 1, !isZooming, page.frame != bounds.size.rect else { return }
+        page.frame = bounds.size.rect
+        contentSize = bounds.size
+    }
+}
+
+private extension CGSize {
+    var rect: CGRect { CGRect(origin: .zero, size: self) }
 }
 
 /// Lets SwiftUI taps reach the vertical reader's zoom.
