@@ -2004,13 +2004,11 @@ struct NovelReaderView: View {
                 (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
             })
             #if os(iOS)
+            // Off by default: the status bar shows with the controls only, as before.
             HStack(spacing: 12) {
-                Text(L10n.text("Always Show Status Bar"))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar)
-                    .labelsHidden()
-                    .fixedSize()
-                    .padding(.trailing, 8)
+                Text(L10n.text("Always Show Status Bar")).font(.caption).opacity(0.75).lineLimit(1)
+                Spacer(minLength: 0)
+                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar).labelsHidden()
             }
             #endif
             #if !os(tvOS)
