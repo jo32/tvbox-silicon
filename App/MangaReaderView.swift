@@ -159,7 +159,8 @@ import TVCore
     func prefetch() {
         let pages = currentPages, chapter = position.chapter
         // Nearest first, so the pages a turn either way lands on are fetched before the ones further off.
-        let offsets = mode.paged ? [1, -1, 2, -2, 3, 4] : Array(1...6)
+        let chosen = MangaStore.shared.prefetchAhead, ahead = chosen == 0 ? (mode.paged ? 4 : 6) : chosen
+        let offsets = mode.paged ? [1, -1, 2, -2].filter { $0 <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
         let around: [(offset: Int, url: String)] = offsets.compactMap { offset in
             let index = position.page + offset
             return pages.indices.contains(index) ? (offset, pages[index]) : nil
@@ -389,6 +390,23 @@ actor MangaDecodeGate {
     }
 }
 
+/// Brightness and warmth of the page pictures (Page Adjustments): a colour multiply to dim and warm or cool, a lift to
+/// brighten. Only the picture is tinted, never the reader's controls, and nothing is added at the defaults.
+struct MangaPageTint: ViewModifier {
+    @State private var store = MangaStore.shared
+    func body(content: Content) -> some View {
+        let brightness = store.pageBrightness, warmth = min(1, max(-1, store.pageWarmth))
+        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001 {
+            content
+        } else {
+            // Warm takes blue down, cool takes red down; a multiply can only darken, so brighter is a lift.
+            let dim = min(1, brightness), lift = max(0, brightness - 1) * 0.3
+            let red = dim * (1 - 0.18 * max(0, -warmth)), green = dim * (1 - 0.05 * abs(warmth)), blue = dim * (1 - 0.25 * max(0, warmth))
+            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift)
+        }
+    }
+}
+
 /// Reads a comic full screen: vertical scroll (webtoons) or one page at a time in either direction.
 struct MangaReaderView: View {
     @State private var model: MangaReaderModel
@@ -550,6 +568,7 @@ struct MangaPageImage: View {
             if let image {
                 Image(decorative: image, scale: 1).resizable().interpolation(.high)
                     .aspectRatio(CGFloat(image.width) / CGFloat(max(image.height, 1)), contentMode: .fit)
+                    .modifier(MangaPageTint())
             } else {
                 Color.white.opacity(0.04)
                     .aspectRatio(placeholderAspect, contentMode: .fit)
@@ -650,7 +669,7 @@ struct MangaVerticalReader: View {
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { value in pinch = value.magnification }
                     .onEnded { value in zoom = min(4, max(1, zoom * value.magnification)); pinch = 1 })
-                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : 2 } }
+                .onTapGesture(count: 2) { withAnimation(.smooth) { zoom = zoom > 1 ? 1 : MangaStore.shared.doubleTapZoom(builtIn: 2) } }
                 .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                 #endif
             #endif
@@ -1067,7 +1086,8 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
             guard let scroll = gesture.view as? UIScrollView else { return }
             if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true); return }
             let point = gesture.location(in: host.view)
-            let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
+            let factor = MangaStore.shared.doubleTapZoom(builtIn: 2.5)
+            let size = CGSize(width: scroll.bounds.width / factor, height: scroll.bounds.height / factor)
             scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }
@@ -1249,7 +1269,8 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
     func toggleZoom(at point: CGPoint) {
         if scale > 1.01 { zoom(to: 1, offset: .zero); return }
         let location = centred(point)
-        zoom(to: 2.5, offset: anchored(location, at: location, scale: 2.5))
+        let factor = MangaStore.shared.doubleTapZoom(builtIn: 2.5)
+        zoom(to: factor, offset: anchored(location, at: location, scale: factor))
     }
 
     private func zoom(to newScale: CGFloat, offset newOffset: CGPoint) {
@@ -1283,6 +1304,9 @@ private struct MangaReaderChrome: View {
     let visible: Bool
     @Binding var showsChapters: Bool
     let close: () -> Void
+    #if !os(tvOS)
+    @State private var adjustingPage = false
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1332,7 +1356,7 @@ private struct MangaReaderChrome: View {
                            systemImage: model.autoAdvance ? "pause.fill" : "play.fill",
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
-                Section { MangaPageOptions(model: model) }
+                Section { MangaPageOptions(model: model) { adjustingPage = true } }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
                 if MangaPageUpscaling.available {
                     Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
@@ -1347,6 +1371,15 @@ private struct MangaReaderChrome: View {
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
             .accessibilityValue(Text(model.mode.title))
+            .sheet(isPresented: $adjustingPage) { MangaPageAdjustments() }
+            #if DEBUG
+            // QA: -qaMangaAdjust 1 opens Page Adjustments once the reader is up.
+            .task {
+                guard UserDefaults.standard.bool(forKey: "qaMangaAdjust") else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                adjustingPage = true
+            }
+            #endif
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
@@ -1492,6 +1525,8 @@ private struct MangaReaderSpeedControl: View {
 /// How the reader lays pages out: the reading mode menu's switches.
 private struct MangaPageOptions: View {
     let model: MangaReaderModel
+    /// Opens Page Adjustments.
+    let adjust: () -> Void
     @State private var store = MangaStore.shared
     var body: some View {
         // Paged reading only: the vertical column keeps a spread whole across its width.
@@ -1508,8 +1543,66 @@ private struct MangaPageOptions: View {
             store.trimsMargins = trim
             if !model.mode.paged { model.target = position }
         }))
+        Button(L10n.text("Page Adjustments"), systemImage: "sun.max") { adjust() }
     }
 }
+
+#if !os(tvOS)
+/// Page Adjustments: the pictures' brightness and warmth, the double-tap zoom and how many pages load ahead. A half
+/// sheet, so the page shows the change above it; Reset puts back what the reader does by default.
+private struct MangaPageAdjustments: View {
+    @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(L10n.text("Page Color")) {
+                    LabeledContent(L10n.text("Brightness")) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sun.min").foregroundStyle(.secondary)
+                            Slider(value: $store.pageBrightness, in: 0.5...2, step: 0.05)
+                            Image(systemName: "sun.max").foregroundStyle(.secondary)
+                        }
+                    }
+                    LabeledContent(L10n.text("Warmth")) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "snowflake").foregroundStyle(.secondary)
+                            Slider(value: $store.pageWarmth, in: -1...1, step: 0.05)
+                            Image(systemName: "flame").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section(L10n.text("Page Performance")) {
+                    LabeledContent(L10n.text("Double-Tap Zoom")) {
+                        HStack(spacing: 8) {
+                            Slider(value: $store.pageZoomFactor, in: 1.5...4, step: 0.1)
+                            Text(String(format: "%.1f\u{00D7}", store.pageZoomFactor)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    Stepper(value: $store.prefetchAhead, in: 0...12) {
+                        LabeledContent(L10n.text("Preload Pages"),
+                                       value: store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
+                    }
+                }
+                Section {
+                    Button(L10n.text("Reset")) { store.resetPageAdjustments() }
+                }
+            }
+            .navigationTitle(L10n.text("Page Adjustments"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        #else
+        .frame(minWidth: 380, minHeight: 380)
+        #endif
+    }
+}
+#endif
 
 /// Bookmark Chapter (#3721): keeps the chapter being read on the comic's page, to come back to.
 private struct MangaBookmarkToggle: View {
