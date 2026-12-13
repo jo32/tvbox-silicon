@@ -698,8 +698,8 @@ struct NovelReaderView: View {
             await readAutomatically()
         }
         #if os(iOS)
-        .statusBarHidden(!chrome)
-        .persistentSystemOverlays(chrome ? .automatic : .hidden)
+        .statusBarHidden(!chrome && !store.alwaysShowStatusBar)
+        .persistentSystemOverlays(chrome || store.alwaysShowStatusBar ? .automatic : .hidden)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
@@ -1967,6 +1967,13 @@ struct NovelReaderView: View {
             colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
                 (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
             })
+            #if os(iOS)
+            HStack(spacing: 12) {
+                Text(L10n.text("Always Show Status Bar"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar).labelsHidden()
+            }
+            #endif
             #if !os(tvOS)
             backgroundSettings
             #endif

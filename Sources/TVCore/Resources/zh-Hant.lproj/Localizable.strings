@@ -3472,6 +3472,7 @@
 "Fine Playback Speed" = "精細倍速";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "在播放器和此處提供 0.5× 至 2× 的 0.1× 步進。";
 "Dark Theme" = "深色主題";
+"Always Show Status Bar" = "始終顯示系統狀態列";
 "Text Color" = "文字顏色";
 "Page Color" = "頁面顏色";
 "Black" = "黑色";
