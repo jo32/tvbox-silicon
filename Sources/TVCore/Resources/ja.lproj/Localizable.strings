@@ -25,6 +25,8 @@
 "Updated %@" = "更新日時：%@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "設定で別の TVBox JSON 配信設定 URL を入力することもできます。";
 "Subscription" = "配信設定";
+"Note" = "メモ";
+"Main, backup, shared by a friend" = "メイン、予備、友人から共有";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "配信設定 URL（TVBox JSON・M3U・TXT）";
 "Subscription URL" = "配信設定 URL";
 "Save and Refresh" = "保存して更新";

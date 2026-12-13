@@ -658,9 +658,9 @@ struct WatchNowTVCategoryRail: View {
 
     static func key(category: String, client: CatalogClient) -> String { "\(client.origin)|\(client.site.key)|\(category)" }
 
-    func load(category: String, client: CatalogClient) {
+    func load(category: String, client: CatalogClient, force: Bool = false) {
         let key = Self.key(category: category, client: client)
-        if let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
+        if !force, let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
         guard loading.insert(key).inserted else { return }
         Task {
             defer { loading.remove(key) }
