@@ -2183,11 +2183,40 @@ import CoreAudio
     func chooseSecondarySubtitleTrack(_ id: String?) {
         guard let id else {
             externalSubtitles.select(nil, in: .secondary)
+            // Off is a choice too, remembered for this title as the main subtitle's is (#4168).
+            SubtitleChoice.remember(nil, for: subtitleScope, key: SubtitleChoice.secondaryKey)
             return
         }
         guard let track = secondarySubtitleTracks.first(where: { $0.id == id }) else { return }
         externalSubtitles.select(nil, in: .secondary)
         secondarySubtitles.showSecondaryTrack(track, timing: externalSubtitles.secondaryTiming, at: player.currentTime().seconds)
+        SubtitleChoice.remember(secondaryDescription(track), for: subtitleScope, key: SubtitleChoice.secondaryKey)
+    }
+
+    /// A secondary track as the remembered-choice record sees it: its own name, and the language the legible
+    /// group gives the same track when it lists one.
+    private func secondaryDescription(_ track: SubtitleCues.SecondaryTrack) -> TrackLabel.Option {
+        let listed = mediaTracks.legible?.descriptions.first {
+            ($0.title ?? $0.displayName) == track.title || $0.title == track.name
+        }
+        return TrackLabel.Option(displayName: track.title, language: listed?.language, title: track.name)
+    }
+
+    /// The remembered secondary subtitle, restored as the main one is: the same track by name in this title,
+    /// else the first in its language. Only an embedded track — a subtitle file picked for the slot stays the
+    /// viewer's to pick again. Nothing is restored over a choice already made for this episode.
+    private func restoreSecondarySubtitleChoice(scope: String?) {
+        guard secondarySubtitleTrack == nil, externalSubtitles.secondarySelected == nil,
+              case .track(let choice) = SubtitleChoice.preference(for: scope, key: SubtitleChoice.secondaryKey)
+        else { return }
+        let tracks = secondarySubtitleTracks
+        let picked = tracks.first { $0.name == choice.name || $0.title == choice.name }
+            ?? choice.language.flatMap { language in
+                tracks.first { secondaryDescription($0).language == language }
+            }
+        guard let picked else { return }
+        secondarySubtitles.showSecondaryTrack(picked, timing: externalSubtitles.secondaryTiming,
+                                              at: player.currentTime().seconds)
     }
 
     /// The saved subtitle style as the rule AVPlayer lays over every subtitle cue it draws itself.
@@ -3026,6 +3055,7 @@ import CoreAudio
                 if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                     self.externalSubtitles.nativeChosen()
                 }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
             }
         }
     }
@@ -3118,6 +3148,7 @@ import CoreAudio
                            self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                             self.externalSubtitles.nativeChosen()
                         }
+                        self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
                         if self.audioChoices.isEmpty, UngroupedAudio.trackIDs(item).count <= (self.mediaTracks.audio?.options.count ?? 0) {
                             _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope)
                         }
