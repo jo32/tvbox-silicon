@@ -3969,3 +3969,10 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+
+/* NetEase daily picks (#5360) */
+"Daily Picks" = "오늘의 추천";
+"NetEase Account" = "NetEase 계정";
+"Sign in to NetEase Music to see your daily picks in Music. Sign-in details stay on this device." = "NetEase Music에 로그인하면 음악에서 오늘의 추천을 볼 수 있습니다. 로그인 정보는 이 기기에만 저장됩니다.";
+"Your daily picks appear in Music and refresh each day." = "오늘의 추천은 음악에 표시되며 매일 새로 고쳐집니다.";
+"Open the NetEase Music app on your phone, scan this code, and confirm the sign-in." = "휴대폰에서 NetEase Music 앱을 열고 이 코드를 스캔한 뒤 로그인을 확인하세요.";
