@@ -282,21 +282,23 @@ final class LocalJarProcess: @unchecked Sendable {
     }
 
     /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
-    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil) async throws -> [String: JSONValue] {
+    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil, cancelled: (@Sendable () -> Bool)? = nil) async throws -> [String: JSONValue] {
         if concurrent { return try await requestAlongside(params, trace: trace, drives: drives) }
         // A script source's host answers one call at a time: each call waits its turn on the queue, so that its timeout
         // counts only its own answer.
         return try await withCheckedThrowingContinuation { continuation in
             queue.async {
+                // A cancelled queued music call must leave the running session alone.
+                if cancelled?() == true { continuation.resume(throwing: CancellationError()); return }
                 self.lastUse = Date()
                 defer {
                     self.lastUse = Date()
                 }
                 do {
-                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout))
+                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout), cancelled: cancelled)
                     if ready["error"] != nil { continuation.resume(returning: ready); self.shutdown(); return }
                     let response = try self.send(params, trace: trace, drives: drives)
-                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout))
+                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout), cancelled: cancelled)
                     try? FileManager.default.removeItem(at: response)
                     continuation.resume(returning: value)
                 } catch {
@@ -348,8 +350,9 @@ final class LocalJarProcess: @unchecked Sendable {
         await withCheckedContinuation { continuation in queue.async { self.shutdown(); continuation.resume() } }
     }
 
-    private func waitFor(_ url: URL, deadline: Date) throws -> [String: JSONValue] {
+    private func waitFor(_ url: URL, deadline: Date, cancelled: (@Sendable () -> Bool)?) throws -> [String: JSONValue] {
         while Date() < deadline {
+            if cancelled?() == true { throw CancellationError() }
             if let value = try arrived(url) { return value }
             usleep(50_000)
         }
