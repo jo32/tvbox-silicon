@@ -40,6 +40,28 @@ import Testing
     #expect(hits[0].books.map(\.sourceKey) == ["s1", "s2"])
 }
 
+@Test func novelExactSearchMatchesWholeContinuousKeywordCaseInsensitively() {
+    var hits: [NovelSearchHit] = []
+    NovelBooks.merge([
+        NovelBook(sourceKey: "s1", url: "/match", name: "The Quiet Sea", author: "A"),
+        NovelBook(sourceKey: "s1", url: "/split", name: "The Quiet: Blue Sea", author: "B"),
+        NovelBook(sourceKey: "s1", url: "/words", name: "Sea of Quiet", author: "C")
+    ], into: &hits, keyword: "  QUIET SEA  ", mode: .exact)
+
+    #expect(hits.map(\.book.url) == ["/match"])
+}
+
+@Test func novelFuzzySearchKeepsCurrentTitleResultsAndExactSearchAllowsBlankKeyword() {
+    let matching = NovelBook(sourceKey: "s1", url: "/match", name: "Quiet Sea", author: "A")
+    let unrelated = NovelBook(sourceKey: "s1", url: "/other", name: "Blue Sky", author: "B")
+    var fuzzyHits: [NovelSearchHit] = []
+    NovelBooks.merge([unrelated, matching], into: &fuzzyHits, keyword: "Quiet Sea")
+    #expect(fuzzyHits.map(\.book.url) == ["/match", "/other"])
+
+    let matcher = NovelSearchMatcher(keyword: " \n ", dimension: .title, mode: .exact)
+    #expect(matcher.matches(name: "Anything", author: "Anyone"))
+}
+
 /// A search over a few hundred sources: every answer is merged on the main thread, so it must stay quick as results pile up.
 @Test func novelSearchMergesManyAnswersQuickly() {
     var hits: [NovelSearchHit] = []

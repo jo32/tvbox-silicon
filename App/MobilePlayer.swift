@@ -195,6 +195,9 @@ struct MobilePlayerView: View {
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
+    /// back plays on, as the viewer left it.
+    @State private var pausedWhenLeft = false
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
     @State private var levelTask: Task<Void, Never>?
@@ -238,6 +241,20 @@ struct MobilePlayerView: View {
                 // is there again on return.
                 .onChange(of: playsSoundInBackground, initial: true) { _, on in
                     session.player.audiovisualBackgroundPlaybackPolicy = on ? .continuesIfPossible : .automatic
+                }
+                // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
+                // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
+                // carries on, and a video the viewer had already paused stays paused on return.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
+                              !session.player.isExternalPlaybackActive, !session.paused else { return }
+                        pausedWhenLeft = true
+                        session.player.pause()
+                    } else if phase == .active, pausedWhenLeft {
+                        pausedWhenLeft = false
+                        if session.paused { session.togglePlayback() }
+                    }
                 }
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
             // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
@@ -311,7 +328,10 @@ struct MobilePlayerView: View {
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
             if let playingOn {
                 if CastController.shared.device?.name == playingOn {
-                    CastPanel { playHereFromTV() }
+                    // Never taller than the player itself: a taller panel stretches the stack and lifts the
+                    // controls' top row into the status bar on a watch page (#5770).
+                    CastPanel(compact: inline) { playHereFromTV() }
+                        .frame(maxHeight: inline ? max(pictureArea.height, 1) : .infinity)
                 } else {
                     PlayOnPlaceholder(receiver: playingOn) {
                         self.playingOn = nil
