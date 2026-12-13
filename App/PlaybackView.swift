@@ -4559,11 +4559,34 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
            transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE {
             return true
         }
+        // USB EarPods report a headphone terminal on their output stream, not the built-in jack's data source.
+        if transport == kAudioDeviceTransportTypeUSB, hasHeadphoneOutput(device) { return true }
         var source = UInt32(0)
         var size = UInt32(MemoryLayout<UInt32>.size)
         var address = sourceAddress
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr else { return false }
         return source == Self.headphonesSource
+    }
+
+    private func hasHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr else { return false }
+        let stride = MemoryLayout<AudioStreamID>.stride
+        guard size > 0, Int(size).isMultiple(of: stride) else { return false }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / stride)
+        let status = streams.withUnsafeMutableBytes { buffer in
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, buffer.baseAddress!)
+        }
+        guard status == noErr else { return false }
+        var terminal = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyTerminalType, mScope: kAudioObjectPropertyScopeGlobal,
+                                                  mElement: kAudioObjectPropertyElementMain)
+        return streams.prefix(Int(size) / stride).contains { stream in
+            var type: UInt32 = 0
+            var bytes = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(stream, &terminal, 0, nil, &bytes, &type) == noErr && type == kAudioStreamTerminalTypeHeadphones
+        }
     }
 
     private func start() {

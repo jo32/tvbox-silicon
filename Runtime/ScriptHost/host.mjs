@@ -244,6 +244,31 @@ function withDriveReport(answer) {
     driveRequests = new Set(); driveUpdates = {};
     return answer;
 }
+// Local proxy, as FongMi's getProxy(): addresses a spider hands out under it (an encrypted site's posters, say) come back
+// to its `proxy(params)`, through the app (SpiderProxy.swift). Nothing listens on the port. Mirrored in prelude.js.
+const proxyPort = 9978;
+const proxyAddress = `http://127.0.0.1:${proxyPort}/proxy?do=js` + (input.key ? '&siteKey=' + encodeURIComponent(input.key) : '');
+// `proxy(params)`'s answer, `[status, mime, body, headers?, base64?]` as FongMi takes it, as the app reads it: the body
+// as base64, and where a redirect goes. A body is text (base64 with a 1 in fifth place), bytes, or a list of bytes.
+// The spider runs in its own realm, so nothing here asks `instanceof`.
+function proxyAnswer(result) {
+    if (typeof result === 'string') result = JSON.parse(result);
+    const [status, mime, body, headers, encoded] = Array.isArray(result) ? result : [];
+    let bytes;
+    if (body == null) bytes = Buffer.alloc(0);
+    else if (typeof body === 'string') {
+        bytes = encoded === 1 || encoded === true || encoded === '1' ? Buffer.from(body.replace(/^data:[^,]*;base64,/i, ''), 'base64') : Buffer.from(body, 'utf8');
+    } else if (Object.prototype.toString.call(body) === '[object ArrayBuffer]') bytes = Buffer.from(body);
+    else if (ArrayBuffer.isView(body)) bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+    else if (Array.isArray(body)) bytes = Buffer.from(body.map(value => Number(value) & 255));
+    else bytes = Buffer.from(JSON.stringify(body), 'utf8');
+    let fields = headers;
+    if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = {}; } }
+    const location = fields && typeof fields === 'object' ? Object.entries(fields).find(([name]) => name.toLowerCase() === 'location')?.[1] : undefined;
+    const answer = { status: Number(status) || 404, mime: String(mime || ''), body: bytes.toString('base64') };
+    if (location) answer.location = String(location);
+    return answer;
+}
 const globals = {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
     req: request, _http: request, fetch: request,
@@ -259,7 +284,7 @@ const globals = {
     nativeCrypto,
     gzip: text => zlib.gzipSync(Buffer.from(String(text))).toString('base64'),
     ungzip: text => zlib.gunzipSync(Buffer.from(String(text), 'base64')).toString('utf8'),
-    getProxy: () => 'http://127.0.0.1:-1/proxy?do=js', getPort: () => -1,
+    getProxy: () => proxyAddress, getPort: () => proxyPort,
     s2t: text => text, t2s: text => text
 };
 const context = vm.createContext(globals);
@@ -364,6 +389,13 @@ async function initialize() {
 }
 async function call(spider, params) {
     lastFailure = undefined;
+    // An address the spider handed out under `getProxy()`, as its query (SpiderProxy.swift).
+    if ('proxy' in params) {
+        if (typeof spider.proxy !== 'function') throw new Error('The script does not implement proxy');
+        const query = {};
+        for (const [name, value] of new URLSearchParams(params.proxy)) query[name] = value;
+        return { result: JSON.stringify(proxyAnswer(await spider.proxy(query))) };
+    }
     let method, args;
     if ('play' in params) { method = 'play'; args = [params.flag || '', params.play, []]; }
     else if ('ids' in params) { method = 'detail'; args = [params.ids]; }

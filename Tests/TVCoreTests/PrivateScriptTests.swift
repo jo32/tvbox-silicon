@@ -55,13 +55,14 @@ private let fromPython = "YXS1.py.dev.gwOhP1G_GH_3WYutJAZxj4vi5_l2R__ENZbx1gKFDk
     #expect(site("./spider.yxpy?v=2").runtime == .python)
 }
 
-@Test func bundledKeysUnpackAsTheBuildStepWroteThem() throws {
-    // Scripts/embed-script-keys.py's line for the development key under the id t1.
-    let keys = PrivateScript.unpack("t1 YKpGY7ojkOuEdqWIttJcy3uAHFCOjaeWhP6HLouv8Wc=\nbroken line\n")
-    #expect(keys.keys.sorted() == ["t1"])
-    let key = try #require(keys["t1"])
-    #expect(key.rawRepresentation == Data(base64Encoded: PrivateScript.developmentKey))
-    #expect(try PrivateScript.open(fromCLI, keys: ["dev": key]) == "export default { name: \"影匣\" };\n")
+@Test func bundledReleaseKeysMatchTheirPublicHalves() {
+    // The build-injected vault (Scripts/generate-script-vault.sh) on the release Mac, or the committed stub (no keys)
+    // anywhere else: either way every embedded key opens what its public half seals, and `dev` is never embedded.
+    let keys = BundledScriptVault.releaseKeys()
+    #expect(keys["dev"] == nil)
+    for (id, key) in keys {
+        #expect(key.publicKey.rawRepresentation.base64EncodedString() == PrivateScript.publicKeys[id])
+    }
 }
 
 // MARK: Sealing in the app (#6264)
