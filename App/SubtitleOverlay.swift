@@ -640,7 +640,18 @@ struct EmbeddedSubtitlePicker: View {
     let session: PlaybackSession
 
     var body: some View {
-        if let group = session.mediaTracks.legible, !group.options.isEmpty {
+        if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty {
+            // The mpv engine's own tracks (`MPVPlayback`); it draws them itself.
+            let tracks = mpv.subtitleTracks, names = MPVTrack.names(tracks)
+            Picker(L10n.text("Subtitles"), selection: Binding(
+                get: { session.externalSubtitles.selected == nil ? mpv.selectedSubtitle : nil },
+                set: { session.chooseMPVSubtitle($0) }
+            )) {
+                Text(L10n.text("Off")).tag(Int?.none)
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in Text(names[index]).tag(Optional(track.id)) }
+            }
+            .pickerStyle(.inline)
+        } else if let group = session.mediaTracks.legible, !group.options.isEmpty {
             Picker(L10n.text("Subtitles"), selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? session.mediaTracks.selected(in: group) : nil },
                 set: { session.chooseSubtitle($0, in: group.group) }

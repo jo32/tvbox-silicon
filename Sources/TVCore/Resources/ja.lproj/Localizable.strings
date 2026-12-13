@@ -1230,6 +1230,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
 "Connecting to %@" = "%@ に接続しています";
@@ -1774,6 +1775,7 @@
 "Enter an address that starts with http:// or https://." = "http:// または https:// で始まるアドレスを入力してください。";
 "Subtitle Files" = "字幕ファイル";
 "Secondary Subtitles" = "第2字幕";
+"Player Engine" = "再生エンジン";
 "Add Secondary Subtitles from Address" = "アドレスから第2字幕を追加";
 "Search Secondary Subtitles" = "第2字幕を検索";
 "%@ (loading)" = "%@（読み込み中）";
@@ -3897,6 +3899,34 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+/* Novel reader: Read Aloud (Kokoro voice) */
+"Read Aloud" = "読み上げ";
+"Read Aloud from Here" = "ここから読み上げ";
+"Press and hold a sentence to read from there." = "文を長押しすると、そこから読み上げます。";
+"Starts after the download" = "ダウンロード後に開始";
+"Preparing the voice…" = "音声を準備中…";
+"Stops at %@" = "%@ に停止";
+"Stops at the chapter's end" = "章の終わりで停止";
+"Reading" = "読み上げ中";
+"Previous Sentence" = "前の文";
+"Next Sentence" = "次の文";
+"Stop Reading Aloud" = "読み上げを停止";
+"Voice" = "声";
+"Women" = "女性";
+"Men" = "男性";
+"Female %lld" = "女性 %lld";
+"Male %lld" = "男性 %lld";
+"English · %@" = "英語 · %@";
+"System Voice" = "システムの声";
+"Use System Voice" = "システムの声を使う";
+"%lld Minutes" = "%lld 分";
+"End of Chapter" = "章の終わり";
+"Natural Voice" = "自然な音声";
+"Kokoro reads in a natural voice, right on this device. It downloads once (%@)." = "Kokoro がこのデバイス上で自然な声で読み上げます。ダウンロードは一度だけです（%@）。";
+"Download Voice" = "音声をダウンロード";
+"The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
+"The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The voice model isn't available." = "音声モデルを利用できません。";
 "Simultaneous Searches" = "同時検索数";
 "%@ (Default)" = "%@（デフォルト）";
 "Restore Defaults" = "デフォルトに戻す";

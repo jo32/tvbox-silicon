@@ -163,6 +163,19 @@ struct PlaybackView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        // Phase 0 of Docs/mpv-player-plan.md: `-qaEngine mpv` plays the video in libmpv instead (MPVSpikeView).
+        if MPVSpike.enabled {
+            MPVSpikeView(url: channel.url, resume: channel.resumePosition)
+        } else {
+            avPlayerBody
+        }
+        #else
+        avPlayerBody
+        #endif
+    }
+
+    private var avPlayerBody: some View {
         ZStack {
             #if os(iOS)
             Color.black.playerBleed(playerLayout != .inline)
@@ -199,7 +212,12 @@ struct PlaybackView: View {
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
-                                 onReadyForDisplay: { session.setDisplayReady($0) }).ignoresSafeArea()
+                                 onReadyForDisplay: { session.setDisplayReady($0) },
+                                 mpvLayer: session.mpv?.layer, mpvAudio: session.mpv?.audioTracks ?? [],
+                                 mpvSubtitles: session.mpv?.subtitleTracks ?? [],
+                                 mpvSubtitle: session.externalSubtitles.selected == nil ? session.mpv?.selectedSubtitle : nil,
+                                 chooseMPVAudio: { session.chooseMPVAudio($0) }, chooseMPVSubtitle: { session.chooseMPVSubtitle($0) },
+                                 chooseEngine: { session.switchEngine(to: $0) }).ignoresSafeArea()
             }
             // Until the picture starts, AVKit's player keeps the Back press to itself, so a stream that never
             // loads (a dead live channel) left no way out but quitting the app. This takes focus and closes instead.
@@ -1382,8 +1400,21 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
     var findDanmaku: (() -> AnyView)? = nil
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
+    /// While mpv plays the file (`PlaybackSession.mpv`): its picture, under AVKit's controls, and its subtitle and
+    /// audio tracks for the bar's menus (the AVPlayer item is only a stand-in, with none of its own).
+    var mpvLayer: AVSampleBufferDisplayLayer? = nil
+    var mpvAudio: [MPVTrack] = []
+    var mpvSubtitles: [MPVTrack] = []
+    /// The subtitle playing; nil: Off, or a subtitle file.
+    var mpvSubtitle: Int? = nil
+    var chooseMPVAudio: @MainActor (Int) -> Void = { _ in }
+    var chooseMPVSubtitle: @MainActor (Int?) -> Void = { _ in }
+    /// The Player Engine menu's pick (`PlaybackSession.switchEngine`).
+    var chooseEngine: @MainActor (PlayerEngine) -> Void = { _ in }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
         var host: UIHostingController<AnyView>?; var listed = ""; var criteria: DisplayCriteriaKeeper?
+        /// mpv's picture, at the bottom of the content overlay (`NativePlayerView.mpvLayer`).
+        var mpvView: MPVLayerView?
         weak var controller: AVPlayerViewController?
         let aspectSurface = TVAspectSurface()
         var aspectObservation: NSKeyValueObservation?
@@ -1534,6 +1565,20 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         if controller.player !== player { controller.player = player }
+        let coordinator = context.coordinator
+        if coordinator.mpvView?.displayLayer !== mpvLayer {
+            coordinator.mpvView?.removeFromSuperview()
+            coordinator.mpvView = nil
+            if let mpvLayer, let container = controller.contentOverlayView {
+                let view = MPVLayerView(layer: mpvLayer)
+                view.isUserInteractionEnabled = false
+                view.frame = container.bounds
+                view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                container.insertSubview(view, at: 0)
+                coordinator.mpvView = view
+            }
+        }
+        mpvLayer?.videoGravity = fills.wrappedValue ? .resizeAspectFill : .resizeAspect
         // Live has no timeline worth scrubbing: keep it at the live edge.
         if controller.requiresLinearPlayback != live { controller.requiresLinearPlayback = live }
         let gravity: AVLayerVideoGravity = fills.wrappedValue ? .resizeAspectFill : .resizeAspect
@@ -1681,6 +1726,24 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // The tracks with their format and channels ("English · TrueHD 7.1"): AVKit's own Audio button names them by
         // language alone, so two English tracks look the same there.
         var audioMenu: UIMenu?
+        if mpvAudio.count > 1 {
+            let chooseMPVAudio = chooseMPVAudio, names = MPVTrack.names(mpvAudio)
+            let options = mpvAudio.indices.map { index in
+                UIAction(title: names[index], state: mpvAudio[index].selected ? .on : .off) { [id = mpvAudio[index].id] _ in chooseMPVAudio(id) }
+            }
+            let title = mpvAudio.firstIndex(where: \.selected).map { L10n.text("Audio") + " · " + names[$0] } ?? L10n.text("Audio")
+            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
+        }
+        // mpv's subtitles: AVKit's own Subtitles button has none to offer for the stand-in item.
+        if !mpvSubtitles.isEmpty {
+            let chooseMPVSubtitle = chooseMPVSubtitle, names = MPVTrack.names(mpvSubtitles)
+            let off = UIAction(title: L10n.text("Off"), state: mpvSubtitle == nil ? .on : .off) { _ in chooseMPVSubtitle(nil) }
+            let options = mpvSubtitles.indices.map { index in
+                UIAction(title: names[index], state: mpvSubtitles[index].id == mpvSubtitle ? .on : .off) { [id = mpvSubtitles[index].id] _ in chooseMPVSubtitle(id) }
+            }
+            let title = mpvSubtitles.firstIndex(where: { $0.id == mpvSubtitle }).map { L10n.text("Subtitles") + " · " + names[$0] } ?? L10n.text("Subtitles")
+            items.append(UIMenu(title: title, image: UIImage(systemName: "captions.bubble"), children: [off] + options))
+        }
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
             let selected = selectedAudioTrack
@@ -1785,6 +1848,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
+        if !live {
+            let chooseEngine = chooseEngine, engine = PlayerEngine.current
+            more.append(UIMenu(title: L10n.text("Player Engine") + " · " + engine.title, image: UIImage(systemName: "cpu"),
+                               children: PlayerEngine.allCases.map { option in
+                UIAction(title: option.title, state: option == engine ? .on : .off) { _ in chooseEngine(option) }
+            }))
+        }
         let info = info
         more.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
                              state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
@@ -2293,16 +2363,15 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// forward, as dragging the playhead right does and as the iPhone player does.
     private func swiped(_ event: NSEvent, session: PlaybackSession) {
         guard session.hasTimeline, !session.isLive else { return }
-        let duration = session.player.currentItem?.duration.seconds ?? 0
+        let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds ?? 0
         guard duration.isFinite, duration > 0 else { return }
         let delta = Double(event.scrollingDeltaX) * (event.hasPreciseScrollingDeltas ? 0.25 : 2.5)
         let seconds = event.isDirectionInvertedFromDevice ? delta : -delta
         guard seconds != 0 else { return }
-        let start = swipeTarget ?? session.player.currentTime().seconds
+        let start = swipeTarget ?? session.currentSeconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
         swipeTarget = target
-        let tolerance = CMTime(value: 1, timescale: 2)
-        session.player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        session.seekPlayback(to: target, tolerance: 0.5)
         swipeEnd?.cancel()
         swipeEnd = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -2791,7 +2860,7 @@ private struct DesktopPlaybackView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.player.seek(to: CMTime(seconds: reached, preferredTimescale: 600)) }
+            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -2833,6 +2902,8 @@ private struct DesktopPlaybackView: View {
                 Color.black
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                     .contextMenu { optionsContextMenu }
+                // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
+                if let mpv = session.mpv { MPVSurface(playback: mpv).allowsHitTesting(false) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
@@ -2941,6 +3012,10 @@ private struct DesktopPlaybackView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification, object: window)) { _ in fullScreen = false }
         // Fast-forwarding with the right arrow: keep the controls out of the way, as on iPad (#2557).
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
+        // The seek bar follows whichever engine plays (`MPVPlayback`).
+        .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
+        }
         .onAppear {
             floats = window.level == .floating; idle.attach(window); window.volumeHUD.setChromeVisible(showsChrome); tvBrowser.start(); CastController.shared.refresh()
             fullScreen = window.styleMask.contains(.fullScreen)
@@ -3034,7 +3109,7 @@ private struct DesktopPlaybackView: View {
                         .help(L10n.text("AirPlay"))
                 } else {
                     PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
-                        session.player.pause()
+                        session.pausePlayback()
                         playingOn = receiver
                     }
                 }
@@ -3399,6 +3474,7 @@ private struct DesktopOptionsMenu: View, Equatable {
         // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
         // Chinese tracks all read "中文" (#2204).
         MediaAudioMenus(session: session)
+        if !session.isLive { PlayerEngineMenu(session: session) }
         Menu(L10n.text("Subtitles")) {
             MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
                              addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
@@ -3687,7 +3763,9 @@ struct MediaAudioMenus: View {
     let session: PlaybackSession
 
     var body: some View {
-        if session.audioChoices.count > 1 {
+        if let mpv = session.mpv, mpv.audioTracks.count > 1 {
+            Menu(L10n.text("Audio")) { MPVAudioPicker(session: session, playback: mpv) }
+        } else if session.audioChoices.count > 1 {
             Menu(L10n.text("Audio")) {
                 Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                     ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
@@ -4342,6 +4420,8 @@ struct ReplayProgressBar: View {
 
     /// Nil while the item changes under the read; an empty info without an item.
     func sample(_ session: PlaybackSession) async -> PlaybackInfo? {
+        // mpv's file, not the stand-in AVKit's player holds (`MPVStandInItem`).
+        if let mpv = session.mpv { return Self.info(mpv.media, session: session) }
         guard let item = session.player.currentItem else { return PlaybackInfo() }
         let tracks = item.tracks.filter(\.isEnabled)
         let video = tracks.first { $0.assetTrack?.mediaType == .video }
@@ -4381,6 +4461,27 @@ struct ReplayProgressBar: View {
         // The session's measured rate (the variant's, or the decoded media's), else what the file's tracks declare.
         let declared = (picture?.dataRate ?? 0) + (sound?.dataRate ?? 0)
         next.bitrate = session.transfer.required.map { $0 * 8 } ?? (declared > 0 ? declared : nil)
+        next.download = session.transfer.bytesPerSecond
+        return next
+    }
+
+    /// The tags of the file mpv plays, from what mpv reports (`MPVPlayback.Media`).
+    private static func info(_ media: MPVPlayback.Media, session: PlaybackSession) -> PlaybackInfo {
+        var next = PlaybackInfo()
+        guard media.width > 0 else { return next }
+        func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
+        let videos = ["hevc": "hvc1", "h264": "avc1", "av1": "av01", "vp9": "vp09", "vp8": "vp08", "mpeg2video": "mp2v", "mpeg4": "mp4v"]
+        let audios = ["aac": "aac ", "ac3": "ac-3", "eac3": "ec-3", "mp3": ".mp3", "mp2": ".mp2", "flac": "fLaC", "opus": "opus", "alac": "alac"]
+        next.width = media.width; next.height = media.height
+        next.frameRate = media.frameRate
+        next.videoCodec = media.videoCodec.map { videos[$0].map(code) ?? code(String($0.prefix(4)).padding(toLength: 4, withPad: " ", startingAt: 0)) }
+        next.transferFunction = ["pq": "SMPTE_ST_2084_PQ", "hlg": "ITU_R_2100_HLG"][media.gamma ?? ""]
+        next.hardwareDecoding = media.hardware
+        next.audioCodec = media.audioCodec.map { audios[$0].map(code) ?? code(String($0.prefix(4)).padding(toLength: 4, withPad: " ", startingAt: 0)) }
+        next.channels = media.channels
+        next.sampleRate = media.sampleRate
+        next.fileSize = media.fileSize
+        next.bitrate = session.transfer.required.map { $0 * 8 }
         next.download = session.transfer.bytesPerSecond
         return next
     }
@@ -4782,10 +4883,10 @@ private extension View {
         let center = MPNowPlayingInfoCenter.default()
         var info = center.nowPlayingInfo ?? [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
-        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.player.rate)
-        let elapsed = session.player.currentTime().seconds
+        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.mpv == nil ? session.player.rate : session.chosenSpeed)
+        let elapsed = session.currentSeconds
         if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
-        if session.hasTimeline, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
+        if session.hasTimeline, let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds, duration.isFinite {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
         center.nowPlayingInfo = info
