@@ -210,7 +210,8 @@ struct MusicPlaylistsView: View {
                     .glassRow()
                     // On Apple TV, a long press.
                     .contextMenu {
-                        Button { store.music.play(MusicQueue(tracks: playlist.tracks, start: 0, source: playlist.name)) } label: {
+                        // In the order its page shows (#6236).
+                        Button { store.music.play(MusicQueue(tracks: playlist.tracks(in: store.playlists.order(for: playlist.id)), start: 0, source: playlist.name)) } label: {
                             Label(L10n.text("Play"), systemImage: "play.fill")
                         }
                         .disabled(playlist.tracks.isEmpty)
@@ -235,7 +236,8 @@ struct MusicPlaylistsView: View {
     }
 }
 
-/// One playlist: its songs in the order they were added, played as one list. A song leaves from its menu.
+/// One playlist: its songs in the order they were added (or newest first, #6236), played as one list. A song leaves
+/// from its menu.
 struct MusicPlaylistView: View {
     let id: String
     @Environment(Store.self) private var store
@@ -263,7 +265,8 @@ struct MusicPlaylistView: View {
 
     var body: some View {
         let playlist = store.playlists.playlist(id)
-        let tracks = playlist?.tracks ?? []
+        // As the page lists them, which is also the order Play, Shuffle's queue and the rest take (#6236).
+        let tracks = playlist?.tracks(in: store.playlists.order(for: id)) ?? []
         let title = playlist?.name ?? ""
         #if os(tvOS)
         let shown = tracks
@@ -385,6 +388,16 @@ struct MusicPlaylistView: View {
                 // Caches the whole playlist, as an album's page does (#5800).
                 MusicDownloadButton(tracks: tracks).controlButton()
                 Menu {
+                    // The page's order (#6236): the playlist's own, or the songs added last first. Adding still puts
+                    // songs at the end; this only changes how the page lists and plays them.
+                    Picker(selection: Binding(get: { store.playlists.order(for: id) }, set: { store.playlists.setOrder($0, for: id) })) {
+                        ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                    } label: {
+                        Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("music.playlist.order")
+                    Divider()
                     Button { store.music.addToUpNext(tracks) } label: {
                         Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
                     }
