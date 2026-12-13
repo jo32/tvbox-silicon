@@ -1233,6 +1233,7 @@
 "Finding the live stream" = "正在查找直播流";
 "Getting the file from the drive" = "正在从网盘获取文件";
 "Repackaging the video for this device" = "正在为此设备转封装视频";
+"Reading the video" = "正在读取视频";
 "Preparing the cached video for this device · %lld%%" = "正在为这台设备整理已缓存的视频 · %lld%%";
 "Opening the cached video" = "正在打开已缓存的视频";
 "Connecting to %@" = "正在连接 %@";
@@ -1777,6 +1778,7 @@
 "Enter an address that starts with http:// or https://." = "请输入以 http:// 或 https:// 开头的地址。";
 "Subtitle Files" = "字幕文件";
 "Secondary Subtitles" = "副字幕";
+"Player Engine" = "播放内核";
 "Add Secondary Subtitles from Address" = "从网址添加副字幕";
 "Search Secondary Subtitles" = "搜索副字幕";
 "%@ (loading)" = "%@（加载中）";
@@ -1799,6 +1801,7 @@
 "It doesn't list the sites it uses." = "它没有列出要访问的网站。";
 "Its settings repeat a name." = "它的设置项名称重复。";
 "Same file" = "同一文件";
+"TMDB match" = "TMDB 匹配";
 "This episode" = "本集";
 "Your language" = "你的语言";
 "Same release" = "同一版本";
@@ -3897,6 +3900,34 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";
 "Copy Title" = "拷贝标题";
+/* Novel reader: Read Aloud (Kokoro voice) */
+"Read Aloud" = "朗读";
+"Read Aloud from Here" = "从这里朗读";
+"Press and hold a sentence to read from there." = "长按任意一句，从那里开始朗读。";
+"Starts after the download" = "下载完成后开始";
+"Preparing the voice…" = "正在准备语音…";
+"Stops at %@" = "将于 %@ 停止";
+"Stops at the chapter's end" = "本章读完后停止";
+"Reading" = "正在朗读";
+"Previous Sentence" = "上一句";
+"Next Sentence" = "下一句";
+"Stop Reading Aloud" = "停止朗读";
+"Voice" = "声音";
+"Women" = "女声";
+"Men" = "男声";
+"Female %lld" = "女声 %lld";
+"Male %lld" = "男声 %lld";
+"English · %@" = "英语 · %@";
+"System Voice" = "系统语音";
+"Use System Voice" = "使用系统语音";
+"%lld Minutes" = "%lld 分钟";
+"End of Chapter" = "本章结束时";
+"Natural Voice" = "自然人声";
+"Kokoro reads in a natural voice, right on this device. It downloads once (%@)." = "Kokoro 在本机用自然的人声朗读，无需联网。只需下载一次（%@）。";
+"Download Voice" = "下载语音";
+"The voice model isn't downloaded." = "语音模型尚未下载。";
+"The voice model couldn't be loaded." = "无法加载语音模型。";
+"The voice model isn't available." = "语音模型暂不可用。";
 "Simultaneous Searches" = "同时搜索数";
 "%@ (Default)" = "%@（默认）";
 "Restore Defaults" = "恢复默认";

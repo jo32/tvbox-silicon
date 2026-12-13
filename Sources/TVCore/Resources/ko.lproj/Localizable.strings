@@ -1230,6 +1230,7 @@
 "Finding the live stream" = "라이브 스트림을 찾는 중";
 "Getting the file from the drive" = "드라이브에서 파일을 가져오는 중";
 "Repackaging the video for this device" = "이 기기에 맞게 비디오를 다시 패키징하는 중";
+"Reading the video" = "비디오를 읽는 중";
 "Preparing the cached video for this device · %lld%%" = "이 기기에 맞게 캐시된 비디오를 준비하는 중 · %lld%%";
 "Opening the cached video" = "캐시된 비디오를 여는 중";
 "Connecting to %@" = "%@에 연결하는 중";
@@ -1774,6 +1775,7 @@
 "Enter an address that starts with http:// or https://." = "http:// 또는 https://로 시작하는 주소를 입력하세요.";
 "Subtitle Files" = "자막 파일";
 "Secondary Subtitles" = "보조 자막";
+"Player Engine" = "재생 엔진";
 "Add Secondary Subtitles from Address" = "주소로 보조 자막 추가";
 "Search Secondary Subtitles" = "보조 자막 검색";
 "%@ (loading)" = "%@(불러오는 중)";
@@ -1796,6 +1798,7 @@
 "It doesn't list the sites it uses." = "사용하는 사이트 목록이 없습니다.";
 "Its settings repeat a name." = "설정 항목의 이름이 중복됩니다.";
 "Same file" = "같은 파일";
+"TMDB match" = "TMDB 일치";
 "This episode" = "이 회차";
 "Your language" = "사용자 언어";
 "Same release" = "같은 릴리스";
@@ -3897,6 +3900,34 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
+/* Novel reader: Read Aloud (Kokoro voice) */
+"Read Aloud" = "소리 내어 읽기";
+"Read Aloud from Here" = "여기부터 읽기";
+"Press and hold a sentence to read from there." = "문장을 길게 누르면 거기서부터 읽어 줍니다.";
+"Starts after the download" = "내려받은 후 시작";
+"Preparing the voice…" = "음성 준비 중…";
+"Stops at %@" = "%@에 멈춤";
+"Stops at the chapter's end" = "장이 끝나면 멈춤";
+"Reading" = "읽는 중";
+"Previous Sentence" = "이전 문장";
+"Next Sentence" = "다음 문장";
+"Stop Reading Aloud" = "읽기 중단";
+"Voice" = "목소리";
+"Women" = "여성";
+"Men" = "남성";
+"Female %lld" = "여성 %lld";
+"Male %lld" = "남성 %lld";
+"English · %@" = "영어 · %@";
+"System Voice" = "시스템 음성";
+"Use System Voice" = "시스템 음성 사용";
+"%lld Minutes" = "%lld분";
+"End of Chapter" = "장이 끝날 때";
+"Natural Voice" = "자연스러운 음성";
+"Kokoro reads in a natural voice, right on this device. It downloads once (%@)." = "Kokoro가 이 기기에서 자연스러운 목소리로 읽어 줍니다. 한 번만 내려받으면 됩니다(%@).";
+"Download Voice" = "음성 내려받기";
+"The voice model isn't downloaded." = "음성 모델을 아직 내려받지 않았습니다.";
+"The voice model couldn't be loaded." = "음성 모델을 불러올 수 없습니다.";
+"The voice model isn't available." = "음성 모델을 사용할 수 없습니다.";
 "Simultaneous Searches" = "동시 검색 수";
 "%@ (Default)" = "%@ (기본값)";
 "Restore Defaults" = "기본값으로 복원";

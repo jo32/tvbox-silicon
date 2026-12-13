@@ -101,6 +101,9 @@ public struct SubtitleHint: Codable, Hashable, Sendable {
     public var episode: Int?
     public var imdbID: String?
     public var tmdbID: Int?
+    /// TMDB's other names for the work (its localized and original names, and aliases), when matched (#6487):
+    /// sources that search by name (Assrt) can fall back to them, and results naming one rank higher.
+    public var titles: [String] = []
     /// The video's file or release name, when it has one (`Show.S01E02.1080p.WEB-DL.mkv`).
     public var fileName: String?
     /// The viewer's languages, most wanted first (BCP-47: `zh-Hans`, `en`).
@@ -117,6 +120,22 @@ public struct SubtitleHint: Codable, Hashable, Sendable {
 
     /// The hint with the catalog's TMDB match (#576 M2): its id, and for a series the season (and episode offset)
     /// TMDB numbers the episode by. A match TMDB numbers across seasons (`absolute`) keeps the source's numbers.
+    /// The hint with the catalog's whole TMDB answer (#6487): the match, plus what its details know —
+    /// the IMDb id, the year, and TMDB's names for the work. Details of another work are ignored.
+    public func matched(_ answer: TMDBMatch.Answer) -> SubtitleHint {
+        guard let match = answer.match else { return self }
+        var hint = matched(match)
+        guard let details = answer.details, details.id == match.id, details.mediaType == match.mediaType else { return hint }
+        if let imdb = details.imdbID, imdb.range(of: #"^tt[0-9]+$"#, options: .regularExpression) != nil { hint.imdbID = imdb }
+        if hint.year == nil { hint.year = details.year }
+        var seen = Set([hint.title.lowercased()])
+        hint.titles = ([details.name, details.originalName] + (details.otherNames ?? [])).filter {
+            let name = $0.trimmingCharacters(in: .whitespaces)
+            return name.count >= 2 && seen.insert(name.lowercased()).inserted
+        }.prefix(8).map { $0.trimmingCharacters(in: .whitespaces) }
+        return hint
+    }
+
     public func matched(_ match: TMDBMatch.Match) -> SubtitleHint {
         var hint = self
         hint.tmdbID = match.id
@@ -236,6 +255,8 @@ public enum SubtitleLanguage {
 public enum SubtitleMatchReason: String, Codable, Hashable, Sendable, CaseIterable {
     /// The source matched the video file itself (by its hash).
     case file
+    /// It names the work as TMDB does (#6487).
+    case tmdb
     /// It is for this episode.
     case episode
     /// It is in a language the viewer reads.
@@ -248,6 +269,7 @@ public enum SubtitleMatchReason: String, Codable, Hashable, Sendable, CaseIterab
     public var title: String {
         switch self {
         case .file: L10n.text("Same file")
+        case .tmdb: L10n.text("TMDB match")
         case .episode: L10n.text("This episode")
         case .language: L10n.text("Your language")
         case .release: L10n.text("Same release")

@@ -108,8 +108,8 @@ import UniformTypeIdentifiers
             self.hasSources = any
             if any { self.startHashing() }
             // The catalog's TMDB match names the video for the sources better than its title (#576 M2).
-            guard let key, let match = await TMDBMatchStore.shared.kept(for: key)?.match, self.generation == current, self.hint == plain else { return }
-            self.hint = plain.matched(match)
+            guard let key, let answer = await TMDBMatchStore.shared.kept(for: key), self.generation == current, self.hint == plain else { return }
+            self.hint = plain.matched(answer)
         }
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
