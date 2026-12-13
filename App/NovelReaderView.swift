@@ -1998,7 +1998,10 @@ struct NovelReaderView: View {
             HStack(spacing: 12) {
                 Text(L10n.text("Always Show Status Bar"))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar).labelsHidden()
+                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.trailing, 8)
             }
             #endif
             #if !os(tvOS)
