@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TVCore
 
 // MARK: - Sources marked music or video
