@@ -3976,3 +3976,8 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+"Mute checks from “%@”?" = "「%@」の確認をミュートしますか？";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "このサイトの人間確認がまた表示されました。ミュート中はこのサイトの確認画面を表示せず、このサイトのソースは読み込めないことがあります。";
+"Mute for 10 Minutes" = "10 分間ミュート";
+"Mute for 1 Hour" = "1 時間ミュート";
+"Don't Mute" = "ミュートしない";

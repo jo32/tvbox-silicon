@@ -3976,3 +3976,8 @@
 "Unread" = "未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
+"Mute checks from “%@”?" = "要靜音「%@」的人機驗證嗎？";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "這個網站的人機驗證又跳出來了。靜音期間不再跳出它的驗證視窗，這個網站上的來源可能無法載入。";
+"Mute for 10 Minutes" = "靜音 10 分鐘";
+"Mute for 1 Hour" = "靜音 1 小時";
+"Don't Mute" = "不靜音";
