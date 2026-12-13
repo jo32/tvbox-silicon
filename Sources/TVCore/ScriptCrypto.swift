@@ -35,6 +35,40 @@ enum ScriptCrypto {
         throw ScriptHostError("inflate output too large")
     }
 
+    /// zlib compression (RFC 1950): Compression's ZLIB codec writes raw deflate, so the two-byte header and the Adler-32
+    /// that zlib readers (Node, Python) check go around it here.
+    static func deflate(_ input: Data) throws -> Data {
+        var raw = Data([0x03, 0x00]) // an empty final block
+        if !input.isEmpty {
+            var capacity = input.count + input.count / 8 + 1024
+            while true {
+                var output = Data(count: capacity)
+                let written = output.withUnsafeMutableBytes { out in
+                    input.withUnsafeBytes { inp in
+                        compression_encode_buffer(out.bindMemory(to: UInt8.self).baseAddress!, capacity,
+                                                  inp.bindMemory(to: UInt8.self).baseAddress!, input.count, nil, COMPRESSION_ZLIB)
+                    }
+                }
+                if written > 0 && written < capacity { raw = output.prefix(written); break }
+                guard capacity < input.count * 4 + 65536 else { throw ScriptHostError("deflate failed") }
+                capacity *= 2
+            }
+        }
+        var a: UInt32 = 1, b: UInt32 = 0
+        input.withUnsafeBytes { bytes in
+            var index = 0
+            while index < bytes.count {
+                // 5552 bytes is the most that can be summed before the 32-bit sums overflow (zlib's NMAX).
+                let end = min(index + 5552, bytes.count)
+                for byte in bytes[index..<end] { a += UInt32(byte); b += a }
+                a %= 65521; b %= 65521
+                index = end
+            }
+        }
+        let adler = (b << 16) | a
+        return Data([0x78, 0x9C]) + raw + Data([UInt8(adler >> 24), UInt8(adler >> 16 & 0xFF), UInt8(adler >> 8 & 0xFF), UInt8(adler & 0xFF)])
+    }
+
     static func run(_ json: String) throws -> String {
         let request = try JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
         func bytes(_ name: String) throws -> Data {
