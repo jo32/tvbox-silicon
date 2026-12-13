@@ -1720,6 +1720,8 @@
 "Gestures" = "Gestures";
 "Brightness and Volume" = "Brightness and Volume";
 "Video Page" = "Video Page";
+"Play Series Automatically" = "Play Series Automatically";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.";
 "Play Automatically" = "Play Automatically";
 "Start in Full Screen" = "Start in Full Screen";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "With Play Automatically on, a video of one episode starts as soon as its page opens.";

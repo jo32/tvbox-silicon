@@ -1717,6 +1717,8 @@
 "Gestures" = "ジェスチャ";
 "Brightness and Volume" = "明るさと音量";
 "Video Page" = "動画の詳細ページ";
+"Play Series Automatically" = "シリーズも自動再生";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "「シリーズも自動再生」をオンにすると、複数話の動画も詳細ページを開くとすぐに、前回止めた話または第1話から再生されます。";
 "Play Automatically" = "自動再生";
 "Start in Full Screen" = "再生開始時にフルスクリーン";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "「自動再生」をオンにすると、1話だけの動画は詳細ページを開くとすぐに再生されます。";
