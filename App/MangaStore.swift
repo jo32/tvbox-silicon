@@ -56,6 +56,17 @@ import TVCore
         didSet { UserDefaults.standard.set(pageWarmth, forKey: "manga.pageWarmth") }
     }
 
+    /// What a double tap zooms to: the viewer's choice once made, else the platform's own (`builtIn`).
+    func doubleTapZoom(builtIn: Double) -> Double {
+        UserDefaults.standard.object(forKey: "manga.pageZoomFactor") == nil ? builtIn : pageZoomFactor
+    }
+    /// Page Adjustments' Reset: the reader as it is by default.
+    func resetPageAdjustments() {
+        pageBrightness = 1; pageWarmth = 0; prefetchAhead = 0; pageZoomFactor = 2.5
+        for key in ["manga.pageBrightness", "manga.pageWarmth", "manga.prefetchAhead", "manga.pageZoomFactor"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
     /// Magnification a double-tap zooms a page to, clamped to the pinch limit of 4.
     var pageZoomFactor = min(4, max(1.5, UserDefaults.standard.object(forKey: "manga.pageZoomFactor") as? Double ?? 2.5)) {
         didSet { UserDefaults.standard.set(pageZoomFactor, forKey: "manga.pageZoomFactor") }
