@@ -298,7 +298,7 @@ import TVCore
         await MangaSources.shared.remove(key)
         reloadSources()
     }
-    func addRepository(_ url: URL) { MangaSources.shared.addRepository(url); reloadSources() }
+    func addRepository(_ url: URL, name: String? = nil) { MangaSources.shared.addRepository(url, name: name); reloadSources() }
     func removeRepository(_ url: URL) { MangaSources.shared.removeRepository(url); reloadSources() }
     func move(_ offsets: IndexSet, _ destination: Int) { MangaSources.shared.move(fromOffsets: offsets, toOffset: destination); reloadSources() }
 }
