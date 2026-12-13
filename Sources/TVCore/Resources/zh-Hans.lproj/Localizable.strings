@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "主力、备用、朋友分享";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "订阅地址（TVBox JSON、M3U 或 TXT）";
 "Subscription URL" = "订阅地址";
+"Mute checks from “%@”?" = "要静音“%@”的人机验证吗？";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "这个网站的人机验证又弹出来了。静音期间不再弹出它的验证窗口，这个网站上的源可能无法加载。";
+"Mute for 10 Minutes" = "静音 10 分钟";
+"Mute for 1 Hour" = "静音 1 小时";
+"Don't Mute" = "不静音";
 "Save and Refresh" = "保存并更新订阅";
 "Use Default URL" = "使用默认地址";
 "Current subscription: %@" = "当前订阅：%@";
@@ -3976,8 +3981,3 @@
 "Unread" = "未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
-"Mute checks from “%@”?" = "要静音“%@”的人机验证吗？";
-"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "这个网站的人机验证又弹出来了。静音期间不再弹出它的验证窗口，这个网站上的源可能无法加载。";
-"Mute for 10 Minutes" = "静音 10 分钟";
-"Mute for 1 Hour" = "静音 1 小时";
-"Don't Mute" = "不静音";

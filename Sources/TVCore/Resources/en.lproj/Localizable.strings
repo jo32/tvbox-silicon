@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "Subscription URL (TVBox JSON, M3U or TXT)";
 "Subscription URL" = "Subscription URL";
+"Mute checks from “%@”?" = "Mute checks from “%@”?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.";
+"Mute for 10 Minutes" = "Mute for 10 Minutes";
+"Mute for 1 Hour" = "Mute for 1 Hour";
+"Don't Mute" = "Don't Mute";
 "Save and Refresh" = "Save and Refresh";
 "Use Default URL" = "Use Default URL";
 "Current subscription: %@" = "Current subscription: %@";
@@ -3976,8 +3981,3 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
-"Mute checks from “%@”?" = "Mute checks from “%@”?";
-"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.";
-"Mute for 10 Minutes" = "Mute for 10 Minutes";
-"Mute for 1 Hour" = "Mute for 1 Hour";
-"Don't Mute" = "Don't Mute";
