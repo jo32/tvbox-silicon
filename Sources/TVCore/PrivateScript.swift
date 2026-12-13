@@ -68,7 +68,7 @@ public enum PrivateScript {
 
     /// The key scripts are sealed to unless another is named: the one Yingxia releases open, as `yingxia encrypt`'s
     /// default. A debug build seals to it too, so what it makes opens for everyone; a debug build opens it only when it
-    /// was built with the release keys (Scripts/embed-script-keys.py).
+    /// was built with the release keys (Scripts/generate-script-vault.sh).
     public static let releaseKeyID = "k1"
 
     /// The public halves of the keys the app opens, as in Tools/yingxia-cli/src/private-script.mjs. Sealing needs no more.
@@ -132,33 +132,17 @@ public enum PrivateScript {
         return (Header(language: language, keyID: String(parts[2])), parts[3])
     }
 
-    /// The keys this build opens: those the build bundled (Scripts/embed-script-keys.py), and in debug builds the
-    /// development key, whose private half is public so that anyone can test (Tools/yingxia-cli/src/private-script.mjs).
+    /// The keys this build opens: the release key(s) embedded by the build-injected vault (``BundledScriptVault``,
+    /// whose source lives in the private yingxia-accounts repo, not here), and in debug builds the development key,
+    /// whose private half is public so anyone can test (Tools/yingxia-cli/src/private-script.mjs).
+    /// See Docs/PRIVATE_SCRIPTS.md.
     static let keys: [String: Curve25519.KeyAgreement.PrivateKey] = {
-        var keys: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
+        var keys = BundledScriptVault.releaseKeys()
         #if DEBUG
         keys["dev"] = Data(base64Encoded: developmentKey).flatMap { try? .init(rawRepresentation: $0) }
         #endif
-        if let file = Bundle.main.url(forResource: "ScriptKeys", withExtension: "dat"),
-           let text = try? String(contentsOf: file, encoding: .utf8) {
-            keys.merge(unpack(text)) { _, bundled in bundled }
-        }
         return keys
     }()
 
     static let developmentKey = "uMtYJqOdl1Csrau3GJ+Gtb19UTvqhLwDIKEMmFMT2FI="
-
-    /// ScriptKeys.dat: a `<key id> <base64>` line per key, each key XORed with SHA-256("yingxia-script-key|<key id>").
-    /// That only keeps the keys out of a plain search of the app; nothing a build ships can keep them secret.
-    static func unpack(_ text: String) -> [String: Curve25519.KeyAgreement.PrivateKey] {
-        var keys: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
-        for line in text.split(whereSeparator: \.isNewline) {
-            let fields = line.split(separator: " ")
-            guard fields.count == 2, let masked = Data(base64Encoded: String(fields[1])), masked.count == 32 else { continue }
-            let mask = SHA256.hash(data: Data("yingxia-script-key|\(fields[0])".utf8))
-            let raw = Data(zip(masked, mask).map { $0 ^ $1 })
-            if let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) { keys[String(fields[0])] = key }
-        }
-        return keys
-    }
 }
