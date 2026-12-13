@@ -9,7 +9,7 @@ struct TVSRenderer {
     ASS_Library *library;
     ASS_Renderer *renderer;
     ASS_Track *track;
-    /// Fonts were added since libass last looked: it looks again before the next render.
+    /// Fonts were added since libass last looked: it looks again when prepared, or before the next render.
     int fontsChanged;
     /// The last render's frame and picture sizes: a new size draws again even when the subtitles didn't change.
     int width, height, videoWidth, videoHeight;
@@ -100,6 +100,21 @@ int tvs_ass_event_count(const TVSRenderer *renderer) {
     return renderer && renderer->track ? renderer->track->n_events : 0;
 }
 
+/// libass looks at the fonts again when any were added since it last did, which scans the system's fonts through
+/// CoreText. Returns whether it looked.
+static int refresh_fonts(TVSRenderer *renderer) {
+    if (!renderer->fontsChanged) return 0;
+    // CoreText finds the system's fonts; Helvetica is on every Apple system, and a glyph it lacks (Chinese,
+    // Japanese, Arabic...) comes from CoreText's fallback.
+    ass_set_fonts(renderer->renderer, NULL, "Helvetica", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
+    renderer->fontsChanged = 0;
+    return 1;
+}
+
+void tvs_ass_prepare_fonts(TVSRenderer *renderer) {
+    if (renderer) refresh_fonts(renderer);
+}
+
 /// Lays one libass bitmap (an alpha mask in one colour) over the premultiplied BGRA picture, whose top left is
 /// `left`, `top` in the frame.
 static void blend(const ASS_Image *image, int left, int top, uint8_t *pixels, int stride) {
@@ -149,13 +164,8 @@ int tvs_ass_render_inset(TVSRenderer *renderer, int64_t time, int width, int hei
         renderer->videoWidth = videoWidth; renderer->videoHeight = videoHeight;
         renderer->top = insetTop; renderer->bottom = insetBottom; renderer->left = insetLeft; renderer->right = insetRight;
     }
-    if (renderer->fontsChanged) {
-        // CoreText finds the system's fonts; Helvetica is on every Apple system, and a glyph it lacks (Chinese,
-        // Japanese, Arabic...) comes from CoreText's fallback.
-        ass_set_fonts(renderer->renderer, NULL, "Helvetica", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
-        renderer->fontsChanged = 0;
-        resized = 1;
-    }
+    // The fallback for fonts added since the renderer was prepared: preparing moves the scan off the first frame.
+    if (refresh_fonts(renderer)) resized = 1;
     int change = 0;
     ASS_Image *images = ass_render_frame(renderer->renderer, renderer->track, time, &change);
     if (!images) {

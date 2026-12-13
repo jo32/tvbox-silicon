@@ -183,6 +183,9 @@ public final class ASSRenderer: StyledSubtitleSource, @unchecked Sendable {
             tvs_ass_free(renderer)
             return nil
         }
+        // The system-font scan happens now, while the renderer is made, not inside the first frame (#5086 item 13).
+        // The script's own [Fonts] are in by here: loading extracted them, and the attachments went in above.
+        tvs_ass_prepare_fonts(renderer)
         self.renderer = renderer
         track = nil
     }
@@ -195,6 +198,8 @@ public final class ASSRenderer: StyledSubtitleSource, @unchecked Sendable {
             tvs_ass_begin(renderer, raw.bindMemory(to: CChar.self).baseAddress, Int32(raw.count))
         }
         guard status == 0 else { tvs_ass_free(renderer); return nil }
+        // As above: the file's fonts went in before the header, so the scan can happen now (#5086 item 13).
+        tvs_ass_prepare_fonts(renderer)
         self.renderer = renderer
         self.track = track
     }

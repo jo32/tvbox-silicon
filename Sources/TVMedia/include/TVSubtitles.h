@@ -33,6 +33,10 @@ int tvs_ass_begin(TVSRenderer *renderer, const char *header, int size);
 /// The same ReadOrder twice is kept once.
 void tvs_ass_event(TVSRenderer *renderer, const char *data, int size, int64_t start, int64_t duration);
 int tvs_ass_event_count(const TVSRenderer *renderer);
+/// Looks at the fonts now (the system's, a script's [Fonts] section and any added), instead of inside the first
+/// render: scanning the system's fonts is the slow part, so call this while the renderer is made, off the main and
+/// render threads. Fonts added afterwards are still picked up by the next render.
+void tvs_ass_prepare_fonts(TVSRenderer *renderer);
 /// Draws what shows at `time` on a frame `width` × `height` pixels showing a picture `videoWidth` × `videoHeight`
 /// big (0: the frame's). Returns 1 with `image` when it differs from the last render, 0 when it is the same (and
 /// `image` is untouched), -1 on failure.
