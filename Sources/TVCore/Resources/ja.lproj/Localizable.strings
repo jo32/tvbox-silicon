@@ -1230,6 +1230,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
 "Connecting to %@" = "%@ に接続しています";
@@ -1774,6 +1775,7 @@
 "Enter an address that starts with http:// or https://." = "http:// または https:// で始まるアドレスを入力してください。";
 "Subtitle Files" = "字幕ファイル";
 "Secondary Subtitles" = "第2字幕";
+"Player Engine" = "再生エンジン";
 "Add Secondary Subtitles from Address" = "アドレスから第2字幕を追加";
 "Search Secondary Subtitles" = "第2字幕を検索";
 "%@ (loading)" = "%@（読み込み中）";

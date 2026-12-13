@@ -418,6 +418,8 @@ public struct CatalogClient: Sendable {
     /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
     private func request(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
+        // Its proxy addresses (`getProxy()`) go to this source from now on, the posters of this very answer among them.
+        if answersOwnProxy { SpiderProxy.note(self) }
         do {
             let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
@@ -436,10 +438,17 @@ public struct CatalogClient: Sendable {
             throw error
         }
     }
+    /// A JavaScript source run as a script (not a CatPawOpen bundle, which serves its own proxy), whose `getProxy()`
+    /// addresses its own `proxy(params)` answers (SpiderProxy).
+    var answersOwnProxy: Bool {
+        site.runtime == .javascript && site.raw["catPawOpen"] == nil && !site.isCloudFiles && !site.isTelegram
+    }
     /// The source's JAR spider's answer to a query on Android TVBox's local proxy (`do=live&…`), which a
     /// subscription's live playlists can point at (`LoopbackPlaylist`). FongMi hands these to the archive's
     /// `Proxy.proxy`, and to the spider's own `proxy` for `do=jar`; the plugin runtime does the same.
     func spiderProxy(_ query: String) async throws -> LoopbackPlaylist.Answer {
+        // A JavaScript source's own proxy (`getProxy()`, SpiderProxy) is its script's `proxy(params)`.
+        if answersOwnProxy { return try LoopbackPlaylist.Answer(try await performCall(["proxy": query])) }
         guard site.runtime == .jar, EmbeddedJarHost.available, let archive = try site.pluginURL(origin: origin, fallback: jarURL) else {
             throw LoopbackPlaylist.needsPlugin
         }

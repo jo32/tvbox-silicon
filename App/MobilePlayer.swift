@@ -112,8 +112,8 @@ struct MobilePlayerView: View {
             danmakuEmpty: session.danmaku.isEmpty,
             qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
-            trackAudio: (tracks.audio?.options.count ?? 0) > 1,
-            subtitleDelay: session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true),
+            trackAudio: hasTrackAudio,
+            subtitleDelay: session.externalSubtitles.selected == nil && hasOwnSubtitles,
             speed: !session.isLive && !session.hasTimeline,
             skips: session.canSkip && !session.isLive)
         frozenFontSize = session.catalogDanmaku.fontSize
@@ -137,7 +137,7 @@ struct MobilePlayerView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.player.seek(to: CMTime(seconds: reached, preferredTimescale: 600)) }
+            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -240,6 +240,13 @@ struct MobilePlayerView: View {
                     session.player.audiovisualBackgroundPlaybackPolicy = on ? .continuesIfPossible : .automatic
                 }
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
+            // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
+            if let mpv = session.mpv {
+                MPVSurface(playback: mpv)
+                    .pictureFrame(picture)
+                    .pictureZoom(zoom).playerBleed(!inline)
+                    .allowsHitTesting(false)
+            }
             // The enhanced picture covers the layer's own, under everything else.
             // Bled outside the zoom's clip, as the layer is, so the clip is the whole screen's and not the safe area's.
             EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
@@ -347,6 +354,10 @@ struct MobilePlayerView: View {
                   size.width > 0, size.height > 0 else { return }
             decidedCacheOrientation = true
             if size.width != size.height { PlayerOrientation.set(landscape: size.width > size.height) }
+        }
+        // The seek bar follows whichever engine plays (`MPVPlayback`).
+        .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
         .onAppear {
             clock.attach(session.player)
@@ -1264,7 +1275,7 @@ struct MobilePlayerView: View {
                 }
             } else {
                 PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
-                    session.player.pause()
+                    session.pausePlayback()
                     playingOn = receiver
                 }
             }
@@ -1435,7 +1446,9 @@ struct MobilePlayerView: View {
         AnyView(Group {
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
-            if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
+            if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
+                Menu { MPVAudioPicker(session: session, playback: mpv) } label: { Label(L10n.text("Audio"), systemImage: "speaker.wave.2") }
+            } else if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
                 Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                         ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
@@ -1456,6 +1469,7 @@ struct MobilePlayerView: View {
                 if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
             }
             // With a seek bar the speed has its own button beside it (`speedButton`).
+            if !session.isLive { PlayerEngineMenu(session: session) }
             if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
                 Menu { speedPicker } label: { Label(L10n.text("Playback Speed"), systemImage: "speedometer") }
             }
@@ -1521,13 +1535,26 @@ struct MobilePlayerView: View {
 
     /// The delay applies to the item's own subtitles; a file's has its own (#599).
     private var subtitleDelayOffered: Bool {
-        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true))
+        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && hasOwnSubtitles)
+    }
+
+    /// The file has subtitles of its own: AVPlayer's legible options, or mpv's tracks.
+    private var hasOwnSubtitles: Bool {
+        if let mpv = session.mpv { return !mpv.subtitleTracks.isEmpty }
+        return !(tracks.legible?.options.isEmpty ?? true)
+    }
+
+    /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
+    private var hasTrackAudio: Bool {
+        if let mpv = session.mpv { return mpv.audioTracks.count > 1 }
+        return (tracks.audio?.options.count ?? 0) > 1
     }
 
     /// Subtitles at the same level as Danmaku (#3650): one tap from the controls instead of two through the options.
     /// Filled while subtitles show, as the danmaku bubble is while comments do.
     private var subtitlesButton: some View {
-        let showing = session.externalSubtitles.selected != nil || tracks.legible.flatMap { tracks.selected(in: $0) } != nil
+        let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
+            ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
         return Menu {
             Group {
                 subtitleItems
@@ -3160,7 +3187,24 @@ private final class AVKitParts: @unchecked Sendable {
         tick(player.currentTime())
     }
 
+    /// Follows the mpv engine instead (`MPVPlayback`), four times a second as with AVPlayer.
+    func attach(_ playback: MPVPlayback) {
+        detach()
+        mpv = playback
+        mpvTicks = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let mpv = self.mpv else { return }
+                if self.scrubbing == nil { self.position = mpv.position }
+                self.duration = mpv.duration
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+    @ObservationIgnored private weak var mpv: MPVPlayback?
+    @ObservationIgnored private var mpvTicks: Task<Void, Never>?
+
     func detach() {
+        mpvTicks?.cancel(); mpvTicks = nil; mpv = nil
         if let token { player?.removeTimeObserver(token) }
         token = nil
         loading = nil
@@ -3172,6 +3216,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// The player's position now, read without waiting for the next tick.
     var currentPosition: Double {
+        if let mpv { return mpv.position }
         let seconds = player?.currentTime().seconds ?? 0
         return seconds.isFinite ? seconds : position
     }
@@ -3241,6 +3286,11 @@ private final class AVKitParts: @unchecked Sendable {
     /// A seek landing up to `tolerance` seconds either side of `seconds` (exact at 0); the bar stays at the target
     /// until it lands, rather than jumping back to the old position, then shows where it landed.
     func seek(to seconds: Double, tolerance: Double = 0) {
+        if let mpv {
+            mpv.seek(to: seconds)
+            position = seconds; scrubbing = nil
+            return
+        }
         guard let player else { scrubbing = nil; return }
         scrubbing = seconds
         let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
@@ -3423,7 +3473,7 @@ private final class AVKitParts: @unchecked Sendable {
             targets.append((command, target))
         }
         on(commands.playCommand) { session, _ in if session.paused { session.togglePlayback() } }
-        on(commands.pauseCommand) { session, _ in session.player.pause() }
+        on(commands.pauseCommand) { session, _ in session.pausePlayback() }
         on(commands.togglePlayPauseCommand) { session, _ in session.togglePlayback() }
         commands.skipForwardCommand.preferredIntervals = [10]
         commands.skipBackwardCommand.preferredIntervals = [10]
@@ -3431,7 +3481,7 @@ private final class AVKitParts: @unchecked Sendable {
         on(commands.skipBackwardCommand) { session, _ in session.skip(-10) }
         on(commands.changePlaybackPositionCommand) { session, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
-            session.player.seek(to: CMTime(seconds: event.positionTime, preferredTimescale: 600))
+            session.seekPlayback(to: event.positionTime)
         }
     }
 
