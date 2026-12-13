@@ -127,6 +127,8 @@ struct GlobalSearchView: View {
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
     @State private var editingSearchSources = false
+    /// Scope revision when the editor opened, so Done re-searches only if the scope actually changed (#6399).
+    @State private var scopeRevisionAtOpen = 0
     /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
     /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
@@ -316,7 +318,8 @@ struct GlobalSearchView: View {
             .screenBackdrop()
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
-            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
+            .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -368,7 +371,8 @@ struct GlobalSearchView: View {
             .scrollDismissesKeyboard(.interactively)
             #endif
             .sheet(isPresented: $showFailures) { failureDetails }
-            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
+            .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.
@@ -1203,6 +1207,21 @@ struct GlobalSearchView: View {
         #if os(tvOS)
         entering = false
         #endif
+        model.search(keyword, config: config) { [store] site in
+            store.leftOutOfSearch(site, origin: config.origin)
+        }
+    }
+
+    /// Changing which sources Global Search asks must re-run the words already on screen with the new scope (#6399).
+    /// Done in the sheet's `onDismiss` only when the scope actually changed, so opening and closing it with no edit
+    /// leaves the current results (and their scroll position) alone. `model.search` re-reads the scope through
+    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources. A run in flight is stopped first.
+    private func resubmitIfScopeChanged() {
+        guard store.searchSources.revision != scopeRevisionAtOpen,
+              !model.keyword.isEmpty, let config = store.subscription else { return }
+        let keyword = model.keyword
+        model.stop()
+        model.draft = keyword
         model.search(keyword, config: config) { [store] site in
             store.leftOutOfSearch(site, origin: config.origin)
         }
