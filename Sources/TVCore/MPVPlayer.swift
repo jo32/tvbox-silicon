@@ -176,13 +176,19 @@ public final class MPVPlayer: @unchecked Sendable {
         command(["seek", String(seconds), relative ? "relative+exact" : "absolute+exact"])
     }
 
+    /// Sends a command without waiting for mpv to run it; nonzero when mpv refused to take it.
+    ///
+    /// Commands and property writes never wait: on tvOS the video output creates its subtitle layer on the main
+    /// thread with `dispatch_sync` while it starts, so a caller on the main thread waiting for mpv's core then
+    /// would deadlock the app (a black, frozen screen on load). Reads (`double`, `flag`, ...) do wait: call them on the
+    /// main thread only once the first frame is out.
     @discardableResult
     public func command(_ arguments: [String]) -> Int32 {
         guard let mpv = current() else { return MPV_ERROR_UNINITIALIZED.rawValue }
         var strings: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
         defer { strings.forEach { free($0) } }
         return strings.withUnsafeMutableBufferPointer { buffer in
-            buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) { mpv_command(mpv, $0) }
+            buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) { mpv_command_async(mpv, 0, $0) }
         }
     }
 
@@ -210,9 +216,13 @@ public final class MPVPlayer: @unchecked Sendable {
         return mpv_get_property(mpv, name, MPV_FORMAT_FLAG, &value) >= 0 ? value != 0 : nil
     }
 
+    /// Sets a property without waiting for mpv (see `command`).
     public func setProperty(_ name: String, _ value: String) {
         guard let mpv = current() else { return }
-        mpv_set_property_string(mpv, name, value)
+        value.withCString { text in
+            var pointer: UnsafePointer<CChar>? = text
+            _ = withUnsafeMutablePointer(to: &pointer) { mpv_set_property_async(mpv, 0, name, MPV_FORMAT_STRING, $0) }
+        }
     }
 
     private func current() -> OpaquePointer? {

@@ -89,7 +89,8 @@ final class MPVPlayback {
                 // Twenty times a second while subtitles follow it; the views' position only every quarter second.
                 let fast = self.subtitleClock != nil
                 ticks += 1
-                if let time = self.player?.double("time-pos"), time.isFinite {
+                // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
+                if self.started, let time = self.player?.double("time-pos"), time.isFinite {
                     if !fast || ticks % 5 == 0 { self.position = max(0, time) }
                     self.subtitleClock?(max(0, time))
                 }
@@ -102,7 +103,7 @@ final class MPVPlayback {
     func stop() {
         clock?.cancel(); clock = nil
         guard let player else { return }
-        Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(player.int("frame-drop-count") ?? -1)")
+        Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
         player.stop()
         self.player = nil
         onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil
@@ -388,31 +389,37 @@ struct TVMPVPlayerView: View {
 private struct TVMPVTrackPanel: View {
     let session: PlaybackSession
     let playback: MPVPlayback
+    /// The row with focus: "sub:<id>", "sub:off" or "audio:<id>". It starts on the subtitle playing.
+    @FocusState private var focus: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 48) {
             if !playback.subtitleTracks.isEmpty {
                 let tracks = playback.subtitleTracks, names = MPVTrack.names(tracks)
                 let selected = session.externalSubtitles.selected == nil ? playback.selectedSubtitle : -1
-                column(L10n.text("Subtitles"), rows: [(Int?.none, L10n.text("Off"))] + tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
+                column(L10n.text("Subtitles"), kind: "sub", rows: [(Int?.none, L10n.text("Off"))] + tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
                        selected: selected) { session.chooseMPVSubtitle($0) }
             }
             if playback.audioTracks.count > 1 {
                 let tracks = playback.audioTracks, names = MPVTrack.names(tracks)
-                column(L10n.text("Audio"), rows: tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
+                column(L10n.text("Audio"), kind: "audio", rows: tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
                        selected: playback.selectedAudio) { if let id = $0 { session.chooseMPVAudio(id) } }
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 28)
-        .frame(maxWidth: .infinity, maxHeight: 520, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
         .environment(\.colorScheme, .dark)
         .padding(.horizontal, 80).padding(.bottom, 60)
         .focusSection()
         .accessibilityIdentifier("player.mpv.tracks")
+        .onAppear {
+            focus = playback.subtitleTracks.isEmpty ? playback.selectedAudio.map { "audio:\($0)" }
+                : session.externalSubtitles.selected == nil ? "sub:" + (playback.selectedSubtitle.map(String.init) ?? "off") : "sub:off"
+        }
     }
 
-    private func column(_ title: String, rows: [(id: Int?, name: String)], selected: Int?, choose: @escaping (Int?) -> Void) -> some View {
+    private func column(_ title: String, kind: String, rows: [(id: Int?, name: String)], selected: Int?, choose: @escaping (Int?) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline).foregroundStyle(.secondary).padding(.leading, 40)
             ScrollView {
@@ -425,10 +432,14 @@ private struct TVMPVTrackPanel: View {
                             }
                         }
                         .glassRow()
+                        .focused($focus, equals: "\(kind):" + (row.id.map(String.init) ?? "off"))
                     }
                 }
                 .glassRowInsets()
             }
+            // As tall as its rows, up to about eight of them; longer lists scroll.
+            .frame(maxHeight: 440)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 640, alignment: .leading)
         .focusSection()
