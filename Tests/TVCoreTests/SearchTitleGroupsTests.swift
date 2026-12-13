@@ -169,3 +169,24 @@ private struct ScriptedClient: AgentModelClient {
         #expect(kept.matching == plain.matching && kept.other == plain.other)
     }
 }
+
+@Test func exactTitlesAreTheWorkItself() {
+    #expect(SearchTitleGroups.isExact(title: "凡人修仙传", keyword: "凡人修仙传"))
+    // Bracketed notes, quality/language tags, a set-off year and script/punctuation differences still count.
+    #expect(SearchTitleGroups.isExact(title: "凡人修仙傳【4K高码】", keyword: "凡人修仙传"))
+    #expect(SearchTitleGroups.isExact(title: "凡人 修仙传 [国语]", keyword: "凡人修仙传"))
+    #expect(SearchTitleGroups.isExact(title: "欢迎来龙餐馆（2026）+高清版", keyword: "欢迎来龙餐馆"))
+    #expect(SearchTitleGroups.isExact(title: "Mission: Impossible", keyword: "mission impossible"))
+    // A season past the first, on either side, is still the work that was searched for.
+    #expect(SearchTitleGroups.isExact(title: "凡人修仙传 第二季", keyword: "凡人修仙传"))
+    #expect(SearchTitleGroups.isExact(title: "凡人修仙传", keyword: "凡人修仙传第二季"))
+}
+
+@Test func looselyRelatedTitlesAreNotExact() {
+    #expect(!SearchTitleGroups.isExact(title: "凡人修仙传之仙界篇", keyword: "凡人修仙传"))
+    #expect(!SearchTitleGroups.isExact(title: "凡人", keyword: "凡人修仙传"))
+    // An alias or another language's name is not exact, however right the copy is.
+    #expect(!SearchTitleGroups.isExact(title: "Avengers: Endgame", keyword: "复仇者联盟4"))
+    #expect(!SearchTitleGroups.isExact(title: "完全不同", keyword: "凡人修仙传"))
+    #expect(!SearchTitleGroups.isExact(title: "凡人修仙传", keyword: ""))
+}

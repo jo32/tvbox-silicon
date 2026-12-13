@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "Subscription URL (TVBox JSON, M3U or TXT)";
 "Subscription URL" = "Subscription URL";
+"Mute checks from “%@”?" = "Mute checks from “%@”?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.";
+"Mute for 10 Minutes" = "Mute for 10 Minutes";
+"Mute for 1 Hour" = "Mute for 1 Hour";
+"Don't Mute" = "Don't Mute";
 "Save and Refresh" = "Save and Refresh";
 "Use Default URL" = "Use Default URL";
 "Current subscription: %@" = "Current subscription: %@";
@@ -1505,7 +1510,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "This extension plays songs through an LX Music source. Add one in Music Settings.";
 "None of your LX Music sources plays this song's catalog." = "None of your LX Music sources plays this song's catalog.";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "This extension asks an LX Music source for something Yingxia doesn't support.";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust.";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust.";
 "Douban Hot Lists" = "Douban Hot Lists";
 "Douban Hot Movies" = "Douban Hot Movies";
 "Douban Hot Series" = "Douban Hot Series";
@@ -3054,6 +3059,11 @@
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
+"Exact Titles" = "Exact Titles";
+"Fuzzy Match" = "Fuzzy Match";
+"No Exact Matches" = "No Exact Matches";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.";
+"Show All Results" = "Show All Results";
 "View Options" = "View Options";
 "Leave Out Unticked" = "Leave Out Unticked";
 "Only Ticked" = "Only Ticked";
@@ -3980,3 +3990,4 @@
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
+"Turned Off" = "Turned Off";

@@ -194,6 +194,83 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(model.sections.isEmpty)
 }
 
+private actor TestMusicPython: MusicPythonServing {
+    var calls: [String] = []
+
+    func request(id: String, script: String, function: String, argument: String, seconds: Double) async throws -> String {
+        guard script.contains("ExampleMusicClient") else { throw MusicProviderError.noResource }
+        calls.append(function)
+        switch function {
+        case "describe": return #"{"name":"ExampleMusicClient"}"#
+        case "search":
+            let value = MusicExtensionItems.json(argument)
+            #expect(value?["text"]?.string == "晴天" && value?["page"]?.int == 2)
+            return #"{"list":[{"id":"7","name":"晴天","artist":"A/B","ext":{"id":"7","text":"晴天","page":2}}]}"#
+        case "getSongInfo":
+            #expect(MusicExtensionItems.json(argument)?["id"]?.string == "7")
+            return #"{"url":"https://example.org/7.mp3","headers":{"Referer":"https://example.org/"}}"#
+        default: throw MusicProviderError.noResource
+        }
+    }
+
+    func close(id: String) async {}
+}
+
+@Test @MainActor func musicdlUsesTheExtensionLibraryAndSongChannel() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let python = TestMusicPython()
+    let runtime = MusicExtensionRuntime(library: library, python: python)
+    let script = "from .base import BaseMusicClient\nclass ExampleMusicClient(BaseMusicClient):\n    def search(self, keyword): return []"
+    let item = try await library.add(script: script, origin: nil, runtime: runtime)
+    #expect(item.format == .musicdl && item.name == "ExampleMusicClient" && item.has("search"))
+    let synced = try #require(library.syncValues.values.first)
+    #expect(synced.format == .musicdl && synced.script == script)
+    let catalog = MusicExtensionCatalog(library: library, runtime: runtime)
+    #expect(try await catalog.browseSections().isEmpty)
+    #expect(try await catalog.searchCollections("晴天", kind: .album, page: 1).isEmpty)
+    let results = try await catalog.search("晴天", page: 2)
+    let id = try #require(results.first?.ids[.ext])
+    let provider = try #require(MusicExtensionProvider(library: library, runtime: runtime))
+    let stream = try await provider.resolve(id, platform: .ext, quality: .lossless)
+    #expect(stream.url.absoluteString == "https://example.org/7.mp3" && stream.headers["Referer"] == "https://example.org/")
+    #expect(await python.calls == ["describe", "search", "getSongInfo"])
+    library.setEnabled(item.id, false)
+    #expect(try await catalog.search("晴天", page: 2).isEmpty)
+    await #expect(throws: MusicProviderError.self) { try await provider.resolve(id, platform: .ext, quality: .standard) }
+}
+
+@Test func musicdlDownloadsGitHubFileLinksAndRejectsNonMusicPython() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = try #require(URL(string: "https://github.com/example/project/blob/main/client.py"))
+    let script = try await MusicExtensionLibrary.download(url, transport: ScriptedTransport { request in
+        #expect(request.url?.absoluteString == "https://raw.githubusercontent.com/example/project/main/client.py")
+        return Data("class Spider: pass".utf8)
+    })
+    let python = TestMusicPython()
+    let runtime = MusicExtensionRuntime(library: library, python: python)
+    await #expect(throws: TVError.self) { try await library.add(script: script, origin: url, runtime: runtime) }
+    #expect(library.extensions.isEmpty)
+    #expect(await python.calls.isEmpty)
+}
+
+@Test @MainActor func musicdlSyncRestoresTheRuntimeAndSource() async throws {
+    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), mac = SourceSyncDevice(cloud)
+    defer { phone.clean(); mac.clean() }
+    let script = "from .base import BaseMusicClient\nclass ExampleMusicClient(BaseMusicClient):\n    def search(self, keyword): return []"
+    let runtime = MusicExtensionRuntime(library: phone.extensions, python: TestMusicPython())
+    try await phone.extensions.add(script: script, origin: nil, runtime: runtime)
+    phone.sync.flush()
+    mac.sync.flush()
+    let restored = try #require(mac.extensions.enabled.first)
+    #expect(restored.format == .musicdl)
+    #expect(try await mac.extensions.script(for: restored) == script)
+    let otherRuntime = MusicExtensionRuntime(library: mac.extensions, python: TestMusicPython())
+    let catalog = MusicExtensionCatalog(library: mac.extensions, runtime: otherRuntime)
+    #expect(try await catalog.search("晴天", page: 2).first?.title == "晴天")
+}
+
 @Test func musicExtensionAddedAgainKeepsOneEntry() async throws {
     let (library, folder) = try library()
     defer { try? FileManager.default.removeItem(at: folder) }

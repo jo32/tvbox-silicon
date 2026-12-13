@@ -74,6 +74,7 @@ import Foundation
         backup.watchNowHidden = watchNow.hiddenSections
         backup.sourceGroups = folders.folders
         backup.settings = BackupSettings.read(defaults, keys: BackupSettings.profileKeys)
+        backup.settingsKeys = BackupSettings.profileKeys.keys.sorted()
         return backup
     }
 
@@ -118,7 +119,8 @@ import Foundation
             let groups = mode == .replace ? backupGroups : SourceFolders.merged(folders.folders, backupGroups)
             if groups != folders.folders { folders.adopt(groups); folders.onChange?() }
         }
-        BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode)
+        BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode,
+                             covered: backup.settingsKeys.map(Set.init) ?? BackupSettings.legacyProfileKeys)
         // A subscription in both keeps this device's name and switch: neither says which changed last.
         return BackupMerge.apply(mode, local: local, backup: backup.subscriptions, key: \.address)
     }
