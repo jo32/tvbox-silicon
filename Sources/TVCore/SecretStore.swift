@@ -17,8 +17,8 @@ public struct SecretStoreError: LocalizedError, Sendable {
 /// The Keychain: generic passwords under `service`, never synced, readable after the first unlock (so downloads
 /// and background playback still reach them), restored only from encrypted backups.
 public struct KeychainSecretStore: SecretStore {
-    public let service: String
-    public init(service: String) { self.service = service }
+public let service: String; public let deviceOnly: Bool
+    public init(service: String, deviceOnly: Bool = false) { self.service = service; self.deviceOnly = deviceOnly }
 
     public func data(_ account: String) throws -> Data? {
         var query = base(account)
@@ -38,7 +38,7 @@ public struct KeychainSecretStore: SecretStore {
             return
         }
         // Updated in place, so a crash between a delete and an add can't lose the saved value.
-        let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: deviceOnly ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleAfterFirstUnlock]
         var status = Keychain.update(base(account) as CFDictionary, changes as CFDictionary)
         if status == errSecItemNotFound {
             var item = base(account)
