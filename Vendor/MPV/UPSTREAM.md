@@ -1,0 +1,30 @@
+# mpv and libplacebo
+
+`Scripts/build-apple-mpv.sh` builds libmpv for the second player engine (`Docs/mpv-player-plan.md`) from
+unmodified upstream sources plus the patches in `patches/`, and links it statically. `MPV.xcframework` links to
+the script's output in `build/MPV/`.
+
+| Library | Version | Commit | License |
+|---|---|---|---|
+| [mpv](https://github.com/mpv-player/mpv) | 0.41.0 | `41f6a645068483470267271e1d09966ca3b9f413` | LGPL-2.1-or-later (built with `-Dgpl=false`) |
+| [libplacebo](https://code.videolan.org/videolan/libplacebo) ([GitHub mirror](https://github.com/haasn/libplacebo)) | 7.360.1 | `cee9b076f2c63104ccfd497fa79c39a867293ec4` | LGPL-2.1-or-later |
+
+libplacebo is built without Vulkan, OpenGL, Direct3D, shaderc, glslang or lcms2: mpv needs only its colour and
+Dolby Vision metadata code. mpv links against the app's own FFmpeg (`Vendor/FFmpeg`) and libass (`Vendor/LibASS`).
+
+## Patches
+
+Taken unchanged from Streamyfin's MPVKit fork, [`streamyfin/MPVKit`](https://github.com/streamyfin/MPVKit) tag
+`0.41.0-av5`, `Sources/BuildScripts/patch/libmpv/` (LGPL-3.0 repository; the patched mpv files keep mpv's
+LGPL-2.1-or-later headers):
+
+| Here | Upstream file | What it does |
+|---|---|---|
+| `0001-avfoundation-ao-tvos.patch` | `0003-enable-avfoundation-ao-tvos.patch` | Builds the AVFoundation audio output (`AVSampleBufferAudioRenderer`) on iOS and tvOS. |
+| `0002-avfoundation-video-output.patch` | `0004-avfoundation-video-output.patch` | Adds `vo_avfoundation` (Alex Kim): decoded frames, VideoToolbox ones without a copy, go to an `AVSampleBufferDisplayLayer` with their colour tags, so the system shows HDR or maps it to SDR, and picture in picture works. |
+| `0003-audiounit-clamp-hw-channel-layout.patch` | `0005-audiounit-clamp-hw-channel-layout.patch` | Keeps the AudioUnit output's channel layout within what the route can take. |
+| `0004-audiounit-stereo-when-layout-unavailable.patch` | `0006-audiounit-stereo-when-layout-unavailable.patch` | Falls back to stereo when the route reports no layout. |
+
+The build script also removes three unused libplacebo includes from `vo_avfoundation.m` (Vulkan headers that a
+build without Vulkan doesn't have). MPVKit's other patches (MoltenVK context, Swift build) are for outputs this
+build leaves out.
