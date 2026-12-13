@@ -1232,6 +1232,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
 "Connecting to %@" = "%@ に接続しています";
@@ -1629,6 +1630,7 @@
 "p. %d" = "%d ページ";
 
 "The site is limiting requests right now. Wait a minute, then try again." = "サイトが現在アクセスを制限しています。少し待ってからもう一度お試しください。";
+"Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain." = "このソースへの安全な接続を確立できませんでした。ネットワークまたはプロキシを確認して再試行してください。jsDelivr リポジトリのアドレスの場合は、別のミラードメインをお試しください。";
 "The site asked to slow down. Continuing in %d s…" = "サイトからアクセスを控えるよう求められました。%d 秒後に続行します…";
 "Browse Comics" = "マンガを探す";
 "Add comic sources under Sources › Comic Sources to read comics here." = "配信ソース › コミックソース でソースを追加すると、ここで漫画を読めます。";
@@ -1775,6 +1777,7 @@
 "Enter an address that starts with http:// or https://." = "http:// または https:// で始まるアドレスを入力してください。";
 "Subtitle Files" = "字幕ファイル";
 "Secondary Subtitles" = "第2字幕";
+"Player Engine" = "再生エンジン";
 "Add Secondary Subtitles from Address" = "アドレスから第2字幕を追加";
 "Search Secondary Subtitles" = "第2字幕を検索";
 "%@ (loading)" = "%@（読み込み中）";
@@ -3605,6 +3608,7 @@
 "Delete %lld Songs" = "%lld 曲を削除";
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
+"Custom Order" = "カスタム順";
 "Unknown Artist" = "不明なアーティスト";
 "Unknown Album" = "不明なアルバム";
 "All Artists" = "すべてのアーティスト";
@@ -3888,6 +3892,7 @@
 "Cookies and sign-ins for sources" = "ソース用の Cookie とサインイン情報";
 "Variables" = "変数";
 "Popular on Yingxia" = "映匣で人気";
+"Most Commented on Yingxia" = "映匣で話題のひとこと";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "このバージョンの影匣ではこの非公開スクリプトを開けません。アプリをアップデートしてもう一度お試しください。";
 "This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
 /* Show Who Watched (#5976) */
@@ -3896,3 +3901,73 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
 "Copy Title" = "タイトルをコピー";
+/* Novel reader: Read Aloud (Kokoro voice) */
+"Read Aloud" = "読み上げ";
+"Read Aloud from Here" = "ここから読み上げ";
+"Press and hold a sentence to read from there." = "文を長押しすると、そこから読み上げます。";
+"Starts after the download" = "ダウンロード後に開始";
+"Preparing the voice…" = "音声を準備中…";
+"Stops at %@" = "%@ に停止";
+"Stops at the chapter's end" = "章の終わりで停止";
+"Reading" = "読み上げ中";
+"Previous Sentence" = "前の文";
+"Next Sentence" = "次の文";
+"Stop Reading Aloud" = "読み上げを停止";
+"Voice" = "声";
+"Women" = "女性";
+"Men" = "男性";
+"Female %lld" = "女性 %lld";
+"Male %lld" = "男性 %lld";
+"English · %@" = "英語 · %@";
+"System Voice" = "システムの声";
+"Use System Voice" = "システムの声を使う";
+"%lld Minutes" = "%lld 分";
+"End of Chapter" = "章の終わり";
+"Natural Voice" = "自然な音声";
+"Kokoro reads in a natural voice, right on this device. It downloads once (%@)." = "Kokoro がこのデバイス上で自然な声で読み上げます。ダウンロードは一度だけです（%@）。";
+"Download Voice" = "音声をダウンロード";
+"The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
+"The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The voice model isn't available." = "音声モデルを利用できません。";
+"Simultaneous Searches" = "同時検索数";
+"%@ (Default)" = "%@（デフォルト）";
+"Restore Defaults" = "デフォルトに戻す";
+"How many sources of each kind are searched at once. More finds results sooner, but uses more memory and network." = "種類ごとに同時に検索するソースの数です。多いほど結果が早く出ますが、メモリと通信をより多く使います。";
+/* Encrypt a Script: private scripts made in the app (#6264) */
+"Encrypt a Script" = "スクリプトを暗号化";
+"Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share." = "Python または JavaScript のスパイダーから、共有用の非公開スクリプト（.yxpy、.yxjs）を作ります。";
+"Turn a Python (.py) or JavaScript (.js) spider into a private script that only Yingxia opens. Share the new file, or upload it and point the source's api at it." = "Python（.py）または JavaScript（.js）のスパイダーを、影匣でしか開けない非公開スクリプトにします。新しいファイルをそのまま共有するか、アップロードしてソースの api をそのファイルに向けてください。";
+"Choose a Script…" = "スクリプトを選択…";
+"Choose Another Script…" = "別のスクリプトを選択…";
+"Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "暗号化されるのはスクリプトファイル本体だけで、読み込むモジュールは通常のファイルとして読み込まれます。CatPaw バンドル、JAR スパイダー、複数のファイルでできたプラグインは非公開スクリプトにできません。";
+"Save to Files…" = "「ファイル」に保存…";
+"Save…" = "保存…";
+"Saved." = "保存しました。";
+"Keep the original file: a private script can't be turned back into it." = "元のファイルは残しておいてください。非公開スクリプトを元に戻すことはできません。";
+"This file is already a private script." = "このファイルはすでに非公開スクリプトです。";
+"Choose a Python (.py) or JavaScript (.js) script." = "Python（.py）または JavaScript（.js）のスクリプトを選んでください。";
+"This file is empty, or isn't a script in plain text." = "このファイルは空か、プレーンテキストのスクリプトではありません。";
+/* RSS feeds (#6035) */
+"Added the RSS feed “%@” (%lld articles). Read it in RSS." = "RSS フィード「%@」を追加しました（%lld 件）。RSS で読めます。";
+"“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
+"Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
+"Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
+"This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
+/* RSS section (#6035) */
+"RSS" = "RSS";
+"All Feeds" = "すべてのフィード";
+"No RSS Feeds Yet" = "RSS フィードがまだありません";
+"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "「ソースを追加」に RSS または Atom フィードのアドレス、または OPML リストを貼り付けてください。";
+"No Articles Yet" = "記事がまだありません";
+"Articles from your feeds appear here after they refresh." = "フィードを更新すると記事がここに表示されます。";
+"Mark All as Read" = "すべて既読にする";
+"Remove Feed" = "フィードを削除";
+"Its saved articles and read state are removed too." = "保存された記事と既読状態も削除されます。";
+"Open Original Article" = "元の記事を開く";
+"Original Article" = "元の記事";
+"This article has no text in the feed." = "このフィードには記事の本文がありません。";
+"Untitled Article" = "無題の記事";
+"Unread" = "未読";
+"%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
+"“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";

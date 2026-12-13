@@ -58,6 +58,18 @@ How Unicorn's and Keystone's GPL-2.0 terms apply to apps that embed this runtime
 
 Portions of this software are copyright © 1996-2026 The FreeType Project (https://freetype.org). All rights reserved.
 
+## Second player engine
+
+[mpv](https://mpv.io) 0.41.0 (LGPL-2.1-or-later, built with `-Dgpl=false`) and [libplacebo](https://code.videolan.org/videolan/libplacebo) 7.360.1 (LGPL-2.1-or-later) play files that AVPlayer can't show as they are, such as HDR video on a screen without HDR. `Scripts/build-apple-mpv.sh` builds both from upstream sources plus the patches in `Vendor/MPV/patches` (four from Streamyfin's [MPVKit](https://github.com/streamyfin/MPVKit) fork, including the AVFoundation video output by Alex Kim, and one of ours), against the FFmpeg and libass above, and links them statically; `Vendor/MPV/` keeps the license and an upstream record (`UPSTREAM.md`). As with FFmpeg, the complete source of the app, including that script and the patches, is available under the GPL, so the libraries can be rebuilt and relinked.
+
+## Read Aloud
+
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 (Apache-2.0) runs the novel reader's voice on iPhone, iPad and Mac, on [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2 (MIT, with its third-party notices). Linked with them: kaldi-native-fbank, kaldi-native-io, kaldi-decoder, kaldi-hmm-gmm, kaldifst, OpenFst and simple-sentencepiece (Apache-2.0), KISS FFT (BSD-3-Clause), utf8proc (MIT and Unicode), hclust-cpp (BSD-2-Clause), nlohmann/json (MIT) and Eigen's unmodified headers (MPL-2.0). `Scripts/build-apple-sherpa-onnx.sh` builds them from unmodified upstream sources and links them statically; `Vendor/SherpaOnnx/` keeps their licenses and an upstream record (`UPSTREAM.md`).
+
+On iPhone, iPad and Mac GPUs the voice runs on [MLX Swift](https://github.com/ml-explore/mlx-swift) 0.33.0 (MIT), with Kokoro's network vendored from [mlx-audio-swift](https://github.com/Neywa-Labs/mlx-audio-swift) (MIT, copyright © 2025 Prince Canuma); `Sources/KokoroMLX/` keeps its license and an upstream record (`UPSTREAM.md`).
+
+The voice, [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) by hexgrad (Apache-2.0), is not part of the app; it downloads when a reader asks for it.
+
 ## Reference implementation
 
 The scripts of the recommended sources are not part of this app: the sources service serves them and the app
