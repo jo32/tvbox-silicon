@@ -24,6 +24,10 @@ import TVCore
     var searchDimension: NovelSearchDimension = NovelSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
         didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "novel.searchDimension") }
     }
+    /// How closely a novel search filters source answers.
+    var searchMode: NovelSearchMode = NovelSearchMode(rawValue: UserDefaults.standard.string(forKey: "novel.searchMode") ?? "") ?? .fuzzy {
+        didSet { UserDefaults.standard.set(searchMode.rawValue, forKey: "novel.searchMode") }
+    }
     /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
     /// (big lists hold thousands), but the one being browsed is the one the viewer wants to search in.
     var searchSourceKey: String? {

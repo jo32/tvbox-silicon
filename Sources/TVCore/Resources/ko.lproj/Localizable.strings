@@ -3034,6 +3034,9 @@
 "%g s" = "%g초";
 "Back to Top" = "맨 위로";
 "Search By" = "검색 기준";
+"Search Mode" = "검색 모드";
+"Fuzzy" = "유사";
+"Exact" = "정확";
 "Author" = "저자";
 "Not Available" = "사용할 수 없음";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "이 빌드에는 Trakt 키가 없으므로 Trakt에 로그인할 수 없습니다.";
