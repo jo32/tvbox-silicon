@@ -4198,8 +4198,9 @@ struct PlayerTitleLogo: View {
 }
 
 /// Over the transport bar while it shows, as on iPhone (#758, #520): the title's logo on the left, beside the scrubber's
-/// buttons, and the video's tags on the right, over those buttons. The time sits at the top right (#3424). It draws in
-/// the content overlay, under AVKit's controls and menus, and takes no focus.
+/// buttons, and the video's tags on the right, below the scrubber in line with AVKit's info tabs (Episodes, Find
+/// Danmaku), where they cover less of the picture than over the buttons. The time sits at the top right (#3424). It
+/// draws in the content overlay, under AVKit's controls and menus, and takes no focus.
 struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
@@ -4216,8 +4217,11 @@ struct TVPlayerTitleRow: View {
             PlayerTitleLogo(channel: channel)
                 .padding(.bottom, Metrics.logoBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            // Centred on the info tabs' row whatever the tag size setting: a zero-height line the row stands out of.
             PlaybackBadges(session: session, active: shows)
-                .padding(.bottom, Metrics.tagsBottom)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: 0)
+                .padding(.bottom, Metrics.tagsMiddle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
@@ -4236,9 +4240,9 @@ struct TVPlayerTitleRow: View {
     }
 
     /// From the screen's foot (the overlay ignores the safe area): AVKit's button row over the scrubber spans about
-    /// 215 to 280 points up, inside the 80-point title-safe sides.
+    /// 215 to 280 points up, its info tabs under the scrubber about 48 to 110, inside the 80-point title-safe sides.
     private enum Metrics {
-        static let logoBottom: CGFloat = 230, tagsBottom: CGFloat = 296, replayBottom: CGFloat = 360
+        static let logoBottom: CGFloat = 230, tagsMiddle: CGFloat = 78, replayBottom: CGFloat = 360
         /// The clock's distance from the top, inside the title-safe area.
         static let clockTop: CGFloat = 60
         static let font: CGFloat = 24
