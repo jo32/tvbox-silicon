@@ -3969,3 +3969,10 @@
 "Unread" = "未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
+
+/* NetEase daily picks (#5360) */
+"Daily Picks" = "每日推荐";
+"NetEase Account" = "网易云音乐账号";
+"Sign in to NetEase Music to see your daily picks in Music. Sign-in details stay on this device." = "登录网易云音乐后，可在音乐中查看每日推荐。登录信息只保存在本设备。";
+"Your daily picks appear in Music and refresh each day." = "每日推荐会显示在音乐中，并每天刷新。";
+"Open the NetEase Music app on your phone, scan this code, and confirm the sign-in." = "打开手机上的网易云音乐 App，扫描此二维码并确认登录。";
