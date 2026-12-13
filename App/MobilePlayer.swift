@@ -2141,7 +2141,7 @@ struct SeekBar<Accessory: View>: View {
             }
             .frame(maxWidth: .infinity, minHeight: 32)
             .contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { self.width = $0 }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { changed($0, value: value, duration: duration) }
                 .onEnded { ended($0) })
