@@ -5,6 +5,28 @@ import Testing
 import UniformTypeIdentifiers
 @testable import TVCore
 
+/// The three paged-reading tap choices map only the bottom side(s) to a turn.
+@Test func novelTapTurnZones() {
+    let size = CGSize(width: 400, height: 800)
+    let rightBottom = CGPoint(x: 300, y: 700)
+    let leftBottom = CGPoint(x: 100, y: 700)
+    let middle = CGPoint(x: 200, y: 700)
+    let topRight = CGPoint(x: 300, y: 100)
+
+    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .rightBottom) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .rightBottom) == nil)
+
+    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .leftBottom) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .leftBottom) == nil)
+
+    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .bothSides) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .bothSides) == .next)
+
+    #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, zone: .bothSides) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: topRight, size: size, zone: .rightBottom) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: .zero, zone: .rightBottom) == nil)
+}
+
 /// #1007: chapters shown in the script the reader picks, phrases converted as phrases.
 @Test func novelScriptConvertsBetweenSimplifiedAndTraditional() {
     #expect(NovelScript.traditional.convert("头发很长，后来我们干杯了") == "頭髮很長，後來我們乾杯了")

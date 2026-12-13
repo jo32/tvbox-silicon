@@ -2430,6 +2430,10 @@
 "Slide" = "滑動";
 "Curl" = "仿真";
 "Tap to Turn Pages" = "點按翻頁";
+"Click Turn Zone" = "點擊翻頁區域";
+"Right Bottom" = "右下角";
+"Left Bottom" = "左下角";
+"Left and Right" = "左右兩側";
 "Background Image" = "背景圖片";
 "Custom Font" = "自訂字體";
 "Choose Font…" = "選擇字體…";

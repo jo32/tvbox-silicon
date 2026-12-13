@@ -2433,6 +2433,10 @@
 "Slide" = "滑动";
 "Curl" = "仿真";
 "Tap to Turn Pages" = "点击翻页";
+"Click Turn Zone" = "点击翻页区域";
+"Right Bottom" = "右下角";
+"Left Bottom" = "左下角";
+"Left and Right" = "左右两侧";
 "Background Image" = "背景图片";
 "Custom Font" = "自定字体";
 "Choose Font…" = "选择字体…";

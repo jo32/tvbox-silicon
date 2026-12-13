@@ -2430,6 +2430,10 @@
 "Slide" = "슬라이드";
 "Curl" = "말아 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
+"Click Turn Zone" = "페이지 넘기기 영역";
+"Right Bottom" = "오른쪽 아래";
+"Left Bottom" = "왼쪽 아래";
+"Left and Right" = "양쪽";
 "Background Image" = "배경 이미지";
 "Custom Font" = "사용자 지정 글꼴";
 "Choose Font…" = "글꼴 선택…";

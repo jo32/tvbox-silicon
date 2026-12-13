@@ -66,9 +66,11 @@ import TVCore
     /// iPhone and iPad: pages turn with a curl as in Books (仿真翻页, #1437/#1452) instead of sliding.
     var curl: Bool { didSet { UserDefaults.standard.set(curl, forKey: "novel.curl") } }
     /// A tap in the outer zones turns a page (#3175): in scroll mode the top and bottom 30%, in
-    /// pages mode the left and right 30%. Off, a tap only shows or hides the chrome, so a tap near
+    /// pages mode the configured bottom side. Off, a tap only shows or hides the chrome, so a tap near
     /// the top or bottom never jumps a page by mistake.
     var tapToTurn: Bool { didSet { UserDefaults.standard.set(tapToTurn, forKey: "novel.tapToTurn") } }
+    /// The bottom-side region that turns pages in paged layout.
+    var tapTurnZone: NovelTapTurnZone { didSet { UserDefaults.standard.set(tapTurnZone.rawValue, forKey: "novel.tapTurnZone") } }
     /// The script chapters are shown in (#1007).
     var script: NovelScript { didSet { UserDefaults.standard.set(script.rawValue, forKey: "novel.script") } }
     /// How strongly the background picture shows through the page colour (#1265).
@@ -153,6 +155,7 @@ import TVCore
         verticalMargin = min(Self.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
         curl = defaults.bool(forKey: "novel.curl")
         tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
+        tapTurnZone = NovelTapTurnZone(rawValue: defaults.string(forKey: "novel.tapTurnZone") ?? "") ?? .rightBottom
         // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
         // interface reads Traditional (#1007). Off, the book stays as written.
         script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")

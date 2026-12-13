@@ -1075,9 +1075,11 @@ struct NovelReaderView: View {
             return
         }
         if store.pageTurn == .pages {
-            if location.x < size.width * 0.3 { turn(forward: false) }
-            else if location.x > size.width * 0.7 { turn(forward: true) }
-            else { withAnimation(.smooth(duration: 0.2)) { chrome = true } }
+            switch NovelTapTurnHitTest.pagedDirection(location: location, size: size, zone: store.tapTurnZone) {
+            case .previous: turn(forward: false)
+            case .next: turn(forward: true)
+            case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            }
         } else {
             if location.y < size.height * 0.3 { turn(forward: false) }
             else if location.y > size.height * 0.7 { turn(forward: true) }
@@ -1726,6 +1728,13 @@ struct NovelReaderView: View {
                 settingLabel(L10n.text("Tap to Turn Pages"))
                 Toggle(L10n.text("Tap to Turn Pages"), isOn: $store.tapToTurn).labelsHidden()
                 Spacer(minLength: 0)
+            }
+            if store.tapToTurn, store.pageTurn == .pages {
+                pickerRow(L10n.text("Click Turn Zone"), selection: $store.tapTurnZone) {
+                    ForEach(NovelTapTurnZone.allCases) { zone in
+                        Text(zone.title).tag(zone)
+                    }
+                }
             }
             #endif
             // Chosen with no custom font on this device, the text is in the system font.
