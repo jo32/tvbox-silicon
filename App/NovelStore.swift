@@ -297,6 +297,9 @@ import TVCore
         let oldID = entry.id
         entry.book = book
         entry.chapterIndex = chapter.index; entry.chapterTitle = chapter.title; entry.chapterCount = count
+        // Reading on marks new chapters as seen: the badge never counts more than the chapters after this one,
+        // so reading up to the newest clears it.
+        entry.newChapters = NovelLibrary.ShelfBook.unreadNew(entry.newChapters, count: count, chapterIndex: chapter.index)
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
@@ -307,6 +310,13 @@ import TVCore
     /// without moving the book or touching where reading stopped.
     func syncChapterCount(_ count: Int, for book: NovelBook) {
         guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
+        // A table of contents that grew since the last open means new chapters. Only count it when we had a
+        // known non-zero count before, so the first open of a book doesn't badge every chapter as new.
+        let previous = shelf[index].chapterCount
+        var added = shelf[index].newChapters
+        if previous > 0 && count > previous { added += count - previous }
+        // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
+        shelf[index].newChapters = NovelLibrary.ShelfBook.unreadNew(added, count: count, chapterIndex: shelf[index].chapterIndex)
         shelf[index].chapterCount = count
         saveShelf()
     }
@@ -566,11 +576,15 @@ struct NovelPlainCover: View {
 struct NovelCard: View {
     let book: NovelBook
     var caption: String? = nil
+    /// Chapters added since the reader last opened the book; shown as a badge on the cover.
+    var newChapters: Int = 0
     var body: some View {
         let detail = caption ?? book.author
         #if os(tvOS)
         VStack(spacing: 5) {
-            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { NovelCover(book: book) }
+            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay { NovelCover(book: book) }
+                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
             VStack(spacing: 0) {
                 Text(ContentText.display(book.name)).font(.system(size: 26))
                 Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
@@ -583,6 +597,7 @@ struct NovelCard: View {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -600,9 +615,28 @@ struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
     var caption: String? = nil
+    var newChapters: Int = 0
     var body: some View {
-        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: { NovelCard(book: book, caption: caption) }
-            .cardButton()
+        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
+            NovelCard(book: book, caption: caption, newChapters: newChapters)
+        }
+        .cardButton()
+    }
+}
+
+/// A small badge for chapters added since the reader last opened a book. Hidden at zero.
+struct NovelNewChaptersBadge: View {
+    let count: Int
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(Color.red, in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%lld new chapters", count))
+        }
     }
 }
 
