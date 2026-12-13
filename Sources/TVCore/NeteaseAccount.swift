@@ -152,7 +152,7 @@ enum NeteaseHTTP {
         for (key, value) in http.allHeaderFields {
             headers[String(describing: key).lowercased()] = String(describing: value)
         }
-        return (String(data: data, encoding: .utf8).flatMap(JSONValue.parse), headers)
+        guard let json = String(data: data, encoding: .utf8).flatMap(JSONValue.parse) else { throw NeteaseError.invalidResponse }; return (json, headers)
     }
 
     /// Business JSON: code 301/401 is a typed error, never a credential clear.
