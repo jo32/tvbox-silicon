@@ -23,6 +23,32 @@ struct NovelLine: Identifiable, Hashable {
 }
 
 #if os(iOS)
+/// SwiftUI's full-screen presentation can retain an old status-bar preference until its hosting controllers refresh.
+private struct NovelStatusBarRefresh: UIViewControllerRepresentable {
+    let hidden: Bool
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.isUserInteractionEnabled = false
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        guard context.coordinator.hidden != hidden else { return }
+        context.coordinator.hidden = hidden
+        DispatchQueue.main.async { [weak controller] in
+            var current = controller
+            while let viewController = current {
+                viewController.setNeedsStatusBarAppearanceUpdate()
+                current = viewController.parent
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var hidden: Bool? }
+}
+
 private struct NovelScrollRequest: Equatable {
     let id = UUID()
     let line: String
@@ -700,6 +726,7 @@ struct NovelReaderView: View {
         #if os(iOS)
         .statusBarHidden(!chrome && !store.alwaysShowStatusBar)
         .persistentSystemOverlays(chrome || store.alwaysShowStatusBar ? .automatic : .hidden)
+        .background(NovelStatusBarRefresh(hidden: !chrome && !store.alwaysShowStatusBar))
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
