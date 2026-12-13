@@ -3993,6 +3993,17 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+/* Source Variables › Cookies */
+"Cookies" = "Cookie";
+"Add Cookies" = "Cookieを追加";
+"Delete All Cookies" = "すべてのCookieを削除";
+"Site" = "サイト";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python と JavaScript のソースは、サイトとそのサブドメインへのすべてのリクエストにこれらの Cookie を付け、同じ名前の Cookie を置き換えます。配信設定ごとの Cookie は、すべての配信設定向けの同じ Cookie より優先されます。JAR ソースは送信しません。";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "この配信設定のソースは、サイトとそのサブドメインへのすべてのリクエストにこれらの Cookie を付け、同じ名前の Cookie を置き換えます。";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "アドレスまたはドメイン（例：haijiao.com）。サブドメインにも Cookie が送られます。貼り付ける各行の先頭にサイトを書くこともできます：example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "1つでも複数でも貼り付けられます：; または改行で区切った name=value、Cookie ヘッダ、cookies.txt ファイル、ブラウザ拡張機能が書き出した JSON。保存済みの同じ名前の Cookie は新しい値になり、ほかはそのまま残ります。";
+"Enter the site these cookies are for, for example haijiao.com." = "これらの Cookie を使うサイトを入力してください（例：haijiao.com）。";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "Cookie が見つかりません。name=value、Cookie ヘッダ、cookies.txt ファイル、または JSON の書き出しを貼り付けてください。";
 /* Show Who Watched on Title Pages (#6311, #6312) */
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";

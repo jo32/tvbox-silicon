@@ -170,6 +170,7 @@ public actor DriveAccess {
     private let saveAccounts: @Sendable (CloudDriveAccounts) throws -> Void
     private let ask: @Sendable (DriveAccessRequest) async -> Bool?
     private let loadVariables: @Sendable () -> [SourceVariable]
+    private let loadCookies: @Sendable () -> [SourceCookie]
     private var cache: [String: DriveGrant]?
     private var asking: [String: Task<Bool?, Never>] = [:]
 
@@ -177,13 +178,15 @@ public actor DriveAccess {
          loadAccounts: @escaping @Sendable () -> CloudDriveAccounts = { (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts() },
          saveAccounts: @escaping @Sendable (CloudDriveAccounts) throws -> Void = { try $0.save() },
          ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
-         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] }) {
+         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] },
+         loadCookies: @escaping @Sendable () -> [SourceCookie] = { (try? SourceCookies.load()) ?? [] }) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.loadAccounts = loadAccounts
         self.saveAccounts = saveAccounts
         self.ask = ask
         self.loadVariables = loadVariables
+        self.loadCookies = loadCookies
     }
 
     /// Every subscription the viewer answered for, by name.
@@ -208,7 +211,8 @@ public actor DriveAccess {
     }
 
     /// Starts a call for a source of the subscription at `config`, with the sign-ins it may read.
-    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key.
+    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key, and the viewer's
+    /// cookies for the hosts to send (`SourceCookies.payloadKey`).
     public func begin(config: URL) -> DriveCall {
         let address = config.absoluteString
         var values: [String: String] = [:]
@@ -220,6 +224,7 @@ public actor DriveAccess {
             }
         }
         values.merge(SourceVariables.values(for: address, in: loadVariables())) { _, own in own }
+        values[SourceCookies.payloadKey] = SourceCookies.payload(for: address, in: loadCookies())
         return DriveCall(config: address, values: values)
     }
 
