@@ -12,6 +12,10 @@ import CoreAudio
     /// The mpv engine while it plays the episode instead of `player` (`MPVPlayback`): a file the repackager would
     /// otherwise convert from HDR to SDR. Play, pause, seeks, speed and volume go to it; `player` stays empty.
     private(set) var mpv: MPVPlayback?
+    #if os(tvOS)
+    /// AVKit's player drives mpv through a stand-in item on Apple TV (`MPVStandInSync`).
+    @ObservationIgnored private var mpvStandIn: MPVStandInSync?
+    #endif
     @ObservationIgnored private var mpvSoundObservations: [NSKeyValueObservation] = []
     /// mpv failed on this episode: it plays converted, through AVPlayer, as before.
     @ObservationIgnored private var mpvFailed = false
@@ -1935,7 +1939,7 @@ import CoreAudio
         jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
             let jumped = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
-                guard let self, let jumped, let item = self.player.currentItem, ObjectIdentifier(item) == jumped else { return }
+                guard let self, self.mpv == nil, let jumped, let item = self.player.currentItem, ObjectIdentifier(item) == jumped else { return }
                 let seconds = self.player.currentTime().seconds
                 if self.clockMark?.jumped(to: seconds, at: ProcessInfo.processInfo.systemUptime) == true { self.resumeAfterJump() }
                 self.markClock()
@@ -4839,6 +4843,9 @@ extension PlaybackSession {
             #endif
         }
         followSubtitleDelay()
+        #if os(tvOS)
+        standInForMPV(playback, generation: active)
+        #endif
         playback.onFirstFrame = { [weak self] in
             guard let self, self.generation == active else { return }
             self.loading = false; self.buffering = false
@@ -4926,9 +4933,74 @@ extension PlaybackSession {
 
     fileprivate func stopMPV() {
         mpvSoundObservations = []
+        #if os(tvOS)
+        if let standIn = mpvStandIn {
+            standIn.stop()
+            if player.currentItem === standIn.item { player.replaceCurrentItem(with: nil) }
+            mpvStandIn = nil
+        }
+        #endif
         guard let mpv else { return }
         mpv.stop()
         self.mpv = nil
+    }
+
+    #if os(tvOS)
+    /// AVKit's player, with all its controls, over mpv: once mpv knows the file's length, a stand-in of that length
+    /// becomes the AVPlayer's item and `MPVStandInSync` ties the two together.
+    private func standInForMPV(_ playback: MPVPlayback, generation active: UUID) {
+        Task { [weak self] in
+            var waited = 0
+            while playback.duration <= 0, waited < 600 {
+                try? await Task.sleep(for: .milliseconds(100))
+                waited += 1
+                guard let self, self.mpv === playback, self.generation == active else { return }
+            }
+            guard playback.duration > 0 else { return }
+            do {
+                // A second longer than the file: mpv's own end (`onEnd`) ends the episode, never the stand-in's.
+                let item = try await MPVStandInItem.make(duration: playback.duration + 1)
+                guard let self, self.mpv === playback, self.generation == active else { return }
+                self.player.actionAtItemEnd = .pause
+                self.player.replaceCurrentItem(with: item)
+                self.mpvStandIn = MPVStandInSync(item: item, player: self.player, playback: playback)
+                Diagnostics.shared.record(.info, "mpv", "stand-in length=\(Int(playback.duration))s")
+            } catch {
+                Diagnostics.shared.failure("mpv", "stand-in", error)
+            }
+        }
+    }
+    #endif
+
+    /// The engine picked in the player's menu (`PlayerEngine`), kept for the next video; the episode playing opens
+    /// again in it from where it is.
+    func switchEngine(to engine: PlayerEngine) {
+        guard engine != PlayerEngine.current else { return }
+        PlayerEngine.current = engine
+        guard let channel = playing, !isLive else { return }
+        let resume = currentSeconds
+        let active = generation
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
+        stopMPV()
+        mpvFailed = false
+        detachItem()
+        if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
+        if resume.isFinite, resume > 1 { pendingResume = resume }
+        showsPicture = false; loading = true
+        sampler?.cancel(); sampler = nil
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let prepared: Prepared
+            do { prepared = try await self.prepare(channel, liveChannel: false) }
+            catch {
+                guard self.generation == active, !Task.isCancelled else { return }
+                self.error = error.localizedDescription; self.loading = false; return
+            }
+            guard self.generation == active, !Task.isCancelled else { return Self.stopAdapter(prepared) }
+            self.adoptHLSAdapter(prepared, channel: channel, generation: active)
+            self.configure(channel, url: prepared.url, generation: active)
+            self.automatic = prepared.url
+        }
     }
 
     /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.

@@ -25,6 +25,20 @@ final class MPVPlayback {
     private(set) var started = false
     /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
     private(set) var summary = ""
+    /// What the player's tags show while mpv plays (`PlaybackInfoSampler`), read once the first frame is out.
+    struct Media: Equatable {
+        var width = 0, height = 0
+        var frameRate: Double?
+        /// FFmpeg's names: "hevc", "eac3".
+        var videoCodec: String?, audioCodec: String?
+        /// mpv's: "pq", "hlg", "bt.1886".
+        var gamma: String?
+        var hardware = false
+        var channels: Int?
+        var sampleRate: Double?
+        var fileSize: Int64?
+    }
+    private(set) var media = Media()
     /// The file's tracks (`track-list`), with mpv's current picks marked `selected`.
     private(set) var tracks: [MPVTrack] = []
     var audioTracks: [MPVTrack] { tracks.filter { $0.kind == .audio } }
@@ -36,6 +50,8 @@ final class MPVPlayback {
     /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
     /// second with the position while set, as AVPlayer's periodic observer does.
     @ObservationIgnored var subtitleClock: ((Double) -> Void)?
+    /// Told of every seek, with its target (the Apple TV stand-in follows: `MPVStandInSync`).
+    @ObservationIgnored var onSeek: ((Double) -> Void)?
     @ObservationIgnored var onFirstFrame: (() -> Void)?
     @ObservationIgnored var onEnd: (() -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
@@ -50,16 +66,15 @@ final class MPVPlayback {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "qaEngine") == "av" { return false }
         #endif
-        return true
+        return PlayerEngine.current != .avPlayer
     }
 
     /// `-qaEngine mpv`: every file the repackager opens plays in mpv, whatever its picture, for QA.
     static var forced: Bool {
         #if DEBUG
-        UserDefaults.standard.string(forKey: "qaEngine") == "mpv"
-        #else
-        false
+        if UserDefaults.standard.string(forKey: "qaEngine") == "mpv" { return true }
         #endif
+        return PlayerEngine.current == .mpv
     }
 
     /// Starts playing `source` (closed by the player when it stops) from `start` seconds.
@@ -106,7 +121,7 @@ final class MPVPlayback {
         Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
         player.stop()
         self.player = nil
-        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil
     }
 
     var isPlaying: Bool { player != nil && !paused }
@@ -122,6 +137,7 @@ final class MPVPlayback {
         position = target
         ended = false
         player.seek(target, relative: false)
+        onSeek?(target)
     }
 
     func skip(by seconds: Double) { seek(to: position + seconds) }
@@ -147,6 +163,7 @@ final class MPVPlayback {
                 started = true
                 let colours = [player.string("video-params/primaries"), player.string("video-params/gamma")].compactMap { $0 }.joined(separator: " ")
                 summary = [player.string("hwdec-current") ?? "software", colours].filter { !$0.isEmpty }.joined(separator: " · ")
+                readMedia(player)
                 Diagnostics.shared.record(.info, "mpv", "first frame ms=\(Self.ms(since: opened)) codec=\(player.string("video-codec") ?? "-") "
                     + "size=\(player.string("video-params/w") ?? "-")x\(player.string("video-params/h") ?? "-") \(summary) ao=\(player.string("current-ao") ?? "-")")
                 onFirstFrame?()
@@ -173,6 +190,7 @@ final class MPVPlayback {
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
             tracks = list
+            if started { readMedia(player) }
             if first {
                 let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
@@ -190,6 +208,21 @@ final class MPVPlayback {
         case .shutdown:
             break
         }
+    }
+
+    /// Reads `media` from mpv: only after the first frame, when a read can't wait on the main thread (`MPVPlayer.command`).
+    private func readMedia(_ player: MPVPlayer) {
+        var next = Media()
+        next.width = Int(player.int("video-params/w") ?? 0); next.height = Int(player.int("video-params/h") ?? 0)
+        next.frameRate = player.double("container-fps")
+        next.videoCodec = player.string("video-format")
+        next.gamma = player.string("video-params/gamma")
+        next.hardware = (player.string("hwdec-current") ?? "no") != "no"
+        next.audioCodec = player.string("audio-codec-name")
+        next.channels = player.int("audio-params/channel-count").map(Int.init)
+        next.sampleRate = player.double("audio-params/samplerate")
+        next.fileSize = player.int("file-size")
+        media = next
     }
 
     private static func ms(since date: Date) -> Int { Int(Date().timeIntervalSince(date) * 1000) }
@@ -253,196 +286,157 @@ struct MPVLayerHost: NSViewRepresentable {
 #endif
 
 #if os(tvOS)
-/// The Apple TV player while mpv plays the file: its picture, and a glass transport bar of the app's own (phase 3 of
-/// `Docs/mpv-player-plan.md` grows it into the full one). Play/Pause plays or pauses; left and right go back or ahead
-/// 10 seconds, held down they keep going; up, down and a click show the bar; Back hides it, then closes.
-struct TVMPVPlayerView: View {
-    let session: PlaybackSession
-    let playback: MPVPlayback
-    let title: String
-    let close: () -> Void
-    @State private var barVisible = true
-    @State private var hideTask: Task<Void, Never>?
-    /// The Subtitles and Audio panel, opened with a swipe down as in AVKit's player.
-    @State private var tracksShown = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            screen
-            if tracksShown {
-                TVMPVTrackPanel(session: session, playback: playback)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .onExitCommand { closeTracks() }
-            }
-        }
-        .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.25), value: tracksShown)
+/// The item AVKit's player shows while mpv plays the file on Apple TV: a black frame stretched to the file's length,
+/// silent and never on screen (mpv's picture covers it). With it, AVPlayerViewController keeps everything it does for
+/// an AVPlayer video (the transport bar, scrubbing, the info tabs and the app's menus) and `MPVStandInSync` passes
+/// what the viewer does there on to mpv.
+final class MPVStandInItem: AVPlayerItem {
+    /// A stand-in `duration` seconds long: a black clip of that length, two frames in all, written to Caches.
+    static func make(duration: Double) async throws -> MPVStandInItem {
+        let clip = try await blackClip(seconds: max(1, duration))
+        return MPVStandInItem(asset: AVURLAsset(url: clip), automaticallyLoadedAssetKeys: nil)
     }
 
-    private var screen: some View {
-        ZStack(alignment: .bottom) {
-            Color.black
-            MPVSurface(playback: playback)
-            // Lines the app draws itself: a subtitle file beside the video or added now. mpv draws the file's own.
-            SubtitleOverlay(cues: session.subtitles)
-            if session.buffering && session.showsPicture {
-                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if barVisible && !tracksShown && session.showsPicture {
-                bar.transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
+    /// A 64x64 black H.264 clip `seconds` long: one frame at the start, one near the end. (A one-second clip stretched
+    /// in an `AVMutableComposition` plays on the Mac, but tvOS refuses the insert, -12780.)
+    private static func blackClip(seconds: Double) async throws -> URL {
+        let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("mpv-stand-in", isDirectory: true)
+        let length = CMTime(seconds: seconds, preferredTimescale: 600)
+        let url = folder.appendingPathComponent("black-\(length.value).mov")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        // One clip at a time: the last film's goes.
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let partial = folder.appendingPathComponent("partial-\(UUID().uuidString).mov")
+        let writer = try AVAssetWriter(outputURL: partial, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264,
+                                                                        AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 64,
+            kCVPixelBufferHeightKey as String: 64])
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
+        guard let buffer else { throw CocoaError(.fileWriteUnknown) }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        if let base = CVPixelBufferGetBaseAddress(buffer) {
+            // Black, opaque: B, G, R = 0 and alpha 255.
+            let bytes = CVPixelBufferGetBytesPerRow(buffer) * 64
+            memset(base, 0, bytes)
+            for offset in stride(from: 3, to: bytes, by: 4) { base.storeBytes(of: UInt8(255), toByteOffset: offset, as: UInt8.self) }
         }
-        .animation(.easeInOut(duration: 0.25), value: barVisible)
-        .focusable(!tracksShown)
-        .focused($focused)
-        .onAppear {
-            focused = true; showBar()
-            #if DEBUG
-            // `-qaMPVTracksPanel 1`: opens the Subtitles and Audio panel once the tracks are known, for screenshots.
-            if UserDefaults.standard.bool(forKey: "qaMPVTracksPanel") {
-                Task {
-                    for _ in 0..<40 where playback.tracks.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
-                    try? await Task.sleep(for: .seconds(3))
-                    hideTask?.cancel(); barVisible = false; focused = false; tracksShown = true
-                }
-            }
-            #endif
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        let last = CMTimeMaximum(CMTime(value: 1, timescale: 2), CMTimeSubtract(length, CMTime(value: 1, timescale: 2)))
+        for time in [CMTime.zero, last] {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            adaptor.append(buffer, withPresentationTime: time)
         }
-        .onDisappear { hideTask?.cancel() }
-        .onPlayPauseCommand { session.togglePlayback(); showBar() }
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: session.skip(-10)
-            case .right: session.skip(10)
-            case .down:
-                guard !playback.subtitleTracks.isEmpty || playback.audioTracks.count > 1 else { break }
-                hideTask?.cancel(); barVisible = false; focused = false; tracksShown = true
-                return
-            default: break
-            }
-            showBar()
-        }
-        .onTapGesture { if barVisible { session.togglePlayback() }; showBar() }
-        .onExitCommand {
-            if barVisible, !playback.paused { hideTask?.cancel(); barVisible = false } else { close() }
-        }
-        .accessibilityIdentifier("player.mpv")
-    }
-
-    private var bar: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 24)
-                if !playback.subtitleTracks.isEmpty || playback.audioTracks.count > 1 {
-                    Label(L10n.text("Subtitles and Audio"), systemImage: "chevron.down")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize()
-                }
-            }
-            HStack(spacing: 24) {
-                Image(systemName: playback.paused ? "play.fill" : "pause.fill").font(.title3).frame(width: 36)
-                GeometryReader { proxy in
-                    let fraction = session.duration > 0 ? min(1, max(0, session.position / session.duration)) : 0
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.25))
-                        Capsule().fill(.white).frame(width: proxy.size.width * fraction)
-                    }
-                }
-                .frame(height: 10)
-                Text(Self.clock(session.position) + " / " + Self.clock(session.duration))
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 40).padding(.vertical, 28)
-        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
-        .environment(\.colorScheme, .dark)
-        .padding(.horizontal, 80).padding(.bottom, 60)
-        .allowsHitTesting(false)
-    }
-
-    private func closeTracks() {
-        tracksShown = false
-        focused = true
-        showBar()
-    }
-
-    private func showBar() {
-        barVisible = true
-        hideTask?.cancel()
-        hideTask = Task {
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, !playback.paused else { return }
-            barVisible = false
-        }
-    }
-
-    static func clock(_ seconds: Double) -> String {
-        let total = seconds.isFinite ? max(0, Int(seconds)) : 0
-        let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+        input.markAsFinished()
+        writer.endSession(atSourceTime: length)
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        try FileManager.default.moveItem(at: partial, to: url)
+        return url
     }
 }
 
-/// The file's subtitle and audio tracks while mpv plays on Apple TV, side by side on one glass panel; Back closes it.
-private struct TVMPVTrackPanel: View {
-    let session: PlaybackSession
-    let playback: MPVPlayback
-    /// The row with focus: "sub:<id>", "sub:off" or "audio:<id>". It starts on the subtitle playing.
-    @FocusState private var focus: String?
+/// Keeps AVKit's player and mpv together while a `MPVStandInItem` stands in for the file. mpv plays; the AVPlayer
+/// follows its position and its pauses (the transport bar shows mpv's time). What the viewer does in AVKit's player
+/// goes the other way: play, pause and speed (the player's rate), and seeks: scrubbing, the remote's skips, chapters
+/// (a jump of the stand-in's time further than the two clocks ever drift apart).
+@MainActor final class MPVStandInSync {
+    let item: MPVStandInItem
+    private weak var player: AVPlayer?
+    private let playback: MPVPlayback
+    private var rateObservation: NSKeyValueObservation?
+    private var jumpObserver: NSObjectProtocol?
+    private var clock: Task<Void, Never>?
+    /// Set while this class changes the player's rate or time itself, so its own changes don't go back to mpv.
+    private var steering = false
+    private var seeking = false
+    /// mpv's position after a seek it was told to make, until it gets there (or ten seconds pass).
+    private var awaited: (seconds: Double, since: Date)?
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 48) {
-            if !playback.subtitleTracks.isEmpty {
-                let tracks = playback.subtitleTracks, names = MPVTrack.names(tracks)
-                let selected = session.externalSubtitles.selected == nil ? playback.selectedSubtitle : -1
-                column(L10n.text("Subtitles"), kind: "sub", rows: [(Int?.none, L10n.text("Off"))] + tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
-                       selected: selected) { session.chooseMPVSubtitle($0) }
-            }
-            if playback.audioTracks.count > 1 {
-                let tracks = playback.audioTracks, names = MPVTrack.names(tracks)
-                column(L10n.text("Audio"), kind: "audio", rows: tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
-                       selected: playback.selectedAudio) { if let id = $0 { session.chooseMPVAudio(id) } }
-            }
+    init(item: MPVStandInItem, player: AVPlayer, playback: MPVPlayback) {
+        self.item = item; self.player = player; self.playback = playback
+        playback.onSeek = { [weak self] seconds in self?.moved(to: seconds) }
+        rateObservation = player.observe(\.rate, options: [.new]) { [weak self] player, _ in
+            let rate = player.rate
+            MainActor.assumeIsolated { self?.rateChanged(to: rate) }
         }
-        .padding(.horizontal, 24).padding(.vertical, 28)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
-        .environment(\.colorScheme, .dark)
-        .padding(.horizontal, 80).padding(.bottom, 60)
-        .focusSection()
-        .accessibilityIdentifier("player.mpv.tracks")
-        .onAppear {
-            focus = playback.subtitleTracks.isEmpty ? playback.selectedAudio.map { "audio:\($0)" }
-                : session.externalSubtitles.selected == nil ? "sub:" + (playback.selectedSubtitle.map(String.init) ?? "off") : "sub:off"
+        jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.jumped() }
+        }
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.follow()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
         }
     }
 
-    private func column(_ title: String, kind: String, rows: [(id: Int?, name: String)], selected: Int?, choose: @escaping (Int?) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline).foregroundStyle(.secondary).padding(.leading, 40)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        Button { choose(row.id) } label: {
-                            HStack(spacing: 16) {
-                                Image(systemName: "checkmark").opacity(row.id == selected ? 1 : 0)
-                                Text(row.name).lineLimit(1)
-                            }
-                        }
-                        .glassRow()
-                        .focused($focus, equals: "\(kind):" + (row.id.map(String.init) ?? "off"))
-                    }
-                }
-                .glassRowInsets()
-            }
-            // As tall as its rows, up to about eight of them; longer lists scroll.
-            .frame(maxHeight: 440)
-            .fixedSize(horizontal: false, vertical: true)
+    func stop() {
+        clock?.cancel(); clock = nil
+        rateObservation = nil
+        playback.onSeek = nil
+        if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
+        jumpObserver = nil
+    }
+
+    /// mpv moved by the app's own controls (Skip Intro, a resume): the stand-in goes there at once.
+    func moved(to seconds: Double) {
+        if let awaited, abs(awaited.seconds - seconds) < 0.5 { return }
+        awaited = (seconds, Date())
+        seek(to: seconds)
+    }
+
+    private func rateChanged(to rate: Float) {
+        guard !steering, playback.started else { return }
+        if rate == 0 {
+            // A pause for mpv's own waiting is the clock's, not the viewer's.
+            if !playback.paused, !playback.buffering { playback.pause() }
+        } else {
+            playback.setSpeed(rate)
+            if playback.paused { playback.play() }
         }
-        .frame(maxWidth: 640, alignment: .leading)
-        .focusSection()
+    }
+
+    private func jumped() {
+        guard !seeking, let player else { return }
+        let target = player.currentTime().seconds
+        guard target.isFinite, abs(target - playback.position) > 1.5 else { return }
+        Diagnostics.shared.record(.info, "mpv", "stand-in seek to=\(Int(target)) from=\(Int(playback.position))")
+        awaited = (target, Date())
+        playback.seek(to: target)
+    }
+
+    private func follow() {
+        guard let player, player.currentItem === item, playback.started else { return }
+        if let awaited {
+            // Until mpv has reached a seek the viewer made, the stand-in stays where it was sent.
+            if abs(playback.position - awaited.seconds) > 1.5, Date().timeIntervalSince(awaited.since) < 10 { return }
+            self.awaited = nil
+        }
+        let holds = playback.paused || playback.buffering
+        let rate: Float = holds ? 0 : max(0.1, player.defaultRate)
+        if player.rate != rate {
+            steering = true
+            player.rate = rate
+            steering = false
+        }
+        let drift = player.currentTime().seconds - playback.position
+        if !seeking, !drift.isFinite || abs(drift) > (holds ? 0.3 : 0.75) { seek(to: playback.position) }
+    }
+
+    private func seek(to seconds: Double) {
+        guard let player, seconds.isFinite else { return }
+        seeking = true
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.seeking = false }
+        }
     }
 }
 #endif
@@ -458,5 +452,21 @@ struct MPVAudioPicker: View {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in Text(names[index]).tag(Optional(track.id)) }
         }
         .pickerStyle(.inline)
+    }
+}
+
+/// The player's Player Engine menu (Automatic, AVPlayer, mpv) on iPhone, iPad and Mac; Apple TV has the same in its
+/// transport bar's More menu.
+struct PlayerEngineMenu: View {
+    let session: PlaybackSession
+    @State private var engine = PlayerEngine.current
+
+    var body: some View {
+        Menu {
+            Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
+                ForEach(PlayerEngine.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: { Label(L10n.text("Player Engine"), systemImage: "cpu") }
     }
 }

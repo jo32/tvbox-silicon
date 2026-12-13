@@ -1774,7 +1774,7 @@
 "Enter an address that starts with http:// or https://." = "請輸入以 http:// 或 https:// 開頭的網址。";
 "Subtitle Files" = "字幕檔案";
 "Secondary Subtitles" = "副字幕";
-"Subtitles and Audio" = "字幕與音軌";
+"Player Engine" = "播放核心";
 "Add Secondary Subtitles from Address" = "從網址加入副字幕";
 "Search Secondary Subtitles" = "搜尋副字幕";
 "%@ (loading)" = "%@（載入中）";

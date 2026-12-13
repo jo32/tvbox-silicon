@@ -1774,7 +1774,7 @@
 "Enter an address that starts with http:// or https://." = "http:// 또는 https://로 시작하는 주소를 입력하세요.";
 "Subtitle Files" = "자막 파일";
 "Secondary Subtitles" = "보조 자막";
-"Subtitles and Audio" = "자막 및 오디오";
+"Player Engine" = "재생 엔진";
 "Add Secondary Subtitles from Address" = "주소로 보조 자막 추가";
 "Search Secondary Subtitles" = "보조 자막 검색";
 "%@ (loading)" = "%@(불러오는 중)";
