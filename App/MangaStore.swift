@@ -298,7 +298,7 @@ import TVCore
         await MangaSources.shared.remove(key)
         reloadSources()
     }
-    func addRepository(_ url: URL) { MangaSources.shared.addRepository(url); reloadSources() }
+    func addRepository(_ url: URL, name: String? = nil) { MangaSources.shared.addRepository(url, name: name); reloadSources() }
     func removeRepository(_ url: URL) { MangaSources.shared.removeRepository(url); reloadSources() }
     func move(_ offsets: IndexSet, _ destination: Int) { MangaSources.shared.move(fromOffsets: offsets, toOffset: destination); reloadSources() }
 }
@@ -652,6 +652,14 @@ extension Error {
         if lower.contains("not logged in") || lower.contains("login required") || lower.contains("please login") || lower.contains("please log in")
             || ["未登录", "请登录", "未登入", "請登入", "需要登录"].contains(where: text.contains) {
             return L10n.text("This source needs you to sign in. Sign in under Sources › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
+        }
+        // A certificate or TLS failure says only "an SSL error has occurred": say what the reader can try (#6256).
+        if let urlError = self as? URLError,
+           [.secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+            .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+            .clientCertificateRejected, .clientCertificateRequired].contains(urlError.code) {
+            return L10n.text("Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain.")
+                + "\n" + L10n.text("The source said: %@", text)
         }
         return text
     }

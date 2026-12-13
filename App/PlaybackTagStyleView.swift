@@ -21,6 +21,15 @@ struct PlaybackTagStyleView: View {
 
     /// Reads the pack again after the address changes (after a pause, while it is typed).
     private func checkPack() async {
+        // A task cancelled before it starts must not write status or fetch.
+        guard !Task.isCancelled else { return }
+        // Only the badges look shows the pack; the other looks must not
+        // fetch it. `packBadges` stays as a cache for switching back, and
+        // the preview is passed no badges outside the badges look.
+        guard style.look == .badges else {
+            packStatus = ""
+            return
+        }
         let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
         packStatus = ""
         packBadges = []
@@ -53,6 +62,10 @@ struct PlaybackTagStyleView: View {
         return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
     }
 
+    /// The pack is fetched only in the badges look, so a look switch must
+    /// rerun (and cancel) the fetch task just as an address change does.
+    private var packTaskID: String { "\(style.look.rawValue)\n\(badgePack)" }
+
     /// Picking a look saves it; the badge pack's address stays for when badges are picked again (#6001).
     private var lookBinding: Binding<String> {
         Binding(get: { style.look.rawValue }, set: { look = $0 })
@@ -83,7 +96,7 @@ struct PlaybackTagStyleView: View {
                     .disabled(style.look != .badges)
             }
         }
-        .task(id: badgePack) { await checkPack() }
+        .task(id: packTaskID) { await checkPack() }
         #else
         SettingsPage(title: L10n.text("Video Tag Style"), symbol: "tag", glassCards: true) {
             SettingsGroup {
@@ -124,7 +137,7 @@ struct PlaybackTagStyleView: View {
                     .accessibilityIdentifier("settings.tagStyle.badgePack")
             }
         }
-        .task(id: badgePack) { await checkPack() }
+        .task(id: packTaskID) { await checkPack() }
         #endif
     }
 
@@ -179,7 +192,14 @@ struct PlaybackTagPreview: View {
         }
         .aspectRatio(16 / 7, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.smooth(duration: 0.25), value: style)
+        // A look switch replaces the row's structure (plain text, capsules,
+        // badge pictures) and its spacing; animating it interpolates the
+        // tags' positions while the new capsules already have their full
+        // padded width, so neighbouring capsules overlap mid-animation.
+        // Switch looks instantly; size and shown tags still animate.
+        .animation(.smooth(duration: 0.25), value: style.size)
+        .animation(.smooth(duration: 0.25), value: style.hidden)
+        .animation(nil, value: style.look)
         .accessibilityElement(children: .combine)
     }
 }

@@ -254,6 +254,43 @@ public enum Audience {
         return try JSONDecoder().decode(Popular.self, from: data)
     }
 
+    /// The titles people write about most on Yingxia lately (recommendation notes), each with its newest notes.
+    public struct Commented: Codable, Sendable {
+        /// One note on a title, and who wrote it.
+        public struct Note: Codable, Hashable, Sendable, Identifiable {
+            /// The recommendation's ID (for reporting it).
+            public var id: String
+            public var note: String
+            /// Unix seconds.
+            public var created: Double
+            public var updated: Double?
+            public var person: Person
+            public init(id: String, note: String, created: Double, updated: Double? = nil, person: Person) {
+                self.id = id; self.note = note; self.created = created; self.updated = updated; self.person = person
+            }
+        }
+        public struct Entry: Codable, Hashable, Sendable {
+            public var work: String
+            /// How many notes it got in the last `days`.
+            public var count: Int
+            /// The newest notes (at most 10, of any age), newest first.
+            public var notes: [Note]
+            public init(work: String, count: Int, notes: [Note]) { self.work = work; self.count = count; self.notes = notes }
+            public var title: (type: TMDBMatch.MediaType, id: Int)? { Audience.title(of: work) }
+        }
+        public var days: Int
+        public var works: [Entry]
+    }
+
+    /// The 20 titles with the most notes of the last `days` (1-90), most first (yingxia-accounts GET /v1/commented).
+    public static func commented(days: Int = 30, session: URLSession = .shared) async throws -> Commented {
+        var parts = URLComponents(url: AccountService.base.appending(path: "v1/commented"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
+        let (data, response) = try await session.data(from: parts.url!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
+        return try JSONDecoder().decode(Commented.self, from: data)
+    }
+
     /// What the player reports for a TMDB match: the title as a whole, and the episode in TMDB's numbering.
     public static func report(for item: TraktScrobble.Item) -> (work: String, season: Int?, episode: Int?) {
         switch item {

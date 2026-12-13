@@ -16,6 +16,11 @@ only Yingxia builds hold the private key that opens the scripts.
 
    Without the CLI: `pip install cryptography`, then
    `python3 Tools/private-scripts/yingxia-encrypt.py my_source.py`.
+
+   Without a computer: in the app on iPhone, iPad or Mac, open Sources › Add a Source › **Encrypt a Script**
+   (shown once a subscription is added), choose the `.py` or `.js` file, then Share it or save it (Save to Files on
+   iPhone and iPad, Save… on the Mac). It makes the same file as `yingxia encrypt`, sealed to `k1`, and adds
+   nothing to your library. Apple TV has no files to choose, so it has no such page.
 3. Point the source's `api` at the new file. Nothing else changes: `ext`, `key`, `name` and the rest stay as they
    were. A short link with no file name works too: the app recognizes a private script by its content.
 
@@ -77,14 +82,34 @@ Public keys (base64 of the raw 32 bytes):
 | `dev` | `faWU5dd+mmOvd8Rs7AvL8pAJeNO8OCojGvZR6XW7UGY=` | debug builds (private key `uMtYJqOdl1Csrau3GJ+Gtb19UTvqhLwDIKEMmFMT2FI=`) |
 
 Implementations: `Tools/yingxia-cli/src/private-script.mjs` (Node, seals and opens), `Tools/private-scripts/
-yingxia-encrypt.py` (Python, seals), `Sources/TVCore/PrivateScript.swift` (the app, opens).
+yingxia-encrypt.py` (Python, seals), `Sources/TVCore/PrivateScript.swift` (the app, opens, and seals for Encrypt a
+Script, always to `k1`; `App/PrivateScriptMaker.swift` is the page).
 
 ## For maintainers
 
 - Release keys live on the release Mac as `~/.config/yingxia/script-keys/<key id>.key` (base64 of the raw private
-  key, mode 600). `Scripts/embed-script-keys.py` puts them into each app build as `ScriptKeys.dat`, scrambled so
-  they don't show in a plain search; `Scripts/package-mac-release.sh` and `Scripts/testflight-upload.sh` stop when a
-  build lacks it. Builds without keys print a warning and open only `dev` scripts (debug builds).
-- A passphrase-encrypted backup of the release keys is kept outside this repository.
+  key, mode 600). They are **not** part of this (public) repository. Before each release/device build,
+  `Scripts/generate-script-vault.sh` runs the private generator in the `yingxia-accounts` repo
+  (`keys/generate-script-vault.mjs`), which writes `Sources/TVCore/BundledScriptVault.generated.swift` with each key
+  sealed (ChaCha20-Poly1305) under a secret 32-byte pepper (`~/.config/yingxia/script-pepper.key`), the pepper split
+  and masked across byte arrays and the masks randomised every build. There is no named key resource in the app
+  bundle; the sealed bytes end up in `__const`. The injected vault is an `@objc` class the app finds by name at
+  runtime, so no tracked source refers to it. A plain checkout has no generated file and compiles only the committed
+  empty stub (`BundledScriptVault.swift`), opening just `dev` scripts in debug builds.
+  `Scripts/package-mac-release.sh` and `Scripts/testflight-upload.sh` run the generator and then stop the build if
+  no real vault was produced.
+- **The generated vault is git-ignored and can never be committed.** `BundledScriptVault.generated.swift` is listed
+  in `.gitignore`, so the key never enters the public repo and `git status` stays clean on the release Mac. A
+  pre-build phase on the three app targets fails any **Release** build whose vault is missing
+  (`Scripts/generate-script-vault.sh --check`), so a release can never silently ship without the key. The pepper and
+  the generator live only in the private `yingxia-accounts` repo.
+- Any build off the release Mac (contributors, CI, `build/release-apple`) must run `Scripts/generate-script-vault.sh`
+  before `xcodebuild` to open release scripts; without the private material it builds fine but opens only `dev`.
+- What this buys: the key is no longer a findable constant or a named resource, so it can't be pulled from the IPA
+  with a plain search + a known transform. It is **not** unbreakable — the app must reconstruct the key to decrypt,
+  so a debugger on a jailbroken device can still recover it. For a key that never ships, open scripts server-side.
+- A passphrase-encrypted backup of the release keys **and** the pepper is kept in the private `yingxia-accounts`
+  repo: `keys/backup-script-keys.sh` writes it, `keys/restore-script-keys.sh` restores the keys to
+  `~/.config/yingxia/script-keys/` and the pepper to `~/.config/yingxia/script-pepper.key`.
 - If a key leaks: make `k2`, add its public half to the CLI, the Python tool and this page, and ship builds with both.
   Old scripts keep opening; new ones use `k2`.

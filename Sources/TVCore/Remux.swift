@@ -113,6 +113,22 @@ public enum Remux {
         return plan.videoRange != "SDR"
     }
 
+    /// Whether the repackager converts the picture behind `url` from HDR to SDR: the work the mpv engine does better,
+    /// at full size and with nothing encoded again (`Docs/mpv-player-plan.md`). Not Dolby Vision 5, whose colours
+    /// only the repackager reshapes.
+    public static func convertsHDRPicture(_ url: URL) -> Bool {
+        guard let track = session(url)?.plan?.tracks.first, track.kind == .video else { return false }
+        return track.toneMap && track.stream.doviProfile != 5
+    }
+
+    /// Stops repackaging the file behind `url` and returns its source, still open, for the mpv engine to play;
+    /// nil when the repackager doesn't serve that file. Whoever takes it closes it.
+    public static func handOff(_ url: URL) -> RemuxSource? {
+        guard let id = identifier(url), let session = RemuxStore.shared.session(id) else { return nil }
+        _ = RemuxStore.shared.remove(id)
+        return session.handOff()
+    }
+
     /// Whether the picture behind `url` is Dolby Vision profile 5, served as it is: it has no HDR10 picture to
     /// convert to SDR, so a device that refuses it refuses it again.
     public static func isDolbyVision(_ url: URL) -> Bool { session(url)?.plan.isDolbyVision ?? false }

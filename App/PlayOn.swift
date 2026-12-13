@@ -290,7 +290,7 @@ struct PlayOnButton: View {
     /// Casts to a DLNA TV from where it plays here, then pauses here (#749).
     private func send(to device: DLNADevice) {
         let playing = session.castChannel ?? channel
-        let position = session.isLive ? nil : session.player.currentTime().seconds
+        let position = session.isLive ? nil : session.currentSeconds
         // The show and the episode, unless the episode's name already says which show.
         let show = store.catalog(for: channel)?.video.name ?? ""
         let title = show.isEmpty || playing.name.contains(show) ? (playing.name.isEmpty ? show : playing.name)
@@ -311,7 +311,7 @@ struct PlayOnButton: View {
     }
 
     private func send(to receiver: PlayOnBrowser.Receiver) {
-        let position = session.isLive ? nil : session.player.currentTime().seconds
+        let position = session.isLive ? nil : session.currentSeconds
         let request = PlayOn.Request(sender: PlayOnDevice.name, channel: channel, position: position,
                                      video: store.catalog(for: channel)?.video)
         sending = receiver.name

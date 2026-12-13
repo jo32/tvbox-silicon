@@ -259,6 +259,47 @@ enum HTMLText {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// An article body as paragraphs (#6035): block elements end a paragraph, `<br>` ends a line, list items
+    /// keep a bullet, and scripts and styles go. Tags are stripped before entities are decoded, so escaped
+    /// markup in the text (`&lt;div&gt;` in a code sample) stays text; a body escaped whole, with no real
+    /// tags at all, is decoded first so its paragraphs still split.
+    static func paragraphs(_ html: String) -> [String] {
+        var text = html
+        // Only a body escaped whole (escaped closing block tags, no real ones) is decoded first;
+        // a lone escaped tag in otherwise plain text is a code sample and stays text.
+        if !text.contains("<"),
+           ["&lt;/p&gt;", "&lt;/div&gt;", "&lt;/li&gt;", "&lt;br"].contains(where: { text.contains($0) }) {
+            for _ in 0..<3 {
+                let decoded = decodeEntities(text)
+                if decoded == text { break }
+                text = decoded
+            }
+        }
+        text = text
+            .replacingOccurrences(of: "<(script|style)[^>]*>[\\s\\S]*?</\\1>", with: "",
+                                  options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<li[^>]*>", with: "\n\n• ",
+                                  options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "</(p|div|li|h[1-6]|blockquote|tr|section|article|header|footer|figure|figcaption|ul|ol|table)>",
+                                  with: "\n\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<br\\s*/?>", with: "\n",
+                                  options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        for _ in 0..<3 {
+            let decoded = decodeEntities(text)
+            if decoded == text { break }
+            text = decoded
+        }
+        return text.components(separatedBy: "\n\n").compactMap { block in
+            let lines = block.split(separator: "\n").map {
+                $0.replacingOccurrences(of: "[ \\t\u{00A0}\u{3000}]+", with: " ",
+                                        options: .regularExpression)
+                    .trimmingCharacters(in: .whitespaces)
+            }.filter { !$0.isEmpty }
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+    }
+
     /// A synopsis (`vod_content`): `plain`, minus the lines that hold nothing but a 线路 label ("线路1", "播放线路")
     /// or a quality word ("蓝光", "1080P"), which aggregator pages leave behind as layout. Everything else is the
     /// provider's own text and stays as written, links and promotion included: a plugin's synopsis can carry the
@@ -377,6 +418,8 @@ public struct CatalogClient: Sendable {
     /// Every answer, or failure, feeds the source's `SourceHealth` — except a line that won't play.
     private func request(_ params: [String: String], fresh: Bool = false) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
+        // Its proxy addresses (`getProxy()`) go to this source from now on, the posters of this very answer among them.
+        if answersOwnProxy { SpiderProxy.note(self) }
         do {
             let json = try await perform(params, fresh: fresh)
             await SourceHealth.shared.record(site, origin: origin, seconds: started.duration(to: .now).seconds, error: nil)
@@ -395,10 +438,17 @@ public struct CatalogClient: Sendable {
             throw error
         }
     }
+    /// A JavaScript source run as a script (not a CatPawOpen bundle, which serves its own proxy), whose `getProxy()`
+    /// addresses its own `proxy(params)` answers (SpiderProxy).
+    var answersOwnProxy: Bool {
+        site.runtime == .javascript && site.raw["catPawOpen"] == nil && !site.isCloudFiles && !site.isTelegram
+    }
     /// The source's JAR spider's answer to a query on Android TVBox's local proxy (`do=live&…`), which a
     /// subscription's live playlists can point at (`LoopbackPlaylist`). FongMi hands these to the archive's
     /// `Proxy.proxy`, and to the spider's own `proxy` for `do=jar`; the plugin runtime does the same.
     func spiderProxy(_ query: String) async throws -> LoopbackPlaylist.Answer {
+        // A JavaScript source's own proxy (`getProxy()`, SpiderProxy) is its script's `proxy(params)`.
+        if answersOwnProxy { return try LoopbackPlaylist.Answer(try await performCall(["proxy": query])) }
         guard site.runtime == .jar, EmbeddedJarHost.available, let archive = try site.pluginURL(origin: origin, fallback: jarURL) else {
             throw LoopbackPlaylist.needsPlugin
         }
