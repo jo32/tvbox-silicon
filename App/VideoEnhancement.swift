@@ -453,6 +453,10 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     private func apply() {
         guard !closed else { return }
+        #if os(tvOS)
+        // The black stand-in while mpv plays (`MPVStandInItem`) says nothing about the video: the mode stays.
+        if controller?.player?.currentItem is MPVStandInItem { return }
+        #endif
         applying?.cancel()
         // Smoothing: the rate the frames are drawn at. Otherwise the video's own criteria, as AVKit would.
         let request = enhancer?.displayRequest

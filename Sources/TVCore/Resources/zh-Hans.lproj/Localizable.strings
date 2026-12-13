@@ -25,6 +25,8 @@
 "Updated %@" = "更新于 %@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "也可以在设置中输入其他 TVBox JSON 订阅地址。";
 "Subscription" = "订阅";
+"Note" = "备注";
+"Main, backup, shared by a friend" = "主力、备用、朋友分享";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "订阅地址（TVBox JSON、M3U 或 TXT）";
 "Subscription URL" = "订阅地址";
 "Save and Refresh" = "保存并更新订阅";
@@ -1233,6 +1235,7 @@
 "Finding the live stream" = "正在查找直播流";
 "Getting the file from the drive" = "正在从网盘获取文件";
 "Repackaging the video for this device" = "正在为此设备转封装视频";
+"Reading the video" = "正在读取视频";
 "Preparing the cached video for this device · %lld%%" = "正在为这台设备整理已缓存的视频 · %lld%%";
 "Opening the cached video" = "正在打开已缓存的视频";
 "Connecting to %@" = "正在连接 %@";
@@ -1777,6 +1780,7 @@
 "Enter an address that starts with http:// or https://." = "请输入以 http:// 或 https:// 开头的地址。";
 "Subtitle Files" = "字幕文件";
 "Secondary Subtitles" = "副字幕";
+"Player Engine" = "播放内核";
 "Add Secondary Subtitles from Address" = "从网址添加副字幕";
 "Search Secondary Subtitles" = "搜索副字幕";
 "%@ (loading)" = "%@（加载中）";
@@ -2433,6 +2437,8 @@
 "Slide" = "滑动";
 "Curl" = "仿真";
 "Tap to Turn Pages" = "点击翻页";
+"Tap Turn Direction" = "点击翻页方向";
+"Left-Handed" = "左手";
 "Background Image" = "背景图片";
 "Custom Font" = "自定字体";
 "Choose Font…" = "选择字体…";
@@ -3033,6 +3039,9 @@
 "%g s" = "%g 秒";
 "Back to Top" = "回到顶部";
 "Search By" = "搜索方式";
+"Search Mode" = "小说搜索模式";
+"Fuzzy" = "模糊";
+"Exact" = "精确";
 "Author" = "作者";
 "Not Available" = "不可用";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本没有 Trakt 密钥，无法登录 Trakt。";

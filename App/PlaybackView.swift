@@ -9,6 +9,18 @@ import CoreAudio
 @MainActor @Observable final class PlaybackSession: SkipTimesEditing {
     /// A queue, so the next episode can wait behind this one and play straight on.
     let player: AVQueuePlayer
+    /// The mpv engine while it plays the episode instead of `player` (`MPVPlayback`): a file the repackager would
+    /// otherwise convert from HDR to SDR. Play, pause, seeks, speed and volume go to it; `player` stays empty.
+    private(set) var mpv: MPVPlayback?
+    #if os(tvOS)
+    /// AVKit's player drives mpv through a stand-in item on Apple TV (`MPVStandInSync`).
+    @ObservationIgnored private var mpvStandIn: MPVStandInSync?
+    #endif
+    @ObservationIgnored private var mpvSoundObservations: [NSKeyValueObservation] = []
+    /// mpv failed on this episode: it plays converted, through AVPlayer, as before.
+    @ObservationIgnored private var mpvFailed = false
+    /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
+    @ObservationIgnored private var mpvByChoice = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
@@ -233,6 +245,7 @@ import CoreAudio
     /// Plays from `seconds`, as a chapter in the Chapters menu does.
     func jump(to seconds: Double) {
         guard seconds.isFinite, seconds >= 0 else { return }
+        if let mpv { return mpv.seek(to: seconds) }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -761,6 +774,12 @@ import CoreAudio
     /// What the player did for this episode so far, newest last: the wait's small print.
     private(set) var steps: [String] = []
     /// Adds a step to the wait's small print; once the picture shows there is no wait to tell about.
+    /// The step while a file AVPlayer can't open (MKV and the like) is read: mpv may play it as it is, and only for
+    /// AVPlayer is it repackaged (`attach`).
+    private static var openingNote: String {
+        L10n.text(MPVPlayback.enabled ? "Reading the video" : "Repackaging the video for this device")
+    }
+
     private func note(_ step: String) {
         guard loading || !showsPicture, steps.last != step else { return }
         steps.append(step)
@@ -783,6 +802,11 @@ import CoreAudio
 
     func togglePlayback() {
         cancelSleepFade()
+        if let mpv {
+            mpv.toggle()
+            paused = mpv.paused
+            return
+        }
         if player.timeControlStatus == .paused {
             if let item = player.currentItem, item.duration.seconds.isFinite,
                player.currentTime().seconds >= item.duration.seconds - 0.1 {
@@ -810,6 +834,7 @@ import CoreAudio
     }
 
     func skip(_ seconds: Double) {
+        if let mpv { return mpv.skip(by: seconds) }
         if canSeekReplay {
             seekReplay(to: replayElapsed + seconds)
             return
@@ -1707,6 +1732,7 @@ import CoreAudio
     func setSpeed(_ speed: Float) {
         clearBoost()
         setDefaultSpeed(speed)
+        mpv?.setSpeed(speed)
         if player.rate != 0 { player.rate = player.defaultRate }
         if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
@@ -1921,7 +1947,7 @@ import CoreAudio
         jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
             let jumped = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
-                guard let self, let jumped, let item = self.player.currentItem, ObjectIdentifier(item) == jumped else { return }
+                guard let self, self.mpv == nil, let jumped, let item = self.player.currentItem, ObjectIdentifier(item) == jumped else { return }
                 let seconds = self.player.currentTime().seconds
                 if self.clockMark?.jumped(to: seconds, at: ProcessInfo.processInfo.systemUptime) == true { self.resumeAfterJump() }
                 self.markClock()
@@ -2060,6 +2086,14 @@ import CoreAudio
     /// frame or so. Otherwise the lines go up as AVPlayer hands them over, so no clock runs: it would only wake the
     /// main thread.
     private func followSubtitleDelay() {
+        if let mpv {
+            // mpv draws the file's own subtitles with their delay; lines the app draws (a file beside the video)
+            // follow its clock, and the file's own are off while one of those shows.
+            mpv.setSubtitleDelay(SubtitleDelay.load())
+            mpv.subtitleClock = subtitles.needsClock || secondarySubtitles.needsClock
+                ? { [weak self] time in self?.subtitles.advance(to: time) } : nil
+            if externalSubtitles.selected != nil, mpv.selectedSubtitle != nil { mpv.selectSubtitle(nil) }
+        }
         let interval: Double? = subtitles.needsClock ? 0.05 : SubtitleDelay.load() > 0 ? 0.25 : nil
         guard interval != subtitleClockInterval else { return }
         if let observer = subtitleTimeObserver { player.removeTimeObserver(observer); subtitleTimeObserver = nil }
@@ -2183,11 +2217,40 @@ import CoreAudio
     func chooseSecondarySubtitleTrack(_ id: String?) {
         guard let id else {
             externalSubtitles.select(nil, in: .secondary)
+            // Off is a choice too, remembered for this title as the main subtitle's is (#4168).
+            SubtitleChoice.remember(nil, for: subtitleScope, key: SubtitleChoice.secondaryKey)
             return
         }
         guard let track = secondarySubtitleTracks.first(where: { $0.id == id }) else { return }
         externalSubtitles.select(nil, in: .secondary)
         secondarySubtitles.showSecondaryTrack(track, timing: externalSubtitles.secondaryTiming, at: player.currentTime().seconds)
+        SubtitleChoice.remember(secondaryDescription(track), for: subtitleScope, key: SubtitleChoice.secondaryKey)
+    }
+
+    /// A secondary track as the remembered-choice record sees it: its own name, and the language the legible
+    /// group gives the same track when it lists one.
+    private func secondaryDescription(_ track: SubtitleCues.SecondaryTrack) -> TrackLabel.Option {
+        let listed = mediaTracks.legible?.descriptions.first {
+            ($0.title ?? $0.displayName) == track.title || $0.title == track.name
+        }
+        return TrackLabel.Option(displayName: track.title, language: listed?.language, title: track.name)
+    }
+
+    /// The remembered secondary subtitle, restored as the main one is: the same track by name in this title,
+    /// else the first in its language. Only an embedded track — a subtitle file picked for the slot stays the
+    /// viewer's to pick again. Nothing is restored over a choice already made for this episode.
+    private func restoreSecondarySubtitleChoice(scope: String?) {
+        guard secondarySubtitleTrack == nil, externalSubtitles.secondarySelected == nil,
+              case .track(let choice) = SubtitleChoice.preference(for: scope, key: SubtitleChoice.secondaryKey)
+        else { return }
+        let tracks = secondarySubtitleTracks
+        let picked = tracks.first { $0.name == choice.name || $0.title == choice.name }
+            ?? choice.language.flatMap { language in
+                tracks.first { secondaryDescription($0).language == language }
+            }
+        guard let picked else { return }
+        secondarySubtitles.showSecondaryTrack(picked, timing: externalSubtitles.secondaryTiming,
+                                              at: player.currentTime().seconds)
     }
 
     /// The saved subtitle style as the rule AVPlayer lays over every subtitle cue it draws itself.
@@ -2390,6 +2453,9 @@ import CoreAudio
 
     private func attach(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
         cancelSleepFade()
+        if startMPVIfConverting(channel, url: url, generation: activeGeneration) { return }
+        // Read with `openingNote`, and now AVPlayer's: repackaged as it plays.
+        if MPVPlayback.enabled, Remux.isRemuxed(url) { note(L10n.text("Repackaging the video for this device")) }
         #if os(iOS)
         let relayed = relayAddress.flatMap { $0.url == url ? $0.address : nil }
         relayAddress = nil
@@ -3026,6 +3092,7 @@ import CoreAudio
                 if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                     self.externalSubtitles.nativeChosen()
                 }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
             }
         }
     }
@@ -3118,6 +3185,7 @@ import CoreAudio
                            self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                             self.externalSubtitles.nativeChosen()
                         }
+                        self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
                         if self.audioChoices.isEmpty, UngroupedAudio.trackIDs(item).count <= (self.mediaTracks.audio?.options.count ?? 0) {
                             _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope)
                         }
@@ -3457,6 +3525,7 @@ import CoreAudio
         return text
     }
     func stop() {
+        stopMPV(); mpvFailed = false
         replaySeek?.cancel(); replaySeek = nil
         replaySeekTarget = nil; replaySeekID = nil
         replayOffset = 0
@@ -3537,10 +3606,17 @@ import CoreAudio
     }
     /// Records where the episode is; `item` is the episode's own, which the queue may already have moved past.
     func saveHistory(completed: Bool = false, item: AVPlayerItem? = nil) {
-        guard let item = item ?? self.item, item.status == .readyToPlay,
-              pendingResume == nil, !restoringPosition, !seekingSegment else { return }
-        let length = item.duration.seconds
-        let time = completed && length.isFinite ? length : item.currentTime().seconds
+        let length: Double, time: Double
+        if item == nil, let mpv {
+            guard mpv.started else { return }
+            length = mpv.duration > 0 ? mpv.duration : .nan
+            time = completed && length.isFinite ? length : mpv.position
+        } else {
+            guard let item = item ?? self.item, item.status == .readyToPlay,
+                  pendingResume == nil, !restoringPosition, !seekingSegment else { return }
+            length = item.duration.seconds
+            time = completed && length.isFinite ? length : item.currentTime().seconds
+        }
         guard time.isFinite, time >= 1 else { return }
         if let playing { recordCachedPlayback?(playing, time, length.isFinite ? length : 0) }
         guard let context = historyContext else { return }
@@ -3853,7 +3929,7 @@ extension PlaybackSession {
         // MKV, AVI, FLV, WMV and RMVB from a drive play repackaged as HLS; AVPlayer opens none of them.
         if address.scheme == CloudStreams.scheme, await CloudStreams.needsRemux(address) {
             try Task.checkCancellation()
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             if let source = await CloudStreams.remuxSource(for: address), let url = try await Self.remux(source, channel: channel) {
                 prepared.url = url
                 return prepared
@@ -3883,7 +3959,7 @@ extension PlaybackSession {
         if !prepared.pluginProxy, channel.url.scheme == "http", Remux.hidesName(address),
            let source = await Remux.sniffedSource(address, headers: channel.headers, renewal: renewal(for: channel, length: nil, name: address.lastPathComponent)) {
             if Task.isCancelled { await source.close(); throw CancellationError() }
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             Diagnostics.shared.record(.info, "player", "plugin server sends a file to repackage")
             if let url = try await Self.remux(source, channel: channel) {
                 prepared.url = url
@@ -3897,7 +3973,7 @@ extension PlaybackSession {
         let localStream = address.isFileURL && ["ts", "m2ts", "mts"].contains(address.pathExtension.lowercased())
         if Remux.handles(name: address.lastPathComponent) || DiscImage.handles(name: address.lastPathComponent) || localStream,
            ["http", "https", "file"].contains(address.scheme) {
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             let source: RemuxSource?
             if address.isFileURL { source = try? Remux.fileSource(address) }
             else {
@@ -4514,11 +4590,34 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
            transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE {
             return true
         }
+        // USB EarPods report a headphone terminal on their output stream, not the built-in jack's data source.
+        if transport == kAudioDeviceTransportTypeUSB, hasHeadphoneOutput(device) { return true }
         var source = UInt32(0)
         var size = UInt32(MemoryLayout<UInt32>.size)
         var address = sourceAddress
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr else { return false }
         return source == Self.headphonesSource
+    }
+
+    private func hasHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr else { return false }
+        let stride = MemoryLayout<AudioStreamID>.stride
+        guard size > 0, Int(size).isMultiple(of: stride) else { return false }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / stride)
+        let status = streams.withUnsafeMutableBytes { buffer in
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, buffer.baseAddress!)
+        }
+        guard status == noErr else { return false }
+        var terminal = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyTerminalType, mScope: kAudioObjectPropertyScopeGlobal,
+                                                  mElement: kAudioObjectPropertyElementMain)
+        return streams.prefix(Int(size) / stride).contains { stream in
+            var type: UInt32 = 0
+            var bytes = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(stream, &terminal, 0, nil, &bytes, &type) == noErr && type == kAudioStreamTerminalTypeHeadphones
+        }
     }
 
     private func start() {
@@ -4716,3 +4815,295 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
 }
 #endif
 
+
+
+extension PlaybackSession {
+    /// A file the repackager would convert from HDR to SDR (`Remux.convertsHDRPicture`) plays in mpv instead, at full
+    /// size with nothing encoded again (`MPVPlayback`, `Docs/mpv-player-plan.md`). The repackager hands over its
+    /// source, so drive links, headers and renewal stay as they were. False when the file stays with AVPlayer.
+    /// Plays the file's audio track `id` in mpv, remembered for the next episode as the AVPlayer menus remember it.
+    func chooseMPVAudio(_ id: Int) {
+        guard let mpv, let track = mpv.audioTracks.first(where: { $0.id == id }), mpv.selectedAudio != id else { return }
+        mpv.selectAudio(id)
+        AudioChoice.remember(track.label, for: subtitleScope)
+    }
+
+    /// Shows the file's subtitle track `id` in mpv (nil: Off), in place of any subtitle file, remembered.
+    func chooseMPVSubtitle(_ id: Int?) {
+        guard let mpv else { return }
+        let track = id.flatMap { id in mpv.subtitleTracks.first { $0.id == id } }
+        guard id == nil || track != nil else { return }
+        if mpv.selectedSubtitle != id { mpv.selectSubtitle(id) }
+        externalSubtitles.nativeChosen()
+        SubtitleChoice.remember(track?.label, for: subtitleScope)
+    }
+
+    /// The remembered audio and subtitle picks, put back once the file's tracks are known; mpv's own choice (the
+    /// file's default tracks) stays where nothing was remembered or nothing matches.
+    private func restoreMPVChoices(_ mpv: MPVPlayback) {
+        let scope = subtitleScope
+        let audio = mpv.audioTracks
+        var restored: [String] = []
+        if audio.count > 1, let choice = AudioChoice.preference(for: scope),
+           let index = choice.match(audio.map(\.label), in: scope) {
+            mpv.selectAudio(audio[index].id)
+            restored.append("audio=\(audio[index].id)")
+        }
+        let subtitles = mpv.subtitleTracks
+        if externalSubtitles.selected != nil {
+            mpv.selectSubtitle(nil)
+            restored.append("subtitle=file")
+        } else if let preference = SubtitleChoice.preference(for: scope) {
+            switch preference {
+            case .off:
+                mpv.selectSubtitle(nil)
+                restored.append("subtitle=off")
+            case .track(let choice):
+                if let index = choice.match(subtitles.map(\.label), in: scope) {
+                    mpv.selectSubtitle(subtitles[index].id)
+                    restored.append("subtitle=\(subtitles[index].id)")
+                }
+            }
+        }
+        if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
+    }
+
+    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
+        guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        let converts = Remux.convertsHDRPicture(url)
+        guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
+        mpvByChoice = !converts
+        stopMPV()
+        let playback = MPVPlayback()
+        let start = pendingResume ?? requestedResumePosition
+        pendingResume = nil; restoringPosition = false; exactResume = false
+        player.replaceCurrentItem(with: nil); item = nil
+        Diagnostics.shared.record(.info, "player", "engine=mpv hdr-to-sdr resume=\(Int(start ?? 0))s")
+        do {
+            try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
+                               volume: player.volume, muted: player.isMuted)
+        } catch {
+            Diagnostics.shared.failure("mpv", "start", error)
+            fallBackFromMPV(channel, reason: "\(error)", generation: active)
+            return true
+        }
+        mpv = playback
+        paused = false; buffering = true
+        playback.onTracks = { [weak self, weak playback] in
+            guard let self, let playback, self.mpv === playback, self.generation == active else { return }
+            self.restoreMPVChoices(playback)
+            #if DEBUG
+            // `-qaMPVPick sub:1,audio:2` (sub:0 = Off): those picks a moment later, as from the menus.
+            let picks = (UserDefaults.standard.string(forKey: "qaMPVPick") ?? "").split(separator: ",").map { $0.split(separator: ":") }
+            if !picks.isEmpty {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, self.mpv === playback else { return }
+                    for pick in picks where pick.count == 2 {
+                        guard let id = Int(pick[1]) else { continue }
+                        Diagnostics.shared.record(.info, "mpv", "qa pick \(pick[0])=\(id)")
+                        if pick[0] == "sub" { self.chooseMPVSubtitle(id == 0 ? nil : id) } else { self.chooseMPVAudio(id) }
+                    }
+                }
+            }
+            #endif
+        }
+        followSubtitleDelay()
+        #if os(tvOS)
+        standInForMPV(playback, generation: active)
+        #endif
+        playback.onFirstFrame = { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.loading = false; self.buffering = false
+            guard !self.showsPicture else { return }
+            self.showsPicture = true
+            self.releaseSound()
+            self.countPlay(.started)
+            let waited = Date().timeIntervalSince(self.openedAt)
+            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=mpv")
+        }
+        #if DEBUG
+        // `-qaMPVSeeks 30,-20,40`: those skips, 8 seconds apart, through the same path as the remote's.
+        let seeks = (UserDefaults.standard.string(forKey: "qaMPVSeeks") ?? "").split(separator: ",").compactMap { Double($0) }
+        if !seeks.isEmpty {
+            Task { [weak self] in
+                for seconds in seeks {
+                    try? await Task.sleep(for: .seconds(8))
+                    guard let self, self.generation == active, self.mpv === playback else { return }
+                    Diagnostics.shared.record(.info, "mpv", "qa skip by=\(Int(seconds)) from=\(Int(playback.position))")
+                    self.skip(seconds)
+                }
+            }
+        }
+        #endif
+        playback.onEnd = { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.saveHistory(completed: true)
+            if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
+            if self.sleepFadeRevision != nil { return }
+            if self.looping { playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
+        }
+        playback.onFailure = { [weak self] message in
+            guard let self, self.generation == active else { return }
+            // Before the first frame it plays converted instead; after it, the stream itself broke.
+            if playback.started { self.error = message; self.loading = false }
+            else { self.fallBackFromMPV(channel, reason: message, generation: active) }
+        }
+        // The views change the sound on `player` (sliders, the Mac wheel, the Sleep Timer's fade): mpv follows it.
+        mpvSoundObservations = [
+            player.observe(\.volume, options: [.new]) { [weak self] player, _ in
+                let level = player.volume
+                Task { @MainActor [weak self] in self?.volume = level; self?.mpv?.setVolume(level) }
+            },
+            player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+                let muted = player.isMuted
+                Task { @MainActor [weak self] in self?.muted = muted; self?.mpv?.setMuted(muted) }
+            },
+        ]
+        sampler = Task { [weak self] in
+            var tick = 0
+            while !Task.isCancelled {
+                guard let self, self.generation == active, let mpv = self.mpv else { return }
+                self.position = mpv.position; self.duration = mpv.duration
+                // A file: the seek bar shows once its length is known.
+                if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
+                self.paused = mpv.paused
+                self.buffering = mpv.started && mpv.buffering
+                if tick % 5 == 0 { self.saveHistory() }
+                tick += 1
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        return true
+    }
+
+    /// Where playback is now, in whichever engine plays.
+    var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
+
+    func pausePlayback() {
+        if let mpv { mpv.pause(); paused = true } else { player.pause() }
+    }
+
+    /// A seek in whichever engine plays, landing up to `tolerance` seconds either side (exact at 0).
+    func seekPlayback(to seconds: Double, tolerance: Double = 0) {
+        if let mpv { return mpv.seek(to: seconds) }
+        let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: window, toleranceAfter: window)
+    }
+
+    /// `seekPlayback`, returning once AVPlayer's seek lands (mpv's is asked for at once).
+    func seekPlaybackAndWait(to seconds: Double) async {
+        if let mpv { return mpv.seek(to: seconds) }
+        await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+    }
+
+    fileprivate func stopMPV() {
+        mpvSoundObservations = []
+        #if os(tvOS)
+        if let standIn = mpvStandIn {
+            standIn.stop()
+            if player.currentItem === standIn.item { player.replaceCurrentItem(with: nil) }
+            mpvStandIn = nil
+        }
+        #endif
+        guard let mpv else { return }
+        mpv.stop()
+        self.mpv = nil
+    }
+
+    #if os(tvOS)
+    /// AVKit's player, with all its controls, over mpv: once mpv knows the file's length, a stand-in of that length
+    /// becomes the AVPlayer's item and `MPVStandInSync` ties the two together.
+    private func standInForMPV(_ playback: MPVPlayback, generation active: UUID) {
+        Task { [weak self] in
+            var waited = 0
+            while playback.duration <= 0, waited < 600 {
+                try? await Task.sleep(for: .milliseconds(100))
+                waited += 1
+                guard let self, self.mpv === playback, self.generation == active else { return }
+            }
+            guard playback.duration > 0 else { return }
+            do {
+                // A second longer than the file: mpv's own end (`onEnd`) ends the episode, never the stand-in's.
+                let item = try await MPVStandInItem.make(duration: playback.duration + 1)
+                guard let self, self.mpv === playback, self.generation == active else { return }
+                self.player.actionAtItemEnd = .pause
+                self.player.replaceCurrentItem(with: item)
+                self.mpvStandIn = MPVStandInSync(item: item, player: self.player, playback: playback)
+                Diagnostics.shared.record(.info, "mpv", "stand-in length=\(Int(playback.duration))s")
+            } catch {
+                Diagnostics.shared.failure("mpv", "stand-in", error)
+            }
+        }
+    }
+    #endif
+
+    /// The engine picked in the player's menu (`PlayerEngine`), kept for the next video; the episode playing opens
+    /// again in it from where it is.
+    func switchEngine(to engine: PlayerEngine) {
+        guard engine != PlayerEngine.current else { return }
+        PlayerEngine.current = engine
+        guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
+        let resume = currentSeconds
+        let active = generation
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
+        stopMPV()
+        mpvFailed = false
+        detachItem()
+        if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
+        if resume.isFinite, resume > 1 { pendingResume = resume }
+        showsPicture = false; loading = true
+        sampler?.cancel(); sampler = nil
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let prepared: Prepared
+            do { prepared = try await self.prepare(channel, liveChannel: false) }
+            catch {
+                guard self.generation == active, !Task.isCancelled else { return }
+                self.error = error.localizedDescription; self.loading = false; return
+            }
+            guard self.generation == active, !Task.isCancelled else { return Self.stopAdapter(prepared) }
+            self.adoptHLSAdapter(prepared, channel: channel, generation: active)
+            self.configure(channel, url: prepared.url, generation: active)
+            self.automatic = prepared.url
+        }
+    }
+
+    /// Whether `engine` would play the episode in the other engine: a file mpv can't take (HLS, MP4 AVPlayer opens
+    /// itself) stays with AVPlayer, and Automatic keeps whichever already plays it for its own reason.
+    private func changesEngine(to engine: PlayerEngine) -> Bool {
+        if mpv != nil {
+            return engine == .avPlayer || (engine == .automatic && mpvByChoice)
+        }
+        guard let url = automatic, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        switch engine {
+        case .avPlayer: return false
+        case .mpv: return true
+        case .automatic: return !mpvFailed && Remux.convertsHDRPicture(url)
+        }
+    }
+
+    /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.
+    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID) {
+        let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
+        stopMPV()
+        mpvFailed = true
+        retrying(via: "mpv-av")
+        Diagnostics.shared.record(.warning, "player", "mpv failed, converting with avplayer: \(reason)")
+        if let resume { pendingResume = resume }
+        sampler?.cancel(); sampler = nil
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let prepared: Prepared
+            do { prepared = try await self.prepare(channel, liveChannel: self.isLive || self.startsFromLivePlaylist) }
+            catch {
+                guard self.generation == active, !Task.isCancelled else { return }
+                self.error = error.localizedDescription; self.loading = false; return
+            }
+            guard self.generation == active, !Task.isCancelled, !prepared.matroska else { return Self.stopAdapter(prepared) }
+            self.adoptHLSAdapter(prepared, channel: channel, generation: active)
+            self.configure(channel, url: prepared.url, generation: active)
+            self.automatic = prepared.url
+        }
+    }
+}

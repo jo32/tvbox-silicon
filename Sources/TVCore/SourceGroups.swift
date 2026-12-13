@@ -144,11 +144,16 @@ public enum SubscriptionFiling {
     }
 
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which is
-    /// the point of the groups (#3670). Its sources' menus still open it. `hasFolders` says whether the viewer made any.
-    public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, hasFolders: Bool) -> Bool {
-        guard entry.enabled, hasFolders, !groups.contains(where: { $0.id == entry.address }), let document,
+    /// the point of the groups (#3670). Its sources' menus still open it. Hiding every source in a group empties the
+    /// group, so a filed source waiting in Hidden stands its card down too, or the card came back (#6502).
+    public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, folders: [SourceFolder], folderKey: (Site) -> String) -> Bool {
+        guard entry.enabled, !folders.isEmpty, !groups.contains(where: { $0.id == entry.address }), let document,
               !document.sites.contains(where: \.isBuiltIn) else { return false }
-        return groups.contains { group in group.folderID != nil && group.sites.contains { $0.provenance?.origin == document.origin } }
+        let filed = Set(folders.flatMap(\.keys))
+        return groups.contains { group in
+            (group.folderID != nil || group.kind == .hidden) &&
+                group.sites.contains { $0.provenance?.origin == document.origin && filed.contains(folderKey($0)) }
+        }
     }
 }
 

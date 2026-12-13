@@ -33,7 +33,9 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var bookLists: [BackupBookList] = []
     /// Book sources switched against their list's default, by source key.
     public var bookSwitches: [String: Bool] = [:]
-    public var comicRepositories: [URL] = []
+    /// Comic source lists with the names the viewer gave them (#3501); an older backup's bare
+    /// addresses still read, as `MangaRepository` decodes both.
+    public var comicRepositories: [MangaRepository] = []
     public var comicSources: [BackupScript] = []
     public var livePluginSources: [BackupLiveSource] = []
     public var livePlugins: [BackupLivePlugin] = []

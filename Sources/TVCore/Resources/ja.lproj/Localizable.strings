@@ -25,6 +25,8 @@
 "Updated %@" = "更新日時：%@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "設定で別の TVBox JSON 配信設定 URL を入力することもできます。";
 "Subscription" = "配信設定";
+"Note" = "メモ";
+"Main, backup, shared by a friend" = "メイン、予備、友人から共有";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "配信設定 URL（TVBox JSON・M3U・TXT）";
 "Subscription URL" = "配信設定 URL";
 "Save and Refresh" = "保存して更新";
@@ -1230,6 +1232,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
 "Connecting to %@" = "%@ に接続しています";
@@ -1774,6 +1777,7 @@
 "Enter an address that starts with http:// or https://." = "http:// または https:// で始まるアドレスを入力してください。";
 "Subtitle Files" = "字幕ファイル";
 "Secondary Subtitles" = "第2字幕";
+"Player Engine" = "再生エンジン";
 "Add Secondary Subtitles from Address" = "アドレスから第2字幕を追加";
 "Search Secondary Subtitles" = "第2字幕を検索";
 "%@ (loading)" = "%@（読み込み中）";
@@ -2430,6 +2434,8 @@
 "Slide" = "スライド";
 "Curl" = "めくり";
 "Tap to Turn Pages" = "タップでページをめくる";
+"Tap Turn Direction" = "タップ方向";
+"Left-Handed" = "左利き";
 "Background Image" = "背景画像";
 "Custom Font" = "カスタムフォント";
 "Choose Font…" = "フォントを選択…";
@@ -3030,6 +3036,9 @@
 "%g s" = "%g 秒";
 "Back to Top" = "トップへ戻る";
 "Search By" = "検索対象";
+"Search Mode" = "検索モード";
+"Fuzzy" = "あいまい";
+"Exact" = "厳密";
 "Author" = "著者";
 "Not Available" = "利用不可";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "このビルドには Trakt キーがないため、Trakt にサインインできません。";
