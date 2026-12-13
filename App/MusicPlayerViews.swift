@@ -128,14 +128,14 @@ struct MusicNowPlaying: View {
         }
         .padding(14)
         .contentPanel(cornerRadius: 20)
-        .frame(maxWidth: Layout.maxWidth)
-        .frame(maxWidth: .infinity)
         // On iPad this panel floats over the music list. Without a gesture of its own, a tap in the
         // blank space between the cover and the controls fell through to the song row underneath and
-        // played it instead of opening Now Playing (#6396). Claim the whole strip, as the phone's
-        // MusicMiniPlayer already does with the same two modifiers.
-        .contentShape(.rect)
+        // played it instead of opening Now Playing (#6396). Claim the panel itself, as the phone's
+        // MusicMiniPlayer does; the margins beside a panel capped at maxWidth still reach the list.
+        .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { music.presentsPlayer = true }
+        .frame(maxWidth: Layout.maxWidth)
+        .frame(maxWidth: .infinity)
         .tvFocusSection()
         .sheet(isPresented: $showsChannels) { MusicChannelsView() }
         .sheet(isPresented: $showsLyrics) { MusicLyricsView() }
