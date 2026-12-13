@@ -24,7 +24,9 @@ extension Store {
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which
     /// is the point of the groups. Its sources' menus still open it.
     func isFiledAway(_ entry: SubscriptionEntry, groups: [SourceGroup]) -> Bool {
-        SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address], hasFolders: !sourceFolders.isEmpty)
+        guard let config = subscription else { return false }
+        return SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address],
+                                       folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
     }
 }
 
