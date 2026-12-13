@@ -25,8 +25,15 @@
 "Updated %@" = "%@ 업데이트됨";
 "You can also enter another TVBox JSON subscription URL in Settings." = "설정에서 다른 TVBox JSON 구독 URL을 입력할 수도 있습니다.";
 "Subscription" = "구독";
+"Note" = "메모";
+"Main, backup, shared by a friend" = "메인, 백업, 친구가 공유";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "구독 URL(TVBox JSON, M3U 또는 TXT)";
 "Subscription URL" = "구독 URL";
+"Mute checks from “%@”?" = "“%@”의 확인 창을 음소거할까요?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "이 사이트의 사람 확인 창이 다시 나타났습니다. 음소거하는 동안에는 확인 창을 표시하지 않으며, 이 사이트의 소스를 불러오지 못할 수 있습니다.";
+"Mute for 10 Minutes" = "10분 동안 음소거";
+"Mute for 1 Hour" = "1시간 동안 음소거";
+"Don't Mute" = "음소거 안 함";
 "Save and Refresh" = "저장 및 새로 고침";
 "Use Default URL" = "기본 URL 사용";
 "Current subscription: %@" = "현재 구독: %@";
@@ -1500,7 +1507,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "이 확장 프로그램은 LX Music 소스를 통해 곡을 재생합니다. 음악 설정에서 소스를 추가하세요.";
 "None of your LX Music sources plays this song's catalog." = "추가한 LX Music 소스 중 이 곡의 카탈로그를 재생할 수 있는 소스가 없습니다.";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "이 확장 프로그램이 LX Music 소스에 요청하는 항목은 Yingxia에서 지원하지 않습니다.";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 음악 확장 프로그램 형식의 스크립트입니다. 차트와 재생목록은 음악 페이지에, 곡은 음악 검색에 표시됩니다. 곡은 확장 프로그램이 제공하는 주소에서 재생되거나, 확장 프로그램이 요청하면 LX Music 소스를 통해 재생됩니다. Yingxia에는 기본 포함된 확장 프로그램이 없으므로 신뢰할 수 있는 확장 프로그램만 추가하세요.";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Listenify 확장 프로그램(.js)이나 musicdl Python 음원 소스 파일(.py)을 하나씩 추가하세요. 폴더 전체는 가져올 수 없습니다. 파일 직접 링크나 GitHub 파일 링크를 붙여 넣어도 됩니다. 확장 프로그램은 차트, 재생목록, 곡 검색 결과를 제공하며 일부는 재생에 LX Music 소스를 사용합니다. Yingxia에는 기본으로 포함된 확장 프로그램이 없습니다. 신뢰할 수 있는 스크립트만 추가하세요.";
 "Douban Hot Lists" = "Douban 인기 목록";
 "Douban Hot Movies" = "Douban 인기 영화";
 "Douban Hot Series" = "Douban 인기 시리즈";
@@ -2055,6 +2062,7 @@
 "No book source lists yet." = "아직 책 소스 목록이 없습니다.";
 "No search" = "검색 미지원";
 "No source found “%@”. Try a shorter title, or the author's name." = "‘%@’을(를) 찾은 소스가 없습니다. 더 짧은 제목이나 작가 이름으로 시도해 보세요.";
+"%lld new chapters" = "새 장 %lld개";
 "Not started" = "읽지 않음";
 "Novels" = "소설";
 "Novels shows while a Legado book source list is among your subscriptions." = "구독에 Legado 책 소스 목록이 있으면 ‘소설’이 표시됩니다.";
@@ -2432,6 +2440,8 @@
 "Slide" = "슬라이드";
 "Curl" = "말아 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
+"Tap Turn Direction" = "탭 방향";
+"Left-Handed" = "왼손";
 "Background Image" = "배경 이미지";
 "Custom Font" = "사용자 지정 글꼴";
 "Choose Font…" = "글꼴 선택…";
@@ -3032,6 +3042,9 @@
 "%g s" = "%g초";
 "Back to Top" = "맨 위로";
 "Search By" = "검색 기준";
+"Search Mode" = "검색 모드";
+"Fuzzy" = "유사";
+"Exact" = "정확";
 "Author" = "저자";
 "Not Available" = "사용할 수 없음";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "이 빌드에는 Trakt 키가 없으므로 Trakt에 로그인할 수 없습니다.";
@@ -3044,6 +3057,11 @@
 "Trending Searches" = "인기 검색어";
 "By Title" = "작품별";
 "By Source" = "소스별";
+"Exact Titles" = "정확히 일치";
+"Fuzzy Match" = "유사 일치";
+"No Exact Matches" = "정확히 일치하는 결과 없음";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "제목이 “%@”와 정확히 일치하는 결과가 없습니다. 정확히 일치가 켜져 있는 동안 별칭과 다른 언어의 제목은 숨겨집니다.";
+"Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
 "Only Ticked" = "체크한 소스만";
@@ -3211,6 +3229,11 @@
 "Show Password" = "암호 보기";
 "Hide Password" = "암호 숨기기";
 "Paste" = "붙여넣기";
+"Double-Tap Zoom" = "더블 탭 확대";
+"Preload Pages" = "미리 로드 페이지";
+"Page Performance" = "페이지 성능";
+"Warmth" = "색온도";
+"Page Adjustments" = "페이지 조정";
 "Split Wide Pages" = "펼침 페이지 나누기";
 "Trim Margins" = "여백 자르기";
 "Two Pages in Landscape" = "가로 화면에서 두 쪽 보기";
@@ -3472,6 +3495,7 @@
 "Fine Playback Speed" = "세부 재생 속도";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "플레이어와 여기에서 0.5×~2× 사이를 0.1× 단위로 제공합니다.";
 "Dark Theme" = "다크 테마";
+"Always Show Status Bar" = "상태 막대 항상 표시";
 "Text Color" = "글자 색";
 "Page Color" = "페이지 색";
 "Black" = "검정";
@@ -4002,7 +4026,7 @@
 "Add Extension…" = "확장 프로그램 추가…";
 "Extensions" = "확장 프로그램";
 "Add Music Extension" = "음악 확장 프로그램 추가";
-"The address of a Listenify music extension (.js), or choose the file." = "Listenify 음악 확장 프로그램(.js)의 주소를 입력하거나 파일을 선택하세요.";
+"The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file." = "Listenify 확장 프로그램(.js) 또는 musicdl 소스(.py)의 주소를 입력하거나 파일을 선택하세요.";
 "Use This Extension" = "이 확장 프로그램 사용";
 "Can Do" = "기능";
 "Remove Extension" = "확장 프로그램 제거";
@@ -4012,3 +4036,22 @@
 "Sources from your subscriptions, used for music." = "구독의 소스를 음악에 사용합니다.";
 "Your own music on Navidrome and other Subsonic servers." = "Navidrome 등 Subsonic 서버에 있는 내 음악입니다.";
 "Music files in folders on this device." = "이 기기의 폴더에 있는 음악 파일입니다.";
+/* Source Variables › Cookies */
+"Cookies" = "쿠키";
+"Add Cookies" = "쿠키 추가";
+"Delete All Cookies" = "모든 쿠키 삭제";
+"Site" = "사이트";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python 및 JavaScript 소스는 해당 사이트와 하위 도메인으로 보내는 모든 요청에 이 쿠키를 붙이며, 같은 이름의 쿠키를 대체합니다. 구독별 쿠키는 모든 구독에 설정된 같은 쿠키보다 우선합니다. JAR 소스는 보내지 않습니다.";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "이 구독의 소스는 해당 사이트와 하위 도메인으로 보내는 모든 요청에 이 쿠키를 붙이며, 같은 이름의 쿠키를 대체합니다.";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "주소 또는 도메인(예: haijiao.com). 하위 도메인에도 쿠키가 전송됩니다. 붙여넣는 각 줄을 사이트로 시작할 수도 있습니다: example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "하나 또는 여러 개를 붙여넣을 수 있습니다: ; 또는 줄바꿈으로 구분한 name=value, Cookie 헤더, cookies.txt 파일, 브라우저 확장 프로그램이 내보낸 JSON. 같은 이름으로 저장된 쿠키는 새 값으로 바뀌고 나머지는 그대로 유지됩니다.";
+"Enter the site these cookies are for, for example haijiao.com." = "이 쿠키를 사용할 사이트를 입력하세요(예: haijiao.com).";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "쿠키를 찾을 수 없습니다. name=value, Cookie 헤더, cookies.txt 파일 또는 JSON 내보내기를 붙여넣으세요.";
+/* Show Who Watched on Title Pages (#6311, #6312) */
+"Show Who Watched on Title Pages" = "작품 페이지에 시청한 사람 표시";
+"Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "‘작품 페이지에 시청한 사람 표시’를 끄면 작품 페이지에서도 숨겨집니다.";
+"Plugin Cache" = "플러그인 캐시";
+"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "소스용으로 다운로드한 플러그인 패키지와 멈춘 플러그인이 남긴 파일입니다. 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 실행 중이거나 준비된 플러그인, 음악 소스, 로그인은 유지됩니다.";
+"Clear plugin cache" = "플러그인 캐시 지우기";
+"Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
+"Turned Off" = "꺼짐";

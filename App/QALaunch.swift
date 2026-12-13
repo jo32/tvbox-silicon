@@ -47,6 +47,12 @@ enum QALaunch {
     #endif
 
     @MainActor static func start(_ store: Store) async {
+        #if os(macOS) || os(iOS)
+        // `-qaCloudflareMute <site>`: the mute offer a site gets after its check window was closed twice (#6118).
+        if let site = UserDefaults.standard.string(forKey: "qaCloudflareMute") {
+            Task { try? await Task.sleep(for: .seconds(3)); CloudflareMuteOffer.present(site: site) { _ in } }
+        }
+        #endif
         #if !os(macOS)
         QAFramePacing.startIfAsked()
         #endif
@@ -508,6 +514,12 @@ enum QALaunch {
             SourceVariable(key: "bili_cookie", value: "SESSDATA=1c0de2f3a4b5c6d7e8f9; bili_jct=0a1b2c3d", config: sampleConfig),
             SourceVariable(key: "site_token", value: "tk_4b1f9c2e7a6d5c4b3a29180f", config: sampleConfig),
         ])
+        try? SourceCookies.save([
+            SourceCookie(domain: "haijiao.com", name: "uid", value: "8812034", config: nil),
+            SourceCookie(domain: "haijiao.com", name: "token", value: "hj_7d0c9e1f2a3b4c5d6e7f8091a2b3", config: nil),
+            SourceCookie(domain: "bilibili.com", name: "SESSDATA", value: "8f2c1a9e%2C1767225600%2C7b3d4*c1", config: nil),
+            SourceCookie(domain: "example.com", name: "session", value: "abc123def456ghi789", config: sampleConfig),
+        ])
         var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         accounts.quarkCookie = "__pus=a1b2c3d4e5f60718293a4b5c6d7e8f90; __puus=0f9e8d7c6b5a4938271605f4e3d2c1b0"
         accounts.ucCookie = "__pus=9a8b7c6d5e4f30211203f4e5d6c7b8a9; __puus=11aa22bb33cc44dd"
@@ -536,6 +548,10 @@ enum QALaunch {
             SubscriptionVariablesView(config: sampleConfig)
         } else if section == self.section, page == "source-variable-new" {
             SourceVariableEditor(original: nil, config: sampleConfig)
+        } else if section == self.section, page == "source-cookies-site" {
+            SourceCookieSiteView(site: "haijiao.com", config: nil)
+        } else if section == self.section, page == "source-cookies-new" {
+            SourceCookiesEditor(config: nil, site: nil, original: nil)
         } else if section == self.section, page == "plex-link" {
             // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
@@ -816,7 +832,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "music-sources", "music-lx-detail", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

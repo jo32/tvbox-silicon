@@ -3365,6 +3365,17 @@ struct SubscriptionDetailView: View {
                 } label: {
                     FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }
+                LabeledContent {
+                    TextField(L10n.text("Note"), text: Binding(
+                        get: { current.note },
+                        set: { store.noteSubscription(current, to: $0) }),
+                        prompt: Text(L10n.text("Main, backup, shared by a friend")))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                } label: {
+                    FormLabel(symbol: "note.text", tint: .gray, title: L10n.text("Note"))
+                }
                 if ImportedFiles.isImported(current.address) {
                     LabeledContent {
                         Text(current.address).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(.secondary)
@@ -4085,6 +4096,8 @@ struct TVSettingsView: View {
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    // The player's video tags are their own switch, apart from Media Badges (#6483).
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     var body: some View {
         TVSettingsLayout {
@@ -4192,11 +4205,15 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
-            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.")) {
+            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-                TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
+                    .accessibilityIdentifier("settings.videoTags")
+                if showsTags {
+                    TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                }
             }
             // Off unless chosen (#3835): it ends the black screens of a TV kept in HDR, but drops SDR's frame-rate matching.
             TVSettingsSection(footer: L10n.text("With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.")) {
@@ -4530,6 +4547,7 @@ struct TVSubscriptionPage: View {
                                  isOn: Binding(get: { current.enabled }, set: { on in Task { await store.setSubscription(current, enabled: on) } }))
                     .disabled(store.importing)
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
+                TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
                 if !ImportedFiles.isImported(current.address) {
                     // A mirror, or where the subscription moved (#982). The field hands over the text once, when its alert closes.
                     TVSettingsField(title: L10n.text("Subscription URL"), text: Binding(get: { current.address }, set: { typed in

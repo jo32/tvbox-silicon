@@ -147,13 +147,37 @@ function nativeCrypto(request) {
     throw new Error('unsupported crypto operation');
 }
 
+// The viewer's cookies (Source Variables › Cookies, SourceCookies.swift), which each call brings in its `drives` under
+// '@cookies': a JSON list of [domain, name, value], a site before its subdomains. Sent with every request to the site or
+// a subdomain, in place of a cookie of the same name the request names itself. Mirrored in Sources/TVCore/ScriptAssets/tvbox/prelude.js and PythonHost/host.py.
+let siteCookies = [];
+// `given` without the cookies, which `ENV` doesn't show; the cookies are kept for this call's requests.
+function takeCookies(given) {
+    const rest = given && typeof given === 'object' ? { ...given } : {};
+    try { siteCookies = typeof rest['@cookies'] === 'string' ? JSON.parse(rest['@cookies']).filter(item => Array.isArray(item) && item.length === 3) : []; } catch { siteCookies = []; }
+    delete rest['@cookies'];
+    return rest;
+}
+function withSiteCookies(address, headers) {
+    if (!siteCookies.length) return headers;
+    const host = (/^[a-z][a-z0-9+.-]*:\/\/(?:[^@\/?#]*@)?([^:\/?#]*)/i.exec(String(address))?.[1] || '').toLowerCase();
+    const mine = new Map();
+    for (const [domain, name, value] of siteCookies) if (host && (host === domain || host.endsWith('.' + domain))) mine.set(String(name), String(value));
+    if (!mine.size) return headers;
+    const field = Object.keys(headers).find(key => key.toLowerCase() === 'cookie');
+    const own = field == null ? [] : String(headers[field]).split(';').map(part => part.trim())
+        .filter(part => part && !mine.has(part.split('=')[0].trim()));
+    if (field != null) delete headers[field];
+    headers.Cookie = [...own, ...[...mine].map(([name, value]) => `${name}=${value}`)].join('; ');
+    return headers;
+}
 function request(address, options = {}) {
     const url = new URL(String(address));
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS script requests are supported');
     const timeout = Math.max(1000, Math.min(30000, Number(options.timeout || 20000)));
     const method = String(options.method || 'GET').toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new Error('Invalid HTTP method');
-    let headers = { ...(options.headers || options.header || {}) };
+    let headers = withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
     if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = 'Mozilla/5.0';
     let body = options.body;
     if (options.data != null) {
@@ -216,7 +240,7 @@ const local = {
 const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
     'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
 // The starting call's sign-ins: a drpy spider's init() may read `ENV` too.
-let drives = input.drives && typeof input.drives === 'object' ? input.drives : {}, driveRequests = new Set(), driveUpdates = {};
+let drives = takeCookies(input.drives), driveRequests = new Set(), driveUpdates = {};
 const ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
@@ -244,6 +268,31 @@ function withDriveReport(answer) {
     driveRequests = new Set(); driveUpdates = {};
     return answer;
 }
+// Local proxy, as FongMi's getProxy(): addresses a spider hands out under it (an encrypted site's posters, say) come back
+// to its `proxy(params)`, through the app (SpiderProxy.swift). Nothing listens on the port. Mirrored in prelude.js.
+const proxyPort = 9978;
+const proxyAddress = `http://127.0.0.1:${proxyPort}/proxy?do=js` + (input.key ? '&siteKey=' + encodeURIComponent(input.key) : '');
+// `proxy(params)`'s answer, `[status, mime, body, headers?, base64?]` as FongMi takes it, as the app reads it: the body
+// as base64, and where a redirect goes. A body is text (base64 with a 1 in fifth place), bytes, or a list of bytes.
+// The spider runs in its own realm, so nothing here asks `instanceof`.
+function proxyAnswer(result) {
+    if (typeof result === 'string') result = JSON.parse(result);
+    const [status, mime, body, headers, encoded] = Array.isArray(result) ? result : [];
+    let bytes;
+    if (body == null) bytes = Buffer.alloc(0);
+    else if (typeof body === 'string') {
+        bytes = encoded === 1 || encoded === true || encoded === '1' ? Buffer.from(body.replace(/^data:[^,]*;base64,/i, ''), 'base64') : Buffer.from(body, 'utf8');
+    } else if (Object.prototype.toString.call(body) === '[object ArrayBuffer]') bytes = Buffer.from(body);
+    else if (ArrayBuffer.isView(body)) bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+    else if (Array.isArray(body)) bytes = Buffer.from(body.map(value => Number(value) & 255));
+    else bytes = Buffer.from(JSON.stringify(body), 'utf8');
+    let fields = headers;
+    if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = {}; } }
+    const location = fields && typeof fields === 'object' ? Object.entries(fields).find(([name]) => name.toLowerCase() === 'location')?.[1] : undefined;
+    const answer = { status: Number(status) || 404, mime: String(mime || ''), body: bytes.toString('base64') };
+    if (location) answer.location = String(location);
+    return answer;
+}
 const globals = {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
     req: request, _http: request, fetch: request,
@@ -259,7 +308,7 @@ const globals = {
     nativeCrypto,
     gzip: text => zlib.gzipSync(Buffer.from(String(text))).toString('base64'),
     ungzip: text => zlib.gunzipSync(Buffer.from(String(text), 'base64')).toString('utf8'),
-    getProxy: () => 'http://127.0.0.1:-1/proxy?do=js', getPort: () => -1,
+    getProxy: () => proxyAddress, getPort: () => proxyPort,
     s2t: text => text, t2s: text => text
 };
 const context = vm.createContext(globals);
@@ -364,6 +413,13 @@ async function initialize() {
 }
 async function call(spider, params) {
     lastFailure = undefined;
+    // An address the spider handed out under `getProxy()`, as its query (SpiderProxy.swift).
+    if ('proxy' in params) {
+        if (typeof spider.proxy !== 'function') throw new Error('The script does not implement proxy');
+        const query = {};
+        for (const [name, value] of new URLSearchParams(params.proxy)) query[name] = value;
+        return { result: JSON.stringify(proxyAnswer(await spider.proxy(query))) };
+    }
     let method, args;
     if ('play' in params) { method = 'play'; args = [params.flag || '', params.play, []]; }
     else if ('ids' in params) { method = 'detail'; args = [params.ids]; }
@@ -501,7 +557,7 @@ function playable(text) {
 // on the server `catServerFactory` makes, the app lists its sources at GET /config and serves each at
 // POST /spider/<key>/<type>/{init,home,category,detail,play,search}. The server only listens on loopback.
 let catServer, catProxyTouched = 0;
-const catStarted = new Set();
+const catStarted = new Map(); // source route → its init call
 async function startCatPaw() {
     process.env.NODE_ENV = 'development'; // Fastify then skips its per-request logger
     process.env.NODE_PATH = profile; // where the bundle keeps its settings database
@@ -561,7 +617,7 @@ function sharedSignIns(accounts, layout) {
     if (layout.thunder) shares.push({ drive: 'thunder', route: '/website/api/thunder/config', value: accounts.xunlei ? JSON.stringify(accounts.xunlei) : '', body: value => ({ value }), optional: true });
     return shares;
 }
-let catTakesAccounts = true, catAccountsStamp, catCookieLayout;
+let catTakesAccounts = true, catAccountsStamp, catCookieLayout, catSharing;
 async function shareCatPawAccounts(port) {
     if (!input.cloudAccounts || !catTakesAccounts) return;
     let stamp;
@@ -617,7 +673,10 @@ async function sendFresh(send, route, body) {
 }
 async function callCatPaw(params) {
     const port = catServer.address().port;
-    await shareCatPawAccounts(port).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
+    // Calls run side by side: they all wait for the one hand-off of changed sign-ins, so none asks the bundle before it.
+    catSharing ??= shareCatPawAccounts(port).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)))
+        .finally(() => { catSharing = undefined; });
+    await catSharing;
     const send = async (route, body) => {
         const headers = { 'x-yingxia-host': '1' };
         const init = body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) };
@@ -642,10 +701,15 @@ async function callCatPaw(params) {
     if (!/^\/spider\/[^?#]+$/.test(api)) throw new Error('Invalid CatPawOpen source');
     // A site without an init route is ready as it is: the xiaosage.361123.xyz bundle's drive sites (玩偶, 花卷, 原盘…)
     // answer its POST with HTTP 404 "站点或接口不存在" and serve everything else (#446). Keep in step with NodeHost/main.mjs.
+    // Calls to one source that arrive together share its one init; a failed init is tried again by the next call.
     if (!catStarted.has(api)) {
-        await send(api + '/init', {}).catch(error => { if (error.status !== 404) throw error; });
-        catStarted.add(api);
+        catStarted.set(api, send(api + '/init', {}).catch(error => {
+            if (error.status === 404) return;
+            catStarted.delete(api);
+            throw error;
+        }));
     }
+    await catStarted.get(api);
     let route, body;
     if ('play' in params) { route = '/play'; body = { flag: params.flag || '', id: params.play }; startedPlaying(body.flag, body.id); }
     else if ('ids' in params) { route = '/detail'; body = { id: params.ids }; }
@@ -669,15 +733,29 @@ try {
     const answer = params => input.catPawOpen ? callCatPaw(params) : call(spider, params);
     if (serving) {
         writeJSON(path.join(cache, 'ready.json'), { ready: true });
+        // A CatPawOpen bundle is one server for all of its sources, and its calls only wait on that server: they run side
+        // by side, as wide as Global Search asks (`SearchWidths`). One at a time, a search of a 90-source bundle took two
+        // minutes on the Mac. A script source's spider is one object that may keep state between calls: its calls take
+        // turns, as before.
+        let turn = Promise.resolve();
+        const running = new Set();
         for await (const line of readline.createInterface({ input: process.stdin })) {
             const command = JSON.parse(line);
             if (!/^[A-Za-z0-9-]{1,80}$/.test(command.id)) throw new Error('Invalid request identifier');
-            // The drive sign-ins this command may read through `ENV`.
-            drives = command.drives && typeof command.drives === 'object' ? command.drives : {};
-            let response;
-            try { response = await answer(command.params); } catch (error) { response = envelope(error); }
-            writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));
+            const run = async () => {
+                // The drive sign-ins this command may read through `ENV`.
+                drives = takeCookies(command.drives);
+                let response;
+                try { response = await answer(command.params); } catch (error) { response = envelope(error); }
+                writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));
+            };
+            const call = (input.catPawOpen ? run() : turn.then(run))
+                .catch(error => log('HOST_RESPONSE', error?.stack || String(error)));
+            if (!input.catPawOpen) turn = call;
+            running.add(call);
+            call.finally(() => running.delete(call));
         }
+        await Promise.allSettled([...running]);
     } else process.stdout.write(JSON.stringify(await answer(input.params)) + '\n');
     process.exit(0);
 } catch (error) {

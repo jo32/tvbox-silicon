@@ -313,3 +313,45 @@ private final class TransferSamples: @unchecked Sendable {
     ScriptModuleCache.trim(folder, byteLimit: size - 1)
     #expect(!FileManager.default.fileExists(atPath: old.path))
 }
+
+/// Settings › Local Cache › Plugin Cache (#4721, #4890): the stored packages are measured and cleared, and a package
+/// cleared from disk comes down again on the next launch's request.
+@Test func pluginCacheClearsStoredPackagesAndTheyComeBack() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = URL(string: "https://example.com/\(UUID()).jar")!
+    let first = PluginDownloads(directory: folder)
+    let data = try await first.data(at: url, http: downloadHTTP())
+    #expect(await first.diskBytes() > 0)
+    await first.clearDisk()
+    #expect(await first.diskBytes() == 0)
+    #expect(FileManager.default.fileExists(atPath: folder.path))
+    let restarted = PluginDownloads(directory: folder)
+    #expect(try await restarted.data(at: url, http: downloadHTTP()) == data)
+    #expect(DownloadProtocol.counts.count(url.absoluteString) == 2)
+    #expect(await restarted.diskBytes() > 0)
+}
+
+#if os(macOS)
+/// Clearing the plugin cache takes only the session folders no plugin process owns: a starting or running session's
+/// stays, and one whose process ended becomes clearable.
+@Test func pluginCacheKeepsRunningSessionFolders() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let running = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let left = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    JarHostSessions.started(running)
+    for folder in [running, left] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appendingPathComponent("plugin.jar"))
+    }
+    #expect(JarHostSessions.leftovers(in: root).map(\.lastPathComponent) == [left.lastPathComponent])
+    JarHostSessions.removeLeftovers(in: root)
+    #expect(FileManager.default.fileExists(atPath: running.appendingPathComponent("plugin.jar").path))
+    #expect(!FileManager.default.fileExists(atPath: left.path))
+    JarHostSessions.ended(running)
+    #expect(JarHostSessions.leftovers(in: root).count == 1)
+    JarHostSessions.removeLeftovers(in: root)
+    #expect(!FileManager.default.fileExists(atPath: running.path))
+}
+#endif

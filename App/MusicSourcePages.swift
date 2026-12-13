@@ -238,6 +238,7 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
     let placeholder: String
     let hint: String
     let tint: Color
+    var fileTypes: [UTType] = [.javaScript, .plainText, .data]
     let model: Model
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
@@ -308,7 +309,7 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         .frame(minWidth: 420, minHeight: 300)
         #endif
         .presentationDetents([.medium, .large])
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: fileTypes) { result in
             if case .success(let file) = result { model.add(file: file) }
         }
         .onAppear { startCount = model.addedCount; focused = true }
@@ -547,7 +548,8 @@ struct MusicExtensionsPageContent: View {
             #endif
             .sheet(isPresented: $adding) {
                 MusicSourceAddSheet(title: L10n.text("Add Music Extension"), placeholder: L10n.text("Extension address"),
-                                    hint: L10n.text("The address of a Listenify music extension (.js), or choose the file."), tint: kind.tint, model: model)
+                                    hint: L10n.text("The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file."), tint: kind.tint,
+                                    fileTypes: [.javaScript, .pythonScript, .plainText, .data], model: model)
             }
             .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
     }
