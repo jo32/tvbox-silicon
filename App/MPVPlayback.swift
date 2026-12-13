@@ -25,6 +25,17 @@ final class MPVPlayback {
     private(set) var started = false
     /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
     private(set) var summary = ""
+    /// The file's tracks (`track-list`), with mpv's current picks marked `selected`.
+    private(set) var tracks: [MPVTrack] = []
+    var audioTracks: [MPVTrack] { tracks.filter { $0.kind == .audio } }
+    var subtitleTracks: [MPVTrack] { tracks.filter { $0.kind == .sub } }
+    var selectedAudio: Int? { audioTracks.first(where: \.selected)?.id }
+    var selectedSubtitle: Int? { subtitleTracks.first(where: \.selected)?.id }
+    /// Called once, when the file's tracks are first known: the session puts back the remembered picks.
+    @ObservationIgnored var onTracks: (() -> Void)?
+    /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
+    /// second with the position while set, as AVPlayer's periodic observer does.
+    @ObservationIgnored var subtitleClock: ((Double) -> Void)?
     @ObservationIgnored var onFirstFrame: (() -> Void)?
     @ObservationIgnored var onEnd: (() -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
@@ -67,6 +78,7 @@ final class MPVPlayback {
         player.setProperty("mute", muted ? "yes" : "no")
         for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
         player.observe("duration")
+        player.observeText("track-list")
         Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
         player.load(source, name: name, start: start)
         // The position, four times a second: observing `time-pos` would wake every view on each frame.
@@ -74,10 +86,15 @@ final class MPVPlayback {
             var ticks = 0
             while !Task.isCancelled {
                 guard let self else { return }
-                if let time = self.player?.double("time-pos"), time.isFinite { self.position = max(0, time) }
+                // Twenty times a second while subtitles follow it; the views' position only every quarter second.
+                let fast = self.subtitleClock != nil
                 ticks += 1
-                if MPVPlayer.traces, ticks % 20 == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
-                try? await Task.sleep(for: .milliseconds(250))
+                if let time = self.player?.double("time-pos"), time.isFinite {
+                    if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                    self.subtitleClock?(max(0, time))
+                }
+                if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
+                try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
         }
     }
@@ -88,7 +105,7 @@ final class MPVPlayback {
         Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(player.int("frame-drop-count") ?? -1)")
         player.stop()
         self.player = nil
-        onFirstFrame = nil; onEnd = nil; onFailure = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil
     }
 
     var isPlaying: Bool { player != nil && !paused }
@@ -111,6 +128,12 @@ final class MPVPlayback {
     func setSpeed(_ speed: Float) { player?.setProperty("speed", String(speed)) }
     func setVolume(_ volume: Float) { player?.setProperty("volume", String(Int((volume * 100).rounded()))) }
     func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no") }
+
+    func selectAudio(_ id: Int) { player?.setProperty("aid", String(id)) }
+    /// nil turns the file's subtitles off.
+    func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no") }
+    /// Seconds the file's subtitles wait (`SubtitleDelay`); negative shows them early.
+    func setSubtitleDelay(_ seconds: Double) { player?.setProperty("sub-delay", String(seconds)) }
 
     private func handle(_ event: MPVPlayer.Event) {
         guard let player else { return }
@@ -144,6 +167,18 @@ final class MPVPlayback {
                 }
             default: break
             }
+        case .text("track-list", let json):
+            let list = MPVTrack.list(json)
+            guard list != tracks else { return }
+            let first = tracks.isEmpty && !list.isEmpty
+            tracks = list
+            if first {
+                let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
+                Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
+                onTracks?()
+            }
+        case .text:
+            break
         case .endFile(let reason, let error):
             Diagnostics.shared.record(error == nil ? .info : .error, "mpv", "end reason=\(reason) error=\(error ?? "-")")
             if let error { onFailure?(error) }
@@ -227,30 +262,62 @@ struct TVMPVPlayerView: View {
     let close: () -> Void
     @State private var barVisible = true
     @State private var hideTask: Task<Void, Never>?
+    /// The Subtitles and Audio panel, opened with a swipe down as in AVKit's player.
+    @State private var tracksShown = false
     @FocusState private var focused: Bool
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black
-            MPVSurface(playback: playback)
-            if session.buffering && session.showsPicture {
-                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if barVisible && session.showsPicture {
-                bar.transition(.opacity.combined(with: .move(edge: .bottom)))
+            screen
+            if tracksShown {
+                TVMPVTrackPanel(session: session, playback: playback)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .onExitCommand { closeTracks() }
             }
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.25), value: tracksShown)
+    }
+
+    private var screen: some View {
+        ZStack(alignment: .bottom) {
+            Color.black
+            MPVSurface(playback: playback)
+            // Lines the app draws itself: a subtitle file beside the video or added now. mpv draws the file's own.
+            SubtitleOverlay(cues: session.subtitles)
+            if session.buffering && session.showsPicture {
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if barVisible && !tracksShown && session.showsPicture {
+                bar.transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
         .animation(.easeInOut(duration: 0.25), value: barVisible)
-        .focusable()
+        .focusable(!tracksShown)
         .focused($focused)
-        .onAppear { focused = true; showBar() }
+        .onAppear {
+            focused = true; showBar()
+            #if DEBUG
+            // `-qaMPVTracksPanel 1`: opens the Subtitles and Audio panel once the tracks are known, for screenshots.
+            if UserDefaults.standard.bool(forKey: "qaMPVTracksPanel") {
+                Task {
+                    for _ in 0..<40 where playback.tracks.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+                    try? await Task.sleep(for: .seconds(3))
+                    hideTask?.cancel(); barVisible = false; focused = false; tracksShown = true
+                }
+            }
+            #endif
+        }
         .onDisappear { hideTask?.cancel() }
         .onPlayPauseCommand { session.togglePlayback(); showBar() }
         .onMoveCommand { direction in
             switch direction {
             case .left: session.skip(-10)
             case .right: session.skip(10)
+            case .down:
+                guard !playback.subtitleTracks.isEmpty || playback.audioTracks.count > 1 else { break }
+                hideTask?.cancel(); barVisible = false; focused = false; tracksShown = true
+                return
             default: break
             }
             showBar()
@@ -264,7 +331,14 @@ struct TVMPVPlayerView: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 24)
+                if !playback.subtitleTracks.isEmpty || playback.audioTracks.count > 1 {
+                    Label(L10n.text("Subtitles and Audio"), systemImage: "chevron.down")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize()
+                }
+            }
             HStack(spacing: 24) {
                 Image(systemName: playback.paused ? "play.fill" : "pause.fill").font(.title3).frame(width: 36)
                 GeometryReader { proxy in
@@ -287,6 +361,12 @@ struct TVMPVPlayerView: View {
         .allowsHitTesting(false)
     }
 
+    private func closeTracks() {
+        tracksShown = false
+        focused = true
+        showBar()
+    }
+
     private func showBar() {
         barVisible = true
         hideTask?.cancel()
@@ -303,4 +383,69 @@ struct TVMPVPlayerView: View {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
+
+/// The file's subtitle and audio tracks while mpv plays on Apple TV, side by side on one glass panel; Back closes it.
+private struct TVMPVTrackPanel: View {
+    let session: PlaybackSession
+    let playback: MPVPlayback
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 48) {
+            if !playback.subtitleTracks.isEmpty {
+                let tracks = playback.subtitleTracks, names = MPVTrack.names(tracks)
+                let selected = session.externalSubtitles.selected == nil ? playback.selectedSubtitle : -1
+                column(L10n.text("Subtitles"), rows: [(Int?.none, L10n.text("Off"))] + tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
+                       selected: selected) { session.chooseMPVSubtitle($0) }
+            }
+            if playback.audioTracks.count > 1 {
+                let tracks = playback.audioTracks, names = MPVTrack.names(tracks)
+                column(L10n.text("Audio"), rows: tracks.indices.map { (Optional(tracks[$0].id), names[$0]) },
+                       selected: playback.selectedAudio) { if let id = $0 { session.chooseMPVAudio(id) } }
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 28)
+        .frame(maxWidth: .infinity, maxHeight: 520, alignment: .topLeading)
+        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 80).padding(.bottom, 60)
+        .focusSection()
+        .accessibilityIdentifier("player.mpv.tracks")
+    }
+
+    private func column(_ title: String, rows: [(id: Int?, name: String)], selected: Int?, choose: @escaping (Int?) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).foregroundStyle(.secondary).padding(.leading, 40)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        Button { choose(row.id) } label: {
+                            HStack(spacing: 16) {
+                                Image(systemName: "checkmark").opacity(row.id == selected ? 1 : 0)
+                                Text(row.name).lineLimit(1)
+                            }
+                        }
+                        .glassRow()
+                    }
+                }
+                .glassRowInsets()
+            }
+        }
+        .frame(maxWidth: 640, alignment: .leading)
+        .focusSection()
+    }
+}
 #endif
+
+/// The Audio picker of the options menus while mpv plays: the file's tracks, named as the AVPlayer menus name them.
+struct MPVAudioPicker: View {
+    let session: PlaybackSession
+    let playback: MPVPlayback
+
+    var body: some View {
+        let tracks = playback.audioTracks, names = MPVTrack.names(tracks)
+        Picker(L10n.text("Audio"), selection: Binding(get: { playback.selectedAudio }, set: { if let id = $0 { session.chooseMPVAudio(id) } })) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in Text(names[index]).tag(Optional(track.id)) }
+        }
+        .pickerStyle(.inline)
+    }
+}

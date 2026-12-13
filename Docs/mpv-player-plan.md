@@ -23,7 +23,16 @@ Status: **in progress** on `feature/mpv-engine-spike`, built with the recommende
 - **QA flags (Debug).** `-qaEngine av` keeps those files on AVPlayer; `-qaEngine mpv` sends every repackaged file to
   mpv; `-qaEngine spike` is the phase 0 measuring view; `-qaMPVSeeks 30,-20,40` skips through the session;
   `-qaMPVTrace 1` logs the stream's reads and mpv's verbose log.
-- **Not done yet:** subtitles and audio-track menus on mpv, the full Apple TV bar (scrubbing on the touch surface,
+- **Subtitles and audio tracks.** mpv lists the file's tracks (`track-list` → `MPVTrack`, named as `TrackLabel`
+  names AVPlayer's options) and draws the file's own subtitles itself, text and PGS (zlib is on, so compressed
+  Matroska tracks play). The Subtitles and Audio menus on iPhone, iPad and Mac list mpv's tracks while it plays;
+  Apple TV opens a Subtitles and Audio panel with a swipe down. Picks are remembered and restored through
+  `AudioChoice` and `SubtitleChoice`, the same records AVPlayer uses, so a pick in one engine applies in the other.
+  Subtitle files the app draws itself follow mpv's clock, and the file's own subtitles turn off while one shows;
+  the subtitle delay applies to mpv's. `-qaMPVPick sub:1,audio:2` and `-qaMPVTracksPanel 1` (Debug) drive them.
+  Not yet: the subtitle style settings (size, colour, position) for the subtitles mpv draws, a second subtitle
+  line from the file's own tracks, and AI translation of them.
+- **Not done yet:** the full Apple TV bar (scrubbing on the touch surface,
   info tabs, the existing menus, Skip Intro), picture in picture, the frame tap for Smooth Motion / Sharper Picture,
   scrub previews, next-episode prefetch, and asking for the tone-mapped plan up front on an SDR Apple TV (today the
   first AVPlayer attempt is refused, about 0.7 s, before mpv takes over).

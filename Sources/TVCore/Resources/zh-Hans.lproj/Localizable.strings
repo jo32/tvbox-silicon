@@ -1777,6 +1777,7 @@
 "Enter an address that starts with http:// or https://." = "请输入以 http:// 或 https:// 开头的地址。";
 "Subtitle Files" = "字幕文件";
 "Secondary Subtitles" = "副字幕";
+"Subtitles and Audio" = "字幕与音轨";
 "Add Secondary Subtitles from Address" = "从网址添加副字幕";
 "Search Secondary Subtitles" = "搜索副字幕";
 "%@ (loading)" = "%@（加载中）";

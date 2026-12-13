@@ -112,8 +112,8 @@ struct MobilePlayerView: View {
             danmakuEmpty: session.danmaku.isEmpty,
             qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
-            trackAudio: (tracks.audio?.options.count ?? 0) > 1,
-            subtitleDelay: session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true),
+            trackAudio: hasTrackAudio,
+            subtitleDelay: session.externalSubtitles.selected == nil && hasOwnSubtitles,
             speed: !session.isLive && !session.hasTimeline,
             skips: session.canSkip && !session.isLive)
         frozenFontSize = session.catalogDanmaku.fontSize
@@ -1446,7 +1446,9 @@ struct MobilePlayerView: View {
         AnyView(Group {
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
-            if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
+            if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
+                Menu { MPVAudioPicker(session: session, playback: mpv) } label: { Label(L10n.text("Audio"), systemImage: "speaker.wave.2") }
+            } else if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
                 Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                         ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
@@ -1532,13 +1534,26 @@ struct MobilePlayerView: View {
 
     /// The delay applies to the item's own subtitles; a file's has its own (#599).
     private var subtitleDelayOffered: Bool {
-        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true))
+        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && hasOwnSubtitles)
+    }
+
+    /// The file has subtitles of its own: AVPlayer's legible options, or mpv's tracks.
+    private var hasOwnSubtitles: Bool {
+        if let mpv = session.mpv { return !mpv.subtitleTracks.isEmpty }
+        return !(tracks.legible?.options.isEmpty ?? true)
+    }
+
+    /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
+    private var hasTrackAudio: Bool {
+        if let mpv = session.mpv { return mpv.audioTracks.count > 1 }
+        return (tracks.audio?.options.count ?? 0) > 1
     }
 
     /// Subtitles at the same level as Danmaku (#3650): one tap from the controls instead of two through the options.
     /// Filled while subtitles show, as the danmaku bubble is while comments do.
     private var subtitlesButton: some View {
-        let showing = session.externalSubtitles.selected != nil || tracks.legible.flatMap { tracks.selected(in: $0) } != nil
+        let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
+            ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
         return Menu {
             Group {
                 subtitleItems

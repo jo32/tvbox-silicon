@@ -96,7 +96,7 @@ final class MPVSpikeModel {
             if important || prefix == "vo/avfoundation" || prefix == "vd" || prefix == "ao" || prefix == "cplayer" {
                 Diagnostics.shared.record(important ? .warning : .debug, "mpv.log", "[\(prefix)] \(text)")
             }
-        case .property, .shutdown:
+        case .property, .text, .shutdown:
             break
         }
     }

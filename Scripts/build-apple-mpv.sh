@@ -133,13 +133,14 @@ CROSS
   else
     platform=(-Dcoreaudio=disabled -Daudiounit=enabled)
   fi
-  # Everything mpv would find by itself is off; only what the engine uses is on. `gl` is the one feature mpv turns
+  # Everything mpv would find by itself is off; only what the engine uses is on. zlib: Matroska tracks stored
+  # compressed, as PGS subtitles often are, are skipped without it. `gl` is the one feature mpv turns
   # on by default, and vo_avfoundation doesn't draw with OpenGL.
   rm -rf "$build/mpv"
   PATH="$TOOLS/bin:$PATH" meson setup "$build/mpv" "$MPV" --cross-file "$build/cross.txt" \
     --prefix "$prefix" --libdir lib --buildtype release --default-library static -Dauto_features=disabled \
     -Dlibmpv=true -Dcplayer=false -Dgpl=false -Dtests=false -Dfuzzers=false -Dbuild-date=false \
-    -Dgl=disabled -Diconv=enabled -Davfoundation=enabled -Dvo-avfoundation=enabled "${platform[@]}" \
+    -Dgl=disabled -Diconv=enabled -Dzlib=enabled -Davfoundation=enabled -Dvo-avfoundation=enabled "${platform[@]}" \
     > "$build/mpv-setup.log" 2>&1 || { tail -40 "$build/mpv-setup.log"; exit 1; }
   PATH="$TOOLS/bin:$PATH" ninja -C "$build/mpv" install > "$build/mpv-build.log" 2>&1 \
     || { tail -40 "$build/mpv-build.log"; exit 1; }

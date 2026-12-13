@@ -17,6 +17,9 @@ public final class MPVPlayer: @unchecked Sendable {
         case log(level: String, prefix: String, text: String)
         /// An observed property (`observe`) changed: a number, a flag as 0 or 1, or nil while it has no value.
         case property(name: String, value: Double?)
+        /// An observed text property (`observeText`) changed; nil while it has no value. Node properties such as
+        /// `track-list` arrive as JSON.
+        case text(name: String, value: String?)
         case shutdown
     }
 
@@ -34,6 +37,8 @@ public final class MPVPlayer: @unchecked Sendable {
     private let lock = NSLock()
     /// Byte sources `load(_:name:start:)` gave mpv, by the identifier in their `yingxia://` address.
     private var sources: [String: RemuxSource] = [:]
+    /// The properties `observeText` asked for, so one without a value is still reported as text.
+    private var observedText: Set<String> = []
     /// `-qaMPVTrace 1`: the stream's opens, first and slow reads, and mpv's verbose log, for QA.
     public static let traces = UserDefaults.standard.bool(forKey: "qaMPVTrace")
     /// The URL scheme mpv reads byte sources from (`mpv_stream_cb_add_ro`).
@@ -142,6 +147,13 @@ public final class MPVPlayer: @unchecked Sendable {
         mpv_observe_property(mpv, 0, name, flag ? MPV_FORMAT_FLAG : MPV_FORMAT_DOUBLE)
     }
 
+    /// Reports `name` with `.text` events from now on, as mpv formats it (JSON for a node such as `track-list`).
+    public func observeText(_ name: String) {
+        guard let mpv = current() else { return }
+        lock.withLock { observedText.insert(name) }
+        mpv_observe_property(mpv, 0, name, MPV_FORMAT_STRING)
+    }
+
     public func load(_ url: URL, start: Double? = nil) {
         load(address: url.isFileURL ? url.path : url.absoluteString, start: start)
     }
@@ -242,6 +254,12 @@ public final class MPVPlayer: @unchecked Sendable {
             case MPV_EVENT_PROPERTY_CHANGE:
                 if let data = event.pointee.data?.assumingMemoryBound(to: mpv_event_property.self) {
                     let property = data.pointee, name = String(cString: property.name)
+                    if property.format == MPV_FORMAT_STRING || property.format == MPV_FORMAT_NONE && lock.withLock({ observedText.contains(name) }) {
+                        let text = property.format == MPV_FORMAT_STRING
+                            ? property.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee.map { String(cString: $0) } : nil
+                        onEvent?(.text(name: name, value: text))
+                        continue
+                    }
                     var value: Double?
                     if property.format == MPV_FORMAT_DOUBLE, let pointer = property.data {
                         value = pointer.assumingMemoryBound(to: Double.self).pointee

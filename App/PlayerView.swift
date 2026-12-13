@@ -3708,7 +3708,9 @@ struct MediaAudioMenus: View {
     let session: PlaybackSession
 
     var body: some View {
-        if session.audioChoices.count > 1 {
+        if let mpv = session.mpv, mpv.audioTracks.count > 1 {
+            Menu(L10n.text("Audio")) { MPVAudioPicker(session: session, playback: mpv) }
+        } else if session.audioChoices.count > 1 {
             Menu(L10n.text("Audio")) {
                 Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                     ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }

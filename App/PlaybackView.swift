@@ -2074,6 +2074,14 @@ import CoreAudio
     /// frame or so. Otherwise the lines go up as AVPlayer hands them over, so no clock runs: it would only wake the
     /// main thread.
     private func followSubtitleDelay() {
+        if let mpv {
+            // mpv draws the file's own subtitles with their delay; lines the app draws (a file beside the video)
+            // follow its clock, and the file's own are off while one of those shows.
+            mpv.setSubtitleDelay(SubtitleDelay.load())
+            mpv.subtitleClock = subtitles.needsClock || secondarySubtitles.needsClock
+                ? { [weak self] time in self?.subtitles.advance(to: time) } : nil
+            if externalSubtitles.selected != nil, mpv.selectedSubtitle != nil { mpv.selectSubtitle(nil) }
+        }
         let interval: Double? = subtitles.needsClock ? 0.05 : SubtitleDelay.load() > 0 ? 0.25 : nil
         guard interval != subtitleClockInterval else { return }
         if let observer = subtitleTimeObserver { player.removeTimeObserver(observer); subtitleTimeObserver = nil }
@@ -4745,6 +4753,53 @@ extension PlaybackSession {
     /// A file the repackager would convert from HDR to SDR (`Remux.convertsHDRPicture`) plays in mpv instead, at full
     /// size with nothing encoded again (`MPVPlayback`, `Docs/mpv-player-plan.md`). The repackager hands over its
     /// source, so drive links, headers and renewal stay as they were. False when the file stays with AVPlayer.
+    /// Plays the file's audio track `id` in mpv, remembered for the next episode as the AVPlayer menus remember it.
+    func chooseMPVAudio(_ id: Int) {
+        guard let mpv, let track = mpv.audioTracks.first(where: { $0.id == id }), mpv.selectedAudio != id else { return }
+        mpv.selectAudio(id)
+        AudioChoice.remember(track.label, for: subtitleScope)
+    }
+
+    /// Shows the file's subtitle track `id` in mpv (nil: Off), in place of any subtitle file, remembered.
+    func chooseMPVSubtitle(_ id: Int?) {
+        guard let mpv else { return }
+        let track = id.flatMap { id in mpv.subtitleTracks.first { $0.id == id } }
+        guard id == nil || track != nil else { return }
+        if mpv.selectedSubtitle != id { mpv.selectSubtitle(id) }
+        externalSubtitles.nativeChosen()
+        SubtitleChoice.remember(track?.label, for: subtitleScope)
+    }
+
+    /// The remembered audio and subtitle picks, put back once the file's tracks are known; mpv's own choice (the
+    /// file's default tracks) stays where nothing was remembered or nothing matches.
+    private func restoreMPVChoices(_ mpv: MPVPlayback) {
+        let scope = subtitleScope
+        let audio = mpv.audioTracks
+        var restored: [String] = []
+        if audio.count > 1, let choice = AudioChoice.preference(for: scope),
+           let index = choice.match(audio.map(\.label), in: scope) {
+            mpv.selectAudio(audio[index].id)
+            restored.append("audio=\(audio[index].id)")
+        }
+        let subtitles = mpv.subtitleTracks
+        if externalSubtitles.selected != nil {
+            mpv.selectSubtitle(nil)
+            restored.append("subtitle=file")
+        } else if let preference = SubtitleChoice.preference(for: scope) {
+            switch preference {
+            case .off:
+                mpv.selectSubtitle(nil)
+                restored.append("subtitle=off")
+            case .track(let choice):
+                if let index = choice.match(subtitles.map(\.label), in: scope) {
+                    mpv.selectSubtitle(subtitles[index].id)
+                    restored.append("subtitle=\(subtitles[index].id)")
+                }
+            }
+        }
+        if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
+    }
+
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
         guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url),
               MPVPlayback.forced || Remux.convertsHDRPicture(url), let source = Remux.handOff(url) else { return false }
@@ -4764,6 +4819,26 @@ extension PlaybackSession {
         }
         mpv = playback
         paused = false; buffering = true
+        playback.onTracks = { [weak self, weak playback] in
+            guard let self, let playback, self.mpv === playback, self.generation == active else { return }
+            self.restoreMPVChoices(playback)
+            #if DEBUG
+            // `-qaMPVPick sub:1,audio:2` (sub:0 = Off): those picks a moment later, as from the menus.
+            let picks = (UserDefaults.standard.string(forKey: "qaMPVPick") ?? "").split(separator: ",").map { $0.split(separator: ":") }
+            if !picks.isEmpty {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, self.mpv === playback else { return }
+                    for pick in picks where pick.count == 2 {
+                        guard let id = Int(pick[1]) else { continue }
+                        Diagnostics.shared.record(.info, "mpv", "qa pick \(pick[0])=\(id)")
+                        if pick[0] == "sub" { self.chooseMPVSubtitle(id == 0 ? nil : id) } else { self.chooseMPVAudio(id) }
+                    }
+                }
+            }
+            #endif
+        }
+        followSubtitleDelay()
         playback.onFirstFrame = { [weak self] in
             guard let self, self.generation == active else { return }
             self.loading = false; self.buffering = false
