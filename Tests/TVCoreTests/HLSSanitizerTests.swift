@@ -42,6 +42,41 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(HLSSanitizer.sanitize(media(["s0.ts"], target: 10, seconds: 10.4)).fixes.isEmpty)
 }
 
+@Test func malformedDurationsDoNotTrap() {
+    // Playlists come from servers nobody vetted: `Int(1e30)`, `Int(.infinity)` and `Int(.nan)` all trap, so a
+    // malformed numeric tag used to crash the app instead of failing to play.
+    for target in ["inf", "nan", "-1e30"] {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:\(target)\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n"
+        let result = HLSSanitizer.sanitize(text)
+        #expect(result.fixes == ["target-duration"])
+        #expect(result.text.contains("#EXT-X-TARGETDURATION:10\n"))
+    }
+    // A target duration beyond Int's range clamps to a day instead of trapping on conversion.
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n").fixes.isEmpty)
+    for seconds in ["1e400", "inf", "nan"] {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:\(seconds),\ns0.ts\n#EXT-X-ENDLIST\n"
+        #expect(HLSSanitizer.sanitize(text).fixes.isEmpty)
+    }
+    // A finite but absurd segment length is clamped to a day, and the target follows it there.
+    let huge = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:1e30,\ns0.ts\n#EXT-X-ENDLIST\n")
+    #expect(huge.text.contains("#EXT-X-TARGETDURATION:86400\n"))
+    // A resolution height no picture has must not overflow the bandwidth guess either.
+    let master = "#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x9999999999999999\nv.m3u8\n"
+    #expect(HLSSanitizer.sanitize(master).text.contains("BANDWIDTH=17280000"))
+    // A target duration of 0 is raised to 1, not "repaired" back to 0.
+    let zero = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:0\n#EXTINF:0,\ns0.ts\n#EXT-X-ENDLIST\n")
+    #expect(zero.text.contains("#EXT-X-TARGETDURATION:1\n"))
+    // A BANDWIDTH that isn't a positive number is replaced in place, not left for AVPlayer to refuse,
+    // and never duplicated.
+    for bandwidth in ["0", "abc", "-5"] {
+        let variant = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=1280x720\nv.m3u8\n"
+        let result = HLSSanitizer.sanitize(variant)
+        #expect(result.fixes == ["bandwidth"])
+        #expect(result.text.contains("BANDWIDTH=2880000,RESOLUTION=1280x720"))
+        #expect(result.text.components(separatedBy: "BANDWIDTH").count == 2)
+    }
+}
+
 @Test func addressesWithSpacesOrChineseAreEncoded() {
     // AVPlayer sends them unencoded and the server answers 400.
     let result = HLSSanitizer.sanitize(media(["seg 0.ts", "片段1.ts", "a|b.ts", "ok%20already.ts", "100%.ts"]))

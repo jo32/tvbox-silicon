@@ -47,6 +47,12 @@ enum QALaunch {
     #endif
 
     @MainActor static func start(_ store: Store) async {
+        #if os(macOS) || os(iOS)
+        // `-qaCloudflareMute <site>`: the mute offer a site gets after its check window was closed twice (#6118).
+        if let site = UserDefaults.standard.string(forKey: "qaCloudflareMute") {
+            Task { try? await Task.sleep(for: .seconds(3)); CloudflareMuteOffer.present(site: site) { _ in } }
+        }
+        #endif
         #if !os(macOS)
         QAFramePacing.startIfAsked()
         #endif

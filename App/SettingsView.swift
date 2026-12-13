@@ -4096,6 +4096,8 @@ struct TVSettingsView: View {
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    // The player's video tags are their own switch, apart from Media Badges (#6483).
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     var body: some View {
         TVSettingsLayout {
@@ -4203,11 +4205,15 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
-            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.")) {
+            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-                TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
+                    .accessibilityIdentifier("settings.videoTags")
+                if showsTags {
+                    TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                }
             }
             // Off unless chosen (#3835): it ends the black screens of a TV kept in HDR, but drops SDR's frame-rate matching.
             TVSettingsSection(footer: L10n.text("With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.")) {
