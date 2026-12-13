@@ -152,13 +152,13 @@ enum NeteaseHTTP {
         for (key, value) in http.allHeaderFields {
             headers[String(describing: key).lowercased()] = String(describing: value)
         }
-        return (JSONValue.parse(data), headers)
+        return (String(data: data, encoding: .utf8).flatMap(JSONValue.parse), headers)
     }
 
     /// Business JSON: code 301/401 is a typed error, never a credential clear.
     static func json(_ url: String, cookie: String? = nil) async throws -> JSONValue {
         let (json, _) = try await raw(url, cookie: cookie)
-        let code = json["code"].int ?? 0
+        let code = json["code"]?.int ?? 0
         if code == 301 || code == 401 { throw NeteaseError.unauthorized }
         guard code == 200 else { throw NeteaseError.http(code) }
         return json
@@ -198,7 +198,7 @@ public enum NeteaseQRLogin {
 
     public static func begin() async throws -> String {
         let (json, _) = try await NeteaseHTTP.raw("https://music.163.com/api/login/qrcode/unikey?type=1")
-        guard let unikey = json["unikey"].string, !unikey.isEmpty else {
+        guard let unikey = json["unikey"]?.string, !unikey.isEmpty else {
             throw NeteaseError.invalidResponse
         }
         return unikey
@@ -212,7 +212,7 @@ public enum NeteaseQRLogin {
         let url = "https://music.163.com/api/login/qrcode/client/login?type=1&key=\(unikey)"
         let (json, headers) = try await NeteaseHTTP.raw(url)
         var cookie: String?
-        if let body = json["cookie"].string { cookie = filteredCookie(body) }
+        if let body = json["cookie"]?.string { cookie = filteredCookie(body) }
         if cookie == nil, let setCookie = headers["set-cookie"] {
             let cookies = HTTPCookie.cookies(
                 withResponseHeaderFields: ["Set-Cookie": setCookie],
@@ -220,7 +220,7 @@ public enum NeteaseQRLogin {
             cookie = filteredCookie(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "))
                 ?? filteredCookie(setCookie)
         }
-        guard let status = status(code: json["code"].int ?? 0, cookie: cookie) else {
+        guard let status = status(code: json["code"]?.int ?? 0, cookie: cookie) else {
             throw NeteaseError.invalidResponse
         }
         return status
@@ -230,14 +230,14 @@ public enum NeteaseQRLogin {
     public static func profile(cookie: String) async throws -> NeteaseAccount? {
         let (json, _) = try await NeteaseHTTP.raw(
             "https://music.163.com/api/nuser/account/get", cookie: cookie)
-        let profile = json["profile"]
-        let userId = profile["userId"].int.map(Int64.init)
-            ?? profile["userId"].string.flatMap(Int64.init)
+        let profile = json["profile"] ?? .null
+        let userId = profile["userId"]?.int.map(Int64.init)
+            ?? profile["userId"]?.string.flatMap(Int64.init)
         guard let userId else { return nil }
         return NeteaseAccount(
             userId: userId,
-            nickname: profile["nickname"].string ?? "",
-            avatarURL: profile["avatarUrl"].string,
+            nickname: profile["nickname"]?.string ?? "",
+            avatarURL: profile["avatarUrl"]?.string,
             cookie: cookie)
     }
 }
@@ -266,7 +266,7 @@ public enum NeteaseDaily {
     static func songs(cookie: String) async throws -> [JSONValue] {
         let json = try await NeteaseHTTP.json(
             "https://music.163.com/api/v1/discovery/recommend/songs", cookie: cookie)
-        return json["data"]["dailySongs"].array
+        return json["data"]?["dailySongs"]?.array ?? []
     }
 
     /// Daily shelf for the signed-in account, or nil when signed out, empty
@@ -287,9 +287,9 @@ public enum NeteaseDaily {
                 collectionID: collectionID(userId: account.userId, day: day),
                 title: L10n.text("Daily Picks"),
                 subtitle: day,
-                artwork: songs.first?["al"]["picUrl"].string.flatMap { URL(string: $0) },
+                artwork: songs.first?["al"]?["picUrl"]?.string.flatMap { URL(string: $0) },
                 trackCount: songs.count, year: nil)
-            return MusicBrowseSection(id: shelfID, title: L10n.text("Daily Picks"), items: [card])
+            return MusicBrowseSection(id: shelfID, title: L10n.text("Daily Picks"), collections: [card])
         } catch NeteaseError.unauthorized {
             await confirmExpiry(account: account, key: key)
             return nil
@@ -298,7 +298,7 @@ public enum NeteaseDaily {
         }
     }
 
-    private static func confirmExpiry(account: NeteaseAccount, key: NeteaseAccountKey) async {
+    public static func stripDaily(_ answers: [Int: [MusicBrowseSection]]) -> [Int: [MusicBrowseSection]] { answers.mapValues { $0.filter { $0.id != shelfID } } } public static func dailySongs(collectionID: String) async throws -> [JSONValue] { guard let parsed = parseCollectionID(collectionID), let (account, key) = NeteaseAccountStore.shared.snapshot(), account.userId == parsed.userId, parsed.day == dayString() else { throw NeteaseError.staleSession }; do { let songs = try await songs(cookie: account.cookie); if songs.isEmpty { await confirmExpiry(account: account, key: key) }; guard NeteaseAccountStore.shared.isCurrent(key, day: parsed.day) else { throw NeteaseError.staleSession }; return songs } catch NeteaseError.unauthorized { await confirmExpiry(account: account, key: key); throw NeteaseError.unauthorized } } private static func confirmExpiry(account: NeteaseAccount, key: NeteaseAccountKey) async {
         // Only a confirmed missing profile clears credentials; a network
         // failure here must not sign the user out.
         if let verified = try? await NeteaseQRLogin.profile(cookie: account.cookie),
