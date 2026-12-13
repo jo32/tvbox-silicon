@@ -563,9 +563,11 @@ final class DanmakuEngine: @unchecked Sendable {
             // 15 Hz frame advances the clock 0.27 s, and taken for a seek it cleared the screen when the held
             // boost was released and the player reported its time jump (#6328).
             let now = ProcessInfo.processInfo.systemUptime
-            // Only between frames close together: after a pause the gap explains nothing, and a seek made while
-            // paused is `jumped`'s distance check to catch, not this.
-            if lastTime >= 0, now - lastFrame < 0.5, abs((time - lastTime) - (now - lastFrame) * rate) > Self.step { lastStep = now }
+            // Only frames close together explain any advance: after a pause, a stall or a seek's wait the gap explains
+            // nothing, and any movement past `step` counts as before, so a small seek across that wait still clears.
+            let gap = now - lastFrame
+            let explained = gap < 0.5 ? gap * rate : 0
+            if abs((time - lastTime) - explained) > Self.step { lastStep = now }
             lastTime = time
             lastFrame = now
             lastRate = rate
