@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "메인, 백업, 친구가 공유";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "구독 URL(TVBox JSON, M3U 또는 TXT)";
 "Subscription URL" = "구독 URL";
+"Mute checks from “%@”?" = "“%@”의 확인 창을 음소거할까요?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "이 사이트의 사람 확인 창이 다시 나타났습니다. 음소거하는 동안에는 확인 창을 표시하지 않으며, 이 사이트의 소스를 불러오지 못할 수 있습니다.";
+"Mute for 10 Minutes" = "10분 동안 음소거";
+"Mute for 1 Hour" = "1시간 동안 음소거";
+"Don't Mute" = "음소거 안 함";
 "Save and Refresh" = "저장 및 새로 고침";
 "Use Default URL" = "기본 URL 사용";
 "Current subscription: %@" = "현재 구독: %@";
