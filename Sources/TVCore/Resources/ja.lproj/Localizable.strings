@@ -3051,6 +3051,11 @@
 "Trending Searches" = "人気の検索";
 "By Title" = "作品別";
 "By Source" = "ソース別";
+"Exact Titles" = "完全一致";
+"Fuzzy Match" = "あいまい一致";
+"No Exact Matches" = "完全一致なし";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "タイトルが「%@」と完全に一致する結果はありません。完全一致がオンの間、別名や他言語のタイトルは隠れます。";
+"Show All Results" = "すべての結果を表示";
 "View Options" = "表示オプション";
 "Leave Out Unticked" = "チェックなしを除外";
 "Only Ticked" = "チェックしたものだけ";

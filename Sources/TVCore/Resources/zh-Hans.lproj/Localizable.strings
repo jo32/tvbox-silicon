@@ -3054,6 +3054,11 @@
 "Trending Searches" = "热门搜索";
 "By Title" = "按影片";
 "By Source" = "按来源";
+"Exact Titles" = "精确匹配";
+"Fuzzy Match" = "模糊匹配";
+"No Exact Matches" = "没有精确匹配";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "没有标题与“%@”完全一致的结果。开启精确匹配时，别名和其他语言的标题会被隐藏。";
+"Show All Results" = "显示全部结果";
 "View Options" = "显示选项";
 "Leave Out Unticked" = "排除未勾选的源";
 "Only Ticked" = "只搜索勾选的源";

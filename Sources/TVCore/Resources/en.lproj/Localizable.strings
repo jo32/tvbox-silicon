@@ -3054,6 +3054,11 @@
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
+"Exact Titles" = "Exact Titles";
+"Fuzzy Match" = "Fuzzy Match";
+"No Exact Matches" = "No Exact Matches";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.";
+"Show All Results" = "Show All Results";
 "View Options" = "View Options";
 "Leave Out Unticked" = "Leave Out Unticked";
 "Only Ticked" = "Only Ticked";

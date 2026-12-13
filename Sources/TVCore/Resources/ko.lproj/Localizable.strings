@@ -3051,6 +3051,11 @@
 "Trending Searches" = "인기 검색어";
 "By Title" = "작품별";
 "By Source" = "소스별";
+"Exact Titles" = "정확히 일치";
+"Fuzzy Match" = "유사 일치";
+"No Exact Matches" = "정확히 일치하는 결과 없음";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "제목이 “%@”와 정확히 일치하는 결과가 없습니다. 정확히 일치가 켜져 있는 동안 별칭과 다른 언어의 제목은 숨겨집니다.";
+"Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
 "Only Ticked" = "체크한 소스만";

@@ -3051,6 +3051,11 @@
 "Trending Searches" = "熱門搜尋";
 "By Title" = "按影片";
 "By Source" = "按來源";
+"Exact Titles" = "精確匹配";
+"Fuzzy Match" = "模糊匹配";
+"No Exact Matches" = "沒有精確匹配";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "沒有標題與「%@」完全一致的結果。開啟精確匹配時，別名和其他語言的標題會被隱藏。";
+"Show All Results" = "顯示全部結果";
 "View Options" = "顯示選項";
 "Leave Out Unticked" = "排除未勾選的來源";
 "Only Ticked" = "只搜尋勾選的來源";
