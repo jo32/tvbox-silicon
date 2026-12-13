@@ -1198,6 +1198,20 @@ import VideoToolbox
         #expect(played.status == .readyToPlay && played.size == CGSize(width: 320, height: 180) && played.video)
     }
 
+    /// The mpv engine (`Docs/mpv-player-plan.md`) takes over a file with its source still open, and stops the repackager.
+    /// Dolby Vision 5 converted to SDR isn't offered to it: only the repackager reshapes its colours.
+    @Test func handOffKeepsTheSourceOpenAndLeavesDolbyVision5() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv5-reshape.mkv")), subtitles: [], headers: [:],
+                                       session: RangeServer.session, translator: nil, device: .init(hdr: false))
+        #expect(!Remux.convertsHDRPicture(url))
+        let source = try #require(Remux.handOff(url))
+        #expect(!Remux.isRemuxed(url) && Remux.handOff(url) == nil)
+        // The repackager's thread winds down without closing the file.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await source.read(at: 0, count: 4) == Data([0x1A, 0x45, 0xDF, 0xA3]))
+        await source.close()
+    }
+
     /// Dolby Vision 5 where HDR doesn't show is reshaped from its own colours and converted to SDR: an orange glass ball
     /// stays orange, where shown as it is it was magenta, and the hand purple. Where HDR shows it is served as it is.
     @Test func dolbyVision5IsReshapedIntoSDRWhereHDRDoesNotShow() async throws {

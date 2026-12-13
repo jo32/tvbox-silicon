@@ -7,7 +7,7 @@ import { checkSite } from '../pipeline.mjs';
 import { checkComicSource } from '../comic.mjs';
 import { supportOn } from '../device/support.mjs';
 import { sandboxKind } from '../sandbox.mjs';
-import { device, sandboxMode, warnUnsandboxed } from './common.mjs';
+import { callTimeout, device, sandboxMode, warnUnsandboxed } from './common.mjs';
 import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia check [subscription|spider file] [options]
@@ -40,6 +40,7 @@ export default async function check(argv) {
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
+    const timeout = callTimeout(options);
     const sub = await openSubscription(positional[0], { api: options.api, ext: options.ext });
     const runtimes = (options.runtime ?? []).map(r => { if (!RUNTIME[r]) throw new Error(`unknown runtime ${r}`); return RUNTIME[r]; });
     const sites = selectSites(sub.config, { only: options.only ?? [], keys: options.site ?? [], runtimes: [] });
@@ -51,7 +52,7 @@ export default async function check(argv) {
         warnUnsandboxed(sandboxKind(), sandbox);
     }
     const context = { origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox, keywords: options.keyword, exact: options.simulator ?? (options.exact ? true : undefined),
-        timeout: Number(options.timeout ?? 0) || undefined, probeSniffPage: true };
+        timeout, probeSniffPage: true };
     const results = new Array(chosen.length);
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(workers, chosen.length) }, async () => {

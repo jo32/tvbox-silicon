@@ -21,6 +21,13 @@ export default {
   category(tid, pg, filter, extend) { return {list: [{vod_id: tid + '-' + pg, vod_name: JSON.stringify(extend)}]}; },
   detail(id) { selected = id; return {list: [{vod_id: id}]}; },
   play() { return {url: 'https://example.com/' + selected + '.mp4', parse: 0}; },
+  proxy(params) {
+    if (params.k === 'address') return [200, 'text/plain', getProxy(true)];
+    if (params.k === 'base64') return [200, 'image/png', 'iVBORw0=', null, 1];
+    if (params.k === 'bytes') return [200, 'image/jpeg', Buffer.from([255, 216, 255])];
+    if (params.k === 'list') return [200, 'image/jpeg', [1, 2, 255]];
+    return [302, 'text/plain', '', {Location: 'https://example.com/plain.jpg'}];
+  },
   search() { return {list: pdfa('<div><a href="/one">One</a><a href="/two">Two</a></div>', 'div&&a').map(html => ({vod_id: pd(html, 'a&&href', 'https://example.com'), vod_name: pdfh(html, 'a&&Text')}))}; }
 };
 ''')
@@ -52,6 +59,14 @@ export default {
                 assert home['list'][0] == ({'vod_id': 'recommended', 'vod_name': 'Recommendation'} if run == 1 else {'vod_id': 'fallback'})
                 assert call({'t': 'movie', 'pg': '2', 'filters': json.dumps({'area': '美国'})})['list'] == [{'vod_id': 'movie-2', 'vod_name': '{"area":"美国"}'}]
                 assert call({'t': 'movie', 'pg': '1'})['list'] == [{'vod_id': 'movie-1', 'vod_name': '{}'}]
+                # Addresses under getProxy() come back to the spider's proxy(params) (SpiderProxy.swift).
+                import base64
+                proxied = lambda k: call({'proxy': 'do=js&siteKey=fixture&k=' + k})
+                assert base64.b64decode(proxied('address')['body']) == b'http://127.0.0.1:9978/proxy?do=js&siteKey=fixture'
+                assert proxied('base64') == {'status': 200, 'mime': 'image/png', 'body': 'iVBORw0='}
+                assert base64.b64decode(proxied('bytes')['body']) == bytes([255, 216, 255])
+                assert base64.b64decode(proxied('list')['body']) == bytes([1, 2, 255])
+                assert proxied('moved') == {'status': 302, 'mime': 'text/plain', 'body': '', 'location': 'https://example.com/plain.jpg'}
                 call({'ids': 'chosen'})
                 assert call({'play': 'opaque'})['url'] == 'https://example.com/chosen.mp4'
                 assert call({'wd': 'test'})['list'] == [{'vod_id':'https://example.com/one', 'vod_name':'One'}, {'vod_id':'https://example.com/two', 'vod_name':'Two'}]
@@ -74,6 +89,10 @@ exports.start = async () => {
       // A site without an init route (#446) answers it 404 and serves the rest.
       if (req.url === '/spider/noinit/3/init') return reply(404, {error: '站点或接口不存在: noinit/init'});
       if (req.url === '/spider/noinit/3/home') return reply(200, {class: [{type_id: '1', type_name: 'Films'}], list: []});
+      // Slow sources: an init that takes a moment (counted) and a one-second search.
+      if (/^\\/spider\\/slow\\d\\/3\\/init$/.test(req.url)) { globalThis.inits = (globalThis.inits || 0) + 1; return setTimeout(() => reply(200, {}), 200); }
+      if (/^\\/spider\\/slow\\d\\/3\\/search$/.test(req.url)) return setTimeout(() => reply(200, {list: [{vod_id: req.url, vod_name: 'Slow'}]}), 1000);
+      if (req.url === '/spider/slow0/3/home') return reply(200, {class: [], list: [], inits: globalThis.inits});
       if (req.url.endsWith('/init')) return reply(200, {});
       if (req.url === '/spider/site/3/home') return reply(500, {message: 'home broke'});
       // Danmaku as the 9280.kstore.vip bundle finds it (#506): after a play it asks the app what plays, then sends the
@@ -126,6 +145,16 @@ exports.start = async () => {
             assert 'socket hang up' in answer('dead', {'catPawOpen': '/spider/dead/3', 'wd': 'x'})['error']
             assert json.loads(answer('deadhome', {'catPawOpen': '/spider/dead/3'})['result'])['asked'] == 1
             assert json.loads(answer('noinit', {'catPawOpen': '/spider/noinit/3'})['result'])['class'] == [{'type_id': '1', 'type_name': 'Films'}]
+            # Global Search asks a bundle's sources side by side (`SearchWidths`): eight one-second searches answer
+            # together, not in eight seconds, and two calls to a source that arrive together share its one init.
+            started = time.monotonic()
+            for n in range(8):
+                process.stdin.write(json.dumps(dict(id=f'slow{n}', params={'catPawOpen': f'/spider/slow{n % 4}/3', 'wd': 'x'})) + '\n')
+            process.stdin.flush()
+            for n in range(8):
+                assert json.loads(wait(job / 'responses' / f'slow{n}.json')['result'])['list'][0]['vod_name'] == 'Slow'
+            assert time.monotonic() - started < 3, f'side-by-side searches took {time.monotonic() - started:.1f} s'
+            assert json.loads(answer('inits', {'catPawOpen': '/spider/slow0/3'})['result'])['inits'] == 4
             # Danmaku (#506): the host names the play from the detail, answers what plays, keeps the address sent back,
             # and says while one may still come; for an episode not playing, the bundle's /danmu/auto at once.
             answer('detail', {'catPawOpen': '/spider/site/3', 'ids': 'v'})

@@ -909,6 +909,7 @@ struct GlobalSearchView: View {
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
+            SearchWidthMenu()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
@@ -1479,13 +1480,13 @@ struct RecommendationsView: View {
                 }
                 Spacer(minLength: 0)
                 #if os(tvOS)
-                Button { forceRefresh = true; revision += 1 } label: {
+                Button { refresh() } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .glassPill()
                 .disabled(model.busy).accessibilityLabel(L10n.text("Refresh"))
                 #else
-                Button { forceRefresh = true; revision += 1 } label: {
+                Button { refresh() } label: {
                     ZStack {
                         if model.busy {
                             ProgressView().appControlSize(.small)
@@ -1507,6 +1508,16 @@ struct RecommendationsView: View {
                 #endif
             }
         }
+    }
+
+    /// Refresh asks the source again: its home, and on Watch Now the category rows under it too. Those rows are
+    /// kept for ten minutes (`WatchNowRows`), so reloading the home alone left a source whose home is only
+    /// categories (Bilibili's 推荐 and 热门, #6497) showing the same lists however often Refresh was tapped.
+    private func refresh() {
+        forceRefresh = true; revision += 1
+        guard rails, let loadedSite = model.site else { return }
+        let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
+        for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client, force: true) }
     }
 
     /// Opens the Sources page to choose the source from, as on every platform; choosing comes back here.

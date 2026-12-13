@@ -14,6 +14,20 @@ export function sandboxMode(options) {
     if (!['auto', 'on', 'off'].includes(value)) throw new Error('--sandbox must be auto, on or off');
     return value;
 }
+// Numeric options are validated where they are read, like --workers: a typo must fail fast with the
+// option's name, not silently fall back to the default or surface as a raw Node socket error.
+export function callTimeout(options) {
+    if (options.timeout === undefined) return undefined;
+    const seconds = Number(options.timeout);
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('--timeout must be a positive number of seconds');
+    return seconds;
+}
+export function servePort(options) {
+    if (options.port === undefined) return 8686;
+    const port = Number(options.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port must be an integer between 1 and 65535');
+    return port;
+}
 export function printFailure(failure, verbose) {
     err(red('✗ ' + failure.message));
     const diag = failure.diag ?? [];

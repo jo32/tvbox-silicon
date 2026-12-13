@@ -243,13 +243,14 @@ import TVCore
         currentProfileUnlocksExtras || otherProfileUnlocksExtras
     }
     /// Sections kept out of the tab bar and sidebar until then; Manga while no Venera comic source list
-    /// is subscribed (one is added with Add Subscription, like any other).
+    /// is subscribed, RSS while no feed is (each is added with Add Subscription, like any other).
     var hiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
         var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
+        if FeedStore.shared.feeds.isEmpty { hidden.append(.rss) }
         return hidden
     }
     /// The open profile's defaults: the main defaults for the main profile.
@@ -803,7 +804,9 @@ import TVCore
                 notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
-                MangaStore.shared.addRepository(url)
+                // The name typed for it is kept, as a book source list's is (#3501).
+                let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                MangaStore.shared.addRepository(url, name: title)
                 notice = L10n.text("Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.", count)
             case .novelSources(let count, let data):
                 // Book source lists feed Novels (and show it); they are listed under Subscriptions too.
@@ -826,6 +829,20 @@ import TVCore
                 let saved = try AListServers.add(servers)
                 notice = saved.count == 1 ? L10n.text("Added the AList server %@. Browse it in Cloud Files.", saved[0].name)
                     : L10n.text("Added %lld AList servers. Browse them in Cloud Files.", saved.count)
+            case .feed(let address, let document):
+                // An RSS/Atom feed feeds the RSS section (#6035); adding it again refreshes it.
+                let known = FeedLibrary.shared.subscription(address) != nil
+                let feed = FeedLibrary.shared.add(address, document: document)
+                notice = known ? L10n.text("“%@” is already added; its articles were refreshed.", feed.title)
+                    : L10n.text("Added the RSS feed “%@” (%lld articles). Read it in RSS.", feed.title, document.items.count)
+            case .feedList(let outlines):
+                // An OPML list adds every feed it names at once (#6035); their articles arrive on
+                // each feed's first refresh, so importing a directory fetches nothing more.
+                let added = FeedLibrary.shared.add(outlines)
+                notice = added == outlines.count
+                    ? L10n.text("Added %lld RSS feeds from this list. Read them in RSS.", added)
+                    : L10n.text("Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.",
+                                added, outlines.count - added)
             }
             if address == nil { subscriptionAddress = ""; subscriptionName = "" }
             saveSubscriptionList()
@@ -943,6 +960,15 @@ import TVCore
         subscriptions[index].enabled = enabled
         saveSubscriptionList()
         if enabled, documents[entry.address] == nil { await restoreSubscription() } else { rebuildSubscription() }
+    }
+    /// Sets the viewer's own note on a subscription (#6275); empty clears it.
+    func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
+        guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
+        // Kept as typed, spaces and all; whitespace alone is no note.
+        let value = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : note
+        guard subscriptions[index].note != value else { return }
+        subscriptions[index].note = value
+        saveSubscriptionList()
     }
     /// Names a subscription in Settings and Sources; an empty name shows where it lives again.
     func renameSubscription(_ entry: SubscriptionEntry, to name: String) {
@@ -1140,6 +1166,10 @@ import TVCore
                 subscriptionErrors[entry.address] = L10n.text("This address is now an AList server. Add it again to browse it in Cloud Files.")
             case .success(.lxMusicSource):
                 subscriptionErrors[entry.address] = L10n.text("This address is now an LX Music source. Add it again to play music through it.")
+            case .success(.feed):
+                subscriptionErrors[entry.address] = L10n.text("This address is now an RSS feed. Add it again to read it in RSS.")
+            case .success(.feedList):
+                subscriptionErrors[entry.address] = L10n.text("This address is now a list of RSS feeds (OPML). Add it again to import them.")
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
                 subscriptionErrors[entry.address] = error.localizedDescription
@@ -1410,7 +1440,9 @@ import TVCore
         func web(_ address: String) -> Bool { ["http", "https"].contains(URL(string: address)?.scheme?.lowercased() ?? "") }
         var items = subscriptions.filter { web($0.address) }.map { SubscriptionList.Item(name: $0.name, address: $0.address) }
         items += NovelStore.shared.lists.map { SubscriptionList.Item(name: $0.name ?? "", address: $0.address.absoluteString) }
-        items += MangaStore.shared.repositories.map { SubscriptionList.Item(name: "", address: $0.absoluteString) }
+        items += MangaSources.shared.namedRepositories.map {
+            SubscriptionList.Item(name: $0.name ?? "", address: $0.address.absoluteString)
+        }
         items += lxSources.compactMap { source in source.origin.map { SubscriptionList.Item(name: source.info.name, address: $0.absoluteString) } }
         items += LivePlugins.shared.sources.map { SubscriptionList.Item(name: $0.name, address: $0.url.absoluteString) }
         var seen = Set<String>()

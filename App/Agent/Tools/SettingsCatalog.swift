@@ -186,6 +186,8 @@ import TVCore
     private static let following = { L10n.text("Following") }
     private static let privacy = { L10n.text("Privacy") }
     private static let subtitles = { L10n.text("Subtitles") }
+    private static let loadingAnimation = { L10n.text("Loading Animation") }
+    private static let tagStyle = { L10n.text("Video Tag Style") }
 
     // MARK: The settings
 
@@ -412,6 +414,63 @@ import TVCore
                          anchor: "metadataProxy", keywords: ["proxy", "cloudflare", "douban", "poster", "代理"]))
         list.append(flag("keep_source_intro", TMDBMatch.introKey, "Keep the Source's Own Intro", page: privacy, standard: false,
                          anchor: "tmdbLookup", keywords: ["tmdb", "intro", "description", "简介"]))
+
+        // Loading Animation page (Settings › Playback › Loading Animation, in App/DotPatterns.swift): the style,
+        // the dot pattern and how the video comes in. Each pattern's tuning numbers stay the page's own.
+        var loadingSettings: [AgentSetting] = [
+            texts("loading_style", LoadingStyle.key, "Style", page: loadingAnimation, standard: LoadingStyle.dots.rawValue,
+                  choices: { LoadingStyle.allCases.map { ($0.rawValue, $0.title) } },
+                  keywords: ["loading", "animation", "dots", "classic", "加载", "动画", "圆点"]),
+            texts("loading_pattern", DotPattern.key, "Pattern", page: loadingAnimation, standard: DotPattern.standard.rawValue,
+                  choices: { DotPattern.allCases.map { ($0.rawValue, $0.title) } },
+                  keywords: ["loading", "pattern", "dots", "加载", "图案"]),
+            texts("loading_reveal", DotReveal.key, "Reveal", page: loadingAnimation, standard: "",
+                  choices: { [("", L10n.text("Matching Pattern"))] + DotReveal.allCases.map { ($0.rawValue, $0.title) } },
+                  keywords: ["loading", "reveal", "加载", "显现"]),
+        ]
+        for var setting in loadingSettings {
+            setting.subpage = { AnyView(LoadingAnimationSettingsView()) }
+            list.append(setting)
+        }
+
+        // Video Tag Style page (Settings › Playback › Video Tag Style, in App/PlaybackTagStyleView.swift): the
+        // look and size of the tags over the seek bar, and which kinds show. The badge pack's address is left
+        // alone, as addresses are. The look reads as the page shows it: a viewer who never picked one keeps
+        // the badges (or the plain tags) their saved address implies.
+        var tagSettings: [AgentSetting] = [
+            AgentSetting(
+                id: "tag_style", key: PlaybackTagStyle.lookKey, title: { L10n.text("Style") }, titleKey: "Style",
+                page: tagStyle, kind: .choice,
+                choices: { PlaybackTagStyle.Look.allCases.map { .init(value: .string($0.rawValue), label: $0.title) } },
+                keywords: ["tags", "badges", "capsules", "标签", "徽章"],
+                subpage: { AnyView(PlaybackTagStyleView()) },
+                read: { _ in .string(PlaybackTagStyle.load().look.rawValue) },
+                write: { _, value in
+                    if let look = value.string { UserDefaults.standard.set(look, forKey: PlaybackTagStyle.lookKey) }
+                }),
+            texts("tag_size", PlaybackTagStyle.sizeKey, "Size", page: tagStyle,
+                  standard: PlaybackTagStyle.Size.standard.rawValue,
+                  choices: { PlaybackTagStyle.Size.allCases.map { ($0.rawValue, $0.title) } },
+                  keywords: ["tags", "size", "标签", "大小"]),
+        ]
+        for kind in PlaybackTagStyle.Kind.allCases {
+            tagSettings.append(AgentSetting(
+                id: "tag_" + kind.rawValue.snakeCased, key: PlaybackTagStyle.hiddenKey, title: { kind.title },
+                titleKey: ["decoding": "Hardware Decoding", "range": "Dynamic Range", "codec": "Video Format",
+                           "resolution": "Resolution", "frameRate": "Frame Rate", "bitrate": "Bitrate",
+                           "fileSize": "File Size"][kind.rawValue],
+                page: tagStyle, kind: .bool, keywords: ["tags", "标签", kind.sample],
+                read: { _ in .bool(!PlaybackTagStyle.load().hidden.contains(kind)) },
+                write: { _, value in
+                    var hidden = PlaybackTagStyle.load().hidden
+                    if AgentArguments.flag(value) ?? true { hidden.remove(kind) } else { hidden.insert(kind) }
+                    UserDefaults.standard.set(PlaybackTagStyle.text(hidden), forKey: PlaybackTagStyle.hiddenKey)
+                }))
+        }
+        for var setting in tagSettings {
+            if setting.subpage == nil { setting.subpage = { AnyView(PlaybackTagStyleView()) } }
+            list.append(setting)
+        }
 
         // Danmaku page
         var danmakuSettings: [AgentSetting] = []

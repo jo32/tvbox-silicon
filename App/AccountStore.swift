@@ -10,8 +10,11 @@ import TVCore
     static let shared = AccountStore()
 
     private(set) var account: Account?
-    /// A Telegram sign-in waiting for the person to tap Start in the bot.
+    /// A Telegram sign-in waiting for the person to tap Start in the bot. Kept in the keychain (#5918): leaving the
+    /// account page, or the app being reclaimed while the person is in Telegram, used to lose it — the bot said
+    /// signed in and the app never claimed it.
     private(set) var telegramLogin: AccountService.TelegramLogin?
+    private var waitingForTelegram = false
     private(set) var busy = false
     private var refreshed: Date?
     private var sandboxAppTransaction: Bool?
@@ -23,6 +26,7 @@ import TVCore
         // The keychain outlives the app on iPhone and Apple TV: an app installed again starts signed out.
         if !UserDefaults.standard.bool(forKey: Self.ownsKeychainKey) {
             AccountKeychain.save(nil)
+            AccountKeychain.saveTelegramLogin(nil)
             UserDefaults.standard.set(true, forKey: Self.ownsKeychainKey)
         }
         #if DEBUG
@@ -32,6 +36,16 @@ import TVCore
         if AccountKeychain.token() != nil, let data = UserDefaults.standard.data(forKey: Self.cacheKey) {
             account = try? JSONDecoder().decode(Account.self, from: data)
         }
+        // A sign-in started before the app went away, still within its expiry: `resumeTelegram` claims it.
+        if let login = AccountKeychain.telegramLogin() {
+            if Date().timeIntervalSince1970 <= login.expires { telegramLogin = login }
+            else { AccountKeychain.saveTelegramLogin(nil) }
+        }
+    }
+
+    private func setTelegramLogin(_ login: AccountService.TelegramLogin?) {
+        telegramLogin = login
+        AccountKeychain.saveTelegramLogin(login)
     }
 
     var signedIn: Bool { account != nil }
@@ -105,7 +119,7 @@ import TVCore
     private func signedOutLocally() {
         AccountKeychain.save(nil)
         keep(nil)
-        telegramLogin = nil
+        setTelegramLogin(nil)
     }
 
     /// Reads the account again; `force` even when it was read in the last few minutes. Signs out locally when the
@@ -138,15 +152,27 @@ import TVCore
     func startTelegram() async throws {
         busy = true
         defer { busy = false }
-        telegramLogin = try await AccountService.startTelegram(token: AccountKeychain.token())
+        setTelegramLogin(try await AccountService.startTelegram(token: AccountKeychain.token()))
     }
 
-    func cancelTelegram() { telegramLogin = nil }
+    func cancelTelegram() { setTelegramLogin(nil) }
+
+    /// Claims a pending sign-in without the account page: TVBoxApp calls it whenever the app becomes active, so a
+    /// sign-in the bot confirmed while the app was away (or gone) still lands (#5918). The account page's own wait
+    /// runs alongside; whichever sees the sign-in first finishes it, the other finds it claimed.
+    func resumeTelegram() {
+        guard telegramLogin != nil, !waitingForTelegram else { return }
+        waitingForTelegram = true
+        Task {
+            defer { waitingForTelegram = false }
+            try? await waitForTelegram()
+        }
+    }
 
     /// Asks every two seconds until the bot has seen the sign-in, it expires, or `cancelTelegram()`.
     func waitForTelegram() async throws {
         while let login = telegramLogin, !Task.isCancelled {
-            if Date().timeIntervalSince1970 > login.expires { telegramLogin = nil; throw AccountService.Failure.expired }
+            if Date().timeIntervalSince1970 > login.expires { setTelegramLogin(nil); throw AccountService.Failure.expired }
             // A check that fails on the way (no network, or the app suspended while the person is in Telegram) isn't the
             // end: keep waiting until the code expires.
             let signIn: AccountService.SignIn?
@@ -158,7 +184,7 @@ import TVCore
             }
             if let signIn {
                 guard telegramLogin?.code == login.code else { return }
-                telegramLogin = nil
+                setTelegramLogin(nil)
                 finish(signIn)
                 refreshed = Date()
                 return

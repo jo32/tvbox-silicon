@@ -35,7 +35,8 @@ enum DiscoverFollowing {
     #if os(tvOS)
     @MainActor static func entry(_ entry: AirSchedule.Upcoming) -> DiscoverTVNativeShelf.Entry {
         DiscoverTVNativeShelf.Entry(key: String(entry.show.id), title: entry.show.name, detail: caption(entry), image: entry.show.poster,
-                                    highlight: entry.day?.date == today, ratingItem: entry.show.ratedItem)
+                                    highlight: entry.day?.date == today, ratingItem: entry.show.ratedItem,
+                                    faces: .work(entry.show.key))
     }
     #endif
 }
