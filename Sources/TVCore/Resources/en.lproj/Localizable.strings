@@ -3967,3 +3967,4 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+"Turned Off" = "Turned Off";

@@ -3967,3 +3967,4 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+"Turned Off" = "꺼짐";

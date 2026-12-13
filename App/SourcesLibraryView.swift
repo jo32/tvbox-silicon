@@ -171,7 +171,7 @@ struct SourcesLibraryView: View {
     /// The library's sections, under the chips that pick them.
     @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
         if filters.count > 2 { filterChips }
-        if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
+        if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
         if shows(.drives) { driveSection }
         #if !os(tvOS)
         if shows(.drives) { localSection }
@@ -181,6 +181,7 @@ struct SourcesLibraryView: View {
         if shows(.music), !store.lxSources.isEmpty { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
+        // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
 
@@ -311,6 +312,8 @@ struct SourcesLibraryView: View {
     /// The kinds this library has, in the chips' order; a kind with nothing in it has no chip.
     private var filters: [LibraryFilter] {
         var kinds: [LibraryFilter] = [.all, .subscriptions, .drives]
+        // A chip for the subscriptions the viewer switched off, so they can be gathered and turned back on (#6443).
+        if store.subscriptions.contains(where: { !$0.enabled }) { kinds.append(.off) }
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
         if !store.lxSources.isEmpty { kinds.append(.music) }
@@ -350,7 +353,11 @@ struct SourcesLibraryView: View {
 
     @ViewBuilder
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
-        LibrarySection(id: "subscriptions", title: L10n.text("Subscriptions"), count: store.subscriptions.count,
+        // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
+        let off = filter == .off
+        let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
+                       count: subscriptions.count,
                        refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
                        refreshDisabled: store.importing,
                        action: (L10n.text("Add"), openAdd)) {
@@ -361,18 +368,22 @@ struct SourcesLibraryView: View {
                                  action: L10n.text("Add a Source"), perform: openAdd)
             } else {
                 LazyVGrid(columns: LibraryMetrics.cardColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
-                    ForEach(collections) { group in
-                        RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
-                            .tileButton()
-                            .contextMenu {
-                                if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                                    SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                    if !off {
+                        ForEach(collections) { group in
+                            RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
+                                .tileButton()
+                                .contextMenu {
+                                    if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                                        SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                    }
                                 }
-                            }
-                            .accessibilityIdentifier("sources.collection." + group.id)
+                                .accessibilityIdentifier("sources.collection." + group.id)
+                        }
                     }
                     // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
-                    ForEach(store.subscriptions.filter { !store.isFiledAway($0, groups: groups) }) { entry in
+                    // In the off view every switched-off subscription shows, even one filed into a group, so the chip
+                    // lists all of them and its menu can turn them back on.
+                    ForEach(subscriptions.filter { off || !store.isFiledAway($0, groups: groups) }) { entry in
                         // A Telegram channel's card opens the group its channel is in (#4559).
                         subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                     }
@@ -951,12 +962,13 @@ struct EncryptedDNSView: View {
 
 /// The kinds the library's chips choose between.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, subscriptions, drives, accounts, live, music, manga, novels
+    case all, subscriptions, drives, accounts, live, music, manga, novels, off
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: L10n.text("All")
         case .subscriptions: L10n.text("Subscriptions")
+        case .off: L10n.text("Turned Off")
         case .drives: L10n.text("Cloud Drives")
         case .accounts: L10n.text("Accounts")
         case .live: L10n.text("Live TV")
@@ -969,6 +981,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: "square.grid.2x2"
         case .subscriptions: "list.bullet.rectangle"
+        case .off: "pause.circle"
         case .drives: "externaldrive"
         case .accounts: "person.crop.circle"
         case .live: "dot.radiowaves.left.and.right"
@@ -982,6 +995,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: "l-grid"
         case .subscriptions: "l-rss"
+        case .off: "l-rss"
         case .drives: "l-cloud"
         case .accounts: "l-user-round"
         case .live: "l-radio-tower"
