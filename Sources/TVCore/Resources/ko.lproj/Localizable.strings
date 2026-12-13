@@ -3986,6 +3986,9 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+/* Show Who Watched on Title Pages (#6311, #6312) */
+"Show Who Watched on Title Pages" = "작품 페이지에 시청한 사람 표시";
+"Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "‘작품 페이지에 시청한 사람 표시’를 끄면 작품 페이지에서도 숨겨집니다.";
 "Plugin Cache" = "플러그인 캐시";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "소스용으로 다운로드한 플러그인 패키지와 멈춘 플러그인이 남긴 파일입니다. 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 실행 중이거나 준비된 플러그인, 음악 소스, 로그인은 유지됩니다.";
 "Clear plugin cache" = "플러그인 캐시 지우기";

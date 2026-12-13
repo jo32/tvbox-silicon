@@ -3986,6 +3986,9 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+/* Show Who Watched on Title Pages (#6311, #6312) */
+"Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
+"Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";

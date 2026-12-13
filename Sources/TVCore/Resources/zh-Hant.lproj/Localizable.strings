@@ -3986,6 +3986,9 @@
 "Unread" = "未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
+/* Show Who Watched on Title Pages (#6311, #6312) */
+"Show Who Watched on Title Pages" = "在詳情頁顯示觀看者";
+"Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "關閉「在詳情頁顯示觀看者」後，作品詳情頁也不再顯示觀看者。";
 "Plugin Cache" = "插件快取";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "為來源下載的插件包，以及已停止的插件留下的檔案。插件包會在來源下次需要時重新下載。正在執行和已準備好的插件、音樂來源和登入狀態都會保留。";
 "Clear plugin cache" = "清除插件快取";
