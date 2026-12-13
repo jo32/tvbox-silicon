@@ -76,11 +76,11 @@ public enum MusicBrowse {
     public private(set) var incomplete = false
     private let sources: [any MusicBrowseSource]
     private var answers: [Int: [MusicBrowseSection]] = [:]
-    private var loadedAt: Date?
+    private var loadedAt: Date?; private var loadedDay: String?; private var loadedKey: NeteaseAccountKey?; private var pendingReload = false; private var accountObserver: (any NSObjectProtocol)?
     static let lifetime: TimeInterval = 6 * 60 * 60
 
     public init(sources: [any MusicBrowseSource]? = nil) {
-        self.sources = sources ?? Self.defaultSources()
+        self.sources = sources ?? Self.defaultSources(); accountObserver = NotificationCenter.default.addObserver(forName: .neteaseAccountDidChange, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.accountChanged() } }
     }
 
     public nonisolated static func defaultSources(transport: MusicTransport = URLSessionMusicTransport()) -> [any MusicBrowseSource] {
@@ -89,13 +89,13 @@ public enum MusicBrowse {
 
     /// Fetches what is missing or stale; `refresh` fetches everything again. Shelves already shown stay
     /// until their catalog answers anew.
-    public func load(refresh: Bool = false, now: Date = Date()) async {
-        guard !loading else { return }
-        let stale = refresh || loadedAt.map { now.timeIntervalSince($0) > Self.lifetime } == true
+    private func accountChanged() { answers = NeteaseDaily.stripDaily(answers); sections = MusicBrowse.merge(sources.indices.compactMap { answers[$0] }); if loading { pendingReload = true } else { Task { await load(refresh: true) } } } public func load(refresh: Bool = false, now: Date = Date()) async {
+        guard !loading else { if refresh { pendingReload = true }; return }
+        let stale = refresh || loadedAt.map { now.timeIntervalSince($0) > Self.lifetime } == true || loadedDay != NeteaseDaily.dayString(now) || loadedKey != NeteaseAccountStore.shared.accountKey
         let wanted = sources.indices.filter { stale || answers[$0] == nil }
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else { return }; let capturedKey = NeteaseAccountStore.shared.accountKey; let capturedDay = NeteaseDaily.dayString(now)
         loading = true
-        defer { loading = false }
+        defer { loading = false; if pendingReload { pendingReload = false; Task { await load(refresh: true) } } }
         var failed = false
         await withTaskGroup(of: (Int, [MusicBrowseSection]?).self) { group in
             for index in wanted {
@@ -104,7 +104,7 @@ public enum MusicBrowse {
             }
             for await (index, answer) in group {
                 guard let answer, !answer.isEmpty || sources[index].mayBeEmpty else { failed = true; continue }
-                answers[index] = answer
+                if !NeteaseAccountStore.shared.publish(ifKey: capturedKey, day: capturedDay, { MainActor.assumeIsolated { self.answers[index] = answer } }) { answers[index] = answer.filter { $0.id != NeteaseDaily.shelfID }; pendingReload = true }
                 sections = MusicBrowse.merge(sources.indices.compactMap { answers[$0] })
             }
         }
@@ -112,7 +112,7 @@ public enum MusicBrowse {
         guard !Task.isCancelled else { return }
         incomplete = failed
         // The clock runs from the last time every catalog was asked, not from a retry of one.
-        if wanted.count == sources.count { loadedAt = now }
+        if wanted.count == sources.count { loadedAt = now; loadedDay = capturedDay; loadedKey = capturedKey }
     }
 
     /// Fetches `platform`'s shelves again, the others staying: after music extensions were added or turned off.
@@ -195,16 +195,16 @@ extension NeteaseMusicCatalog: MusicBrowseSource {
     /// NetEase's charts (its official ones first), recommended playlists and new albums, from its own
     /// web API: none of it counts against GD Studio's budget. Charts are ordinary playlists there.
     public func browseSections() async throws -> [MusicBrowseSection] {
-        async let charts = try? neteaseJSON(URL(string: "https://music.163.com/api/toplist")!)
+        async let daily = NeteaseDaily.section(); async let charts = try? neteaseJSON(URL(string: "https://music.163.com/api/toplist")!)
         async let lists = try? neteaseJSON(MusicHTTP.url("https://music.163.com/api/personalized/playlist", [("limit", String(MusicBrowse.shelfSize))]))
         async let albums = try? neteaseJSON(MusicHTTP.url("https://music.163.com/api/album/new", [
             ("area", "ALL"), ("offset", "0"), ("limit", String(MusicBrowse.shelfSize)), ("total", "true"),
         ]))
-        let answers = await (charts, lists, albums)
-        guard answers.0 != nil || answers.1 != nil || answers.2 != nil else {
+        let answers = await (daily, charts, lists, albums)
+        guard answers.0 != nil || answers.1 != nil || answers.2 != nil || answers.3 != nil else {
             throw MusicProviderError.invalidResponse("NetEase browse: no answer")
         }
-        return Self.parseBrowse(charts: answers.0, playlists: answers.1, albums: answers.2)
+        return (answers.0.map { [$0] } ?? []) + Self.parseBrowse(charts: answers.1, playlists: answers.2, albums: answers.3)
     }
 
     static func parseBrowse(charts: JSONValue?, playlists: JSONValue?, albums: JSONValue?) -> [MusicBrowseSection] {
