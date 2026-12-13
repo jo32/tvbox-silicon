@@ -315,8 +315,11 @@ public struct MusicResolver: Sendable {
             }
         }
         if preferences.enabled(.lx), let lx = LXMusicProvider(sources: LXSourceLibrary.shared.enabled, health: health) { list.append(lx) }
+        let spiders = preferences.enabled(.spider) ? MusicSpiderProvider() : nil
+        if let spiders { list.append(spiders) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
-                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)))
+                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
+                                                   + (spiders == nil ? [] : [MusicSpiderCatalog()])))
         channelsListed = CloudMusic.current != nil
     }
 
@@ -764,8 +767,16 @@ public struct MusicCompanionFinder: Sendable {
         }
         var wider = track
         for (index, catalog) in missing.enumerated() {
-            guard let results = answers[index],
-                  let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
+            guard let results = answers[index] else { continue }
+            if catalog.platform == .spider {
+                // A source lists no lengths or albums to check: the title, artist and version have to do. The listener
+                // chose these sources, and they are asked last.
+                guard let match = results.first(where: { MusicMatching.sameSong(wider, $0) }), let id = match.ids[.spider] else { continue }
+                wider.ids[.spider] = id
+                Diagnostics.shared.record(.info, "music", "companion spider found by title and artist")
+                continue
+            }
+            guard let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
             wider = MusicMatching.merge([[wider], [match]]).first ?? wider
             Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found: \(wider.evidence.joined(separator: ","))")
         }

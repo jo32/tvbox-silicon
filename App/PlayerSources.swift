@@ -29,7 +29,7 @@ import TVCore
         }
         // As Discover's title page: listening sources and sources left out of search aren't asked (#2293, #1552).
         search.search(name, config: config) { [store] candidate in
-            candidate.key == site || store.leftOutOfSearch(candidate, origin: config.origin) || AudioSources.isCandidate(candidate)
+            candidate.key == site || store.leftOutOfSearch(candidate, origin: config.origin) || AudioSources.isCandidate(candidate, origin: config.origin)
         }
     }
 

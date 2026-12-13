@@ -1041,7 +1041,7 @@ private struct DiscoverSeasonPicker: View {
             // it, and its episodes open in the music player, so those sources are not asked (#2293). Sources
             // left out of search aren't asked here either (#1552).
             search.search(keyword, config: config) { [store] site in
-                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site)
+                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site, origin: config.origin)
             }
             // Answered from the model's own cache, the results are in already.
             for result in search.results { absorb(result) }

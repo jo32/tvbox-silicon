@@ -171,6 +171,13 @@ struct MusicView: View {
         }
         // `-qaMusicDemoList <n>` opens a long list of demo songs (App/MusicQADemo.swift).
         .onAppear { if let list = MusicQADemo.list, qaOpened == nil { qaOpened = list } }
+        // `-qaMusicOpenShelf <shelf id prefix>` opens the first list on that Music page shelf (`spider:` for a source
+        // marked music, `ext:` for an extension) once the shelves are in.
+        .onChange(of: store.musicBrowse.sections.map(\.id)) { _, ids in
+            guard qaOpened == nil, let prefix = UserDefaults.standard.string(forKey: "qaMusicOpenShelf"),
+                  let shelf = store.musicBrowse.sections.first(where: { $0.id.hasPrefix(prefix) }) else { return }
+            qaOpened = shelf.collections.first
+        }
         // `-qaImportDemo <state>` or `-qaImportText <text>` opens Import Playlist; `-qaImportDemo playlists` My Playlists.
         .onAppear {
             let demo = UserDefaults.standard.string(forKey: "qaImportDemo")
@@ -233,8 +240,11 @@ struct MusicView: View {
                 query = text
                 search.search(text, kind: UserDefaults.standard.string(forKey: "qaMusicKind").flatMap(MusicSearchKind.init(rawValue:)), immediately: true)
             }
-            // `-qaMusicSettings 1` opens Music Settings.
-            if UserDefaults.standard.bool(forKey: "qaMusicSettings") { showsSettings = true }
+            // `-qaMusicSettings 1` opens Music Settings, once the page is on screen: at launch the sheet was dropped.
+            if UserDefaults.standard.bool(forKey: "qaMusicSettings") {
+                try? await Task.sleep(for: .seconds(1.5))
+                showsSettings = true
+            }
             #endif
         }
     }
@@ -1017,7 +1027,7 @@ struct MusicArtistView: View {
         #endif
         .task {
             guard search == nil else { return }
-            let model = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog()], kind: .artists)
+            let model = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()], kind: .artists)
             search = model
             model.search(name, kind: .artists, immediately: true)
             apple = await AppleMusicCatalog.shared.artist(named: name)
