@@ -54,6 +54,7 @@ import TVCore
     var margin: Double { didSet { UserDefaults.standard.set(margin, forKey: "novel.margin") } }
     var font: NovelFontChoice { didSet { UserDefaults.standard.set(font.rawValue, forKey: "novel.font") } }
     var theme: NovelTheme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "novel.theme") } }
+    var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
     /// The theme to follow when Automatic turns to dark (#3230); nil keeps `theme` for both halves of the day.
     var darkTheme: NovelTheme? {
         didSet {
@@ -151,6 +152,7 @@ import TVCore
         self.margin = Self.marginRange.contains(margin) ? margin : Self.defaultMargin
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
+        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
