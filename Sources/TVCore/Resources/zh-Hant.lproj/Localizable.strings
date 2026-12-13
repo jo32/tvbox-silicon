@@ -3030,6 +3030,9 @@
 "%g s" = "%g 秒";
 "Back to Top" = "回到頂端";
 "Search By" = "搜尋方式";
+"Search Mode" = "小說搜尋模式";
+"Fuzzy" = "模糊";
+"Exact" = "精確";
 "Author" = "作者";
 "Not Available" = "無法使用";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "此版本沒有 Trakt 金鑰，無法登入 Trakt。";
