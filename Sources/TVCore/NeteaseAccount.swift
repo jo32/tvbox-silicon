@@ -181,7 +181,7 @@ public enum NeteaseQRLogin {
     }
 
     /// Keep only MUSIC_U and __csrf from a cookie string or Set-Cookie header.
-    public static func filteredCookie(_ raw: String) -> String? {
+    public static func filteredCookie(_ raw: String?) -> String? { guard let raw else { return nil };
         var kept: [String: String] = [:]
         for part in raw.split(separator: ";") {
             let pair = part.trimmingCharacters(in: .whitespaces)
