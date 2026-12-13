@@ -200,6 +200,34 @@ function addTimer(callback, delay, args, repeat) {
     return id;
 }
 
+// --- Local proxy, as FongMi's getProxy() -----------------------------------------------------
+// Addresses a spider hands out under `getProxy()` (an encrypted site's posters, say) come back to its `proxy(params)`:
+// the app passes them to this source (SpiderProxy.swift) when a picture is shown. Nothing listens on the port.
+// Mirrored in host.mjs.
+const proxyPort = 9978;
+let proxyKey = '';
+const proxyAddress = () => `http://127.0.0.1:${proxyPort}/proxy?do=js` + (proxyKey ? '&siteKey=' + encodeURIComponent(proxyKey) : '');
+// `proxy(params)`'s answer, `[status, mime, body, headers?, base64?]` as FongMi takes it, as the app reads it: the body
+// as base64, and where a redirect goes. A body is text (base64 with a 1 in fifth place), bytes, or a list of bytes.
+function proxyAnswer(result) {
+    if (typeof result === 'string') result = JSON.parse(result);
+    const [status, mime, body, headers, encoded] = Array.isArray(result) ? result : [];
+    let bytes;
+    if (body == null) bytes = new Uint8Array(0);
+    else if (typeof body === 'string') {
+        bytes = encoded === 1 || encoded === true || encoded === '1' ? base64ToBytes(body.replace(/^data:[^,]*;base64,/i, '')) : utf8Encode(body);
+    } else if (Object.prototype.toString.call(body) === '[object ArrayBuffer]') bytes = new Uint8Array(body);
+    else if (ArrayBuffer.isView(body)) bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    else if (Array.isArray(body)) bytes = Uint8Array.from(body, value => Number(value) & 255);
+    else bytes = utf8Encode(JSON.stringify(body));
+    let fields = headers;
+    if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = {}; } }
+    const location = fields && typeof fields === 'object' ? Object.entries(fields).find(([name]) => name.toLowerCase() === 'location')?.[1] : undefined;
+    const answer = { status: Number(status) || 404, mime: String(mime || ''), body: bytesToBase64(bytes) };
+    if (location) answer.location = String(location);
+    return answer;
+}
+
 const log = (...values) => { host('log', values.map(v => typeof v === 'string' ? v : (() => { try { return JSON.stringify(v); } catch { return String(v); } })()).join(' ')); };
 Object.assign(globalThis, {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
@@ -219,7 +247,7 @@ Object.assign(globalThis, {
     nativeCrypto: request => JSON.parse(host('crypto', JSON.stringify(request))),
     gzip: text => bytesToBase64(globalThis.pako.gzip(utf8Encode(text))),
     ungzip: text => decodeBytes(globalThis.pako.ungzip(base64ToBytes(text))),
-    getProxy: () => 'http://127.0.0.1:-1/proxy?do=js', getPort: () => -1,
+    getProxy: () => proxyAddress(), getPort: () => proxyPort,
     s2t: text => text, t2s: text => text
 });
 
@@ -276,6 +304,7 @@ globalThis.__tvbox = {
     },
     async init(input) {
         if (input.drives && typeof input.drives === 'object') drives = input.drives;
+        proxyKey = String(input.key || '');
         try {
             const namespace = await import(input.api);
             spider = globalThis.__JS_SPIDER__;
@@ -297,6 +326,13 @@ globalThis.__tvbox = {
     async answer(params) {
         try {
             lastFailure = undefined;
+            // An address the spider handed out under `getProxy()`, as its query (SpiderProxy.swift).
+            if ('proxy' in params) {
+                if (typeof spider?.proxy !== 'function') throw new Error('The script does not implement proxy');
+                const query = {};
+                for (const [name, value] of new URLSearchParams(params.proxy)) query[name] = value;
+                return { result: JSON.stringify(proxyAnswer(await spider.proxy(query))) };
+            }
             let method, args;
             if ('play' in params) { method = 'play'; args = [params.flag || '', params.play, []]; }
             // Yingxia extension: a source that takes a sign-in answers `account(request, input)` (SourceAccount.swift).

@@ -672,7 +672,20 @@ struct AssistantSubtitleToggle: View {
     }
 }
 
-/// The chosen file's timing: half a second at a time, earlier as well as later.
+private extension View {
+    /// A step in a delay menu leaves the menu open, so several taps make one adjustment (#6243). The Mac has no such
+    /// behavior: its menus close on a click.
+    @ViewBuilder func keepsMenuOpen() -> some View {
+        #if os(macOS)
+        self
+        #else
+        menuActionDismissBehavior(.disabled)
+        #endif
+    }
+}
+
+/// The chosen file's timing: half a second at a time, earlier as well as later. Stepping usually
+/// takes several taps, so the menu stays open (#6243).
 struct ExternalSubtitleDelayMenu: View {
     let subtitles: ExternalSubtitles
     var slot: ExternalSubtitles.Slot = .primary
@@ -682,10 +695,13 @@ struct ExternalSubtitleDelayMenu: View {
             Text(timing.title)
             Button(String(format: "%+.1f s", -SubtitleTiming.step)) { shift(-SubtitleTiming.step) }
                 .disabled(timing.delay <= SubtitleTiming.delays.lowerBound)
+                .keepsMenuOpen()
             Button(String(format: "%+.1f s", SubtitleTiming.step)) { shift(SubtitleTiming.step) }
                 .disabled(timing.delay >= SubtitleTiming.delays.upperBound)
+                .keepsMenuOpen()
             if !timing.isIdentity {
                 Button(L10n.text("Reset")) { subtitles.setTiming(SubtitleTiming(), in: slot) }
+                    .keepsMenuOpen()
             }
         }
     }
