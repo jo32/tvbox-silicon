@@ -21,6 +21,13 @@ export default {
   category(tid, pg, filter, extend) { return {list: [{vod_id: tid + '-' + pg, vod_name: JSON.stringify(extend)}]}; },
   detail(id) { selected = id; return {list: [{vod_id: id}]}; },
   play() { return {url: 'https://example.com/' + selected + '.mp4', parse: 0}; },
+  proxy(params) {
+    if (params.k === 'address') return [200, 'text/plain', getProxy(true)];
+    if (params.k === 'base64') return [200, 'image/png', 'iVBORw0=', null, 1];
+    if (params.k === 'bytes') return [200, 'image/jpeg', Buffer.from([255, 216, 255])];
+    if (params.k === 'list') return [200, 'image/jpeg', [1, 2, 255]];
+    return [302, 'text/plain', '', {Location: 'https://example.com/plain.jpg'}];
+  },
   search() { return {list: pdfa('<div><a href="/one">One</a><a href="/two">Two</a></div>', 'div&&a').map(html => ({vod_id: pd(html, 'a&&href', 'https://example.com'), vod_name: pdfh(html, 'a&&Text')}))}; }
 };
 ''')
@@ -52,6 +59,14 @@ export default {
                 assert home['list'][0] == ({'vod_id': 'recommended', 'vod_name': 'Recommendation'} if run == 1 else {'vod_id': 'fallback'})
                 assert call({'t': 'movie', 'pg': '2', 'filters': json.dumps({'area': '美国'})})['list'] == [{'vod_id': 'movie-2', 'vod_name': '{"area":"美国"}'}]
                 assert call({'t': 'movie', 'pg': '1'})['list'] == [{'vod_id': 'movie-1', 'vod_name': '{}'}]
+                # Addresses under getProxy() come back to the spider's proxy(params) (SpiderProxy.swift).
+                import base64
+                proxied = lambda k: call({'proxy': 'do=js&siteKey=fixture&k=' + k})
+                assert base64.b64decode(proxied('address')['body']) == b'http://127.0.0.1:9978/proxy?do=js&siteKey=fixture'
+                assert proxied('base64') == {'status': 200, 'mime': 'image/png', 'body': 'iVBORw0='}
+                assert base64.b64decode(proxied('bytes')['body']) == bytes([255, 216, 255])
+                assert base64.b64decode(proxied('list')['body']) == bytes([1, 2, 255])
+                assert proxied('moved') == {'status': 302, 'mime': 'text/plain', 'body': '', 'location': 'https://example.com/plain.jpg'}
                 call({'ids': 'chosen'})
                 assert call({'play': 'opaque'})['url'] == 'https://example.com/chosen.mp4'
                 assert call({'wd': 'test'})['list'] == [{'vod_id':'https://example.com/one', 'vod_name':'One'}, {'vod_id':'https://example.com/two', 'vod_name':'Two'}]
