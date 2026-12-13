@@ -127,8 +127,6 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "") {
         self.address = address; self.name = name; self.enabled = enabled; self.note = note
     }
-    /// Its name, else where it lives and its file: many subscriptions share a host such as
-    /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
     private enum CodingKeys: String, CodingKey { case address, name, enabled, note }
 
     public init(from decoder: Decoder) throws {
@@ -139,7 +137,8 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         // Entries saved before notes existed have no key; they must still load.
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
-
+    /// Its name, else where it lives and its file: many subscriptions share a host such as
+    /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
     public var title: String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name.isEmpty else { return name }

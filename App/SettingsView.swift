@@ -4541,7 +4541,7 @@ struct TVSubscriptionPage: View {
                                  isOn: Binding(get: { current.enabled }, set: { on in Task { await store.setSubscription(current, enabled: on) } }))
                     .disabled(store.importing)
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
-            TVSettingsField(title: L10n.text("Note"), text: current.note, prose: true) { store.noteSubscription(current, to: $0) }
+                TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
                 if !ImportedFiles.isImported(current.address) {
                     // A mirror, or where the subscription moved (#982). The field hands over the text once, when its alert closes.
                     TVSettingsField(title: L10n.text("Subscription URL"), text: Binding(get: { current.address }, set: { typed in
