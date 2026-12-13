@@ -17,6 +17,7 @@ Yingxia bundles a JVM, an Android ELF/JNI compatibility layer, and a DEX convert
 - Git and network access once, to fetch FFmpeg's and dav1d's sources and dav1d's build tools (Meson and Ninja, from PyPI into the FFmpeg cache) for `Scripts/build-apple-ffmpeg.sh`.
 - CMake and network access once, to fetch sherpa-onnx's sources and ONNX Runtime's static iOS build for `Scripts/build-apple-sherpa-onnx.sh`.
 - Git and network access once, to fetch libass's, FreeType's, HarfBuzz's and FriBidi's sources (and Meson and Ninja again, into the libass cache) for `Scripts/build-apple-libass.sh`.
+- Git and network access once, to fetch mpv's and libplacebo's sources (and Meson, Ninja and Jinja2 into the mpv cache) for `Scripts/build-apple-mpv.sh`.
 
 The Mac app uses its bundled Java runtime; users do not need a separate Java installation. Physical iOS and tvOS devices require your own development team and signing configuration in Xcode. No account, certificate, or development team is preset.
 
@@ -32,6 +33,7 @@ Scripts/build-python-host.sh
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
 Scripts/build-apple-sherpa-onnx.sh
+Scripts/build-apple-mpv.sh
 xcodegen generate
 ```
 
@@ -40,6 +42,8 @@ xcodegen generate
 `Scripts/build-apple-libass.sh` builds libass with FreeType, HarfBuzz and FriBidi (system fonts through CoreText, no fontconfig), which draws ASS/SSA subtitles with their styling; see [Subtitles](subtitles.md). It takes about two minutes, keeps its builds in `~/Library/Caches/tvbox-libass`, and links `build/LibASS/LibASS.xcframework` (`Vendor/LibASS` points there) the same way. `Scripts/verify.sh` and the release scripts run it too.
 
 `Scripts/build-apple-sherpa-onnx.sh` builds [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with ONNX Runtime for iOS and macOS (no tvOS: ONNX Runtime has none), which runs the Kokoro voice for the novel reader's Read Aloud; see [Novel Read Aloud](novel-read-aloud.md). The first run takes about ten minutes, keeps its builds in `~/Library/Caches/tvbox-sherpa-onnx`, and links `build/SherpaOnnx/SherpaOnnx.xcframework` (`Vendor/SherpaOnnx` points there). `Scripts/verify.sh` and the release scripts run it too.
+
+`Scripts/build-apple-mpv.sh` builds libmpv with libplacebo against the FFmpeg and libass above (it runs their scripts first), with the patches in `Vendor/MPV/patches`, for the second player engine; see [mpv as a second player engine](mpv-player-plan.md). The first run takes about five minutes, keeps its builds in `~/Library/Caches/tvbox-mpv`, and links `build/MPV/MPV.xcframework` (`Vendor/MPV` points there). `MPV_SLICES="macos-arm64 tvos"` builds only some slices while developing. `Scripts/verify.sh` and the release scripts run it too.
 
 Node.js comes prebuilt, so contributors never build it. `Scripts/build-script-host.sh` downloads the official nodejs.org build pinned in the script (the version the Mac release ships) into `~/Library/Caches/tvbox-node`; `NODE_BIN` and `NODE_LICENSE` select another standalone binary. The iPhone, iPad and Apple TV builds run `Scripts/fetch-node-mobile.sh` themselves: it downloads the pinned release of [jo32/nodejs-mobile](https://github.com/jo32/nodejs-mobile/releases) (Node.js 26 LTS for iOS and tvOS, without a JIT), checks its SHA-256, keeps it in `~/Library/Caches/tvbox-nodejs-mobile` and links `build/NodeMobile` to it, so other checkouts and worktrees don't download it again. A Debug build that can't download it still builds, without CatPawOpen (猫源) sources; a Release build stops. To try a framework you built yourself (`docs/BUILDING.md` on that repository's `tvos-node26` branch), set `NODE_MOBILE_DIR` to a folder holding `NodeMobile.xcframework` and `LICENSE.node`. A new runtime ships as a new release there and a new pin (release tag and SHA-256s) in `Scripts/fetch-node-mobile.sh`.
 

@@ -25,6 +25,15 @@ LGPL-2.1-or-later headers):
 | `0003-audiounit-clamp-hw-channel-layout.patch` | `0005-audiounit-clamp-hw-channel-layout.patch` | Keeps the AudioUnit output's channel layout within what the route can take. |
 | `0004-audiounit-stereo-when-layout-unavailable.patch` | `0006-audiounit-stereo-when-layout-unavailable.patch` | Falls back to stereo when the route reports no layout. |
 
+Our own patch:
+
+| Here | What it does |
+|---|---|
+| `0005-vo-avfoundation-arc-build.patch` | `vo_avfoundation.m` needs ARC, but the rest of mpv's Objective-C is manual retain/release, so `meson.build` compiles that one file into a small static library with `-fobjc-arc` and links its objects into libmpv. The window ID is cast to the layer through `void *`, which ARC accepts. `osdep/utils-mac.c` (CFString helpers the audio and video outputs use) is also built when cocoa is off. |
+
+mpv is configured with `-Dgl=disabled`: `gl` is the only feature that stays on with `-Dauto_features=disabled`, and
+without a GL output it stops the configure step.
+
 The build script also removes three unused libplacebo includes from `vo_avfoundation.m` (Vulkan headers that a
 build without Vulkan doesn't have). MPVKit's other patches (MoltenVK context, Swift build) are for outputs this
 build leaves out.
