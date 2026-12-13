@@ -108,10 +108,13 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         }
         // The raw stamps ride along: translation matching compares them as written, and a line stamped before
         // the offset clamps to 0, so its raw stamp can't be recovered from the result time afterwards.
-        let entries = timed.enumerated()
-            .map { (raw: $0.element.time, order: $0.offset, line: MusicLyricLine(time: max(0, $0.element.time - offset), text: $0.element.text)) }
-            .sorted { $0.line.time == $1.line.time ? $0.order < $1.order : $0.line.time < $1.line.time }
-        var result = entries.map(\.line)
+        typealias Entry = (raw: Double, order: Int, line: MusicLyricLine)
+        let entries: [Entry] = timed.enumerated()
+            .map { item -> Entry in
+                (raw: item.element.time, order: item.offset, line: MusicLyricLine(time: max(0, item.element.time - offset), text: item.element.text))
+            }
+            .sorted { a, b in a.line.time == b.line.time ? a.order < b.order : a.line.time < b.line.time }
+        var result: [MusicLyricLine] = entries.map { $0.line }
         guard result.contains(where: { !$0.text.isEmpty }), !isPlaceholderOnly(result.map(\.text)) else { return nil }
         if let translation {
             let (translated, _, _) = lines(of: translation)
