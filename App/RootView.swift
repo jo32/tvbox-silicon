@@ -970,11 +970,16 @@ private struct MacSwipeBack: NSViewRepresentable {
     private func passes(_ event: NSEvent) -> Bool {
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
-        guard let area, let window = area.window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
+        // SwiftUI takes the background view out of its window while navigating. Match the window through
+        // NSApp, and use the area's bounds only while it is in that window: a weak area that lost its
+        // window otherwise let every later swipe pass straight through (#6075).
+        guard let window = area?.window ?? NSApp.mainWindow, event.window === window, isEnabled(),
+              event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
-              area.bounds.contains(area.convert(event.locationInWindow, from: nil)),
               !belongsToPage(event, in: window)
         else { return true }
+        if let area, area.window === window,
+           !area.bounds.contains(area.convert(event.locationInWindow, from: nil)) { return true }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
                              starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
@@ -996,7 +1001,7 @@ private struct MacSwipeBack: NSViewRepresentable {
         while let current = view {
             if current is NSTextField || current is NSTextView { return true }
             if let scroll = current as? NSScrollView, let document = scroll.documentView,
-               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
+               document.frame.width > scroll.contentView.bounds.width + 40 { return true }
             view = current.superview
         }
         return false
