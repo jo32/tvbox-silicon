@@ -128,6 +128,12 @@ struct MusicNowPlaying: View {
         }
         .padding(14)
         .contentPanel(cornerRadius: 20)
+        // On iPad this panel floats over the music list. Without a gesture of its own, a tap in the
+        // blank space between the cover and the controls fell through to the song row underneath and
+        // played it instead of opening Now Playing (#6396). Claim the panel itself, as the phone's
+        // MusicMiniPlayer does; the margins beside a panel capped at maxWidth still reach the list.
+        .contentShape(.rect(cornerRadius: 20))
+        .onTapGesture { music.presentsPlayer = true }
         .frame(maxWidth: Layout.maxWidth)
         .frame(maxWidth: .infinity)
         .tvFocusSection()
@@ -1123,9 +1129,8 @@ struct MusicLXSourcesSection: View {
 }
 #endif
 
-/// The music extensions in Music Settings (Listenify-format scripts such as allfm.js): add one by address (or
-/// from a file on iPhone, iPad and Mac), turn each on or off, remove it. Their lists show on the Music page,
-/// which reloads their shelves after a change; their songs show in Music search.
+/// Music Settings accepts Listenify extensions and individual musicdl sources by address or, on iPhone,
+/// iPad and Mac, from a file. Changes refresh the Music page's shelves and the songs in Music search.
 @MainActor @Observable final class MusicExtensionsModel {
     private(set) var items: [MusicExtension] = MusicExtensionLibrary.shared.extensions
     private(set) var busy = false
@@ -1135,7 +1140,7 @@ struct MusicLXSourcesSection: View {
     var changed: () -> Void = {}
 
     static var note: String {
-        L10n.text("Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust.")
+        L10n.text("Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust.")
     }
 
     func add(address text: String) {
@@ -1265,7 +1270,7 @@ struct MusicExtensionsSection: View {
         } footer: {
             Text(MusicExtensionsModel.note)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data]) { result in
             if case .success(let file) = result { model.add(file: file) }
         }
         .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }

@@ -349,15 +349,19 @@ enum CastStream {
     }
 }
 
-/// Over the paused picture while a TV plays the video: where it plays, and the TV's controls.
+/// Over the paused picture while a TV plays the video: where it plays, and the TV's controls. On a watch page the
+/// player is only as tall as a 16:9 picture is wide, and the full panel is taller than that: it stretched the
+/// player's stack past its frame and pushed the controls' top row up into the status bar (#5770), so there it
+/// drops the picture and the relay note and keeps the controls alone.
 struct CastPanel: View {
+    var compact = false
     let playHere: () -> Void
     @State private var scrub: Double?
 
     var body: some View {
         let cast = CastController.shared
-        VStack(spacing: 14) {
-            Image(systemName: "tv").font(.system(size: 44, weight: .light))
+        VStack(spacing: compact ? 8 : 14) {
+            if !compact { Image(systemName: "tv").font(.system(size: 44, weight: .light)) }
             Text(L10n.text("Playing on %@", cast.device?.name ?? "")).font(.callout)
             if cast.duration > 0 {
                 VStack(spacing: 4) {
@@ -383,7 +387,7 @@ struct CastPanel: View {
                 }
             }
             .font(.title2)
-            if cast.relayed {
+            if cast.relayed, !compact {
                 Text(L10n.text("Keep Yingxia open while the TV plays this video.")).font(.caption).opacity(0.7)
             }
             if let failure = cast.failure {
@@ -395,7 +399,7 @@ struct CastPanel: View {
         }
         .foregroundStyle(.white.opacity(0.85))
         .multilineTextAlignment(.center)
-        .padding(32)
+        .padding(compact ? 12 : 32)
         .accessibilityIdentifier("player.castPanel")
     }
 

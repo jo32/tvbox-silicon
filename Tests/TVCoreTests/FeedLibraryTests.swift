@@ -288,3 +288,39 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     #expect(library.newestArticles(limit: 300).isEmpty)
     #expect(FeedLibrary(root: root).subscriptions.count == 200)
 }
+
+/// A feed turned off is not refreshable but keeps its articles; a failed refresh is recorded on
+/// the feed until a success clears it; a list saved before these fields decodes as on and unfailed.
+@Test func feedLibraryTurnOffAndFailureState() throws {
+    let (library, root) = temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let address = URL(string: "https://feeds.example.com/thepaper")!
+    library.add(address, document: FeedDocument(title: "Example Daily", items: [item("1", "One", day: 1)]))
+    #expect(library.subscription(address)?.isEnabled == true)
+    #expect(library.refreshable.count == 1)
+
+    library.setEnabled(address, false)
+    #expect(library.subscription(address)?.isEnabled == false)
+    #expect(library.refreshable.isEmpty)
+    #expect(library.allArticles.map(\.item.id) == ["1"])
+    #expect(FeedLibrary(root: root).subscription(address)?.enabled == false)
+
+    library.recordFailure(address, message: "boom")
+    let failed = try #require(library.subscription(address))
+    #expect(failed.isFailed)
+    #expect(failed.lastError == "boom")
+    #expect(failed.lastFailedAt != nil)
+    #expect(FeedLibrary(root: root).subscription(address)?.lastError == "boom")
+
+    library.add(address, document: FeedDocument(title: "Example Daily", items: [item("2", "Two", day: 2)]))
+    let recovered = try #require(library.subscription(address))
+    #expect(!recovered.isFailed)
+    #expect(recovered.lastError == nil)
+    #expect(recovered.enabled == false)
+
+    // A feeds.json saved before enabled/lastError existed.
+    let legacy = #"[{"address":"https://feeds.example.com/old","title":"Old","added":0,"unread":0}]"#
+    let decoded = try JSONDecoder().decode([FeedSubscription].self, from: Data(legacy.utf8))
+    #expect(decoded.first?.isEnabled == true)
+    #expect(decoded.first?.isFailed == false)
+}

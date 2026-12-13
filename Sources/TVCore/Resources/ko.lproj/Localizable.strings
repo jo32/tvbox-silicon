@@ -25,8 +25,15 @@
 "Updated %@" = "%@ 업데이트됨";
 "You can also enter another TVBox JSON subscription URL in Settings." = "설정에서 다른 TVBox JSON 구독 URL을 입력할 수도 있습니다.";
 "Subscription" = "구독";
+"Note" = "메모";
+"Main, backup, shared by a friend" = "메인, 백업, 친구가 공유";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "구독 URL(TVBox JSON, M3U 또는 TXT)";
 "Subscription URL" = "구독 URL";
+"Mute checks from “%@”?" = "“%@”의 확인 창을 음소거할까요?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "이 사이트의 사람 확인 창이 다시 나타났습니다. 음소거하는 동안에는 확인 창을 표시하지 않으며, 이 사이트의 소스를 불러오지 못할 수 있습니다.";
+"Mute for 10 Minutes" = "10분 동안 음소거";
+"Mute for 1 Hour" = "1시간 동안 음소거";
+"Don't Mute" = "음소거 안 함";
 "Save and Refresh" = "저장 및 새로 고침";
 "Use Default URL" = "기본 URL 사용";
 "Current subscription: %@" = "현재 구독: %@";
@@ -1500,7 +1507,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "이 확장 프로그램은 LX Music 소스를 통해 곡을 재생합니다. 음악 설정에서 소스를 추가하세요.";
 "None of your LX Music sources plays this song's catalog." = "추가한 LX Music 소스 중 이 곡의 카탈로그를 재생할 수 있는 소스가 없습니다.";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "이 확장 프로그램이 LX Music 소스에 요청하는 항목은 Yingxia에서 지원하지 않습니다.";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 음악 확장 프로그램 형식의 스크립트입니다. 차트와 재생목록은 음악 페이지에, 곡은 음악 검색에 표시됩니다. 곡은 확장 프로그램이 제공하는 주소에서 재생되거나, 확장 프로그램이 요청하면 LX Music 소스를 통해 재생됩니다. Yingxia에는 기본 포함된 확장 프로그램이 없으므로 신뢰할 수 있는 확장 프로그램만 추가하세요.";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Listenify 확장 프로그램(.js)이나 musicdl Python 음원 소스 파일(.py)을 하나씩 추가하세요. 폴더 전체는 가져올 수 없습니다. 파일 직접 링크나 GitHub 파일 링크를 붙여 넣어도 됩니다. 확장 프로그램은 차트, 재생목록, 곡 검색 결과를 제공하며 일부는 재생에 LX Music 소스를 사용합니다. Yingxia에는 기본으로 포함된 확장 프로그램이 없습니다. 신뢰할 수 있는 스크립트만 추가하세요.";
 "Douban Hot Lists" = "Douban 인기 목록";
 "Douban Hot Movies" = "Douban 인기 영화";
 "Douban Hot Series" = "Douban 인기 시리즈";
@@ -2432,6 +2439,8 @@
 "Slide" = "슬라이드";
 "Curl" = "말아 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
+"Tap Turn Direction" = "탭 방향";
+"Left-Handed" = "왼손";
 "Background Image" = "배경 이미지";
 "Custom Font" = "사용자 지정 글꼴";
 "Choose Font…" = "글꼴 선택…";
@@ -3032,6 +3041,9 @@
 "%g s" = "%g초";
 "Back to Top" = "맨 위로";
 "Search By" = "검색 기준";
+"Search Mode" = "검색 모드";
+"Fuzzy" = "유사";
+"Exact" = "정확";
 "Author" = "저자";
 "Not Available" = "사용할 수 없음";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "이 빌드에는 Trakt 키가 없으므로 Trakt에 로그인할 수 없습니다.";
@@ -3044,6 +3056,11 @@
 "Trending Searches" = "인기 검색어";
 "By Title" = "작품별";
 "By Source" = "소스별";
+"Exact Titles" = "정확히 일치";
+"Fuzzy Match" = "유사 일치";
+"No Exact Matches" = "정확히 일치하는 결과 없음";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "제목이 “%@”와 정확히 일치하는 결과가 없습니다. 정확히 일치가 켜져 있는 동안 별칭과 다른 언어의 제목은 숨겨집니다.";
+"Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
 "Only Ticked" = "체크한 소스만";
@@ -3970,3 +3987,4 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+"Turned Off" = "꺼짐";
