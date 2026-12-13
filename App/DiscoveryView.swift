@@ -1975,12 +1975,11 @@ struct SourceStrip: View {
                 if skipsUnchangedChips {
                     LazyHStack(spacing: 6) { chips }
                         .fixedSize(horizontal: false, vertical: true)
-                        #if os(macOS)
-                        // The Mac's arrows scroll by the row's width, which a lazy stack only estimates from the chips it
-                        // has built: scrolled back from the far end, it lost its place and both arrows turned off midway.
-                        // The chips' labels alone, laid out unseen, give the row its exact width.
+                        // A lazy stack only estimates its width from the chips built so far, and that estimate changes
+                        // as sources answer and chips come and go. The row then shifts sideways under the results
+                        // (#6433), and on the Mac the arrows scroll by a width that is never quite right. The chips'
+                        // labels, laid out unseen at their own size, give the row its exact width and keep it still.
                         .frame(width: rowWidth, alignment: .leading)
-                        #endif
                 } else {
                     HStack(spacing: 6) { chips }
                 }
@@ -1988,13 +1987,10 @@ struct SourceStrip: View {
             .padding(.vertical, 4)
             .scrollTargetLayout()
         }
-        #if os(macOS)
         // Outside the scroll view, which would otherwise look through all the labels for its position and edges too.
         .background(alignment: .leading) { if skipsUnchangedChips { widthProbe } }
-        #endif
     }
 
-    #if os(macOS)
     /// The lazy row's width: its chips' labels side by side, as wide as the plain row of chips.
     @State private var rowWidth: CGFloat?
 
@@ -2013,7 +2009,6 @@ struct SourceStrip: View {
         .accessibilityHidden(true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
     }
-    #endif
 
     private var chips: some View {
         ForEach(items) { item in
