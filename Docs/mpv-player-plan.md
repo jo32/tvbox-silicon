@@ -1,7 +1,32 @@
 # mpv as a second player engine (proposal)
 
-Status: **proposal, waiting for the owner's decisions** (see "Decisions needed" at the end). Nothing here is built
-yet. Written 2026-12-13 from `main` 07117c8e2.
+Status: **in progress** on `feature/mpv-engine-spike`, built with the recommended answers to "Decisions needed"
+(hybrid, one FFmpeg, the app's own glass bar on Apple TV, no visible setting). Written 2026-12-13 from `main`
+07117c8e2.
+
+## Progress
+
+- **Phase 0, done.** `Scripts/build-apple-mpv.sh` builds libmpv 0.41.0 + libplacebo against our FFmpeg and libass for
+  all six slices (about 4 MB a slice). On 客厅 (Apple TV 4K, SDR mode) a 4K60 HDR10 HEVC file plays at 3840×2160
+  with VideoToolbox, 0 dropped frames in 90 s, CPU 17–24 %, 378–535 MB, seeks 85–189 ms; today's path converts it
+  to 1080p. Not measured yet: Jo32iPhone, the Mac, heat over a whole film, the app's size change.
+- **Engine choice, working.** Instead of a `PlayerEngine` protocol over all of `PlaybackSession`, the session hands
+  a file to mpv where the repackager would convert its picture from HDR to SDR (`Remux.convertsHDRPicture`, not
+  Dolby Vision 5): the repackager gives up its byte source (`Remux.handOff`) and mpv reads it through
+  `mpv_stream_cb` (`MPVPlayer.load(_:name:start:)`), so drive links, headers and link renewal stay as they are.
+  `MPVPlayback` owns the core; `PlaybackSession.mpv` routes play/pause, skips, jumps, speed, volume, history, end of
+  file and Now Playing to it. If mpv fails before its first frame, the file plays converted through AVPlayer as
+  before. Everything else stays on AVPlayer, unchanged.
+- **Views.** iPhone, iPad and Mac show `MPVSurface` over the empty AVPlayer layer, under their own controls, and the
+  seek bar follows mpv (`PlayerClock.attach(_: MPVPlayback)`). Apple TV shows `TVMPVPlayerView`: the picture and a
+  first glass transport bar (play/pause, ±10 s, progress, Back), in place of AVPlayerViewController.
+- **QA flags (Debug).** `-qaEngine av` keeps those files on AVPlayer; `-qaEngine mpv` sends every repackaged file to
+  mpv; `-qaEngine spike` is the phase 0 measuring view; `-qaMPVSeeks 30,-20,40` skips through the session;
+  `-qaMPVTrace 1` logs the stream's reads and mpv's verbose log.
+- **Not done yet:** subtitles and audio-track menus on mpv, the full Apple TV bar (scrubbing on the touch surface,
+  info tabs, the existing menus, Skip Intro), picture in picture, the frame tap for Smooth Motion / Sharper Picture,
+  scrub previews, next-episode prefetch, and asking for the tone-mapped plan up front on an SDR Apple TV (today the
+  first AVPlayer attempt is refused, about 0.7 s, before mpv takes over).
 
 ## 中文摘要
 

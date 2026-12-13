@@ -184,7 +184,10 @@ struct PlaybackView: View {
             #endif
             #if os(tvOS)
             // Remove the native focus environment while recovery controls are shown.
-            if session.error == nil {
+            if session.error == nil, let mpv = session.mpv {
+                // The mpv engine plays the file (`MPVPlayback`): AVKit's transport bar would drive an empty player.
+                TVMPVPlayerView(session: session, playback: mpv, title: channel.name) { dismiss() }
+            } else if session.error == nil {
                 NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                                  subtitles: session.subtitles, qualities: session.qualities, quality: session.quality, choose: { session.choose(quality: $0) },
                                  sourceQualities: channel.qualities, sourceQuality: channel.quality,
@@ -2306,16 +2309,15 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// forward, as dragging the playhead right does and as the iPhone player does.
     private func swiped(_ event: NSEvent, session: PlaybackSession) {
         guard session.hasTimeline, !session.isLive else { return }
-        let duration = session.player.currentItem?.duration.seconds ?? 0
+        let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds ?? 0
         guard duration.isFinite, duration > 0 else { return }
         let delta = Double(event.scrollingDeltaX) * (event.hasPreciseScrollingDeltas ? 0.25 : 2.5)
         let seconds = event.isDirectionInvertedFromDevice ? delta : -delta
         guard seconds != 0 else { return }
-        let start = swipeTarget ?? session.player.currentTime().seconds
+        let start = swipeTarget ?? session.currentSeconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
         swipeTarget = target
-        let tolerance = CMTime(value: 1, timescale: 2)
-        session.player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        session.seekPlayback(to: target, tolerance: 0.5)
         swipeEnd?.cancel()
         swipeEnd = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -2804,7 +2806,7 @@ private struct DesktopPlaybackView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.player.seek(to: CMTime(seconds: reached, preferredTimescale: 600)) }
+            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -2846,6 +2848,8 @@ private struct DesktopPlaybackView: View {
                 Color.black
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                     .contextMenu { optionsContextMenu }
+                // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
+                if let mpv = session.mpv { MPVSurface(playback: mpv).allowsHitTesting(false) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
@@ -2954,6 +2958,10 @@ private struct DesktopPlaybackView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification, object: window)) { _ in fullScreen = false }
         // Fast-forwarding with the right arrow: keep the controls out of the way, as on iPad (#2557).
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
+        // The seek bar follows whichever engine plays (`MPVPlayback`).
+        .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
+        }
         .onAppear {
             floats = window.level == .floating; idle.attach(window); window.volumeHUD.setChromeVisible(showsChrome); tvBrowser.start(); CastController.shared.refresh()
             fullScreen = window.styleMask.contains(.fullScreen)
@@ -3047,7 +3055,7 @@ private struct DesktopPlaybackView: View {
                         .help(L10n.text("AirPlay"))
                 } else {
                     PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
-                        session.player.pause()
+                        session.pausePlayback()
                         playingOn = receiver
                     }
                 }
@@ -4795,10 +4803,10 @@ private extension View {
         let center = MPNowPlayingInfoCenter.default()
         var info = center.nowPlayingInfo ?? [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
-        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.player.rate)
-        let elapsed = session.player.currentTime().seconds
+        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.mpv == nil ? session.player.rate : session.chosenSpeed)
+        let elapsed = session.currentSeconds
         if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
-        if session.hasTimeline, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
+        if session.hasTimeline, let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds, duration.isFinite {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
         center.nowPlayingInfo = info

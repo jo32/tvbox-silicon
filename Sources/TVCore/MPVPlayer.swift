@@ -15,6 +15,8 @@ public final class MPVPlayer: @unchecked Sendable {
         case playbackRestart
         case endFile(reason: Int32, error: String?)
         case log(level: String, prefix: String, text: String)
+        /// An observed property (`observe`) changed: a number, a flag as 0 or 1, or nil while it has no value.
+        case property(name: String, value: Double?)
         case shutdown
     }
 
@@ -30,6 +32,12 @@ public final class MPVPlayer: @unchecked Sendable {
     private var handle: OpaquePointer?
     private let events = DispatchQueue(label: "com.tvbox.yingxia.mpv.events")
     private let lock = NSLock()
+    /// Byte sources `load(_:name:start:)` gave mpv, by the identifier in their `yingxia://` address.
+    private var sources: [String: RemuxSource] = [:]
+    /// `-qaMPVTrace 1`: the stream's opens, first and slow reads, and mpv's verbose log, for QA.
+    public static let traces = UserDefaults.standard.bool(forKey: "qaMPVTrace")
+    /// The URL scheme mpv reads byte sources from (`mpv_stream_cb_add_ro`).
+    static let sourceScheme = "yingxia"
 
     /// libmpv's client API version, "major.minor", for the log.
     public static var clientAPI: String {
@@ -79,6 +87,14 @@ public final class MPVPlayer: @unchecked Sendable {
         try set("demuxer-max-back-bytes", "50MiB")
         try check(mpv_request_log_messages(mpv, logLevel), "request_log_messages")
         try check(mpv_initialize(mpv), "initialize")
+        try check(mpv_stream_cb_add_ro(mpv, Self.sourceScheme, Unmanaged.passUnretained(self).toOpaque()) { context, uri, info in
+            guard let context, let uri, let info else { return MPV_ERROR_LOADING_FAILED.rawValue }
+            let player = Unmanaged<MPVPlayer>.fromOpaque(context).takeUnretainedValue()
+            guard let source = player.source(for: String(cString: uri)) else { return MPV_ERROR_LOADING_FAILED.rawValue }
+            if MPVPlayer.traces { Diagnostics.shared.record(.debug, "mpv", "stream open \(String(cString: uri)) length=\(source.length)") }
+            MPVSourceReader(source).install(in: info)
+            return 0
+        }, "stream_cb_add_ro")
         mpv_set_wakeup_callback(mpv, { context in
             guard let context else { return }
             Unmanaged<MPVPlayer>.fromOpaque(context).takeUnretainedValue().wake()
@@ -94,15 +110,43 @@ public final class MPVPlayer: @unchecked Sendable {
         lock.unlock()
         guard let mpv else { return }
         mpv_set_wakeup_callback(mpv, nil, nil)
+        let opened = lock.withLock { () -> [RemuxSource] in defer { sources = [:] }; return Array(sources.values) }
         let address = Int(bitPattern: UnsafeRawPointer(mpv))
         events.async {
             guard let pointer = UnsafeMutableRawPointer(bitPattern: address) else { return }
             mpv_terminate_destroy(OpaquePointer(pointer))
+            // Closed once mpv, which may still be reading them, is gone.
+            Task { for source in opened { await source.close() } }
         }
     }
 
+    /// Plays `source` through mpv's stream callbacks: a file, an HTTP link with its headers and renewal, or a drive's
+    /// stream, read the same way the repackager reads it. `name` (the file name) only hints at the format. The player
+    /// closes the source when it stops.
+    public func load(_ source: RemuxSource, name: String, start: Double? = nil) {
+        let id = UUID().uuidString
+        lock.withLock { sources[id] = source }
+        let suffix = (name as NSString).pathExtension.lowercased().filter { $0.isLetter || $0.isNumber }
+        load(address: "\(Self.sourceScheme)://\(id)" + (suffix.isEmpty ? "" : ".\(suffix)"), start: start)
+    }
+
+    private func source(for address: String) -> RemuxSource? {
+        guard let rest = address.split(separator: "://", maxSplits: 1).last else { return nil }
+        let id = String(rest.prefix { $0 != "." })
+        return lock.withLock { sources[id] }
+    }
+
+    /// Reports `name` with `.property` events from now on: as a flag, or as a number.
+    public func observe(_ name: String, flag: Bool = false) {
+        guard let mpv = current() else { return }
+        mpv_observe_property(mpv, 0, name, flag ? MPV_FORMAT_FLAG : MPV_FORMAT_DOUBLE)
+    }
+
     public func load(_ url: URL, start: Double? = nil) {
-        let address = url.isFileURL ? url.path : url.absoluteString
+        load(address: url.isFileURL ? url.path : url.absoluteString, start: start)
+    }
+
+    private func load(address: String, start: Double?) {
         if let start, start > 0 {
             command(["loadfile", address, "replace", "-1", "start=\(start)"])
         } else {
@@ -195,11 +239,114 @@ public final class MPVPlayer: @unchecked Sendable {
                     let text = String(cString: data.pointee.text).trimmingCharacters(in: .newlines)
                     onEvent?(.log(level: String(cString: data.pointee.level), prefix: String(cString: data.pointee.prefix), text: text))
                 }
+            case MPV_EVENT_PROPERTY_CHANGE:
+                if let data = event.pointee.data?.assumingMemoryBound(to: mpv_event_property.self) {
+                    let property = data.pointee, name = String(cString: property.name)
+                    var value: Double?
+                    if property.format == MPV_FORMAT_DOUBLE, let pointer = property.data {
+                        value = pointer.assumingMemoryBound(to: Double.self).pointee
+                    } else if property.format == MPV_FORMAT_FLAG, let pointer = property.data {
+                        value = pointer.assumingMemoryBound(to: Int32.self).pointee != 0 ? 1 : 0
+                    }
+                    onEvent?(.property(name: name, value: value))
+                }
             case MPV_EVENT_SHUTDOWN:
                 onEvent?(.shutdown)
                 return
             default: break
             }
         }
+    }
+}
+
+/// One opened `yingxia://` stream: mpv's demuxer thread reads it synchronously, so each read waits for the source's
+/// asynchronous one. `cancel_fn` (a seek elsewhere, a stop) ends the wait at once.
+private final class MPVSourceReader: @unchecked Sendable {
+    private let source: RemuxSource
+    /// Only mpv's stream thread reads and moves it.
+    private var offset: Int64 = 0
+    private let lock = NSLock()
+    private var cancelled = false
+    private var reading: Task<Void, Never>?
+    private var reads = 0
+    /// The most one read asks the source for: mpv asks for its buffer size, a cloud stream reads ahead on its own.
+    private static let largestRead = 1 << 20
+
+    init(_ source: RemuxSource) { self.source = source }
+
+    /// Fills mpv's callbacks with this reader, which mpv holds (retained) until `close_fn`.
+    func install(in info: UnsafeMutablePointer<mpv_stream_cb_info>) {
+        info.pointee.cookie = Unmanaged.passRetained(self).toOpaque()
+        info.pointee.read_fn = { cookie, buffer, count in
+            guard let cookie, let buffer else { return -1 }
+            return Unmanaged<MPVSourceReader>.fromOpaque(cookie).takeUnretainedValue().read(into: buffer, count: count)
+        }
+        info.pointee.seek_fn = { cookie, offset in
+            guard let cookie else { return Int64(MPV_ERROR_GENERIC.rawValue) }
+            return Unmanaged<MPVSourceReader>.fromOpaque(cookie).takeUnretainedValue().seek(to: offset)
+        }
+        info.pointee.size_fn = { cookie in
+            guard let cookie else { return Int64(MPV_ERROR_UNSUPPORTED.rawValue) }
+            let length = Unmanaged<MPVSourceReader>.fromOpaque(cookie).takeUnretainedValue().source.length
+            return length > 0 ? length : Int64(MPV_ERROR_UNSUPPORTED.rawValue)
+        }
+        info.pointee.close_fn = { cookie in
+            guard let cookie else { return }
+            Unmanaged<MPVSourceReader>.fromOpaque(cookie).release()
+        }
+        info.pointee.cancel_fn = { cookie in
+            guard let cookie else { return }
+            Unmanaged<MPVSourceReader>.fromOpaque(cookie).takeUnretainedValue().cancel()
+        }
+    }
+
+    private func seek(to target: Int64) -> Int64 {
+        guard target >= 0, source.length <= 0 || target <= source.length else { return Int64(MPV_ERROR_GENERIC.rawValue) }
+        offset = target
+        return target
+    }
+
+    private func read(into buffer: UnsafeMutablePointer<CChar>, count: UInt64) -> Int64 {
+        if source.length > 0, offset >= source.length { return 0 }
+        let wanted = Int(min(count, UInt64(Self.largestRead)))
+        guard wanted > 0 else { return 0 }
+        final class Outcome: @unchecked Sendable { var data: Data?; var error: Error? }
+        let outcome = Outcome(), done = DispatchSemaphore(value: 0)
+        let began = Date()
+        reads += 1
+        let task = Task { [source, offset] in
+            do { outcome.data = try await source.read(at: offset, count: wanted) } catch { outcome.error = error }
+            done.signal()
+        }
+        let stopped = lock.withLock { () -> Bool in
+            if cancelled { return true }
+            reading = task
+            return false
+        }
+        if stopped { task.cancel() }
+        done.wait()
+        lock.withLock { reading = nil }
+        guard let data = outcome.data else {
+            if let error = outcome.error, !(error is CancellationError), !lock.withLock({ cancelled }) {
+                Diagnostics.shared.failure("mpv", "source read at=\(offset)", error)
+            }
+            return -1
+        }
+        let count = min(data.count, wanted)
+        let took = Date().timeIntervalSince(began)
+        if MPVPlayer.traces, reads <= 3 || took > 1 {
+            Diagnostics.shared.record(.debug, "mpv", "stream read #\(reads) at=\(offset) asked=\(count) got=\(data.count) ms=\(Int(took * 1000))")
+        }
+        data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            UnsafeMutableRawPointer(buffer).copyMemory(from: base, byteCount: count)
+        }
+        offset += Int64(count)
+        return Int64(count)
+    }
+
+    private func cancel() {
+        let task = lock.withLock { () -> Task<Void, Never>? in cancelled = true; return reading }
+        task?.cancel()
     }
 }

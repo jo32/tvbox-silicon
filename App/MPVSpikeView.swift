@@ -8,13 +8,13 @@ import UIKit
 import AppKit
 #endif
 
-/// Phase 0 of `Docs/mpv-player-plan.md`: with `-qaEngine mpv`, every video opens in libmpv instead of AVPlayer
+/// Phase 0 of `Docs/mpv-player-plan.md`: with `-qaEngine spike`, every video opens in libmpv instead of AVPlayer
 /// (usually with `-qaPlayURL <file or loopback address>`), with a stats line on screen and the numbers the plan
 /// asks for in the log (category `mpv`): time to the first frame, dropped and late frames, seek waits, memory,
 /// CPU, heat. `-qaMPVSeeks 60,300,-120` runs those relative seeks one after another once playback has settled,
-/// so the Apple TV needs no remote. Debug builds only; nothing here is wired into the real player yet.
+/// so the Apple TV needs no remote. Debug builds only; the real player uses `MPVPlayback`.
 enum MPVSpike {
-    static var enabled: Bool { UserDefaults.standard.string(forKey: "qaEngine") == "mpv" }
+    static var enabled: Bool { UserDefaults.standard.string(forKey: "qaEngine") == "spike" }
 }
 
 @MainActor @Observable
@@ -96,7 +96,7 @@ final class MPVSpikeModel {
             if important || prefix == "vo/avfoundation" || prefix == "vd" || prefix == "ao" || prefix == "cplayer" {
                 Diagnostics.shared.record(important ? .warning : .debug, "mpv.log", "[\(prefix)] \(text)")
             }
-        case .shutdown:
+        case .property, .shutdown:
             break
         }
     }
@@ -197,54 +197,4 @@ struct MPVSpikeView: View {
     }
 }
 
-#if canImport(UIKit)
-private final class MPVLayerView: UIView {
-    let displayLayer: AVSampleBufferDisplayLayer
-    init(layer: AVSampleBufferDisplayLayer) {
-        displayLayer = layer
-        super.init(frame: .zero)
-        backgroundColor = .black
-        self.layer.addSublayer(layer)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        displayLayer.frame = bounds
-        CATransaction.commit()
-    }
-}
-
-private struct MPVLayerHost: UIViewRepresentable {
-    let layer: AVSampleBufferDisplayLayer
-    func makeUIView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer) }
-    func updateUIView(_ view: MPVLayerView, context: Context) {}
-}
-#else
-private final class MPVLayerView: NSView {
-    let displayLayer: AVSampleBufferDisplayLayer
-    init(layer: AVSampleBufferDisplayLayer) {
-        displayLayer = layer
-        super.init(frame: .zero)
-        wantsLayer = true
-        self.layer?.backgroundColor = .black
-        self.layer?.addSublayer(layer)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        displayLayer.frame = bounds
-        CATransaction.commit()
-    }
-}
-
-private struct MPVLayerHost: NSViewRepresentable {
-    let layer: AVSampleBufferDisplayLayer
-    func makeNSView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer) }
-    func updateNSView(_ view: MPVLayerView, context: Context) {}
-}
-#endif
 #endif

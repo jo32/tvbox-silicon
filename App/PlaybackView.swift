@@ -9,6 +9,12 @@ import CoreAudio
 @MainActor @Observable final class PlaybackSession: SkipTimesEditing {
     /// A queue, so the next episode can wait behind this one and play straight on.
     let player: AVQueuePlayer
+    /// The mpv engine while it plays the episode instead of `player` (`MPVPlayback`): a file the repackager would
+    /// otherwise convert from HDR to SDR. Play, pause, seeks, speed and volume go to it; `player` stays empty.
+    private(set) var mpv: MPVPlayback?
+    @ObservationIgnored private var mpvSoundObservations: [NSKeyValueObservation] = []
+    /// mpv failed on this episode: it plays converted, through AVPlayer, as before.
+    @ObservationIgnored private var mpvFailed = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
@@ -233,6 +239,7 @@ import CoreAudio
     /// Plays from `seconds`, as a chapter in the Chapters menu does.
     func jump(to seconds: Double) {
         guard seconds.isFinite, seconds >= 0 else { return }
+        if let mpv { return mpv.seek(to: seconds) }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -783,6 +790,11 @@ import CoreAudio
 
     func togglePlayback() {
         cancelSleepFade()
+        if let mpv {
+            mpv.toggle()
+            paused = mpv.paused
+            return
+        }
         if player.timeControlStatus == .paused {
             if let item = player.currentItem, item.duration.seconds.isFinite,
                player.currentTime().seconds >= item.duration.seconds - 0.1 {
@@ -810,6 +822,7 @@ import CoreAudio
     }
 
     func skip(_ seconds: Double) {
+        if let mpv { return mpv.skip(by: seconds) }
         if canSeekReplay {
             seekReplay(to: replayElapsed + seconds)
             return
@@ -1707,6 +1720,7 @@ import CoreAudio
     func setSpeed(_ speed: Float) {
         clearBoost()
         setDefaultSpeed(speed)
+        mpv?.setSpeed(speed)
         if player.rate != 0 { player.rate = player.defaultRate }
         if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
@@ -2390,6 +2404,7 @@ import CoreAudio
 
     private func attach(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
         cancelSleepFade()
+        if startMPVIfConverting(channel, url: url, generation: activeGeneration) { return }
         #if os(iOS)
         let relayed = relayAddress.flatMap { $0.url == url ? $0.address : nil }
         relayAddress = nil
@@ -3457,6 +3472,7 @@ import CoreAudio
         return text
     }
     func stop() {
+        stopMPV(); mpvFailed = false
         replaySeek?.cancel(); replaySeek = nil
         replaySeekTarget = nil; replaySeekID = nil
         replayOffset = 0
@@ -3537,10 +3553,17 @@ import CoreAudio
     }
     /// Records where the episode is; `item` is the episode's own, which the queue may already have moved past.
     func saveHistory(completed: Bool = false, item: AVPlayerItem? = nil) {
-        guard let item = item ?? self.item, item.status == .readyToPlay,
-              pendingResume == nil, !restoringPosition, !seekingSegment else { return }
-        let length = item.duration.seconds
-        let time = completed && length.isFinite ? length : item.currentTime().seconds
+        let length: Double, time: Double
+        if item == nil, let mpv {
+            guard mpv.started else { return }
+            length = mpv.duration > 0 ? mpv.duration : .nan
+            time = completed && length.isFinite ? length : mpv.position
+        } else {
+            guard let item = item ?? self.item, item.status == .readyToPlay,
+                  pendingResume == nil, !restoringPosition, !seekingSegment else { return }
+            length = item.duration.seconds
+            time = completed && length.isFinite ? length : item.currentTime().seconds
+        }
         guard time.isFinite, time >= 1 else { return }
         if let playing { recordCachedPlayback?(playing, time, length.isFinite ? length : 0) }
         guard let context = historyContext else { return }
@@ -4716,3 +4739,144 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
 }
 #endif
 
+
+
+extension PlaybackSession {
+    /// A file the repackager would convert from HDR to SDR (`Remux.convertsHDRPicture`) plays in mpv instead, at full
+    /// size with nothing encoded again (`MPVPlayback`, `Docs/mpv-player-plan.md`). The repackager hands over its
+    /// source, so drive links, headers and renewal stay as they were. False when the file stays with AVPlayer.
+    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
+        guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url),
+              MPVPlayback.forced || Remux.convertsHDRPicture(url), let source = Remux.handOff(url) else { return false }
+        stopMPV()
+        let playback = MPVPlayback()
+        let start = pendingResume ?? requestedResumePosition
+        pendingResume = nil; restoringPosition = false; exactResume = false
+        player.replaceCurrentItem(with: nil); item = nil
+        Diagnostics.shared.record(.info, "player", "engine=mpv hdr-to-sdr resume=\(Int(start ?? 0))s")
+        do {
+            try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
+                               volume: player.volume, muted: player.isMuted)
+        } catch {
+            Diagnostics.shared.failure("mpv", "start", error)
+            fallBackFromMPV(channel, reason: "\(error)", generation: active)
+            return true
+        }
+        mpv = playback
+        paused = false; buffering = true
+        playback.onFirstFrame = { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.loading = false; self.buffering = false
+            guard !self.showsPicture else { return }
+            self.showsPicture = true
+            self.releaseSound()
+            self.countPlay(.started)
+            let waited = Date().timeIntervalSince(self.openedAt)
+            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=mpv")
+        }
+        #if DEBUG
+        // `-qaMPVSeeks 30,-20,40`: those skips, 8 seconds apart, through the same path as the remote's.
+        let seeks = (UserDefaults.standard.string(forKey: "qaMPVSeeks") ?? "").split(separator: ",").compactMap { Double($0) }
+        if !seeks.isEmpty {
+            Task { [weak self] in
+                for seconds in seeks {
+                    try? await Task.sleep(for: .seconds(8))
+                    guard let self, self.generation == active, self.mpv === playback else { return }
+                    Diagnostics.shared.record(.info, "mpv", "qa skip by=\(Int(seconds)) from=\(Int(playback.position))")
+                    self.skip(seconds)
+                }
+            }
+        }
+        #endif
+        playback.onEnd = { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.saveHistory(completed: true)
+            if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
+            if self.sleepFadeRevision != nil { return }
+            if self.looping { playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
+        }
+        playback.onFailure = { [weak self] message in
+            guard let self, self.generation == active else { return }
+            // Before the first frame it plays converted instead; after it, the stream itself broke.
+            if playback.started { self.error = message; self.loading = false }
+            else { self.fallBackFromMPV(channel, reason: message, generation: active) }
+        }
+        // The views change the sound on `player` (sliders, the Mac wheel, the Sleep Timer's fade): mpv follows it.
+        mpvSoundObservations = [
+            player.observe(\.volume, options: [.new]) { [weak self] player, _ in
+                let level = player.volume
+                Task { @MainActor [weak self] in self?.volume = level; self?.mpv?.setVolume(level) }
+            },
+            player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+                let muted = player.isMuted
+                Task { @MainActor [weak self] in self?.muted = muted; self?.mpv?.setMuted(muted) }
+            },
+        ]
+        sampler = Task { [weak self] in
+            var tick = 0
+            while !Task.isCancelled {
+                guard let self, self.generation == active, let mpv = self.mpv else { return }
+                self.position = mpv.position; self.duration = mpv.duration
+                // A file: the seek bar shows once its length is known.
+                if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
+                self.paused = mpv.paused
+                self.buffering = mpv.started && mpv.buffering
+                if tick % 5 == 0 { self.saveHistory() }
+                tick += 1
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        return true
+    }
+
+    /// Where playback is now, in whichever engine plays.
+    var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
+
+    func pausePlayback() {
+        if let mpv { mpv.pause(); paused = true } else { player.pause() }
+    }
+
+    /// A seek in whichever engine plays, landing up to `tolerance` seconds either side (exact at 0).
+    func seekPlayback(to seconds: Double, tolerance: Double = 0) {
+        if let mpv { return mpv.seek(to: seconds) }
+        let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: window, toleranceAfter: window)
+    }
+
+    /// `seekPlayback`, returning once AVPlayer's seek lands (mpv's is asked for at once).
+    func seekPlaybackAndWait(to seconds: Double) async {
+        if let mpv { return mpv.seek(to: seconds) }
+        await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+    }
+
+    fileprivate func stopMPV() {
+        mpvSoundObservations = []
+        guard let mpv else { return }
+        mpv.stop()
+        self.mpv = nil
+    }
+
+    /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.
+    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID) {
+        let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
+        stopMPV()
+        mpvFailed = true
+        retrying(via: "mpv-av")
+        Diagnostics.shared.record(.warning, "player", "mpv failed, converting with avplayer: \(reason)")
+        if let resume { pendingResume = resume }
+        sampler?.cancel(); sampler = nil
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let prepared: Prepared
+            do { prepared = try await self.prepare(channel, liveChannel: self.isLive || self.startsFromLivePlaylist) }
+            catch {
+                guard self.generation == active, !Task.isCancelled else { return }
+                self.error = error.localizedDescription; self.loading = false; return
+            }
+            guard self.generation == active, !Task.isCancelled, !prepared.matroska else { return Self.stopAdapter(prepared) }
+            self.adoptHLSAdapter(prepared, channel: channel, generation: active)
+            self.configure(channel, url: prepared.url, generation: active)
+            self.automatic = prepared.url
+        }
+    }
+}
