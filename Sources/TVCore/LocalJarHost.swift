@@ -86,6 +86,8 @@ public actor LocalJarHost {
             let task = Task {
                 let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost", isDirectory: true)
                 let job = root.appendingPathComponent("Sessions/" + UUID().uuidString, isDirectory: true)
+                // Marked before the folder exists, so clearing the plugin cache never takes a starting session's.
+                JarHostSessions.started(job)
                 try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
                 // Node looks for the nearest package.json above a script, up to the home folder, which
                 // the sandbox cuts off: a package.json there failed every script with "operation not
@@ -128,7 +130,7 @@ public actor LocalJarHost {
                     try JSONSerialization.data(withJSONObject: input).write(to: request)
                     let host = resources.appendingPathComponent(runtime == .python ? "PythonHost" : script ? "ScriptHost" : "JavaHost")
                     return try LocalJarProcess(host: host, job: job, request: request, cacheRoot: root, profile: root.appendingPathComponent("Profiles/" + profileKey), context: "source=\(site.key) session=\(job.lastPathComponent)", runtime: runtime, accounts: sharesAccounts, concurrent: catPawOpen != nil)
-                } catch { try? FileManager.default.removeItem(at: job); throw error }
+                } catch { try? FileManager.default.removeItem(at: job); JarHostSessions.ended(job); throw error }
             }
             entry = Entry(task, sourceKey: site.key, catPawOpen: catPawOpen != nil); sessions[key] = entry
         }
@@ -391,15 +393,48 @@ final class LocalJarProcess: @unchecked Sendable {
         try? output.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
         try? FileManager.default.removeItem(at: job)
+        JarHostSessions.ended(job)
     }
     deinit {
         timer?.cancel()
         try? input.fileHandleForWriting.close()
         if process.isRunning { process.terminate() }
+        // Its folder is a leftover from here on: the plugin cache may clear it.
+        JarHostSessions.ended(job)
         output.fileHandleForReading.readabilityHandler = nil
         capturedOutput.accept(Data(), end: true)
         try? output.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
+    }
+}
+
+/// The session folders of plugin processes that are starting or running (`LocalJarHost`); every other folder under
+/// JarHost/Sessions was left behind when the app quit or a process went away without its shutdown, and `PluginCache`
+/// clears those. Plugin profiles (Profiles) and prepared classes (Converted) are not sessions and are never touched.
+enum JarHostSessions {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var live: Set<String> = []
+
+    static var root: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost/Sessions", isDirectory: true)
+    }
+
+    static func started(_ job: URL) { lock.withLock { _ = live.insert(job.standardizedFileURL.path) } }
+    static func ended(_ job: URL) { lock.withLock { _ = live.remove(job.standardizedFileURL.path) } }
+
+    /// The session folders no starting or running process owns.
+    static func leftovers(in root: URL = root) -> [URL] {
+        lock.withLock { unowned(in: root) }
+    }
+
+    /// Deletes the leftovers; holds the lock throughout, so a session starting meanwhile waits and keeps its folder.
+    static func removeLeftovers(in root: URL = root) {
+        lock.withLock { for folder in unowned(in: root) { try? FileManager.default.removeItem(at: folder) } }
+    }
+
+    private static func unowned(in root: URL) -> [URL] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.filter { !live.contains($0.standardizedFileURL.path) }
     }
 }
 #endif

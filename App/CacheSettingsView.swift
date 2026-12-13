@@ -35,37 +35,37 @@ struct CacheSettingsView: View {
         }
         .task {
             summary = await Task.detached { MediaCache.shared.summary() }.value
-            pluginBytes = await Task.detached { StorageUsage.pluginCacheBytes() }.value
+            pluginBytes = await Task.detached { await PluginCache.bytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
         }
         #if os(tvOS)
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
+        .pluginCacheConfirmation(isPresented: $confirmsPlugins, perform: clearPlugins)
         #endif
     }
 
-    /// Downloaded plugin packages and prepared plugin files (#4721, #4890): counted as Plugins on the
-    /// storage card, but no page showed or freed them, so clearing the local cache left them behind.
-    /// Only the Caches folders are cleared; installed plugins and sign-ins live elsewhere and stay.
+    private func clearPlugins() {
+        clearingPlugins = true
+        Task {
+            pluginBytes = await Task.detached { await PluginCache.clear() }.value
+            clearingPlugins = false
+        }
+    }
+
+    /// Downloaded plugin packages, and on the Mac the folders stopped plugin sessions left (#4721, #4890): counted as
+    /// Plugins on the storage card, but no page showed or freed them. What `PluginCache` never clears: a running plugin's
+    /// files, prepared plugins, plugin profiles (their sign-ins) and music scripts.
     private var pluginCache: some View {
-        SettingsGroup(title: L10n.text("Plugin Cache"), footer: L10n.text("Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept.")) {
+        SettingsGroup(title: L10n.text("Plugin Cache"), footer: L10n.text("Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.")) {
             SettingsRow(symbol: "puzzlepiece.extension", tint: .purple,
                         title: ByteCountFormatter.string(fromByteCount: pluginBytes, countStyle: .file))
             SettingsActionRow(symbol: "trash", title: L10n.text(clearingPlugins ? "Clearing…" : "Clear plugin cache"), destructive: true) { confirmsPlugins = true }
                 .disabled(clearingPlugins || pluginBytes == 0).accessibilityIdentifier("cache.clearPlugins")
-                .confirmationDialog(L10n.text("Clear the plugin cache?"), isPresented: $confirmsPlugins, titleVisibility: .visible) {
-                    Button(L10n.text("Clear plugin cache"), role: .destructive) {
-                        clearingPlugins = true
-                        Task {
-                            pluginBytes = await Task.detached {
-                                StorageUsage.clearPluginCache(); return StorageUsage.pluginCacheBytes()
-                            }.value
-                            clearingPlugins = false
-                        }
-                    }
-                    Button(L10n.text("Cancel"), role: .cancel) {}
-                }
+                #if !os(tvOS)
+                .pluginCacheConfirmation(isPresented: $confirmsPlugins, perform: clearPlugins)
+                #endif
         }
     }
 
@@ -127,6 +127,15 @@ private extension View {
         confirmationDialog(L10n.text("Clear all local cached content?"), isPresented: isPresented, titleVisibility: .visible) {
             Button(L10n.text("Clear local cache"), role: .destructive, action: perform)
                 .accessibilityIdentifier("cache.confirmClear")
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+    }
+
+    /// Asks before clearing the plugin cache: placed like the local cache's, on its button, and on Apple TV on the page.
+    func pluginCacheConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        confirmationDialog(L10n.text("Clear the plugin cache?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L10n.text("Clear plugin cache"), role: .destructive, action: perform)
+                .accessibilityIdentifier("cache.confirmClearPlugins")
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
     }

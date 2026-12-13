@@ -222,37 +222,6 @@ struct StorageUsage: Sendable, Equatable {
         return StorageUsage(bytes: bytes)
     }
 
-    /// The plugin folders under Caches that hold only what downloads or prepares again: downloaded packages
-    /// (PluginDownloads), jar-host sessions (JarHost), and on tvOS the prepared plugins and music scripts
-    /// (EmbeddedPlugins, LXSources, MusicExtensions — elsewhere those live in Application Support, where
-    /// converted classes take minutes to regenerate and installed scripts are the viewer's). EmbeddedNode
-    /// and EmbeddedPython are never here: their profiles hold sign-ins (#4721, #4890).
-    nonisolated static var pluginCacheRoots: [URL] {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return ["PluginDownloads", "JarHost", "EmbeddedPlugins", "LXSources", "MusicExtensions"]
-            .map { caches.appendingPathComponent("com.tvbox.yingxia/" + $0, isDirectory: true) }
-    }
-
-    /// What clearing the plugin cache would free. Slow with many files: call it off the main actor.
-    nonisolated static func pluginCacheBytes() -> Int64 {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
-        var bytes: Int64 = 0
-        for root in pluginCacheRoots {
-            let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys),
-                                                        options: [], errorHandler: { _, _ in true })
-            while let url = walker?.nextObject() as? URL {
-                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
-                bytes += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-            }
-        }
-        return bytes
-    }
-
-    /// Deletes the plugin cache folders above; each downloads or prepares again when next needed.
-    nonisolated static func clearPluginCache() {
-        for root in pluginCacheRoots { try? FileManager.default.removeItem(at: root) }
-    }
-
     /// By the folder a file is in (DownloadLibrary.defaultRoot, MangaLibrary, the plugin hosts' storage roots).
     nonisolated static func kind(of path: String) -> Kind {
         if path.contains("/Library/Application Support/Downloads/") { return .downloads }
@@ -286,12 +255,6 @@ struct StorageUsageCard: View {
                     HStack(spacing: 5) {
                         Circle().fill(kind.color).frame(width: 8, height: 8)
                         Text(kind.title).font(.footnote).foregroundStyle(.secondary)
-                        // The size beside the name: a kind that holds hundreds of megabytes should say so
-                        // here, not only in the bar's proportions (#4721).
-                        if let usage {
-                            Text(Self.format(usage.bytes[kind] ?? 0)).font(.footnote).foregroundStyle(.tertiary)
-                                .monospacedDigit()
-                        }
                     }
                 }
             }

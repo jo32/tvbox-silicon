@@ -3977,6 +3977,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
 "Plugin Cache" = "插件缓存";
-"Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept." = "已下载的插件包和预处理好的插件文件。下次源需要时会重新下载或准备。已安装的插件、音乐源和登录状态都会保留。";
+"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "为源下载的插件包，以及已停止的插件留下的文件。插件包会在源下次需要时重新下载。正在运行和已准备好的插件、音乐源和登录状态都会保留。";
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
