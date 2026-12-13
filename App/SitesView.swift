@@ -5094,6 +5094,11 @@ extension VideoDetailView {
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil,
                                   chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
+        #if os(iOS)
+        let wrapsTitle = fill && !compact
+        #else
+        let wrapsTitle = false
+        #endif
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -5113,11 +5118,11 @@ extension VideoDetailView {
             HStack(spacing: 6) {
                 if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
                 VStack(alignment: compact ? .center : .leading, spacing: 1) {
-                    // With the small line under it, a long name keeps to one line so the card keeps its height.
+                    // In the expanded picker the episode number can be in the middle of a long filename (#6279).
                     // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
                     // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
                     // (#3574; same trick as poster titles, #3244).
-                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
+                    Text(episodeTitle(episode)).lineLimit(wrapsTitle ? nil : (compact || detail != nil ? 1 : 2)).truncationMode(.middle)
                         .multilineTextAlignment(compact ? .center : .leading)
                     if let detail { EpisodeFileDetail(detail: detail) }
                 }
@@ -5126,7 +5131,9 @@ extension VideoDetailView {
             .foregroundStyle(current ? Brand.onAccent : Color.primary)
             .tint(current ? Brand.onAccent : nil)
             .padding(.horizontal, compact ? 8 : 12)
-            .frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: compact ? .center : .leading)
+            .padding(.vertical, wrapsTitle ? 8 : 0)
+            .frame(width: fill ? nil : tile ?? 150, height: wrapsTitle ? nil : (compact ? 44 : 54), alignment: compact ? .center : .leading)
+            .frame(minHeight: wrapsTitle ? 54 : nil)
             .frame(maxWidth: fill ? .infinity : nil, alignment: compact ? .center : .leading)
             .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
                          current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
