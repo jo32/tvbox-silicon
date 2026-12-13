@@ -12,7 +12,7 @@ public enum NovelTapTurnMode: String, CaseIterable, Identifiable, Codable, Senda
     public var title: String {
         switch self {
         case .standard: L10n.text("Standard")
-        case .leftHanded: L10n.text("Left-Handed Mode")
+        case .leftHanded: L10n.text("Left-Handed")
         }
     }
 }
