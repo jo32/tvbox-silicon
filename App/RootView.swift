@@ -947,7 +947,7 @@ private struct MacSwipeBack: NSViewRepresentable {
 @MainActor private final class MacSwipeBackController {
     static let shared = MacSwipeBackController()
 
-    private weak var area: NSView?
+    private var area: NSView?
     private var isEnabled: () -> Bool = { false }
     private var goBack: () -> Void = {}
     private var monitor: Any?
@@ -968,11 +968,8 @@ private struct MacSwipeBack: NSViewRepresentable {
 
     /// Whether the event goes on to the page; a swipe this takes (back, or sideways while it decides) does not.
     private func passes(_ event: NSEvent) -> Bool {
-        // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
-        // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
-        // SwiftUI takes the background view out of its window while navigating. Match the window through
-        // NSApp, and use the area's bounds only while it is in that window: a weak area that lost its
-        // window otherwise let every later swipe pass straight through (#6075).
+        // SwiftUI takes the background view out of its window while navigating. Hold it strongly, and match
+        // the window through NSApp: a weak area that deallocated there let every later swipe pass through.
         guard let window = area?.window ?? NSApp.mainWindow, event.window === window, isEnabled(),
               event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
@@ -1001,7 +998,7 @@ private struct MacSwipeBack: NSViewRepresentable {
         while let current = view {
             if current is NSTextField || current is NSTextView { return true }
             if let scroll = current as? NSScrollView, let document = scroll.documentView,
-               document.frame.width > scroll.contentView.bounds.width + 40 { return true }
+               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
             view = current.superview
         }
         return false
