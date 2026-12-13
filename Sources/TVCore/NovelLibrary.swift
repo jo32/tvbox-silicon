@@ -78,6 +78,10 @@ public enum NovelLibrary {
             newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
+        /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
+        public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
+            max(0, min(new, count - chapterIndex - 1))
+        }
 
         /// Adds a bookmark, keeping them in reading order.
         public mutating func mark(_ bookmark: NovelBookmark) {
