@@ -222,3 +222,100 @@ struct BilibiliSignInBanner: View {
         .contentPanel()
     }
 }
+
+
+/// NetEase account entry in Music settings: daily picks need the signed-in account.
+struct NeteaseAccountSection: View {
+    @State private var account = NeteaseAccountStore.shared.current
+    var body: some View {
+        SettingsGroup(footer: L10n.text("Sign in to NetEase Music to see your daily picks in Music. Sign-in details stay on this device.")) {
+            SettingsLinkRow(symbol: "music.note", tint: .red, title: L10n.text("NetEase Account"), subtitle: account?.nickname ?? L10n.text("Not Signed In")) {
+                NeteaseAccountView()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .neteaseAccountDidChange)) { _ in
+            account = NeteaseAccountStore.shared.current
+        }
+    }
+}
+
+struct NeteaseAccountView: View {
+    @State private var account = NeteaseAccountStore.shared.current
+    @State private var attempt = 0
+    var body: some View {
+        SettingsPage(title: L10n.text("NetEase Account"), symbol: "music.note") {
+            if let account {
+                SettingsGroup(footer: L10n.text("Your daily picks appear in Music and refresh each day.")) {
+                    SettingsRow(symbol: "person.crop.circle.fill", tint: .red, title: account.nickname.isEmpty ? L10n.text("Signed In") : account.nickname, subtitle: L10n.text("Daily Picks")) {
+                        Button(L10n.text("Sign Out")) { NeteaseAccountStore.shared.signOut(); self.account = nil; attempt += 1 }.settingsButton()
+                    }
+                }
+            } else {
+                NeteaseCodeSignIn { account = $0 }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .neteaseAccountDidChange)) { _ in
+            account = NeteaseAccountStore.shared.current
+        }
+    }
+}
+
+private struct NeteaseCodeSignIn: View {
+    let signedIn: (NeteaseAccount) -> Void
+    @State private var unikey: String?
+    @State private var scanned = false
+    @State private var expired = false
+    @State private var error: String?
+    @State private var attempt = 0
+    var body: some View {
+        SettingsGroup(footer: L10n.text("Open the NetEase Music app on your phone, scan this code, and confirm the sign-in.")) {
+            VStack(spacing: 16) {
+                if let unikey, let code = QRCode.image(NeteaseQRLogin.qrContent(unikey: unikey)) {
+                    Image(decorative: code, scale: 1).resizable().interpolation(.none).frame(width: 220, height: 220)
+                        .background(.white).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .accessibilityLabel(L10n.text("Sign-in code"))
+                    #if os(iOS)
+                    SaveCodeButton(image: code)
+                    #endif
+                } else {
+                    ProgressView().frame(width: 220, height: 220)
+                }
+                Text(expired ? L10n.text("This code has expired.") : scanned ? L10n.text("Scanned. Confirm the sign-in in the app.") : L10n.text("Waiting for the scan…"))
+                    .foregroundStyle(.secondary)
+                if let error { Text(error).foregroundStyle(.red) }
+                if expired || error != nil {
+                    Button(L10n.text("Get New Code")) { attempt += 1 }.settingsButton(prominent: true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+        }
+        .task(id: attempt) { await run() }
+        .onDisappear { NeteaseAccountStore.shared.invalidateAttempt() }
+    }
+    private func run() async {
+        unikey = nil; scanned = false; expired = false; error = nil
+        let token = NeteaseAccountStore.shared.beginAttempt()
+        do {
+            let key = try await NeteaseQRLogin.begin()
+            unikey = key
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(2))
+                switch try await NeteaseQRLogin.poll(unikey: key) {
+                case .waiting: continue
+                case .scanned: scanned = true
+                case .expired: expired = true; return
+                case .authorized(let cookie):
+                    guard let profile = try await NeteaseQRLogin.profile(cookie: cookie) else {
+                        error = L10n.text("This code has expired."); return
+                    }
+                    if NeteaseAccountStore.shared.commit(attempt: token, account: profile) { signedIn(profile) }
+                    return
+                }
+            }
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
