@@ -19,6 +19,8 @@ import CoreAudio
     @ObservationIgnored private var mpvSoundObservations: [NSKeyValueObservation] = []
     /// mpv failed on this episode: it plays converted, through AVPlayer, as before.
     @ObservationIgnored private var mpvFailed = false
+    /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
+    @ObservationIgnored private var mpvByChoice = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
@@ -772,6 +774,12 @@ import CoreAudio
     /// What the player did for this episode so far, newest last: the wait's small print.
     private(set) var steps: [String] = []
     /// Adds a step to the wait's small print; once the picture shows there is no wait to tell about.
+    /// The step while a file AVPlayer can't open (MKV and the like) is read: mpv may play it as it is, and only for
+    /// AVPlayer is it repackaged (`attach`).
+    private static var openingNote: String {
+        L10n.text(MPVPlayback.enabled ? "Reading the video" : "Repackaging the video for this device")
+    }
+
     private func note(_ step: String) {
         guard loading || !showsPicture, steps.last != step else { return }
         steps.append(step)
@@ -2417,6 +2425,8 @@ import CoreAudio
     private func attach(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
         cancelSleepFade()
         if startMPVIfConverting(channel, url: url, generation: activeGeneration) { return }
+        // Read with `openingNote`, and now AVPlayer's: repackaged as it plays.
+        if MPVPlayback.enabled, Remux.isRemuxed(url) { note(L10n.text("Repackaging the video for this device")) }
         #if os(iOS)
         let relayed = relayAddress.flatMap { $0.url == url ? $0.address : nil }
         relayAddress = nil
@@ -3888,7 +3898,7 @@ extension PlaybackSession {
         // MKV, AVI, FLV, WMV and RMVB from a drive play repackaged as HLS; AVPlayer opens none of them.
         if address.scheme == CloudStreams.scheme, await CloudStreams.needsRemux(address) {
             try Task.checkCancellation()
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             if let source = await CloudStreams.remuxSource(for: address), let url = try await Self.remux(source, channel: channel) {
                 prepared.url = url
                 return prepared
@@ -3918,7 +3928,7 @@ extension PlaybackSession {
         if !prepared.pluginProxy, channel.url.scheme == "http", Remux.hidesName(address),
            let source = await Remux.sniffedSource(address, headers: channel.headers, renewal: renewal(for: channel, length: nil, name: address.lastPathComponent)) {
             if Task.isCancelled { await source.close(); throw CancellationError() }
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             Diagnostics.shared.record(.info, "player", "plugin server sends a file to repackage")
             if let url = try await Self.remux(source, channel: channel) {
                 prepared.url = url
@@ -3932,7 +3942,7 @@ extension PlaybackSession {
         let localStream = address.isFileURL && ["ts", "m2ts", "mts"].contains(address.pathExtension.lowercased())
         if Remux.handles(name: address.lastPathComponent) || DiscImage.handles(name: address.lastPathComponent) || localStream,
            ["http", "https", "file"].contains(address.scheme) {
-            note(L10n.text("Repackaging the video for this device"))
+            note(Self.openingNote)
             let source: RemuxSource?
             if address.isFileURL { source = try? Remux.fileSource(address) }
             else {
@@ -4805,8 +4815,10 @@ extension PlaybackSession {
     }
 
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url),
-              MPVPlayback.forced || Remux.convertsHDRPicture(url), let source = Remux.handOff(url) else { return false }
+        guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        let converts = Remux.convertsHDRPicture(url)
+        guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
+        mpvByChoice = !converts
         stopMPV()
         let playback = MPVPlayback()
         let start = pendingResume ?? requestedResumePosition
@@ -4977,7 +4989,7 @@ extension PlaybackSession {
     func switchEngine(to engine: PlayerEngine) {
         guard engine != PlayerEngine.current else { return }
         PlayerEngine.current = engine
-        guard let channel = playing, !isLive else { return }
+        guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
         let resume = currentSeconds
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
@@ -5000,6 +5012,20 @@ extension PlaybackSession {
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
+        }
+    }
+
+    /// Whether `engine` would play the episode in the other engine: a file mpv can't take (HLS, MP4 AVPlayer opens
+    /// itself) stays with AVPlayer, and Automatic keeps whichever already plays it for its own reason.
+    private func changesEngine(to engine: PlayerEngine) -> Bool {
+        if mpv != nil {
+            return engine == .avPlayer || (engine == .automatic && mpvByChoice)
+        }
+        guard let url = automatic, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        switch engine {
+        case .avPlayer: return false
+        case .mpv: return true
+        case .automatic: return !mpvFailed && Remux.convertsHDRPicture(url)
         }
     }
 

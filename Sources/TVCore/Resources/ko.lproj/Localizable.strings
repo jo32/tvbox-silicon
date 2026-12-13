@@ -1230,6 +1230,7 @@
 "Finding the live stream" = "라이브 스트림을 찾는 중";
 "Getting the file from the drive" = "드라이브에서 파일을 가져오는 중";
 "Repackaging the video for this device" = "이 기기에 맞게 비디오를 다시 패키징하는 중";
+"Reading the video" = "비디오를 읽는 중";
 "Preparing the cached video for this device · %lld%%" = "이 기기에 맞게 캐시된 비디오를 준비하는 중 · %lld%%";
 "Opening the cached video" = "캐시된 비디오를 여는 중";
 "Connecting to %@" = "%@에 연결하는 중";

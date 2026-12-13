@@ -1230,6 +1230,7 @@
 "Finding the live stream" = "正在尋找直播串流";
 "Getting the file from the drive" = "正在從雲端硬碟取得檔案";
 "Repackaging the video for this device" = "正在為此裝置轉封裝影片";
+"Reading the video" = "正在讀取影片";
 "Preparing the cached video for this device · %lld%%" = "正在為這台裝置整理已快取的影片 · %lld%%";
 "Opening the cached video" = "正在開啟已快取的影片";
 "Connecting to %@" = "正在連線 %@";
