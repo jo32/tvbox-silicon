@@ -103,8 +103,9 @@ struct AudienceStack: View {
 
 /// Settings › Account › Audience › Show Who Watched (#5976): on by default. Off, Discover's covers and
 /// lists, search, browse, person and Upcoming pages and the cover's toolbar faces show no line-up and ask
-/// for none; a title's own page still has its Audience row. Separate from the sharing switch, which is
-/// about what this person shares. Read in a view's body, it redraws when the switch moves (StoredSetting's signal).
+/// for none, and a title's own page shows no Audience row either (#6311, #6312). Separate from the sharing
+/// switch, which is about what this person shares. Read in a view's body, it redraws when the switch
+/// moves (StoredSetting's signal).
 enum AudienceFaces {
     static let key = "audience.showFaces"
 }
@@ -174,7 +175,7 @@ struct AudienceRow: View {
 
     var body: some View {
         ZStack {
-            if let summary = entry.summary, summary.count > 0 {
+            if audienceLineupsVisible, let summary = entry.summary, summary.count > 0 {
                 RouteLink { AudienceView(item: item) } label: {
                     HStack(spacing: 10) {
                         AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))
@@ -197,7 +198,8 @@ struct AudienceRow: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(item.key) }
+        .onAppear { if audienceLineupsVisible { AudienceStore.shared.want(item.key) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { AudienceStore.shared.want(item.key) } }
     }
 
     #if os(tvOS)
