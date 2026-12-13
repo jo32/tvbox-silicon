@@ -8731,11 +8731,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 89,
+      "build": 90,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 89,
+      "build": 90,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
