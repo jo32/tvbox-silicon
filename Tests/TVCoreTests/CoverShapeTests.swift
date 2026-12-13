@@ -73,6 +73,23 @@ private let origin = URL(string: "https://example.com/config.json")!
     #expect(again.sampled == 16.0 / 9)
 }
 
+/// #6433: a search grid pins its columns for the visit. Covers that sample in mid-visit change `sampled` (and the
+/// remembered shape) but must not change `sessionShape`, so the grid never re-lays out under the scrolling finger.
+/// A repeat visit starts at the remembered shape, already decided, so it is stable from the first frame.
+@MainActor @Test func coverShapesSessionShapeStaysFixedMidSearch() {
+    let list = "session-\(UUID().uuidString)"
+    let shapes = CoverShapes()
+    shapes.show(list)
+    #expect(shapes.sessionShape == nil)              // no memory yet: a poster grid, decided before any cover loads
+    for index in 0..<4 { shapes.add(1.78, id: "\(index)", listed: 20, key: list) }
+    #expect(shapes.sampled == 16.0 / 9)              // the live sampler did decide wide...
+    #expect(shapes.sessionShape == nil)              // ...but this visit's grid columns stayed pinned to posters
+    let repeat = CoverShapes()
+    repeat.show(list)
+    #expect(repeat.sessionShape == 16.0 / 9)         // next visit starts wide, decided at show, so it never jumps
+    #expect(repeat.sampled == 16.0 / 9)
+}
+
 /// #3739: CatPaw's sub-lists (`cate: {}`, a Douban chart) open as lists, as `vod_tag: "folder"` does, also on an index
 /// source, whose plain titles are searched for instead.
 @Test func catPawSubListsOpenAsFolders() throws {

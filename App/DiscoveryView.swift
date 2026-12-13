@@ -170,7 +170,12 @@ struct GlobalSearchView: View {
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
     private var resultShape: Double {
         let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
-        return chosen ?? covers.sampled ?? CoverShape.poster
+        // Pin the grid's column structure for the whole search. `sampled` decides once mid-search as covers load,
+        // and switching the grid from poster columns to wide columns there re-lays out every card under the
+        // scrolling finger — the sideways jump and snap-back of #6433. `sessionShape` is fixed at `show` from
+        // what is already known, so a repeat search of the same keyword still starts wide; only the first
+        // search of a new keyword waits for its shape to be remembered. Other grids keep using `sampled`.
+        return chosen ?? covers.sessionShape ?? CoverShape.poster
     }
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles

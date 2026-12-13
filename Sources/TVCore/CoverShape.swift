@@ -54,12 +54,18 @@ public struct CoverSampler: Equatable, Sendable {
     @ObservationIgnored private var key = ""
     /// The shape the shown list's covers have; nil for posters or while undecided.
     public private(set) var sampled: Double?
+    /// The shape pinned for this visit, decided once from what is already known when `show` runs and never
+    /// changed by covers that sample in during the visit. A streaming search lays its grid out with one column
+    /// structure throughout instead of re-laying out under the user's finger when covers decide (#6433).
+    /// `sampled` still tracks the live decision for callers that want it.
+    public private(set) var sessionShape: Double?
     public init() {}
     /// The list now shown; its covers are counted from here on.
     public func show(_ key: String) {
         guard key != self.key else { return }
         self.key = key
         if let ratio = Self.known[key] { sampler = CoverSampler(decided: ratio) } else { sampler = CoverSampler() }
+        self.sessionShape = sampler.ratio
         if sampled != sampler.ratio { sampled = sampler.ratio }
     }
     /// A cover of list `key` loaded with this shape.
