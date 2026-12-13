@@ -165,6 +165,8 @@ final class RemuxSession: @unchecked Sendable {
     private var producing: Int?
     private var abandon = false
     private var closed = false
+    /// Set by `handOff()`: the source went to another player, which closes it.
+    private var handedOff = false
     private var produced: Int?
     private let budget: Int
     /// Segments given up part-way for another one AVPlayer asked for.
@@ -205,6 +207,16 @@ final class RemuxSession: @unchecked Sendable {
         closed = true
         condition.broadcast()
         condition.unlock()
+    }
+
+    /// Stops repackaging and gives up the source without closing it, for the mpv engine to read instead.
+    func handOff() -> RemuxSource {
+        condition.lock()
+        handedOff = true
+        closed = true
+        condition.broadcast()
+        condition.unlock()
+        return source
     }
 
     /// Adds subtitle files as subtitles of the stream, before it is served. Their cues count from the start
@@ -367,7 +379,9 @@ final class RemuxSession: @unchecked Sendable {
         condition.lock()
         for segment in segments.values where segment.state != .done { segment.fail() }
         segments.removeAll()
+        let keepsSource = handedOff
         condition.unlock()
+        guard !keepsSource else { return }
         let source = source
         Task { await source.close() }
     }

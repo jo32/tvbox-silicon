@@ -804,7 +804,9 @@ import TVCore
                 notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
-                MangaStore.shared.addRepository(url)
+                // The name typed for it is kept, as a book source list's is (#3501).
+                let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                MangaStore.shared.addRepository(url, name: title)
                 notice = L10n.text("Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.", count)
             case .novelSources(let count, let data):
                 // Book source lists feed Novels (and show it); they are listed under Subscriptions too.
@@ -958,6 +960,15 @@ import TVCore
         subscriptions[index].enabled = enabled
         saveSubscriptionList()
         if enabled, documents[entry.address] == nil { await restoreSubscription() } else { rebuildSubscription() }
+    }
+    /// Sets the viewer's own note on a subscription (#6275); empty clears it.
+    func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
+        guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
+        // Kept as typed, spaces and all; whitespace alone is no note.
+        let value = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : note
+        guard subscriptions[index].note != value else { return }
+        subscriptions[index].note = value
+        saveSubscriptionList()
     }
     /// Names a subscription in Settings and Sources; an empty name shows where it lives again.
     func renameSubscription(_ entry: SubscriptionEntry, to name: String) {
@@ -1429,7 +1440,9 @@ import TVCore
         func web(_ address: String) -> Bool { ["http", "https"].contains(URL(string: address)?.scheme?.lowercased() ?? "") }
         var items = subscriptions.filter { web($0.address) }.map { SubscriptionList.Item(name: $0.name, address: $0.address) }
         items += NovelStore.shared.lists.map { SubscriptionList.Item(name: $0.name ?? "", address: $0.address.absoluteString) }
-        items += MangaStore.shared.repositories.map { SubscriptionList.Item(name: "", address: $0.absoluteString) }
+        items += MangaSources.shared.namedRepositories.map {
+            SubscriptionList.Item(name: $0.name ?? "", address: $0.address.absoluteString)
+        }
         items += lxSources.compactMap { source in source.origin.map { SubscriptionList.Item(name: source.info.name, address: $0.absoluteString) } }
         items += LivePlugins.shared.sources.map { SubscriptionList.Item(name: $0.name, address: $0.url.absoluteString) }
         var seen = Set<String>()
