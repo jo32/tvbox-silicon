@@ -11,7 +11,7 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
     }
 
     public func tracks(of collection: MusicCollection) async throws -> [MusicTrack] {
-        switch collection.kind {
+        if collection.collectionID.hasPrefix("daily:") { return try await NeteaseDaily.dailySongs(collectionID: collection.collectionID).compactMap(Self.track) }; switch collection.kind {
         case .album:
             let json = try await neteaseJSON(URL(string: "https://music.163.com/api/v1/album/\(collection.collectionID)")!)
             return (json["songs"]?.array ?? json[path: "album", "songs"]?.array ?? []).compactMap(Self.track)
@@ -42,10 +42,10 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
     }
 
     func neteaseJSON(_ url: URL) async throws -> JSONValue {
-        let request = MusicHTTP.request(url, timeout: Self.timeout, headers: ["Referer": "https://music.163.com/"])
-        let json = try await MusicHTTP.json(transport, request, timeout: Self.timeout)
-        if let code = json["code"]?.int, code != 200 { throw MusicProviderError.invalidResponse("NetEase code \(code)") }
-        return json
+        do { return try await NeteaseHTTP.json(url.absoluteString) } catch NeteaseError.http(let code) { throw MusicProviderError.invalidResponse("NetEase code \(code)") } catch NeteaseError.unauthorized { throw MusicProviderError.invalidResponse("NetEase code 301") }
+         
+         
+         
     }
 
     static func parseCollections(_ json: JSONValue, kind: MusicCollection.Kind) -> [MusicCollection] {
