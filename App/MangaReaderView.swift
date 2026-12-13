@@ -1372,6 +1372,14 @@ private struct MangaReaderChrome: View {
             .accessibilityLabel(L10n.text("Reading Mode"))
             .accessibilityValue(Text(model.mode.title))
             .sheet(isPresented: $adjustingPage) { MangaPageAdjustments() }
+            #if DEBUG
+            // QA: -qaMangaAdjust 1 opens Page Adjustments once the reader is up.
+            .task {
+                guard UserDefaults.standard.bool(forKey: "qaMangaAdjust") else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                adjustingPage = true
+            }
+            #endif
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
