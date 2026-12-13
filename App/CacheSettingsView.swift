@@ -35,6 +35,11 @@ struct CacheSettingsView: View {
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
         }
+        #if os(iOS)
+        // Whatever was cleared here (cache, comics, books), the Settings storage card cached its number when it
+        // last appeared. Tell it to measure again on the way back so it no longer shows the old, larger size (#6426).
+        .onDisappear { StorageUsage.invalidate() }
+        #endif
         #if os(tvOS)
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
         #endif

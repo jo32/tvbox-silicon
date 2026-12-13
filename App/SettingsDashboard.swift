@@ -208,6 +208,14 @@ struct StorageUsage: Sendable, Equatable {
     /// The last measurement, so the card shows a number at once when Settings opens again.
     @MainActor static var last: StorageUsage?
 
+    /// Posted after the Local Cache page closes: a clear there changes what the card reports, so it must measure
+    /// again instead of showing the stale number it cached when Settings opened (#6426).
+    static let didChange = Notification.Name("storageUsageDidChange")
+    @MainActor static func invalidate() {
+        last = nil
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
     /// Every file in the container, sorted by where it lives. Slow with many downloaded segments: call it off the main actor.
     nonisolated static func measure() -> StorageUsage {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -264,11 +272,17 @@ struct StorageUsageCard: View {
         .settingsCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
-        .task {
-            let measured = await Task.detached(priority: .utility) { StorageUsage.measure() }.value
-            StorageUsage.last = measured
-            withAnimation(.smooth(duration: 0.5)) { usage = measured }
+        .task { await remeasure() }
+        .onReceive(NotificationCenter.default.publisher(for: StorageUsage.didChange)) { _ in
+            Task { await remeasure() }
         }
+    }
+
+    /// Measures off the main thread and shows the result. Also refreshes the cached number a later card can open with.
+    @MainActor private func remeasure() async {
+        let measured = await Task.detached(priority: .utility) { StorageUsage.measure() }.value
+        StorageUsage.last = measured
+        withAnimation(.smooth(duration: 0.5)) { usage = measured }
     }
 
     /// The kinds that take any room, largest first; all of them while measuring, so the legend doesn't jump much.
