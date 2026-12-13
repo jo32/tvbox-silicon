@@ -158,23 +158,61 @@ struct FeedView: View {
         }
     }
 
-    /// Every feed, then each feed with its unread count; a feed's menu refreshes or removes it.
+    /// The feeds the chips show, grouped by their OPML folder in first-seen order, the
+    /// ungrouped last; one unlabelled group while no feed carries a folder.
+    private var feedGroups: [(folder: String?, feeds: [FeedSubscription])] {
+        let shown = store.feeds.filter(feedFilter.shows)
+        guard shown.contains(where: { $0.folder != nil }) else { return [(nil, shown)] }
+        var order: [String] = []
+        var grouped: [String: [FeedSubscription]] = [:]
+        var ungrouped: [FeedSubscription] = []
+        for feed in shown {
+            guard let folder = feed.folder else { ungrouped.append(feed); continue }
+            if grouped[folder] == nil { order.append(folder) }
+            grouped[folder, default: []].append(feed)
+        }
+        var groups = order.map { (folder: String?.some($0), feeds: grouped[$0] ?? []) }
+        if !ungrouped.isEmpty { groups.append((nil, ungrouped)) }
+        return groups
+    }
+
+    /// Every feed, then each feed with its unread count, under its OPML folder when it has one;
+    /// a feed's menu refreshes or removes it.
     private var feedChips: some View {
-        ChipRow {
-            HStack(spacing: 8) {
-                Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
-                     selected: selected == nil) { selected = nil }
-                    .accessibilityIdentifier("feed.all")
-                ForEach(store.feeds.filter(feedFilter.shows)) { feed in
-                    Chip(title: chipTitle(feed),
-                         selected: selected == feed.address) { selected = feed.address }
-                        .contextMenu { feedMenu(feed) }
-                        .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
+        VStack(alignment: .leading, spacing: 8) {
+            ChipRow {
+                HStack(spacing: 8) {
+                    Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
+                         selected: selected == nil) { selected = nil }
+                        .accessibilityIdentifier("feed.all")
+                    if feedGroups.count == 1, feedGroups[0].folder == nil {
+                        ForEach(feedGroups[0].feeds) { feed in feedChip(feed) }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            if !(feedGroups.count == 1 && feedGroups[0].folder == nil) {
+                ForEach(Array(feedGroups.enumerated()), id: \.offset) { _, group in
+                    Text(group.folder ?? L10n.text("Ungrouped"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("feed.folder." + (group.folder ?? ""))
+                    ChipRow {
+                        HStack(spacing: 8) {
+                            ForEach(group.feeds) { feed in feedChip(feed) }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
             }
-            .padding(.vertical, 4)
         }
         .tvFocusSection()
+    }
+
+    private func feedChip(_ feed: FeedSubscription) -> some View {
+        Chip(title: chipTitle(feed),
+             selected: selected == feed.address) { selected = feed.address }
+            .contextMenu { feedMenu(feed) }
+            .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
     }
 
     private func chipTitle(_ title: String, unread: Int) -> String {
