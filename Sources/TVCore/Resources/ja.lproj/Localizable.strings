@@ -2430,10 +2430,8 @@
 "Slide" = "スライド";
 "Curl" = "めくり";
 "Tap to Turn Pages" = "タップでページをめくる";
-"Click Turn Zone" = "タップでめくる領域";
-"Right Bottom" = "右下";
-"Left Bottom" = "左下";
-"Left and Right" = "左右";
+"Tap Turn Direction" = "タップ方向";
+"Left-Handed Mode" = "左利きモード";
 "Background Image" = "背景画像";
 "Custom Font" = "カスタムフォント";
 "Choose Font…" = "フォントを選択…";

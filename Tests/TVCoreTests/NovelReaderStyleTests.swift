@@ -5,26 +5,19 @@ import Testing
 import UniformTypeIdentifiers
 @testable import TVCore
 
-/// The three paged-reading tap choices map only the bottom side(s) to a turn.
-@Test func novelTapTurnZones() {
+/// Standard maps left to previous/right to next; left-handed reverses both outer regions.
+@Test func novelTapTurnModes() {
     let size = CGSize(width: 400, height: 800)
-    let rightBottom = CGPoint(x: 300, y: 700)
-    let leftBottom = CGPoint(x: 100, y: 700)
-    let middle = CGPoint(x: 200, y: 700)
-    let topRight = CGPoint(x: 300, y: 100)
+    let left = CGPoint(x: 100, y: 400)
+    let right = CGPoint(x: 300, y: 400)
+    let middle = CGPoint(x: 200, y: 400)
 
-    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .rightBottom) == .next)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .rightBottom) == nil)
-
-    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .leftBottom) == .previous)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .leftBottom) == nil)
-
-    #expect(NovelTapTurnHitTest.pagedDirection(location: leftBottom, size: size, zone: .bothSides) == .previous)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: size, zone: .bothSides) == .next)
-
-    #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, zone: .bothSides) == nil)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: topRight, size: size, zone: .rightBottom) == nil)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: rightBottom, size: .zero, zone: .rightBottom) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .standard) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .standard) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .leftHanded) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .leftHanded) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, mode: .standard) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: .zero, mode: .standard) == nil)
 }
 
 /// #1007: chapters shown in the script the reader picks, phrases converted as phrases.

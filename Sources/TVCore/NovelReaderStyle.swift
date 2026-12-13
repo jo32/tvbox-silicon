@@ -3,18 +3,16 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Where a tap must land to turn a paged novel reader.
-public enum NovelTapTurnZone: String, CaseIterable, Identifiable, Codable, Sendable {
-    case rightBottom = "right-bottom"
-    case leftBottom = "left-bottom"
-    case bothSides = "both-sides"
+/// The direction mapping for taps in the paged novel reader.
+public enum NovelTapTurnMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case standard
+    case leftHanded = "left-handed"
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .rightBottom: L10n.text("Right Bottom")
-        case .leftBottom: L10n.text("Left Bottom")
-        case .bothSides: L10n.text("Left and Right")
+        case .standard: L10n.text("Standard")
+        case .leftHanded: L10n.text("Left-Handed Mode")
         }
     }
 }
@@ -25,19 +23,16 @@ public enum NovelTapTurnDirection: Equatable, Sendable {
 }
 
 public enum NovelTapTurnHitTest {
-    /// Paged reading: only the bottom 30% of a chosen side counts. The middle still opens the chrome.
-    public static func pagedDirection(location: CGPoint, size: CGSize, zone: NovelTapTurnZone) -> NovelTapTurnDirection? {
-        guard size.width > 0, size.height > 0, location.y > size.height * 0.7 else { return nil }
-        switch zone {
-        case .rightBottom:
-            return location.x > size.width * 0.5 ? .next : nil
-        case .leftBottom:
-            return location.x < size.width * 0.5 ? .previous : nil
-        case .bothSides:
-            if location.x < size.width * 0.5 { return .previous }
-            if location.x > size.width * 0.5 { return .next }
-            return nil
+    /// Paged reading: the outer 30% on each side turns; the middle opens the chrome.
+    public static func pagedDirection(location: CGPoint, size: CGSize, mode: NovelTapTurnMode) -> NovelTapTurnDirection? {
+        guard size.width > 0 else { return nil }
+        if location.x < size.width * 0.3 {
+            return mode == .standard ? .previous : .next
         }
+        if location.x > size.width * 0.7 {
+            return mode == .standard ? .next : .previous
+        }
+        return nil
     }
 }
 

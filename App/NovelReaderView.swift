@@ -1075,7 +1075,7 @@ struct NovelReaderView: View {
             return
         }
         if store.pageTurn == .pages {
-            switch NovelTapTurnHitTest.pagedDirection(location: location, size: size, zone: store.tapTurnZone) {
+            switch NovelTapTurnHitTest.pagedDirection(location: location, size: size, mode: store.tapTurnMode) {
             case .previous: turn(forward: false)
             case .next: turn(forward: true)
             case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
@@ -1730,9 +1730,9 @@ struct NovelReaderView: View {
                 Spacer(minLength: 0)
             }
             if store.tapToTurn, store.pageTurn == .pages {
-                pickerRow(L10n.text("Click Turn Zone"), selection: $store.tapTurnZone) {
-                    ForEach(NovelTapTurnZone.allCases) { zone in
-                        Text(zone.title).tag(zone)
+                pickerRow(L10n.text("Tap Turn Direction"), selection: $store.tapTurnMode) {
+                    ForEach(NovelTapTurnMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
                     }
                 }
             }
