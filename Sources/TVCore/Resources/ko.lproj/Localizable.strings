@@ -1500,7 +1500,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "이 확장 프로그램은 LX Music 소스를 통해 곡을 재생합니다. 음악 설정에서 소스를 추가하세요.";
 "None of your LX Music sources plays this song's catalog." = "추가한 LX Music 소스 중 이 곡의 카탈로그를 재생할 수 있는 소스가 없습니다.";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "이 확장 프로그램이 LX Music 소스에 요청하는 항목은 Yingxia에서 지원하지 않습니다.";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 음악 확장 프로그램 형식의 스크립트입니다. 차트와 재생목록은 음악 페이지에, 곡은 음악 검색에 표시됩니다. 곡은 확장 프로그램이 제공하는 주소에서 재생되거나, 확장 프로그램이 요청하면 LX Music 소스를 통해 재생됩니다. Yingxia에는 기본 포함된 확장 프로그램이 없으므로 신뢰할 수 있는 확장 프로그램만 추가하세요.";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Listenify 확장 프로그램(.js)이나 musicdl Python 음원 소스 파일(.py)을 하나씩 추가하세요. 폴더 전체는 가져올 수 없습니다. 파일 직접 링크나 GitHub 파일 링크를 붙여 넣어도 됩니다. 확장 프로그램은 차트, 재생목록, 곡 검색 결과를 제공하며 일부는 재생에 LX Music 소스를 사용합니다. Yingxia에는 기본으로 포함된 확장 프로그램이 없습니다. 신뢰할 수 있는 스크립트만 추가하세요.";
 "Douban Hot Lists" = "Douban 인기 목록";
 "Douban Hot Movies" = "Douban 인기 영화";
 "Douban Hot Series" = "Douban 인기 시리즈";

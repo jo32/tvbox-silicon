@@ -278,15 +278,17 @@ final class LocalJarProcess: @unchecked Sendable {
     }
 
     /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
-    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil) async throws -> [String: JSONValue] {
+    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil, cancelled: (@Sendable () -> Bool)? = nil) async throws -> [String: JSONValue] {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
+                // A cancelled queued music call must leave the running session alone.
+                if cancelled?() == true { continuation.resume(throwing: CancellationError()); return }
                 self.lastUse = Date()
                 defer {
                     self.lastUse = Date()
                 }
                 do {
-                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout))
+                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout), cancelled: cancelled)
                     if ready["error"] != nil { continuation.resume(returning: ready); self.shutdown(); return }
                     let id = UUID().uuidString
                     Diagnostics.shared.record(.info, "jar.command", "\(self.context) request=\(trace) command=\(id)")
@@ -295,7 +297,7 @@ final class LocalJarProcess: @unchecked Sendable {
                     var data = try JSONSerialization.data(withJSONObject: command); data.append(0x0A)
                     try self.input.fileHandleForWriting.write(contentsOf: data)
                     let response = self.job.appendingPathComponent("responses/" + id + ".json")
-                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout))
+                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout), cancelled: cancelled)
                     try? FileManager.default.removeItem(at: response)
                     continuation.resume(returning: value)
                 } catch {
@@ -305,8 +307,9 @@ final class LocalJarProcess: @unchecked Sendable {
         }
     }
 
-    private func waitFor(_ url: URL, deadline: Date) throws -> [String: JSONValue] {
+    private func waitFor(_ url: URL, deadline: Date, cancelled: (@Sendable () -> Bool)?) throws -> [String: JSONValue] {
         while Date() < deadline {
+            if cancelled?() == true { throw CancellationError() }
             if FileManager.default.fileExists(atPath: url.path) { return try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url)) }
             guard process.isRunning else { throw TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")) }
             usleep(50_000)

@@ -1503,7 +1503,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "这个扩展需要通过洛雪音源播放歌曲。请在音乐设置中添加一个。";
 "None of your LX Music sources plays this song's catalog." = "你添加的洛雪音源都不支持这首歌所在的曲库。";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "这个扩展向洛雪音源请求的内容映匣尚不支持。";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 格式的音乐扩展脚本。它们的榜单和歌单显示在音乐页，歌曲出现在音乐搜索中；歌曲从扩展给出的地址播放，扩展需要时也会通过你的洛雪音源播放。映匣不自带任何扩展：只添加你信任的扩展。";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "可添加 Listenify 扩展（.js）或单个 musicdl Python 音源文件（.py），不支持导入整个文件夹。也可以粘贴文件直链或 GitHub 文件链接。扩展可以提供榜单、歌单和歌曲搜索结果，部分扩展会通过你的洛雪音源播放歌曲。映匣不自带任何扩展。请只添加你信任的脚本。";
 "Douban Hot Lists" = "豆瓣热门";
 "Douban Hot Movies" = "豆瓣热门电影";
 "Douban Hot Series" = "豆瓣热门剧集";

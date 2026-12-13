@@ -165,6 +165,7 @@ public struct SyncedMusicExtension: Codable, Equatable, Sendable {
     public var version: String
     public var author: String
     public var functions: [String]
+    public var format: MusicExtension.Format? = nil
     public var origin: URL?
     public var enabled: Bool
     public var added: Date
@@ -186,7 +187,7 @@ extension MusicExtensionLibrary {
             guard values[key] == nil else { continue }
             let origin = SourceSync.fetchable(item.origin)
             let script = origin != nil ? nil : SourceSync.take(SourceSync.scriptFile(file(item.id)), used: &used, budget: SourceSync.extensionScriptBudget)
-            values[key] = SyncedMusicExtension(name: item.name, summary: item.summary, version: item.version, author: item.author, functions: item.functions,
+            values[key] = SyncedMusicExtension(name: item.name, summary: item.summary, version: item.version, author: item.author, functions: item.functions, format: item.format,
                                                origin: origin, enabled: item.enabled, added: item.added, rank: rank, script: script)
         }
         return values
@@ -203,12 +204,13 @@ extension MusicExtensionLibrary {
             for synced in SourceSync.ordered(items, rank: \.rank) {
                 let value = synced.value
                 var item = mine[synced.id] ?? MusicExtension(id: SourceSync.localID(for: synced.id), name: value.name)
-                if mine[synced.id] != nil, item.version != value.version || item.functions != value.functions {
+                if mine[synced.id] != nil, item.version != value.version || item.functions != value.functions || item.format != value.format {
                     restart.insert(item.id)
                     if value.origin != nil { refetch.insert(item.id) }
                 }
                 if item.enabled, !value.enabled { restart.insert(item.id) }
                 item.name = value.name; item.summary = value.summary; item.version = value.version; item.author = value.author
+                item.format = value.format
                 item.functions = value.functions; item.origin = value.origin; item.enabled = value.enabled; item.added = value.added
                 if let checksum = SourceSync.checksum(in: synced.id) { item.checksum = checksum }
                 if let script = value.script { scripts[item.id] = script }
