@@ -501,7 +501,7 @@ function playable(text) {
 // on the server `catServerFactory` makes, the app lists its sources at GET /config and serves each at
 // POST /spider/<key>/<type>/{init,home,category,detail,play,search}. The server only listens on loopback.
 let catServer, catProxyTouched = 0;
-const catStarted = new Set();
+const catStarted = new Map(); // source route → its init call
 async function startCatPaw() {
     process.env.NODE_ENV = 'development'; // Fastify then skips its per-request logger
     process.env.NODE_PATH = profile; // where the bundle keeps its settings database
@@ -561,7 +561,7 @@ function sharedSignIns(accounts, layout) {
     if (layout.thunder) shares.push({ drive: 'thunder', route: '/website/api/thunder/config', value: accounts.xunlei ? JSON.stringify(accounts.xunlei) : '', body: value => ({ value }), optional: true });
     return shares;
 }
-let catTakesAccounts = true, catAccountsStamp, catCookieLayout;
+let catTakesAccounts = true, catAccountsStamp, catCookieLayout, catSharing;
 async function shareCatPawAccounts(port) {
     if (!input.cloudAccounts || !catTakesAccounts) return;
     let stamp;
@@ -617,7 +617,10 @@ async function sendFresh(send, route, body) {
 }
 async function callCatPaw(params) {
     const port = catServer.address().port;
-    await shareCatPawAccounts(port).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)));
+    // Calls run side by side: they all wait for the one hand-off of changed sign-ins, so none asks the bundle before it.
+    catSharing ??= shareCatPawAccounts(port).catch(error => log('CATPAW_ACCOUNT', error?.stack || String(error)))
+        .finally(() => { catSharing = undefined; });
+    await catSharing;
     const send = async (route, body) => {
         const headers = { 'x-yingxia-host': '1' };
         const init = body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) };
@@ -642,10 +645,15 @@ async function callCatPaw(params) {
     if (!/^\/spider\/[^?#]+$/.test(api)) throw new Error('Invalid CatPawOpen source');
     // A site without an init route is ready as it is: the xiaosage.361123.xyz bundle's drive sites (玩偶, 花卷, 原盘…)
     // answer its POST with HTTP 404 "站点或接口不存在" and serve everything else (#446). Keep in step with NodeHost/main.mjs.
+    // Calls to one source that arrive together share its one init; a failed init is tried again by the next call.
     if (!catStarted.has(api)) {
-        await send(api + '/init', {}).catch(error => { if (error.status !== 404) throw error; });
-        catStarted.add(api);
+        catStarted.set(api, send(api + '/init', {}).catch(error => {
+            if (error.status === 404) return;
+            catStarted.delete(api);
+            throw error;
+        }));
     }
+    await catStarted.get(api);
     let route, body;
     if ('play' in params) { route = '/play'; body = { flag: params.flag || '', id: params.play }; startedPlaying(body.flag, body.id); }
     else if ('ids' in params) { route = '/detail'; body = { id: params.ids }; }
@@ -669,15 +677,29 @@ try {
     const answer = params => input.catPawOpen ? callCatPaw(params) : call(spider, params);
     if (serving) {
         writeJSON(path.join(cache, 'ready.json'), { ready: true });
+        // A CatPawOpen bundle is one server for all of its sources, and its calls only wait on that server: they run side
+        // by side, as wide as Global Search asks (`SearchWidths`). One at a time, a search of a 90-source bundle took two
+        // minutes on the Mac. A script source's spider is one object that may keep state between calls: its calls take
+        // turns, as before.
+        let turn = Promise.resolve();
+        const running = new Set();
         for await (const line of readline.createInterface({ input: process.stdin })) {
             const command = JSON.parse(line);
             if (!/^[A-Za-z0-9-]{1,80}$/.test(command.id)) throw new Error('Invalid request identifier');
-            // The drive sign-ins this command may read through `ENV`.
-            drives = command.drives && typeof command.drives === 'object' ? command.drives : {};
-            let response;
-            try { response = await answer(command.params); } catch (error) { response = envelope(error); }
-            writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));
+            const run = async () => {
+                // The drive sign-ins this command may read through `ENV`.
+                drives = command.drives && typeof command.drives === 'object' ? command.drives : {};
+                let response;
+                try { response = await answer(command.params); } catch (error) { response = envelope(error); }
+                writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));
+            };
+            const call = (input.catPawOpen ? run() : turn.then(run))
+                .catch(error => log('HOST_RESPONSE', error?.stack || String(error)));
+            if (!input.catPawOpen) turn = call;
+            running.add(call);
+            call.finally(() => running.delete(call));
         }
+        await Promise.allSettled([...running]);
     } else process.stdout.write(JSON.stringify(await answer(input.params)) + '\n');
     process.exit(0);
 } catch (error) {
