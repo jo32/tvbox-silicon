@@ -3971,3 +3971,14 @@
 "Unread" = "未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
+/* Source Variables › Cookies */
+"Cookies" = "Cookie";
+"Add Cookies" = "加入 Cookie";
+"Delete All Cookies" = "刪除全部 Cookie";
+"Site" = "網站";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python 和 JavaScript 外掛來源向該網站及其子網域發出的每個請求都會帶上這些 Cookie，並取代同名的 Cookie。單一訂閱的 Cookie 會覆蓋所有訂閱中的同名 Cookie。JAR 外掛來源不會傳送。";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "此訂閱中的外掛來源向該網站及其子網域發出的每個請求都會帶上這些 Cookie，並取代同名的 Cookie。";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "網址或網域，例如 haijiao.com。其子網域也會帶上這些 Cookie。貼上的每一行可以用自己的網站開頭：example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "可一次貼上一個或多個：用 ; 或換行分隔的 name=value、Cookie 標頭、cookies.txt 檔案，或瀏覽器延伸功能匯出的 JSON。已儲存的同名 Cookie 會更新為新值，其他 Cookie 保持不變。";
+"Enter the site these cookies are for, for example haijiao.com." = "請輸入這些 Cookie 所屬的網站，例如 haijiao.com。";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "找不到 Cookie。請貼上 name=value、Cookie 標頭、cookies.txt 檔案或 JSON 匯出內容。";

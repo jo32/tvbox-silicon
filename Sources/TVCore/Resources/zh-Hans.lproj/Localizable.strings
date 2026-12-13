@@ -3971,3 +3971,14 @@
 "Unread" = "未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
+/* Source Variables › Cookies */
+"Cookies" = "Cookie";
+"Add Cookies" = "添加 Cookie";
+"Delete All Cookies" = "删除全部 Cookie";
+"Site" = "网站";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python 和 JavaScript 插件源向该网站及其子域名发出的每个请求都会带上这些 Cookie，并替换同名的 Cookie。单个订阅的 Cookie 会覆盖所有订阅中的同名 Cookie。JAR 插件源不会发送。";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "此订阅中的插件源向该网站及其子域名发出的每个请求都会带上这些 Cookie，并替换同名的 Cookie。";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "网址或域名，例如 haijiao.com。其子域名也会带上这些 Cookie。粘贴的每一行可以用自己的网站开头：example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "可一次粘贴一个或多个：用 ; 或换行分隔的 name=value、Cookie 请求头、cookies.txt 文件，或浏览器扩展导出的 JSON。已保存的同名 Cookie 会更新为新值，其他 Cookie 保留不变。";
+"Enter the site these cookies are for, for example haijiao.com." = "请输入这些 Cookie 所属的网站，例如 haijiao.com。";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "没有找到 Cookie。请粘贴 name=value、Cookie 请求头、cookies.txt 文件或 JSON 导出内容。";

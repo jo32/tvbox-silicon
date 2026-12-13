@@ -38,6 +38,7 @@ class _Runtime:
     drives = None  # this call's drive sign-ins by ENV key: those the source's subscription may read
     drive_requests = None  # ENV keys this call read without a value, reported to the app
     drive_updates = None  # ENV keys this call wrote: renewed sign-ins the app may keep
+    site_cookies = None  # this call's cookies from the viewer, (domain, name, value): host.py sends them
 
 
 _runtime = _Runtime()

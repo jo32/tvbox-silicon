@@ -147,13 +147,37 @@ function nativeCrypto(request) {
     throw new Error('unsupported crypto operation');
 }
 
+// The viewer's cookies (Source Variables › Cookies, SourceCookies.swift), which each call brings in its `drives` under
+// '@cookies': a JSON list of [domain, name, value], a site before its subdomains. Sent with every request to the site or
+// a subdomain, in place of a cookie of the same name the request names itself. Mirrored in Sources/TVCore/ScriptAssets/tvbox/prelude.js and PythonHost/host.py.
+let siteCookies = [];
+// `given` without the cookies, which `ENV` doesn't show; the cookies are kept for this call's requests.
+function takeCookies(given) {
+    const rest = given && typeof given === 'object' ? { ...given } : {};
+    try { siteCookies = typeof rest['@cookies'] === 'string' ? JSON.parse(rest['@cookies']).filter(item => Array.isArray(item) && item.length === 3) : []; } catch { siteCookies = []; }
+    delete rest['@cookies'];
+    return rest;
+}
+function withSiteCookies(address, headers) {
+    if (!siteCookies.length) return headers;
+    const host = (/^[a-z][a-z0-9+.-]*:\/\/(?:[^@\/?#]*@)?([^:\/?#]*)/i.exec(String(address))?.[1] || '').toLowerCase();
+    const mine = new Map();
+    for (const [domain, name, value] of siteCookies) if (host && (host === domain || host.endsWith('.' + domain))) mine.set(String(name), String(value));
+    if (!mine.size) return headers;
+    const field = Object.keys(headers).find(key => key.toLowerCase() === 'cookie');
+    const own = field == null ? [] : String(headers[field]).split(';').map(part => part.trim())
+        .filter(part => part && !mine.has(part.split('=')[0].trim()));
+    if (field != null) delete headers[field];
+    headers.Cookie = [...own, ...[...mine].map(([name, value]) => `${name}=${value}`)].join('; ');
+    return headers;
+}
 function request(address, options = {}) {
     const url = new URL(String(address));
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS script requests are supported');
     const timeout = Math.max(1000, Math.min(30000, Number(options.timeout || 20000)));
     const method = String(options.method || 'GET').toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new Error('Invalid HTTP method');
-    let headers = { ...(options.headers || options.header || {}) };
+    let headers = withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
     if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = 'Mozilla/5.0';
     let body = options.body;
     if (options.data != null) {
@@ -216,7 +240,7 @@ const local = {
 const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
     'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
 // The starting call's sign-ins: a drpy spider's init() may read `ENV` too.
-let drives = input.drives && typeof input.drives === 'object' ? input.drives : {}, driveRequests = new Set(), driveUpdates = {};
+let drives = takeCookies(input.drives), driveRequests = new Set(), driveUpdates = {};
 const ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
@@ -720,7 +744,7 @@ try {
             if (!/^[A-Za-z0-9-]{1,80}$/.test(command.id)) throw new Error('Invalid request identifier');
             const run = async () => {
                 // The drive sign-ins this command may read through `ENV`.
-                drives = command.drives && typeof command.drives === 'object' ? command.drives : {};
+                drives = takeCookies(command.drives);
                 let response;
                 try { response = await answer(command.params); } catch (error) { response = envelope(error); }
                 writeJSON(path.join(cache, 'responses', command.id + '.json'), withDriveReport(response));

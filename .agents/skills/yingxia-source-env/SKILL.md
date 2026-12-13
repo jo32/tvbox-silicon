@@ -50,7 +50,9 @@ Rules to follow:
   `baidu_cookie` and `pan115_cookie` can be renewed, and only for the same account (`__pus`, `BDUSS`, `UID`).
   Never use it to swap in another account; Yingxia drops that.
 - For a site cookie the app doesn't sign in to (for example Bilibili), read a key of your own (`bili_cookie`) and
-  tell viewers to add it in Source Variables.
+  tell viewers to add it in Source Variables. Or don't read anything: viewers can paste the site's cookies under
+  Source Variables › Cookies, and Yingxia sends them with your requests to that site (`req`/`fetch`, `self.fetch`,
+  `self.net`, `requests`), in place of a cookie of the same name you send.
 - Never put a real cookie or token in the source file, encrypted or not.
 
 ## 3. Test it
@@ -67,7 +69,7 @@ Rules to follow:
 | "Yingxia asks: Allow “…” to Use Your Quark Sign-In?" | The subscription's sources want the Quark sign-in. Allow if they trust that subscription; the answer covers all its sources. |
 | "I pressed Don't Allow and now it fails" | Settings › Cloud Drive Accounts › Subscription Access › Revoke, then play again and allow. Or Source Variables › the subscription › Drive Access › Allow. |
 | "The source says no Quark cookie but nothing asked" | Yingxia only asks for drives it has a sign-in for. Sign in under Settings › Cloud Drive Accounts first. |
-| "How do I give the source my cookie?" | Sources › Source Variables › Add Variable: the name the source documents, the value, for that subscription or All Subscriptions. Kept in the Keychain. |
+| "How do I give the source my cookie?" | If the source reads it through `ENV`: Sources › Source Variables › Add Variable, with the name the source documents. If it just sends the site's cookie: Source Variables › Cookies › Add Cookies, the site, and the cookies pasted all at once (a Cookie header, name=value lines, cookies.txt or a browser extension's JSON). Yingxia adds them to the source's requests to that site in place of the same-named ones; a new paste is merged into what is saved. Python and JavaScript only, not CatPaw or JAR. Both are for that subscription or All Subscriptions and kept in the Keychain. |
 | "A JAR source can't see my sign-in" | `ENV` and these answers don't apply to JAR sources; they read Cloud Drive Accounts as before. |
 
 Source Variables shows only when a subscription has Python or JavaScript sources. A value for one subscription

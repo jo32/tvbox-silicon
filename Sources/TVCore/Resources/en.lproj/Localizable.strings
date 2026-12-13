@@ -3971,3 +3971,14 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+/* Source Variables › Cookies */
+"Cookies" = "Cookies";
+"Add Cookies" = "Add Cookies";
+"Delete All Cookies" = "Delete All Cookies";
+"Site" = "Site";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them.";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name.";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay.";
+"Enter the site these cookies are for, for example haijiao.com." = "Enter the site these cookies are for, for example haijiao.com.";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export.";

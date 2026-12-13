@@ -19,12 +19,12 @@ struct DriveAccessTests {
     private let other = URL(string: "https://example.org/other.json")!
 
     private func access(_ accounts: Box<CloudDriveAccounts>, asked: Box<[DriveAccessRequest]>, answer: Bool?,
-                        variables: Box<[SourceVariable]> = Box([])) -> DriveAccess {
+                        variables: Box<[SourceVariable]> = Box([]), cookies: Box<[SourceCookie]> = Box([])) -> DriveAccess {
         let defaults = UserDefaults(suiteName: "DriveAccessTests-\(UUID().uuidString)")!
         return DriveAccess(defaults: defaults, storageKey: "grants",
                            loadAccounts: { accounts.value }, saveAccounts: { accounts.value = $0 },
                            ask: { request in asked.value.append(request); return answer },
-                           loadVariables: { variables.value })
+                           loadVariables: { variables.value }, loadCookies: { cookies.value })
     }
 
     private func signedIn() -> CloudDriveAccounts {
@@ -155,5 +155,53 @@ struct DriveAccessTests {
         #expect(DriveAccess.cookie("__pus", in: "a=1; __pus=abc; b=2") == "abc")
         #expect(DriveAccess.cookie("__pus", in: "__puss=abc") == nil)
         #expect(DriveAccess.cookie("__pus", in: "__pus=") == nil)
+    }
+
+    @Test func pastedCookiesAreReadInEveryShape() throws {
+        func pairs(_ cookies: [PastedCookie]) -> [String] { cookies.map { "\($0.domain) \($0.name)=\($0.value)" } }
+        // Pairs split by ; and new lines, a Cookie header, the site from an address.
+        #expect(pairs(try SourceCookies.parse("Cookie: a=1; b=2\nc=3", site: "https://www.Haijiao.com/home")) ==
+                ["haijiao.com a=1", "haijiao.com b=2", "haijiao.com c=3"])
+        // A line's own site; attributes aren't cookies; a later value of a name wins.
+        #expect(pairs(try SourceCookies.parse("api.example.org token=x; Path=/\nSet-Cookie: sid=9; Path=/; HttpOnly\nsid=10", site: "example.com")) ==
+                ["api.example.org token=x", "example.com sid=10"])
+        // cookies.txt, HttpOnly lines included.
+        let file = "# Netscape HTTP Cookie File\n.bilibili.com\tTRUE\t/\tFALSE\t1767225600\tSESSDATA\tabc\n#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tbili_jct\tdef"
+        #expect(pairs(try SourceCookies.parse(file, site: nil)) == ["bilibili.com SESSDATA=abc", "bilibili.com bili_jct=def"])
+        // Browser extension exports: a list with domains, or names to values.
+        #expect(pairs(try SourceCookies.parse(#"[{"name":"uid","value":"1","domain":".haijiao.com"},{"name":"n","value":2}]"#, site: "x.com")) ==
+                ["haijiao.com uid=1", "x.com n=2"])
+        #expect(pairs(try SourceCookies.parse(#"{"b":"2","a":"1"}"#, site: "x.com")) == ["x.com a=1", "x.com b=2"])
+        #expect(throws: SourceCookieInputError.noSite) { try SourceCookies.parse("a=1", site: "") }
+        #expect(throws: SourceCookieInputError.noCookies) { try SourceCookies.parse("hello", site: "x.com") }
+
+        #expect(SourceCookies.domain("https://www.haijiao.com:8443/a?b") == "haijiao.com")
+        #expect(SourceCookies.domain(".bilibili.com") == "bilibili.com")
+        #expect(SourceCookies.domain("www.com") == "www.com")
+        #expect(SourceCookies.domain("127.0.0.1") == "127.0.0.1")
+        #expect(SourceCookies.domain("not a site") == nil)
+    }
+
+    @Test func pastingMergesAndEveryCallCarriesTheCookies() async throws {
+        var saved = SourceCookies.merge(try SourceCookies.parse("a=1; b=2", site: "haijiao.com"), into: [], config: nil)
+        saved = SourceCookies.merge(try SourceCookies.parse("b=3; c=4", site: "haijiao.com"), into: saved, config: nil)
+        #expect(saved.map { "\($0.name)=\($0.value)" } == ["a=1", "b=3", "c=4"])
+        saved = SourceCookies.merge(try SourceCookies.parse("a=own\napi.haijiao.com a=api", site: "haijiao.com"), into: saved, config: config.absoluteString)
+        #expect(saved.count == 5)
+        #expect(SourceCookies.sites(in: saved, config: nil) == ["haijiao.com"])
+        #expect(SourceCookies.sites(in: saved, config: config.absoluteString) == ["api.haijiao.com", "haijiao.com"])
+
+        let asked = Box<[DriveAccessRequest]>([])
+        let access = access(Box(CloudDriveAccounts()), asked: asked, answer: nil, cookies: Box(saved))
+        func sent(_ config: URL) async throws -> [[String]] {
+            let packed = try #require(payload(await access.begin(config: config))[SourceCookies.payloadKey])
+            return try #require(try JSONSerialization.jsonObject(with: Data(packed.utf8)) as? [[String]])
+        }
+        // The subscription's own cookie over the one for all; a site before its subdomains.
+        #expect(try await sent(config) == [["haijiao.com", "a", "own"], ["haijiao.com", "b", "3"], ["haijiao.com", "c", "4"], ["api.haijiao.com", "a", "api"]])
+        #expect(try await sent(other) == [["haijiao.com", "a", "1"], ["haijiao.com", "b", "3"], ["haijiao.com", "c", "4"]])
+        #expect(asked.value.isEmpty)
+        // Not a Source Variable: Source Variables doesn't list it.
+        #expect(await access.entries(config: config.absoluteString).isEmpty)
     }
 }
