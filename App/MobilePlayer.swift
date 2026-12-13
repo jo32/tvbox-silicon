@@ -1328,7 +1328,7 @@ struct MobilePlayerView: View {
             if !inline, shortcuts != .none { AnyView(Group {
                 if showsPictureSizeButton {
                     Button { videoFill = videoFill.nextSize } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.playerGlyph).frame(width: 24, height: 24)
+                        Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .chromeButton()
                     .accessibilityLabel(L10n.text("Picture Size"))
