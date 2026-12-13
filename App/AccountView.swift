@@ -522,8 +522,13 @@ struct AccountView: View {
                         GridRow { tiles[2]; tiles[3] }
                     }
                 }
+                #if os(iOS)
+                // The tiles' glass shadow spreads past the row's edges; a plain cell clips it off in a hard line (#6228).
+                .settingsCardRow()
+                #else
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
+                #endif
             } header: {
                 // The whole explanation, one tap from the tiles.
                 HStack {

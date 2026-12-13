@@ -72,6 +72,8 @@ extension Store {
         var line: String?
         var lyricMode: String?
         var isCar: Bool
+        /// The novel reader is reading aloud: it has the Lock Screen's controls meanwhile.
+        var readAloud: Bool
     }
 
     private var state: State {
@@ -81,7 +83,8 @@ extension Store {
                      repeatMode: music.activeRepeat, shuffled: music.shuffled,
                      liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
-                     lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar)
+                     lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar,
+                     readAloud: NovelReadAloud.shared.isActive)
     }
 
     private var showsLine: Bool {
@@ -106,7 +109,9 @@ extension Store {
         let start = lyrics.lines[index].time
         let rawEnd = lyrics.lines[index].endTime ?? (index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : start + 4)
         let end = rawEnd > start ? rawEnd : start + 4
-        let elapsed = music.position - start
+        // The line index comes from `lyricsTime`, which already includes the listener's timing offset; the
+        // scroll must use the same clock or a calibrated line scrolls from the wrong place.
+        let elapsed = music.lyricsTime - start
         let duration = min(end - start, max(2, Double(characters.count) * 0.25))
         let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
         func fits(_ range: Range<Int>) -> Bool {
@@ -132,13 +137,18 @@ extension Store {
 
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
-        guard let track = music.track, store.playing == nil else {
+        guard let track = music.track, store.playing == nil, !NovelReadAloud.shared.isActive else {
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
                 targets = []
                 center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
                 center.playbackState = .stopped
+                // Clear the like button too: its target is gone, and leaving `isActive` set would show a
+                // filled heart for a song that is no longer in Now Playing, e.g. while a video holds it.
+                let commands = MPRemoteCommandCenter.shared()
+                commands.likeCommand.isEnabled = false
+                commands.likeCommand.isActive = false
             }
             return
         }

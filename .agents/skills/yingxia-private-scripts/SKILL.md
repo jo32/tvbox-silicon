@@ -9,7 +9,8 @@ A private script is a `.py` or `.js` TVBox source encrypted so that only Yingxia
 `name.yxpy`, `name.js` becomes `name.yxjs`. Other players and people reading the file see only letters and numbers.
 The format and its limits are in [Docs/PRIVATE_SCRIPTS.md](../../../Docs/PRIVATE_SCRIPTS.md).
 
-You need a shell on the person's computer. If you have none, say so and suggest an agent that has one.
+You need a shell on the person's computer. If you have none, say so, and point them to the app's own Encrypt a Script
+(step 2) or an agent that has one.
 
 ## 1. Make sure the source works first
 
@@ -42,6 +43,10 @@ python3 yingxia-encrypt.py my_source.py
 On Windows use PowerShell: `Invoke-WebRequest <url> -OutFile yingxia-encrypt.py`, then `python yingxia-encrypt.py ...`.
 
 Don't pass `--key dev` for files people will use: `dev` scripts open only in debug builds of the app.
+
+No computer, or no shell for you? The app encrypts too, on iPhone, iPad and Mac: Sources › Add a Source › **Encrypt a
+Script** (shown once a subscription is added), choose the `.py` or `.js` file, then Share or save the `.yxpy` /
+`.yxjs`. It makes the same file as `yingxia encrypt` (key `k1`). Not on Apple TV.
 
 ## 3. Use it in the subscription
 

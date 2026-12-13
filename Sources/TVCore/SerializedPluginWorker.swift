@@ -48,16 +48,19 @@ final class SerializedPluginWorker: @unchecked Sendable {
     /// which also covers preparing the JVM.
     private let searchTimeout: TimeInterval?
     private let maximumPending: Int
-    private let width: Int
+    /// Searches at once, read as each call queues or ends, so a changed setting (`SearchWidths`) applies at once.
+    private let searchWidth: @Sendable () -> Int
+    private var width: Int { max(1, searchWidth()) }
     private let interactiveWidth: Int
     private var pending: [Work] = []
     private var running: [Work] = []
 
-    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, maximumPending: Int = 2, width: Int = 5, interactiveWidth: Int = 2,
+    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, maximumPending: Int = 2, width: @autoclosure @escaping @Sendable () -> Int = 5,
+         interactiveWidth: Int = 2,
          abandon: (@Sendable (String, String) -> Void)? = nil,
          execute: @escaping @Sendable (String, String) -> Result<String, Error>) {
         self.timeout = timeout; self.searchTimeout = searchTimeout; self.maximumPending = maximumPending
-        self.width = max(1, width); self.interactiveWidth = max(1, interactiveWidth)
+        self.searchWidth = width; self.interactiveWidth = max(1, interactiveWidth)
         self.abandon = abandon; self.execute = execute
     }
 
@@ -159,6 +162,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
     private func scheduleLocked() {
         var searches = running.count(where: \.search)
         var interactive = running.count - searches
+        let width = self.width
         var index = 0
         while index < pending.count {
             let next = pending[index]

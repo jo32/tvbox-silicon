@@ -35,21 +35,45 @@ public enum MusicPlaylistArtwork {
     public static func remove(id: String) { try? FileManager.default.removeItem(at: file(id: id)) }
 }
 
+/// How a playlist's page lists its songs (#6236): in the playlist's own order (the order they were added, the default),
+/// or the songs added last first. Kept per playlist (`MusicPlaylists.order(for:)`); the stored order never changes.
+public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
+    case custom, added
+
+    public var name: String {
+        switch self {
+        case .custom: L10n.text("Custom Order")
+        case .added: L10n.text("Date Added")
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .custom: "list.number"
+        case .added: "calendar"
+        }
+    }
+}
+
 /// A playlist the listener made (#1568): a name and songs, in the order they were added.
 public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     public var id: String
     public var name: String
     public var tracks: [MusicTrack]
     public var created: Date
+    /// When each song (by ID) was added, to whole seconds (#6236). Songs added before this was kept have none.
+    public var added: [String: Date]
     /// Made on another device whose songs were too many to send through iCloud (`MusicPlaylistSync`): only the name came,
     /// and the songs added here stay on this device. False for every playlist made here.
     public var songsElsewhere: Bool
 
-    public init(id: String = UUID().uuidString, name: String, tracks: [MusicTrack] = [], created: Date = Date(), songsElsewhere: Bool = false) {
+    public init(id: String = UUID().uuidString, name: String, tracks: [MusicTrack] = [], created: Date = Date(), songsElsewhere: Bool = false,
+                added: [String: Date] = [:]) {
         self.id = id; self.name = name; self.tracks = tracks; self.created = created; self.songsElsewhere = songsElsewhere
+        self.added = added
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, tracks, created, songsElsewhere }
+    private enum CodingKeys: String, CodingKey { case id, name, tracks, created, songsElsewhere, added }
 
     /// Playlists saved (or backed up) before `songsElsewhere` was kept decode as made here.
     public init(from decoder: any Decoder) throws {
@@ -59,6 +83,8 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         tracks = try container.decode([MusicTrack].self, forKey: .tracks)
         created = try container.decode(Date.self, forKey: .created)
         songsElsewhere = try container.decodeIfPresent(Bool.self, forKey: .songsElsewhere) ?? false
+        // Playlists saved before dates were kept: every song undated.
+        added = try container.decodeIfPresent([String: Date].self, forKey: .added) ?? [:]
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -68,13 +94,29 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         try container.encode(tracks, forKey: .tracks)
         try container.encode(created, forKey: .created)
         if songsElsewhere { try container.encode(true, forKey: .songsElsewhere) }
+        if !added.isEmpty { try container.encode(added, forKey: .added) }
+    }
+
+    /// The songs as the page lists and plays them in `order`. Date Added puts the songs added last first; songs added
+    /// together keep their order among themselves. Songs from before dates were kept come after the dated ones, the
+    /// later-added first: the stored order is the order they were added in.
+    public func tracks(in order: MusicPlaylistOrder) -> [MusicTrack] {
+        guard order == .added else { return tracks }
+        let dated = tracks.enumerated()
+            .compactMap { index, track in added[track.id].map { (index: index, track: track, date: $0) } }
+            .sorted { $0.date != $1.date ? $0.date > $1.date : $0.index < $1.index }
+            .map(\.track)
+        return dated + tracks.filter { added[$0.id] == nil }.reversed()
     }
 }
 
 /// The listener's own playlists, newest first, kept in user defaults beside the favorites (and so per profile).
 @MainActor @Observable public final class MusicPlaylists {
     public private(set) var playlists: [MusicPlaylist] = []
+    /// Each playlist's sort on its page (#6236), when not its own order. A choice of this device, not synced.
+    public private(set) var orders: [String: MusicPlaylistOrder] = [:]
     private let defaults: UserDefaults
+    static let ordersKey = "musicPlaylistOrders"
     /// Called after the listener changes the playlists (not after `adopt`), for iCloud sync (#1982).
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
@@ -91,28 +133,50 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         self.defaults = defaults
         self.compresses = compresses
         if let saved = Storage.load(defaults) { playlists = saved }
+        let savedOrders = defaults.dictionary(forKey: Self.ordersKey) as? [String: String] ?? [:]
+        orders = savedOrders.compactMapValues(MusicPlaylistOrder.init(rawValue:))
     }
 
     public func playlist(_ id: String) -> MusicPlaylist? { playlists.first { $0.id == id } }
 
+    /// How the playlist's page lists (and plays) its songs: its own order unless the listener picked another.
+    public func order(for id: String) -> MusicPlaylistOrder { orders[id] ?? .custom }
+
+    public func setOrder(_ order: MusicPlaylistOrder, for id: String) {
+        orders[id] = order == .custom ? nil : order
+        saveOrders()
+    }
+
+    private func saveOrders() {
+        if orders.isEmpty { defaults.removeObject(forKey: Self.ordersKey) } else { defaults.set(orders.mapValues(\.rawValue), forKey: Self.ordersKey) }
+    }
+
+    /// The moment a song is added, to whole seconds: a date to the second sorts the same and saves smaller.
+    nonisolated static func stamp(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
+    }
+
     /// A new playlist at the top. A blank name becomes `fallback`, numbered when that name is taken.
-    @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = []) -> MusicPlaylist {
+    @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date()) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // A set, not a scan: an imported playlist may bring thousands.
         var seen = Set<String>()
         let unique = tracks.filter { seen.insert($0.id).inserted }
-        let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique)
+        let stamp = Self.stamp(date)
+        let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique,
+                                     added: Dictionary(unique.map { ($0.id, stamp) }, uniquingKeysWith: { first, _ in first }))
         playlists.insert(playlist, at: 0)
         changed()
         return playlist
     }
 
-    /// Adds the songs not already in the playlist, at its end. Returns how many were added.
-    @discardableResult public func add(_ tracks: [MusicTrack], to id: String) -> Int {
+    /// Adds the songs not already in the playlist, at its end, noting when (#6236). Returns how many were added.
+    @discardableResult public func add(_ tracks: [MusicTrack], to id: String, at date: Date = Date()) -> Int {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
+        let stamp = Self.stamp(date)
         var added = 0
         for track in tracks where !playlists[index].tracks.contains(where: { $0.id == track.id }) {
-            playlists[index].tracks.append(track); added += 1
+            playlists[index].tracks.append(track); playlists[index].added[track.id] = stamp; added += 1
         }
         if added > 0 { changed() }
         return added
@@ -126,6 +190,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
         let before = playlists[index].tracks.count
         playlists[index].tracks.removeAll { ids.contains($0.id) }
+        for id in ids { playlists[index].added[id] = nil }
         let removed = before - playlists[index].tracks.count
         if removed > 0 { changed() }
         return removed
@@ -151,6 +216,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     public func delete(_ id: String) {
         playlists.removeAll { $0.id == id }
         MusicPlaylistArtwork.remove(id: id)
+        if orders.removeValue(forKey: id) != nil { saveOrders() }
         changed()
     }
 
@@ -223,9 +289,11 @@ public struct MusicPlaylistSync: Codable, Equatable, Sendable {
     public var name: String
     public var created: Date
     public var tracks: [MusicTrack]?
+    /// When the songs were added (#6236), with `tracks`. Absent from devices before dates were kept, which ignore it.
+    public var added: [String: Date]?
 
-    public init(name: String, created: Date, tracks: [MusicTrack]?) {
-        self.name = name; self.created = created; self.tracks = tracks
+    public init(name: String, created: Date, tracks: [MusicTrack]?, added: [String: Date]? = nil) {
+        self.name = name; self.created = created; self.tracks = tracks; self.added = added
     }
 
     /// How many bytes of songs (as JSON, before iCloud sync compresses them) all playlists may carry together. iCloud
@@ -253,12 +321,14 @@ extension MusicPlaylists {
         var values: [String: MusicPlaylistSync] = [:]
         for playlist in playlists {
             var tracks: [MusicTrack]?
+            var added: [String: Date]?
             if !playlist.songsElsewhere {
                 let copies = playlist.tracks.map(\.syncCopy)
-                let size = (try? encoder.encode(copies).count) ?? Int.max
-                if size <= left { tracks = copies; left -= size }
+                let dates = playlist.added.isEmpty ? nil : playlist.added
+                let size = ((try? encoder.encode(copies).count) ?? Int.max) + (dates.map { (try? encoder.encode($0).count) ?? 0 } ?? 0)
+                if size <= left { tracks = copies; added = dates; left -= size }
             }
-            values[playlist.id] = MusicPlaylistSync(name: playlist.name, created: playlist.created, tracks: tracks)
+            values[playlist.id] = MusicPlaylistSync(name: playlist.name, created: playlist.created, tracks: tracks, added: added)
         }
         return values
     }
@@ -271,11 +341,16 @@ extension MusicPlaylists {
             let value = item.value
             guard var playlist = local[item.id] else {
                 return MusicPlaylist(id: item.id, name: value.name, tracks: value.tracks ?? [], created: value.created,
-                                     songsElsewhere: value.tracks == nil)
+                                     songsElsewhere: value.tracks == nil, added: value.tracks == nil ? [:] : value.added ?? [:])
             }
             playlist.name = value.name
             playlist.created = value.created
-            if let tracks = value.tracks { playlist.tracks = tracks; playlist.songsElsewhere = false }
+            if let tracks = value.tracks {
+                // The dates that came, over the ones kept here (a device before dates sends none), for the songs it holds.
+                let ids = Set(tracks.map(\.id))
+                playlist.added = playlist.added.merging(value.added ?? [:]) { _, synced in synced }.filter { ids.contains($0.key) }
+                playlist.tracks = tracks; playlist.songsElsewhere = false
+            }
             return playlist
         }
         let kept = Set(merged.map(\.id))

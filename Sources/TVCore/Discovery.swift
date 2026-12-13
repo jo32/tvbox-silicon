@@ -59,7 +59,8 @@ public struct SearchSourceActivity: Identifiable, Sendable {
 }
 
 public enum GlobalSearch {
-    /// Limit simultaneous plugin processes and publish each source independently.
+    /// Searches each source once and publishes each answer as it comes. `concurrency` is the width of the lane of
+    /// sources the app answers itself (CMS APIs); plugin runtimes use `SearchWidths`.
     public static func search(sites: [Site], origin: URL, jarURL: URL?, query: String,
                               http: HTTPClient = HTTPClient(), concurrency: Int = 4,
                               onStart: @escaping @Sendable (Site) async -> Void = { _ in },
@@ -75,43 +76,33 @@ public enum GlobalSearch {
         Diagnostics.shared.record(.info, "search", "begin sources=\(eligible.count) plugins=\(eligible.filter { !$0.native }.count) skipped=\(sites.count - eligible.count)")
         defer { Diagnostics.shared.record(.info, "search", "end elapsed=\(began.duration(to: .now)) cancelled=\(Task.isCancelled)") }
         #if os(iOS) || os(tvOS) || os(macOS)
-        // Each runtime has its own lane, so slow JVM searches never hold up the cheaper sources.
-        // The plugin JVM runs at most `searchWidth` plugin searches and turns away callers
-        // beyond a short queue, so JAR sources never exceed that width.
-        async let plugins: Void = run(eligible.filter { $0.preferredRuntime == .jar }, concurrency: EmbeddedJarHost.searchWidth, origin: origin, jarURL: jarURL,
+        // Each runtime has its own lane, so slow JVM searches never hold up the cheaper sources. Each lane's width is
+        // the viewer's to set (`SearchWidths`): script sources wait on their sites, not the CPU, and ask 20 at a time;
+        // the plugin JVM runs at most the Java width of plugin searches and turns away callers beyond a short queue.
+        let python = SearchWidths.width(.python), javascript = SearchWidths.width(.javascript)
+        let nodeWidth = SearchWidths.width(.node), java = SearchWidths.width(.java)
+        Diagnostics.shared.record(.debug, "search", "widths python=\(python) javascript=\(javascript) node=\(nodeWidth) java=\(java)")
+        async let plugins: Void = run(eligible.filter { $0.preferredRuntime == .jar }, concurrency: java, origin: origin, jarURL: jarURL,
                                       keyword: keyword, http: http, onStart: onStart, onResult: onResult)
-        // CatPawOpen sources answer from Node, whose calls wait on the sites, not the CPU: four at a time left a
-        // subscription of 100-200 of them searching for a minute or more (#3788). They get a wider lane of their own.
-        #if os(iOS) || os(tvOS)
+        // CatPawOpen sources answer from Node, whose calls wait on the sites: a lane of their own (#3788).
         let node = eligible.filter { $0.runsOnNode }
-        #else
-        let node: [Site] = []
-        #endif
         let onNode = Set(node.map(\.id))
-        async let catPaw: Void = run(node, concurrency: max(concurrency, nodeSearchWidth), origin: origin, jarURL: jarURL,
+        async let catPaw: Void = run(node, concurrency: nodeWidth, origin: origin, jarURL: jarURL,
                                      keyword: keyword, http: http, onStart: onStart, onResult: onResult)
-        async let scripts: Void = run(eligible.filter { ($0.preferredRuntime == .javascript || $0.preferredRuntime == .python) && !onNode.contains($0.id) }, concurrency: concurrency,
+        async let pythons: Void = run(eligible.filter { $0.preferredRuntime == .python }, concurrency: python,
+                                     origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
+        async let scripts: Void = run(eligible.filter { $0.preferredRuntime == .javascript && !onNode.contains($0.id) }, concurrency: javascript,
                                       origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         await run(eligible.filter(\.native), concurrency: concurrency, origin: origin, jarURL: jarURL,
                   keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         await scripts
+        await pythons
         await catPaw
         await plugins
         #else
         await run(eligible, concurrency: concurrency, origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         #endif
     }
-
-    /// CatPawOpen searches at once. Node runs each bundle in one worker that waits on the sites' answers, so more calls
-    /// cost little; each goes to a different source's site. Devices under 3 GB keep the old four.
-    static let nodeSearchWidth: Int = {
-        #if DEBUG
-        // `-qaNodeSearchWidth <n>` compares widths on the same build.
-        let forced = UserDefaults.standard.integer(forKey: "qaNodeSearchWidth")
-        if forced > 0 { return forced }
-        #endif
-        return ProcessInfo.processInfo.physicalMemory >= 3 << 30 ? 8 : 4
-    }()
 
     private static func run(_ eligible: [Site], concurrency: Int, origin: URL, jarURL: URL?, keyword: String, http: HTTPClient,
                             onStart: @escaping @Sendable (Site) async -> Void,

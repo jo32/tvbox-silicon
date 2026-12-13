@@ -8,6 +8,7 @@ import { parseConfig } from '../subscription.mjs';
 import { singleSiteConfig } from '../local.mjs';
 import { decodeDocument } from '../document.mjs';
 import { version } from '../cli.mjs';
+import { servePort } from './common.mjs';
 import { bold, dim, green, cyan, red, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia serve [folder|tvbox.json|spider file] [options]
@@ -28,6 +29,7 @@ export function lanAddresses() {
 
 export default async function serve(argv) {
     const { options, positional } = parse(argv, { boolean: ['quiet'], value: ['port', 'host', 'api', 'key', 'name', 'ext'] });
+    const port = servePort(options);
     const input = path.resolve(positional[0] ?? '.');
     if (!fs.existsSync(input)) throw new Error(`no such file or folder: ${positional[0]}`);
     const folder = fs.statSync(input).isDirectory() ? input : path.dirname(input);
@@ -70,7 +72,7 @@ export default async function serve(argv) {
             response.writeHead(204).end();
         },
     };
-    const port = Number(options.port ?? 8686), host = options.host ?? '0.0.0.0';
+    const host = options.host ?? '0.0.0.0';
     const { server } = await startStatic(folder, { host, port, virtual, hooks, onRequest: (request, status, name) => {
         if (options.quiet || name.startsWith('/__yingxia')) return;
         const who = request.socket.remoteAddress?.replace(/^::ffff:/, '');

@@ -149,3 +149,20 @@ private let builtIns = [Site(key: "builtin.bilibili", name: "Bilibili", type: 3,
     hidden.restoreBuiltIns(sites, origin: origin)
     #expect(hidden.contains(drama, origin: origin))
 }
+
+@Test func duplicateKeyComparesTheResolvedSource() {
+    let one = URL(string: "https://one.example/config.json")!
+    let two = URL(string: "https://two.example/config.json")!
+    func make(api: String, ext: JSONValue?) -> Site {
+        Site(key: "k", name: "n", type: 3, api: api, raw: ext.map { ["ext": $0] } ?? [:])
+    }
+    let engine = "./lib/drpy2.min.js"
+    #expect(make(api: engine, ext: .string("./js/a.js")).duplicateKey(origin: one) != make(api: engine, ext: .string("./js/b.js")).duplicateKey(origin: one))
+    #expect(make(api: engine, ext: .string("./js/a.js")).duplicateKey(origin: one) == make(api: engine, ext: .string("./js/a.js")).duplicateKey(origin: one))
+    #expect(make(api: engine, ext: .string("./js/a.js")).duplicateKey(origin: one) != make(api: engine, ext: .string("./js/a.js")).duplicateKey(origin: two))
+    #expect(make(api: "csp_Emby", ext: .object(["server": .string("https://a.example")])).duplicateKey(origin: one) != make(api: "csp_Emby", ext: .object(["server": .string("https://b.example")])).duplicateKey(origin: one))
+    #expect(make(api: "./js/rule.js", ext: nil).duplicateKey(origin: one) == make(api: "./js/rule.js", ext: nil).duplicateKey(origin: one))
+    #expect(make(api: "./js/rule.js", ext: nil).duplicateKey(origin: one) != make(api: "./js/rule.js", ext: nil).duplicateKey(origin: two))
+    #expect(make(api: "csp_Douban", ext: .string("")).duplicateKey(origin: one) == make(api: "csp_Douban", ext: nil).duplicateKey(origin: two))
+    #expect(make(api: " ", ext: nil).duplicateKey(origin: one) == nil)
+}
