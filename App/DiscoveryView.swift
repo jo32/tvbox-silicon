@@ -127,6 +127,8 @@ struct GlobalSearchView: View {
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
     @State private var editingSearchSources = false
+    /// Scope revision when the editor opened, so Done re-searches only if the scope actually changed (#6399).
+    @State private var scopeRevisionAtOpen = 0
     /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
     /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
@@ -151,6 +153,9 @@ struct GlobalSearchView: View {
     /// 按来源: the sources' own results, one chip each and nothing merged, as before cards were merged. Off (按影片),
     /// the page shows one card per work and no source chips: a card already says which sources have it.
     @AppStorage(SearchModel.bySourceKey) private var bySource = false
+    /// Exact titles only (`SearchTitleGroups.isExact`): off (fuzzy, the default) shows every result, as before;
+    /// on keeps only the titles that are exactly the keyword, the rest behind the same "Show Other Results".
+    @AppStorage(SearchModel.exactKey) private var exactTitles = false
     #if os(tvOS)
     /// The source chip the remote is on (`chipItems`).
     @FocusState private var focusedChip: String?
@@ -192,13 +197,13 @@ struct GlobalSearchView: View {
         // One chosen source shows all its cards, also those waiting on disk once the memory window filled (#4932).
         let matches = model.selectedSource.map { id in model.matches.filter { $0.id == id }.map(model.complete) } ?? model.matches
         return Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
-                         keyword: model.keyword, showsOthers: showsOthers, memo: cardCache.titles)
+                         keyword: model.keyword, showsOthers: showsOthers, exactTitles: exactTitles, memo: cardCache.titles)
     }
 
     /// The same, as a function of the model's state alone. `memo` keeps which titles matched the keyword between
     /// the rebuilds a streaming search makes (#3993).
     static func resultsList(matches: [SearchSourceResult], batches: [SearchBatch], selectedSource: String?,
-                            keyword: String, showsOthers: Bool,
+                            keyword: String, showsOthers: Bool, exactTitles: Bool = false,
                             memo: TitleMatch.Memo? = nil) -> (posters: [SearchPoster], others: Int) {
         let shown = matches.filter { selectedSource == nil || $0.id == selectedSource }
         let sites = Dictionary(shown.map { ($0.id, $0.site) }) { first, _ in first }
@@ -209,6 +214,15 @@ struct GlobalSearchView: View {
             shown.flatMap { result in (result.page?.videos ?? []).map { SearchPoster(site: result.site, video: $0) } },
             keyword: keyword, title: { $0.video.name }, memo: memo)
         let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
+        // Exact titles: only the titles that are exactly the keyword show; everything else counts as the other
+        // results, shown again by turning exact off. Unlike the loosely related fold below, this holds even when
+        // nothing is exact — the empty state says so instead of showing what was asked to be hidden.
+        if exactTitles {
+            let exact = (first.matching + first.other + later).filter { SearchTitleGroups.isExact(title: $0.video.name, keyword: keyword) }
+            let posters = exact.filter { seen.insert($0.id).inserted }
+            let all = (first.matching + first.other + later).filter { seen.insert($0.id).inserted }.count
+            return (posters, all)
+        }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
         // shows everything, as before.
@@ -224,7 +238,7 @@ struct GlobalSearchView: View {
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
@@ -316,7 +330,8 @@ struct GlobalSearchView: View {
             .screenBackdrop()
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
-            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
+            .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -368,7 +383,8 @@ struct GlobalSearchView: View {
             .scrollDismissesKeyboard(.interactively)
             #endif
             .sheet(isPresented: $showFailures) { failureDetails }
-            .sheet(isPresented: $editingSearchSources) { SearchSourcesEditor() }
+            .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.
@@ -479,6 +495,15 @@ struct GlobalSearchView: View {
                                     Text(L10n.text("Searching for “%@”…", model.keyword)).font(.title3.weight(.semibold))
                                     Text(L10n.text("Results appear as each source responds.")).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity).padding(.vertical, 70)
+                            } else if exactTitles, display.others > 0 {
+                                EmptyResults(symbol: "text.magnifyingglass",
+                                             title: L10n.text("No Exact Matches"),
+                                             message: L10n.text("No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.", model.keyword),
+                                             hasActions: true) {
+                                    Button(L10n.text("Show All Results")) { exactTitles = false }
+                                        .controlButton(prominent: true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 420)
                             } else {
                                 emptyResults(config)
                             }
@@ -498,7 +523,7 @@ struct GlobalSearchView: View {
                                 // A focus section of its own: the results above are one, and without this the remote
                                 // has nowhere to move to when the results are folded (#2163).
                                 Group {
-                                    Button { othersShownFor = model.keyword } label: {
+                                    Button { if exactTitles { exactTitles = false } else { othersShownFor = model.keyword } } label: {
                                         searchActionLabel(L10n.text("Show %lld Other Results", display.others), symbol: "ellipsis")
                                     }
                                     .searchAction()
@@ -702,7 +727,7 @@ struct GlobalSearchView: View {
             #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // What the page shows: one per work across every source (`SearchCard`).
-                Text(L10n.text("%lld results", merged ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
+                Text(L10n.text("%lld results", merged || exactTitles ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -869,6 +894,9 @@ struct GlobalSearchView: View {
         Button { showBySource(!bySource) } label: { searchActionLabel(L10n.text("By Source"), symbol: "square.stack") }
             .searchAction(selected: bySource)
             .accessibilityAddTraits(bySource ? .isSelected : [])
+        Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
+            .searchAction(selected: exactTitles)
+            .accessibilityAddTraits(exactTitles ? .isSelected : [])
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -904,6 +932,11 @@ struct GlobalSearchView: View {
             Picker(selection: Binding(get: { bySource }, set: showBySource)) {
                 Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
                 Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: $exactTitles) {
+                Label(L10n.text("Fuzzy Match"), systemImage: "text.magnifyingglass").tag(false)
+                Label(L10n.text("Exact Titles"), systemImage: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Divider()
@@ -1203,6 +1236,21 @@ struct GlobalSearchView: View {
         #if os(tvOS)
         entering = false
         #endif
+        model.search(keyword, config: config) { [store] site in
+            store.leftOutOfSearch(site, origin: config.origin)
+        }
+    }
+
+    /// Changing which sources Global Search asks must re-run the words already on screen with the new scope (#6399).
+    /// Done in the sheet's `onDismiss` only when the scope actually changed, so opening and closing it with no edit
+    /// leaves the current results (and their scroll position) alone. `model.search` re-reads the scope through
+    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources. A run in flight is stopped first.
+    private func resubmitIfScopeChanged() {
+        guard store.searchSources.revision != scopeRevisionAtOpen,
+              !model.keyword.isEmpty, let config = store.subscription else { return }
+        let keyword = model.keyword
+        model.stop()
+        model.draft = keyword
         model.search(keyword, config: config) { [store] site in
             store.leftOutOfSearch(site, origin: config.origin)
         }

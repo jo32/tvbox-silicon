@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "主力、备用、朋友分享";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "订阅地址（TVBox JSON、M3U 或 TXT）";
 "Subscription URL" = "订阅地址";
+"Mute checks from “%@”?" = "要静音“%@”的人机验证吗？";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "这个网站的人机验证又弹出来了。静音期间不再弹出它的验证窗口，这个网站上的源可能无法加载。";
+"Mute for 10 Minutes" = "静音 10 分钟";
+"Mute for 1 Hour" = "静音 1 小时";
+"Don't Mute" = "不静音";
 "Save and Refresh" = "保存并更新订阅";
 "Use Default URL" = "使用默认地址";
 "Current subscription: %@" = "当前订阅：%@";
@@ -1505,7 +1510,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "这个扩展需要通过洛雪音源播放歌曲。请在音乐设置中添加一个。";
 "None of your LX Music sources plays this song's catalog." = "你添加的洛雪音源都不支持这首歌所在的曲库。";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "这个扩展向洛雪音源请求的内容映匣尚不支持。";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 格式的音乐扩展脚本。它们的榜单和歌单显示在音乐页，歌曲出现在音乐搜索中；歌曲从扩展给出的地址播放，扩展需要时也会通过你的洛雪音源播放。映匣不自带任何扩展：只添加你信任的扩展。";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "可添加 Listenify 扩展（.js）或单个 musicdl Python 音源文件（.py），不支持导入整个文件夹。也可以粘贴文件直链或 GitHub 文件链接。扩展可以提供榜单、歌单和歌曲搜索结果，部分扩展会通过你的洛雪音源播放歌曲。映匣不自带任何扩展。请只添加你信任的脚本。";
 "Douban Hot Lists" = "豆瓣热门";
 "Douban Hot Movies" = "豆瓣热门电影";
 "Douban Hot Series" = "豆瓣热门剧集";
@@ -3054,6 +3059,11 @@
 "Trending Searches" = "热门搜索";
 "By Title" = "按影片";
 "By Source" = "按来源";
+"Exact Titles" = "精确匹配";
+"Fuzzy Match" = "模糊匹配";
+"No Exact Matches" = "没有精确匹配";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "没有标题与“%@”完全一致的结果。开启精确匹配时，别名和其他语言的标题会被隐藏。";
+"Show All Results" = "显示全部结果";
 "View Options" = "显示选项";
 "Leave Out Unticked" = "排除未勾选的源";
 "Only Ticked" = "只搜索勾选的源";
@@ -3979,3 +3989,8 @@
 /* Show Who Watched on Title Pages (#6311, #6312) */
 "Show Who Watched on Title Pages" = "在详情页显示观看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "关闭「在详情页显示观看者」后，作品详情页也不再显示观看者。";
+"Plugin Cache" = "插件缓存";
+"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "为源下载的插件包，以及已停止的插件留下的文件。插件包会在源下次需要时重新下载。正在运行和已准备好的插件、音乐源和登录状态都会保留。";
+"Clear plugin cache" = "清除插件缓存";
+"Clear the plugin cache?" = "清除插件缓存？";
+"Turned Off" = "已关闭";

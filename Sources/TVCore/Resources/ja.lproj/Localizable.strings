@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "メイン、予備、友人から共有";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "配信設定 URL（TVBox JSON・M3U・TXT）";
 "Subscription URL" = "配信設定 URL";
+"Mute checks from “%@”?" = "「%@」の確認をミュートしますか？";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "このサイトの人間確認がまた表示されました。ミュート中はこのサイトの確認画面を表示せず、このサイトのソースは読み込めないことがあります。";
+"Mute for 10 Minutes" = "10 分間ミュート";
+"Mute for 1 Hour" = "1 時間ミュート";
+"Don't Mute" = "ミュートしない";
 "Save and Refresh" = "保存して更新";
 "Use Default URL" = "既定の URL を使用";
 "Current subscription: %@" = "現在の配信設定：%@";
@@ -1502,7 +1507,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "この拡張機能は LX Music の音源で曲を再生します。音楽設定で追加してください。";
 "None of your LX Music sources plays this song's catalog." = "追加した LX Music の音源はどれもこの曲のカタログに対応していません。";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "この拡張機能が LX Music の音源に求める内容には、映匣はまだ対応していません。";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Listenify 形式の音楽拡張機能スクリプトです。チャートとプレイリストはミュージックページに、曲はミュージック検索に表示されます。曲は拡張機能が示すアドレスから、または必要なとき LX Music の音源を通して再生されます。映匣には拡張機能は含まれていません。信頼できるものだけを追加してください。";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Listenify の拡張機能（.js）または musicdl の Python 音源ファイル（.py）を 1 つずつ追加できます。フォルダごとの読み込みには対応していません。ファイルへの直接リンクや GitHub のファイルページのリンクも使えます。拡張機能はチャート、プレイリスト、曲の検索結果を提供します。再生に LX Music の音源を使うものもあります。映匣に拡張機能は含まれていません。信頼できるスクリプトだけを追加してください。";
 "Douban Hot Lists" = "Douban 人気リスト";
 "Douban Hot Movies" = "Douban 人気映画";
 "Douban Hot Series" = "Douban 人気ドラマ";
@@ -3051,6 +3056,11 @@
 "Trending Searches" = "人気の検索";
 "By Title" = "作品別";
 "By Source" = "ソース別";
+"Exact Titles" = "完全一致";
+"Fuzzy Match" = "あいまい一致";
+"No Exact Matches" = "完全一致なし";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "タイトルが「%@」と完全に一致する結果はありません。完全一致がオンの間、別名や他言語のタイトルは隠れます。";
+"Show All Results" = "すべての結果を表示";
 "View Options" = "表示オプション";
 "Leave Out Unticked" = "チェックなしを除外";
 "Only Ticked" = "チェックしたものだけ";
@@ -3979,3 +3989,8 @@
 /* Show Who Watched on Title Pages (#6311, #6312) */
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
+"Plugin Cache" = "プラグインキャッシュ";
+"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
+"Clear plugin cache" = "プラグインキャッシュを消去";
+"Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
+"Turned Off" = "オフにしたもの";
