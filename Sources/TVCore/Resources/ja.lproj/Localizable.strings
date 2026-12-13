@@ -25,6 +25,8 @@
 "Updated %@" = "更新日時：%@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "設定で別の TVBox JSON 配信設定 URL を入力することもできます。";
 "Subscription" = "配信設定";
+"Note" = "メモ";
+"Main, backup, shared by a friend" = "メイン、予備、友人から共有";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "配信設定 URL（TVBox JSON・M3U・TXT）";
 "Subscription URL" = "配信設定 URL";
 "Save and Refresh" = "保存して更新";
@@ -2432,6 +2434,8 @@
 "Slide" = "スライド";
 "Curl" = "めくり";
 "Tap to Turn Pages" = "タップでページをめくる";
+"Tap Turn Direction" = "タップ方向";
+"Left-Handed" = "左利き";
 "Background Image" = "背景画像";
 "Custom Font" = "カスタムフォント";
 "Choose Font…" = "フォントを選択…";
@@ -3032,6 +3036,9 @@
 "%g s" = "%g 秒";
 "Back to Top" = "トップへ戻る";
 "Search By" = "検索対象";
+"Search Mode" = "検索モード";
+"Fuzzy" = "あいまい";
+"Exact" = "厳密";
 "Author" = "著者";
 "Not Available" = "利用不可";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "このビルドには Trakt キーがないため、Trakt にサインインできません。";

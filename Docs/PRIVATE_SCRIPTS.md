@@ -88,9 +88,23 @@ Script, always to `k1`; `App/PrivateScriptMaker.swift` is the page).
 ## For maintainers
 
 - Release keys live on the release Mac as `~/.config/yingxia/script-keys/<key id>.key` (base64 of the raw private
-  key, mode 600). `Scripts/embed-script-keys.py` puts them into each app build as `ScriptKeys.dat`, scrambled so
-  they don't show in a plain search; `Scripts/package-mac-release.sh` and `Scripts/testflight-upload.sh` stop when a
-  build lacks it. Builds without keys print a warning and open only `dev` scripts (debug builds).
-- A passphrase-encrypted backup of the release keys is kept outside this repository.
+  key, mode 600). They are **not** part of this (public) repository. Before each release/device build,
+  `Scripts/generate-script-vault.sh` runs the private generator in the `yingxia-accounts` repo
+  (`keys/generate-script-vault.mjs`), which writes `Sources/TVCore/BundledScriptVault.swift` with each key sealed
+  (ChaCha20-Poly1305) under a secret 32-byte pepper (`yingxia-accounts/keys/script-pepper.key`), the pepper split and
+  masked across byte arrays and the masks randomised every build. There is no named key resource in the app bundle;
+  the sealed bytes end up in `__const`. A plain checkout compiles the committed stub and opens only `dev` scripts
+  (debug builds). `Scripts/package-mac-release.sh` and `Scripts/testflight-upload.sh` run the generator and then stop
+  the build if no real vault was produced.
+- **Never commit the generated vault.** The clean filter in `Scripts/vault-clean.sh` (enable once per clone with
+  `Scripts/setup-git-filters.sh`) swaps the build-injected vault back to the stub on `git add`, and
+  `Scripts/check-no-embedded-keys.sh` fails if a real vault was ever committed. The pepper and the generator live
+  only in the private `yingxia-accounts` repo.
+- Any build off the release Mac (contributors, CI, `build/release-apple`) must run `Scripts/generate-script-vault.sh`
+  before `xcodebuild` to open release scripts; without the private material it builds fine but opens only `dev`.
+- What this buys: the key is no longer a findable constant or a named resource, so it can't be pulled from the IPA
+  with a plain search + a known transform. It is **not** unbreakable — the app must reconstruct the key to decrypt,
+  so a debugger on a jailbroken device can still recover it. For a key that never ships, open scripts server-side.
+- A passphrase-encrypted backup of the release keys, and the pepper, are kept in the private `yingxia-accounts` repo.
 - If a key leaks: make `k2`, add its public half to the CLI, the Python tool and this page, and ship builds with both.
   Old scripts keep opening; new ones use `k2`.

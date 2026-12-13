@@ -5,6 +5,21 @@ import Testing
 import UniformTypeIdentifiers
 @testable import TVCore
 
+/// Standard maps left to previous/right to next; left-handed reverses both outer regions.
+@Test func novelTapTurnModes() {
+    let size = CGSize(width: 400, height: 800)
+    let left = CGPoint(x: 100, y: 400)
+    let right = CGPoint(x: 300, y: 400)
+    let middle = CGPoint(x: 200, y: 400)
+
+    #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .standard) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .standard) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .leftHanded) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .leftHanded) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, mode: .standard) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: .zero, mode: .standard) == nil)
+}
+
 /// #1007: chapters shown in the script the reader picks, phrases converted as phrases.
 @Test func novelScriptConvertsBetweenSimplifiedAndTraditional() {
     #expect(NovelScript.traditional.convert("头发很长，后来我们干杯了") == "頭髮很長，後來我們乾杯了")
