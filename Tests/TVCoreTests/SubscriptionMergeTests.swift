@@ -95,6 +95,17 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(SubscriptionEntry(address: "https://repo.example").title == "repo.example")
 }
 
+@Test func aSubscriptionEntryDecodesWithoutANote() throws {
+    // Saved before notes existed: no note key, and the entry must still load.
+    let old = Data(#"{"address":"https://one.example/tv/a.json","name":"One","enabled":false}"#.utf8)
+    let entry = try JSONDecoder().decode(SubscriptionEntry.self, from: old)
+    #expect(entry.note.isEmpty && !entry.enabled && entry.title == "One")
+    let noted = SubscriptionEntry(address: entry.address, name: "One", note: "main")
+    let roundTrip = try JSONDecoder().decode(SubscriptionEntry.self,
+                                             from: JSONEncoder().encode(noted))
+    #expect(roundTrip == noted)
+}
+
 @Test func aSubscriptionNameReplacesItsAddressAndBlankFallsBack() {
     let address = "https://raw.githubusercontent.com/qist/tvbox/master/fty.json"
     #expect(SubscriptionEntry(address: address).title == "qist/tvbox · fty.json")
