@@ -3969,3 +3969,10 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+
+/* NetEase daily picks (#5360) */
+"Daily Picks" = "今日のおすすめ";
+"NetEase Account" = "NetEase アカウント";
+"Sign in to NetEase Music to see your daily picks in Music. Sign-in details stay on this device." = "NetEase Music にサインインすると、ミュージックで今日のおすすめを見られます。サインイン情報はこのデバイスにのみ保存されます。";
+"Your daily picks appear in Music and refresh each day." = "今日のおすすめはミュージックに表示され、毎日更新されます。";
+"Open the NetEase Music app on your phone, scan this code, and confirm the sign-in." = "スマートフォンで NetEase Music アプリを開き、このコードをスキャンしてサインインを確認してください。";
