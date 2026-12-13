@@ -3967,3 +3967,7 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+"Plugin Cache" = "プラグインキャッシュ";
+"Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept." = "ダウンロードしたプラグインパッケージと準備済みプラグインファイル。次にソースが必要としたときに再ダウンロードまたは再準備されます。インストール済みプラグイン、音楽ソース、サインインは保持されます。";
+"Clear plugin cache" = "プラグインキャッシュを消去";
+"Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";

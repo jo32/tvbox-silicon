@@ -3967,3 +3967,7 @@
 "Unread" = "읽지 않음";
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
+"Plugin Cache" = "플러그인 캐시";
+"Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept." = "다운로드한 플러그인 패키지와 준비된 플러그인 파일입니다. 다음에 소스가 필요할 때 다시 다운로드하거나 준비합니다. 설치된 플러그인, 음악 소스, 로그인은 유지됩니다.";
+"Clear plugin cache" = "플러그인 캐시 지우기";
+"Clear the plugin cache?" = "플러그인 캐시를 지울까요?";

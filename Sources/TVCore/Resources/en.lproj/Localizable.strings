@@ -3967,3 +3967,7 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+"Plugin Cache" = "Plugin Cache";
+"Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept." = "Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept.";
+"Clear plugin cache" = "Clear plugin cache";
+"Clear the plugin cache?" = "Clear the plugin cache?";

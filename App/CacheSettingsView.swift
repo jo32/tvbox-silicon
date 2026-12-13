@@ -5,6 +5,9 @@ struct CacheSettingsView: View {
     @State private var summary = MediaCache.shared.summary()
     @State private var confirmsClear = false
     @State private var clearing = false
+    @State private var pluginBytes: Int64 = 0
+    @State private var confirmsPlugins = false
+    @State private var clearingPlugins = false
     #if !os(tvOS)
     @State private var confirmsComics = false
     @State private var confirmsBooks = false
@@ -24,6 +27,7 @@ struct CacheSettingsView: View {
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
+            pluginCache
             #if !os(tvOS)
             comics
             cachedBooks
@@ -31,6 +35,7 @@ struct CacheSettingsView: View {
         }
         .task {
             summary = await Task.detached { MediaCache.shared.summary() }.value
+            pluginBytes = await Task.detached { StorageUsage.pluginCacheBytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -38,6 +43,30 @@ struct CacheSettingsView: View {
         #if os(tvOS)
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
         #endif
+    }
+
+    /// Downloaded plugin packages and prepared plugin files (#4721, #4890): counted as Plugins on the
+    /// storage card, but no page showed or freed them, so clearing the local cache left them behind.
+    /// Only the Caches folders are cleared; installed plugins and sign-ins live elsewhere and stay.
+    private var pluginCache: some View {
+        SettingsGroup(title: L10n.text("Plugin Cache"), footer: L10n.text("Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept.")) {
+            SettingsRow(symbol: "puzzlepiece.extension", tint: .purple,
+                        title: ByteCountFormatter.string(fromByteCount: pluginBytes, countStyle: .file))
+            SettingsActionRow(symbol: "trash", title: L10n.text(clearingPlugins ? "Clearing…" : "Clear plugin cache"), destructive: true) { confirmsPlugins = true }
+                .disabled(clearingPlugins || pluginBytes == 0).accessibilityIdentifier("cache.clearPlugins")
+                .confirmationDialog(L10n.text("Clear the plugin cache?"), isPresented: $confirmsPlugins, titleVisibility: .visible) {
+                    Button(L10n.text("Clear plugin cache"), role: .destructive) {
+                        clearingPlugins = true
+                        Task {
+                            pluginBytes = await Task.detached {
+                                StorageUsage.clearPluginCache(); return StorageUsage.pluginCacheBytes()
+                            }.value
+                            clearingPlugins = false
+                        }
+                    }
+                    Button(L10n.text("Cancel"), role: .cancel) {}
+                }
+        }
     }
 
     #if !os(tvOS)

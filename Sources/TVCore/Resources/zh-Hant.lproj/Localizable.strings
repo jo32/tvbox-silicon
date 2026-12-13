@@ -3967,3 +3967,7 @@
 "Unread" = "未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
+"Plugin Cache" = "插件快取";
+"Downloaded plugin packages and prepared plugin files. They download or prepare again when a source next needs them. Installed plugins, music sources and sign-ins are kept." = "已下載的插件包和預處理好的插件檔案。下次來源需要時會重新下載或準備。已安裝的插件、音樂來源和登入狀態都會保留。";
+"Clear plugin cache" = "清除插件快取";
+"Clear the plugin cache?" = "清除插件快取？";
