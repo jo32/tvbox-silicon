@@ -181,6 +181,7 @@ struct SourcesLibraryView: View {
         if shows(.music), !store.lxSources.isEmpty { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
+        if shows(.rss), !FeedStore.shared.feeds.isEmpty { rssSection }
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
 
@@ -316,6 +317,7 @@ struct SourcesLibraryView: View {
         if !store.lxSources.isEmpty { kinds.append(.music) }
         if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
+        if !FeedStore.shared.feeds.isEmpty { kinds.append(.rss) }
         return kinds
     }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
@@ -702,6 +704,14 @@ struct SourcesLibraryView: View {
         }
     }
 
+    private var rssSection: some View {
+        LibrarySection(id: "rss", title: L10n.text("RSS"), count: FeedStore.shared.feeds.count) {
+            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                ForEach(FeedStore.shared.feeds.map { SubscriptionExtra.feed($0.address) }) { extraRow($0) }
+            }
+        }
+    }
+
     /// A live plugin, LX Music source, or comic or book source list: its page, and in its menu on or off (music) and Remove.
     private func extraRow(_ extra: SubscriptionExtra) -> some View {
         RouteLink { extra.page } label: {
@@ -717,6 +727,11 @@ struct SourcesLibraryView: View {
             if let source = extra.lxSource {
                 Button { LXSourceLibrary.shared.setEnabled(source.id, !source.enabled) } label: {
                     Label(L10n.text(source.enabled ? "Turn Off" : "Turn On"), systemImage: source.enabled ? "pause.circle" : "play.circle")
+                }
+            }
+            if let feed = extra.feed {
+                Button { FeedStore.shared.setEnabled(feed, !feed.isEnabled) } label: {
+                    Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"), systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
             }
             // tvOS has no pasteboard.
@@ -951,7 +966,7 @@ struct EncryptedDNSView: View {
 
 /// The kinds the library's chips choose between.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, subscriptions, drives, accounts, live, music, manga, novels
+    case all, subscriptions, drives, accounts, live, music, manga, novels, rss
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -963,6 +978,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: L10n.text("Music")
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
+        case .rss: L10n.text("RSS")
         }
     }
     var symbol: String {
@@ -975,6 +991,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "music.note"
         case .manga: "book"
         case .novels: "text.book.closed"
+        case .rss: "dot.radiowaves.up.forward"
         }
     }
     /// The chip's Kubai line glyph on iPhone, iPad and Mac.
@@ -988,6 +1005,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "l-music"
         case .manga: "l-book-open"
         case .novels: "l-book"
+        case .rss: "l-rss"
         }
     }
 }
@@ -2591,6 +2609,7 @@ extension SubscriptionExtra {
         case .novel: "k-book-green"
         case .lxSource: "k-music-pink"
         case .livePlugin: "k-puzzle-purple"
+        case .feed: "k-rss-orange"
         }
     }
 }
