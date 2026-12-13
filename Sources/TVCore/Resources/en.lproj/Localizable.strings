@@ -25,6 +25,8 @@
 "Updated %@" = "Updated %@";
 "You can also enter another TVBox JSON subscription URL in Settings." = "You can also enter another TVBox JSON subscription URL in Settings.";
 "Subscription" = "Subscription";
+"Note" = "Note";
+"Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "Subscription URL (TVBox JSON, M3U or TXT)";
 "Subscription URL" = "Subscription URL";
 "Save and Refresh" = "Save and Refresh";
@@ -1233,6 +1235,7 @@
 "Finding the live stream" = "Finding the live stream";
 "Getting the file from the drive" = "Getting the file from the drive";
 "Repackaging the video for this device" = "Repackaging the video for this device";
+"Reading the video" = "Reading the video";
 "Preparing the cached video for this device · %lld%%" = "Preparing the cached video for this device · %lld%%";
 "Opening the cached video" = "Opening the cached video";
 "Connecting to %@" = "Connecting to %@";
@@ -1777,6 +1780,7 @@
 "Enter an address that starts with http:// or https://." = "Enter an address that starts with http:// or https://.";
 "Subtitle Files" = "Subtitle Files";
 "Secondary Subtitles" = "Secondary Subtitles";
+"Player Engine" = "Player Engine";
 "Add Secondary Subtitles from Address" = "Add Secondary Subtitles from Address";
 "Search Secondary Subtitles" = "Search Secondary Subtitles";
 "%@ (loading)" = "%@ (loading)";
@@ -2433,6 +2437,8 @@
 "Slide" = "Slide";
 "Curl" = "Curl";
 "Tap to Turn Pages" = "Tap to Turn Pages";
+"Tap Turn Direction" = "Tap Turn Direction";
+"Left-Handed" = "Left-Handed";
 "Background Image" = "Background Image";
 "Custom Font" = "Custom Font";
 "Choose Font…" = "Choose Font…";
@@ -3033,6 +3039,9 @@
 "%g s" = "%g s";
 "Back to Top" = "Back to Top";
 "Search By" = "Search By";
+"Search Mode" = "Search Mode";
+"Fuzzy" = "Fuzzy";
+"Exact" = "Exact";
 "Author" = "Author";
 "Not Available" = "Not Available";
 "This build has no Trakt key, so Trakt sign-in is unavailable." = "This build has no Trakt key, so Trakt sign-in is unavailable.";
@@ -3897,6 +3906,34 @@
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
+/* Novel reader: Read Aloud (Kokoro voice) */
+"Read Aloud" = "Read Aloud";
+"Read Aloud from Here" = "Read Aloud from Here";
+"Press and hold a sentence to read from there." = "Press and hold a sentence to read from there.";
+"Starts after the download" = "Starts after the download";
+"Preparing the voice…" = "Preparing the voice…";
+"Stops at %@" = "Stops at %@";
+"Stops at the chapter's end" = "Stops at the chapter's end";
+"Reading" = "Reading";
+"Previous Sentence" = "Previous Sentence";
+"Next Sentence" = "Next Sentence";
+"Stop Reading Aloud" = "Stop Reading Aloud";
+"Voice" = "Voice";
+"Women" = "Women";
+"Men" = "Men";
+"Female %lld" = "Female %lld";
+"Male %lld" = "Male %lld";
+"English · %@" = "English · %@";
+"System Voice" = "System Voice";
+"Use System Voice" = "Use System Voice";
+"%lld Minutes" = "%lld Minutes";
+"End of Chapter" = "End of Chapter";
+"Natural Voice" = "Natural Voice";
+"Kokoro reads in a natural voice, right on this device. It downloads once (%@)." = "Kokoro reads in a natural voice, right on this device. It downloads once (%@).";
+"Download Voice" = "Download Voice";
+"The voice model isn't downloaded." = "The voice model isn't downloaded.";
+"The voice model couldn't be loaded." = "The voice model couldn't be loaded.";
+"The voice model isn't available." = "The voice model isn't available.";
 "Simultaneous Searches" = "Simultaneous Searches";
 "%@ (Default)" = "%@ (Default)";
 "Restore Defaults" = "Restore Defaults";

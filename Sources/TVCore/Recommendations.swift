@@ -25,7 +25,8 @@ public struct PosterResource: Hashable, Sendable {
         // An inline cover has no host to send headers to, nor a token in a query to strip.
         if Self.isInline(url) { self.url = url; self.headers = [:]; return }
         // A media server's token never names a cover, in the cache or anywhere: it is sent as a header when fetched.
-        self.url = MediaServerArtwork.stripped(url)
+        // A source's proxy address is the source's to read whole (SpiderProxy).
+        self.url = SpiderProxy.handles(url) ? url : MediaServerArtwork.stripped(url)
         var headers = headers
         // Douban's image hosts refuse covers without a Douban Referer (HTTP 418, or 403 with another site's);
         // many sources and the Douban lists on Discover show them.

@@ -1,0 +1,49 @@
+Build vo_avfoundation.m with ARC on its own (the rest of mpv's Objective-C is manual retain/release),
+cast --wid through void * so clang accepts the __bridge cast, and compile osdep/utils-mac.c for the
+Apple audio outputs when cocoa is off. Yingxia, not upstream.
+
+--- a/meson.build	2026-12-13 06:16:33
++++ b/meson.build	2026-12-13 06:16:33
+@@ -828,7 +828,6 @@
+ features += {'vo-avfoundation': vo_avfoundation.found()}
+ if features['vo-avfoundation']
+     dependencies += vo_avfoundation
+-    sources += files('video/out/vo_avfoundation.m')
+ endif
+ 
+ coreaudio = dependency('appleframeworks', modules: ['CoreFoundation', 'CoreAudio',
+@@ -1791,7 +1790,23 @@
+ minor = client_h_define.split('|')[1].strip('() ')
+ client_api_version = major + '.' + minor + '.0'
+ 
++# The Apple audio outputs need the CFString helpers, which only come with cocoa.
++if not features['cocoa'] and (features['coreaudio'] or features['audiounit'] or features['avfoundation'])
++    sources += files('osdep/utils-mac.c')
++endif
++
++# vo_avfoundation is written for ARC and the rest of mpv's Objective-C is not, so it builds on its own and its
++# objects join libmpv.
++vo_avfoundation_objects = []
++if features['vo-avfoundation']
++    vo_avfoundation_arc = static_library('vo_avfoundation_arc', 'video/out/vo_avfoundation.m',
++                                         dependencies: dependencies, include_directories: incdir_public,
++                                         gnu_symbol_visibility: 'hidden', objc_args: ['-fobjc-arc'])
++    vo_avfoundation_objects = vo_avfoundation_arc.extract_all_objects(recursive: false)
++endif
++
+ libmpv = library('mpv', sources, dependencies: dependencies, gnu_symbol_visibility: 'hidden',
++                 objects: vo_avfoundation_objects,
+                  include_directories: incdir_public,
+                  link_args: cc.get_supported_link_arguments(['-Wl,-Bsymbolic']),
+                  version: client_api_version, install: get_option('libmpv'),
+--- a/video/out/vo_avfoundation.m	2026-12-13 06:16:33
++++ b/video/out/vo_avfoundation.m	2026-12-13 06:16:33
+@@ -784,7 +784,7 @@
+         return -1;
+     }
+     
+-    p->displayLayer = (__bridge AVSampleBufferDisplayLayer *)(intptr_t)(vo->opts->WinID);
++    p->displayLayer = (__bridge AVSampleBufferDisplayLayer *)(void *)(intptr_t)(vo->opts->WinID);
+     
+     MP_VERBOSE(vo, "displayLayer: %p, composite_osd: %s\n", 
+                p->displayLayer, p->composite_osd ? "yes" : "no");

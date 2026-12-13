@@ -166,6 +166,10 @@ import TVCore
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await AccountStore.shared.markActiveDay() } }
                 }
+                // A Telegram sign-in the bot confirmed while the app was away is claimed on return (#5918).
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active { AccountStore.shared.resumeTelegram() }
+                }
                 // A followed series may have aired new episodes since the last look (#1186).
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await FollowNotifications.checkNow(store: store) } }

@@ -172,7 +172,7 @@ public enum BackupSources {
         }
         document.bookSwitches = switches
         let comics = MangaSources.shared
-        document.comicRepositories = comics.repositories
+        document.comicRepositories = comics.namedRepositories
         document.comicSources = comics.installed.map { source in
             BackupScript(name: source.name, key: source.key, origin: source.origin, script: try? comics.code(source.key))
         }
@@ -302,7 +302,7 @@ public enum BackupSources {
 
     static func restoreComics(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
         let comics = MangaSources.shared
-        for repository in document.comicRepositories where !comics.repositories.contains(repository) { comics.addRepository(repository) }
+        for repository in document.comicRepositories { comics.addRepository(repository.address, name: repository.name) }
         let installed = Set(comics.installed.map(\.key))
         for item in document.comicSources where !installed.contains(item.key ?? "") {
             guard let code = await script(item) else { report.failed.append(item.name); continue }
@@ -314,7 +314,7 @@ public enum BackupSources {
             }
         }
         if mode == .replace {
-            let repositories = Set(document.comicRepositories), keys = Set(document.comicSources.compactMap(\.key))
+            let repositories = Set(document.comicRepositories.map(\.address)), keys = Set(document.comicSources.compactMap(\.key))
             for repository in comics.repositories where !repositories.contains(repository) { comics.removeRepository(repository) }
             for source in comics.installed where !keys.contains(source.key) { await comics.remove(source.key) }
         }

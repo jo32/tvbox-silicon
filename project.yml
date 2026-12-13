@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.49'
-    CURRENT_PROJECT_VERSION: '88'
+    MARKETING_VERSION: '1.8.50'
+    CURRENT_PROJECT_VERSION: '89'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -125,9 +125,6 @@ targets:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
         basedOnDependencyAnalysis: false
-      - name: Embed private-script keys
-        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
-        basedOnDependencyAnalysis: false
       - name: Check the bundled Java host
         script: '"$SRCROOT/Scripts/check-java-host.sh" "$SRCROOT/build/JavaHost/host.jar" && touch "$DERIVED_FILE_DIR/java-host-checked"'
         # Declared, so the script sandbox lets it read them and it runs again only when one changes.
@@ -225,9 +222,6 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
-        basedOnDependencyAnalysis: false
-      - name: Embed private-script keys
-        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
         basedOnDependencyAnalysis: false
     platform: iOS
     sources:
@@ -400,9 +394,6 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
-        basedOnDependencyAnalysis: false
-      - name: Embed private-script keys
-        script: '"$SRCROOT/Scripts/embed-script-keys.py"'
         basedOnDependencyAnalysis: false
     platform: tvOS
     sources:

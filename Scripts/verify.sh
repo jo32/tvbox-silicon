@@ -44,6 +44,8 @@ if [[ -n "${VERIFY_STARTED:-}" ]]; then : > "$VERIFY_STARTED"; fi
 mkdir -p build
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
+Scripts/build-apple-sherpa-onnx.sh
+Scripts/build-apple-mpv.sh
 
 # The three app builds run side by side, each with its own DerivedData. Run deadline-sensitive tests afterward
 # so compilation does not starve their local servers and trigger retries or timeouts.

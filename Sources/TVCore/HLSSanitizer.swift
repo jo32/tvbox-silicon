@@ -60,11 +60,18 @@ public enum HLSSanitizer {
             }
             var tag = line
             if value.hasPrefix("#EXTINF:") {
-                longest = max(longest, Double(value.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0)
+                longest = max(longest, duration(value.dropFirst(8).prefix { $0 != "," }))
             } else if value.hasPrefix("#EXT-X-TARGETDURATION:") {
-                target = (index, Int(Double(value.dropFirst(22).trimmingCharacters(in: .whitespaces)) ?? 0))
+                target = (index, Int(duration(value.dropFirst(22))))
             } else if value.hasPrefix("#EXT-X-STREAM-INF:") {
-                if attribute("BANDWIDTH", in: tag) == nil {
+                if let bandwidth = attribute("BANDWIDTH", in: tag) {
+                    // Present but not a positive number is no bandwidth at all; replace it in place, unquoted,
+                    // rather than leaving AVPlayer the same -12642 a missing one earns.
+                    if (Int(bandwidth) ?? 0) <= 0, let range = attributeRange("BANDWIDTH", in: tag) {
+                        tag.replaceSubrange(range, with: String(estimatedBandwidth(tag)))
+                        fixed("bandwidth")
+                    }
+                } else {
                     tag = value.replacingOccurrences(of: "#EXT-X-STREAM-INF:", with: "#EXT-X-STREAM-INF:BANDWIDTH=\(estimatedBandwidth(tag)),")
                     fixed("bandwidth")
                 }
@@ -89,7 +96,7 @@ public enum HLSSanitizer {
         if !master, segments > 0 {
             let needed = max(1, Int(longest.rounded()))
             if let target, target.value < needed {
-                lines[target.index] = "#EXT-X-TARGETDURATION:\(Int(longest.rounded(.up)))"
+                lines[target.index] = "#EXT-X-TARGETDURATION:\(max(1, Int(longest.rounded(.up))))"
                 fixed("target-duration")
             } else if target == nil {
                 lines.insert("#EXT-X-TARGETDURATION:\(max(1, Int(longest.rounded(.up))))", at: 1)
@@ -130,10 +137,20 @@ public enum HLSSanitizer {
         return !codecs.isEmpty && codecs.allSatisfy { $0.range(of: "^[A-Za-z0-9-]{4}(\\.[A-Za-z0-9.]+)?$", options: .regularExpression) != nil }
     }
 
+    /// A duration a playlist claims, in seconds: 0 for a value that isn't a finite number (`inf`, `nan`, text),
+    /// and never more than a day. Playlists come from servers nobody vetted; converting `1e30` or `inf` to `Int`
+    /// traps, so a malformed tag must not reach the conversions below as it was written.
+    private static func duration(_ text: Substring) -> Double {
+        guard let value = Double(text.trimmingCharacters(in: .whitespaces)), value.isFinite else { return 0 }
+        return min(max(value, 0), 86_400)
+    }
+
     /// A guess at a variant's bandwidth from its resolution: AVPlayer only needs one, to order the variants.
     private static func estimatedBandwidth(_ tag: String) -> Int {
-        guard let resolution = attribute("RESOLUTION", in: tag), let height = Int(resolution.split(separator: "x").last ?? "") else { return 2_000_000 }
-        return max(500_000, height * 4_000)
+        guard let resolution = attribute("RESOLUTION", in: tag), let height = Int(resolution.split(separator: "x").last ?? ""),
+              height > 0 else { return 2_000_000 }
+        // A height no picture has would overflow the multiplication; 8K is the tallest worth ordering by.
+        return max(500_000, min(height, 4_320) * 4_000)
     }
 
     /// An attribute's value in a tag's list, without its quotes.
