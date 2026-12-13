@@ -28,6 +28,13 @@ actor MusicPythonHost {
         }
     }
 
+    /// Where sessions and profiles (the helpers a source fetched, what its client keeps) live: Caches on every platform,
+    /// since a music source keeps no sign-ins and everything in it can be fetched again.
+    static var storageRoot: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("com.tvbox.yingxia/MusicPython", isDirectory: true)
+    }
+
     func request(id: String, script: String, function: String, argument: String, seconds: Double) async throws -> String {
         try Task.checkCancellation()
         let source = Source(id: id, script: script)
@@ -36,8 +43,11 @@ actor MusicPythonHost {
             #if os(macOS)
             return try await self.localRequest(source, params: params)
             #else
-            let root = EmbeddedPythonHost.storageRoot
+            let root = Self.storageRoot
             let job = root.appendingPathComponent("Sessions/" + source.session, isDirectory: true)
+            try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("Profiles/" + source.profile, isDirectory: true),
+                                                    withIntermediateDirectories: true)
             var input = source.input(root: root, job: job)
             input["params"] = .object(params.mapValues(JSONValue.string))
             input["timeoutSeconds"] = .number(seconds)
@@ -79,8 +89,7 @@ actor MusicPythonHost {
                 throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
             }
             key = source.session
-            let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("com.tvbox.yingxia/MusicPython", isDirectory: true)
+            let root = MusicPythonHost.storageRoot
             let job = root.appendingPathComponent("Sessions/" + UUID().uuidString, isDirectory: true)
             let profile = root.appendingPathComponent("Profiles/" + source.profile, isDirectory: true)
             try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)

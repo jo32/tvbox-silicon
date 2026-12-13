@@ -39,9 +39,6 @@ class MusicImports:
             # These sets only authorize playlist URLs. This adapter accepts song searches only.
             hosts = {k: frozenset() for k in fromlist if k.endswith(('_MUSIC_HOSTS', '_MUSIC_HOST'))}
             return SimpleNamespace(**hosts, obtainhostname=api.obtainhostname, hostmatchessuffix=api.hostmatchessuffix)
-        if path in ('..utils.soundcloudutils', 'musicdl.modules.utils.soundcloudutils'):
-            # The public streams need none of the separate desktop download functions.
-            return SimpleNamespace(SoundCloudMusicClientUtils=api.DesktopCommand)
         if path.startswith(('..utils.', 'musicdl.modules.utils.')):
             key = path.split('utils.', 1)[1]
             if key not in self.helpers:

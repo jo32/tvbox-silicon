@@ -88,8 +88,6 @@ class AudioLinkTester:
         # round trip per search hit when the catalog gives us a direct audio link.
         parts = urlsplit(url)
         ext = Path(parts.path).suffix.lower().lstrip('.')
-        if parts.hostname == 'api.audius.co' and parts.path.endswith('/stream'):
-            ext = 'mp3'
         if ext in self.VALID_AUDIO_EXTS:
             return dict(ok=True, download_url=url, ext=ext, file_size_bytes=0, file_size=None)
         options = dict(request_overrides or {})

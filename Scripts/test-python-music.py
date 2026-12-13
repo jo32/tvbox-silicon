@@ -117,8 +117,7 @@ class PortableMusicClient(BaseMusicClient):
         from base.music_client import AudioLinkTester
         with mock.patch('requests.get') as get:
             tester = AudioLinkTester()
-            for url in ('https://api.audius.co/v1/tracks/abc/stream?app_name=musicdl',
-                        'https://example.org/music.mp3?temporary=1'):
+            for url in ('https://example.org/music.mp3?temporary=1', 'https://example.org/track.flac'):
                 self.assertEqual(tester.test(url)['download_url'], url)
             self.assertFalse(tester.test('file:///local.mp3')['ok'])
             get.assert_not_called()
@@ -164,6 +163,19 @@ class FailingMusicClient(BaseMusicClient):
             self.call('describe')
             self.assertEqual(get.call_count, 2)
             self.assertEqual(path.read_bytes(), data)
+
+    def test_missing_library_or_unlisted_helper_is_an_error(self):
+        # A runtime without a library a file imports (an older build, or one tvOS lacks) answers an error.
+        self.request['source'] = 'import yingxia_missing_library\n' + SOURCE
+        with contextlib.redirect_stderr(io.StringIO()):
+            failure = json.loads(host.handle(json.dumps(self.request)))
+        self.assertIn('yingxia_missing_library', failure['error'])
+        # A helper that isn't pinned is never downloaded.
+        self.request['source'] = 'from ..utils.unlistedutils import Helper\n' + SOURCE
+        with mock.patch('requests.get') as get, contextlib.redirect_stderr(io.StringIO()):
+            failure = json.loads(host.handle(json.dumps(self.request)))
+            get.assert_not_called()
+        self.assertIn('unlistedutils', failure['error'])
 
     def test_unverified_helper_is_never_run(self):
         self.request['source'] = 'from ..utils.kuwoutils import KuwoMusicClientUtils\n' + SOURCE

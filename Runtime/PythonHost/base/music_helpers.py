@@ -3,6 +3,7 @@
 Resolve only the specified upstream Python files. Verify each body (also on a
 cache hit) before giving it to the same session-local loader as the main source.
 """
+import time
 from hashlib import sha256
 from pathlib import Path
 
@@ -35,6 +36,8 @@ def helper(name, profile):
             return str(path), body.decode('utf-8')
 
     url = f'https://raw.githubusercontent.com/CharlesPikachu/musicdl/{REVISION}/musicdl/modules/utils/{name}.py'
+    # Each read has its own timeout; the whole download also has one, so a trickling answer can't hold the request.
+    deadline = time.monotonic() + 20
     with requests.get(url, timeout=10, stream=True) as response:
         response.raise_for_status()
         body = bytearray()
@@ -42,6 +45,8 @@ def helper(name, profile):
             body.extend(chunk)
             if len(body) > 256 * 1024:
                 raise ImportError(f'The musicdl helper {name} is too large.')
+            if time.monotonic() > deadline:
+                raise ImportError(f'The musicdl helper {name} took too long to download.')
     if sha256(body).hexdigest() != digest:
         raise ImportError(f'The musicdl helper {name} failed its checksum.')
     try:
