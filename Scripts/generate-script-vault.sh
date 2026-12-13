@@ -41,6 +41,8 @@ PEPPER="${YINGXIA_SCRIPT_PEPPER:-$HOME/.config/yingxia/script-pepper.key}"
 NODE="$(command -v node || echo "$HOME/.local/node/bin/node")"
 
 if [ -n "$ACC" ] && [ -f "$ACC/keys/generate-script-vault.mjs" ] && ls "$KEYS"/*.key >/dev/null 2>&1 && [ -x "$NODE" -o -f "$NODE" ]; then
+  # Never write a real vault into a checkout that could commit it: make sure the clean filter is on first.
+  Scripts/setup-git-filters.sh >/dev/null
   "$NODE" "$ACC/keys/generate-script-vault.mjs" --keys "$KEYS" --pepper "$PEPPER" --out "$VAULT"
   if is_real; then
     echo "script vault: embedded $(ls "$KEYS"/*.key 2>/dev/null | grep -v '/dev.key$' | wc -l | tr -d ' ') key(s)"
