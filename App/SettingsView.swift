@@ -327,12 +327,10 @@ enum SubscriptionExtra: Identifiable, Hashable {
     case novel(URL)
     case lxSource(LXSource)
     case livePlugin(LivePlugins.Installed)
-    case feed(URL)
 
     @MainActor static func all(_ store: Store) -> [SubscriptionExtra] {
         MangaStore.shared.repositories.map(SubscriptionExtra.manga) + NovelStore.shared.lists.map { .novel($0.address) }
             + store.lxSources.map(SubscriptionExtra.lxSource) + store.livePlugins.map(SubscriptionExtra.livePlugin)
-            + FeedLibrary.shared.subscriptions.map { SubscriptionExtra.feed($0.address) }
     }
 
     /// Removes the subscriptions (by address) and the other entries (by `id`) among `keys`.
@@ -348,7 +346,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): "novel " + url.absoluteString
         case .lxSource(let source): "lx " + source.id
         case .livePlugin(let plugin): "plugin " + plugin.pluginId
-        case .feed(let url): "feed " + url.absoluteString
         }
     }
     @MainActor var title: String {
@@ -357,7 +354,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.title(of: url)
         case .lxSource(let source): source.info.name
         case .livePlugin(let plugin): plugin.name
-        case .feed(let url): FeedLibrary.shared.subscription(url)?.title ?? url.host() ?? url.absoluteString
         }
     }
     /// What it feeds, as a subscription's row shows its count, or Off.
@@ -367,10 +363,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: L10n.text("Novels")
         case .lxSource(let source): source.enabled ? L10n.text("Music") : L10n.text("Off")
         case .livePlugin: L10n.text("Live Plugins")
-        case .feed(let url):
-            if let feed = FeedLibrary.shared.subscription(url), !feed.isEnabled { L10n.text("Off") }
-            else if FeedLibrary.shared.subscription(url)?.isFailed == true { L10n.text("Couldn't refresh") }
-            else { L10n.text("RSS") }
         }
     }
     /// The value in its kind's section, where the kind goes without saying (#1261): a book list's size, or Off.
@@ -379,10 +371,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.lists.first { $0.address == url }.map { L10n.text("%lld sources", $0.count) }
         case .lxSource(let source): source.enabled ? nil : L10n.text("Off")
         case .manga, .livePlugin: nil
-        case .feed(let url):
-            if let feed = FeedLibrary.shared.subscription(url), !feed.isEnabled { L10n.text("Off") }
-            else if FeedLibrary.shared.subscription(url)?.isFailed == true { L10n.text("Couldn't refresh") }
-            else { nil }
         }
     }
     var symbol: String {
@@ -391,7 +379,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: "text.book.closed.fill"
         case .lxSource: "music.note"
         case .livePlugin: "puzzlepiece.extension.fill"
-        case .feed: "dot.radiowaves.up.forward"
         }
     }
     var tint: Color {
@@ -400,7 +387,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: .green
         case .lxSource(let source): source.enabled ? .pink : .gray
         case .livePlugin: .purple
-        case .feed(let url): FeedLibrary.shared.subscription(url)?.isEnabled == false ? .gray : .orange
         }
     }
     var lxSource: LXSource? {
@@ -409,13 +395,7 @@ enum SubscriptionExtra: Identifiable, Hashable {
         default: nil
         }
     }
-    var feed: FeedSubscription? {
-        switch self {
-        case .feed(let url): FeedLibrary.shared.subscription(url)
-        default: nil
-        }
-    }
-    var isOff: Bool { lxSource.map { !$0.enabled } ?? feed.map { !$0.isEnabled } ?? false }
+    var isOff: Bool { lxSource.map { !$0.enabled } ?? false }
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -423,7 +403,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelListView(url: url)
         case .lxSource(let source): LXSourcePage(source: source)
         case .livePlugin(let plugin): LivePluginPage(plugin: plugin)
-        case .feed(let url): FeedView(initialFeed: url)
         }
     }
 
@@ -433,7 +412,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.removeList(url)
         case .lxSource(let source): LXSourceLibrary.shared.remove(source.id)
         case .livePlugin(let plugin): LivePlugins.shared.uninstall(plugin.pluginId)
-        case .feed(let url): FeedLibrary.shared.remove(url)
         }
     }
 }

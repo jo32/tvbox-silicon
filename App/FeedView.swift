@@ -14,8 +14,6 @@ struct FeedView: View {
     @State private var feedFilter: FeedFilter = .all
     @State private var adding = false
 
-    init(initialFeed: URL? = nil) { _selected = State(initialValue: initialFeed) }
-
     enum FeedFilter: String, CaseIterable, Identifiable {
         case all, failed, off
         var id: String { rawValue }
@@ -35,6 +33,11 @@ struct FeedView: View {
         }
     }
     @State private var removing: FeedSubscription?
+
+    /// The All / Couldn't refresh / Off chips show only while some feed failed or is off; without them every feed shows,
+    /// so a filter left on Off doesn't empty the row once the last feed is turned back on.
+    private var hasFilters: Bool { store.feeds.contains { $0.isFailed || !$0.isEnabled } }
+    private var activeFilter: FeedFilter { hasFilters ? feedFilter : .all }
 
     /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
     private var shown: [FeedArticle] { store.articles }
@@ -68,7 +71,7 @@ struct FeedView: View {
                         }
                         .tvFocusSection()
                         #endif
-                        if store.feeds.contains(where: { $0.isFailed || !$0.isEnabled }) { feedFilterChips }
+                        if hasFilters { feedFilterChips }
                         feedChips
                         if let feed = selectedFeed { feedActions(feed) }
                         if let failure = store.failure {
@@ -165,7 +168,7 @@ struct FeedView: View {
                 Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
                      selected: selected == nil) { selected = nil }
                     .accessibilityIdentifier("feed.all")
-                ForEach(store.feeds.filter(feedFilter.shows)) { feed in
+                ForEach(store.feeds.filter(activeFilter.shows)) { feed in
                     Chip(title: chipTitle(feed),
                          selected: selected == feed.address) { selected = feed.address }
                         .contextMenu { feedMenu(feed) }
