@@ -725,7 +725,7 @@ struct NovelReaderView: View {
         }
         #if os(iOS)
         .statusBarHidden(!chrome && !store.alwaysShowStatusBar)
-        .persistentSystemOverlays(chrome || store.alwaysShowStatusBar ? .automatic : .hidden)
+        .persistentSystemOverlays(chrome ? .automatic : .hidden)
         .background(NovelStatusBarRefresh(hidden: !chrome && !store.alwaysShowStatusBar))
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -933,7 +933,7 @@ struct NovelReaderView: View {
             }
         }
         .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
-        .onTapGesture { withAnimation(.smooth) { if chrome { panel = nil }; chrome.toggle() } }
+        .onTapGesture { withAnimation(.smooth) { chrome.toggle() } }
         .onChange(of: chrome) { _, shown in if !shown { textFocused = true } }
         #endif
     }
@@ -1093,10 +1093,8 @@ struct NovelReaderView: View {
     // MARK: Turning
 
     private func tap(_ location: CGPoint, size: CGSize) {
-        if panel != nil || chrome {
-            withAnimation(.smooth) { panel = nil; chrome = false }
-            return
-        }
+        if panel != nil { withAnimation(.smooth) { panel = nil }; return }
+        if chrome { withAnimation(.smooth) { chrome = false }; return }
         // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
         // a tap near the top or bottom only shows the chrome, so it never jumps a page by mistake.
         if !store.tapToTurn {
@@ -1298,7 +1296,7 @@ struct NovelReaderView: View {
                 }
             }
             .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
-            .onTapGesture { withAnimation(.smooth) { if chrome { panel = nil }; chrome.toggle() } }
+            .onTapGesture { withAnimation(.smooth) { chrome.toggle() } }
             .onChange(of: chrome) { _, shown in if !shown { textFocused = true } }
             #endif
         }
