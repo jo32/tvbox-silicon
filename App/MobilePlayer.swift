@@ -2067,6 +2067,18 @@ struct SeekBar<Accessory: View>: View {
     }
 
     private func bar(_ position: Double) -> some View {
+        // The handle's place comes from the width layout actually gives the bar, not the width remembered
+        // from the last geometry change: paused, the TimelineView above doesn't redraw across a rotation,
+        // and the remembered width stayed the portrait one on a landscape bar — the fill stopped halfway
+        // at 87% played, the times right, until rotating again forced a redraw (#6350). The remembered
+        // width still serves the drag maths and the frame interval.
+        GeometryReader { proxy in
+            content(position, width: proxy.size.width)
+        }
+        .frame(height: Self.height)
+    }
+
+    private func content(_ position: Double, width: CGFloat) -> some View {
         let duration = clock.duration
         let value = min(max(0, position), duration)
         let x = duration > 0 ? width * value / duration : 0
@@ -2265,15 +2277,22 @@ struct SlideScrubBar: View {
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bubble = $0 }
             .offset(x: min(max(0, x - bubble / 2), max(0, width - bubble)))
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.3)).frame(height: 3)
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, x)) }
-                ProgressBarMark.marks(marks, duration: duration, width: width)
-                Circle().fill(.white).frame(width: 10, height: 10)
-                    .shadow(color: .black.opacity(0.35), radius: 3)
-                    .offset(x: x - 5)
+            // The track from the width layout gives it, as the seek bar's is (#6350): the remembered width
+            // can lag a rotation, and the fill then stops short of the handle's real place.
+            GeometryReader { proxy in
+                let laid = proxy.size.width
+                let handle = duration > 0 ? laid * target / duration : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.3)).frame(height: 3)
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, handle)) }
+                    ProgressBarMark.marks(marks, duration: duration, width: laid)
+                    Circle().fill(.white).frame(width: 10, height: 10)
+                        .shadow(color: .black.opacity(0.35), radius: 3)
+                        .offset(x: handle - 5)
+                }
+                .frame(maxWidth: .infinity, minHeight: 10)
             }
-            .frame(maxWidth: .infinity, minHeight: 10)
+            .frame(height: 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
         .foregroundStyle(.white)
