@@ -566,6 +566,7 @@ struct MusicChannelsView: View {
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     // Present from the page root: Form sections are flattened into multiple rows.
     @State private var editingLyricsMirror = false
     @State private var editingLyricsLook = false
@@ -632,9 +633,15 @@ struct MusicSettingsView: View {
             }
             MusicOnlineLyricsSection { editingLyricsMirror = true }
             MusicLyricsServerSection { editingLyricsServer = true }
-            MusicLXSourcesSection()
-            MusicExtensionsSection()
-            MusicServersSection()
+            // Where songs come from is on the Sources page, with the app's other sources: this row goes there.
+            TVSettingsSection(footer: Self.sourcesNote) {
+                Button(action: openSources) {
+                    TVSettingsRowLabel(title: L10n.text("Music Sources"), value: L10n.text("Sources"), chevron: true)
+                }
+                .glassRow()
+                .accessibilityIdentifier("music.settings.sources")
+                .id("music.settings.sources")
+            }
         }
         .fullScreenCover(isPresented: $editingLyricsMirror) { MusicLyricsMirrorEditor() }
         .fullScreenCover(isPresented: $editingLyricsLook) { MusicLyricsSettingsView() }
@@ -645,14 +652,19 @@ struct MusicSettingsView: View {
         .task {
             if UserDefaults.standard.bool(forKey: "qaLyricsLook") { editingLyricsLook = true }
             if UserDefaults.standard.bool(forKey: "qaLyricsServer") { editingLyricsServer = true }
+            // `-qaOpenMusicSources 1` presses Music Sources, which closes this page and opens Sources › Music.
+            if UserDefaults.standard.bool(forKey: "qaOpenMusicSources") {
+                try? await Task.sleep(for: .seconds(2))
+                openSources()
+            }
         }
         #endif
         #if DEBUG
-        // `-qaMusicSettingsScroll 1` scrolls down to Music Servers for screenshots.
+        // `-qaMusicSettingsScroll 1` scrolls down to Music Sources for screenshots.
         .task {
             guard UserDefaults.standard.string(forKey: "qaMusicSettingsScroll") != nil else { return }
             try? await Task.sleep(for: .seconds(1.5))
-            proxy.scrollTo("music.settings.servers", anchor: .center)
+            proxy.scrollTo("music.settings.sources", anchor: .center)
         }
         #endif
         }
@@ -736,10 +748,23 @@ struct MusicSettingsView: View {
                 #endif
                 MusicOnlineLyricsSection { editingLyricsMirror = true }
                 MusicLyricsServerSection { editingLyricsServer = true }
-                MusicLXSourcesSection()
-                MusicExtensionsSection()
-                MusicServersSection()
-                MusicLocalFoldersSection()
+                // Where songs come from is on the Sources page, with the app's other sources: this row goes there.
+                Section {
+                    Button(action: openSources) {
+                        HStack {
+                            Text(L10n.text("Music Sources"))
+                            Spacer()
+                            Text(L10n.text("Sources")).foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("music.settings.sources")
+                    .id("music.settings.sources")
+                } footer: {
+                    Text(Self.sourcesNote)
+                }
             }
             #if os(macOS)
             .formStyle(.grouped)
@@ -765,9 +790,33 @@ struct MusicSettingsView: View {
         .task {
             if UserDefaults.standard.bool(forKey: "qaLyricsLook") { editingLyricsLook = true }
             if UserDefaults.standard.bool(forKey: "qaLyricsServer") { editingLyricsServer = true }
+            // `-qaOpenMusicSources 1` presses Music Sources, which closes this page and opens Sources › Music.
+            if UserDefaults.standard.bool(forKey: "qaOpenMusicSources") {
+                try? await Task.sleep(for: .seconds(2))
+                openSources()
+            }
         }
         #endif
         #endif
+    }
+
+    private static var sourcesNote: String {
+        #if os(tvOS)
+        L10n.text("LX Music sources, music extensions and music servers are on the Sources page, with your other sources.")
+        #else
+        L10n.text("LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.")
+        #endif
+    }
+
+    /// Closes Music Settings and opens Sources at its Music section, where LX Music sources, extensions and servers are
+    /// added and managed. The tab changes once the sheet has started closing, and Sources scrolls once it shows.
+    private func openSources() {
+        dismiss()
+        Task { @MainActor [store] in
+            try? await Task.sleep(for: .milliseconds(300))
+            store.section = .sites
+            store.sourcesAnchor = "music"
+        }
     }
 
     /// Default while every lyrics option is the style's own, Custom otherwise.
@@ -931,16 +980,19 @@ struct MusicScrubber: View {
 }
 #endif
 
-/// The LX Music custom sources in Music Settings: add one by address (or from a file on iPhone, iPad and
-/// Mac), turn each on or off, remove it. Adding runs the script once to read which catalogs it covers.
+/// The LX Music custom sources, on their page off Sources › Music (`MusicSourcesPage`): add one by address (or from
+/// a file on iPhone, iPad and Mac), turn each on or off, remove it. Adding runs the script once to read which catalogs
+/// it covers.
 @MainActor @Observable final class MusicLXSourcesModel {
     private(set) var sources: [LXSource] = LXSourceLibrary.shared.sources
     private(set) var busy = false
     var message: String?
     var failed = false
+    /// Bumps when a new source is added, for the Add sheet to close.
+    private(set) var addedCount = 0
 
     static var note: String {
-        L10n.text("Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels above, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.")
+        L10n.text("Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.")
     }
 
     func add(address text: String) {
@@ -1017,6 +1069,7 @@ struct MusicScrubber: View {
                 let source = try await work()
                 sources = LXSourceLibrary.shared.sources
                 message = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name) : L10n.text("Added “%@”.", source.info.name)
+                if !added.contains(source.id) { addedCount += 1 }
             } catch { report(error) }
             busy = false
         }
@@ -1033,7 +1086,7 @@ struct MusicLXSourcesSection: View {
     @State private var model = MusicLXSourcesModel()
     @State private var address = ""
     var body: some View {
-        TVSettingsSection(title: L10n.text("LX Music Sources"), footer: [model.message, MusicLXSourcesModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+        TVSettingsSection(footer: [model.message, MusicLXSourcesModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
             ForEach(model.sources) { source in
                 TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
                 if !model.isFirst(source) {
@@ -1103,8 +1156,6 @@ struct MusicLXSourcesSection: View {
             if let message = model.message {
                 Text(message).font(.caption).foregroundStyle(model.failed ? Brand.amber : Color.secondary)
             }
-        } header: {
-            Text(L10n.text("LX Music Sources"))
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(MusicLXSourcesModel.note)
@@ -1129,13 +1180,16 @@ struct MusicLXSourcesSection: View {
 }
 #endif
 
-/// Music Settings accepts Listenify extensions and individual musicdl sources by address or, on iPhone,
-/// iPad and Mac, from a file. Changes refresh the Music page's shelves and the songs in Music search.
+/// The music extensions, on their page off Sources › Music: Listenify-format scripts (such as allfm.js) and individual
+/// musicdl Python sources. Add one by address (or from a file on iPhone, iPad and Mac), turn each on or off, remove
+/// it. Their lists show on the Music page, which reloads their shelves after a change; their songs show in Music search.
 @MainActor @Observable final class MusicExtensionsModel {
     private(set) var items: [MusicExtension] = MusicExtensionLibrary.shared.extensions
     private(set) var busy = false
     var message: String?
     var failed = false
+    /// Bumps when a new extension is added, for the Add sheet to close.
+    private(set) var addedCount = 0
     /// Called after a change, to refresh the Music page's shelves.
     var changed: () -> Void = {}
 
@@ -1190,6 +1244,7 @@ struct MusicLXSourcesSection: View {
                 let item = try await work()
                 items = MusicExtensionLibrary.shared.extensions
                 message = added.contains(item.id) ? L10n.text("“%@” is already added.", item.name) : L10n.text("Added “%@”.", item.name)
+                if !added.contains(item.id) { addedCount += 1 }
                 changed()
             } catch { report(error) }
             busy = false
@@ -1208,7 +1263,7 @@ struct MusicExtensionsSection: View {
     @State private var model = MusicExtensionsModel()
     @State private var address = ""
     var body: some View {
-        TVSettingsSection(title: L10n.text("Music Extensions"), footer: [model.message, MusicExtensionsModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+        TVSettingsSection(footer: [model.message, MusicExtensionsModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
             ForEach(model.items) { item in
                 TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.detail(item), isOn: model.enabled(item))
                 TVSettingsAction(title: L10n.text("Remove “%@”", item.name), destructive: true) { model.remove(item) }
@@ -1265,8 +1320,6 @@ struct MusicExtensionsSection: View {
             if let message = model.message {
                 Text(message).font(.caption).foregroundStyle(model.failed ? Brand.amber : Color.secondary)
             }
-        } header: {
-            Text(L10n.text("Music Extensions"))
         } footer: {
             Text(MusicExtensionsModel.note)
         }

@@ -7,14 +7,14 @@ import TVCore
     /// The Mac and Apple TV list every kind at once, in rows; a phone or iPad starts on songs.
     /// Music extensions the listener imported search alongside the catalogs; with none, they answer nothing at once.
     #if os(macOS) || os(tvOS)
-    let musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog()], kind: .top)
+    let musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()], kind: .top)
     #else
-    let musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog()])
+    let musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     #endif
     let music = MusicPlaybackSession()
     /// The Music page's charts, playlists and new albums; fetched when that page first shows.
     /// The music extensions' library groups come after the catalogs' shelves.
-    let musicBrowse = MusicBrowseModel(sources: MusicBrowseModel.defaultSources() + [MusicExtensionCatalog()])
+    let musicBrowse = MusicBrowseModel(sources: MusicBrowseModel.defaultSources() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     let recommendationModel = RecommendationModel()
     /// The profile whose library is open (#1456). Everything below that is a `private(set) var` is that profile's, and
     /// `openProfile(_:)` replaces it with another's.
@@ -45,7 +45,11 @@ import TVCore
     private(set) var resumingHistoryID: String?
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
-    var subscription: Subscription?
+    var subscription: Subscription? {
+        didSet { refreshMusicSpiders() }
+    }
+    /// Bumps when a source is marked music or video (`SourceMediaKinds`), for menus and the Sources page.
+    private(set) var sourceKindsRevision = 0
     /// The address being typed in to add a subscription.
     var subscriptionAddress: String
     /// What to call the subscription being added; empty shows where it lives instead.
@@ -211,6 +215,9 @@ import TVCore
     /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
     /// result does.
     var agentSettingsAnchor: String?
+    /// A section of the Sources page another page sent the viewer to (Music Settings' Music Sources row): Sources scrolls
+    /// to `library.<anchor>` and clears it.
+    var sourcesAnchor: String?
     /// The page the app opens on, kept per profile; Watch Now when unset (#1673, #2008, #2246).
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
@@ -587,7 +594,7 @@ import TVCore
     /// other sources, for one whose streams turned out to be videos, and when the episode's details aren't at hand.
     private func listeningQueue(for channel: Channel) -> MusicQueue? {
         guard !playsAsVideo, let context = channel.historyContext, let catalog = catalog(for: channel),
-              AudioSources.isCandidate(catalog.client.site),
+              AudioSources.isCandidate(catalog.client.site, origin: catalog.client.origin),
               !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(context),
               let episode = context.episode(in: catalog.video.episodes) else { return nil }
         return AudioSources.queue(video: catalog.video, from: episode, site: catalog.client.site, origin: catalog.client.origin)
@@ -625,6 +632,14 @@ import TVCore
     /// The music player gets a source's streams from here, saves where a book is in the playback history, and hands
     /// an episode with a picture, or one it can't play, to the video player.
     private func setUpListening() {
+        NotificationCenter.default.addObserver(forName: SourceMediaKinds.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.sourceKindsRevision += 1
+                self.refreshMusicSpiders()
+            }
+        }
+        refreshMusicSpiders()
         // A book's intro and outro times are the profile's, as a series' are (#1486).
         music.skipDefaults = { [weak self] in self?.playbackDefaults ?? .standard }
         music.resolveSource = { [weak self] source in
@@ -656,6 +671,24 @@ import TVCore
                 self.playsAsVideo = false
             }
         }
+    }
+
+    /// The sources marked music, for the music search, the Music page's shelves and the music channels. Their shelves
+    /// are fetched again when the list changes.
+    func refreshMusicSpiders() {
+        let list = subscription.map { MusicSpiders.marked(in: $0) } ?? []
+        let before = MusicSpiders.shared.all.map(\.id)
+        MusicSpiders.shared.set(list)
+        // Only once the Music page has shown its shelves: at launch they load when the page first opens.
+        guard list.map(\.id) != before, !musicBrowse.sections.isEmpty else { return }
+        Task { await musicBrowse.reload(.spider) }
+    }
+
+    /// Marks a source music or video, or leaves it to its name. Marked music, a stream of it that once had a picture no
+    /// longer sends its episodes to the video player.
+    func setMediaKind(_ kind: SourceMediaKind, for site: Site, origin: URL) {
+        if kind == .music { AudioSourceVerdicts(defaults: playbackDefaults).forget(SourceMediaKinds.id(site, origin: origin)) }
+        SourceMediaKinds.set(kind, for: site, origin: origin)
     }
 
     /// An audiobook chapter that didn't play: its source lists the book's chapters again and listening goes on from them
@@ -823,7 +856,7 @@ import TVCore
                 let added = Set(LXSourceLibrary.shared.sources.map(\.id))
                 let source = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                 notice = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name)
-                    : L10n.text("Added the LX Music source “%@”. Music plays songs through it; manage it in Music Settings › LX Music Sources.", source.info.name)
+                    : L10n.text("Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music.", source.info.name)
             case .alist(let servers):
                 // AList servers are browsed in Cloud Files, not merged as sources.
                 let saved = try AListServers.add(servers)
@@ -2198,7 +2231,7 @@ import TVCore
     /// A watched episode of a listening source (#289) resumes in the music player. On an iPhone its watch page isn't
     /// opened first: the player covered it at once and left it behind, so the page flashed (#3407).
     func resumesInMusicPlayer(_ entry: PlaybackHistoryEntry, client: CatalogClient) -> Bool {
-        AudioSources.isCandidate(client.site) && !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(entry.context)
+        AudioSources.isCandidate(client.site, origin: client.origin) && !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(entry.context)
     }
 
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {

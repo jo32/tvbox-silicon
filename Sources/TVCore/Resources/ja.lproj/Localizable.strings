@@ -1492,7 +1492,7 @@
 "This file is not an LX Music source." = "このファイルは LX Music のカスタムソースではありません。";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "このソースは映匣が検索するカタログ（QQ Music、NetEase Cloud Music、Kuwo、Migu）のどれにも対応していません。";
 "The LX Music source did not start: %@" = "LX Music ソースを開始できませんでした: %@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels above, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "LX Music のカスタムソース用のスクリプトです。QQ Music、NetEase Cloud Music、Kuwo、Migu の曲について、上のチャンネルのあとで音声を問い合わせます。映匣には付属しません。信頼できるソースだけを追加してください。";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "LX Music のカスタムソース用のスクリプトです。QQ Music、NetEase Cloud Music、Kuwo、Migu の曲について、ミュージック設定のチャンネルのあとで音声を問い合わせます。映匣には付属しません。信頼できるソースだけを追加してください。";
 "Added “%@”." = "「%@」を追加しました。";
 "Remove “%@”" = "「%@」を削除";
 "Add from Address" = "アドレスから追加";
@@ -2249,7 +2249,7 @@
 "Subscription address updated." = "配信設定 URL を更新しました。";
 "File" = "ファイル";
 "Yingxia keeps its own copy of this file. Later changes to the original don't reach the app; open it again to update it." = "映匣はこのファイルのコピーを保存します。元のファイルを後で変更しても映匣には反映されません。更新するには、もう一度映匣で開いてください。";
-"Added the LX Music source “%@”. Music plays songs through it; manage it in Music Settings › LX Music Sources." = "LX Music ソース「%@」を追加しました。ミュージックはこのソースで曲を再生します。ミュージック設定 › LX Music カスタムソースで管理できます。";
+"Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music." = "LX Music ソース「%@」を追加しました。ミュージックはこのソースで曲を再生します。配信ソース › ミュージックで管理できます。";
 "This address is now an LX Music source. Add it again to play music through it." = "このアドレスは現在 LX Music ソースです。追加し直すとこのソースで音楽を再生できます。";
 "Use This Source" = "このソースを使用";
 "“%@” is already added." = "「%@」は追加済みです。";
@@ -3993,6 +3993,49 @@
 "Unread" = "未読";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
+"Music Sources" = "ミュージックのソース";
+"%lld servers" = "%lld 台のサーバ";
+"LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバは、ほかのソースと一緒に「配信ソース」ページにあります。";
+"LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージックは、ほかのソースと一緒に「配信ソース」ページにあります。";
+
+/* Spider Sources and music source pages */
+"Music Source" = "音楽ソース";
+"Video Source" = "動画ソース";
+"Use As %@" = "%@として使う";
+"Use As" = "用途";
+"A source marked as a music source plays in the music player, its songs show in Music search and its charts on the Music page, and it plays songs the channels and LX Music sources can't. Touch and hold any source on the Sources page and choose Use As." = "音楽ソースにしたソースは音楽プレーヤーで再生され、その曲は音楽の検索に、ランキングは音楽ページに表示されます。チャンネルや LX Music ソースで再生できない曲も、このソースで再生します。ソースページで任意のソースを長押しして「用途」を選んでください。";
+"No Music Sources Yet" = "音楽ソースはまだありません";
+"Suggested" = "おすすめ";
+"Named like music sources. Add one to use its search and charts in Music." = "名前が音楽ソースらしいソースです。追加すると、その検索とランキングを音楽で使えます。";
+"Stop Using “%@” for Music" = "「%@」を音楽に使うのをやめる";
+"Charts" = "ランキング";
+"Plays Songs" = "曲を再生";
+"Use As Video Source" = "動画ソースとして使う";
+"Remove from Music" = "音楽から削除";
+"Use “%@” for Music" = "「%@」を音楽に使う";
+"Choose File…" = "ファイルを選択…";
+"No LX Music Sources Yet" = "LX Music ソースはまだありません";
+"Add Source…" = "ソースを追加…";
+"Asked in This Order" = "この順に使います";
+"Add LX Music Source" = "LX Music ソースを追加";
+"The address of an LX Music custom source script (.js), or choose the file." = "LX Music カスタムソースのスクリプト（.js）のアドレス、またはファイルを選択します。";
+"Catalogs" = "カタログ";
+"Updating…" = "アップデート中…";
+"Remove “%@”?" = "「%@」を削除しますか？";
+"No Music Extensions Yet" = "音楽拡張機能はまだありません";
+"Add Extension…" = "拡張機能を追加…";
+"Extensions" = "拡張機能";
+"Add Music Extension" = "音楽拡張機能を追加";
+"The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file." = "Listenify 拡張機能（.js）または musicdl ソース（.py）のアドレス、またはファイルを選択します。";
+"Use This Extension" = "この拡張機能を使う";
+"Can Do" = "できること";
+"Remove Extension" = "拡張機能を削除";
+"Spider Sources" = "スパイダー音楽ソース";
+"Scripts that find a song's audio when the channels can't." = "チャンネルで見つからない曲の音声を探すスクリプトです。";
+"Scripts with their own charts, playlists and search." = "独自のランキング、プレイリスト、検索を持つスクリプトです。";
+"Sources from your subscriptions, used for music." = "サブスクリプションのソースを音楽に使います。";
+"Your own music on Navidrome and other Subsonic servers." = "Navidrome など Subsonic サーバ上の自分の音楽です。";
+"Music files in folders on this device." = "このデバイスのフォルダにある音楽ファイルです。";
 /* Source Variables › Cookies */
 "Cookies" = "Cookie";
 "Add Cookies" = "Cookieを追加";

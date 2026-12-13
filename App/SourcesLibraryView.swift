@@ -42,6 +42,8 @@ struct SourcesLibraryView: View {
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
+    /// The music extensions, read again with the page (their library isn't observed) for the Music section's row.
+    @State private var musicExtensions: [MusicExtension] = []
     #if !os(tvOS)
     /// Folders on this device (#2755), the one being removed, and what the system's picker is choosing: a folder to
     /// add, or a file to play.
@@ -163,6 +165,27 @@ struct SourcesLibraryView: View {
             proxy.scrollTo("library." + target, anchor: .top)
         }
         #endif
+        // Another page sent the viewer to a section here (Music Settings' Music Sources row): scroll to it, once.
+        .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
+            guard let anchor else { return }
+            store.sourcesAnchor = nil
+            #if os(tvOS)
+            // Apple TV keeps the focused control in view, which undid the scroll: pick the section's chip instead, so
+            // the page under the counts is that section.
+            if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
+                filterKey = kind.rawValue
+                return
+            }
+            #endif
+            filterKey = LibraryFilter.all.rawValue
+            #if !os(tvOS)
+            sourceQuery = ""
+            #endif
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + anchor, anchor: .top) }
+            }
+        }
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
@@ -178,7 +201,7 @@ struct SourcesLibraryView: View {
         #endif
         if shows(.accounts), !platformAccounts.isEmpty { accountSection }
         if shows(.live), hasLive { liveSection }
-        if shows(.music), !store.lxSources.isEmpty { musicSection }
+        if shows(.music), showsMusic { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
@@ -316,11 +339,13 @@ struct SourcesLibraryView: View {
         if store.subscriptions.contains(where: { !$0.enabled }) { kinds.append(.off) }
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
-        if !store.lxSources.isEmpty { kinds.append(.music) }
+        if showsMusic { kinds.append(.music) }
         if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
         return kinds
     }
+    /// Music's sources show while Music does, or while LX Music sources are added (they came with a subscription).
+    private var showsMusic: Bool { !store.hiddenSections.contains(.music) || !store.lxSources.isEmpty }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
     private var hasNovels: Bool { !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty }
 
@@ -675,11 +700,36 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// Where Music's songs come from (they were in Music Settings): a page for each kind, LX Music sources first with
+    /// each source's own row after it, as Live Plugins lists its plugins.
     private var musicSection: some View {
-        LibrarySection(id: "music", title: L10n.text("Music"), count: store.lxSources.count) {
+        let _ = store.sourceKindsRevision
+        let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
+        return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
             LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
-                ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0) }
+                ForEach(MusicSourceKind.shown) { kind in
+                    RouteLink { MusicSourcesPage(kind: kind) } label: {
+                        LibraryRow(symbol: kind.icon, tint: kind.tint, title: kind.title, value: musicValue(kind))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.music." + kind.rawValue)
+                    if kind == .lx { ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0) } }
+                }
             }
+        }
+    }
+
+    /// How many of a kind there are (and on), or nothing while there are none.
+    private func musicValue(_ kind: MusicSourceKind) -> String? {
+        let own = MusicOwnModel.shared
+        switch kind {
+        case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
+        case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
+        case .spiders:
+            let count = MusicSpiders.shared.all.count
+            return count == 0 ? nil : L10n.text("%lld on", count)
+        case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
+        case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
     }
 
@@ -874,6 +924,7 @@ struct SourcesLibraryView: View {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
+        musicExtensions = MusicExtensionLibrary.shared.extensions
         #if !os(tvOS)
         localFolders = LocalFolders.folders()
         #endif

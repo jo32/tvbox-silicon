@@ -1495,7 +1495,7 @@
 "This file is not an LX Music source." = "这不是洛雪音乐的自定义源脚本。";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "这个音源不支持映匣搜索的任何曲库（QQ 音乐、网易云音乐、酷我、咪咕）。";
 "The LX Music source did not start: %@" = "洛雪音源无法启动：%@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels above, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "为洛雪音乐“自定义源”编写的脚本。上面的通道之后才会向它们获取歌曲音频，适用于 QQ 音乐、网易云音乐、酷我和咪咕的歌曲。映匣不自带任何音源，请只添加你信任的音源。";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "为洛雪音乐“自定义源”编写的脚本。音乐设置里的通道之后才会向它们获取歌曲音频，适用于 QQ 音乐、网易云音乐、酷我和咪咕的歌曲。映匣不自带任何音源，请只添加你信任的音源。";
 "Added “%@”." = "已添加“%@”。";
 "Remove “%@”" = "移除“%@”";
 "Add from Address" = "从地址添加";
@@ -2252,7 +2252,7 @@
 "Subscription address updated." = "订阅地址已更新。";
 "File" = "文件";
 "Yingxia keeps its own copy of this file. Later changes to the original don't reach the app; open it again to update it." = "映匣会保存这个文件的副本。之后修改原文件不会同步到映匣；需要更新时，请再次用映匣打开它。";
-"Added the LX Music source “%@”. Music plays songs through it; manage it in Music Settings › LX Music Sources." = "已添加洛雪音源“%@”，音乐会通过它播放歌曲。可在“音乐设置 › 洛雪音乐自定义源”中管理。";
+"Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music." = "已添加洛雪音源“%@”，音乐会通过它播放歌曲。可在“点播源 › 音乐”中管理。";
 "This address is now an LX Music source. Add it again to play music through it." = "此地址现在是洛雪音源。重新添加即可通过它播放音乐。";
 "Use This Source" = "使用此音源";
 "“%@” is already added." = "“%@”已添加过。";
@@ -3993,6 +3993,49 @@
 "Unread" = "未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
+"Music Sources" = "音乐源";
+"%lld servers" = "%lld 个服务器";
+"LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展和音乐服务器都在“点播源”页面，和你的其他源放在一起。";
+"LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展、音乐服务器和本地音乐都在“点播源”页面，和你的其他源放在一起。";
+
+/* Spider Sources and music source pages */
+"Music Source" = "音乐源";
+"Video Source" = "视频源";
+"Use As %@" = "用作%@";
+"Use As" = "用作";
+"A source marked as a music source plays in the music player, its songs show in Music search and its charts on the Music page, and it plays songs the channels and LX Music sources can't. Touch and hold any source on the Sources page and choose Use As." = "标为音乐源的点播源会在音乐播放器里播放，它的歌曲出现在音乐搜索里，榜单出现在音乐页面，频道和洛雪音乐源放不了的歌也会交给它。在“点播源”页面长按任意源，选择“用作”。";
+"No Music Sources Yet" = "还没有音乐源";
+"Suggested" = "建议";
+"Named like music sources. Add one to use its search and charts in Music." = "名字像音乐源的源。添加后，它的搜索和榜单会出现在音乐里。";
+"Stop Using “%@” for Music" = "不再将“%@”用作音乐源";
+"Charts" = "榜单";
+"Plays Songs" = "播放歌曲";
+"Use As Video Source" = "改为视频源";
+"Remove from Music" = "从音乐移除";
+"Use “%@” for Music" = "将“%@”用作音乐源";
+"Choose File…" = "选择文件…";
+"No LX Music Sources Yet" = "还没有洛雪音乐源";
+"Add Source…" = "添加源…";
+"Asked in This Order" = "按此顺序使用";
+"Add LX Music Source" = "添加洛雪音乐源";
+"The address of an LX Music custom source script (.js), or choose the file." = "洛雪音乐自定义源脚本（.js）的地址，或选择文件。";
+"Catalogs" = "曲库";
+"Updating…" = "正在更新…";
+"Remove “%@”?" = "移除“%@”？";
+"No Music Extensions Yet" = "还没有音乐扩展";
+"Add Extension…" = "添加扩展…";
+"Extensions" = "扩展";
+"Add Music Extension" = "添加音乐扩展";
+"The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file." = "Listenify 扩展（.js）或 musicdl 源（.py）的地址，或选择文件。";
+"Use This Extension" = "使用此扩展";
+"Can Do" = "功能";
+"Remove Extension" = "移除扩展";
+"Spider Sources" = "爬虫音乐源";
+"Scripts that find a song's audio when the channels can't." = "频道找不到歌曲音频时，由这些脚本来找。";
+"Scripts with their own charts, playlists and search." = "自带榜单、歌单和搜索的脚本。";
+"Sources from your subscriptions, used for music." = "订阅里用来听音乐的点播源。";
+"Your own music on Navidrome and other Subsonic servers." = "你在 Navidrome 等 Subsonic 服务器上的音乐。";
+"Music files in folders on this device." = "此设备文件夹中的音乐文件。";
 /* Source Variables › Cookies */
 "Cookies" = "Cookie";
 "Add Cookies" = "添加 Cookie";

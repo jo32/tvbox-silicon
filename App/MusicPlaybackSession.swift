@@ -207,6 +207,7 @@ typealias MusicTrack = TVCore.MusicTrack
     @ObservationIgnored var trackWidened: ((MusicTrack) -> Void)?
     /// Songs without a cover already looked up in the other catalogs, so a replay doesn't search again.
     @ObservationIgnored private var coverLookups: Set<String> = []
+    @ObservationIgnored private var musicSourceLookups: Set<String> = []
     /// Saves where a TVBox episode is under its book, as the video player saves a series.
     @ObservationIgnored var recordSource: ((MusicSourceEpisode, Double, Double) -> Void)?
     /// The stream of the TVBox episode playing.
@@ -935,6 +936,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func widen(after selection: MusicPlaybackSelection) {
         guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
+        findOnMusicSources()
         guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         Task { [weak self] in
@@ -942,6 +944,29 @@ typealias MusicTrack = TVCore.MusicTrack
             guard let wider = await finder.find(bare), let self else { return }
             Diagnostics.shared.record(.info, "music", "song widened: cover=\(wider.artwork != nil) catalogs=\(wider.ids.count)")
             self.adopt(wider)
+        }
+    }
+
+    /// The listener's music sources (spider sources used as music) are asked for the playing song by title and artist
+    /// as soon as it plays, so they are in the Channels list to choose even when another channel played it first. The
+    /// resolver only asks them once every channel has failed. Kept to this playback: a source's own ID is not saved with
+    /// the song, as a source can be removed or turned back into a video source.
+    private func findOnMusicSources() {
+        guard let current = track, current.ids[.spider] == nil, !MusicSpiders.shared.all.isEmpty,
+              musicSourceLookups.insert(current.id).inserted else { return }
+        let finder = MusicCompanionFinder(catalogs: [MusicSpiderCatalog()])
+        Task { [weak self] in
+            guard let wider = await finder.find(current), let self, var selection = self.selection,
+                  selection.track.id == wider.id, let id = wider.ids[.spider] else { return }
+            var fuller = selection.track
+            fuller.ids[.spider] = id
+            let known = Set([selection.candidate.id] + selection.attempts.map(\.candidate.id) + selection.untried.map(\.id))
+            let more = MusicResolver(preferences: self.preferences).candidates(for: fuller).filter { !known.contains($0.id) }
+            guard !more.isEmpty else { return }
+            selection.untried += more
+            selection.track = fuller
+            self.selection = selection
+            Diagnostics.shared.record(.info, "music", "music sources offer the playing song: \(more.count)")
         }
     }
 

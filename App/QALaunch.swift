@@ -190,6 +190,35 @@ enum QALaunch {
         // `-qaMusicDemo <n>` plays n made-up songs, all on this device (App/MusicQADemo.swift).
         #if DEBUG
         MusicQADemo.start(store)
+        // `-qaMusicSpider <source key>`: marks that source music, then logs its search, its Music page shelves, a chart's
+        // songs and the first song's address ("QA spider" lines), as the music catalog and channel get them.
+        if let key = UserDefaults.standard.string(forKey: "qaMusicSpider"), let config = store.subscription,
+           let site = config.sites.first(where: { $0.key == key }) {
+            store.setMediaKind(.music, for: site, origin: config.origin)
+            Task.detached {
+                let catalog = MusicSpiderCatalog()
+                do {
+                    let found = try await catalog.search("晴天", page: 1)
+                    NSLog("QA spider search: %d %@", found.count, found.prefix(3).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                    let shelves = try await catalog.browseSections()
+                    NSLog("QA spider shelves: %@", shelves.map { "\($0.title) (\($0.collections.count))" }.joined(separator: " | "))
+                    if let chart = shelves.first?.collections.first {
+                        let songs = try await catalog.tracks(of: chart)
+                        NSLog("QA spider chart %@: %d %@", chart.title, songs.count, songs.prefix(3).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                        if let first = songs.first, let id = first.ids[.spider], let provider = MusicSpiderProvider() {
+                            let stream = try await provider.resolve(id, platform: .spider, quality: .high)
+                            NSLog("QA spider resolve: %@", stream.url.host() ?? "-")
+                        }
+                    }
+                    if let lists = shelves.dropFirst().first?.collections.first {
+                        let songs = try await catalog.tracks(of: lists)
+                        NSLog("QA spider playlist %@: %d %@", lists.title, songs.count, songs.prefix(2).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                    }
+                } catch {
+                    NSLog("QA spider failed: %@", String(describing: error))
+                }
+            }
+        }
         #endif
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
         AppLock.shared.startQA(store)
@@ -745,6 +774,14 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
+            // `-qaPage music-sources:<lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            case "music-sources":
+                if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
+            #if !os(tvOS)
+            // `-qaPage music-lx-detail`: the first LX Music source's own page.
+            case "music-lx-detail":
+                if let first = LXSourceLibrary.shared.sources.first { MusicLXSourceDetail(model: MusicLXSourcesModel(), id: first.id) }
+            #endif
             case "danmaku-list": QADanmakuList()
             case "danmaku-settings": QADanmakuSettings()
             case "danmaku-panel": QADanmakuPanel()
@@ -795,7 +832,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 
