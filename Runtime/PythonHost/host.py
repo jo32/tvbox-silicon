@@ -324,12 +324,12 @@ def refuse_private_script(path, text=None):
         raise RuntimeError('This is a Yingxia private script: only the Yingxia app opens it. Run the original .py file instead.')
 
 
-def load_source(name, path, session, dependency=None, text=None):
+def load_source(name, path, session, dependency=None, text=None, importer=None):
     if dependency is None:
         refuse_private_script(path, text)
     loader = SourceFileLoader(name, path) if text is None else OpenedSourceLoader(name, path, text)
     module = module_from_spec(spec_from_loader(name, loader))
-    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
+    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=importer or session.import_dependency)
     with session.module_lock:
         if session.modules_closed:
             raise RuntimeError('Source modules are closed')
@@ -595,14 +595,17 @@ class Session:
         if process_wide:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
-        self.runtime.proxy_url = self.start_proxy()
+        self.music = request.get('kind') == 'musicdl'
+        if not self.music:
+            self.runtime.proxy_url = self.start_proxy()
         try:
             with self.owning():
                 self.spider = self.initialize()
         except BaseException:
             try:
-                self.server.shutdown()
-                self.server.server_close()
+                if self.server:
+                    self.server.shutdown()
+                    self.server.server_close()
             finally:
                 self.close_executors()
                 self.close_modules()
@@ -706,6 +709,11 @@ class Session:
                 text = request['source'] = file.read()
             with contextlib.suppress(OSError):
                 os.remove(request['script'])
+        if self.music:
+            from base.music import MusicSource, MusicImports
+            imports = MusicImports(self, load_source)
+            module = load_source(self.module_name, request['script'], self, text=text, importer=imports)
+            return MusicSource(module, self.profile)
         module = load_source(self.module_name, request['script'], self, text=text)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
@@ -819,6 +827,15 @@ class Session:
     def respond(self, params):
         spider = self.spider
         record_failure(None)
+        if self.music:
+            from base.music_client import SearchFailure
+            try:
+                result = spider.call(params['function'], json.loads(params['argument']))
+            except SearchFailure:
+                if failure := recorded_failure():
+                    raise failure from None
+                raise
+            return {'result': json.dumps(result, ensure_ascii=False, allow_nan=False)}
         if 'play' in params:
             result = spider.playerContent(params.get('flag') or '', params['play'], [])
         elif 'ids' in params:

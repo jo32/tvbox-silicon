@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.50",
+          "buildVersion": "89",
+          "date": "2026-12-13",
+          "localizedDescription": "• 朗读\n\n• Read Aloud",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.50/Yingxia-1.8.50-ios.ipa",
+          "size": 234214482,
+          "sha256": "3ba7072400ffdf8b234323d8b51fe66687874253d0240016beb70dc7d89bca0a",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.49",
           "buildVersion": "88",
           "date": "2026-12-13",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.46/Yingxia-1.8.46-ios.ipa",
           "size": 215778610,
           "sha256": "0e67801e71a86b6874d3c8eff5b26b6a9b4a333960201549c1115aceb0fddcea",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.45",
-          "buildVersion": "84",
-          "date": "2026-12-09",
-          "localizedDescription": "• 无损音轨保持无损\n• 更整洁的“现在观看”\n• 小说阅读器\n• 音乐\n• 播放器\n• 其他修复\n\n• Lossless Sound Stays Lossless\n• A Tidier Watch Now\n• Novel Reader\n• Music\n• Player\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.45/Yingxia-1.8.45-ios.ipa",
-          "size": 214091951,
-          "sha256": "fb18200e39c6ed0cb1d50199a30be9d84b240b1217244cbe383fdf5b9adc8418",
           "minOSVersion": "17.0"
         }
       ],

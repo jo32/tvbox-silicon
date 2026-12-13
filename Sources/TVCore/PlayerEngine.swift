@@ -1,0 +1,27 @@
+import Foundation
+
+/// Which engine plays a video (`Docs/mpv-player-plan.md`), picked in the player's menu and kept for the next video.
+public enum PlayerEngine: String, CaseIterable, Sendable {
+    /// mpv for a file AVPlayer can only show converted (HDR on a screen that shows no HDR); AVPlayer for the rest,
+    /// so Dolby Vision, Atmos and AirPlay keep working.
+    case automatic
+    /// AVPlayer for everything, as before mpv: such files play converted.
+    case avPlayer = "avplayer"
+    /// mpv for every file the app repackages (MKV and the other formats AVPlayer can't open itself).
+    case mpv
+
+    public static let key = "player.engine"
+
+    public static var current: PlayerEngine {
+        get { UserDefaults.standard.string(forKey: key).flatMap(PlayerEngine.init(rawValue:)) ?? .automatic }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+
+    public var title: String {
+        switch self {
+        case .automatic: L10n.text("Automatic")
+        case .avPlayer: "AVPlayer"
+        case .mpv: "mpv"
+        }
+    }
+}

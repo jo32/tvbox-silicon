@@ -1,7 +1,50 @@
 # mpv as a second player engine (proposal)
 
-Status: **proposal, waiting for the owner's decisions** (see "Decisions needed" at the end). Nothing here is built
-yet. Written 2026-12-13 from `main` 07117c8e2.
+Status: **in progress** on `feature/mpv-engine-spike`, built with the recommended answers to "Decisions needed"
+(hybrid, one FFmpeg, the app's own glass bar on Apple TV, no visible setting). Written 2026-12-13 from `main`
+07117c8e2.
+
+## Progress
+
+- **Phase 0, done.** `Scripts/build-apple-mpv.sh` builds libmpv 0.41.0 + libplacebo against our FFmpeg and libass for
+  all six slices (about 4 MB a slice). On 客厅 (Apple TV 4K, SDR mode) a 4K60 HDR10 HEVC file plays at 3840×2160
+  with VideoToolbox, 0 dropped frames in 90 s, CPU 17–24 %, 378–535 MB, seeks 85–189 ms; today's path converts it
+  to 1080p. Not measured yet: Jo32iPhone, the Mac, heat over a whole film, the app's size change.
+- **Engine choice, working.** Instead of a `PlayerEngine` protocol over all of `PlaybackSession`, the session hands
+  a file to mpv where the repackager would convert its picture from HDR to SDR (`Remux.convertsHDRPicture`, not
+  Dolby Vision 5): the repackager gives up its byte source (`Remux.handOff`) and mpv reads it through
+  `mpv_stream_cb` (`MPVPlayer.load(_:name:start:)`), so drive links, headers and link renewal stay as they are.
+  `MPVPlayback` owns the core; `PlaybackSession.mpv` routes play/pause, skips, jumps, speed, volume, history, end of
+  file and Now Playing to it. If mpv fails before its first frame, the file plays converted through AVPlayer as
+  before. Everything else stays on AVPlayer, unchanged.
+- **Views.** iPhone, iPad and Mac show `MPVSurface` over the empty AVPlayer layer, under their own controls, and the
+  seek bar follows mpv (`PlayerClock.attach(_: MPVPlayback)`). Apple TV keeps AVPlayerViewController and all its
+  controls (transport bar, scrubbing, info tabs, the app's menus, Skip Intro): mpv's layer sits in its
+  `contentOverlayView`, and the player plays `MPVStandInItem`, a silent black clip as long as the film (two frames,
+  written to Caches). `MPVStandInSync` keeps the two together: mpv is the clock, and AVKit's play, pause, speed and
+  jumps go to mpv. (A one-second clip stretched in an `AVMutableComposition` plays on the Mac, but tvOS refuses it,
+  -12780.) Never call mpv synchronously on the main thread before its first frame: on tvOS `vo_avfoundation` waits
+  on the main thread while it starts, so `MPVPlayer` sends commands and settings asynchronously.
+- **Player Engine menu.** Automatic (mpv only where AVPlayer would convert the picture), AVPlayer, or mpv (every file
+  the app repackages), in the player's menu on every platform (Apple TV: More). Kept in `PlayerEngine.current`; the
+  episode reopens in the new engine where it was, only when the engine really changes. While a file is read to
+  choose, the player says "Reading the video"; "Repackaging" only when AVPlayer plays it repackaged.
+- **QA flags (Debug).** `-qaEngine av` keeps those files on AVPlayer; `-qaEngine mpv` sends every repackaged file to
+  mpv; `-qaEngine spike` is the phase 0 measuring view; `-qaMPVSeeks 30,-20,40` skips through the session;
+  `-qaMPVTrace 1` logs the stream's reads and mpv's verbose log.
+- **Subtitles and audio tracks.** mpv lists the file's tracks (`track-list` → `MPVTrack`, named as `TrackLabel`
+  names AVPlayer's options) and draws the file's own subtitles itself, text and PGS (zlib is on, so compressed
+  Matroska tracks play). The Subtitles and Audio menus on iPhone, iPad and Mac list mpv's tracks while it plays;
+  on Apple TV they are menus in AVKit's transport bar. Picks are remembered and restored through
+  `AudioChoice` and `SubtitleChoice`, the same records AVPlayer uses, so a pick in one engine applies in the other.
+  Subtitle files the app draws itself follow mpv's clock, and the file's own subtitles turn off while one shows;
+  the subtitle delay applies to mpv's. `-qaMPVPick sub:1,audio:2` (Debug) drives them.
+  Not yet: the subtitle style settings (size, colour, position) for the subtitles mpv draws, a second subtitle
+  line from the file's own tracks, and AI translation of them.
+- **Not done yet:** picture in picture, the frame tap for Smooth Motion / Sharper Picture,
+  scrub previews (black on Apple TV: they come from the stand-in), next-episode prefetch, frame-rate matching for
+  mpv, skipping the repackager's read when the engine is mpv, and asking for the tone-mapped plan up front on an SDR Apple TV (today the
+  first AVPlayer attempt is refused, about 0.7 s, before mpv takes over).
 
 ## 中文摘要
 

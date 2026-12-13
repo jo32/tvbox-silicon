@@ -35,6 +35,9 @@ BUILD=${1:?usage: Scripts/testflight-upload.sh <build> [--no-upload]}
 UPLOAD=1
 [ "${2:-}" = "--no-upload" ] && UPLOAD=0
 [[ $BUILD =~ ^[0-9]+$ ]] || { echo "build must be a number: $BUILD" >&2; exit 1; }
+# Inject the private-script key vault (Docs/PRIVATE_SCRIPTS.md) so these builds can open .yxpy/.yxjs scripts.
+# No-op (keeps the stub) without the private material; the per-scheme check further down then fails loudly.
+Scripts/generate-script-vault.sh
 ICLOUD=${ICLOUD:-1}
 APPLE_SIGN_IN=${APPLE_SIGN_IN:-0}
 # Config/<file> for the Apple TV app; Config/iOS/<file> (the same plus the widgets' App Group) for iPhone and iPad.
@@ -76,9 +79,11 @@ if ! { Scripts/build-java-host.sh && Scripts/sync-apple-javahost.sh iphoneos app
   exit 1
 fi
 
-echo "== FFmpeg and libass"
+echo "== FFmpeg, libass and mpv"
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
+Scripts/build-apple-sherpa-onnx.sh
+Scripts/build-apple-mpv.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
@@ -164,8 +169,9 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     { echo "$scheme does not export JIMAGE_Open: its global symbols were stripped" >&2; exit 1; }
   # Early OS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52).
   Scripts/check-weak-imports.sh "$archive/Products/Applications/$scheme.app/$scheme"
-  # A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): Scripts/embed-script-keys.py found the keys.
-  [ -s "$archive/Products/Applications/$scheme.app/ScriptKeys.dat" ] || { echo "error: no private-script keys in $scheme (~/.config/yingxia/script-keys); see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
+  # A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): the build-injected key vault was generated
+  # (Scripts/generate-script-vault.sh, run before xcodebuild).
+  Scripts/generate-script-vault.sh --check >/dev/null || { echo "error: no private-script key vault embedded in $scheme; run Scripts/generate-script-vault.sh before building; see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
   # tvOS 17 Apple TVs quit at launch when a required SwiftUI symbol is missing (#634).
   if [ "$platform" = tvOS ]; then Scripts/check-tvos17-symbols.sh "$archive/Products/Applications/$scheme.app/$scheme"; fi
 

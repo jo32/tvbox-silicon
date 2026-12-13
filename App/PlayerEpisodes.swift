@@ -61,18 +61,21 @@ struct PlayerEpisodesSheet: View {
     /// The Episodes button's symbol, which the player's wait also shows when another line may be faster.
     static let symbol = "rectangle.stack"
 
-    /// A video of several episodes, or of several lines.
+    /// A video of several episodes, or of several lines. A Cloud Files folder's files count too (#6320): Previous
+    /// and Next already step through them, as they step through a saved show's episodes, but 选集 never offered
+    /// the folder, so a local series could only be walked one file at a time.
     @MainActor static func offered(for channel: Channel, in store: Store) -> Bool {
         if channel.url.scheme == DownloadLibrary.scheme {
             return DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url).count > 1
         }
+        if let folder = store.folder(for: channel) { return folder.files.count > 1 }
         return (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
     }
 
     /// The episode playing now: the next one may have started by itself while the sheet was open.
     private var playing: Channel {
         store.playing.flatMap {
-            $0.url.scheme == DownloadLibrary.scheme || store.catalog(for: $0) != nil ? $0 : nil
+            $0.url.scheme == DownloadLibrary.scheme || store.folder(for: $0) != nil || store.catalog(for: $0) != nil ? $0 : nil
         } ?? channel
     }
 
@@ -90,6 +93,8 @@ struct PlayerEpisodesSheet: View {
                     } else {
                         Color.clear.onAppear { dismiss() }
                     }
+                } else if let folder = store.folder(for: playing), folder.files.count > 1 {
+                    folderContent(folder)
                 } else if let catalog = store.catalog(for: playing) {
                     content(catalog)
                 } else {
@@ -194,6 +199,76 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityValue(item.source.flag)
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
                 .accessibilityIdentifier("player.episodes.cached.\(item.id)")
+            }
+        }
+        .scrollTargetLayout()
+    }
+
+    /// A Cloud Files folder's files (#6320), as `cachedContent` lists a saved show's episodes: the folder's name,
+    /// 倒序, pages for a long folder, and the file playing marked. Picking one plays it as the folder's page does,
+    /// resuming where it was left.
+    private func folderContent(_ folder: CloudFilesFolder) -> some View {
+        let items = folder.files
+        let current = playing.historyContext?.episodeID
+        let pages = EpisodePages.pages(count: items.count)
+        let index = current.flatMap { current in items.firstIndex { $0.id == current } }
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+
+        return ScrollView {
+            EpisodePagesColumn {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(folder.name).font(.headline).lineLimit(1)
+                    Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button { reversesEpisodes.toggle() } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
+                            .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Reverse Order"))
+                    .accessibilityLabel(L10n.text("Reverse Order"))
+                    .accessibilityAddTraits(reversesEpisodes ? .isSelected : [])
+                }
+            } tabs: {
+                if let shownPage { pageTabs(pages, shownPage) }
+            } grid: {
+                folderGrid(shownPage.map { Array(items[pages[$0]]) } ?? items, in: folder, current: current)
+            }
+            .padding(16)
+        }
+        .modifier(OpensAtEpisode(current))
+        .id("folder|\(shownPage ?? -1)")
+    }
+
+    private func folderGrid(_ items: [CloudFile], in folder: CloudFilesFolder, current: String?) -> some View {
+        let titles = Dictionary(items.map { ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.name))) },
+                                uniquingKeysWith: { first, _ in first })
+        // Sized as the cached sheet's tiles are (`cachedGrid`).
+        let short = (titles.values.map(\.count).max() ?? 0) <= 6
+        let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.name, withDetail: false) }
+        let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
+        let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
+        let shown = reversesEpisodes ? items.reversed() : items
+        let columns = rows ? [GridItem(.flexible(), alignment: .top)]
+            : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(shown) { file in
+                let title = titles[file.id] ?? file.name
+                let isCurrent = file.id == current
+                Button {
+                    guard !isCurrent else { dismiss(); return }
+                    picked = true
+                    store.playFile(file, in: folder)
+                } label: {
+                    EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                }
+                .buttonStyle(.plain)
+                .id(file.id)
+                .accessibilityLabel(file.name)
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                .accessibilityIdentifier("player.episodes.folder.\(file.id)")
             }
         }
         .scrollTargetLayout()

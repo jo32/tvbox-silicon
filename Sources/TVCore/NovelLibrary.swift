@@ -219,6 +219,42 @@ public enum NovelSearchDimension: String, CaseIterable, Sendable {
     case title, author
 }
 
+/// How closely a novel search filters the answers a source returns.
+public enum NovelSearchMode: String, CaseIterable, Sendable {
+    case fuzzy, exact
+}
+
+/// Pure matching policy shared by novel search and its tests.
+public struct NovelSearchMatcher: Sendable {
+    private let keyword: String
+    private let normalizedKeyword: String
+    private let dimension: NovelSearchDimension
+    private let mode: NovelSearchMode
+
+    public init(keyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+        self.init(keyword: keyword, normalizedKeyword: NovelBook.normalized(keyword), dimension: dimension, mode: mode)
+    }
+
+    init(keyword: String, normalizedKeyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+        self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.normalizedKeyword = normalizedKeyword
+        self.dimension = dimension
+        self.mode = mode
+    }
+
+    public func matches(name: String, author: String) -> Bool {
+        switch mode {
+        case .fuzzy:
+            guard dimension == .author else { return true }
+            return NovelBook.normalizedAuthor(author).contains(normalizedKeyword)
+        case .exact:
+            guard !keyword.isEmpty else { return true }
+            let value = dimension == .title ? name : author
+            return value.localizedCaseInsensitiveContains(keyword)
+        }
+    }
+}
+
 /// Books from their sources, through NovelRuntime, with tables of contents and chapters kept on disk.
 public actor NovelBooks {
     public static let shared = NovelBooks()
@@ -267,14 +303,15 @@ public actor NovelBooks {
     /// dimension (#2974), only answers whose author matches are kept, and the rank is by author match instead: a
     /// source's search takes only one keyword, so the client can only filter what the sources return for it.
     public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String,
-                                         dimension: NovelSearchDimension = .title) {
+                                         dimension: NovelSearchDimension = .title, mode: NovelSearchMode = .fuzzy) {
         // This runs on the main thread after every source's answer. Each title is normalized once, not again for every
         // comparison: with a few thousand results from a few hundred sources that took seconds per answer, and the
         // watchdog ended the app (1b60dff9c5c8).
         let wanted = NovelBook.normalized(keyword)
+        let matcher = NovelSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
         var position = Dictionary(hits.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty {
-            if dimension == .author, !NovelBook.normalizedAuthor(book.author).contains(wanted) { continue }
+        for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty
+            && matcher.matches(name: book.name, author: book.author) {
             let hit = NovelSearchHit(books: [book])
             if let index = position[hit.id] {
                 if !hits[index].books.contains(where: { $0.sourceKey == book.sourceKey }) { hits[index].books.append(book) }
