@@ -51,6 +51,10 @@ struct MangaRepositoryNameTests {
     @Test func syncCarriesTheNameAndOldPlacesStillRead() throws {
         let old = try JSONDecoder().decode(SyncedMangaRepository.self, from: Data("2".utf8))
         #expect(old == SyncedMangaRepository(name: nil, rank: 2))
+        // Without a name it still goes up as the bare place older builds read.
+        #expect(String(decoding: try JSONEncoder().encode(SyncedMangaRepository(name: nil, rank: 3)), as: UTF8.self) == "3")
+        let named = try JSONEncoder().encode(SyncedMangaRepository(name: "Mine", rank: 1))
+        #expect(try JSONDecoder().decode(SyncedMangaRepository.self, from: named) == SyncedMangaRepository(name: "Mine", rank: 1))
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try #require(URL(string: "https://example.com/comics/index.json"))

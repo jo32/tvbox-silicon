@@ -328,9 +328,16 @@ public struct SyncedMangaRepository: Codable, Equatable, Sendable {
                   rank: try box.decode(Int.self, forKey: .rank))
     }
 
+    /// A nameless list goes up as the place alone, as older builds send and read it: they cannot read a
+    /// copy holding names and leave it alone, so only lists that have a name stop syncing to them.
     public func encode(to encoder: Encoder) throws {
+        guard let name else {
+            var single = encoder.singleValueContainer()
+            try single.encode(rank)
+            return
+        }
         var box = encoder.container(keyedBy: CodingKeys.self)
-        try box.encodeIfPresent(name, forKey: .name)
+        try box.encode(name, forKey: .name)
         try box.encode(rank, forKey: .rank)
     }
 }
