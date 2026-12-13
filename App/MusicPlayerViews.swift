@@ -626,7 +626,7 @@ struct MusicSettingsView: View {
             }
             MusicOnlineLyricsSection { editingLyricsMirror = true }
             MusicLyricsServerSection { editingLyricsServer = true }
-            MusicLXSourcesSection()
+            NeteaseAccountSection(); MusicLXSourcesSection()
             MusicExtensionsSection()
             MusicServersSection()
         }
@@ -730,7 +730,7 @@ struct MusicSettingsView: View {
                 #endif
                 MusicOnlineLyricsSection { editingLyricsMirror = true }
                 MusicLyricsServerSection { editingLyricsServer = true }
-                MusicLXSourcesSection()
+                NeteaseAccountSection(); MusicLXSourcesSection()
                 MusicExtensionsSection()
                 MusicServersSection()
                 MusicLocalFoldersSection()
