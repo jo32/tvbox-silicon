@@ -34,4 +34,14 @@ public struct SilentStall: Sendable, Equatable {
 
     /// Forgets the wait (a new item, a reopening).
     public mutating func reset() { since = nil; bytes = -1 }
+
+    /// Whether a quiet stream at `url` is reopened where it was: a drive file (`CloudStreams`), an episode with other lines
+    /// to move on to, and a file streamed straight from a server (#6493: an Apple TV MP4 whose server stopped sending
+    /// every ten minutes or so played on only once the episode was opened again). Addresses on this device (plugin
+    /// proxies, the remuxer, the local media server) have their own recovery and are left to it.
+    public static func watches(_ url: URL, lines: Int) -> Bool {
+        if url.scheme == CloudStreams.scheme || lines > 1 { return true }
+        guard url.scheme == "http" || url.scheme == "https", url.host() != nil else { return false }
+        return !LoopbackPlaylist.isLoopback(url)
+    }
 }

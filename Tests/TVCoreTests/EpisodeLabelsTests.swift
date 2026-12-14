@@ -141,3 +141,18 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
                     Episode(id: "a2", name: "Show.4K.02.mkv", address: "3", flag: "A")]
     #expect(EpisodeLabels.labels(episodes, language: "zh-Hans") == ["a1": "第1集", "a2": "第2集"])
 }
+
+@Test func episodeKeysForThePickerCards() {
+    // #6279: variety shows name episodes by date and issue, and the two halves differ only in 上/下.
+    #expect(EpisodeLabels.key("[1.4GB]2026.11.12-第5期下.mp4「HHYQ」") == "第5期下")
+    #expect(EpisodeLabels.key("[5.4GB]13-第08期（上）：马天宇主动加张萌好友.mp3【HOUHUIYOUQI/4K XIN】") == "第8期上")
+    #expect(EpisodeLabels.key("第十二集 重逢") == "第12集")
+    #expect(EpisodeLabels.key("[2.1GB]Show.S01E05.2160p.WEB-DL.mkv") == "S1E5")
+    #expect(EpisodeLabels.key("Show.EP12.1080p.mkv") == "E12")
+    #expect(EpisodeLabels.key("[906.8MB]20230730.mp4【第1季】") == "2023.07.30")
+    #expect(EpisodeLabels.key("2026-12-04 先出发再说 精华版") == "2026.12.04")
+    #expect(EpisodeLabels.key("测试剧.彩蛋花絮.加长版A.2160p.WEB-DL.DDP5.1.mkv") == nil)
+    #expect(EpisodeLabels.cardName("[1.4GB]2026.11.12-第5期下.mp4「HHYQ」") == "2026.11.12-第5期下")
+    #expect(EpisodeLabels.cardName("[2.1GB]Show.S01E05.mkv【太阳鱼】") == "Show.S01E05")
+    #expect(EpisodeLabels.cardName("第1集") == "第1集")
+}
