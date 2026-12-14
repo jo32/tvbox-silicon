@@ -406,7 +406,7 @@ struct SourcesLibraryView: View {
                                     if group.kind == .telegram {
                                         ForEach(group.sites) { site in
                                             if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
-                                                Menu(entry.title) { subscriptionMenu(entry) }
+                                                Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
                                             }
                                         }
                                     }
