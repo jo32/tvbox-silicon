@@ -384,13 +384,14 @@ struct CatalogRatings: View {
         return result
     }
 
-    /// TMDB's episodes for picture tiles: when its season lines up with most of the line's episodes and TMDB has a
-    /// picture to show. An episode without its own still (TMDB is often days behind on a show still airing, and many
+    /// TMDB's episodes for picture tiles: when TMDB lined up any of the line's episodes and has a picture to
+    /// show (#6537). An episode without its own still (TMDB is often days behind on a show still airing, and many
     /// shows have none) shows the show's backdrop with its number, as other players do. Empty for the small chips.
     func episodeTiles(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
         let mapped = episodes(items)
-        guard items.count > 1, mapped.count * 2 >= items.count,
-              mapped.values.contains(where: { $0.still != nil }) || !episodeBackdrops.isEmpty else { return [:] }
+        guard TMDBMatch.showsEpisodeTiles(itemCount: items.count, mappedCount: mapped.count,
+                                          hasPicture: mapped.values.contains(where: { $0.still != nil }) || !episodeBackdrops.isEmpty)
+        else { return [:] }
         return mapped
     }
 
