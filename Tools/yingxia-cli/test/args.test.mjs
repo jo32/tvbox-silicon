@@ -57,3 +57,16 @@ test('a boolean flag rejects a value that is neither true nor false', () => {
     assert.throws(() => parse(['--json=banana'], spec), /--json must be true or false/);
     assert.throws(() => parse(['--no-json=false'], spec), /--no-json does not take a value/);
 });
+
+test('extra positional arguments are rejected, not silently ignored', () => {
+    // check good.json does-not-exist.json checked only the first file and exited
+    // green; update chek (no dashes) fell through to a real install.
+    const one = { ...spec, maxPositional: 1 }, none = { ...spec, maxPositional: 0 };
+    assert.deepEqual(parse(['sub.json', '--json'], one).positional, ['sub.json']);
+    assert.throws(() => parse(['good.json', 'missing.json'], one), /unexpected extra argument: missing\.json/);
+    assert.throws(() => parse(['--', 'a', 'b'], one), /unexpected extra argument: b/);
+    assert.deepEqual(parse(['--check'], none).options, { check: true });
+    assert.throws(() => parse(['chek'], none), /unexpected argument: chek/);
+    // commands without a limit (encrypt, run) keep every positional
+    assert.deepEqual(parse(['a', 'b', 'c'], spec).positional, ['a', 'b', 'c']);
+});
