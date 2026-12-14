@@ -1241,6 +1241,19 @@ private struct PlayerSurface: NSViewRepresentable {
         if let request = policy.setStandalonePlayer(active) { apply(request) }
     }
 
+    /// Landscape the way the phone is held when it is held sideways. Asked for either landscape, UIKit turned the screen
+    /// to one side first and then, following the phone, to the other: turned to the right, a watch page's video went
+    /// left and then right (#6694). Held upright (the rotate button), either side, as before. The lock still allows
+    /// both (`mask`), so turning the phone over later follows it.
+    private static var landscapeFacingDevice: UIInterfaceOrientationMask {
+        switch UIDevice.current.orientation {
+        // A device turned left shows its interface turned right, and the other way round (UIKit's own naming).
+        case .landscapeLeft: .landscapeRight
+        case .landscapeRight: .landscapeLeft
+        default: .landscape
+        }
+    }
+
     private static func apply(_ request: OrientationPolicy.Request) {
         guard let scene = UIApplication.shared.appWindowScene else { return }
         // Invalidate the whole controller chain, not only the topmost presented controller (which may be dismissing),
@@ -1255,7 +1268,7 @@ private struct PlayerSurface: NSViewRepresentable {
         }
         let target: UIInterfaceOrientationMask? = switch request {
         case .refresh: nil
-        case .landscape: .landscape
+        case .landscape: landscapeFacingDevice
         case .portrait: .portrait
         }
         guard let target else { return }
