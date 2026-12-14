@@ -170,11 +170,9 @@ struct GlobalSearchView: View {
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
     private var resultShape: Double {
         let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
-        // Pin the grid's column structure for the whole search. `sampled` decides once mid-search as covers load,
-        // and switching the grid from poster columns to wide columns there re-lays out every card under the
-        // scrolling finger — the sideways jump and snap-back of #6433. `sessionShape` is fixed at `show` from
-        // what is already known, so a repeat search of the same keyword still starts wide; only the first
-        // search of a new keyword waits for its shape to be remembered. Other grids keep using `sampled`.
+        // The shape the first covers decide, until the viewer scrolls; from then on the columns stay as they are, as
+        // switching from poster columns to wide ones moves every card under the finger (#6433). A repeat search of
+        // the keyword starts at the remembered shape. Other grids keep using `sampled`.
         return chosen ?? covers.sessionShape ?? CoverShape.poster
     }
     #if !os(tvOS)
@@ -352,7 +350,11 @@ struct GlobalSearchView: View {
         #else
         searchResults
             .holdsSearchUpdates(model, as: "results")
-            .scrollPosition(id: $model.scrollID)
+            .scrollPosition(id: Binding(get: { model.scrollID }, set: { id in
+                model.scrollID = id
+                // Past the first row: the grid keeps its cover shape from here on (`CoverShapes.hold`).
+                if let id, id != cardCache.value.cards.first?.id { covers.hold() }
+            }))
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
             .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
@@ -583,8 +585,16 @@ struct GlobalSearchView: View {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription in Settings."),
                                  action: L10n.text("Settings"), actionSymbol: "gearshape") { store.section = .settings }
                 }
-            }.pageContainer()
+            }
+            #if os(iOS)
+            .padding(.vertical, Layout.gutter).frame(maxWidth: .infinity)
+            #else
+            .pageContainer()
+            #endif
         }
+        #if os(iOS)
+        .modifier(GridScrollMargins())
+        #endif
     }
 
     /// Separates "nothing matched" from "most sources never answered" so the empty state does not blame the keyword.
@@ -2436,6 +2446,19 @@ struct SourceLabel {
 }
 
 #if os(iOS)
+/// `pageContainer`'s side margins as the scroll view's content margins, so the results grid starts at the content's
+/// leading edge. iOS 17 keeps a `scrollPosition(id:)` in place, as results arrive or rows lay out, by moving the content
+/// so that the grid's leading edge meets the screen's: with the margins inside the content, every update slid the
+/// results sideways by the margin, and the next drag slid them back (#6433).
+private struct GridScrollMargins: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content.contentMargins(.horizontal, Layout.gutter + max(0, (geometry.size.width - Layout.maxWidth) / 2),
+                                   for: .scrollContent)
+        }
+    }
+}
+
 /// A swipe from the left edge that returns from Global Search to the tab that opened it. Search is a tab root, not a
 /// pushed page, so it has no system swipe back; this mirrors DiscoverSearchEdgeSwipe but only reports the gesture's
 /// end (there is no view to drag aside). It sits on the window to get the edge touch before the sideways-scrolling
