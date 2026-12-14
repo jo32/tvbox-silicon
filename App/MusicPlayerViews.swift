@@ -280,7 +280,7 @@ struct MusicNowPlaying: View {
     /// On a phone: lyrics, channels and Stop behind one button beside the title.
     private func extras(_ music: MusicPlaybackSession) -> some View {
         Menu {
-            Button { showsLyrics = true } label: { Label(L10n.text("Lyrics"), systemImage: "quote.bubble") }
+            Button { showsLyrics = true } label: { Label(L10n.text("Lyrics"), menuIcon: "quote.bubble") }
             // Lyrics text size (#2888): the same scale both lyrics renderers read.
             Picker(L10n.text("Lyrics Text Size"), selection: Binding(get: { MusicLyricsLook.shared.appearance.scale },
                                                                      set: { MusicLyricsLook.shared.appearance.scale = $0 })) {
@@ -290,9 +290,9 @@ struct MusicNowPlaying: View {
             }
             if music.lyricsHaveChinese { MusicLyricsScriptPicker() }
             if music.sourceStream != nil {
-                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             #if !os(tvOS)
             // A book's intro and outro, for all its chapters (#1486); never a song's.
@@ -302,7 +302,7 @@ struct MusicNowPlaying: View {
                 MusicVideoMenuItem(track: track)
                 MusicDownloadMenuItems(tracks: [track])
             }
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: { Image(systemName: "ellipsis") }
             .controlButton().accessibilityLabel(L10n.text("More"))
     }
@@ -1132,12 +1132,12 @@ struct MusicLXSourcesSection: View {
                 .settingsSwitch()
                 .contextMenu {
                     if !model.isFirst(source) {
-                        Button { model.moveToTop(source) } label: { Label(L10n.text("Move to Top"), systemImage: "pin") }
+                        Button { model.moveToTop(source) } label: { Label(L10n.text("Move to Top"), menuIcon: "pin") }
                     }
                     if model.canUpdate(source) {
-                        Button { model.update(source) } label: { Label(L10n.text("Update"), systemImage: "arrow.clockwise") }
+                        Button { model.update(source) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
                     }
-                    Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                    Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 }
                 .accessibilityAction(named: L10n.text("Remove “%@”", source.info.name)) { model.remove(source) }
                 .accessibilityAction(named: L10n.text("Move to Top")) { model.moveToTop(source) }

@@ -3826,14 +3826,14 @@ struct DiagnosticsView: View {
                 Image(systemName: "arrow.clockwise").frame(width: 16, height: 16)
             }.controlButton().accessibilityLabel(L10n.text("Refresh Logs")).help(L10n.text("Refresh Logs"))
             Menu {
-                Button { export() } label: { Label(L10n.text("Export Logs"), systemImage: "square.and.arrow.up") }.disabled(exporting)
+                Button { export() } label: { Label(L10n.text("Export Logs"), menuIcon: "square.and.arrow.up") }.disabled(exporting)
                 #if os(macOS)
                 Button { NSWorkspace.shared.open(Diagnostics.shared.directory) } label: {
-                    Label(L10n.text("Open Log Folder"), systemImage: "folder")
+                    Label(L10n.text("Open Log Folder"), menuIcon: "folder")
                 }
                 #endif
                 #if !os(tvOS)
-                if let exportURL { ShareLink(item: exportURL) { Label(L10n.text("Share Logs"), systemImage: "square.and.arrow.up") } }
+                if let exportURL { ShareLink(item: exportURL) { Label(L10n.text("Share Logs"), menuIcon: "square.and.arrow.up") } }
                 #endif
             } label: {
                 Label(L10n.text(exporting ? "Exporting Logs…" : "Log Files"), systemImage: "doc.text")
@@ -5093,14 +5093,14 @@ struct ProfilesView: View {
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {
-                            Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), systemImage: "pencil") }
+                            Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), menuIcon: "pencil") }
                             if lock.settings.isLocked(profile) {
                                 Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
                             } else {
                                 Button { Task { await setLocked(true, profile) } } label: { Label(L10n.text("Lock This Profile"), systemImage: "lock") }
                             }
                             if !profile.isMain {
-                                Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), systemImage: "trash") }
+                                Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), menuIcon: "trash") }
                                     .disabled(profile.id == store.profile.id)
                             }
                         }

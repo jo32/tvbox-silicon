@@ -40,7 +40,7 @@ struct SourceMediaKindMenu: View {
         Menu {
             ForEach(SourceMediaKind.allCases, id: \.self) { kind in
                 Button { store.setMediaKind(kind, for: site, origin: origin) } label: {
-                    Label(Self.title(kind), systemImage: kind == current ? "checkmark" : Self.symbol(kind))
+                    Label(Self.title(kind), menuIcon: kind == current ? "checkmark" : Self.symbol(kind))
                 }
                 .accessibilityIdentifier("source.kind.\(kind.rawValue)." + site.key)
             }
@@ -126,9 +126,9 @@ struct MusicSpiderSourcesSection: View {
             }
             Spacer(minLength: 8)
             Menu {
-                Button { store.setMediaKind(.video, for: row.site, origin: row.origin) } label: { Label(L10n.text("Use As Video Source"), systemImage: "film") }
+                Button { store.setMediaKind(.video, for: row.site, origin: row.origin) } label: { Label(L10n.text("Use As Video Source"), menuIcon: "film") }
                 Button(role: .destructive) { store.setMediaKind(.automatic, for: row.site, origin: row.origin) } label: {
-                    Label(L10n.text("Remove from Music"), systemImage: "minus.circle")
+                    Label(L10n.text("Remove from Music"), menuIcon: "minus.circle")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
@@ -298,6 +298,11 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
                 }
             }
             .formStyle(.grouped)
+            #if os(iOS)
+            // The Sources page hides its Form's background to show the app's canvas (`settingsForm`), and a sheet opened
+            // from it inherits that: on iOS 17 the white rows sat on a white sheet, with no cards to see (#6665).
+            .scrollContentBackground(.visible)
+            #endif
             .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -415,12 +420,12 @@ struct MusicLXSourcesPageContent: View {
         .opacity(source.enabled ? 1 : 0.6)
         .contextMenu {
             if !model.isFirst(source) {
-                Button { model.moveToTop(source) } label: { Label(L10n.text("Move to Top"), systemImage: "arrow.up.to.line") }
+                Button { model.moveToTop(source) } label: { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
             }
             if model.canUpdate(source) {
-                Button { model.update(source) } label: { Label(L10n.text("Update"), systemImage: "arrow.clockwise") }
+                Button { model.update(source) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
             }
-            Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
         }
         .swipeActions {
             Button(role: .destructive) { model.remove(source) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
@@ -576,7 +581,7 @@ struct MusicExtensionsPageContent: View {
         .padding(.vertical, 4)
         .opacity(item.enabled ? 1 : 0.6)
         .contextMenu {
-            Button(role: .destructive) { model.remove(item) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { model.remove(item) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
         }
         .swipeActions {
             Button(role: .destructive) { model.remove(item) } label: { Label(L10n.text("Remove"), systemImage: "trash") }
