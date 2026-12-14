@@ -78,7 +78,7 @@ struct FeedView: View {
                                         store.setRead(!article.read, article: article)
                                     } label: {
                                         Label(article.read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
-                                              systemImage: article.read ? "circle" : "checkmark.circle")
+                                              menuIcon: article.read ? "circle" : "checkmark.circle")
                                     }
                                 }
                                 .accessibilityIdentifier("feed.article." + article.id)
@@ -170,26 +170,24 @@ struct FeedView: View {
     /// All Feeds first, then each feed with its unread count, a warning mark while its last
     /// refresh failed, and Off while turned off. While a filter is on (from More, on All Feeds)
     /// only the feeds it keeps are listed, so a failed feed is one pick away from Turn Off or
-    /// Remove. Folder sections from the OPML grouping (#6513) slot in as Menu sections here.
+    /// Remove. Feeds with an OPML folder are listed in a section per folder.
     private var feedPicker: some View {
         Menu {
             Button { selected = nil } label: {
                 if selected == nil {
-                    Label(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount), systemImage: "checkmark")
+                    Label(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount), menuIcon: "checkmark")
                 } else {
                     Text(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount))
                 }
             }
             .accessibilityIdentifier("feed.all")
-            ForEach(store.feeds.filter(activeFilter.shows)) { feed in
-                Button { selected = feed.address } label: {
-                    if selected == feed.address {
-                        Label(pickerTitle(feed), systemImage: "checkmark")
-                    } else {
-                        Text(pickerTitle(feed))
-                    }
+            // Feeds imported from an OPML list sit under their folder's name (#6688), Ungrouped last.
+            ForEach(Array(feedGroups.enumerated()), id: \.offset) { _, group in
+                if let title = group.folder ?? (feedGroups.count > 1 ? L10n.text("Ungrouped") : nil) {
+                    Section(title) { ForEach(group.feeds) { feed in pickerRow(feed) } }
+                } else {
+                    ForEach(group.feeds) { feed in pickerRow(feed) }
                 }
-                .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
             }
         } label: {
             HStack(spacing: 6) {
@@ -200,6 +198,35 @@ struct FeedView: View {
         }
         .controlButton()
         .accessibilityIdentifier("feed.picker")
+    }
+
+    private func pickerRow(_ feed: FeedSubscription) -> some View {
+        Button { selected = feed.address } label: {
+            if selected == feed.address {
+                Label(pickerTitle(feed), menuIcon: "checkmark")
+            } else {
+                Text(pickerTitle(feed))
+            }
+        }
+        .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
+    }
+
+    /// The feeds the picker lists, grouped by their OPML folder in first-seen order, the
+    /// ungrouped last; one unlabelled group while no feed carries a folder.
+    private var feedGroups: [(folder: String?, feeds: [FeedSubscription])] {
+        let shown = store.feeds.filter(activeFilter.shows)
+        guard shown.contains(where: { $0.folder != nil }) else { return [(nil, shown)] }
+        var order: [String] = []
+        var grouped: [String: [FeedSubscription]] = [:]
+        var ungrouped: [FeedSubscription] = []
+        for feed in shown {
+            guard let folder = feed.folder else { ungrouped.append(feed); continue }
+            if grouped[folder] == nil { order.append(folder) }
+            grouped[folder, default: []].append(feed)
+        }
+        var groups = order.map { (folder: String?.some($0), feeds: grouped[$0] ?? []) }
+        if !ungrouped.isEmpty { groups.append((nil, ungrouped)) }
+        return groups
     }
 
     private func pickerTitle(_ title: String, unread: Int) -> String {
@@ -228,7 +255,7 @@ struct FeedView: View {
         Menu {
             if let feed = selectedFeed {
                 Button { store.markAllRead(in: feed.address) } label: {
-                    Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
+                    Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
                 .disabled((feed.unread ?? 0) == 0)
                 Button { store.setEnabled(feed, !feed.isEnabled) } label: {
@@ -236,11 +263,11 @@ struct FeedView: View {
                           systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
                 Button(role: .destructive) { removing = feed } label: {
-                    Label(L10n.text("Remove Feed"), systemImage: "trash")
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
                 }
             } else {
                 Button { store.markAllRead(in: nil) } label: {
-                    Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
+                    Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
                 .disabled(store.unreadCount == 0)
                 if hasFilters {
@@ -248,7 +275,7 @@ struct FeedView: View {
                         ForEach(FeedFilter.allCases) { kind in
                             Button { feedFilter = kind } label: {
                                 if feedFilter == kind {
-                                    Label(kind.title, systemImage: "checkmark")
+                                    Label(kind.title, menuIcon: "checkmark")
                                 } else {
                                     Text(kind.title)
                                 }

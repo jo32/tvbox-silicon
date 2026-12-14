@@ -103,7 +103,8 @@ public enum SearchTitleGroups {
             return key.split(separator: "#", maxSplits: 1).first.map(String.init)
         }
         guard let wanted = core(keyword), let found = core(title) else { return false }
-        return found == wanted
+        // A bare season number ("喜人奇妙夜3") is a season too, on either side (#6510).
+        return TitleMatch.withoutBareSeasonNumber(found) == TitleMatch.withoutBareSeasonNumber(wanted)
     }
 
     /// The work a title names: its core, normalized, with a season past the first kept apart (第二季 is another work to
