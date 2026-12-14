@@ -40,6 +40,11 @@ Drive keys: `quark_cookie`, `quark_service_ticket`, `uc_cookie`, `uc_token`, `al
 (`ENV.set` / `ENV.get` / `ENV.delete`, kept like `local`) unless the viewer set a Source Variable with that name,
 which `ENV.get` returns first.
 
+The viewer's Yingxia account (read-only, asked about on its own): `yingxia_tier` (`pro`, `core`, `normal`),
+`yingxia_points`, `yingxia_telegram_id`, `yingxia_skus` (comma-separated: `ifdian-pro-1`, `ifdian-pro-2`,
+`telegram-stars`, `ifdian`). Empty while the viewer is signed out or hasn't allowed it. They are what the app says,
+not proof of payment.
+
 Rules to follow:
 
 - A drive key reads `''` until the viewer allows that drive for the subscription. The first such read finishes the
