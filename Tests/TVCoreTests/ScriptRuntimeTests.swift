@@ -95,6 +95,23 @@ export default {
     #expect(broken["error"]?.string?.hasPrefix("SyntaxError") == true)
 }
 
+/// A spider that exports no `search`, like 韩剧网.js and maiyoux_open, finds nothing instead of failing every global
+/// search; a missing method that a page needs is still an error.
+@Test func aSpiderWithoutSearchFindsNothing() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = "export default { async home() { return JSON.stringify({ class: [] }); } };"
+    let session = try await ScriptSession.start(api: "https://scripts.example/nosearch.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let found = try await session.call(["wd": "名字", "pg": "1"])
+    #expect(found["error"] == nil, "\(found)")
+    let result = try #require(found["result"]?.string, "\(found)")
+    #expect(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["list"] == .array([]))
+    let detail = try await session.call(["ids": "1"])
+    #expect(detail["error"]?.string?.contains("does not implement detail") == true, "\(detail)")
+}
+
 /// A module missing beside a config added as a file: QuickJS cut the message at 256 bytes, mid-character, after the long
 /// address, so the reason why ended in replacement marks (#4153). The whole message reaches the source's error now.
 @Test func aMissingModuleReportsItsWholeReason() async throws {
