@@ -1851,12 +1851,28 @@ private struct CollectionCard: View {
     private let focused = false
     #endif
     private var style: (symbol: String, tint: Color, subtitle: String) {
-        switch group.kind {
-        case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
-        case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
-        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
-        case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
-        default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
+        let subtitle = switch group.kind {
+        case .pinned: L10n.text("Sources you pinned")
+        case .telegram: L10n.text("Your Telegram channels")
+        case .cloudFiles: L10n.text("Your drives and media servers")
+        case .folder: L10n.text("Your own group")
+        default: L10n.text("Included with Yingxia")
+        }
+        return (group.glyph.symbol, group.glyph.tint, subtitle)
+    }
+}
+
+extension SourceGroup {
+    /// The group's Kubai tile on the Sources page, also beside it in Sources to Search: a subscription's clapperboard
+    /// (as its card), and each of the app's own groups its own.
+    var glyph: (symbol: String, tint: Color) {
+        switch kind {
+        case .pinned: ("k-pin-amber", Brand.amber)
+        case .telegram: ("k-send-cyan", Brand.cyan)
+        case .cloudFiles: ("k-server-teal", .teal)
+        case .folder: ("k-folder-blue", .blue)
+        case .subscription: ("k-clapperboard-indigo", Brand.indigo)
+        case .builtIn, .hidden: ("k-sparkles-indigo", Brand.indigo)
         }
     }
 }

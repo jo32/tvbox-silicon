@@ -694,21 +694,6 @@ struct GlobalSearchView: View {
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
-                #if !os(tvOS)
-                // The TV's Sources to Search button beside the summary already shows it lit; this line repeated it.
-                if store.searchSources.isLimited {
-                    Button { editingSearchSources = true } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checklist")
-                            Text(L10n.text("Search is limited to the sources you chose.")).foregroundStyle(.secondary)
-                            Text(L10n.text("Change")).fontWeight(.semibold).foregroundStyle(Brand.accent)
-                        }
-                        .font(.footnote)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search.sources.limited")
-                }
-                #endif
                 if let aiError, aiError.keyword == model.keyword {
                     Text(aiError.message).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
                 }
@@ -938,6 +923,7 @@ struct GlobalSearchView: View {
     /// toggles instead of the view options.
     @ViewBuilder private func searchSteadyActions(_ config: Subscription) -> some View {
         #if !os(tvOS)
+        limitedSourcesButton
         viewOptions
         #else
         // The TV has no list layout: its view choice is this one toggle.
@@ -969,6 +955,26 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// Lit while Sources to Search leaves sources out (a whitelist or a blacklist), as the TV's Sources to Search pill
+    /// is; it opens the same page. It took the place of a line under the summary that said so with a Change link
+    /// (owner, 12-14). With every source searched there's nothing to tell, so it isn't drawn: Sources to Search stays
+    /// in View Options and in a source chip's menu.
+    @ViewBuilder private var limitedSourcesButton: some View {
+        if store.searchSources.isLimited {
+            let title = L10n.text("Search is limited to the sources you chose.")
+            Button { editingSearchSources = true } label: {
+                MenuIcon.image("checklist")
+                    .font(.footnote.weight(.semibold))
+                    .frame(minWidth: 16)
+            }
+            .searchAction(selected: true)
+            .accessibilityLabel(L10n.text("Sources to Search"))
+            .accessibilityValue(title)
+            .help(title)
+            .accessibilityIdentifier("search.sources.limited")
+        }
+    }
+
     /// View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
     /// The symbol shows the layout in use.
     private var viewOptions: some View {
