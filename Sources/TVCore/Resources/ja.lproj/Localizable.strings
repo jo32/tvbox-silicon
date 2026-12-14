@@ -1808,6 +1808,7 @@
 "It doesn't list the sites it uses." = "使うサイトが示されていません。";
 "Its settings repeat a name." = "設定の名前が重複しています。";
 "Same file" = "同じファイル";
+"TMDB match" = "TMDB一致";
 "This episode" = "この話";
 "Your language" = "あなたの言語";
 "Same release" = "同じリリース";

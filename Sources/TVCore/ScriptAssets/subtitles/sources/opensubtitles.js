@@ -49,7 +49,7 @@ function sorted(query) {
 
 const subtitleSource = {
     manifest: {
-        schema: 1, id: 'opensubtitles', name: 'OpenSubtitles', version: '1', minimumHost: 1,
+        schema: 1, id: 'opensubtitles', name: 'OpenSubtitles', version: '2', minimumHost: 1,
         domains: ['opensubtitles.com', 'opensubtitles.org'],
         languages: ['en', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'ja', 'ko', 'pt-BR'],
         homepage: 'https://www.opensubtitles.com/en/consumers',
@@ -72,11 +72,23 @@ const subtitleSource = {
         // The playing file's hash: results made for this exact release come back with moviehash_match.
         if (hint.movieHash && /^[0-9a-f]{16}$/.test(hint.movieHash)) query.moviehash = hint.movieHash;
         const session = await signIn(context);
-        const response = await $http.get((session?.base || api) + '/subtitles', { query: sorted(query), headers: headers(context, session?.token) });
-        if (response.status === 401 && session) { account = null; throw new SubtitleError('authExpired', 'OpenSubtitles signed out'); }
-        if (!response.ok) throw failure(response, 'OpenSubtitles search');
+        const ask = async q => {
+            const response = await $http.get((session?.base || api) + '/subtitles', { query: sorted(q), headers: headers(context, session?.token) });
+            if (response.status === 401 && session) { account = null; throw new SubtitleError('authExpired', 'OpenSubtitles signed out'); }
+            if (!response.ok) throw failure(response, 'OpenSubtitles search');
+            return response.json().data || [];
+        };
+        let data = await ask(query);
+        // A TMDB/IMDb id OpenSubtitles has nothing under (#6487): fall back to the name TMDB knows the
+        // work by, then the catalog's own title, keeping the episode/year/hash narrowing.
+        if (!data.length && (query.tmdb_id || query.parent_tmdb_id || query.imdb_id || query.parent_imdb_id)) {
+            const byName = { ...query };
+            delete byName.tmdb_id; delete byName.parent_tmdb_id; delete byName.imdb_id; delete byName.parent_imdb_id;
+            byName.query = String((hint.titles || [])[0] || hint.title || '').toLowerCase();
+            if (byName.query) data = await ask(byName);
+        }
         const results = [];
-        for (const item of response.json().data || []) {
+        for (const item of data) {
             const a = item.attributes || {};
             const file = (a.files || [])[0];
             if (!file) continue;

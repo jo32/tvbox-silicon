@@ -348,7 +348,7 @@ struct SubtitleSearchSheet: View {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         var hint = subtitles.hint ?? SubtitleHint(title: trimmed)
-        if hint.title != trimmed { hint.fileName = nil; hint.tmdbID = nil; hint.imdbID = nil }
+        if hint.title != trimmed { hint.fileName = nil; hint.tmdbID = nil; hint.imdbID = nil; hint.titles = [] }
         hint.title = trimmed
         hint.episode = Int(episode)
         hint.season = Int(season) ?? (hint.episode == nil ? nil : 1)
