@@ -43,6 +43,9 @@ struct SitesView: View {
     private var listed: Bool { sizeClass == .compact }
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
+    /// A phone's sources two across rather than one list (#5792): a subscription of a hundred sources is a long
+    /// scroll in one column, and the cards read well at half a width. Kept, like the fold.
+    @AppStorage("sources.twoAcross") private var twoAcross = false
     #endif
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
@@ -271,6 +274,14 @@ struct SitesView: View {
                             .accessibilityIdentifier("sources.edit.searched")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
+                        #if os(iOS)
+                        // A phone's sources two across (#5792), for a subscription of many; iPad and Mac are always
+                        // a grid.
+                        Button { twoAcross.toggle() } label: {
+                            Label(L10n.text("Two Columns"), systemImage: twoAcross ? "checkmark" : "square.grid.2x2")
+                        }
+                        .accessibilityIdentifier("sources.edit.twoAcross")
+                        #endif
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
                         if !duplicateSources.isEmpty {
@@ -375,7 +386,15 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                if twoAcross {
+                    // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
+                    // column, which is the list this choice is for (#5792).
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(shown) { site in siteButton(site, group: group, config: config, sites: sites) }
+                    }
+                } else {
+                    SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                }
                 #endif
             } else {
                 siteGrid(group, shown, config: config, sites: sites)
