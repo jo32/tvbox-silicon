@@ -134,9 +134,9 @@ struct DiscoverCommentCard: View {
     @ViewBuilder private var menu: some View {
         if let note {
             if mine {
-                Button(L10n.text("Delete"), systemImage: "trash", role: .destructive) { Task { await delete(note.id) } }
+                Button(L10n.text("Delete"), menuIcon: "trash", role: .destructive) { Task { await delete(note.id) } }
             } else if AccountStore.shared.signedIn {
-                Button(L10n.text("Report Note"), systemImage: "flag", role: .destructive) {
+                Button(L10n.text("Report Note"), menuIcon: "flag", role: .destructive) {
                     #if os(tvOS)
                     // No dialog on Apple TV: an alert over a pushed page there never goes away (tvOS 27).
                     Task { await report() }

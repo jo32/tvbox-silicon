@@ -225,13 +225,13 @@ struct StorageUsage: Sendable, Equatable {
     /// By the folder a file is in (DownloadLibrary.defaultRoot, MangaLibrary, the plugin hosts' storage roots).
     nonisolated static func kind(of path: String) -> Kind {
         if path.contains("/Library/Application Support/Downloads/") { return .downloads }
-        // The comic reader's page cache (MangaImages) is a cache, cleared with the local cache: under "…/Manga" by name
-        // only, it was counted as comics kept, and Local Cache showed none (#4985).
-        if path.contains("/com.tvbox.yingxia/MangaImages/") { return .cache }
+        // Cache is exactly what Clear Local Cache removes (#6426), the comic page cache included (#4985), so clearing
+        // empties it. Counting all of Caches and tmp, the slice stayed as large after clearing.
+        if LocalCacheFiles.clears(path) { return .cache }
         if ["/com.tvbox.yingxia/Manga", "/com.tvbox.yingxia/Novel"].contains(where: path.contains) { return .reading }
         if ["/com.tvbox.yingxia/Embedded", "/com.tvbox.yingxia/JarHost", "/com.tvbox.yingxia/PluginDownloads",
             "/com.tvbox.yingxia/LXSources", "/com.tvbox.yingxia/MusicExtensions"].contains(where: path.contains) { return .plugins }
-        if path.contains("/Library/Caches/") || path.contains("/tmp/") { return .cache }
+        // The rest of Caches and tmp: Clear Local Cache never touches it (`LocalCacheFiles`).
         return .other
     }
 }

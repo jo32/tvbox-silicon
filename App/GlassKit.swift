@@ -1248,7 +1248,7 @@ struct RecentSearches: View {
         if let remove {
             Chip(title: item) { pick(item) }
                 .contextMenu {
-                    Button(role: .destructive) { remove(item) } label: { Label(L10n.text("Delete"), systemImage: "trash") }
+                    Button(role: .destructive) { remove(item) } label: { Label(L10n.text("Delete"), menuIcon: "trash") }
                 }
         } else {
             Chip(title: item) { pick(item) }
@@ -1500,6 +1500,9 @@ private actor PosterLoader {
                 guard let own = await MusicOwnArtwork.data(for: resource.url, side: Int(pixels)) else { throw URLError(.fileDoesNotExist) }
                 data = own
             }
+            // A JavaScript source's own proxy address (`getProxy()`): its script fetches the picture, and decrypts an
+            // encrypted site's, only now that it is shown; cached on disk like any other cover after (SpiderProxy).
+            else if let answered = try await SpiderProxy.data(for: resource.url) { data = answered }
             else {
                 // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
                 let token = await MediaServerArtwork.headers(for: resource.url)

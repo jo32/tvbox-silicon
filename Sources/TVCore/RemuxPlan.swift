@@ -461,16 +461,23 @@ struct RemuxPlan: Sendable, Equatable {
     static func format(_ track: Track) -> String? {
         let stream = track.stream
         guard stream.index >= 0 else { return nil }
-        let names = ["ac3": "AC-3", "eac3": "E-AC-3", "dts": "DTS", "truehd": "TrueHD", "pcm_bluray": "LPCM", "pcm_dvd": "LPCM",
-                     "subrip": "SRT", "ass": "ASS", "ssa": "SSA", "webvtt": "WebVTT", "mov_text": "Text",
-                     "hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "VobSub"]
-        var format = names[stream.codec] ?? stream.codec.uppercased()
+        var format = codecName(stream.codec)
         // FFmpeg's DTS-HD profiles: High Resolution, Master Audio (and its DTS:X kinds).
         if stream.codec == "dts" { format = [50: "DTS-HD HRA", 60: "DTS-HD MA", 61: "DTS:X", 62: "DTS:X"][stream.profile] ?? format }
         guard stream.kind == .audio else { return format }
-        let layout = [1: "1.0", 2: "2.0", 6: "5.1", 8: "7.1"][stream.channels] ?? "\(stream.channels)ch"
-        return "\(format) \(layout)" + (stream.isAtmos && track.mode == .copy ? " Atmos" : "")
+        return "\(format) \(layout(stream.channels))" + (stream.isAtmos && track.mode == .copy ? " Atmos" : "")
     }
+
+    /// An FFmpeg codec name as the menus show it: "E-AC-3", "PGS".
+    static func codecName(_ codec: String) -> String {
+        let names = ["ac3": "AC-3", "eac3": "E-AC-3", "dts": "DTS", "truehd": "TrueHD", "pcm_bluray": "LPCM", "pcm_dvd": "LPCM",
+                     "subrip": "SRT", "ass": "ASS", "ssa": "SSA", "webvtt": "WebVTT", "mov_text": "Text",
+                     "hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "VobSub"]
+        return names[codec] ?? codec.uppercased()
+    }
+
+    /// A channel count as the menus show it: "5.1".
+    static func layout(_ channels: Int) -> String { [1: "1.0", 2: "2.0", 6: "5.1", 8: "7.1"][channels] ?? "\(channels)ch" }
 
     /// What the player's menus add to each audio and subtitle track's language, by its NAME in the master playlist
     /// (its option's title): its own title and its format.

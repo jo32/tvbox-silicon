@@ -92,6 +92,21 @@ public actor EmbeddedPythonHost {
         return try JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
     }
 
+    /// Music uses the same bounded worker, request IDs and cooperative cancellation as spiders.
+    func requestMusic(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        guard Self.available, let resources = Bundle.main.resourcePath else {
+            throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
+        }
+        var input = input
+        input["proxy"] = EmbeddedNodeHost.systemProxy()
+        input["cloudflare"] = await CloudflareRelay.shared.settings()
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let json = String(decoding: try encoder.encode(input), as: UTF8.self)
+        let response = try await worker.request(resources: resources, json: json, search: search)
+        try Task.checkCancellation()
+        return try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+    }
+
     /// What names a source's profile, and begins the name of its session in the host.
     static func profileKey(site: Site, scriptURL: URL, origin: URL) throws -> String {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
@@ -104,8 +119,12 @@ public actor EmbeddedPythonHost {
     /// listening sockets, and the script goes on answering with the dead server's address (#5538). The profile (what the
     /// spider cached, its sign-ins) stays. True when a spider was closed.
     public func restart(site: Site, scriptURL: URL, origin: URL) async -> Bool {
+        guard let profile = try? Self.profileKey(site: site, scriptURL: scriptURL, origin: origin) else { return false }
+        return await restart(profile: profile)
+    }
+
+    func restart(profile: String) async -> Bool {
         guard Self.available, let resources = Bundle.main.resourcePath,
-              let profile = try? Self.profileKey(site: site, scriptURL: scriptURL, origin: origin),
               let input = try? JSONEncoder().encode(["command": "restart", "profile": profile]),
               let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
               let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)) else { return false }
