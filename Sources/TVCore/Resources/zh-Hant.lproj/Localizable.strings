@@ -512,6 +512,7 @@
 "Bilibili Live could not be reached. Try again later." = "無法連線至嗶哩嗶哩直播，請稍後再試。";
 "Quality" = "畫質";
 "Audio Quality" = "音質";
+"Default Audio Quality" = "預設音質";
 "Auto" = "自動";
 "LIVE" = "直播";
 
@@ -4060,3 +4061,7 @@
 "Gradient" = "漸層";
 "Add Color" = "新增顏色";
 "Mode" = "模式";
+"Yingxia Account" = "映匣帳號";
+"Allow “%@” to See Your Yingxia Account?" = "允許「%@」查看你的映匣帳號資訊嗎？";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "「%@」要求查看你的映匣帳號資訊：是否為 Pro 或 Core、積分、Telegram ID 以及購買的 Pro。允許後，此訂閱中的外掛來源可以看到這些資訊。你可以在外掛來源變數中更改。";
+"%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";

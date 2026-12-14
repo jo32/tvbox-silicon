@@ -2415,7 +2415,11 @@ private struct NovelNativeColumn: UIViewRepresentable {
         private func padding(for line: NovelLine) -> (top: CGFloat, bottom: CGFloat) {
             let size = column.style.fontSize
             if line.heading {
-                return (size * (line.chapter == rows.first?.chapter ? 1.2 : 3), size * 1.8)
+                // The first chapter's heading sits at the column's top, under the controls bar (4 + 40 + 22 pt
+                // with its fade) past the column's 12 pt top margin: at 1.2× the font size its first line ran
+                // under the buttons and the fade (#6625). 54 pt of padding puts it clear of the bar.
+                let top = line.chapter == rows.first?.chapter ? max(size * 1.2, 54) : size * 3
+                return (top, size * 1.8)
             }
             return (line.continued ? max(0, size * (column.style.lineHeight - 1.3))
                                   : size * (column.style.paragraphSpacing + 0.15), 0)
@@ -2764,7 +2768,7 @@ extension NovelReaderContents {
                     .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
                     .contextMenu {
                         Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
-                            Label(L10n.text("Remove Bookmark"), systemImage: "trash")
+                            Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
                         }
                     }
                     #if !os(tvOS)
