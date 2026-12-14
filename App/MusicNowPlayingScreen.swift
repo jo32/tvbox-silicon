@@ -164,7 +164,7 @@ struct MusicNowPlayingScreen: View {
         // Full screen, the status bar is over this backdrop, so it is drawn light.
         .preferredColorScheme(Self.coversScreen ? .dark : nil)
         .presentationDragIndicator(.visible)
-        .presentationBackground { backdrop }
+        .nowPlayingSheetGround { backdrop }
     }
 
     /// An iPhone turned sideways: in its few hundred points of height the portrait stack's controls alone left the
@@ -721,6 +721,14 @@ extension View {
         } else {
             sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
         }
+    }
+
+    /// The sheet's own ground under the standard layout, from iOS 18. On iOS 17 a presentation background of its own,
+    /// gradient or plain colour, kept the sheet laying itself out without end as it came up: the app froze at full CPU
+    /// with its memory climbing by over 100 MB a second until the system stopped it (#6432, #6375). There the page's
+    /// backdrop, which fills the whole sheet, is all that shows.
+    @ViewBuilder fileprivate func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
+        if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
     }
 
     /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).

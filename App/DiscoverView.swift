@@ -979,8 +979,11 @@ private struct DiscoverHeroBackground: View {
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                      trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                    // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
+                    // fade) let the next colour through the cover's foot three times over and through the page under it once,
+                    // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
