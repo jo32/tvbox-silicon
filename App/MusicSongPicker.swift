@@ -136,7 +136,7 @@ struct MusicPickerActions: View {
                     let library = MusicDownloadLibrary.shared
                     library.remove(picked.compactMap { library.item(for: $0)?.id })
                     picker.end()
-                } label: { Label(MusicCount.deleteSongs(picked.count), systemImage: "trash") }
+                } label: { Label(MusicCount.deleteSongs(picked.count), menuIcon: "trash") }
             } label: { Label(L10n.text("Delete"), systemImage: "trash") }
             .disabled(picked.isEmpty)
         case .list:

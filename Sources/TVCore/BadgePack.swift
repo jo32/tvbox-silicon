@@ -57,9 +57,13 @@ public struct BadgePack: Sendable {
             let ga = a.element.groupId.flatMap { order[$0] } ?? Int.max, gb = b.element.groupId.flatMap { order[$0] } ?? Int.max
             return ga != gb ? ga < gb : a.offset < b.offset
         }
+        // SVG pictures are left out: Image I/O can't decode them, so their badges drew as empty slots in place of the
+        // tags, and a pack of SVGs alone left the bar blank (#6250). With none left, the pack isn't read and the plain
+        // tags show.
         filters = sorted.compactMap { _, filter in
             guard filter.isEnabled?.on ?? true, let source = filter.pattern, !source.isEmpty,
                   let address = filter.imageURL, let image = URL(string: address), image.scheme?.hasPrefix("http") == true,
+                  image.pathExtension.lowercased() != "svg",
                   let pattern = try? NSRegularExpression(pattern: source) else { return nil }
             return Filter(badge: Badge(id: filter.id ?? address, name: filter.name ?? "", image: image), pattern: pattern)
         }

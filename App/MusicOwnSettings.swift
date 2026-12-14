@@ -188,6 +188,10 @@ struct MusicServerEditor: View {
             }
             #if os(macOS)
             .formStyle(.grouped)
+            #else
+            // Opened from Sources › Music › Music Servers, whose page hides its Form's background: the sheet's own Form
+            // inherited that, white rows on a white sheet on iOS 17 (#6665).
+            .scrollContentBackground(.visible)
             #endif
         }
         #if os(macOS)

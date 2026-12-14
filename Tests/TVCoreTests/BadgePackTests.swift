@@ -119,3 +119,19 @@ private let pack = """
     let block = BadgePack.tips(BadgePack.ink(try #require(context.makeImage())), limit: 0.3)
     #expect(block.top == 0 && block.bottom == 0)
 }
+
+/// SVG pictures can't be drawn (Image I/O doesn't read SVG), so their filters are left out: a pack of SVGs alone has no
+/// badges and the plain tags show, instead of a bar of empty slots (#6250).
+@Test func badgePackLeavesOutSVGPictures() throws {
+    let mixed = """
+    {"filters": [
+      {"id": "r4", "name": "4K", "pattern": "(?i)\\\\b4k\\\\b", "imageURL": "https://example.com/4k.svg"},
+      {"id": "dv", "name": "DV", "pattern": "(?i)\\\\bdv\\\\b", "imageURL": "https://example.com/dv.png"}
+    ]}
+    """
+    let pack = try BadgePack(data: Data(mixed.utf8))
+    #expect(pack.count == 1)
+    #expect(pack.badges(for: "Movie 4K DV").map(\.id) == ["dv"])
+    let svgOnly = #"{"filters": [{"id": "r4", "pattern": "4K", "imageURL": "https://example.com/4K.SVG"}]}"#
+    #expect(try BadgePack(data: Data(svgOnly.utf8)).count == 0)
+}
