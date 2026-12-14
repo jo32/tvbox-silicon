@@ -76,6 +76,23 @@ struct FavoriteMenuButton: View {
     }
 }
 
+/// The player's own Like (#6428): the same item the history row saves, so a title can be kept without leaving playback.
+/// A live channel or a plain link has no history context, so no favorite to offer.
+struct PlayerFavoriteButton: View {
+    @Environment(Store.self) private var store
+    let channel: Channel
+    var body: some View {
+        if let context = channel.historyContext {
+            let item = context.favoriteItem()
+            let on = store.favorites.contains(item)
+            Button { store.favorites.toggle(item) } label: {
+                Label(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart")
+            }
+            .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", context.displayName) : L10n.text("Add %@ to favorites", context.displayName))
+        }
+    }
+}
+
 /// A control on poster artwork beside the heart: a white glyph on the same badge. A destructive one turns rose under
 /// the pointer, so the warning color shows only when it is about to be pressed.
 struct ArtworkBadgeButton: View {
