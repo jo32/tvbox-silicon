@@ -359,13 +359,16 @@ struct ChannelListView: View {
         .onChange(of: channels.count, initial: true) { _, _ in openOnPlaying() }
         #endif
     }
-    /// Opens the list on the channel playing now, once the list holds it (#6197). Nothing when another playlist is
-    /// playing, or a filter leaves that channel out: a list that scrolled somewhere it had nothing to show would
-    /// jump nowhere.
+    /// Opens the list on the channel playing now, once the list holds it (#6197), or, with the player closed, on the
+    /// one last watched from this playlist (kept by `Store.rememberLiveChannel`, not in incognito): the report's
+    /// case is coming back to the list after watching. Nothing when the channel is from another playlist, or a filter
+    /// leaves it out: a list that scrolled somewhere it had nothing to show would jump nowhere.
     private func openOnPlaying() {
-        guard scrollTarget == nil, let playing = store.playing,
-              filtered.contains(where: { $0.id == playing.id }) else { return }
-        scrollTarget = playing.id
+        guard scrollTarget == nil else { return }
+        let shown = filtered
+        let target = store.playing.flatMap { playing in shown.first { $0.id == playing.id } }
+            ?? LastLiveChannel.load(from: Profiles.shared.currentDefaults).flatMap { $0.source == source.id ? $0.match(in: shown) : nil }
+        if let target { scrollTarget = target.id }
     }
     private var groupPinScope: String { PinnedTabs.scope(kind: "live", owner: source.id) }
     private var filterBar: some View {
