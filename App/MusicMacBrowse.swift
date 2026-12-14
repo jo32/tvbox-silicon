@@ -349,7 +349,7 @@ struct MusicTrackMenu: View {
             Divider()
             MusicDownloadMenuItems(tracks: tracks)
             if let export {
-                Button(L10n.text("Export"), systemImage: "square.and.arrow.up", action: export)
+                Button(L10n.text("Export"), menuIcon: "square.and.arrow.up", action: export)
             }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)

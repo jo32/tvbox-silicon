@@ -83,8 +83,10 @@ import TVCore
         let model = context.search
         let same = model.keyword == query && (model.busy || !model.results.isEmpty)
         if !same {
-            model.search(query, config: config) { [hiddenSources = store.hiddenSources] site in
-                hiddenSources.contains(site, origin: config.origin)
+            // The same sources Global Search asks: a source left out of search (Sources to Search) was still asked
+            // here, and the assistant listed its results (#6705).
+            model.search(query, config: config) { [store] site in
+                store.leftOutOfSearch(site, origin: config.origin)
             }
         }
         if try args.bool("show") == true { store.searchVideos(query) }

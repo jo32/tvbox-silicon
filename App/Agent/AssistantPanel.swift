@@ -105,9 +105,9 @@ private struct AssistantMoreMenu<Icon: View>: View {
     @ViewBuilder let icon: () -> Icon
     var body: some View {
         Menu {
-            Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), systemImage: "trash") }
+            Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), menuIcon: "trash") }
                 .disabled(assistant.messages.isEmpty)
-            Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), systemImage: "gearshape") }
+            Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), menuIcon: "gearshape") }
         } label: {
             icon()
         }

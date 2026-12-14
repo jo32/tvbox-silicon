@@ -17,6 +17,34 @@ public enum HLSPicture {
                   let read = try? await playlist(variant.url, headers: headers, network: network) else { return nil }
             (text, address) = read
         }
+        guard let data = await firstSegmentHead(text, base: address, headers: headers, network: network) else { return nil }
+        return transportStreamListsVideo(data) ?? (isPackedAudio(data) ? false : nil)
+    }
+
+    /// True when the stream behind `url` is MPEG-TS whose only picture is HEVC: AVPlayer lists no picture for it and
+    /// draws none (#292), so it plays only repackaged (`HLSRemux`). Read from the playlist and its first segment's
+    /// program map, which takes a playlist and 64 KB, before AVPlayer has its first segment of a slow 4K stream (#6681).
+    /// False when it can't tell: a master of several variants (AVPlayer may pick another), encrypted or fragmented
+    /// segments, a picture of another codec, an unreachable stream.
+    public static func hevcInTransportStream(_ url: URL, headers: [String: String]) async -> Bool {
+        let network = HLSRemuxSession.network
+        guard var (text, address) = try? await playlist(url, headers: headers, network: network) else { return false }
+        if text.contains("#EXT-X-STREAM-INF") {
+            let variants = HLS.variants(text, base: address)
+            guard variants.count == 1, let read = try? await playlist(variants[0].url, headers: headers, network: network)
+            else { return false }
+            (text, address) = read
+        }
+        guard let data = await firstSegmentHead(text, base: address, headers: headers, network: network),
+              let types = transportStreamVideoTypes(data) else { return false }
+        return onlyHEVC(types)
+    }
+
+    /// Whether a program map's picture types are HEVC alone (stream type 0x24).
+    static func onlyHEVC(_ types: Set<UInt8>) -> Bool { types == [0x24] }
+
+    /// The first 64 KB of a media playlist's first segment; nil for an encrypted or unreachable one.
+    private static func firstSegmentHead(_ text: String, base address: URL, headers: [String: String], network: URLSession) async -> Data? {
         guard let first = HLSRemux.segments(text, base: address)?.first, first.key == nil else { return nil }
         var request = URLRequest(url: first.url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
@@ -30,7 +58,7 @@ public enum HLSPicture {
                 if data.count >= 65536 { break }
             }
         } catch { if data.isEmpty { return nil } }
-        return transportStreamListsVideo(data) ?? (isPackedAudio(data) ? false : nil)
+        return data
     }
 
     /// Whether a segment's first bytes are packed audio (an HLS radio stream's `.aac` or `.mp3` segments): an ID3 tag,
@@ -44,13 +72,20 @@ public enum HLSPicture {
         return bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0
     }
 
+    /// A playlist's text, read only as far as its first bytes show one: an address that merely names "m3u8" may be a
+    /// whole video file, which mustn't be downloaded to find that out.
     private static func playlist(_ url: URL, headers: [String: String], network: URLSession) async throws -> (String, URL) {
         var request = URLRequest(url: url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await network.data(for: request)
-        guard (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200), Transfer.isPlaylist(data) else {
-            throw TVError.unsupported("not a playlist")
+        let (bytes, response) = try await network.bytes(for: request)
+        guard (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { throw TVError.unsupported("not a playlist") }
+        var data = Data()
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count == 64, !Transfer.isPlaylist(data) { throw TVError.unsupported("not a playlist") }
+            if data.count >= 8 << 20 { throw TVError.unsupported("playlist too long") }
         }
+        guard Transfer.isPlaylist(data) else { throw TVError.unsupported("not a playlist") }
         return (String(decoding: data, as: UTF8.self), response.url ?? url)
     }
 
@@ -60,6 +95,12 @@ public enum HLSPicture {
     /// Whether the program map in these MPEG-TS bytes lists a picture; nil when they hold no program map. The packets
     /// may follow other bytes (a segment dressed up as an image).
     static func transportStreamListsVideo(_ data: Data) -> Bool? {
+        transportStreamVideoTypes(data).map { !$0.isEmpty }
+    }
+
+    /// The picture stream types the program map in these MPEG-TS bytes lists (empty for sound alone); nil when they
+    /// hold no program map.
+    static func transportStreamVideoTypes(_ data: Data) -> Set<UInt8>? {
         let bytes = [UInt8](data)
         let size = 188
         guard bytes.count >= size * 2,
@@ -93,9 +134,9 @@ public enum HLSPicture {
                 }
             } else if packet[at] == 0x02, at + 12 <= size {
                 var entry = at + 12 + (Int(packet[at + 10] & 0x0F) << 8 | Int(packet[at + 11]))
-                var video = false
+                var video: Set<UInt8> = []
                 while entry + 5 <= end {
-                    if videoStreamTypes.contains(packet[entry]) { video = true }
+                    if videoStreamTypes.contains(packet[entry]) { video.insert(packet[entry]) }
                     entry += 5 + (Int(packet[entry + 3] & 0x0F) << 8 | Int(packet[entry + 4]))
                 }
                 return video

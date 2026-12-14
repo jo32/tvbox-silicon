@@ -2359,9 +2359,9 @@ private struct DiscoverLayoutEditor: View {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
                         let ids = shelves.map(\.rawValue), index = shelves.firstIndex(of: section) ?? 0
-                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
                             .disabled(index == 0)
-                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
                             .disabled(index == shelves.count - 1)
                     }
                 }

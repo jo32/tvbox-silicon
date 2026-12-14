@@ -1248,7 +1248,7 @@ struct RecentSearches: View {
         if let remove {
             Chip(title: item) { pick(item) }
                 .contextMenu {
-                    Button(role: .destructive) { remove(item) } label: { Label(L10n.text("Delete"), systemImage: "trash") }
+                    Button(role: .destructive) { remove(item) } label: { Label(L10n.text("Delete"), menuIcon: "trash") }
                 }
         } else {
             Chip(title: item) { pick(item) }
