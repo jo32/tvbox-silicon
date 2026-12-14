@@ -15,6 +15,10 @@ public actor ScriptRuntime {
     /// A local script's modification date and size when its sessions started, by address (#3118).
     private var fingerprints: [String: String] = [:]
     private static let maximumSessions = 10
+    /// Calls using each session, by session key. A session in use is never closed to make room: closing it would
+    /// cancel its call. A search wider than `maximumSessions` (`SearchWidths`) holds more for a while; they close as
+    /// their calls end.
+    private var busy: [String: Int] = [:]
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
     /// are kept by address, not content, except that a local file's session key also folds in its modification date
@@ -40,8 +44,10 @@ public actor ScriptRuntime {
 
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
-        let session = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
-        let envelope = try await session.call(params)
+        let (key, session) = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
+        defer { release(key) }
+        let envelope = try await session.call(params, drives: DriveAccess.call?.payload ?? .object([:]))
+        DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
             Diagnostics.shared.record(.error, "script.request", PluginFailure.diagnostic(source: site.key, envelope))
             throw TVError.unsupported(message)
@@ -66,7 +72,8 @@ public actor ScriptRuntime {
         return String(decoding: try encoder.encode(value), as: UTF8.self)
     }
 
-    private func session(site: Site, scriptURL: URL, origin: URL, http: HTTPClient) async throws -> ScriptSession {
+    /// The source's session, counted as in use until `release(key)`.
+    private func session(site: Site, scriptURL: URL, origin: URL, http: HTTPClient) async throws -> (String, ScriptSession) {
         var ext = try Self.extensionText(site: site, origin: origin)
         // JavaScript ext names a rule script, resolved like the source's own address. A lite port's ext is
         // its JAR spider's configuration (possibly encrypted text), so it reaches the port unchanged.
@@ -84,7 +91,8 @@ public actor ScriptRuntime {
         let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
-            return existing
+            busy[key, default: 0] += 1
+            return (key, existing)
         }
         // A local file whose fingerprint changed: every site's session for it runs the old code, so close them like
         // `forget` does. A miss for another site of the same script (one file shared by many sites, each with its
@@ -99,12 +107,27 @@ public actor ScriptRuntime {
         sessions[key] = session
         scripts[key] = scriptURL.absoluteString
         recent.append(key)
-        while recent.count > Self.maximumSessions {
-            let evicted = recent.removeFirst()
-            sessions.removeValue(forKey: evicted)?.close()
-            scripts[evicted] = nil
+        busy[key, default: 0] += 1
+        trim()
+        return (key, session)
+    }
+
+    private func release(_ key: String) {
+        let left = busy[key, default: 1] - 1
+        busy[key] = left > 0 ? left : nil
+        trim()
+    }
+
+    /// Closes the least recently used idle sessions past `maximumSessions`.
+    private func trim() {
+        var index = 0
+        while recent.count > Self.maximumSessions, index < recent.count {
+            let key = recent[index]
+            if busy[key] != nil { index += 1; continue }
+            recent.remove(at: index)
+            sessions.removeValue(forKey: key)?.close()
+            scripts[key] = nil
         }
-        return session
     }
 }
 
@@ -216,9 +239,11 @@ final class ScriptSession: @unchecked Sendable {
         let session = ScriptSession(thread: ScriptThread(label: label), bridge: ScriptBridge(profile: profile, label: label, supplied: source.map { [api: $0] } ?? [:]),
                                     memoryLimit: memoryLimit)
         session.thread.start()
+        // The sign-ins the starting call may read: a spider's init() may read `ENV` too.
+        let drives = DriveAccess.call?.values ?? [:]
         let failure: String? = await session.perform(seconds: 60, stopped: "The script runtime stopped") { token in
             if let failure = session.boot(token) { return failure }
-            let input = (try? String(decoding: JSONSerialization.data(withJSONObject: ["api": api, "key": key, "ext": ext]), as: UTF8.self)) ?? "{}"
+            let input = (try? String(decoding: JSONSerialization.data(withJSONObject: ["api": api, "key": key, "ext": ext, "drives": drives] as [String: Any]), as: UTF8.self)) ?? "{}"
             guard let envelope = session.evaluate("__tvbox.init(\(input))", seconds: 60, token: token) else { return "The script runtime stopped" }
             if envelope["value"]?.object?["ready"] != nil { return nil }
             return envelope["value"]?.object?["error"]?.string ?? envelope["error"]?.string ?? "The script did not start"
@@ -284,8 +309,8 @@ final class ScriptSession: @unchecked Sendable {
 
     /// The most JavaScript heap one runtime may hold (#3781). Past it an allocation fails and the script gets an
     /// "out of memory" error, as for any other failure; the app goes on. It is a ceiling, not an allocation, and freed
-    /// memory goes back as a call ends, but up to 16 runtimes can be alive at once (`ScriptRuntime.maximumSessions`
-    /// sources, plus music extensions): the cap follows the device's memory, 1/16 of it between 128 MB (a 2 GB Apple TV
+    /// memory goes back as a call ends, but many runtimes can be alive at once (`ScriptRuntime.maximumSessions` sources,
+    /// more while a search asks up to `SearchWidths` of them at once, plus music extensions): the cap follows the device's memory, 1/16 of it between 128 MB (a 2 GB Apple TV
     /// HD) and 256 MB (4 GB and up). Parsing a page with cheerio takes about 100 times the page's size: 128 MB parses a
     /// 1 MB page.
     static let heapLimit = heapLimit(physicalMemory: ProcessInfo.processInfo.physicalMemory)
@@ -302,10 +327,12 @@ final class ScriptSession: @unchecked Sendable {
         return nil
     }
 
-    func call(_ params: [String: String]) async throws -> [String: JSONValue] {
+    /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
+    func call(_ params: [String: String], drives: JSONValue = .object([:])) async throws -> [String: JSONValue] {
         try Task.checkCancellation()
         let json = (try? String(decoding: JSONSerialization.data(withJSONObject: params), as: UTF8.self)) ?? "{}"
-        let envelope = await evaluate("__tvbox.call(\(json))", within: 60)
+        let given = (try? String(decoding: JSONEncoder().encode(drives), as: UTF8.self)) ?? "{}"
+        let envelope = await evaluate("__tvbox.call(\(json), \(given))", within: 60)
         try Task.checkCancellation()
         if let value = envelope["value"]?.object { return value }
         return ["error": .string(envelope["error"]?.string ?? "The script failed"), "errorCode": .string("script_error")]
@@ -487,7 +514,10 @@ final class ScriptBridge: @unchecked Sendable {
     }
 
     /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
-    private func module(_ address: String) throws -> String {
+    /// A private script is opened here, as it loads; the cache keeps it sealed.
+    private func module(_ address: String) throws -> String { try PrivateScript.openIfSealed(storedModule(address)) }
+
+    private func storedModule(_ address: String) throws -> String {
         if let source = supplied[address] { return source }
         // A sandboxed script (a subtitle source) runs the app's modules and its own, nothing fetched or read.
         if handler?.allowsRemoteModules == false, !address.hasPrefix("assets://") { throw ScriptHostError("this script can't load \(address)") }

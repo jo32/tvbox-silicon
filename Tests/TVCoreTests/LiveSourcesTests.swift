@@ -100,6 +100,17 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     #expect(texts[stray.lastPathComponent] == nil)
 }
 
+/// The name search behind it is a plain byte search, Chinese names and all (13a901daef53).
+@Test func importedFileNamesAreFoundInConfigBytes() {
+    let config = Array("{\"sites\":[{\"api\":\"./影视-1.js\"},{\"api\":\"./a.py\"}]}".utf8)
+    #expect(ImportedFiles.mentions(config, "影视-1.js"))
+    #expect(ImportedFiles.mentions(config, "a.py"))
+    #expect(!ImportedFiles.mentions(config, "影视-2.js"))
+    #expect(!ImportedFiles.mentions(config, ""))
+    #expect(!ImportedFiles.mentions([], "a.py"))
+    #expect(!ImportedFiles.mentions(Array("a.p".utf8), "a.py"))
+}
+
 /// Play Last Channel (#3985): the channel is kept with its playlist and found again in the playlist as loaded later.
 @Test func lastLiveChannelIsKeptAndFoundAgain() throws {
     let suite = "last.live." + UUID().uuidString

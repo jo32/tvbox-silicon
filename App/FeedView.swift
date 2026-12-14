@@ -1,0 +1,306 @@
+import SwiftUI
+import TVCore
+
+/// The RSS section (#6035): every feed's articles together, newest first, with the feeds as
+/// chips to narrow to one. Feeds are added with Add a Source, which recognises a feed or OPML
+/// address like any other subscription; the section itself appears with the first feed.
+struct FeedView: View {
+    @Environment(Store.self) private var appStore
+    @Environment(\.openRoute) private var openRoute
+    @State private var store = FeedStore.shared
+    /// The feed the list is narrowed to; nil is every feed together.
+    @State private var selected: URL?
+    /// Which feeds the chips show: all, the ones whose last refresh failed, or the ones turned off.
+    @State private var feedFilter: FeedFilter = .all
+    @State private var adding = false
+
+    enum FeedFilter: String, CaseIterable, Identifiable {
+        case all, failed, off
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: L10n.text("All")
+            case .failed: L10n.text("Couldn't refresh")
+            case .off: L10n.text("Off")
+            }
+        }
+        func shows(_ feed: FeedSubscription) -> Bool {
+            switch self {
+            case .all: true
+            case .failed: feed.isFailed
+            case .off: !feed.isEnabled
+            }
+        }
+    }
+    @State private var removing: FeedSubscription?
+
+    /// The All / Couldn't refresh / Off chips show only while some feed failed or is off; without them every feed shows,
+    /// so a filter left on Off doesn't empty the row once the last feed is turned back on.
+    private var hasFilters: Bool { store.feeds.contains { $0.isFailed || !$0.isEnabled } }
+    private var activeFilter: FeedFilter { hasFilters ? feedFilter : .all }
+
+    /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
+    private var shown: [FeedArticle] { store.articles }
+    private var selectedFeed: FeedSubscription? {
+        selected.flatMap { address in store.feeds.first { $0.address == address } }
+    }
+
+    var body: some View {
+        Group {
+            if store.feeds.isEmpty {
+                // Reachable only after the last feed is removed here: with none subscribed the
+                // section is hidden, as Manga and Novels are with no source list.
+                EmptyResults(symbol: "dot.radiowaves.up.forward", title: L10n.text("No RSS Feeds Yet"),
+                             message: L10n.text("Paste an RSS or Atom feed address, or an OPML list, in Add a Source."),
+                             action: L10n.text("Add a Source"), actionSymbol: "plus", fills: true) { openAdd() }
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                        #if os(tvOS)
+                        // No toolbar on Apple TV: the section's actions lead the page, as in Novels.
+                        HStack(spacing: 16) {
+                            Button { Task { await store.refreshAll() } } label: {
+                                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                            }
+                            .controlButton(prominent: true)
+                            .disabled(!store.refreshing.isEmpty)
+                            RouteLink { TVAddSourcePage() } label: {
+                                Label(L10n.text("Add a Source"), systemImage: "plus")
+                            }
+                            .controlButton()
+                        }
+                        .tvFocusSection()
+                        #endif
+                        if hasFilters { feedFilterChips }
+                        feedChips
+                        if let feed = selectedFeed { feedActions(feed) }
+                        if let failure = store.failure {
+                            Label(failure, systemImage: "exclamationmark.triangle")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if shown.isEmpty, store.loading {
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                        } else if shown.isEmpty {
+                            EmptyResults(symbol: "doc.text", title: L10n.text("No Articles Yet"),
+                                         message: L10n.text("Articles from your feeds appear here after they refresh."))
+                        } else {
+                            ForEach(shown) { article in
+                                RouteLink { FeedReaderView(article: article, feedTitle: store.title(of: article.feed)) } label: {
+                                    ArticleRow(article: article, feedTitle: store.title(of: article.feed))
+                                }
+                                .glassRow()
+                                .contextMenu {
+                                    Button {
+                                        store.setRead(!article.read, article: article)
+                                    } label: {
+                                        Label(article.read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
+                                              menuIcon: article.read ? "circle" : "checkmark.circle")
+                                    }
+                                }
+                                .accessibilityIdentifier("feed.article." + article.id)
+                            }
+                        }
+                    }
+                    .glassRowInsets()
+                    .pageContainer()
+                }
+                #if os(iOS)
+                .refreshable { await store.refreshAll() }
+                #endif
+            }
+        }
+        .background { Backdrop() }
+        .tabTitle(L10n.text("RSS"))
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItemGroup {
+                Button { Task { await store.refreshAll() } } label: {
+                    if store.refreshing.isEmpty {
+                        Image(systemName: "arrow.clockwise")
+                    } else {
+                        ProgressView().appControlSize(.small)
+                    }
+                }
+                .disabled(!store.refreshing.isEmpty)
+                .accessibilityLabel(L10n.text("Refresh"))
+                .accessibilityIdentifier("feed.refresh")
+                Button(action: openAdd) { Label(L10n.text("Add a Source"), systemImage: "plus") }
+                    .accessibilityIdentifier("feed.add")
+            }
+        }
+        .sheet(isPresented: $adding) { AddSourceSheet() }
+        #endif
+        .confirmationDialog(L10n.text("Remove “%@”", removing?.title ?? ""),
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { feed in
+            Button(L10n.text("Remove Feed"), role: .destructive) {
+                if selected == feed.address { selected = nil }
+                store.remove(feed)
+            }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("Its saved articles and read state are removed too."))
+        }
+        .task { await store.refreshStale() }
+        // The list is read when the section first shows it or another feed is chosen; a feed chosen before it
+        // was ever fetched (an OPML import's) is fetched then.
+        .task(id: selected) {
+            await store.show(selected)
+            if let feed = selectedFeed, feed.updated == nil { await store.refresh(feed) }
+            #if DEBUG
+            // QA: `-qaFeedArticle 1` opens the first article, for the reader's screenshots.
+            if UserDefaults.standard.bool(forKey: "qaFeedArticle"), let article = store.articles.first {
+                let title = store.title(of: article.feed)
+                openRoute?(Route { AnyView(FeedReaderView(article: article, feedTitle: title)) })
+            }
+            #endif
+        }
+        .onChange(of: store.feeds) { _, feeds in
+            if let selected, !feeds.contains(where: { $0.address == selected }) { self.selected = nil }
+        }
+    }
+
+    /// Every feed, then each feed with its unread count; a feed's menu refreshes or removes it.
+    private var feedChips: some View {
+        ChipRow {
+            HStack(spacing: 8) {
+                Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
+                     selected: selected == nil) { selected = nil }
+                    .accessibilityIdentifier("feed.all")
+                ForEach(store.feeds.filter(activeFilter.shows)) { feed in
+                    Chip(title: chipTitle(feed),
+                         selected: selected == feed.address) { selected = feed.address }
+                        .contextMenu { feedMenu(feed) }
+                        .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .tvFocusSection()
+    }
+
+    private func chipTitle(_ title: String, unread: Int) -> String {
+        unread > 0 ? "\(title) · \(unread)" : title
+    }
+
+    /// A feed's chip: its unread count, a warning mark while its last refresh failed, and Off while turned off.
+    private func chipTitle(_ feed: FeedSubscription) -> String {
+        var title = chipTitle(feed.title, unread: feed.unread ?? 0)
+        if feed.isFailed { title += " ⚠" }
+        if !feed.isEnabled { title += " · " + L10n.text("Off") }
+        return title
+    }
+
+    private var feedFilterChips: some View {
+        ChipRow {
+            HStack(spacing: 8) {
+                ForEach(FeedFilter.allCases) { kind in
+                    Chip(title: kind.title, selected: feedFilter == kind) { feedFilter = kind }
+                        .accessibilityIdentifier("feed.filter." + kind.rawValue)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .tvFocusSection()
+    }
+
+    /// The chosen feed's actions, in the open as well as in its chip's menu, so removing a feed
+    /// is findable without a long press (and reachable with the remote).
+    private func feedActions(_ feed: FeedSubscription) -> some View {
+        HStack(spacing: 12) {
+            Button { Task { await store.refresh(feed) } } label: {
+                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+            }
+            .disabled(store.refreshing.contains(feed.address))
+            Button { store.markAllRead(in: feed.address) } label: {
+                Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
+            }
+            .disabled((feed.unread ?? 0) == 0)
+            Button { store.setEnabled(feed, !feed.isEnabled) } label: {
+                Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                      systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+            }
+            Button(role: .destructive) { removing = feed } label: {
+                Label(L10n.text("Remove Feed"), systemImage: "trash")
+            }
+        }
+        .controlButton()
+        .tvFocusSection()
+    }
+
+    @ViewBuilder private func feedMenu(_ feed: FeedSubscription) -> some View {
+        Button { Task { await store.refresh(feed) } } label: {
+            Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
+        }
+        Button { store.markAllRead(in: feed.address) } label: {
+            Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
+        }
+        Button { store.setEnabled(feed, !feed.isEnabled) } label: {
+            Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                  systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+        }
+        Button(role: .destructive) { removing = feed } label: {
+            Label(L10n.text("Remove Feed"), menuIcon: "trash")
+        }
+    }
+
+    private func openAdd() {
+        appStore.importError = nil
+        #if os(tvOS)
+        openRoute?(Route { AnyView(TVAddSourcePage()) })
+        #else
+        adding = true
+        #endif
+    }
+}
+
+/// One article in the list: unread articles lead with a dot and a semibold title, as mail does.
+private struct ArticleRow: View {
+    let article: FeedArticle
+    let feedTitle: String
+    #if os(tvOS)
+    private let titleSize: CGFloat = 30, metaSize: CGFloat = 24
+    #else
+    private let titleSize: CGFloat = 17, metaSize: CGFloat = 13
+    #endif
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle()
+                .fill(article.read ? Color.clear : Brand.accent)
+                .frame(width: 9, height: 9)
+                .padding(.top, titleSize * 0.42)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(article.item.title.isEmpty ? L10n.text("Untitled Article") : article.item.title)
+                    .font(.system(size: titleSize, weight: article.read ? .regular : .semibold))
+                    .foregroundStyle(article.read ? .secondary : .primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(meta)
+                    .font(.system(size: metaSize)).foregroundStyle(.secondary).lineLimit(1)
+                if let summary = article.item.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.system(size: metaSize)).foregroundStyle(.secondary)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(article.read ? L10n.text("Read") : L10n.text("Unread"))
+    }
+
+    private var meta: String {
+        var parts = [feedTitle]
+        if let author = article.item.author, !author.isEmpty { parts.append(author) }
+        if let date = article.item.published ?? article.item.updated {
+            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+        }
+        return parts.joined(separator: " · ")
+    }
+}

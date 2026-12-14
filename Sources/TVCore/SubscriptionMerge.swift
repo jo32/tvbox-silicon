@@ -120,9 +120,22 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var address: String
     public var name: String
     public var enabled: Bool
+    /// The user's own note on this subscription, shown beside its name so several
+    /// subscriptions can be told apart. Empty when unset.
+    public var note: String
     public var id: String { address }
-    public init(address: String, name: String = "", enabled: Bool = true) {
-        self.address = address; self.name = name; self.enabled = enabled
+    public init(address: String, name: String = "", enabled: Bool = true, note: String = "") {
+        self.address = address; self.name = name; self.enabled = enabled; self.note = note
+    }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, note }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        address = try values.decode(String.self, forKey: .address)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        // Entries saved before notes existed have no key; they must still load.
+        note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
@@ -160,6 +173,12 @@ public enum SubscriptionImport: Sendable {
     /// An LX Music custom source (洛雪音源), the script's text: people add these here too (#1177). It goes to Music's
     /// LX Music Sources, not Watch Now. Only content that is no subscription reads as one.
     case lxMusicSource(String)
+    /// An RSS/Atom feed (#6035), the address it was fetched from and the document read there: it
+    /// feeds the RSS section. Recognised by its content, never by a `.xml`/`.rss` suffix — a feed
+    /// directory's feeds live at extensionless addresses (`plink.anyfeeder.com/thepaper`).
+    case feed(URL, FeedDocument)
+    /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
+    case feedList([FeedOutline])
 }
 
 extension Subscription {
@@ -203,6 +222,11 @@ extension HTTPClient {
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }
+        // RSS/Atom and OPML are XML, so they are sniffed after every JSON kind above and confirmed
+        // by parsing, before the page scan and the subscription parse: a feed's article HTML must
+        // not read as a page of book source lists, and its commas and addresses must not read as a
+        // TXT live playlist.
+        if let feed = Self.feedImport(data, origin: finalURL) { return feed }
         let offers = NovelSourceIndex.offers(inPage: data, origin: finalURL)
         if !offers.isEmpty { return .novelIndex(offers) }
         do {
@@ -217,5 +241,64 @@ extension HTTPClient {
             if let server = await AList.probe(url, session: session) { return .alist([server]) }
             throw error
         }
+    }
+
+    /// The feed or OPML list `data` holds, or nil when it holds neither. The root element decides
+    /// whether parsing is even attempted — a playlist, a script or a web page never reaches the XML
+    /// parser — and the parse itself confirms it, so other XML (an XMLTV guide, say) is no feed.
+    static func feedImport(_ data: Data, origin: URL) -> SubscriptionImport? {
+        switch rootElement(data)?.lowercased() {
+        case "rss", "feed", "rdf:rdf":
+            return (try? FeedParser.parse(data, baseURL: origin)).map { .feed(origin, $0) }
+        case "opml":
+            guard let outlines = OPMLParser.outlines(data), !outlines.isEmpty else { return nil }
+            return .feedList(outlines)
+        default:
+            return nil
+        }
+    }
+
+    /// The document's root element name, skipping the byte-order mark, whitespace, processing
+    /// instructions, comments and the doctype. Nil when the opening isn't markup of that shape;
+    /// only the first 64 KB are looked at, which any feed's prolog fits in.
+    private static func rootElement(_ data: Data) -> String? {
+        let bytes = [UInt8](data.prefix(65_536))
+        var index = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        func starts(_ text: String) -> Bool {
+            let needle = [UInt8](text.utf8)
+            return bytes[index...].starts(with: needle)
+        }
+        func skipPast(_ text: String) -> Bool {
+            let needle = [UInt8](text.utf8)
+            var at = index
+            while at + needle.count <= bytes.count {
+                if bytes[at...].starts(with: needle) { index = at + needle.count; return true }
+                at += 1
+            }
+            return false
+        }
+        while index < bytes.count {
+            while index < bytes.count, bytes[index] == 0x20 || bytes[index] == 0x09
+                    || bytes[index] == 0x0A || bytes[index] == 0x0D { index += 1 }
+            if starts("<?") { guard skipPast("?>") else { return nil } }
+            else if starts("<!--") { guard skipPast("-->") else { return nil } }
+            else if starts("<!") { guard skipPast(">") else { return nil } }
+            else { break }
+        }
+        guard index < bytes.count, bytes[index] == UInt8(ascii: "<") else { return nil }
+        index += 1
+        let start = index
+        while index < bytes.count {
+            let byte = bytes[index]
+            let name = byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")
+                || byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")
+                || byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
+                || byte == UInt8(ascii: ":") || byte == UInt8(ascii: "-")
+                || byte == UInt8(ascii: "_") || byte == UInt8(ascii: ".")
+            guard name else { break }
+            index += 1
+        }
+        guard index > start else { return nil }
+        return String(decoding: bytes[start..<index], as: UTF8.self)
     }
 }

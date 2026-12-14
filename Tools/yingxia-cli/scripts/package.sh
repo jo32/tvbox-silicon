@@ -25,7 +25,8 @@ curl -fsSL --retry 3 -o "$WORK/$NODE_NAME.$NEXT" "https://nodejs.org/dist/$NODE_
 EXPECTED=$(grep " $NODE_NAME.$NEXT\$" "$WORK/SHASUMS256.txt" | cut -d' ' -f1)
 ACTUAL=$( (command -v sha256sum >/dev/null && sha256sum "$WORK/$NODE_NAME.$NEXT" || shasum -a 256 "$WORK/$NODE_NAME.$NEXT") | cut -d' ' -f1)
 [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || { echo "Node checksum mismatch" >&2; exit 1; }
-if [ "$NEXT" = zip ]; then (cd "$WORK" && unzip -q "$NODE_NAME.zip"); else tar -xf "$WORK/$NODE_NAME.$NEXT" -C "$WORK"; fi
+# Git Bash on the Windows runners no longer has unzip (12-11); 7z is there (it packs the archive below).
+if [ "$NEXT" = zip ]; then (cd "$WORK" && if command -v unzip >/dev/null; then unzip -q "$NODE_NAME.zip"; else 7z x -y -bd "$NODE_NAME.zip" >/dev/null; fi); else tar -xf "$WORK/$NODE_NAME.$NEXT" -C "$WORK"; fi
 mkdir -p "$STAGE/runtime/node"
 if [ "$OS" = windows ]; then cp "$WORK/$NODE_NAME/node.exe" "$STAGE/runtime/node/"
 else mkdir -p "$STAGE/runtime/node/bin"; cp "$WORK/$NODE_NAME/bin/node" "$STAGE/runtime/node/bin/"; fi

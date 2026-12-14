@@ -247,11 +247,11 @@ struct MusicSoundForm: View {
                 }
             }
             Section {
-                Button { draftName = ""; naming = true } label: { Label(L10n.text("Save as Preset…"), systemImage: "plus") }
+                Button { draftName = ""; naming = true } label: { Label(L10n.text("Save as Preset…"), menuIcon: "plus") }
                     .disabled(!sound.canSavePreset)
                 if let current = sound.currentPreset, current.isCustom {
-                    Button { draftName = current.name ?? ""; renaming = true } label: { Label(L10n.text("Rename Preset…"), systemImage: "pencil") }
-                    Button(role: .destructive) { sound.deletePreset(current.id) } label: { Label(L10n.text("Delete Preset"), systemImage: "trash") }
+                    Button { draftName = current.name ?? ""; renaming = true } label: { Label(L10n.text("Rename Preset…"), menuIcon: "pencil") }
+                    Button(role: .destructive) { sound.deletePreset(current.id) } label: { Label(L10n.text("Delete Preset"), menuIcon: "trash") }
                 }
             }
         } label: {
@@ -269,7 +269,7 @@ struct MusicSoundForm: View {
 
     private func presetButton(_ preset: MusicSoundPreset, _ sound: MusicSoundController) -> some View {
         Button { sound.choose(preset) } label: {
-            if sound.settings.preset == preset.id { Label(MusicSoundController.title(preset), systemImage: "checkmark") }
+            if sound.settings.preset == preset.id { Label(MusicSoundController.title(preset), menuIcon: "checkmark") }
             else { Text(MusicSoundController.title(preset)) }
         }
     }
@@ -408,7 +408,7 @@ private struct MusicSoundTVPresets: View {
                 TVSettingsSection(title: L10n.text("My Presets")) {
                     ForEach(sound.customPresets) { preset in
                         row(preset, sound).contextMenu {
-                            Button(role: .destructive) { sound.deletePreset(preset.id) } label: { Label(L10n.text("Delete Preset"), systemImage: "trash") }
+                            Button(role: .destructive) { sound.deletePreset(preset.id) } label: { Label(L10n.text("Delete Preset"), menuIcon: "trash") }
                         }
                     }
                 }
@@ -477,7 +477,7 @@ struct MusicQualityMenu: View {
             Section(L10n.text("This Song")) {
                 ForEach(MusicQualityChoice.allCases) { choice in
                     Button { music.playQuality(choice.preference) } label: {
-                        if choice == current { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                        if choice == current { Label(choice.title, menuIcon: "checkmark") } else { Text(choice.title) }
                     }
                     .disabled(music.selection == nil || music.changingQuality)
                 }
@@ -485,7 +485,7 @@ struct MusicQualityMenu: View {
             Picker(selection: Binding(get: { music.preferences.quality }, set: { music.preferences.quality = $0 })) {
                 ForEach(MusicQualityPreference.allCases, id: \.self) { Text($0.name).tag($0) }
             } label: {
-                Text(L10n.text("Default Quality"))
+                Text(L10n.text("Default Audio Quality"))
             }
             .pickerStyle(.menu)
         } label: {
@@ -502,7 +502,7 @@ struct MusicSoundMenuButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label(L10n.text("Sound…"), systemImage: "slider.vertical.3")
+            Label(L10n.text("Sound…"), menuIcon: "slider.vertical.3")
             Text(MusicSoundController.shared.summary)
         }
         .accessibilityIdentifier("music.sound")
@@ -530,7 +530,7 @@ struct MusicSoundMenuButton: View {
         return UIMenu(title: L10n.text("Audio Quality"), subtitle: music.changingQuality ? L10n.text("Finding the best channel…") : label,
                       image: UIImage(systemName: "waveform"), children: [
                         UIMenu(title: L10n.text("This Song"), options: .displayInline, children: song),
-                        UIMenu(title: L10n.text("Default Quality"), subtitle: music.preferences.quality.name, children: defaults),
+                        UIMenu(title: L10n.text("Default Audio Quality"), subtitle: music.preferences.quality.name, children: defaults),
                       ])
     }
 

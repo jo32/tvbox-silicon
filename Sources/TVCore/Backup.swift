@@ -5,7 +5,7 @@ import Foundation
 /// own, apart from iCloud sync's ledgers: a file someone keeps for years must not change when sync does.
 ///
 /// It holds each profile's library (subscriptions, favorites, Continue Watching, followed shows, source choices, a few
-/// preferences) and what is added for the whole app (music, comic, book and live plugin sources, Cloud Files servers).
+/// preferences) and what is added for the whole app (music, comic, book, live plugin and subtitle sources, Cloud Files servers).
 /// It never holds a secret: no cookies, tokens, passwords or drive sign-ins (`encoded()` removes any that a header map
 /// carried), so a backup can sit on a shared drive.
 public struct BackupDocument: Codable, Sendable, Equatable {
@@ -13,7 +13,9 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// Raised when a field changes meaning or the document gains a kind of data. New fields are optional and older builds
     /// skip them; a newer document still restores what this build knows of it, and an older one restores in full.
     /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
-    public static let currentVersion = 2
+    /// 3: the subtitle sources (`subtitleSources`, #6073).
+    /// 4: more preferences, and the keys each settings list was read from (`settingsKeys`, #6342).
+    public static let currentVersion = 4
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -25,6 +27,9 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var profiles: [ProfileBackup] = []
     /// App-wide preferences, from a fixed list of keys (`BackupSettings`).
     public var settings: [String: BackupValue] = [:]
+    /// The keys `settings` was read from, so Replace clears only what this backup could have held. Nil in a backup from
+    /// before (#6342): its list was shorter, and a key it never had is left as this device has it.
+    public var settingsKeys: [String]?
     /// Cloud Files servers: where they are and the user name, never the password.
     public var servers: [BackupServer] = []
     public var musicSources: [BackupScript] = []
@@ -32,7 +37,9 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var bookLists: [BackupBookList] = []
     /// Book sources switched against their list's default, by source key.
     public var bookSwitches: [String: Bool] = [:]
-    public var comicRepositories: [URL] = []
+    /// Comic source lists with the names the viewer gave them (#3501); an older backup's bare
+    /// addresses still read, as `MangaRepository` decodes both.
+    public var comicRepositories: [MangaRepository] = []
     public var comicSources: [BackupScript] = []
     public var livePluginSources: [BackupLiveSource] = []
     public var livePlugins: [BackupLivePlugin] = []
@@ -44,6 +51,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var comicHistory: [MangaLibrary.Progress] = []
     /// Danmaku servers asked in order, addresses only: one with a private token in its path is left out.
     public var danmakuServers: [String] = []
+    /// The subtitle sources: the app's own by key with their switch, and added ones with their script, so one added
+    /// from a file restores too. Their keys stay in the Keychain and are entered again. Nil in a backup from before
+    /// they were kept (#6073), which then leaves this device's sources as they are, even on Replace.
+    public var subtitleSources: [BackupScript]?
 
     public init(created: Date = Date(), device: String, appVersion: String) {
         self.created = created; self.device = device; self.appVersion = appVersion
@@ -52,7 +63,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
              bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
-             danmakuServers
+             danmakuServers, subtitleSources, settingsKeys
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -80,6 +91,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         comicFavorites = c.lossy(.comicFavorites)
         comicHistory = c.lossy(.comicHistory)
         danmakuServers = c.lossy(.danmakuServers)
+        subtitleSources = c.contains(.subtitleSources) ? c.lossy(.subtitleSources) : nil
+        settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
     }
 
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
@@ -107,7 +120,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicRepositories.count + comicSources.count
-                        + livePluginSources.count + livePlugins.count + danmakuServers.count,
+                        + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
                       books: bookShelf.count,
                       comics: Set(comicFavorites.map(\.id) + comicHistory.map(\.id)).count)
@@ -155,13 +168,15 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var sourceGroups: [SourceFolder]?
     /// The profile's own preferences, from a fixed list of keys (`BackupSettings.profileKeys`).
     public var settings: [String: BackupValue] = [:]
+    /// The keys `settings` was read from; nil in a backup from before (#6342), whose list was shorter.
+    public var settingsKeys: [String]?
 
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, settings
+             watchNowHidden, sourceGroups, settings, settingsKeys
     }
 
     public init(from decoder: Decoder) throws {
@@ -190,6 +205,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         watchNowHidden = c.contains(.watchNowHidden) ? c.lossy(.watchNowHidden) : nil
         sourceGroups = c.contains(.sourceGroups) ? c.lossy(.sourceGroups) : nil
         settings = c.lossyMap(.settings)
+        settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
     }
 }
 
@@ -216,7 +232,7 @@ public struct BackupServer: Codable, Sendable, Equatable {
 /// it, so one imported from a file (with no address to fetch it again from) restores too.
 public struct BackupScript: Codable, Sendable, Equatable {
     public var name: String
-    /// A comic source's key.
+    /// A comic or subtitle source's key.
     public var key: String?
     public var origin: URL?
     public var enabled = true
@@ -331,7 +347,13 @@ public enum BackupSettings {
     /// Each profile's own, kept in its defaults.
     public static let profileKeys: [String: BackupValue.Kind] = [
         "autoPlayNextEpisode": .bool, "launchSection": .string, "liveGuideAddresses": .map,
+        // Playback's next-episode precache is a profile preference too: the store restores these three from
+        // defaults after a restore, so they must be carried in the backup or the old device's values survive (#3656).
+        "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
     ]
+    /// The profile keys every backup before `settingsKeys` (#6342) held: Replace clears only these when such a
+    /// backup lacks one. A key added since is left as this device has it.
+    public static let legacyProfileKeys: Set<String> = ["autoPlayNextEpisode", "launchSection", "liveGuideAddresses"]
 
     public static func read(_ defaults: UserDefaults, keys: [String: BackupValue.Kind]) -> [String: BackupValue] {
         var values: [String: BackupValue] = [:]
@@ -339,12 +361,15 @@ public enum BackupSettings {
         return values
     }
 
-    /// Merge keeps what this device set and adds what it never did; Replace takes the backup's (and clears what it lacks).
-    public static func write(_ values: [String: BackupValue], to defaults: UserDefaults, keys: [String: BackupValue.Kind], mode: BackupMode) {
+    /// Merge keeps what this device set and adds what it never did; Replace takes the backup's, and clears what it lacks
+    /// only among the keys it `covered` (nil: all of `keys`). A backup made before a key joined the list never had it, so
+    /// Replace leaves that key as this device has it instead of putting it back to its default (#6342).
+    public static func write(_ values: [String: BackupValue], to defaults: UserDefaults, keys: [String: BackupValue.Kind], mode: BackupMode,
+                             covered: Set<String>? = nil) {
         for (key, kind) in keys {
             if let value = values[key] {
                 if mode == .replace || defaults.object(forKey: key) == nil { value.save(defaults, key, kind) }
-            } else if mode == .replace {
+            } else if mode == .replace, covered?.contains(key) ?? true {
                 defaults.removeObject(forKey: key)
             }
         }

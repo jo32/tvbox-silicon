@@ -1,7 +1,7 @@
 # Yingxia CLI
 
-`yingxia` is a toolkit for people who write TVBox sources (JavaScript/drpy, Python, JAR spiders, CatPaw bundles).
-It runs your source on the runtimes the Yingxia app uses. One download per platform holds everything: Node, CPython
+`yingxia` is a toolkit for people who write TVBox sources (JavaScript/drpy, Python, JAR spiders, CatPaw bundles)
+or Venera comic sources (`class X extends ComicSource`). It runs your source on the runtimes the Yingxia app uses. One download per platform holds everything: Node, CPython
 with the spider libraries, a Java runtime with unidbg, and the app's QuickJS engine. Nothing else needs installing.
 
 ## Install
@@ -45,10 +45,11 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | Command | What it does |
 | --- | --- |
 | `yingxia run <sub> [site] home\|category <id>\|detail <id>\|search <kw>\|play <id> [flag]` | One call; prints the spider's JSON answer and its log (`--verbose`). |
-| `yingxia check [sub]` | Every source through the whole viewer flow. `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api`, `--output <dir>` keeps each call's log. |
-| `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each. |
+| `yingxia check [sub]` | Every source through the whole viewer flow (comic sources: load → explore → category → details → first image → settings). `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api\|comic`, `--output <dir>` keeps each call's log. |
+| `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each (comic sources show `QuickJS-ng 0.17 + Venera`). |
 | `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
 | `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
+| `yingxia encrypt <file.py\|file.js>…` | Encrypts sources into private scripts (`.yxpy`, `.yxjs`) that only the Yingxia app opens. `--check` shows what one holds. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md). |
 | `yingxia doctor` | The bundled runtimes and whether they start. |
 | `yingxia update` | Installs the newest release. |
 
@@ -63,6 +64,24 @@ For a `partial` source `check` also fetches the first 64 KB of the page that lin
 `<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
 csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
 comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.
+
+## Venera comic sources
+
+A source starting with `class X extends ComicSource` is detected before it is run as a TVBox spider. The CLI loads
+the app's `assets://venera/prelude.js`, evaluates `init.js` as a global script and eval's the source — the same path
+as MangaRuntime on iPhone — so ESM `export`, Node-only APIs and codecs that the app cannot answer fail before the
+source is installed.
+
+```sh
+yingxia check my-comic.js --device iphone       # also works with --device mac: comics run on QuickJS everywhere
+yingxia run my-comic.js info <comic id> --device iphone
+yingxia run my-comic.js call comic.loadEp <comic id> <ep id> --device iphone
+yingxia lint my-comic.js                        # flags ESM export/import and iPhone-only JS APIs
+```
+
+`check` probes the first image URL: its HTTP status, content type and first bytes are reported, so a page that
+answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
+sources: `init`, `explore [index]`, `category <name> [param]`, `info <id>`, `ep <comic id> <ep id>`, `settings`.
 
 ## Devices: what will happen on iPhone
 

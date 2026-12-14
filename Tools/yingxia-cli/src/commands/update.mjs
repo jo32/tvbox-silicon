@@ -44,7 +44,7 @@ export async function latestVersion() {
 }
 
 export default async function update(argv) {
-    const { options } = parse(argv, { boolean: ['check'] });
+    const { options } = parse(argv, { boolean: ['check'], value: ['version'] });
     const latest = options.version || await latestVersion();
     if (!options.version && !newer(latest, version)) { out(green(`yingxia ${version} is up to date`)); return 0; }
     out(`${bold(latest)} is available ${dim(`(you have ${version})`)}`);

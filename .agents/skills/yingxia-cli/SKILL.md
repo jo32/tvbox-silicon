@@ -70,6 +70,7 @@ A **site** is a source's `key` (or its name) from `yingxia sites <sub>`. Quote n
 | Test whole sources | `yingxia check <sub> [--site <key>]… [--runtime js\|python\|jar\|catpaw\|api]` |
 | Find mistakes before running | `yingxia lint <sub>` |
 | Use it in the app while editing | `yingxia serve <folder>` |
+| Encrypt a finished source so only Yingxia opens it | `yingxia encrypt my.py` (the `yingxia-private-scripts` skill) |
 
 Useful options:
 
@@ -124,13 +125,16 @@ Apple runtime instead of the emulation.
 | `[home] download failed: … HTTP 4xx/5xx` or `Network request … failed` | the spider file or its site is unreachable; not a code problem. Try it in a browser or later. |
 | `[home] The source <host> returned HTTP 403` | the site refuses the request: wrong headers/User-Agent, a cookie or sign-in needed, or region blocking |
 | `[detail] detail returned no list` / `has no playable episodes` | `detail` answered but without `list[0].vod_play_url` |
-| `[play] … 还没有配置夸克 Cookie` and similar | the source needs a cloud drive signed in (Quark, UC, …) in its own config page; not fixable from the CLI |
+| `[play] … 还没有配置夸克 Cookie` and similar | the source needs a cloud drive sign-in. The CLI holds none, so `ENV` drive keys (`quark_cookie`, …) read empty; test that path in the app with `yingxia serve` (the `yingxia-source-env` skill). A JAR source's own config page can't be filled from the CLI either |
 | `SNIF … play needs the app's web sniffer (parse=1 …)` | everything works; the last step plays through the app's web sniffer or parse lines, which only the app has. Counts as passing. The `target page contains .m3u8` / `no .m3u8/.mp4 found` note after it (`sniffProbe` in the results) is a hint from one light fetch of that page, not proof it plays. |
 | `warning: search for 爱 failed: …` under a `PASS` | home, detail and play work, but `searchContent` fails; viewers searching this source get nothing. Fix it with `run … search <keyword>` |
 | `[media] the play URL serves a web page` / `answered text` | `play` returned a page or an error text, not a video |
 | `[play] all 3 lines failed: <line>: …; <line>: …` | every line tried failed; each line's own reason follows (and is in `lines`) |
 | `TypeError: … not a function` or `ReferenceError` with `--device iphone` only | Node-only JavaScript; see section 4 |
 | `ModuleNotFoundError … not in Yingxia's iOS Python` | a Python module iOS doesn't have; see section 4 |
+
+A Python or JavaScript source that needs a drive sign-in or a site cookie reads it with `ENV` (`self.env` in Python):
+see the `yingxia-source-env` skill and [Docs/SOURCE_ENV.md](../../../Docs/SOURCE_ENV.md).
 
 Failures caused by the site (unreachable, 403, sign-in needed) are not bugs in the CLI or the app. Say so, and don't
 rewrite working code because of them.

@@ -165,6 +165,7 @@ public struct SyncedMusicExtension: Codable, Equatable, Sendable {
     public var version: String
     public var author: String
     public var functions: [String]
+    public var format: MusicExtension.Format? = nil
     public var origin: URL?
     public var enabled: Bool
     public var added: Date
@@ -186,7 +187,7 @@ extension MusicExtensionLibrary {
             guard values[key] == nil else { continue }
             let origin = SourceSync.fetchable(item.origin)
             let script = origin != nil ? nil : SourceSync.take(SourceSync.scriptFile(file(item.id)), used: &used, budget: SourceSync.extensionScriptBudget)
-            values[key] = SyncedMusicExtension(name: item.name, summary: item.summary, version: item.version, author: item.author, functions: item.functions,
+            values[key] = SyncedMusicExtension(name: item.name, summary: item.summary, version: item.version, author: item.author, functions: item.functions, format: item.format,
                                                origin: origin, enabled: item.enabled, added: item.added, rank: rank, script: script)
         }
         return values
@@ -203,12 +204,13 @@ extension MusicExtensionLibrary {
             for synced in SourceSync.ordered(items, rank: \.rank) {
                 let value = synced.value
                 var item = mine[synced.id] ?? MusicExtension(id: SourceSync.localID(for: synced.id), name: value.name)
-                if mine[synced.id] != nil, item.version != value.version || item.functions != value.functions {
+                if mine[synced.id] != nil, item.version != value.version || item.functions != value.functions || item.format != value.format {
                     restart.insert(item.id)
                     if value.origin != nil { refetch.insert(item.id) }
                 }
                 if item.enabled, !value.enabled { restart.insert(item.id) }
                 item.name = value.name; item.summary = value.summary; item.version = value.version; item.author = value.author
+                item.format = value.format
                 item.functions = value.functions; item.origin = value.origin; item.enabled = value.enabled; item.added = value.added
                 if let checksum = SourceSync.checksum(in: synced.id) { item.checksum = checksum }
                 if let script = value.script { scripts[item.id] = script }
@@ -287,16 +289,58 @@ extension MangaSources {
         if !resetting.isEmpty { Task { for key in resetting { await MangaRuntime.shared.reset(key) } } }
     }
 
-    /// The repositories by address, with their places.
-    public var syncRepositories: [String: Int] { CloudSync.ranks(repositories.map(\.absoluteString)) }
+    /// The repositories by address, with their names and places (#3501), as book source lists sync.
+    public var syncRepositories: [String: SyncedMangaRepository] {
+        var values: [String: SyncedMangaRepository] = [:]
+        for repository in namedRepositories where values[repository.address.absoluteString] == nil {
+            values[repository.address.absoluteString] = SyncedMangaRepository(name: repository.name, rank: values.count)
+        }
+        return values
+    }
 
-    public func adoptRepositories(_ items: [CloudSyncItem<Int>]) {
-        let next = CloudSync.ordered(items).compactMap(URL.init(string:))
+    public func adoptRepositories(_ items: [CloudSyncItem<SyncedMangaRepository>]) {
+        let next = SourceSync.ordered(items, rank: \.rank).compactMap { item in
+            URL(string: item.id).map { MangaRepository(address: $0, name: item.value.name) }
+        }
         lock.withLock {
             guard next != repositoryList else { return }
             repositoryList = next
             save()
         }
+    }
+}
+
+/// A subscribed comic source list as sync carries it, under its address. Older builds sent the place
+/// alone; that still reads, with no name.
+public struct SyncedMangaRepository: Codable, Equatable, Sendable {
+    public var name: String?
+    public var rank: Int
+
+    public init(name: String?, rank: Int) { self.name = name; self.rank = rank }
+
+    private enum CodingKeys: String, CodingKey { case name, rank }
+
+    public init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let rank = try? single.decode(Int.self) {
+            self.init(name: nil, rank: rank)
+            return
+        }
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(name: try box.decodeIfPresent(String.self, forKey: .name),
+                  rank: try box.decode(Int.self, forKey: .rank))
+    }
+
+    /// A nameless list goes up as the place alone, as older builds send and read it: they cannot read a
+    /// copy holding names and leave it alone, so only lists that have a name stop syncing to them.
+    public func encode(to encoder: Encoder) throws {
+        guard let name else {
+            var single = encoder.singleValueContainer()
+            try single.encode(rank)
+            return
+        }
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(name, forKey: .name)
+        try box.encode(rank, forKey: .rank)
     }
 }
 

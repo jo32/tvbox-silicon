@@ -1,13 +1,18 @@
 #if os(macOS) || os(iOS) || os(tvOS)
 import SwiftUI
 import TVCore
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 #if os(iOS)
 import AVFoundation
 import AVKit
 #endif
 
 #if os(macOS)
-/// The Studio skin: light and soft, in black, greys and one red. A dial around the cover (drag it to move through the song) over
+/// The Studio skin: soft, in black, greys and one red, following the appearance. A dial around the cover (drag it to move through the song) over
 /// round Previous, Play and Next; beside it the time, large, the song as a waveform with a red NOW line, Shuffle and Repeat as two
 /// cards with red switches, and the volume on a ruler. Laid out at one size and scaled to the window.
 struct MusicStudioNowPlaying<Menu: View>: View {
@@ -64,7 +69,6 @@ struct MusicStudioNowPlaying<Menu: View>: View {
 
     private func info(_ music: MusicPlaybackSession) -> some View {
         let upcoming = MusicSkinParts.upcoming(music)
-        let elapsed = music.seekingTo ?? music.position
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -83,20 +87,7 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 .popover(isPresented: $showsQueue, arrowEdge: .bottom) { StudioQueue().environment(store) }
                 menu.frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             }
-            StudioTime(seconds: elapsed)
-                .padding(.top, 4)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                } else {
-                    Text(" ")
-                }
-            }
-            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+            StudioInfoTime(size: 100)
             // The waveform takes what height the row has left, so its foot is level with the turntable's.
             StudioWaveform().frame(maxHeight: .infinity).padding(.top, 14)
         }
@@ -122,9 +113,9 @@ struct MusicStudioNowPlaying<Menu: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label(title, systemImage: symbol)
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Studio.pillLabel)
                     .padding(.horizontal, 9).frame(height: 24)
-                    .background { Capsule().fill(Color(white: 0.95)).overlay { Capsule().strokeBorder(Color(white: 0.82), lineWidth: 0.5) } }
+                    .background { Capsule().fill(Studio.pill).overlay { Capsule().strokeBorder(Studio.pillStroke, lineWidth: 0.5) } }
                 Spacer()
                 StudioSwitch(on: on, action: toggle).disabled(!enabled).accessibilityLabel(title)
             }
@@ -154,12 +145,12 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 10) {
             StudioRoundButton(symbol: "backward.fill", label: "Previous") { music.previous() }
-            MusicSkinPlayButton(diameter: 64, fill: Studio.ink, ink: .white)
+            MusicSkinPlayButton(diameter: 64, fill: Studio.ink, ink: Studio.playGlyph)
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
             StudioRoundButton(symbol: "forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
         }
         .padding(8)
-        .background { Capsule().fill(Color(white: 0.97)).shadow(color: .black.opacity(0.08), radius: 14, y: 8).shadow(color: .white, radius: 6, x: -3, y: -3) }
+        .background { Capsule().fill(Studio.surface).shadow(color: .black.opacity(0.08), radius: 14, y: 8).shadow(color: Studio.highlight, radius: 6, x: -3, y: -3) }
     }
 }
 
@@ -168,27 +159,65 @@ struct MusicStudioNowPlaying<Menu: View>: View {
 /// The Studio skin's colours.
 /// Studio's ground, for Now Playing's wait while it opens (`MusicNowPlayingWait`).
 enum MusicStudioLook {
-    static var ground: Color { Studio.ground }
+    static let ground: Color = Studio.ground
 }
 
 private enum Studio {
     static var red: Color { Color(red: 0.93, green: 0.2, blue: 0.2) }
-    static var ink: Color { Color(white: 0.07) }
-    static var grey: Color { Color(white: 0.55) }
-    static var ground: Color { Color(red: 0.925, green: 0.925, blue: 0.94) }
+    /// Studio follows the appearance (#6331): the same soft greys, inverted in the dark.
+    static let ink: Color = adaptive(light: 0.07, dark: 0.93)
+    static let grey: Color = adaptive(light: 0.55, dark: 0.62)
+    static let ground: Color = adaptive(light: (0.925, 0.925, 0.94), dark: (0.09, 0.09, 0.10))
+    static let cardTop: Color = adaptive(light: 0.995, dark: 0.17)
+    static let cardBottom: Color = adaptive(light: 0.965, dark: 0.13)
+    static let knobTop: Color = adaptive(light: 1, dark: 0.34)
+    static let knobBottom: Color = adaptive(light: 0.93, dark: 0.24)
+    static let surface: Color = adaptive(light: 0.975, dark: 0.18)
+    static let pill: Color = adaptive(light: 0.95, dark: 0.22)
+    static let pillStroke: Color = adaptive(light: 0.82, dark: 0.32)
+    static let pillLabel: Color = adaptive(light: 0.4, dark: 0.68)
+    static let track: Color = adaptive(light: 0.84, dark: 0.30)
+    static let dots: Color = adaptive(light: 0.8, dark: 0.32)
+    static let faint: Color = adaptive(light: 0.5, dark: 0.62)
+    static let highlight: Color = adaptive(light: 1, dark: 0.28)
+    static let volumeInner: Color = adaptive(light: 0.9, dark: 0.24)
+    static let volumeIcon: Color = adaptive(light: 0.3, dark: 0.75)
+    static let tick: Color = adaptive(light: 0.55, dark: 0.55)
+    static let tickShort: Color = adaptive(light: 0.72, dark: 0.44)
+    static let playGlyph: Color = adaptive(light: 1, dark: 0.09)
+    static let glow: Color = adaptive(light: (1, 1, 1), dark: (0.22, 0.22, 0.26))
+    static let tint: Color = adaptive(light: (0.86, 0.86, 0.92), dark: (0.10, 0.10, 0.14))
+
+    private static func adaptive(light: Double, dark: Double) -> Color {
+        adaptive(light: (light, light, light), dark: (dark, dark, dark))
+    }
+
+    private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+#if os(macOS)
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1)
+        })
+#else
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1)
+        })
+#endif
+    }
 
     static func speaker(_ level: Double) -> String {
         level <= 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
     }
 }
 
-/// The light ground, lit from the top left.
+/// The ground, lit from the top left.
 private struct StudioBackdrop: View {
     var body: some View {
         ZStack {
             Studio.ground
-            RadialGradient(colors: [.white.opacity(0.85), .white.opacity(0)], center: .init(x: 0.3, y: 0.15), startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color(red: 0.86, green: 0.86, blue: 0.92).opacity(0.7), .clear], center: .init(x: 0.85, y: 0.95), startRadius: 0, endRadius: 700)
+            RadialGradient(colors: [Studio.glow.opacity(0.85), Studio.glow.opacity(0)], center: .init(x: 0.3, y: 0.15), startRadius: 0, endRadius: 900)
+            RadialGradient(colors: [Studio.tint.opacity(0.7), .clear], center: .init(x: 0.85, y: 0.95), startRadius: 0, endRadius: 700)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -202,7 +231,7 @@ private struct StudioTime: View {
     var body: some View {
         let total = Int(max(0, seconds.isFinite ? seconds : 0).rounded(.down))
         (Text("\(total / 60)").foregroundStyle(Studio.ink)
-            + Text(String(format: ":%02d", total % 60)).foregroundStyle(Color(white: 0.6)))
+            + Text(String(format: ":%02d", total % 60)).foregroundStyle(Studio.grey))
             .font(.system(size: size, weight: .semibold)).monospacedDigit().tracking(-size * 0.045)
             .lineLimit(1)
             .contentTransition(.numericText())
@@ -215,9 +244,9 @@ private struct StudioCard: View {
     let radius: CGFloat
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.995), Color(white: 0.965)], startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(colors: [Studio.cardTop, Studio.cardBottom], startPoint: .top, endPoint: .bottom))
             .shadow(color: .black.opacity(0.07), radius: 16, y: 8)
-            .shadow(color: .white.opacity(0.9), radius: 4, x: -2, y: -2)
+            .shadow(color: Studio.highlight.opacity(0.9), radius: 4, x: -2, y: -2)
     }
 }
 
@@ -226,10 +255,10 @@ private struct StudioKnob: View {
     let diameter: CGFloat
     var body: some View {
         Circle()
-            .fill(LinearGradient(colors: [Color(white: 1), Color(white: 0.93)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .fill(LinearGradient(colors: [Studio.knobTop, Studio.knobBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: diameter, height: diameter)
             .shadow(color: .black.opacity(0.12), radius: 6, x: 2, y: 4)
-            .shadow(color: .white, radius: 4, x: -2, y: -2)
+            .shadow(color: Studio.highlight, radius: 4, x: -2, y: -2)
     }
 }
 
@@ -268,7 +297,7 @@ private struct StudioSwitch: View {
     var body: some View {
         Button(action: action) {
             Capsule()
-                .fill(on ? Studio.red : Color(white: 0.84))
+                .fill(on ? Studio.red : Studio.track)
                 .frame(width: 44, height: 26)
                 .overlay(alignment: on ? .trailing : .leading) {
                     Circle().fill(.white).padding(3).shadow(color: .black.opacity(0.18), radius: 2, y: 1)
@@ -285,6 +314,59 @@ private struct StudioSwitch: View {
 /// tall as the song is loud now (read from the player's audio, MusicAudioLevels), rippling along while it plays and a flat
 /// line of dots while paused. The dots left of where the song is are dark and the rest light, so the wave is the song's
 /// progress too. Click or drag across it to move through the song.
+/// The Studio clock and its status line on their own, so the quarter-second position ticks redraw
+/// only them, not the whole skin with its top buttons and song menu (#6000).
+private struct StudioInfoTime: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat
+    var topPadding: CGFloat = 4
+    var body: some View {
+        let music = store.music
+        let elapsed = music.seekingTo ?? music.position
+        let upcoming = MusicSkinParts.upcoming(music)
+        VStack(alignment: .leading, spacing: 0) {
+            StudioTime(seconds: elapsed, size: size).padding(.top, topPadding)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                } else {
+                    Text(" ")
+                }
+            }
+            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+        }
+    }
+}
+#if os(iOS)
+private struct StudioPhoneTime: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let music = store.music
+        let elapsed = music.seekingTo ?? music.position
+        let upcoming = MusicSkinParts.upcoming(music)
+        HStack(alignment: .lastTextBaseline, spacing: 12) {
+            StudioTime(seconds: elapsed, size: 58)
+            Spacer(minLength: 0)
+            Group {
+                if let failure = music.failure {
+                    Text(failure).foregroundStyle(Studio.red)
+                } else if music.phase == .resolving {
+                    Text(L10n.text("Finding the best channel…"))
+                } else if let total = music.duration, total > 0 {
+                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
+                }
+            }
+            .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey)
+            .multilineTextAlignment(.trailing).lineLimit(2)
+        }
+    }
+}
+#endif
+
 private struct StudioWaveform: View {
     @Environment(Store.self) private var store
     @Environment(\.displayScale) private var displayScale
@@ -306,7 +388,7 @@ private struct StudioWaveform: View {
         let shown = dragging ?? (music.seekingTo ?? music.position)
         VStack(alignment: .leading, spacing: 0) {
             // The lyrics over the wave: the line being sung large, the ones before and after in grey.
-            MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Color(white: 0.6),
+            MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Studio.grey,
                             empty: music.track?.displayAlbum ?? L10n.text("No Lyrics"))
                 .frame(height: lyricsHeight, alignment: .top)
                 .clipped()
@@ -332,7 +414,7 @@ private struct StudioWaveform: View {
                         }
                     }
                     ZStack(alignment: .leading) {
-                        dots.colorMultiply(Color(white: 0.8))
+                        dots.colorMultiply(Studio.dots)
                         dots.colorMultiply(Studio.ink)
                             .mask(alignment: .leading) { Rectangle().frame(width: size.width * progress) }
                     }
@@ -359,7 +441,7 @@ private struct StudioWaveform: View {
                     Spacer()
                     Text("-" + MusicTime.text(max(0, total - shown)) + " / " + (total > 0 ? MusicTime.text(total) : "--:--"))
                 }
-                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Color(white: 0.5))
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Studio.faint)
                 .padding(.top, 6)
             }
         }
@@ -437,8 +519,7 @@ private struct StudioQueue: View {
         }
         .frame(width: 360, height: 460)
         .foregroundStyle(Studio.ink)
-        .environment(\.colorScheme, .light)
-        .presentationBackground(Color(white: 0.975))
+        .presentationBackground(Studio.surface)
         #if os(iOS)
         .presentationCompactAdaptation(.popover)
         #endif
@@ -495,7 +576,7 @@ private struct StudioVolume: View {
                 if level > 0 { before = level; level = 0 } else { level = before ?? 0.6 }
             } label: {
                 Image(systemName: Studio.speaker(level)).font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color(white: 0.3))
+                    .foregroundStyle(Studio.volumeIcon)
                     .frame(width: 40, height: 40)
                     .background { StudioKnob(diameter: 40) }
                     .contentShape(Circle())
@@ -514,7 +595,7 @@ private struct StudioVolume: View {
                             let length: CGFloat = long ? 9 : 5
                             for top in [true, false] {
                                 let y = top ? 6 : size.height - 6 - length
-                                context.fill(Path(CGRect(x: x - 0.5, y: y, width: 1, height: length)), with: .color(Color(white: long ? 0.55 : 0.72)))
+                                context.fill(Path(CGRect(x: x - 0.5, y: y, width: 1, height: length)), with: .color(long ? Studio.tick : Studio.tickShort))
                             }
                         }
                     }
@@ -526,7 +607,7 @@ private struct StudioVolume: View {
                         .offset(x: level > 0.8 ? x - 44 : x + 8)
                 }
                 .frame(height: 40)
-                .background { Capsule().fill(Color(white: 0.9)).shadow(color: .white, radius: 1, y: 1) }
+                .background { Capsule().fill(Studio.volumeInner).shadow(color: Studio.highlight, radius: 1, y: 1) }
                 .contentShape(.rect)
                 #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
@@ -543,7 +624,7 @@ private struct StudioVolume: View {
             }
         }
         .padding(6)
-        .background { Capsule().fill(Color(white: 0.975)).shadow(color: .black.opacity(0.07), radius: 12, y: 6) }
+        .background { Capsule().fill(Studio.surface).shadow(color: .black.opacity(0.07), radius: 12, y: 6) }
     }
 }
 
@@ -622,7 +703,7 @@ private struct StudioTurntable: View {
             // Where the needle is, in the song, while dragging.
             if let dragging {
                 Text(MusicTime.text(dragging * total))
-                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Color(white: 0.5))
+                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Studio.faint)
                     .position(x: side * 0.86, y: side * 0.9)
             }
         }
@@ -766,7 +847,7 @@ struct MusicStudioPhone<Menu: View>: View {
             VStack(spacing: 0) {
                 header(music)
                 StudioTurntable(side: Self.deck, volume: volume).padding(.top, 14)
-                time(music).padding(.top, 12)
+                StudioPhoneTime().padding(.top, 12)
                 // The line before and the one being sung, which can take two lines.
                 StudioWaveform(lyricLines: 2, lyricsHeight: 70, currentSize: 16, minWave: 40, inset: 14, showsTimes: false)
                     .frame(height: 178)
@@ -785,7 +866,6 @@ struct MusicStudioPhone<Menu: View>: View {
         // The system's volume, read and set through a hidden volume view, as the standard player's slider does.
         .background { MusicVolumeSlider.HiddenVolumeView(system: system).frame(width: 1, height: 1).opacity(0.01) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { level = Double($0) }
-        .environment(\.colorScheme, .light)
         .presentationBackground(Studio.ground)
     }
 
@@ -822,36 +902,17 @@ struct MusicStudioPhone<Menu: View>: View {
         .accessibilityLabel(L10n.text(label))
     }
 
-    /// The time large, and what comes next beside it.
-    private func time(_ music: MusicPlaybackSession) -> some View {
-        let elapsed = music.seekingTo ?? music.position
-        let upcoming = MusicSkinParts.upcoming(music)
-        return HStack(alignment: .lastTextBaseline, spacing: 12) {
-            StudioTime(seconds: elapsed, size: 58)
-            Spacer(minLength: 0)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                }
-            }
-            .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey)
-            .multilineTextAlignment(.trailing).lineLimit(2)
-        }
-    }
+
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 14) {
             StudioRoundButton(symbol: "backward.fill", label: "Previous", diameter: 56) { music.previous() }
-            MusicSkinPlayButton(diameter: 68, fill: Studio.ink, ink: .white)
+            MusicSkinPlayButton(diameter: 68, fill: Studio.ink, ink: Studio.playGlyph)
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
             StudioRoundButton(symbol: "forward.fill", label: "Next", diameter: 56) { music.next() }.disabled(!music.canAdvance)
         }
         .padding(8)
-        .background { Capsule().fill(Color(white: 0.97)).shadow(color: .black.opacity(0.08), radius: 14, y: 8).shadow(color: .white, radius: 6, x: -3, y: -3) }
+        .background { Capsule().fill(Studio.surface).shadow(color: .black.opacity(0.08), radius: 14, y: 8).shadow(color: Studio.highlight, radius: 6, x: -3, y: -3) }
     }
 
     /// Shuffle, with the next song, and Repeat, as two small cards with red switches.
@@ -869,9 +930,9 @@ struct MusicStudioPhone<Menu: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Label(title, systemImage: symbol)
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4)).lineLimit(1)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Studio.pillLabel).lineLimit(1)
                     .padding(.horizontal, 9).frame(height: 24)
-                    .background { Capsule().fill(Color(white: 0.95)).overlay { Capsule().strokeBorder(Color(white: 0.82), lineWidth: 0.5) } }
+                    .background { Capsule().fill(Studio.pill).overlay { Capsule().strokeBorder(Studio.pillStroke, lineWidth: 0.5) } }
                 Spacer(minLength: 0)
                 StudioSwitch(on: on, action: toggle).disabled(!enabled).accessibilityLabel(title)
             }
@@ -887,7 +948,7 @@ struct MusicStudioPhone<Menu: View>: View {
 private struct StudioRoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = UIColor(white: 0.3, alpha: 1)
+        view.tintColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.8, alpha: 1) : UIColor(white: 0.3, alpha: 1) }
         view.activeTintColor = UIColor(red: 0.93, green: 0.2, blue: 0.2, alpha: 1)
         view.prioritizesVideoDevices = false
         return view
@@ -927,28 +988,14 @@ struct MusicStudioTV: View {
         .foregroundStyle(Studio.ink)
         .tint(Studio.red)
         .background { StudioBackdrop() }
-        .environment(\.colorScheme, .light)
     }
 
     private func info(_ music: MusicPlaybackSession) -> some View {
         let upcoming = MusicSkinParts.upcoming(music)
-        let elapsed = music.seekingTo ?? music.position
         return VStack(alignment: .leading, spacing: 0) {
             Text(music.track?.title ?? "").font(.system(size: 22, weight: .semibold)).lineLimit(1)
             Text(MusicSkinParts.byline(music.track)).font(.system(size: 14)).foregroundStyle(Studio.grey).lineLimit(1).padding(.top, 3)
-            StudioTime(seconds: elapsed, size: 96).padding(.top, 6)
-            Group {
-                if let failure = music.failure {
-                    Text(failure).foregroundStyle(Studio.red)
-                } else if music.phase == .resolving {
-                    Text(L10n.text("Finding the best channel…"))
-                } else if let total = music.duration, total > 0 {
-                    Text(L10n.text(upcoming.isEmpty ? "Ends in %@" : "Next song in %@", MusicTime.text(max(0, total - elapsed))))
-                } else {
-                    Text(" ")
-                }
-            }
-            .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Studio.grey).lineLimit(1)
+            StudioInfoTime(size: 96, topPadding: 6)
             StudioWaveform(lyricLines: showsLyrics ? 3 : 0, lyricsHeight: showsLyrics ? 92 : 0, currentSize: 19, minWave: 70, inset: 18, showsTimes: false)
                 .frame(height: 210)
                 .padding(.top, 14)
@@ -969,9 +1016,9 @@ struct MusicStudioTV: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label(title, systemImage: symbol)
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.4))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Studio.pillLabel)
                     .padding(.horizontal, 9).frame(height: 24)
-                    .background { Capsule().fill(Color(white: 0.95)).overlay { Capsule().strokeBorder(Color(white: 0.82), lineWidth: 0.5) } }
+                    .background { Capsule().fill(Studio.pill).overlay { Capsule().strokeBorder(Studio.pillStroke, lineWidth: 0.5) } }
                 Spacer()
                 StudioSwitch(on: on) {}
             }

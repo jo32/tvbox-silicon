@@ -12,6 +12,7 @@ export function supportOn(site, device) {
 export function engineOf(site, device) {
     const kind = kindOf(site);
     if (kind === 'api') return 'HTTP API';
+    if (kind === 'comic') return 'QuickJS-ng 0.17 + Venera';
     if (device === 'mac') return { javascript: 'Node 26', catpaw: 'Node 26 (CatPaw)', python: 'CPython 3.12', jar: 'Java 21 + unidbg' }[kind] ?? kind;
     return { javascript: 'QuickJS-ng 0.17', catpaw: 'nodejs-mobile 26 (jitless)', python: 'CPython (iOS set)', jar: 'Apple JVM (interpreter)' }[kind] ?? kind;
 }

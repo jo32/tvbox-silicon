@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
 import { runtimeOf, kindOf, scriptURL, sniffSites } from '../subscription.mjs';
-import { fetchBytes } from '../fetch.mjs';
+import { download } from '../download.mjs';
 import { bold, dim, green, red, yellow, out } from '../log.mjs';
 
 export const help = `yingxia lint [subscription] [--json]
 
-Checks the subscription's structure, and each JavaScript and Python spider for things that work on the Mac but not
-on iPhone, iPad or Apple TV (QuickJS has no Node APIs; iOS Python has no cryptography/cffi and cannot start processes).`;
+Checks the subscription's structure, and each JavaScript, Python or Venera comic source for things that work on the
+Mac but not on iPhone, iPad or Apple TV (QuickJS has no Node APIs; a comic source cannot use ESM export).`;
 
 // Things a QuickJS spider cannot use. The prelude provides a small Buffer, timers, URL, TextEncoder/Decoder.
 const JS_RULES = [
@@ -23,6 +23,11 @@ const JS_RULES = [
     [/\bIntl\.|toLocale(Date|Time)?String\(\s*['"]/, 'Intl and locale formatting are missing on QuickJS-ng'],
     [/\bsetImmediate\s*\(/, 'setImmediate is Node only: use setTimeout'],
 ];
+// Venera sources are eval'd as a script, so ESM syntax fails on the app even though Node accepts it (#4703).
+const COMIC_RULES = [
+    [/\bexport\s+(default|const|let|var|class|function|\{)/, 'export is not allowed in a Venera comic source: the app evals the class declaration'],
+    [/\bimport\s+[^;]*\bfrom\s*['"]/, 'import is not allowed in a Venera comic source: the app evals the class declaration'],
+];
 const PY_RULES = [
     [/^\s*(from|import)\s+(cryptography|cffi)\b/m, 'cryptography and cffi are not in the iOS Python: use pycryptodome (Crypto.*)'],
     [/\bsubprocess\.|os\.(system|popen|fork|exec\w*|spawn\w*)\s*\(|^\s*from\s+subprocess\s+import\b|^\s*from\s+os\s+import\s+.*\b(system|popen|fork|exec\w*|spawn\w*)\b/m, 'iOS apps cannot start processes'],
@@ -31,7 +36,7 @@ const PY_RULES = [
 ];
 
 export function lintScript(kind, text) {
-    const rules = kind === 'python' ? PY_RULES : kind === 'javascript' ? JS_RULES : [];
+    const rules = kind === 'python' ? PY_RULES : kind === 'comic' ? [...JS_RULES.filter(([pattern]) => !/module\.exports|\bexports\./.test(pattern.source)), ...COMIC_RULES] : kind === 'javascript' ? JS_RULES : [];
     const findings = [];
     const lines = text.split(/\r?\n/);
     for (const [pattern, message] of rules) {
@@ -67,9 +72,9 @@ export default async function lint(argv) {
     await sniffSites(sub.config.sites, sub.origin);
     for (const site of sub.config.sites) {
         const kind = kindOf(site);
-        if (kind !== 'javascript' && kind !== 'python') continue;
+        if (kind !== 'javascript' && kind !== 'python' && kind !== 'comic') continue;
         let text;
-        try { text = (await fetchBytes(scriptURL(site, sub.origin), { timeout: 20000 })).data.toString('utf8'); }
+        try { text = (await download(scriptURL(site, sub.origin))).toString('utf8'); }
         catch (error) { add('error', site.key, `cannot download the spider: ${error.message}`); continue; }
         if (kind === 'python' && /^\s*<(!doctype|html)/i.test(text)) { add('error', site.key, 'the Python api serves a web page; the app refuses it'); continue; }
         for (const finding of lintScript(kind, text)) add('iphone', site.key, finding.message, { line: finding.line, code: finding.code });

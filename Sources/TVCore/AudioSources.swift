@@ -46,7 +46,14 @@ public enum AudioSources {
     /// saved queue stays the size of a playlist.
     public static let queueLimit = 200
 
-    public static func isCandidate(_ site: Site) -> Bool { isCandidate(name: site.name, api: site.api) }
+    /// What the listener marked the source (`SourceMediaKinds`), or else what its name says.
+    public static func isCandidate(_ site: Site, origin: URL) -> Bool {
+        switch SourceMediaKinds.kind(site, origin: origin) {
+        case .music: true
+        case .video: false
+        case .automatic: isCandidate(name: site.name, api: site.api)
+        }
+    }
 
     public static func isCandidate(name: String, api: String) -> Bool {
         if videoWords.contains(where: { name.localizedCaseInsensitiveContains($0) }) { return false }
@@ -78,6 +85,12 @@ public struct AudioSourceVerdicts {
 
     public func showsVideo(_ context: PlaybackHistoryContext) -> Bool {
         (defaults.stringArray(forKey: Self.key) ?? []).contains(Self.id(context))
+    }
+
+    /// Forgets that a source's stream had a picture: the listener marked it music.
+    public func forget(_ id: String) {
+        let known = defaults.stringArray(forKey: Self.key) ?? []
+        if known.contains(id) { defaults.set(known.filter { $0 != id }, forKey: Self.key) }
     }
 
     public func recordVideo(_ context: PlaybackHistoryContext) {
