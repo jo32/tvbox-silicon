@@ -4059,6 +4059,11 @@
 "Clear plugin cache" = "플러그인 캐시 지우기";
 "Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
 "Turned Off" = "꺼짐";
+"Dialogue Highlight" = "대사 강조";
+"Single Color" = "단색";
+"Gradient" = "그라데이션";
+"Add Color" = "색상 추가";
+"Mode" = "모드";
 "Yingxia Account" = "映匣 계정";
 "Allow “%@” to See Your Yingxia Account?" = "“%@”에서 映匣 계정 정보를 볼 수 있도록 허용하겠습니까?";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@에서 映匣 계정 정보(Pro 또는 Core 여부, 포인트, Telegram ID, 구매한 Pro)를 요청했습니다. 허용하면 이 구독의 소스가 이 정보를 볼 수 있습니다. 소스 변수에서 변경할 수 있습니다.";

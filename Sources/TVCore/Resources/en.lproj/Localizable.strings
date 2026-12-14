@@ -4059,6 +4059,11 @@
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
 "Turned Off" = "Turned Off";
+"Dialogue Highlight" = "Dialogue Highlight";
+"Single Color" = "Single Color";
+"Gradient" = "Gradient";
+"Add Color" = "Add Color";
+"Mode" = "Mode";
 "Yingxia Account" = "Yingxia Account";
 "Allow “%@” to See Your Yingxia Account?" = "Allow “%@” to See Your Yingxia Account?";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables.";

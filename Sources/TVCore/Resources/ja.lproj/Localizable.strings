@@ -4059,6 +4059,11 @@
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
 "Turned Off" = "オフにしたもの";
+"Dialogue Highlight" = "対話ハイライト";
+"Single Color" = "単色";
+"Gradient" = "グラデーション";
+"Add Color" = "色を追加";
+"Mode" = "モード";
 "Yingxia Account" = "映匣アカウント";
 "Allow “%@” to See Your Yingxia Account?" = "“%@”に映匣アカウントの情報の閲覧を許可しますか？";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ が映匣アカウントの情報（Pro または Core かどうか、ポイント、Telegram ID、購入した Pro）を求めています。許可すると、この配信設定のソースがこれらを見られます。ソース変数で変更できます。";
