@@ -11,7 +11,12 @@ import UniformTypeIdentifiers
 @MainActor enum MusicQADemo {
     static var count: Int { min(60, max(0, UserDefaults.standard.integer(forKey: "qaMusicDemo"))) }
     private static let prefix = "qademo"
-    private static let seconds = 90
+    /// `-qaMusicDemoSeconds <n>`: each song's length, for a `-qaMusicDemoURL` song.
+    private static var seconds: Int { UserDefaults.standard.integer(forKey: "qaMusicDemoSeconds") > 0 ? UserDefaults.standard.integer(forKey: "qaMusicDemoSeconds") : 90 }
+    /// `-qaMusicDemoURL <url>`: the demo songs play this FLAC stream (a local server's), as a catalog's lossless channel
+    /// does: for where seeks land in it (#6416). `-qaMusicDemoAt <s>` starts there, as Continue Playing does, and
+    /// `-qaMusicDemoSeeks "<s>,<s>…"` seeks to each in turn, 8 s apart. Play them silently (`-qaMute 1`).
+    private static var streamURL: URL? { UserDefaults.standard.string(forKey: "qaMusicDemoURL").flatMap(URL.init(string:)) }
     private static let titles = ["Hush Room", "Blue Hour", "Still Water", "Glass Tide", "Soft Focus", "Night Line", "Red Drift",
                                  "Paper Moon", "Low Sun", "Salt Air", "Neon Rain", "Slow Bloom"]
     private static let artists = ["Demo Band", "The Test Tones", "QA Quartet", "Silent Hours"]
@@ -47,7 +52,17 @@ import UniformTypeIdentifiers
         guard count > 0 else { return }
         prepare(count)
         let tracks = (0..<count).map(track)
-        store.music.play(MusicQueue(tracks: tracks))
+        let at = UserDefaults.standard.double(forKey: "qaMusicDemoAt")
+        store.music.play(MusicQueue(tracks: tracks), at: at > 0 ? at : nil)
+        let seeks = (UserDefaults.standard.string(forKey: "qaMusicDemoSeeks") ?? "").split(separator: ",").compactMap { Double($0) }
+        guard !seeks.isEmpty else { return }
+        Task { @MainActor in
+            for target in seeks {
+                try? await Task.sleep(for: .seconds(8))
+                Diagnostics.shared.record(.info, "music", String(format: "qa seek to %.1fs", target))
+                store.music.seek(to: target)
+            }
+        }
     }
 
     /// `-qaMusicLibrary <n>` likes n demo songs, makes two playlists of them and likes three artists, once per QA home:
@@ -72,6 +87,13 @@ import UniformTypeIdentifiers
     /// A demo song's audio, in place of finding a channel for it (MusicPlaybackSession.loadCurrent).
     static func selection(for track: MusicTrack) -> MusicPlaybackSelection? {
         guard count > 0, let songID = track.ids[.qq], songID.hasPrefix(prefix) else { return nil }
+        if let streamURL {
+            return MusicPlaybackSelection(track: track, candidate: MusicCandidate(platform: .qq, songID: songID, provider: .extension),
+                                          stream: ResolvedMusicStream(url: streamURL),
+                                          probe: MusicProbeResult(format: MusicAudioFormat(codec: .flac, sampleRate: 44_100, bitDepth: 16),
+                                                                  duration: Double(seconds), evidence: [.header]),
+                                          degraded: false, attempts: [], untried: [])
+        }
         return MusicPlaybackSelection(track: track, candidate: MusicCandidate(platform: .qq, songID: songID, provider: .extension),
                                       stream: ResolvedMusicStream(url: sounds ? signal(Int(songID.dropFirst(prefix.count)) ?? 0) : silence),
                                       probe: MusicProbeResult(format: MusicAudioFormat(codec: .wav, sampleRate: sounds ? 44_100 : 8000, bitDepth: 16),

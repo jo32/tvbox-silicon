@@ -181,6 +181,31 @@ import Testing
         await recovery.stop()
     }
 
+    /// A playlist with CRLF line ends: its addresses are asked for without the `\r`, which Foundation would send as
+    /// `%0D` and a signing server refuses (#6295).
+    @Test func carriageReturnsStayOutOfAddresses() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("#EXTM3U\r\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=2084544\r\n01.m3u8\r\n".utf8)
+        let media = Data("#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXTINF:10,\r\ns0.ts\r\n".utf8)
+        HLSUpstream.set(id, ["/index.m3u8": .body(master, mime), "/01.m3u8": .body(media, mime), "/s0.ts": .body(Self.ts, "video/mp2t")])
+        let origin = URL(string: "http://hlsproxy.test/\(id)/index.m3u8?token=1")!
+        #expect(HLSProxy.addresses(in: String(decoding: master, as: UTF8.self), origin: origin).map(\.url.lastPathComponent) == ["01.m3u8"])
+        // The tags keep their own line ends, so the lines are read as AVPlayer reads them.
+        func local(in playlist: Data) throws -> URL {
+            let line = try #require(String(decoding: playlist, as: UTF8.self).components(separatedBy: .newlines).first { $0.hasPrefix("http://127.0.0.1") })
+            return try #require(URL(string: line))
+        }
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: origin)
+        let variant = try local(in: try await get(address).0)
+        let (body, response) = try await get(variant)
+        #expect(response.statusCode == 200)
+        let (segment, answer) = try await get(try local(in: body))
+        #expect(answer.statusCode == 200 && segment == Self.ts)
+        await proxy.stop()
+    }
+
     /// After its listener is taken back, the same stream listens again on a new port, with the same names.
     @Test func listensAgain() async throws {
         let id = HLSUpstream.add(["/index.m3u8": .body(playlist("none/s0.ts"), "application/vnd.apple.mpegurl")])

@@ -241,6 +241,29 @@ public enum APIKeyProvider: String, Codable, CaseIterable, Sendable, Identifiabl
     }
 }
 
+public extension APIKeyProvider {
+    /// What Automatic takes on the preset's server when the server lists it, ahead of the list's first model. DashScope
+    /// lists other makers' models first (`MiniMax/…`) and refuses them on its compatible endpoint, so Automatic sent every
+    /// message to a model that answered 400 (#6498).
+    var automaticModels: [String] {
+        switch self {
+        case .qwen: return ["qwen-plus", "qwen-max", "qwen-turbo"]
+        default: return []
+        }
+    }
+}
+
+public extension AgentConnection {
+    /// The model Automatic uses from the server's list: the preset's own, when listed, else the list's first.
+    func automaticModel(from models: [AgentModelInfo]) -> String? {
+        if case .apiKey(let key) = self,
+           let own = key.provider.automaticModels.first(where: { id in models.contains { $0.id == id } }) {
+            return own
+        }
+        return models.first?.id
+    }
+}
+
 public extension APIKeyConnection {
     /// The matching preset, or `custom` for a hand-edited endpoint or wire format.
     var provider: APIKeyProvider {
