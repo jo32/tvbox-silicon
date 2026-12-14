@@ -489,8 +489,10 @@ import CoreAudio
     private func releaseSound() {
         guard soundHeld else { return }
         soundHeld = false
-        // Back to how the play began (#6137): a video that starts silent stays silent once its picture shows.
-        player.isMuted = PlayerStartMuted.isOn
+        // A hold starts only on a player that is not muted (`holdSound`), so un-muting returns it to how it was. A
+        // video that starts muted (#6137) takes no hold; turning Start Muted into the release would mute a viewer who
+        // had un-muted it, at the next wait.
+        player.isMuted = false
         Diagnostics.shared.record(.info, "player", "sound back muted=\(player.isMuted)")
     }
     /// Reveals an audio-only stream once checks confirm there is no video picture waiting to be repackaged.

@@ -2638,6 +2638,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
@@ -2965,7 +2966,8 @@ struct PlaybackSettingsView: View {
             }
             // Start Muted (#6137): a video that begins with its sound off, for an office or a clip left playing.
             SettingsGroup(title: L10n.text("Sound")) {
-                Toggle(isOn: Binding(get: { PlayerStartMuted.isOn }, set: { PlayerStartMuted.set($0) })) {
+                // Through @StoredSetting: a Binding over UserDefaults alone isn't observed, so the switch did not move.
+                Toggle(isOn: $startsMuted) {
                     FormLabel(symbol: "speaker.slash.fill", tint: .orange, title: L10n.text("Start Muted"))
                 }
                 .settingsSwitch()
