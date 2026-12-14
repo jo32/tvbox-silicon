@@ -31,6 +31,10 @@
 "Subscription URL" = "订阅地址";
 "Mute checks from “%@”?" = "要静音“%@”的人机验证吗？";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "这个网站的人机验证又弹出来了。静音期间不再弹出它的验证窗口，这个网站上的源可能无法加载。";
+"Cloudflare Human Check" = "Cloudflare 人机验证";
+"This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "这个源的网站要先确认你是真人才能加载。完成下方的验证，或关闭窗口跳过。";
+"Why Am I Seeing This?" = "为什么会出现这个？";
+"The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "这个源的网站使用了 Cloudflare 防护。Cloudflare 不信任你的网络时就会要求验证：你的 IP 被很多人共用或被标记过（部分 VPN 和代理常见），或者网站限制了你所在地区的访问。通过验证后，这个源会正常加载一段时间。如果验证反复出现，请换个网络或 VPN 节点试试。";
 "Mute for 10 Minutes" = "静音 10 分钟";
 "Mute for 1 Hour" = "静音 1 小时";
 "Don't Mute" = "不静音";

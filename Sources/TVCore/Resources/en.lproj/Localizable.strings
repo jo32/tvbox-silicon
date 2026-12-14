@@ -31,6 +31,10 @@
 "Subscription URL" = "Subscription URL";
 "Mute checks from “%@”?" = "Mute checks from “%@”?";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.";
+"Cloudflare Human Check" = "Cloudflare Human Check";
+"This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it.";
+"Why Am I Seeing This?" = "Why Am I Seeing This?";
+"The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server.";
 "Mute for 10 Minutes" = "Mute for 10 Minutes";
 "Mute for 1 Hour" = "Mute for 1 Hour";
 "Don't Mute" = "Don't Mute";
