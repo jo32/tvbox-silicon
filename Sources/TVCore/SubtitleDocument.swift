@@ -161,7 +161,8 @@ public struct SubtitleTiming: Codable, Equatable, Sendable {
     public var delay: Double = 0
     public var scale: Double = 1
     public static let delays: ClosedRange<Double> = -30...30
-    public static let step: Double = 0.5
+    /// A tenth of a second: half-second steps overshot often enough that one tap was too little and two too much (#6303).
+    public static let step: Double = 0.1
 
     public init(delay: Double = 0, scale: Double = 1) {
         self.delay = min(max(delay.isFinite ? delay : 0, Self.delays.lowerBound), Self.delays.upperBound)

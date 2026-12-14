@@ -9,7 +9,8 @@ public enum SubtitleDelay {
     public static let changed = Notification.Name("SubtitleDelayChanged")
     /// A subtitle running far ahead of the picture is a mismatched file, not a timing to correct by a minute.
     public static let range: ClosedRange<Double> = 0...30
-    public static let step: Double = 0.5
+    /// A tenth of a second: half-second steps overshot often enough that one tap was too little and two too much (#6303).
+    public static let step: Double = 0.1
 
     public static func load(_ defaults: UserDefaults = .standard) -> Double {
         clamped(defaults.double(forKey: key))
