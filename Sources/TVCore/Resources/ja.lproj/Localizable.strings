@@ -3072,6 +3072,7 @@
 "Change" = "変更";
 "None of the sources you chose can be searched." = "選んだソースはどれも検索できません。";
 "Don't Search This Source" = "このソースを検索しない";
+"Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
 "Search Every Source" = "すべてのソースを検索";

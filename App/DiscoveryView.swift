@@ -1214,6 +1214,14 @@ struct GlobalSearchView: View {
                         Text(pauseNote(site)).font(.caption).foregroundStyle(Brand.rose)
                     }
                 }
+                // One tap takes the sources listed here out of Global Search, and asks the words on screen again
+                // without them, rather than leaving the viewer to untick them one by one (#6284).
+                Section {
+                    Button { leaveOutUnavailableSources() } label: {
+                        Label(L10n.text("Don't Search These Sources"), systemImage: "minus.circle")
+                    }
+                    .accessibilityIdentifier("search.failures.leaveOut")
+                }
             }
             .screenTitle(L10n.text("Unavailable Sources"))
             .screenBackdrop()
@@ -1245,6 +1253,15 @@ struct GlobalSearchView: View {
         #elseif os(tvOS)
         .frame(width: 1000, height: 650)
         #endif
+    }
+
+    /// Takes every source the sheet lists out of Global Search and asks the words on screen again: the fresh run
+    /// reads the new scope through `leftOutOfSearch`, so the excluded sources neither answer nor show (#6284).
+    private func leaveOutUnavailableSources() {
+        guard let config = store.subscription else { return }
+        store.searchSources.set(model.failures.map(\.site) + model.paused, origin: config.origin, included: false)
+        showFailures = false
+        resubmitAfterScopeChange()
     }
 
     private func useHistory(_ item: String) {

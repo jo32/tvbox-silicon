@@ -3075,6 +3075,7 @@
 "Change" = "Change";
 "None of the sources you chose can be searched." = "None of the sources you chose can be searched.";
 "Don't Search This Source" = "Don't Search This Source";
+"Don't Search These Sources" = "Don't Search These Sources";
 "Limited" = "Limited";
 "Sources to Search" = "Sources to Search";
 "Search Every Source" = "Search Every Source";
