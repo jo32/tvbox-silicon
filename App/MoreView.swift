@@ -32,10 +32,10 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .rss, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
     /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
-    /// RSS (#6035) is not among them: it lives on the Sources page.
-    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+    /// RSS (#6035) sits with Manga and Novels, and like them shows only with something subscribed.
+    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .rss, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -57,8 +57,7 @@ struct PhoneTabs: Equatable {
 
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
-            // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
-            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && $0 != .rss }
+            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more }
         }
         guard halves.count == 2, !halves[0].isEmpty else { self = .standard; return }
         let trimmed = stored.split(separator: "|").first?.split(separator: ",").last.map(String.init) == AppSection.more.rawValue
@@ -71,10 +70,6 @@ struct PhoneTabs: Equatable {
         for section in halves[0] + halves[1] + Self.standard.more + Self.standard.bar where !bar.contains(section) && !more.contains(section) {
             more.append(section)
         }
-        // A bar that held RSS keeps its number of tabs: the first section in More takes RSS's place, rather than the
-        // bar reading as one the viewer trimmed.
-        let barHeldRSS = stored.split(separator: "|").first?.split(separator: ",").contains(Substring(AppSection.rss.rawValue)) == true
-        if barHeldRSS, bar.count < Self.wideBarSlots, !more.isEmpty { bar.append(more.removeFirst()) }
         self.init(bar: bar, more: more, trimmed: trimmed)
     }
 

@@ -1,10 +1,13 @@
 import SwiftUI
 import TVCore
 
-/// The RSS page (#6035), opened from Sources › RSS: every feed's articles together, newest first, with a picker
-/// at the top left to narrow to one feed. Feeds are added with Add a Source, which recognises a feed or OPML
-/// address like any other subscription; Sources lists RSS from the first feed.
+/// The RSS page (#6035), its own section while a feed is subscribed and also opened from Sources › RSS:
+/// every feed's articles together, newest first, with a picker at the top left to narrow to one feed.
+/// Feeds are added with Add a Source, which recognises a feed or OPML address like any other
+/// subscription; Sources lists RSS from the first feed.
 struct FeedView: View {
+    /// Opens narrowed to one feed, as its row on Sources does; nil is All Feeds.
+    init(selected: URL? = nil) { _selected = State(initialValue: selected) }
     @Environment(Store.self) private var appStore
     @Environment(\.openRoute) private var openRoute
     @State private var store = FeedStore.shared
@@ -24,20 +27,34 @@ struct FeedView: View {
             case .off: L10n.text("Off")
             }
         }
+        /// Which feeds the picker lists under this filter.
         func shows(_ feed: FeedSubscription) -> Bool {
             switch self {
             case .all: true
-            case .failed: feed.isFailed
+            case .failed: feed.needsAttention
             case .off: !feed.isEnabled
             }
         }
     }
     @State private var removing: FeedSubscription?
 
-    /// The All / Couldn't refresh / Off chips show only while some feed failed or is off; without them every feed shows,
-    /// so a filter left on Off doesn't empty the row once the last feed is turned back on.
-    private var hasFilters: Bool { store.feeds.contains { $0.isFailed || !$0.isEnabled } }
+    /// The All / Couldn't refresh / Off filter shows only while some feed needs attention or is off;
+    /// without it every feed shows, so a filter left on Off doesn't empty the list once the last feed
+    /// is turned back on.
+    private var hasFilters: Bool { store.feeds.contains { $0.needsAttention || !$0.isEnabled } }
     private var activeFilter: FeedFilter { hasFilters ? feedFilter : .all }
+
+    /// The feeds the article list, Refresh and Mark All as Read act on while no single feed is picked:
+    /// the ones that are on under All (an off feed's articles leave the list), the ones the filter
+    /// names under Couldn't refresh or Off.
+    private var scopedFeeds: [FeedSubscription] {
+        switch activeFilter {
+        case .all: store.feeds.filter(\.isEnabled)
+        case .failed, .off: store.feeds.filter(activeFilter.shows)
+        }
+    }
+    private var scopedAddresses: Set<URL> { Set(scopedFeeds.map(\.address)) }
+    private var scopedUnread: Int { scopedFeeds.reduce(0) { $0 + ($1.unread ?? 0) } }
 
     /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
     private var shown: [FeedArticle] { store.articles }
@@ -105,7 +122,7 @@ struct FeedView: View {
                         ProgressView().appControlSize(.small)
                     }
                 }
-                .disabled(isRefreshing)
+                .disabled(isRefreshing || !canRefresh)
                 .accessibilityLabel(L10n.text("Refresh"))
                 .accessibilityIdentifier("feed.refresh")
                 Button(action: openAdd) { Label(L10n.text("Add a Source"), systemImage: "plus") }
@@ -132,7 +149,7 @@ struct FeedView: View {
         // The list is read when the section first shows it or another feed is chosen; a feed chosen before it
         // was ever fetched (an OPML import's) is fetched then.
         .task(id: selected) {
-            await store.show(selected)
+            await store.show(selected, among: scopedAddresses, excludingOff: activeFilter == .all)
             if let feed = selectedFeed, feed.updated == nil { await store.refresh(feed) }
             #if DEBUG
             // QA: `-qaFeedArticle 1` opens the first article, for the reader's screenshots.
@@ -144,6 +161,11 @@ struct FeedView: View {
         }
         .onChange(of: store.feeds) { _, feeds in
             if let selected, !feeds.contains(where: { $0.address == selected }) { self.selected = nil }
+        }
+        // The filter narrows the articles themselves, not only the picker: picking one re-reads the list.
+        .task(id: activeFilter) {
+            guard selected == nil else { return }
+            await store.show(nil, among: scopedAddresses, excludingOff: activeFilter == .all)
         }
     }
 
@@ -158,7 +180,7 @@ struct FeedView: View {
                 Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
             }
             .controlButton(prominent: true)
-            .disabled(isRefreshing)
+            .disabled(isRefreshing || !canRefresh)
             RouteLink { TVAddSourcePage() } label: {
                 Label(L10n.text("Add a Source"), systemImage: "plus")
             }
@@ -237,18 +259,23 @@ struct FeedView: View {
 
     private func pickerTitle(_ feed: FeedSubscription) -> String {
         var title = pickerTitle(feed.title, unread: feed.unread ?? 0)
-        if feed.isFailed { title += " ⚠" }
+        if feed.needsAttention { title += " ⚠" }
         if !feed.isEnabled { title += " · " + L10n.text("Off") }
         return title
     }
 
-    /// Refresh acts on what is picked: every feed on All Feeds, the one feed otherwise.
+    /// Refresh acts on what is picked: the filtered feeds on All Feeds, the one feed otherwise.
     private var isRefreshing: Bool {
         if let feed = selectedFeed { store.refreshing.contains(feed.address) } else { !store.refreshing.isEmpty }
     }
+    /// Nothing to refresh while the Off filter is on: off feeds stay off until turned back on. A picked
+    /// feed still refreshes by hand, off or not, as it did before.
+    private var canRefresh: Bool {
+        selectedFeed != nil || scopedFeeds.contains(where: \.isEnabled)
+    }
 
     private func refreshSelected() async {
-        if let feed = selectedFeed { await store.refresh(feed) } else { await store.refreshAll() }
+        if let feed = selectedFeed { await store.refresh(feed) } else { await store.refreshAll(in: scopedFeeds) }
     }
 
     /// The picked feed's actions; on All Feeds, Mark All as Read and the All / Couldn't refresh /
@@ -285,10 +312,10 @@ struct FeedView: View {
                 }
                 #endif
             } else {
-                Button { store.markAllRead(in: nil) } label: {
+                Button { store.markAllRead(in: nil, among: scopedAddresses) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
-                .disabled(store.unreadCount == 0)
+                .disabled(scopedUnread == 0)
                 if hasFilters {
                     Section {
                         ForEach(FeedFilter.allCases) { kind in

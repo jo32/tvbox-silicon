@@ -62,6 +62,8 @@ struct SourcesLibraryView: View {
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
     @State private var removing: SubscriptionEntry?
+    /// The RSS feed whose removal is being confirmed, from its row in the RSS section.
+    @State private var removingFeed: FeedSubscription?
     /// A group of the viewer's own being renamed from its card (#3670).
     @State private var namingFolder: SourceFolderNaming?
     /// A page opened from a menu outside a stack that takes `openRoute`.
@@ -282,6 +284,14 @@ struct SourcesLibraryView: View {
             }
         }
         #endif
+        .confirmationDialog(L10n.text("Remove “%@”", removingFeed?.title ?? ""),
+                            isPresented: Binding(get: { removingFeed != nil }, set: { if !$0 { removingFeed = nil } }),
+                            titleVisibility: .visible, presenting: removingFeed) { feed in
+            Button(L10n.text("Remove Feed"), role: .destructive) { FeedStore.shared.remove(feed) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("Its saved articles and read state are removed too."))
+        }
         .alert(L10n.text("Remove “%@”", removing?.title ?? ""),
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { entry in
@@ -778,8 +788,10 @@ struct SourcesLibraryView: View {
         }
     }
 
-    /// RSS lives here rather than as a section of its own: one row opens the RSS page (feeds, articles, Add, OPML),
-    /// with the unread count. The feeds themselves stay on that page, so an OPML directory doesn't grow this one.
+    /// RSS among the sources: one row opens the RSS page (feeds, articles, Add, OPML), with the unread
+    /// count. Narrowed to RSS by its chip, each feed is a row of its own too — opening that feed, and
+    /// in its menu Turn Off or On and Remove Feed, as the other kinds' rows offer — while the whole
+    /// library keeps the single row, so an OPML directory doesn't grow this page.
     private var rssSection: some View {
         let feeds = FeedStore.shared
         return LibrarySection(id: "rss", title: L10n.text("RSS"), count: feeds.feeds.count) {
@@ -790,8 +802,49 @@ struct SourcesLibraryView: View {
                 }
                 .tileButton()
                 .accessibilityIdentifier("sources.rss")
+                if filter == .rss {
+                    ForEach(feeds.feeds) { feed in
+                        RouteLink { FeedView(selected: feed.address) } label: {
+                            LibraryRow(symbol: "k-rss-orange", tint: .orange, title: feed.title,
+                                       value: feedValue(feed), dimmed: !feed.isEnabled)
+                        }
+                        .tileButton()
+                        .contextMenu { feedMenu(feed) }
+                        .accessibilityIdentifier("sources.rss." + feed.address.absoluteString)
+                    }
+                }
             }
         }
+    }
+
+    private func feedValue(_ feed: FeedSubscription) -> String? {
+        if !feed.isEnabled { return L10n.text("Off") }
+        if feed.needsAttention { return L10n.text("Couldn't refresh") }
+        return (feed.unread ?? 0) > 0 ? L10n.text("%lld unread", feed.unread ?? 0) : nil
+    }
+
+    /// Turn Off or On, Copy, and Remove Feed, as the RSS page's own menu offers for the picked feed.
+    @ViewBuilder private func feedMenu(_ feed: FeedSubscription) -> some View {
+        Button { FeedStore.shared.setEnabled(feed, !feed.isEnabled) } label: {
+            Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                  systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+        }
+        #if !os(tvOS)
+        Button {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(feed.address.absoluteString, forType: .string)
+            #else
+            UIPasteboard.general.string = feed.address.absoluteString
+            #endif
+        } label: {
+            Label(L10n.text("Copy"), menuIcon: "doc.on.doc")
+        }
+        #endif
+        Button(role: .destructive) { removingFeed = feed } label: {
+            Label(L10n.text("Remove Feed"), menuIcon: "trash")
+        }
+        .tint(.red)
     }
 
     /// A live plugin, LX Music source, or comic or book source list: its page, and in its menu on or off (music) and Remove.
