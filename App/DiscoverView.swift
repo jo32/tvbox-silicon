@@ -1890,6 +1890,7 @@ private struct DiscoverRankingCard: View {
 private struct DiscoverListView: View {
     let feed: TMDBCatalog.Feed
     let initial: TMDBCatalog.Page?
+    @Environment(\.dismiss) private var dismiss
     #if !os(tvOS)
     @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
@@ -1910,7 +1911,12 @@ private struct DiscoverListView: View {
             EmptyView()
         } footer: {
             if failed { Button(L10n.text("Try Again")) { Task { await loadMore() } } }
-            else if loading { ProgressView() }
+            else if loading {
+                // Nothing else here can take focus while the first page loads (no chips, no cards yet):
+                // without this the Back press leaves the app instead of the page (#6511).
+                if items.isEmpty { ProgressView().loadingFocus(takeFocus: true) { dismiss() } }
+                else { ProgressView() }
+            }
         }
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
