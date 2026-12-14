@@ -3224,6 +3224,9 @@ struct VideoDetailView: View {
     @State private var loadingEpisode: Episode.ID?
     /// A failed or blocked playback attempt, shown as an inline banner beside the artwork.
     @State private var playbackIssue: PlaybackIssue?
+    /// The sign-in the banner last offered, kept while a retry runs (the banner itself clears, #6369): the same
+    /// episode failing again in words that no longer name the drive keeps its sign-in button.
+    @State private var offeredSignIn: PlaybackIssue?
     /// A drive sign-in the source's CatPawOpen bundle runs itself, with its own code (`CatPawSignIn`).
     @State private var bundleSignIn: BundleSignIn?
     /// The app's own sign-in for a drive whose login expired, offered from the playback banner (#3514).
@@ -4383,6 +4386,7 @@ struct VideoDetailView: View {
         let resume = resumePosition(for: episode)
         // A downloaded episode plays from the device: no link to fetch, and it works offline.
         if let saved = download(episode), saved.status == .completed {
+            offeredSignIn = nil
             store.playing = store.savedChannel(saved)
             return
         }
@@ -4419,7 +4423,9 @@ struct VideoDetailView: View {
                 try Task.checkCancellation()
                 store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback, resumePosition: resume)
             }
-        } catch { fail(episode, error) }
+        } catch { fail(episode, error); return }
+        // It plays (or a quality is being chosen, whose resolve settles it): no sign-in is owed any more.
+        if !choosingQuality { offeredSignIn = nil }
     }
     /// A quality plays without asking (#2609), so the episode's menu is one place another is picked, beside the
     /// player's Quality menu: it asks, and the new pick is remembered. Only for a source seen offering several.
@@ -4440,9 +4446,12 @@ struct VideoDetailView: View {
             store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback,
                                                  resumePosition: resumePosition(for: episode))
             RememberedQuality.remember(choice.name, for: client.site.key)
+            offeredSignIn = nil
         } catch { fail(episode, error) }
     }
     private func retryAfterSignIn() {
+        // Signed in: a further failure is a new one, not the kept sign-in's to answer.
+        offeredSignIn = nil
         if let episode = playbackIssue?.episode { startRequest { await play(episode) } }
     }
     /// The same episode on another line, by the same rules automatic line fallback uses (#2560):
@@ -4496,8 +4505,14 @@ struct VideoDetailView: View {
         // that drive instead — the plugin has no sign-in of its own to run (#3514). Routing such a source through the
         // bundle's sign-in would fail, so the `isCatPawOpen` gate stays.
         let ownDrive = provider == nil ? Self.expiredDrive(in: error.localizedDescription) : nil
+        // Retrying without signing in can fail in words that no longer name the drive (#6369): the banner is
+        // cleared while the retry runs, so the sign-in it offered is kept aside (`offeredSignIn`) and the same
+        // episode failing again keeps it, instead of the button vanishing for good.
+        let kept = provider == nil && ownDrive == nil
+            ? offeredSignIn.flatMap { $0.episode.id == episode.id && $0.episode.flag == episode.flag ? $0 : nil }
+            : nil
         // A drive that needs signing in is expected, not a failure to report.
-        if provider == nil && ownDrive == nil && !(error is CloudDriveLoginRequired) {
+        if provider == nil && ownDrive == nil && kept == nil && !(error is CloudDriveLoginRequired) {
             Diagnostics.shared.failure("catalog", "play \(client.reportContext) flag=\(episode.flag)", error)
         }
         withAnimation(.smooth(duration: 0.25)) {
@@ -4509,10 +4524,16 @@ struct VideoDetailView: View {
                 playbackIssue = PlaybackIssue(episode: episode, message: message, signIn: provider)
             } else if let ownDrive {
                 playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription, ownSignIn: ownDrive)
+            } else if let kept {
+                // The token explanation is the banner's own; a kept sign-in otherwise shows the new error as it came.
+                playbackIssue = PlaybackIssue(episode: episode,
+                                              message: kept.signIn == "ucToken" ? kept.message : error.localizedDescription,
+                                              signIn: kept.signIn, ownSignIn: kept.ownSignIn)
             } else {
                 // Other plugins say in their own words what their sign-in needs.
                 playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription)
             }
+            if playbackIssue?.signIn != nil || playbackIssue?.ownSignIn != nil { offeredSignIn = playbackIssue }
         }
     }
 
