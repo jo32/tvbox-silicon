@@ -60,7 +60,7 @@ meson_build() {
   local name=$1 library=$2; shift 2
   local build="$WORK/build-$name/$library" prefix="$WORK/install-$name"
   PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH= \
-  "$TOOLS/bin/meson" setup "$build" "$WORK/$library" --cross-file "$WORK/build-$name/cross.txt" \
+  PATH="$TOOLS/bin:$PATH" meson setup "$build" "$WORK/$library" --cross-file "$WORK/build-$name/cross.txt" \
     --prefix "$prefix" --libdir lib --buildtype release --default-library static --wrap-mode nofallback \
     -Db_ndebug=true "$@" > "$build.setup.log" 2>&1 || { tail -40 "$build.setup.log"; exit 1; }
   PATH="$TOOLS/bin:$PATH" ninja -C "$build" install > "$build.build.log" 2>&1 || { tail -40 "$build.build.log"; exit 1; }

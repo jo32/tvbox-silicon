@@ -177,9 +177,10 @@ struct PlaybackWaitView: View {
             let card = CGRect(x: axis - (picture.width - 48) / 2, y: centre - half, width: picture.width - 48, height: half * 2)
             return WaitLayout(card: card, axis: axis, wordsTop: card.maxY + 24)
         }
-        // Sideways: between the title bar and one line of words, with its small print, just above the scrubber (its top
-        // is about 62 pt up).
-        let wordsBottom: CGFloat = 68, wordsTop = size.height - wordsBottom - 74
+        // Sideways: between the title bar and one line of words, with its small print above the words and clear of
+        // the subtitles' band (#6504), just above the scrubber (its top is about 62 pt up). The small print is one
+        // detail line and one step at most (`WaitDetails`), lifted out of the stack with `detailsReserve`.
+        let wordsBottom: CGFloat = 68, wordsTop = size.height - wordsBottom - 74 - Self.detailsReserve
         let half = max(40, min(size.height * 0.3, centre - 111, wordsTop - 10 - centre))
         let card = CGRect(x: axis - picture.width * 0.3, y: centre - half, width: picture.width * 0.6, height: half * 2)
         return WaitLayout(card: card, axis: axis, wordsBottom: wordsBottom, inlineCaption: true)
@@ -201,13 +202,11 @@ struct PlaybackWaitView: View {
             let wait = elapsed >= appearAfter ? state(elapsed) : nil
             let stack = VStack(spacing: 10) {
                 if let wait {
+                    // Sideways, the small print goes above the words, out of the subtitles' band (#6504). Upright,
+                    // there is room under them.
+                    if layout.inlineCaption { details(wait, layout: layout) }
                     message(wait, layout: layout)
-                    if wait.detail != nil || !wait.steps.isEmpty {
-                        WaitDetails(detail: wait.detail, steps: Array(wait.steps.suffix(layout.inlineCaption ? 1 : 2)))
-                            .frame(maxWidth: Self.captionWidth)
-                            .transition(.opacity)
-                            .allowsHitTesting(false)
-                    }
+                    if !layout.inlineCaption { details(wait, layout: layout) }
                 }
             }
             .animation(.smooth(duration: 0.45), value: wait)
@@ -220,6 +219,16 @@ struct PlaybackWaitView: View {
             }
             .frame(width: size.width, height: size.height)
             .offset(x: layout.axis - size.width / 2)
+        }
+    }
+
+    /// The wait's small print: how the download goes and the newest step. Sideways it sits above the words (#6504).
+    @ViewBuilder private func details(_ wait: PlaybackWait, layout: WaitLayout) -> some View {
+        if wait.detail != nil || !wait.steps.isEmpty {
+            WaitDetails(detail: wait.detail, steps: Array(wait.steps.suffix(layout.inlineCaption ? 1 : 2)))
+                .frame(maxWidth: Self.captionWidth)
+                .transition(.opacity)
+                .allowsHitTesting(false)
         }
     }
 
@@ -293,6 +302,10 @@ struct PlaybackWaitView: View {
     private static let pillPadding: CGFloat = 11
     private static let markSize: CGFloat = 18
     private static let captionWidth: CGFloat = 520
+    /// Sideways, the small print's room above the words: one detail line and one step (caption and caption2, spaced
+    /// 3 pt) and the stack's 10 pt gap, so the words stay about where they were while their small print moves above
+    /// them (#6504). With fewer lines the words sit a little higher, away from the subtitles, which is no harm.
+    private static let detailsReserve: CGFloat = 44
     #endif
 }
 

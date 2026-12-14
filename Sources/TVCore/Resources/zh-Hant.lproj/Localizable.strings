@@ -1726,6 +1726,8 @@
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
 "Video Page" = "影片詳情頁";
+"Play Series Automatically" = "劇集自動播放";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
 "Play Automatically" = "自動播放";
 "Start in Full Screen" = "開始播放時全螢幕";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "開啟「自動播放」後，單集影片在打開詳情頁時立即開始播放。";
@@ -3072,6 +3074,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你選定的來源都無法搜尋。";
 "Don't Search This Source" = "不搜尋此來源";
+"Don't Search These Sources" = "不搜尋這些來源";
 "Limited" = "已限定";
 "Sources to Search" = "搜尋範圍";
 "Search Every Source" = "搜尋全部來源";
@@ -4065,3 +4068,4 @@
 "Allow “%@” to See Your Yingxia Account?" = "允許「%@」查看你的映匣帳號資訊嗎？";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "「%@」要求查看你的映匣帳號資訊：是否為 Pro 或 Core、積分、Telegram ID 以及購買的 Pro。允許後，此訂閱中的外掛來源可以看到這些資訊。你可以在外掛來源變數中更改。";
 "%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
+"Two Columns" = "兩欄";
