@@ -25,8 +25,7 @@ struct NovelTypeStyle: Hashable {
     /// The script the chapters were converted to (#1007): not used in setting the text, but a change sets the pages again.
     var script: NovelScript = .original
     /// Quoted dialogue highlighting: carried in the style so a change rebuilds every chapter's pages.
-    var dialogue: (enabled: Bool, mode: NovelDialogueHighlight.Mode, colors: [String]) = (
-        NovelDialogueHighlight.enabled, NovelDialogueHighlight.mode, NovelDialogueHighlight.colors)
+    var dialogue: NovelDialogueHighlight.Style = .current
 
     static let standardParagraphSpacing = 0.4
 
@@ -101,9 +100,12 @@ struct NovelTypeStyle: Hashable {
     /// Colours quoted dialogue without touching the text or its paragraph layout: only `.foregroundColor` is set,
     /// over the exact character ranges the detector returns. Both paged and scroll readers share the rule and palette.
     static func highlightDialogue(in text: NSMutableAttributedString, from start: Int,
-                                  style: (enabled: Bool, mode: NovelDialogueHighlight.Mode, colors: [String])) {
+                                  style: NovelDialogueHighlight.Style) {
+        // Ranges are found in the text after `start` (the body, not the heading before it) and shifted back by it.
         let whole = text.string as NSString
-        for range in NovelDialogueHighlight.ranges(in: whole) {
+        guard start >= 0, start < whole.length else { return }
+        let body = whole.substring(from: start) as NSString
+        for range in NovelDialogueHighlight.ranges(in: body) {
             let local = NSRange(location: start + range.location, length: range.length)
             switch style.mode {
             case .single:

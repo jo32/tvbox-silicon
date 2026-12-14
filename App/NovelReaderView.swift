@@ -698,7 +698,7 @@ struct NovelReaderView: View {
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
                        paragraphSpacing: store.paragraphSpacing, script: store.script,
-                       dialogue: (NovelDialogueHighlight.enabled, NovelDialogueHighlight.mode, NovelDialogueHighlight.colors))
+                       dialogue: .current)
     }
     private var lineHeight: CGFloat { store.fontSize * store.lineHeight }
     #if os(tvOS)
@@ -1895,7 +1895,19 @@ struct NovelReaderView: View {
     /// writes lives in `NovelDialogueHighlight`, the single source of truth both readers use to colour dialogue.
     @ViewBuilder
     private var dialogueHighlightSettings: some View {
+        #if os(tvOS)
+        // No DisclosureGroup on tvOS: the rows sit in the panel as they are.
+        dialogueHighlightRows
+        #else
         DisclosureGroup {
+            dialogueHighlightRows
+        } label: {
+            Text(L10n.text("Dialogue Highlight")).font(.caption).opacity(0.75)
+        }
+        #endif
+    }
+
+    private var dialogueHighlightRows: some View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     settingLabel(L10n.text("Dialogue Highlight"))
@@ -1980,9 +1992,6 @@ struct NovelReaderView: View {
                 }
             }
             .padding(.top, 6)
-        } label: {
-            Text(L10n.text("Dialogue Highlight")).font(.caption).opacity(0.75)
-        }
     }
 
     /// A SwiftUI `Color` as `#RRGGBB` for the shared palette.
@@ -2437,7 +2446,7 @@ private struct NovelNativeColumn: UIViewRepresentable {
             )
             if NovelDialogueHighlight.enabled && !line.heading {
                 NovelTypeStyle.highlightDialogue(in: result, from: 0,
-                                                 style: (true, NovelDialogueHighlight.mode, NovelDialogueHighlight.colors))
+                                                 style: .current)
             }
             if let part = column.model.highlight(in: line, utterance: column.highlight) {
                 result.addAttribute(.backgroundColor, value: column.highlightColor, range: NSRange(location: part.location + indent, length: part.length))

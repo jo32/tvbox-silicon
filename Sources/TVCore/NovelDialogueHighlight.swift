@@ -19,6 +19,18 @@ public enum NovelDialogueHighlight {
         public var id: String { rawValue }
     }
 
+    /// The switches and palette in one value, so the typesetter's style can carry (and hash) them.
+    public struct Style: Hashable, Sendable {
+        public var enabled: Bool
+        public var mode: Mode
+        public var colors: [String]
+        public init(enabled: Bool, mode: Mode, colors: [String]) {
+            self.enabled = enabled; self.mode = mode; self.colors = colors
+        }
+        /// What the reader's settings say now.
+        public static var current: Style { Style(enabled: NovelDialogueHighlight.enabled, mode: NovelDialogueHighlight.mode, colors: NovelDialogueHighlight.colors) }
+    }
+
     /// Quoted dialogue pairs, outermost first. An opening mark must be closed by its partner on the same paragraph
     /// before the span is highlighted, so an unmatched quote never colours the rest of a chapter.
     /// Kept here so another language's quotes are one line to add.
