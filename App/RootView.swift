@@ -953,6 +953,11 @@ private struct MacSwipeBack: NSViewRepresentable {
     static let shared = MacSwipeBackController()
 
     private var area: NSView?
+    /// The window and the detail column's frame in it, as last seen while the area was in its window. SwiftUI takes
+    /// the area out of its window while navigating (#6075); a swipe then still counts only in that window's detail
+    /// column, not over the sidebar or in another window that became main (a sign-in page, a plugin window).
+    private weak var window: NSWindow?
+    private var frame: NSRect = .zero
     private var isEnabled: () -> Bool = { false }
     private var goBack: () -> Void = {}
     private var monitor: Any?
@@ -973,15 +978,20 @@ private struct MacSwipeBack: NSViewRepresentable {
 
     /// Whether the event goes on to the page; a swipe this takes (back, or sideways while it decides) does not.
     private func passes(_ event: NSEvent) -> Bool {
-        // SwiftUI takes the background view out of its window while navigating. Hold it strongly, and match
-        // the window through NSApp: a weak area that deallocated there let every later swipe pass through.
-        guard let window = area?.window ?? NSApp.mainWindow, event.window === window, isEnabled(),
-              event.hasPreciseScrollingDeltas,
+        // SwiftUI takes the background view out of its window while navigating. It is held strongly, and its window
+        // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
+        // swipe pass through.
+        if let area, let attached = area.window {
+            window = attached
+            frame = area.convert(area.bounds, to: nil)
+        }
+        // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
+        // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
+        guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              frame.contains(event.locationInWindow),
               !belongsToPage(event, in: window)
         else { return true }
-        if let area, area.window === window,
-           !area.bounds.contains(area.convert(event.locationInWindow, from: nil)) { return true }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
                              starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
