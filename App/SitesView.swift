@@ -3280,6 +3280,18 @@ struct VideoDetailView: View {
             macPage
             #endif
         }
+        #if os(iOS) && DEBUG
+        // `-qaAllEpisodes 1` opens All once the episodes are in, for the picker's QA (#6279); `-qaAllEpisodes large`
+        // opens it at full height, for `-qaAutoScroll`. On iPad, whose source page lists every episode, All comes up
+        // over it as Discover's title page shows it there.
+        .task(id: activeEpisodes.count) {
+            guard activeEpisodes.count > 2, UserDefaults.standard.string(forKey: "qaAllEpisodes") != nil, !Self.qaOpenedAll else { return }
+            Self.qaOpenedAll = true
+            try? await Task.sleep(for: .seconds(1))
+            showsAllEpisodes = true
+        }
+        .sheet(isPresented: Binding(get: { showsAllEpisodes && !watchLayout }, set: { showsAllEpisodes = $0 })) { allEpisodes }
+        #endif
         #if os(macOS)
         // Over the page, not an inset: as an inset the wait changed the scroll view's bottom margin when it started, when
         // its spinner became the card and when it ended, and the page jumped; its bare spinner sat between two rows as if
@@ -4653,6 +4665,10 @@ struct VideoDetailView: View {
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
 
+    #if DEBUG
+    @MainActor private static var qaOpenedAll = false
+    #endif
+
     @ViewBuilder private var watchPlayer: some View {
         // One cover from opening the page to the first picture: the player's own wait stays under it, so nothing
         // swaps or flickers on the way.
@@ -5134,8 +5150,12 @@ extension VideoDetailView {
     /// An episode: a small tile for short names (第1集, 01), a two-line card for long ones, TMDB's still above the name
     /// when there is one. The one playing is filled with the accent, like the chosen line above it (#290). There is no
     /// per-episode favorite on this page.
+    /// The video whose cover the picker's cards fall back to: the card it opened from, else its details.
+    private var pickerPoster: Video { video.poster != nil ? video : detail ?? video }
+
+    /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil,
-                                  chosen: (() -> Void)? = nil) -> some View {
+                                  card: Bool = false, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
@@ -5148,7 +5168,11 @@ extension VideoDetailView {
             guard !(current && watchChannel != nil) else { return }
             startRequest { await play(episode) }
         } label: {
-            if let info {
+            if card {
+                EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
+                                  downloaded: saved?.status == .completed, backdrops: tmdb.episodeBackdrops,
+                                  poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
+            } else if let info {
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                 width: fill ? nil : 168, backdrops: tmdb.episodeBackdrops, showsOverview: embed != nil)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -5199,6 +5223,15 @@ extension VideoDetailView {
         }
     }
 
+    /// `-qaAllEpisodes large`: All opens at full height (debug builds).
+    private static var qaLargeAll: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "qaAllEpisodes") == "large"
+        #else
+        false
+        #endif
+    }
+
     private var allEpisodes: some View {
         let items = activeEpisodes
         let tile = compactTileWidth(items)
@@ -5208,6 +5241,15 @@ extension VideoDetailView {
         let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
         let page = pages.isEmpty ? nil : min(episodePage ?? EpisodePages.page(holding: current, in: pages), pages.count - 1)
         let shown = page.map { Array(items[pages[$0]]) } ?? items
+        // On iPhone and iPad every episode is a picture card of one height (#6279): long variety-show names wrapped to
+        // uneven rows, and TMDB's stills sat beside plain cards. Lines of short names (第1集, 01) with no stills keep their
+        // small tiles, which fit a long series on a screen.
+        #if os(iOS)
+        let cards = !stills.isEmpty || tile == nil
+        #else
+        let cards = false
+        #endif
+        let pictures = cards || !stills.isEmpty
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -5217,9 +5259,9 @@ extension VideoDetailView {
                             .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                             .padding(.horizontal, -16)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: stills.isEmpty ? tile ?? 150 : 160), spacing: stills.isEmpty ? 8 : 12, alignment: .top)],
-                              spacing: stills.isEmpty ? 8 : 14) {
-                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id]) { showsAllEpisodes = false } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: pictures ? 12 : 8, alignment: .top)],
+                              spacing: pictures ? 14 : 8) {
+                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], card: cards) { showsAllEpisodes = false } }
                     }
                     .scrollTargetLayout()
                 }
@@ -5245,7 +5287,7 @@ extension VideoDetailView {
         .environment(\.glassControls, true)
         .modifier(AppColorScheme(scheme: embed?.appColorScheme))
         #if os(iOS)
-        .presentationDetents([.medium, .large])
+        .presentationDetents(Self.qaLargeAll ? [.large] : [.medium, .large])
         #else
         .frame(minWidth: 560, minHeight: 480)
         #endif
