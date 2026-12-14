@@ -768,6 +768,8 @@ import CoreAudio
         var loaded: TimeInterval = 0
     }
     private(set) var transfer = Transfer()
+    /// The playing item's access and error logs for the once-a-second sample, read off the main thread (#6517).
+    @ObservationIgnored private let itemLogs = ItemLogReader()
     /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
     @ObservationIgnored private var openingStart = OpeningStart()
     @ObservationIgnored private var openingBuffer = false
@@ -3407,9 +3409,10 @@ import CoreAudio
         if let url = playing?.url { CENCStreams.updatePosition(for: url, seconds: pendingResume ?? player.currentTime().seconds) }
         if tick % 5 == 0 { saveHistory() }
         if player.timeControlStatus == .playing { reportToServer(.tick) }
-        let events = item.accessLog()?.events ?? []
+        // Read away from the main thread (`ItemLogReader`, #6517): the last reading, a second old at most.
+        let logs = itemLogs.latest(item)
         let now = Date()
-        var next = Transfer(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
+        var next = Transfer(received: logs?.received ?? 0)
         // A resource-loader stream's bytes never reach the access log.
         let cloud = automatic.flatMap { CloudStreams.transfer(for: $0) ?? Remux.transfer(for: $0) }
         let liveTransfer = Remux.liveTransfer(for: url)
@@ -3426,7 +3429,7 @@ import CoreAudio
         // Prefer the decoded media's own bitrate; single-variant playlists declare none. AVFoundation's
         // average counts a half-fetched segment's bytes against finished durations, so it runs high
         // mid-segment and settles at each boundary: keep the lowest value seen.
-        if let last = events.last {
+        if let last = logs?.last {
             // The access log can report an infinite bitrate (crash d7b70a868820); skip it rather than show it.
             let media = max(0, last.averageVideoBitrate) + max(0, last.averageAudioBitrate)
             let indicated = last.indicatedBitrate
@@ -3435,14 +3438,14 @@ import CoreAudio
             next.required = [current, transfer.required].compactMap { $0 }.min()
         }
         // The Mac plays HLS through a local proxy; name the real server instead.
-        let segmentHost = events.last?.uri.flatMap { URL(string: $0)?.host() }
+        let segmentHost = logs?.last?.uri.flatMap { URL(string: $0)?.host() }
         next.host = segmentHost.flatMap { ["127.0.0.1", "localhost"].contains($0) ? nil : $0 } ?? cloud?.host ?? origin
         if let upstream {
             next.host = upstream.host ?? next.host
             next.httpStatus = upstream.status.flatMap { (400..<600).contains($0) ? $0 : nil }
             next.failure = upstream.failure ?? upstream.status.map { "HTTP \($0)" }
         }
-        if next.failure == nil, let error = item.errorLog()?.events.last, let date = error.date, now.timeIntervalSince(date) < 30 {
+        if next.failure == nil, let error = logs?.error, let date = error.date, now.timeIntervalSince(date) < 30 {
             // The loopback server behind the episode stopped listening: AVPlayer would keep trying it for 30 s.
             if error.errorDomain == NSURLErrorDomain,
                recoverLoopback(error.errorStatusCode, channel: channel, url: url, generation: activeGeneration, fromFailure: false) { return false }
@@ -4659,6 +4662,71 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     }
 }
 #endif
+
+/// An `AVPlayerItem`'s access and error logs, read on a background queue. Both calls wait on the item's own queue, and
+/// while that queue was busy (a large file opening through a local stream) the once-a-second sample held the main
+/// thread there until the system ended the app: "scene-update watchdog transgression", 0x8BADF00D, with the main
+/// thread in `accessLog()` (#6517). The sample now takes the last reading and asks for the next; one read at a time
+/// per item, so a read that waits doesn't pile up others behind it.
+final class ItemLogReader: @unchecked Sendable {
+    struct Reading: Sendable {
+        struct Event: Sendable {
+            let averageVideoBitrate: Double
+            let averageAudioBitrate: Double
+            let indicatedBitrate: Double
+            let uri: String?
+        }
+        struct Failure: Sendable {
+            let date: Date?
+            let errorDomain: String
+            let errorStatusCode: Int
+            let errorComment: String?
+        }
+        /// The bytes of every access log event together.
+        var received: Int64 = 0
+        var last: Event?
+        var error: Failure?
+    }
+
+    private let lock = NSLock()
+    private var item: ObjectIdentifier?
+    private var reading: Reading?
+    private var pending: Set<ObjectIdentifier> = []
+
+    /// `item`'s last reading (nil before its first), and the next one asked for unless one is under way.
+    func latest(_ item: AVPlayerItem) -> Reading? {
+        let id = ObjectIdentifier(item)
+        lock.lock()
+        if self.item != id { self.item = id; reading = nil }
+        let last = reading
+        let starts = pending.insert(id).inserted
+        lock.unlock()
+        guard starts else { return last }
+        nonisolated(unsafe) let item = item
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let next = Self.read(item)
+            lock.lock()
+            if self.item == id { reading = next }
+            pending.remove(id)
+            lock.unlock()
+        }
+        return last
+    }
+
+    private static func read(_ item: AVPlayerItem) -> Reading {
+        let events = item.accessLog()?.events ?? []
+        var reading = Reading(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
+        if let last = events.last {
+            reading.last = .init(averageVideoBitrate: last.averageVideoBitrate, averageAudioBitrate: last.averageAudioBitrate,
+                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri)
+        }
+        if let error = item.errorLog()?.events.last {
+            reading.error = .init(date: error.date, errorDomain: error.errorDomain, errorStatusCode: error.errorStatusCode,
+                                  errorComment: error.errorComment)
+        }
+        return reading
+    }
+}
 
 #if os(tvOS)
 /// Every display mode the player asks for goes through here, so that closing it gives the TV its own mode back
