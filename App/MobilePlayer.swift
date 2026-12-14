@@ -1464,6 +1464,20 @@ struct MobilePlayerView: View {
 
     private var menuPartB: AnyView {
         AnyView(Group {
+            // A live channel's lines, at the top of the options (#6593): they sat in the channel list, a screen
+            // further than the rest of what the picture offers, though switching a line is the first thing a viewer
+            // reaches for when one stalls.
+            if session.lines.count > 1 {
+                Menu {
+                    Picker(L10n.text("Lines"), selection: Binding(get: { session.line }, set: { session.choose(line: $0) })) {
+                        ForEach(session.lines.indices, id: \.self) { index in
+                            Text(L10n.text("Line %@", "\(index + 1)")).tag(index)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: { Label(L10n.text("Lines"), menuIcon: "arrow.triangle.branch") }
+                .accessibilityIdentifier("player.lines")
+            }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
             if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
