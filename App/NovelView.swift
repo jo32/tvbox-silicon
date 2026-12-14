@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TVCore
 
 /// The Novels section: the bookshelf, then a book source's explore lists. Search looks through every source at once,
@@ -6,6 +7,10 @@ import TVCore
 struct NovelView: View {
     @State private var store = NovelStore.shared
     @Environment(\.openRoute) private var openRoute
+    #if !os(tvOS)
+    @State private var importing = false
+    @State private var importMessage: String?
+    #endif
 
     var body: some View {
         Group {
@@ -59,6 +64,9 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
+                Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                    .accessibilityLabel(L10n.text("Import Books"))
+                    .accessibilityIdentifier("novel.import")
                 if !store.searchable.isEmpty {
                     RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
@@ -66,12 +74,54 @@ struct NovelView: View {
                 }
             }
         }
+        .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                Task { await runImport(urls) }
+            case .failure:
+                importMessage = L10n.text("Couldn't open the selected files.")
+            }
+        }
+        .alert(L10n.text("Import Books"), isPresented: Binding(
+            get: { importMessage != nil },
+            set: { if !$0 { importMessage = nil } }
+        )) {
+            Button(L10n.text("OK"), role: .cancel) { importMessage = nil }
+        } message: {
+            Text(importMessage ?? "")
+        }
         #endif
         #if DEBUG
         .task { await NovelQA.start(openRoute: openRoute) }
         #endif
     }
+
+    #if !os(tvOS)
+    private func runImport(_ urls: [URL]) async {
+        let results = await store.importLocalBooks(urls: urls)
+        let imported = results.filter { $0.book != nil }.count
+        let failed = results.filter { $0.error != nil }
+        if failed.isEmpty {
+            importMessage = L10n.text("Imported %lld book(s).", imported)
+        } else {
+            let lines = failed.map { "\($0.fileName): \($0.error ?? "")" }
+            let summary = imported > 0 ? L10n.text("Imported %lld book(s).", imported) : ""
+            importMessage = summary.isEmpty ? lines.joined(separator: "\n") : summary + "\n" + lines.joined(separator: "\n")
+        }
+    }
+    #endif
 }
+
+#if !os(tvOS)
+/// File types the local-book importer accepts. EPUB's type is not in `UTType`'s standard set on all SDKs.
+private enum NovelImportTypes {
+    static let all: [UTType] = {
+        var types: [UTType] = [.plainText, .pdf]
+        if let epub = UTType("org.idpf.epub-container") { types.append(epub) }
+        return types
+    }()
+}
+#endif
 
 /// Nothing to read yet: sources come from a Legado list added as a subscription.
 private struct NovelWelcome: View {

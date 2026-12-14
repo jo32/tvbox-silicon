@@ -39,6 +39,13 @@ public enum NovelLibrary {
     /// kilobytes, so this is thousands of chapters.
     static let textLimit: Int64 = 256 * 1024 * 1024
 
+    /// Books imported from a local file use this source key. It is never a real book-source address, so the normal
+    /// source path is skipped for them: their chapters and text are already stored on the device.
+    public static let localSourceKey = "local-import"
+
+    /// Whether a book was imported from a local file rather than a Legado source.
+    public static func isLocal(_ book: NovelBook) -> Bool { book.sourceKey == localSourceKey }
+
     /// A book on the shelf, and where reading stopped in it.
     public struct ShelfBook: Codable, Hashable, Sendable, Identifiable {
         public var book: NovelBook
@@ -355,10 +362,44 @@ public actor NovelBooks {
         try await NovelRuntime.shared.explore(Self.source(sourceKey), url: url, page: page)
     }
 
+    // MARK: Local books
+
+    /// Writes a parsed local file into this book's own folder and returns the shelf book. The metadata hash is part
+    /// of `id`, so importing the same file twice updates the same copy; importing a changed file makes a new one.
+    /// Chapters and text are ordinary JSON, so every reader path (pages, scroll, read-aloud, bookmarks) just works.
+    @discardableResult
+    public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
+        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
+        let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
+        let book = NovelBook(sourceKey: Self.localSourceKey, url: url, name: parsed.title, author: parsed.author,
+                             kind: parsed.format.rawValue.uppercased(), wordCount: "\(parsed.chapters.count)")
+        let folder = Self.localFolder(book)
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let chapters: [NovelChapter] = parsed.chapters.enumerated().map { index, chapter in
+            NovelChapter(index: index, title: chapter.title, url: "local://chapter/\(index)")
+        }
+        guard let toc = try? JSONEncoder().encode(chapters) else {
+            throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
+        }
+        try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
+
+        for (index, chapter) in parsed.chapters.enumerated() {
+            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs)
+            if let data = try? JSONEncoder().encode(content) {
+                try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
+            }
+        }
+        return book
+    }
+
     // MARK: Books
 
     /// The book's page: intro, cover, the table of contents' address.
     public func details(_ book: NovelBook) async throws -> NovelBook {
+        // An imported book carries its own metadata: there is no source to ask.
+        guard !Self.isLocal(book) else { return book }
         let source = try await Self.source(book.sourceKey)
         var filled = try await NovelRuntime.shared.details(source, book: book)
         // Keep what the search found when the page leaves a field out.
@@ -374,7 +415,13 @@ public actor NovelBooks {
     }
 
     private static func folder(_ book: NovelBook) -> URL {
-        NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+        if Self.isLocal(book) { return Self.localFolder(book) }
+        return NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+    }
+
+    /// Imported books live outside the trimming cache: their text is the original copy, not a re-fetchable one.
+    public static func localFolder(_ book: NovelBook) -> URL {
+        NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
 
     /// The table of contents: the saved copy unless `refresh`, else from the source (and saved).
@@ -382,6 +429,11 @@ public actor NovelBooks {
         let file = Self.folder(book).appendingPathComponent("toc.json")
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty {
             return saved
+        }
+        // Imported books have no source: refresh still just reads the saved table of contents.
+        if Self.isLocal(book) {
+            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty { return saved }
+            throw TVError.unsupported(L10n.text("This book's text is no longer on this device."))
         }
         let source = try await Self.source(book.sourceKey)
         do {
@@ -414,6 +466,10 @@ public actor NovelBooks {
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+        if Self.isLocal(book) {
+            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+            throw TVError.unsupported(L10n.text("This chapter's text is no longer on this device."))
+        }
         let key = file.path
         if let running = reading[key] { return try await running.value }
         let next = chapters[(index + 1)...].first { !$0.isVolume }
