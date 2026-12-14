@@ -705,6 +705,12 @@ import CoreAudio
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
+    #elseif os(tvOS)
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    /// The address last looked at once the sound went to an AirPlay speaker, and its repackaging under way
+    /// (`followAirPlaySpeaker`).
+    @ObservationIgnored private var airPlayLooked: URL?
+    @ObservationIgnored private var airPlaySpeaker: Task<Void, Never>?
     #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
@@ -1996,6 +2002,22 @@ import CoreAudio
             }
         }
         #if DEBUG
+        let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
+        if qaRoute > 1 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(qaRoute))
+                Self.qaAirPlayChosen = true
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+            }
+        }
+        #endif
+        #elseif os(tvOS)
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followAirPlaySpeaker() }
+        }
+        #if DEBUG
+        // `-qaAirPlayRoute <seconds>` (more than 1): as if the sound went to an AirPlay speaker that long after the player
+        // was set up, which the simulator can't do.
         let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
         if qaRoute > 1 {
             Task { @MainActor in
@@ -3555,6 +3577,7 @@ import CoreAudio
         stopRescue()
         #if os(tvOS)
         HDRDisplay.reset()
+        airPlaySpeaker?.cancel(); airPlaySpeaker = nil; airPlayLooked = nil
         #endif
         if playing != nil { ErrorReports.shared.stoppedPlaying() }
         PluginConversionAhead.playbackChanged(false)
@@ -4142,6 +4165,43 @@ extension PlaybackSession {
                                              renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
         default:
             return nil
+        }
+    }
+
+    /// The sound went to an AirPlay speaker (a HomePod) after the episode was prepared. The route is known only once the
+    /// player's audio session is active, so the first episode after the app opened was checked too early: its MP4
+    /// played as it is, which loses the sound partway on tvOS 27 (#6434, #2072), while later episodes were repackaged.
+    /// The episode opens again repackaged, where it was, as `prepare` would have opened it; so does one playing when
+    /// the speaker is chosen. Once per address: a stream that isn't a plain MP4 file plays on as it is.
+    private func followAirPlaySpeaker() {
+        guard Self.airPlayRoute, airPlaySpeaker == nil, mpv == nil, !isLive, let channel = playing, let address = automatic,
+              airPlayLooked != address, !Remux.isRemuxed(address), !EmbeddedJarHost.isPluginProxy(address),
+              let current = item, player.currentItem === current else { return }
+        airPlayLooked = address
+        let active = generation
+        airPlaySpeaker = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.generation == active { self.airPlaySpeaker = nil } }
+            guard let source = await self.airPlayMP4Source(address, channel: channel) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address else { await source.close(); return }
+            guard let url = try? await Self.remux(source, channel: channel, copyingPicture: true) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address, self.player.currentItem === current else {
+                Remux.stop(url); return
+            }
+            let position = self.player.currentTime().seconds
+            Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged after the route changed host=\(address.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            // Where it was, and paused if the viewer had paused it, as a reconnect does (`followAirPlay` on the iPhone).
+            let paused = current.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
+            if self.pendingResume == nil, position.isFinite, position > 1 {
+                self.pendingResume = position; self.exactResume = true
+            }
+            self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.detachItem(); self.observation = nil
+            self.automatic = url
+            self.externalSubtitles.playing(url)
+            self.configure(channel, url: url, generation: active)
+            // The drive's stream AVPlayer read until now lets go of its read-ahead; the repackager reads the file itself.
+            if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
         }
     }
 
