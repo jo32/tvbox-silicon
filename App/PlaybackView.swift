@@ -486,7 +486,8 @@ import CoreAudio
     private func releaseSound() {
         guard soundHeld else { return }
         soundHeld = false
-        player.isMuted = false
+        // Back to how the play began (#6137): a video that starts silent stays silent once its picture shows.
+        player.isMuted = PlayerStartMuted.isOn
         Diagnostics.shared.record(.info, "player", "sound back muted=\(player.isMuted)")
     }
     /// Reveals an audio-only stream once checks confirm there is no video picture waiting to be repackaged.
@@ -1864,6 +1865,8 @@ import CoreAudio
         #endif
         player.volume = PlaybackSession.storedVolume()
         volume = player.volume
+        // Start Muted (#6137): before the first frame plays, so nothing is heard even for a moment.
+        if PlayerStartMuted.isOn { player.isMuted = true }
         // An episode ends paused on its last frame; only a queued next episode makes the queue move on.
         player.actionAtItemEnd = .pause
         #if DEBUG
