@@ -440,11 +440,18 @@ struct MangaReaderView: View {
                                goBack: { model.dismissFailure() }, backTitle: L10n.text("Cancel"))
                         .padding().environment(\.colorScheme, .dark)
                 } else if slowOpen, model.opening {
-                    Color.black.ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView().tint(.white).appControlSize(.large)
-                        MangaWaitNote().padding(.horizontal, 32)
+                    // It covers the pages, whose tap shows the controls, so it takes that tap itself: Close stays in reach
+                    // while a site keeps the chapter waiting (a rate-limited source answers a minute a request, and an open
+                    // may take up to three), where the reader could not be left at all (#6365).
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        VStack(spacing: 16) {
+                            ProgressView().tint(.white).appControlSize(.large)
+                            MangaWaitNote().padding(.horizontal, 32)
+                        }
                     }
+                    .contentShape(.rect)
+                    .onTapGesture { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } }
                 }
             } else if let failure = model.failure {
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",

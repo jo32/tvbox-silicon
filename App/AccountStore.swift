@@ -41,6 +41,17 @@ import TVCore
             if Date().timeIntervalSince1970 <= login.expires { telegramLogin = login }
             else { AccountKeychain.saveTelegramLogin(nil) }
         }
+        publishMember()
+    }
+
+    /// What Python and JavaScript sources may read of the account once the viewer allows their subscription
+    /// (`yingxia_*` in `ENV`, `DriveAccess`). Pro and what was bought only where the app offers Pro.
+    private func publishMember() {
+        YingxiaMember.current = account.map { account in
+            YingxiaMember(tier: isPro ? .pro : isCore ? .core : .normal, points: account.points?.total ?? 0,
+                          telegramID: account.identities.first { $0.provider == "telegram" }?.subject,
+                          skus: proAvailable ? account.skus ?? [] : [])
+        }
     }
 
     private func setTelegramLogin(_ login: AccountService.TelegramLogin?) {
@@ -61,6 +72,7 @@ import TVCore
         guard !Distribution.isTestFlight, sandboxAppTransaction == nil,
               case .verified(let transaction)? = try? await AppTransaction.shared else { return }
         sandboxAppTransaction = transaction.environment == .sandbox
+        publishMember()
         #endif
     }
 
@@ -84,6 +96,7 @@ import TVCore
 
     private func keep(_ account: Account?) {
         self.account = account
+        publishMember()
         if let account, let data = try? JSONEncoder().encode(account) {
             UserDefaults.standard.set(data, forKey: Self.cacheKey)
         } else {

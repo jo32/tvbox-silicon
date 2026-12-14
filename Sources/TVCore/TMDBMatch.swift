@@ -13,6 +13,13 @@ public enum TMDBMatch {
     public static let introKey = "tmdbKeepSourceIntro"
     public static var keepsSourceIntro: Bool { UserDefaults.standard.bool(forKey: introKey) }
     public static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+    /// Whether a line's episodes show as picture tiles (#6537): any episode TMDB lined up, with a picture to
+    /// show. No share of the line has to line up: drive lines name episodes by file, so often only some parse,
+    /// and requiring half took the pictures from the whole row while Discover's page showed them.
+    public static func showsEpisodeTiles(itemCount: Int, mappedCount: Int, hasPicture: Bool) -> Bool {
+        itemCount > 1 && mappedCount > 0 && hasPicture
+    }
     static let endpoint = URL(string: "https://yingxia-tmdb.getmegaportal.com/v1/")!
 
     /// Debug builds can point at a local Worker: `-qaTMDB http://127.0.0.1:8787/v1/`.

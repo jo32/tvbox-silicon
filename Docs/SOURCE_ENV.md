@@ -43,6 +43,36 @@ The names are drpy-node's where it has one, so its sources run unchanged.
 | `pan123_token` | 123pan | no |
 | `yun139_authorization` | China Mobile Cloud | no |
 
+### The viewer's Yingxia account
+
+A source can also ask who is watching, in Yingxia's terms. These keys are read-only and come under a question of
+their own ("Allow “<subscription>” to See Your Yingxia Account?"), with the same rules as a drive: `''` until the
+viewer allows it, then a restart and one retry; never asked while the viewer is signed out.
+
+| Key | Value |
+| --- | --- |
+| `yingxia_tier` | `pro`, `core` or `normal` (signed in, neither) |
+| `yingxia_points` | the account's points, e.g. `1234` |
+| `yingxia_telegram_id` | the numeric Telegram user ID, when Telegram is linked |
+| `yingxia_skus` | the Pro bought, comma-separated SKU IDs, oldest first: `ifdian-pro-1` (ifdian "Yingxia Pro"), `ifdian-pro-2` (ifdian "Yingxia Pro" 2 号库存), `telegram-stars` (Telegram Stars in the bot), `ifdian` (an ifdian order whose item isn't known) |
+
+```python
+if self.env.get('yingxia_tier') in ('pro', 'core'):
+    ...
+```
+
+```js
+const skus = ENV.get('yingxia_skus').split(',').filter(Boolean);   // [] when none, or not allowed
+```
+
+- "Bought" covers a purchase made from the viewer's Telegram account, claimed on the website for their account, or a
+  bought code they redeemed (a gift too). Refunded ones don't count. A Pro code from a giveaway or the developer gives
+  `pro` with no SKU.
+- Builds that don't offer Pro (App Store) give `core` or `normal` and no SKUs.
+- `ENV.set` on these keys does nothing, and a Source Variable can't use these names.
+- The values are what the app knows and a modified app can say anything: use them to tailor what a source shows,
+  not as proof of payment.
+
 ### What a read returns
 
 - The sign-in, when the viewer allowed that drive for the source's subscription, or the viewer's own value when they
@@ -131,6 +161,11 @@ signed-in one instead. `ENV` doesn't show them. Not covered: CatPaw bundles, JAR
   `Sources/TVCore/ScriptAssets/tvbox/prelude.js` (QuickJS), `Runtime/ScriptHost/host.mjs` (Mac Node, drpy and CatPaw)
   and `Runtime/NodeHost/worker.mjs` (CatPaw in the device apps). **The key list is copied in all four and in
   `DriveAccess.keys`**: a new key goes into every one, plus `CloudDriveAccounts` and this page.
+- The Yingxia account is `DriveKind.yingxia`: its keys (`DriveKey(member:)`) read `YingxiaMember.current`, which
+  `App/AccountStore.swift` (`publishMember`) keeps from the signed-in account; `finish` asks about it apart from the
+  drives (`DriveAccessRequest.isAccount`), and `begin` never lets a Source Variable replace it. The server side is
+  yingxia-accounts `/v1/me` (`skus` from `src/skus.ts`, Telegram's `subject` in `identities`); the ifdian SKU IDs are
+  named in its `AFDIAN_PLANS`.
 - `Sources/TVCore/SourceVariables.swift` (Keychain account `source-variables`), `App/SourceVariablesView.swift`,
   `App/DriveAccessViews.swift` (Subscription Access).
 - `Sources/TVCore/SourceCookies.swift` (Keychain account `source-cookies`): parsing a paste, merging, and the call's

@@ -485,7 +485,7 @@ struct MusicQualityMenu: View {
             Picker(selection: Binding(get: { music.preferences.quality }, set: { music.preferences.quality = $0 })) {
                 ForEach(MusicQualityPreference.allCases, id: \.self) { Text($0.name).tag($0) }
             } label: {
-                Text(L10n.text("Default Quality"))
+                Text(L10n.text("Default Audio Quality"))
             }
             .pickerStyle(.menu)
         } label: {
@@ -530,7 +530,7 @@ struct MusicSoundMenuButton: View {
         return UIMenu(title: L10n.text("Audio Quality"), subtitle: music.changingQuality ? L10n.text("Finding the best channel…") : label,
                       image: UIImage(systemName: "waveform"), children: [
                         UIMenu(title: L10n.text("This Song"), options: .displayInline, children: song),
-                        UIMenu(title: L10n.text("Default Quality"), subtitle: music.preferences.quality.name, children: defaults),
+                        UIMenu(title: L10n.text("Default Audio Quality"), subtitle: music.preferences.quality.name, children: defaults),
                       ])
     }
 
