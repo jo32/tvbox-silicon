@@ -148,6 +148,21 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(entry("https://t.me/s/RMDJ33", name: "", enabled: true).title == "@RMDJ33")
 }
 
+@Test func telegramChannelSourceNamesTheSubscriptionItWasAddedAs() {
+    let origin = URL(string: "https://t.me/RMDJ33")!
+    let telegram = TelegramSource.subscription("RMDJ33", origin: origin)
+    let channel = telegram.sites[0]
+    let channelEntry = entry(origin.absoluteString, name: "", enabled: true)
+    let documents = [origin.absoluteString: telegram]
+    // The channel's source reads as built in, yet its subscription is the one to open and remove it from (#6652).
+    #expect(channel.isBuiltIn)
+    #expect(SubscriptionFiling.entry(for: channel, entries: [channelEntry], documents: documents)?.address == origin.absoluteString)
+    // Turned off, or never added, it names none; a source that is no channel names none either.
+    #expect(SubscriptionFiling.entry(for: channel, entries: [entry(origin.absoluteString, name: "", enabled: false)], documents: documents) == nil)
+    #expect(SubscriptionFiling.entry(for: channel, entries: [], documents: documents) == nil)
+    #expect(SubscriptionFiling.entry(for: source("show"), entries: [channelEntry], documents: documents) == nil)
+}
+
 @Test func filingASubscriptionIntoAViewerGroupStillStandsItsCardDown() throws {
     let copy = try document("https://one.example/a.json", keys: ["show"])
     var site = try #require(copy.sites.first)
