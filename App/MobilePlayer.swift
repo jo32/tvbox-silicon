@@ -1437,7 +1437,7 @@ struct MobilePlayerView: View {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
             // Change Source (Search's results) did not.
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
+            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerFavoriteButton(channel: channel); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
@@ -1875,7 +1875,7 @@ private struct PlayerSubtitleItems: View {
     }
 }
 
-/// A subtitle track that runs ahead of its picture (#599): each step holds it back half a second.
+/// A subtitle track that runs ahead of its picture (#599): each step holds it back a tenth of a second.
 /// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
 private struct PlayerSubtitleDelayMenu: View {
     let session: PlaybackSession
