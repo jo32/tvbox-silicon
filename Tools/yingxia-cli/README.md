@@ -50,7 +50,7 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia bundle <folder>` | Writes one subscription pointing at every local spider in a folder (`--name`, `--recursive`, `-o`). |
 | `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
 | `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
-| `yingxia encrypt <file.py\|file.js>…` | Encrypts sources into private scripts (`.yxpy`, `.yxjs`) that only the Yingxia app opens. `--check` shows what one holds. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md). |
+| `yingxia encrypt <file.py\|file.js>…` | Encrypts sources into private scripts (`.yxpy`, `.yxjs`) that only the Yingxia app opens. `--check` shows what one holds. `--subscription <file.json>` seals every spider a subscription refers to and writes a copy with rewritten `api` values. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md). |
 | `yingxia doctor` | The bundled runtimes and whether they start. |
 | `yingxia update` | Installs the newest release. |
 
@@ -80,6 +80,22 @@ yingxia serve ./my-sources    # add the printed address in Yingxia; all scripts 
 
 JAR spiders are skipped because the app needs a class name for each. Venera comic sources and private scripts are
 included: the app picks their runtime from the file content and extension, as it does for any other source.
+
+## Encrypting a whole subscription
+
+`yingxia encrypt --subscription tvbox.json` seals every Python or JavaScript source the subscription points at in one
+step, then writes `tvbox.private.json` with each source's `api` pointing at the new `.yxpy`/`.yxjs`. Local scripts and
+remote script addresses both work; remote scripts are downloaded once. Native, JAR, CatPaw, Venera and already-private
+sources are left unchanged. `-o` names the new subscription and `--out-dir` chooses where the encrypted scripts go
+(default: beside the new subscription).
+
+```sh
+yingxia encrypt --subscription tvbox.json -o share/private.json --out-dir share/scripts
+yingxia encrypt --check share/scripts/one.yxpy
+```
+
+Upload the encrypted scripts with the new subscription and test the plain sources first; the CLI cannot run private
+scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
 
 ## Venera comic sources
 
