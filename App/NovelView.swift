@@ -38,7 +38,7 @@ struct NovelView: View {
                                     // The same removal the full Bookshelf offers: long press on iOS/tvOS, right click
                                     // on the Mac. Without it this shelf could only open a book, never remove one.
                                     .contextMenu {
-                                        Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) {
+                                        Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) {
                                             store.remove(entry)
                                         }
                                     }
@@ -601,7 +601,7 @@ struct NovelSearchView: View {
                 Button {
                     store.searchSourceKey = current.key; store.searchGroup = nil
                 } label: {
-                    Label(ContentText.display(current.name), systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
+                    Label(ContentText.display(current.name), menuIcon: store.searchSourceKey == current.key ? "checkmark" : "book")
                 }
                 .accessibilityLabel(L10n.text("Current Source"))
             }
@@ -695,7 +695,7 @@ struct NovelShelfView: View {
                     } else {
                         NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                             .contextMenu {
-                                Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) { store.remove(entry) }
+                                Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
                             }
                     }
                 }

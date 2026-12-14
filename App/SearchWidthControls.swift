@@ -58,7 +58,7 @@ struct SearchWidthMenu: View {
             Button(L10n.text("Restore Defaults")) { values.restoreDefaults() }
                 .disabled(values.isDefault)
         } label: {
-            Label(L10n.text("Simultaneous Searches"), systemImage: "square.stack.3d.down.right")
+            Label(L10n.text("Simultaneous Searches"), menuIcon: "square.stack.3d.down.right")
         }
         .accessibilityIdentifier("search.width")
     }

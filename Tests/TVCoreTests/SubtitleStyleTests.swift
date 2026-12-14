@@ -220,4 +220,28 @@ struct SubtitleStyleTests {
         #expect(SubtitleStyle.lines(["你好\n世界 ", "", "  Second\r\n\nthird"]) == ["你好", "世界", "Second", "third"])
         #expect(SubtitleStyle.lines([]).isEmpty)
     }
+
+    /// #6691: mpv draws a file's own subtitles, so Subtitle Style reaches it as properties: the size as mpv's scaled
+    /// pixels (720 to the picture's height), the place only once chosen, a box only when one is picked.
+    @Test func mpvPropertiesFollowTheStyle() {
+        func properties(_ style: SubtitleStyle) -> [String: String] {
+            Dictionary(style.mpvProperties.map { ($0.name, $0.value) }) { first, _ in first }
+        }
+        let standard = properties(SubtitleStyle())
+        #expect(standard["sub-font-size"] == "36.00")
+        #expect(standard["sub-pos"] == "100")
+        #expect(standard["sub-border-style"] == "outline-and-shadow")
+        #expect(standard["sub-color"] == "1.000/1.000/1.000/1.000")
+        var large = SubtitleStyle()
+        large.size = 9
+        large.backdrop = .solid
+        large.edge = .none
+        large.place(at: CGPoint(x: 0.5, y: SubtitleStyle.top))
+        let chosen = properties(large)
+        #expect(chosen["sub-font-size"] == "64.80")
+        #expect(chosen["sub-border-style"] == "background-box")
+        #expect(chosen["sub-outline-size"] == "0.00" && chosen["sub-shadow-offset"] == "0.00")
+        let pos = Double(chosen["sub-pos"] ?? "") ?? -1
+        #expect(pos > 5 && pos < 25)
+    }
 }

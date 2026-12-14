@@ -82,7 +82,7 @@ struct NovelReadAloudPanel: View {
             .contextMenu {
                 if active {
                     Button(role: .destructive) { reading.stop() } label: {
-                        Label(L10n.text("Stop Reading Aloud"), systemImage: "stop.fill")
+                        Label(L10n.text("Stop Reading Aloud"), menuIcon: "stop.fill")
                     }
                 }
             }
