@@ -165,26 +165,25 @@ struct SourcesLibraryView: View {
             proxy.scrollTo("library." + target, anchor: .top)
         }
         #endif
-        // Another page sent the viewer to a section here (Music Settings' Music Sources row): scroll to it, once.
+        // Another page sent the viewer to a section here (Music Settings' Music Sources row): show that section.
         .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
             guard let anchor else { return }
             store.sourcesAnchor = nil
-            #if os(tvOS)
-            // Apple TV keeps the focused control in view, which undid the scroll: pick the section's chip instead, so
-            // the page under the counts is that section.
+            // Select the section's chip instead of scrolling to it. This page is often pushed fresh (Music Settings
+            // dismisses, then opens Sources on the More stack); an id-based scrollTo runs before its lazy content has
+            // laid out, and against KeepsScrollPosition's scrollPosition binding it scrolled everything out of view —
+            // a blank Sources page (#6601). Picking the chip needs no scroll and lands on the section on every platform.
             if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
                 filterKey = kind.rawValue
+                #if !os(tvOS)
+                sourceQuery = ""
+                #endif
                 return
             }
-            #endif
             filterKey = LibraryFilter.all.rawValue
             #if !os(tvOS)
             sourceQuery = ""
             #endif
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + anchor, anchor: .top) }
-            }
         }
         }
         .screenBackdrop()
