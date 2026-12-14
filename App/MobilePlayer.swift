@@ -1313,6 +1313,18 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Refresh"))
                 .accessibilityIdentifier("player.liveRefresh")
             }
+            // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
+            // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
+            if session.isLive {
+                Button { store.toggleFavorite(channel) } label: {
+                    Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
+                        .font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text(store.isFavorite(channel) ? "Remove %@ from favorites" : "Add %@ to favorites", channel.name))
+                .accessibilityIdentifier("player.favorite")
+                .accessibilityAddTraits(store.isFavorite(channel) ? [.isSelected] : [])
+            }
             if pip.supported && allowsPictureInPicture {
                 Button { pip.toggle() } label: {
                     Image(systemName: pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
