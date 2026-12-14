@@ -2704,7 +2704,10 @@ struct PlayerStatusBadge: View {
     @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        // The time over the battery, as the status bar stacks them (#5842): side by side the pair was wide enough to
+        // crowd the buttons it shares the capsule with, and the percentage sat beside an outline whose fill, at a low
+        // level, was read first. Two rows keep the pair inside the buttons' own height.
+        VStack(spacing: 1) {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
