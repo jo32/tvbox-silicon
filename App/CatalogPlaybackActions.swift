@@ -25,6 +25,7 @@ struct CatalogPlaybackActions: View {
                         Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 }))
                     }
                 }
+                PlayerFavoriteButton(channel: channel)
             } label: {
                 #if os(macOS)
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))

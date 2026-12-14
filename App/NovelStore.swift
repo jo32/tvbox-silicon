@@ -221,7 +221,10 @@ import TVCore
     private(set) var searchGroups: [(name: String, count: Int)] = []
     private(set) var currentExplore: NovelSource?
     @ObservationIgnored private var names: [String: String] = [:]
-    func name(of key: String) -> String { names[key] ?? URL(string: key)?.host() ?? key }
+    func name(of key: String) -> String {
+        if key == NovelLibrary.localSourceKey { return L10n.text("Local Files") }
+        return names[key] ?? URL(string: key)?.host() ?? key
+    }
 
     // MARK: Lists and sources
 
@@ -255,6 +258,45 @@ import TVCore
     func setEnabled(_ enabled: Bool, _ keys: [String]) {
         NovelSources.shared.setEnabled(enabled, for: keys)
         reloadSources()
+    }
+
+    // MARK: Local import
+
+    /// One file's outcome, so the sheet can name the ones that failed and why.
+    struct LocalImportResult: Sendable {
+        var fileName: String
+        var book: NovelBook?
+        var error: String?
+    }
+
+    /// Imports local book files one by one: a bad file never stops the rest. Already-imported files refresh their
+    /// copy on the shelf instead of piling up a duplicate.
+    func importLocalBooks(urls: [URL]) async -> [LocalImportResult] {
+        var results: [LocalImportResult] = []
+        for url in urls {
+            let name = url.lastPathComponent
+            do {
+                // Off the main thread, and mapped rather than read: a large PDF or EPUB is parsed from the file's
+                // pages, not from a copy of the whole file in memory. Only the extracted text is kept, in the app's
+                // own folder; the picked file itself is never copied or moved.
+                let parsed = try await Task.detached(priority: .userInitiated) {
+                    let reached = url.startAccessingSecurityScopedResource()
+                    defer { if reached { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    return try NovelLocalBook.parse(name: name, data: data)
+                }.value
+                let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
+                if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
+                else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
+                results.append(LocalImportResult(fileName: name, book: book, error: nil))
+            } catch let failure as NovelLocalBook.Failure {
+                results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription))
+            } catch {
+                results.append(LocalImportResult(fileName: name, book: nil, error: ErrorPresentation.reason(for: error)))
+            }
+        }
+        if results.contains(where: { $0.book != nil }) { saveShelf() }
+        return results
     }
 
     // MARK: Shelf
