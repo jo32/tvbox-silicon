@@ -43,6 +43,10 @@ struct SitesView: View {
     private var listed: Bool { sizeClass == .compact }
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
+    /// A phone's sources two across rather than one list (#5792): a subscription of a hundred sources is a long
+    /// scroll in one column, and the cards read well at half a width. Kept, like the fold.
+    /// `@StoredSetting`: a dotted `@AppStorage` key doesn't redraw on iOS 17.
+    @StoredSetting("sources.twoAcross") private var twoAcross = false
     #endif
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
@@ -271,6 +275,12 @@ struct SitesView: View {
                             .accessibilityIdentifier("sources.edit.searched")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), menuIcon: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
+                        #if os(iOS)
+                        // A phone's sources two across (#5792), for a subscription of many; iPad and Mac are always
+                        // a grid.
+                        Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
+                            .accessibilityIdentifier("sources.edit.twoAcross")
+                        #endif
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
                         if !duplicateSources.isEmpty {
@@ -375,7 +385,15 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                if twoAcross {
+                    // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
+                    // column, which is the list this choice is for (#5792).
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(shown) { site in siteButton(site, group: group, config: config, sites: sites, compact: true) }
+                    }
+                } else {
+                    SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                }
                 #endif
             } else {
                 siteGrid(group, shown, config: config, sites: sites)
@@ -405,14 +423,14 @@ struct SitesView: View {
 
     /// A source's button: picks it when picking, otherwise opens it, with its menu.
     @ViewBuilder
-    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false) -> some View {
+    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false, compact: Bool = false) -> some View {
         if let pick {
-            Button { pick(site); dismiss() } label: { SiteCard(site: site, chosen: site.key == picked, inList: inList) }.tileButton()
+            Button { pick(site); dismiss() } label: { SiteCard(site: site, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
         } else {
-            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
+            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
                     // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
@@ -1177,12 +1195,15 @@ struct SiteCard: View {
     var chosen: Bool? = nil
     /// A row of a phone's grouped list (`SiteList`): smaller, without a card of its own.
     var inList = false
+    /// A card half a phone wide, in Two Columns (#5792): a smaller icon and no chevron, so the name has room.
+    var compact = false
     #if os(tvOS)
     private var focused: Bool { isFocused }
     private let icon: CGFloat = 88, padding: CGFloat = 20, radius: CGFloat = 28
     #else
-    private var icon: CGFloat { inList ? 42 : 48 }
-    private let padding: CGFloat = 12, radius: CGFloat = 16
+    private var icon: CGFloat { inList ? 42 : compact ? 36 : 48 }
+    private var padding: CGFloat { compact ? 10 : 12 }
+    private let radius: CGFloat = 16
     // Keyboard focus on the Mac must not turn the text black on a dark panel.
     private let focused = false
     #endif
@@ -1222,7 +1243,7 @@ struct SiteCard: View {
                     .accessibilityHidden(true)
             }
             #if !os(tvOS)
-            if chosen == nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if chosen == nil, !compact { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             #endif
         }
         .padding(.horizontal, inList ? 16 : padding).padding(.vertical, inList ? 11 : padding)
