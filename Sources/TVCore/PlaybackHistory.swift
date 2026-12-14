@@ -203,14 +203,20 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+extension PlaybackHistoryContext {
+    /// The favorite this playback points at: the cloud file, or the whole video (matching the watch/detail page).
+    /// The player's Like and the history row's share it (#6428).
+    public func favoriteItem() -> FavoriteItem {
+        if sourceKey == CloudFiles.sourceKey {
+            return .cloud(FavoriteCloudFile(driveKey: episodeFlag, folderID: videoID, folderName: videoName, fileID: episodeID, fileName: episodeName, size: 0))
+        }
+        return .video(FavoriteVideo(origin: origin, sourceKey: sourceKey, sourceName: sourceName, videoID: videoID, videoName: videoName, poster: poster, posterHeaders: posterHeaders ?? [:], year: year))
+    }
+}
+
 extension PlaybackHistoryEntry {
     /// The favorite this row points at: the cloud file, or the whole video (matching the watch/detail page).
-    public func favoriteItem() -> FavoriteItem {
-        if context.sourceKey == CloudFiles.sourceKey {
-            return .cloud(FavoriteCloudFile(driveKey: context.episodeFlag, folderID: context.videoID, folderName: context.videoName, fileID: context.episodeID, fileName: context.episodeName, size: 0))
-        }
-        return .video(FavoriteVideo(origin: context.origin, sourceKey: context.sourceKey, sourceName: context.sourceName, videoID: context.videoID, videoName: context.videoName, poster: context.poster, posterHeaders: context.posterHeaders ?? [:], year: context.year))
-    }
+    public func favoriteItem() -> FavoriteItem { context.favoriteItem() }
 }
 
 /// Shared by the library and player, bounded and atomically persisted outside
