@@ -1832,6 +1832,7 @@
 "Subtitle Sources" = "자막 소스";
 "Add a Source" = "소스 추가";
 "Script Address" = "스크립트 주소";
+"This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source." = "이것은 자막 소스 스크립트입니다. 설정 › 자막 소스의 '소스 추가'에서 추가하세요.";
 "Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site." = "플레이어 자막 메뉴의 ‘온라인 검색’은 켜져 있는 소스에서 검색합니다. 대부분의 소스는 해당 사이트에서 발급하는 무료 키가 필요합니다.";
 "A source script reaches only the sites it lists, and can't read your files or other sources' keys." = "소스 스크립트는 목록에 있는 사이트에만 접근할 수 있으며 사용자의 파일이나 다른 소스의 키를 읽을 수 없습니다.";
 "Needs a Key" = "키 필요";

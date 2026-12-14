@@ -1832,6 +1832,7 @@
 "Subtitle Sources" = "字幕來源";
 "Add a Source" = "加入來源";
 "Script Address" = "腳本網址";
+"This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source." = "這是字幕來源腳本，請在 設定 › 字幕來源 › 加入來源 中加入。";
 "Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site." = "播放器字幕選單中的「線上搜尋」會查詢已開啟的來源。大多數來源需要到其網站免費申請金鑰。";
 "A source script reaches only the sites it lists, and can't read your files or other sources' keys." = "來源腳本只能存取它列出的網站，無法讀取你的檔案或其他來源的金鑰。";
 "Needs a Key" = "需要金鑰";
