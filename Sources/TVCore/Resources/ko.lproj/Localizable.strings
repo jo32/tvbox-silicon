@@ -4086,4 +4086,5 @@
 "Allow “%@” to See Your Yingxia Account?" = "“%@”에서 映匣 계정 정보를 볼 수 있도록 허용하겠습니까?";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@에서 映匣 계정 정보(Pro 또는 Core 여부, 포인트, Telegram ID, 구매한 Pro)를 요청했습니다. 허용하면 이 구독의 소스가 이 정보를 볼 수 있습니다. 소스 변수에서 변경할 수 있습니다.";
 "%@ comes from your Yingxia account and can't be set here." = "%@은(는) 映匣 계정에서 오므로 여기서 설정할 수 없습니다.";
+"Start Muted" = "시작 시 음소거";
 "Two Columns" = "2열";

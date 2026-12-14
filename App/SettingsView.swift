@@ -2360,6 +2360,8 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("startMuted"), title: L10n.text("Start Muted"), section: secPlayback,
+            keywords: ["mute", "muted", "silent", "sound", "volume", "静音", "无声", "声音", "音量"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
@@ -2638,6 +2640,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
@@ -2977,6 +2980,16 @@ struct PlaybackSettingsView: View {
                     SubtitleTranslationEnginePicker(showsNote: false)
                         .settingsAnchor(.playbackRow("translationEngine"))
                 }
+            }
+            // Start Muted (#6137): a video that begins with its sound off, for an office or a clip left playing.
+            SettingsGroup(title: L10n.text("Sound")) {
+                // Through @StoredSetting: a Binding over UserDefaults alone isn't observed, so the switch did not move.
+                Toggle(isOn: $startsMuted) {
+                    FormLabel(symbol: "speaker.slash.fill", tint: .orange, title: L10n.text("Start Muted"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.startMuted")
+                .settingsAnchor(.playbackRow("startMuted"))
             }
             if store.extrasUnlocked {
                 SettingsGroup(title: L10n.text("Danmaku"), footer: SettingsNote.danmaku) {
