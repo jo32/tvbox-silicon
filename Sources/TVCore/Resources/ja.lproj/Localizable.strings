@@ -4001,6 +4001,7 @@
 "This article has no text in the feed." = "このフィードには記事の本文がありません。";
 "Untitled Article" = "無題の記事";
 "Unread" = "未読";
+"%lld unread" = "未読 %lld 件";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
 "Music Sources" = "ミュージックのソース";

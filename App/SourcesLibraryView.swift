@@ -158,7 +158,7 @@ struct SourcesLibraryView: View {
         }
         #endif
         #if DEBUG
-        // `-qaScrollTo drives|accounts|live|music|manga|novels|manage` opens the library at that section for screenshots.
+        // `-qaScrollTo drives|accounts|live|music|manga|novels|rss|manage` opens the library at that section for screenshots.
         .task {
             guard let target = UserDefaults.standard.string(forKey: "qaScrollTo") else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -203,6 +203,7 @@ struct SourcesLibraryView: View {
         if shows(.music), showsMusic { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
+        if shows(.rss), hasFeeds { rssSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
@@ -341,12 +342,15 @@ struct SourcesLibraryView: View {
         if showsMusic { kinds.append(.music) }
         if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
+        if hasFeeds { kinds.append(.rss) }
         return kinds
     }
     /// Music's sources show while Music does, or while LX Music sources are added (they came with a subscription).
     private var showsMusic: Bool { !store.hiddenSections.contains(.music) || !store.lxSources.isEmpty }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
     private var hasNovels: Bool { !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty }
+    /// RSS shows with its first feed, added with Add a Source like any other subscription (#6035).
+    private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
 
     private var filterChips: some View {
         ChipRow {
@@ -774,6 +778,22 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// RSS lives here rather than as a section of its own: one row opens the RSS page (feeds, articles, Add, OPML),
+    /// with the unread count. The feeds themselves stay on that page, so an OPML directory doesn't grow this one.
+    private var rssSection: some View {
+        let feeds = FeedStore.shared
+        return LibrarySection(id: "rss", title: L10n.text("RSS"), count: feeds.feeds.count) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                RouteLink { FeedView() } label: {
+                    LibraryRow(symbol: "k-rss-orange", tint: .orange, title: L10n.text("All Feeds"),
+                               value: feeds.unreadCount > 0 ? L10n.text("%lld unread", feeds.unreadCount) : nil)
+                }
+                .tileButton()
+                .accessibilityIdentifier("sources.rss")
+            }
+        }
+    }
+
     /// A live plugin, LX Music source, or comic or book source list: its page, and in its menu on or off (music) and Remove.
     private func extraRow(_ extra: SubscriptionExtra) -> some View {
         RouteLink { extra.page } label: {
@@ -1024,7 +1044,7 @@ struct EncryptedDNSView: View {
 
 /// The kinds the library's chips choose between.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, subscriptions, drives, accounts, live, music, manga, novels, off
+    case all, subscriptions, drives, accounts, live, music, manga, novels, rss, off
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -1037,6 +1057,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: L10n.text("Music")
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
+        case .rss: L10n.text("RSS")
         }
     }
     var symbol: String {
@@ -1050,6 +1071,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "music.note"
         case .manga: "book"
         case .novels: "text.book.closed"
+        case .rss: "dot.radiowaves.up.forward"
         }
     }
     /// The chip's Kubai line glyph on iPhone, iPad and Mac.
@@ -1064,6 +1086,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "l-music"
         case .manga: "l-book-open"
         case .novels: "l-book"
+        case .rss: "l-rss"
         }
     }
 }
