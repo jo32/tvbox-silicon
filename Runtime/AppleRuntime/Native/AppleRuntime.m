@@ -138,6 +138,27 @@ static void nativeExitHook(void) {
 }
 #endif
 
+// The JVM installs handlers for the fault signals, but Zero's handler first asks for the signal's pc, which Zero
+// can't give (os::Posix::ucontext_get_pc is ShouldNotCallThis), so it aborts with "should not call" before it looks
+// at the signal: it never handles one (JVM_handle_bsd_signal+120 in every such report). A fault anywhere in the app
+// after the JVM started, in a plugin's native library or in SwiftUI on the main thread, was reported as that abort
+// without the faulting frame (815fe35ec381, ce435f5f1cfd). The handlers from before the JVM go back, so a fault ends
+// the app as it would without the JVM, and its crash report shows where it happened. The JVM loses nothing: its
+// handler never got past that abort for any signal (Zero checks stack depth and null references in code, not by faults).
+static const int faultSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
+enum { faultSignalCount = sizeof(faultSignals) / sizeof(faultSignals[0]) };
+static void leaveFaultsToTheSystem(const struct sigaction *before) {
+    for (int i = 0; i < faultSignalCount; i++) {
+        struct sigaction now;
+        if (sigaction(faultSignals[i], NULL, &now) != 0) continue;
+        bool changed = (now.sa_flags & SA_SIGINFO) != (before[i].sa_flags & SA_SIGINFO)
+            || ((now.sa_flags & SA_SIGINFO) ? now.sa_sigaction != before[i].sa_sigaction : now.sa_handler != before[i].sa_handler);
+        if (changed && sigaction(faultSignals[i], &before[i], NULL) == 0) {
+            fprintf(stderr, "Signal %d is left to the system, not the Java runtime\n", faultSignals[i]);
+        }
+    }
+}
+
 // On a memory warning, idle plugin runtimes and sources are closed and the freed heap returned.
 static void watchMemoryPressure(const char *resourcePath) {
     static dispatch_source_t source;
@@ -190,11 +211,17 @@ char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
             // OutOfMemoryError: the host closes idle runtimes, their classes unload and the request is tried again,
             // or that one source fails. Two open runtimes of large plugins use well under half of it.
             NSString *metaspace = [NSString stringWithFormat:@"-XX:MaxMetaspaceSize=%um", megabytes >= 768 ? 384u : 256u];
+            // A fatal error's report (hs_err) goes to Caches, named with this build, where the next launch reports what
+            // went wrong (CrashReports.javaError); by default it went to the working folder, which an app can't write.
+            NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+            NSString *errorFile = [cache stringByAppendingPathComponent:[NSString stringWithFormat:@"embedded-jvm-fatal-%@_%@-%%p.log",
+                info[@"CFBundleShortVersionString"] ?: @"0", info[@"CFBundleVersion"] ?: @"0"]];
             // Shrink the committed heap after collections, so memory freed in Java goes back to iOS.
             // Class metadata gets 128 MB of address space instead of the default 1 GB: a 3 GB device may not have
             // 1 GB free in one piece, and then the JVM can't start ("Could not allocate compressed class space")
             // and ends the app. 30 sources of one FTY jar use about 10 MB.
-            NSArray<NSString *> *arguments = @[heap, @"-Xms32m", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", metaspace, @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:+DisableAttachMechanism", @"-Xrs",
+            NSArray<NSString *> *arguments = @[heap, @"-Xms32m",
+                [@"-XX:ErrorFile=" stringByAppendingString:errorFile], @"-XX:+DisplayVMOutputToStderr", @"-XX:-CreateCoredumpOnCrash", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", metaspace, @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:+DisableAttachMechanism", @"-Xrs",
                 @"--add-opens=java.base/java.lang=ALL-UNNAMED", @"--add-opens=java.base/sun.net.www.protocol.jar=ALL-UNNAMED",
                 @"--enable-native-access=ALL-UNNAMED",
                 @"-Dorg.slf4j.simpleLogger.defaultLogLevel=error",
@@ -208,8 +235,11 @@ char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
             options[arguments.count]=(JavaVMOption){.optionString="abort",.extraInfo=(void *)abortHook};
             options[arguments.count + 1]=(JavaVMOption){.optionString="exit",.extraInfo=(void *)exitHook};
             JavaVMInitArgs init={.version=JNI_VERSION_1_8,.nOptions=(jint)arguments.count + 2,.options=options,.ignoreUnrecognized=JNI_FALSE};
+            struct sigaction beforeVM[faultSignalCount];
+            for (int i = 0; i < faultSignalCount; i++) sigaction(faultSignals[i], NULL, &beforeVM[i]);
             jint status=JNI_CreateJavaVM(&runtimeVM,(void **)&env,&init);
             if (status != JNI_OK) { runtimeVM=NULL; failed=YES; pthread_mutex_unlock(&startLock); return failure("Could not start the embedded Java runtime."); }
+            leaveFaultsToTheSystem(beforeVM);
             // The JVM handles SIGPIPE and SIGXFSZ only to ignore them, but its handler first reads the
             // signal's pc, which Zero cannot do, so it aborts the app instead. A write to a closed
             // socket raises SIGPIPE (the player leaving the media proxy mid-stream); ignore both here
