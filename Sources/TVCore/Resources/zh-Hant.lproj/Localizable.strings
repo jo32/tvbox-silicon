@@ -1726,6 +1726,8 @@
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
 "Video Page" = "影片詳情頁";
+"Play Series Automatically" = "劇集自動播放";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
 "Play Automatically" = "自動播放";
 "Start in Full Screen" = "開始播放時全螢幕";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "開啟「自動播放」後，單集影片在打開詳情頁時立即開始播放。";

@@ -1726,6 +1726,8 @@
 "Gestures" = "제스처";
 "Brightness and Volume" = "밝기 및 음량";
 "Video Page" = "비디오 페이지";
+"Play Series Automatically" = "시리즈도 자동 재생";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
 "Play Automatically" = "자동 재생";
 "Start in Full Screen" = "전체 화면으로 시작";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "‘자동 재생’을 켜면 회차가 하나인 비디오는 페이지를 열자마자 재생됩니다.";

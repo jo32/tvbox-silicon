@@ -3228,6 +3228,7 @@ struct VideoDetailView: View {
     /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
     /// Full Screen at once (#1065).
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
     @State private var autoPlayed = false
@@ -3386,15 +3387,17 @@ struct VideoDetailView: View {
             if detail == nil { await loadDetail(keptForPage: true) }
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
-            // several waits on its cover for the viewer to choose the line and episode (#260).
+            // several waits on its cover for the viewer to choose the line and episode (#260), unless Play Series
+            // Automatically is on too (#6535): then it starts at the episode stopped at, or the first.
             // With Play Automatically off it waits on its cover too, for Play (#885).
-            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil, activeEpisodes.count <= 1, autoPlays {
+            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil,
+               activeEpisodes.count <= 1 || autoPlaysSeries, autoPlays {
                 playWatchCover()
             }
             // iPad's page has no player of its own: Play Automatically opens a video of one episode in the player, as
-            // Play would, once per visit to the page (#1168).
+            // Play would, once per visit to the page (#1168); a series too, with Play Series Automatically (#6535).
             if WatchPage.autoPlaysOnPad, !watchLayout, autoPlays, !autoPlayed, store.resumingHistoryID == nil, store.playing == nil,
-               activeEpisodes.count <= 1, let detail,
+               activeEpisodes.count <= 1 || autoPlaysSeries, let detail,
                let first = watchHistory?.continuation(in: detail.episodes) ?? activeEpisodes.first ?? detail.episodes.first {
                 autoPlayed = true
                 startRequest { await play(first) }
@@ -5649,6 +5652,9 @@ struct FollowsEpisode: ViewModifier {
 enum WatchPage {
     /// A video of one episode plays as soon as its page opens (Settings › Playback); off, it waits for Play.
     static let autoPlayKey = "watchPage.autoPlay"
+    /// A series plays as its page opens too, not only a video of one episode (#6535). Off unless turned on, so
+    /// the page still waits for the line and episode to be chosen (#260) by default.
+    static let autoPlaySeriesKey = "watchPage.autoPlaySeries"
     /// A video started on its page fills the screen at once.
     static let fullScreenKey = "watchPage.startsFullScreen"
 
