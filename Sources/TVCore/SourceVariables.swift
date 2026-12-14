@@ -1,0 +1,55 @@
+import Foundation
+
+/// A value the viewer gives Python and JavaScript sources through `ENV` (drpy-node's), beside the drive sign-ins that
+/// `DriveAccess` hands them: a site's cookie, say. It is for every subscription or for one. One for a subscription
+/// replaces one for every subscription, and either replaces a drive sign-in of the same key. Kept in the Keychain:
+/// cookies are sign-ins.
+public struct SourceVariable: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var key: String
+    public var value: String
+    /// The subscription (its config address, as `DriveAccess` keys it) it is for; nil for every subscription.
+    public var config: String?
+
+    public init(id: UUID = UUID(), key: String, value: String, config: String?) {
+        self.id = id; self.key = key; self.value = value; self.config = config
+    }
+}
+
+public enum SourceVariables {
+    /// Posted after a save.
+    public static let changed = Notification.Name("SourceVariablesChanged")
+    static let vault = SecretVault(store: SecretStores.app, account: "source-variables", legacyFile: nil)
+
+    public static func load() throws -> [SourceVariable] {
+        guard let data = try vault.read() else { return [] }
+        return (try? JSONDecoder().decode([SourceVariable].self, from: data)) ?? []
+    }
+
+    public static func save(_ variables: [SourceVariable]) throws {
+        try vault.write(variables.isEmpty ? nil : try JSONEncoder().encode(variables))
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// What a source of the subscription at `config` gets: every subscription's values, then its own over them.
+    public static func values(for config: String, in variables: [SourceVariable]) -> [String: String] {
+        var values: [String: String] = [:]
+        for variable in variables where variable.config == nil && !variable.value.isEmpty { values[variable.key] = variable.value }
+        for variable in variables where variable.config == config && !variable.value.isEmpty { values[variable.key] = variable.value }
+        return values
+    }
+
+    /// A name a source can ask `ENV` for: letters, digits, `_`, `-` and `.`, at most 64 of them.
+    public static func isValidKey(_ key: String) -> Bool {
+        !key.isEmpty && key.count <= 64 && key.unicodeScalars.allSatisfy {
+            ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || "_-.".unicodeScalars.contains($0)
+        }
+    }
+
+    /// A value to show in a list, on one line: only its start, never the whole sign-in.
+    public static func masked(_ value: String) -> String {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count > 16 else { return String(repeating: "•", count: min(max(value.count, 4), 8)) }
+        return String(value.prefix(10)) + "…"
+    }
+}

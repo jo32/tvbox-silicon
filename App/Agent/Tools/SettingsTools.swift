@@ -116,6 +116,11 @@ import TVCore
             try await AgentNavigator.push(Route { AnyView(AppearanceSettingsView()) }, in: .settings, store: store)
             return .obj(["opened": .str(id), "title": .str(title)])
         }
+        // New Episode Alerts lives on the Watch Now page, not on the main form.
+        if setting?.anchor == "followAlerts" {
+            try await AgentNavigator.push(Route { AnyView(WatchNowSettingsView()) }, in: .settings, store: store)
+            return .obj(["opened": .str(id), "title": .str(title), "page": .str(setting?.page() ?? "")])
+        }
         #endif
         let changes = store.section != .settings
         try AgentNavigator.open(.settings, in: store)

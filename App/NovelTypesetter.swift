@@ -339,12 +339,56 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
     }
     func hasColumn(_ index: Int) -> Bool { containers.indices.contains(index) }
 
-    /// Draws one column with its top-left corner at `origin`, in a flipped context.
-    func draw(column index: Int, at origin: CGPoint) {
+    /// Draws one column with its top-left corner at `origin`, in a flipped context, with the sentence being read
+    /// aloud (`highlight`, characters of the chapter's set text) marked behind the type.
+    func draw(column index: Int, at origin: CGPoint, highlight: NSRange? = nil, color: NovelPlatformColor? = nil) {
         guard containers.indices.contains(index) else { return }
         let range = manager.glyphRange(for: containers[index])
         manager.drawBackground(forGlyphRange: range, at: origin)
+        if let highlight, let color { drawHighlight(highlight, column: index, at: origin, color: color) }
         manager.drawGlyphs(forGlyphRange: range, at: origin)
+    }
+
+    /// One rounded band per line behind `characters` where they fall in the column, as tall as the type (not the whole
+    /// line pitch, which would run the bands of two lines together).
+    private func drawHighlight(_ characters: NSRange, column index: Int, at origin: CGPoint, color: NovelPlatformColor) {
+        let container = containers[index]
+        let glyphs = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        let shown = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
+        guard shown.length > 0 else { return }
+        color.setFill()
+        manager.enumerateLineFragments(forGlyphRange: shown) { rect, _, lineContainer, lineGlyphs, _ in
+            guard lineContainer === container else { return }
+            let part = NSIntersectionRange(lineGlyphs, shown)
+            guard part.length > 0 else { return }
+            let box = self.manager.boundingRect(forGlyphRange: part, in: container)
+            let character = self.manager.characterIndexForGlyph(at: part.location)
+            let size = (self.storage.attribute(.font, at: character, effectiveRange: nil) as? NovelPlatformFont)?.pointSize ?? 17
+            let style = self.storage.attribute(.paragraphStyle, at: character, effectiveRange: nil) as? NSParagraphStyle
+            // Lines have a fixed pitch with the type centred in it (`NovelTypeStyle.text`); the last line of a
+            // paragraph is taller by the paragraph's spacing, below the type.
+            let pitch = (style?.maximumLineHeight ?? 0) > 0 ? style!.maximumLineHeight : rect.height
+            let band = min(pitch, size * 1.34)
+            let pad = size * 0.1
+            let frame = CGRect(x: origin.x + box.minX - pad, y: origin.y + rect.minY + (pitch - band) / 2,
+                               width: box.width + pad * 2, height: band)
+            #if os(macOS)
+            NSBezierPath(roundedRect: frame, xRadius: size * 0.16, yRadius: size * 0.16).fill()
+            #else
+            UIBezierPath(roundedRect: frame, cornerRadius: size * 0.16).fill()
+            #endif
+        }
+    }
+
+    /// The character at `point` (in the column's own coordinates) of column `index`: where a press starts Read Aloud.
+    func characterIndex(column index: Int, at point: CGPoint) -> Int? {
+        guard containers.indices.contains(index) else { return nil }
+        let container = containers[index]
+        let range = manager.glyphRange(for: container)
+        guard range.length > 0 else { return nil }
+        var fraction: CGFloat = 0
+        let glyph = manager.glyphIndex(for: point, in: container, fractionOfDistanceThroughGlyph: &fraction)
+        return manager.characterIndexForGlyph(at: min(max(glyph, range.location), NSMaxRange(range) - 1))
     }
 }
 
@@ -352,29 +396,42 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
 struct NovelColumn: View {
     let pages: NovelPages
     let index: Int
-    var body: some View { NovelColumnCanvas(pages: pages, index: index) }
+    /// The sentence being read aloud, in the chapter's set text, and its colour.
+    var highlight: NSRange?
+    var highlightColor: Color = .clear
+    var body: some View { NovelColumnCanvas(pages: pages, index: index, highlight: highlight, color: NovelPlatformColor(highlightColor)) }
 }
 
 #if os(macOS)
 private struct NovelColumnCanvas: NSViewRepresentable {
     let pages: NovelPages
     let index: Int
+    let highlight: NSRange?
+    let color: NSColor
     func makeNSView(context: Context) -> ColumnView { ColumnView() }
     func updateNSView(_ view: ColumnView, context: Context) {
-        if view.pages !== pages || view.index != index { view.pages = pages; view.index = index; view.needsDisplay = true }
+        if view.pages !== pages || view.index != index || view.highlight != highlight || view.color != color {
+            view.pages = pages; view.index = index; view.highlight = highlight; view.color = color; view.needsDisplay = true
+        }
     }
     final class ColumnView: NSView {
         var pages: NovelPages?
         var index = 0
+        var highlight: NSRange?
+        var color: NSColor = .clear
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func draw(_ dirtyRect: NSRect) { MainActor.assumeIsolated { pages?.draw(column: index, at: .zero) } }
+        override func draw(_ dirtyRect: NSRect) {
+            MainActor.assumeIsolated { pages?.draw(column: index, at: .zero, highlight: highlight, color: color) }
+        }
     }
 }
 #else
 private struct NovelColumnCanvas: UIViewRepresentable {
     let pages: NovelPages
     let index: Int
+    let highlight: NSRange?
+    let color: UIColor
     func makeUIView(context: Context) -> ColumnView {
         let view = ColumnView()
         view.isOpaque = false
@@ -384,12 +441,18 @@ private struct NovelColumnCanvas: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: ColumnView, context: Context) {
-        if view.pages !== pages || view.index != index { view.pages = pages; view.index = index; view.setNeedsDisplay() }
+        if view.pages !== pages || view.index != index || view.highlight != highlight || view.color != color {
+            view.pages = pages; view.index = index; view.highlight = highlight; view.color = color; view.setNeedsDisplay()
+        }
     }
     final class ColumnView: UIView {
         var pages: NovelPages?
         var index = 0
-        override func draw(_ rect: CGRect) { MainActor.assumeIsolated { pages?.draw(column: index, at: .zero) } }
+        var highlight: NSRange?
+        var color: UIColor = .clear
+        override func draw(_ rect: CGRect) {
+            MainActor.assumeIsolated { pages?.draw(column: index, at: .zero, highlight: highlight, color: color) }
+        }
     }
 }
 #endif

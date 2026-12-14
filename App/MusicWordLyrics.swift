@@ -58,6 +58,8 @@ struct MusicLyricRow: View {
     var showsTranslation = true
     /// The translation's opacity under a line being sung, and under the others.
     var translationOpacity: (lit: Double, dim: Double) = (0.7, 0.25)
+    /// Inside Now Playing, whose word clock stops when the player closes (see MusicLyricText.followsPlayer).
+    var followsPlayer = false
 
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
@@ -69,7 +71,7 @@ struct MusicLyricRow: View {
         let lighted = active || !synced
         VStack(alignment: alignment.horizontal, spacing: 4) {
             MusicLyricText(line: line, fontSize: fontSize * scale, active: active, synced: synced,
-                           color: lit, music: music, alignment: alignment, dim: rest, highlight: look.highlight)
+                           color: lit, music: music, alignment: alignment, followsPlayer: followsPlayer, dim: rest, highlight: look.highlight)
             if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization)
                     .font(look.font(size: auxiliarySize * scale, weight: .medium))
@@ -138,6 +140,10 @@ struct MusicLyricText: View {
     let color: Color
     let music: MusicPlaybackSession
     var alignment: MusicLyricAlignment = .leading
+    /// Set inside Now Playing: the clock stops once the player closes, or it can keep the closing transition from
+    /// finishing and leave the hidden player over the window (#5847, as Glass did before 569e5066). The lyrics sheet
+    /// and the floating lyrics window draw while Now Playing is closed, so their clocks keep running.
+    var followsPlayer = false
     /// The other lines' colour, when the listener picked one; otherwise `color` faded, as before.
     var dim: Color? = nil
     /// The listener's word-by-word colour: the line being sung shows in `color` and the words sung turn this colour.
@@ -159,7 +165,7 @@ struct MusicLyricText: View {
         if synced, let words = line.words, !words.isEmpty {
             Group {
                 if active {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !music.isPlaying)) { _ in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !music.isPlaying || (followsPlayer && !music.presentsPlayer))) { _ in
                         // Observe seeks even while the timeline is paused. Each frame still samples AVPlayer,
                         // rather than interpolating the session's quarter-second progress updates.
                         let _ = music.position

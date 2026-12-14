@@ -50,19 +50,28 @@ struct MusicPlaylistMenu: View {
                 store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
                 done?()
             } label: {
-                Label(L10n.text("New Playlist…"), systemImage: "plus")
+                Label(L10n.text("New Playlist…"), menuIcon: "plus")
             }
             ForEach(store.playlists.playlists.filter { $0.id != excluding && $0.id != moving }) { playlist in
                 Button {
-                    if let moving { store.playlists.move(tracks, from: moving, to: playlist.id) } else { store.playlists.add(tracks, to: playlist.id) }
+                    if let moving {
+                        store.playlists.move(tracks, from: moving, to: playlist.id)
+                        if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
+                    } else if !tracks.isEmpty {
+                        if store.playlists.add(tracks, to: playlist.id) > 0 {
+                            MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
+                        } else {
+                            MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
+                        }
+                    }
                     done?()
-                } label: { Label(playlist.name, systemImage: "music.note.list") }
+                } label: { Label(playlist.name, menuIcon: "music.note.list") }
             }
         } label: {
             if moving != nil {
-                Label(L10n.text("Move to Playlist"), systemImage: "arrowshape.turn.up.right")
+                Label(L10n.text("Move to Playlist"), menuIcon: "arrowshape.turn.up.right")
             } else {
-                Label(L10n.text("Add to Playlist"), systemImage: "text.badge.plus")
+                Label(L10n.text("Add to Playlist"), menuIcon: "text.badge.plus")
             }
         }
     }
@@ -111,8 +120,15 @@ private struct MusicPlaylistPromptHost: ViewModifier {
         guard let prompt = store.playlistPrompt else { return }
         switch prompt.kind {
         case .create(let tracks, let source):
-            store.playlists.create(name: name, fallback: L10n.text("Untitled Playlist"), tracks: tracks)
+            let created = store.playlists.create(name: name, fallback: L10n.text("Untitled Playlist"), tracks: tracks)
             if let source { store.playlists.remove(Set(tracks.map(\.id)), from: source) }
+            if !tracks.isEmpty {
+                if source == nil {
+                    MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", created.name))
+                } else {
+                    MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", created.name))
+                }
+            }
         case .rename(let id):
             store.playlists.rename(id, to: name)
         }
@@ -194,13 +210,14 @@ struct MusicPlaylistsView: View {
                     .glassRow()
                     // On Apple TV, a long press.
                     .contextMenu {
-                        Button { store.music.play(MusicQueue(tracks: playlist.tracks, start: 0, source: playlist.name)) } label: {
-                            Label(L10n.text("Play"), systemImage: "play.fill")
+                        // In the order its page shows (#6236).
+                        Button { store.music.play(MusicQueue(tracks: playlist.tracks(in: store.playlists.order(for: playlist.id)), start: 0, source: playlist.name)) } label: {
+                            Label(L10n.text("Play"), menuIcon: "play.fill")
                         }
                         .disabled(playlist.tracks.isEmpty)
-                        Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(playlist.id)) } label: { Label(L10n.text("Rename"), systemImage: "pencil") }
+                        Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(playlist.id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                         Divider()
-                        Button(role: .destructive) { store.playlists.delete(playlist.id) } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                        Button(role: .destructive) { store.playlists.delete(playlist.id) } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     }
                 }
             }
@@ -219,7 +236,8 @@ struct MusicPlaylistsView: View {
     }
 }
 
-/// One playlist: its songs in the order they were added, played as one list. A song leaves from its menu.
+/// One playlist: its songs in the order they were added (or newest first, #6236), played as one list. A song leaves
+/// from its menu.
 struct MusicPlaylistView: View {
     let id: String
     @Environment(Store.self) private var store
@@ -247,7 +265,8 @@ struct MusicPlaylistView: View {
 
     var body: some View {
         let playlist = store.playlists.playlist(id)
-        let tracks = playlist?.tracks ?? []
+        // As the page lists them, which is also the order Play, Shuffle's queue and the rest take (#6236).
+        let tracks = playlist?.tracks(in: store.playlists.order(for: id)) ?? []
         let title = playlist?.name ?? ""
         #if os(tvOS)
         let shown = tracks
@@ -369,22 +388,32 @@ struct MusicPlaylistView: View {
                 // Caches the whole playlist, as an album's page does (#5800).
                 MusicDownloadButton(tracks: tracks).controlButton()
                 Menu {
+                    // The page's order (#6236): the playlist's own, or the songs added last first. Adding still puts
+                    // songs at the end; this only changes how the page lists and plays them.
+                    Picker(selection: Binding(get: { store.playlists.order(for: id) }, set: { store.playlists.setOrder($0, for: id) })) {
+                        ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
+                    } label: {
+                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("music.playlist.order")
+                    Divider()
                     Button { store.music.addToUpNext(tracks) } label: {
                         Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
                     }
                     .disabled(tracks.isEmpty)
-                    Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), systemImage: "pencil") }
+                    Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                     #if !os(tvOS)
                     // The playlist's own photo (#3552): asked for as the reader asks for its background.
                     Divider()
                     Button { choosingPhoto = true } label: {
-                        Label(L10n.text(MusicPlaylistArtwork.exists(id: id) ? "Change Image…" : "Choose Image…"), systemImage: "photo")
+                        Label(L10n.text(MusicPlaylistArtwork.exists(id: id) ? "Change Image…" : "Choose Image…"), menuIcon: "photo")
                     }
                     if MusicPlaylistArtwork.exists(id: id) {
                         Button(role: .destructive) {
                             MusicPlaylistArtwork.remove(id: id)
                             artworkRevision += 1
-                        } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                        } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                     }
                     #endif
                     Divider()
@@ -392,11 +421,11 @@ struct MusicPlaylistView: View {
                     // Asked again in a menu, not a dialog: one on a pushed page hangs tvOS 27 (#272).
                     Menu {
                         Button(role: .destructive) { store.playlists.delete(id); dismiss() } label: {
-                            Label(L10n.text("Delete Playlist"), systemImage: "trash")
+                            Label(L10n.text("Delete Playlist"), menuIcon: "trash")
                         }
-                    } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                    } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     #else
-                    Button(role: .destructive) { deleting = true } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                    Button(role: .destructive) { deleting = true } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     #endif
                 } label: {
                     Label(L10n.text("More"), systemImage: "ellipsis").labelStyle(.iconOnly)
@@ -408,6 +437,66 @@ struct MusicPlaylistView: View {
             }
             .fixedSize()
             .tvFocusSection()
+        }
+    }
+}
+
+/// Transient confirmation for adding/moving songs to a playlist (#5891).
+@MainActor
+@Observable
+final class MusicPlaylistToast {
+    static let shared = MusicPlaylistToast()
+    private(set) var message: String?
+    private(set) var symbol = "checkmark.circle.fill"
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func show(_ message: String, symbol: String = "checkmark.circle.fill") {
+        self.message = message
+        self.symbol = symbol
+        AccessibilityNotification.Announcement(message).post()
+        task?.cancel()
+        task = Task {
+            try? await Task.sleep(for: .seconds(2.6))
+            guard !Task.isCancelled else { return }
+            self.message = nil
+        }
+    }
+}
+
+struct MusicPlaylistToastHost: ViewModifier {
+    var active = true
+    var bottomPadding: CGFloat = 24
+    private var toast: MusicPlaylistToast { .shared }
+    private var font: Font {
+        #if os(tvOS)
+        .callout.weight(.semibold)
+        #else
+        .subheadline.weight(.semibold)
+        #endif
+    }
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            ZStack {
+                if active, let message = toast.message {
+                    Label(message, systemImage: toast.symbol)
+                        .font(font)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 520)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.black.opacity(0.85), in: Capsule())
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, bottomPadding)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.35), value: toast.message)
         }
     }
 }

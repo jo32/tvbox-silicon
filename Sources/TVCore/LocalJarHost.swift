@@ -86,6 +86,8 @@ public actor LocalJarHost {
             let task = Task {
                 let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost", isDirectory: true)
                 let job = root.appendingPathComponent("Sessions/" + UUID().uuidString, isDirectory: true)
+                // Marked before the folder exists, so clearing the plugin cache never takes a starting session's.
+                JarHostSessions.started(job)
                 try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
                 // Node looks for the nearest package.json above a script, up to the home folder, which
                 // the sandbox cuts off: a package.json there failed every script with "operation not
@@ -98,17 +100,27 @@ public actor LocalJarHost {
                     if let pluginData { data = pluginData }
                     else { data = try await PluginDownloads.shared.data(at: jarURL, http: http) }
                     if runtime == .python { try PluginDownloads.refuseWebPageScript(data) }
+                    // A private script runs from a session file that its host deletes as it reads it (PrivateScript).
+                    let sealed = script && catPawOpen == nil && PrivateScript.header(of: data) != nil
+                    let contents = sealed ? Data(try PrivateScript.open(String(decoding: data, as: UTF8.self)).utf8) : data
                     Diagnostics.shared.record(.info, "jar.download", "\(context) downloaded bytes=\(data.count)")
                     try Task.checkCancellation()
                     let jar = job.appendingPathComponent(runtime == .python ? "plugin.py" : runtime == .javascript ? "plugin.js" : "plugin.jar")
-                    try data.write(to: jar)
+                    try contents.write(to: jar)
                     var ext: String
                     if let value = try site.pluginExtension(origin: scriptOrigin ?? configurationOrigin) { ext = try value.string ?? String(data: encoder.encode(value), encoding: .utf8) ?? "" } else { ext = "" }
                     // JavaScript ext names a rule script. Python ext is the spider's own string, except that a
                     // legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
                     if runtime == .python, site.api.hasPrefix("py_") { ext = "" }
                     if runtime == .javascript, let scriptOrigin, !ext.isEmpty, !ext.hasPrefix("{") { ext = (try? WebAddress.resolve(ext, relativeTo: scriptOrigin).absoluteString) ?? ext }
-                    var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "cloudAccounts": CloudDriveAccounts.pluginFileURL.path, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
+                    var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
+                    // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
+                    // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
+                    let sharesAccounts = runtime == .jar || catPawOpen != nil
+                    if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
+                    // The starting call's sign-ins, for a spider that reads them in init().
+                    else { input["drives"] = DriveAccess.call?.values ?? [:] }
+                    if sealed { input["scriptEphemeral"] = true }
                     // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
                     if runtime == .python, case .object(let relay) = await CloudflareRelay.shared.settings(),
                        let port = relay["port"]?.int, let token = relay["token"]?.string {
@@ -117,8 +129,8 @@ public actor LocalJarHost {
                     let request = job.appendingPathComponent("request.json")
                     try JSONSerialization.data(withJSONObject: input).write(to: request)
                     let host = resources.appendingPathComponent(runtime == .python ? "PythonHost" : script ? "ScriptHost" : "JavaHost")
-                    return try LocalJarProcess(host: host, job: job, request: request, cacheRoot: root, profile: root.appendingPathComponent("Profiles/" + profileKey), context: "source=\(site.key) session=\(job.lastPathComponent)", runtime: runtime)
-                } catch { try? FileManager.default.removeItem(at: job); throw error }
+                    return try LocalJarProcess(host: host, job: job, request: request, cacheRoot: root, profile: root.appendingPathComponent("Profiles/" + profileKey), context: "source=\(site.key) session=\(job.lastPathComponent)", runtime: runtime, accounts: sharesAccounts, concurrent: catPawOpen != nil)
+                } catch { try? FileManager.default.removeItem(at: job); JarHostSessions.ended(job); throw error }
             }
             entry = Entry(task, sourceKey: site.key, catPawOpen: catPawOpen != nil); sessions[key] = entry
         }
@@ -130,14 +142,15 @@ public actor LocalJarHost {
             let monitor = progress?.observe(process.preparationURL)
             defer { monitor?.cancel() }
             try Task.checkCancellation()
-            var envelope = try await process.request(params, trace: trace)
+            var envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
+            DriveAccess.call?.absorb(envelope)
             entry.ready = true
             // NewCz's upstream cookie challenge is intermittent. Retry at most once,
             // retaining the cookie/profile instead of starting another empty process.
             if site.api == "csp_NewCzGuard", envelope["errorCode"]?.string == "source_http", envelope["status"]?.int == 403 {
                 Diagnostics.shared.record(.warning, "jar.retry", "\(context) HTTP 403 retry=1")
                 try await Task.sleep(for: .milliseconds(300))
-                envelope = try await process.request(params, trace: trace)
+                envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
             }
             try Task.checkCancellation()
             if let error = Self.errorMessage(envelope) { throw TVError.unsupported(error) }
@@ -173,6 +186,16 @@ public actor LocalJarHost {
         return true
     }
 
+    /// Stops a Python or JavaScript source's idle process, so that its next call starts it afresh: its subscription was
+    /// just allowed a drive sign-in that its spider may have looked for in init() (`DriveAccess`).
+    public func close(sourceKey: String) {
+        for (key, entry) in sessions where entry.sourceKey == sourceKey && !entry.catPawOpen && entry.active == 0 {
+            sessions.removeValue(forKey: key)
+            let retired = entry.task
+            Task { if let process = try? await retired.value { process.stop() } }
+        }
+    }
+
     public func reloadCloudAccounts() async {
         let old = sessions.values.map(\.task)
         sessions.removeAll()
@@ -184,7 +207,7 @@ public actor LocalJarHost {
     }
 }
 
-/// The serial queue owns process I/O; atomic response files avoid pipe buffering/deadlock.
+/// The serial queue owns the process's input and lifetime; atomic response files avoid pipe buffering/deadlock.
 final class LocalJarProcess: @unchecked Sendable {
     private let process = Process()
     private let input = Pipe()
@@ -195,6 +218,10 @@ final class LocalJarProcess: @unchecked Sendable {
     private let capturedOutput: DiagnosticOutput
     private var timer: DispatchSourceTimer?
     private var lastUse = Date()
+    /// When the host last answered a call: a timed-out call stops a host only if nothing else came back meanwhile.
+    private var lastAnswer = Date.distantPast
+    /// The host answers several calls at once (a CatPawOpen bundle), so one slow call does not mean it is stuck.
+    private let concurrent: Bool
     private let timeout: TimeInterval
     private let startupTimeout: TimeInterval
     var isRunning: Bool { process.isRunning }
@@ -205,8 +232,8 @@ final class LocalJarProcess: @unchecked Sendable {
         return Date().timeIntervalSince(date) < 300
     }
 
-    init(host: URL, job: URL, request: URL, cacheRoot: URL, profile: URL, context: String, timeout: TimeInterval = 60, runtime: SourceRuntime = .jar) throws {
-        self.job = job; self.context = context; self.timeout = timeout
+    init(host: URL, job: URL, request: URL, cacheRoot: URL, profile: URL, context: String, timeout: TimeInterval = 60, runtime: SourceRuntime = .jar, accounts: Bool = true, concurrent: Bool = false) throws {
+        self.job = job; self.context = context; self.timeout = timeout; self.concurrent = concurrent
         self.startupTimeout = runtime == .jar ? max(timeout, 180) : timeout
         let capturedOutput = DiagnosticOutput(context: context)
         self.capturedOutput = capturedOutput
@@ -228,7 +255,7 @@ final class LocalJarProcess: @unchecked Sendable {
         if runtime == .jar { process.arguments?.insert("-Djava.io.tmpdir=\(job.path)", at: 0) }
         // Confine the child to the kernel Seatbelt sandbox (no-op on fallback). macOS only.
         if let executable = process.executableURL {
-            let confined = SpiderSandbox.wrap(executable: executable, arguments: process.arguments ?? [], host: host, cacheRoot: cacheRoot, job: job, profile: profile)
+            let confined = SpiderSandbox.wrap(executable: executable, arguments: process.arguments ?? [], host: host, cacheRoot: cacheRoot, job: job, profile: profile, accounts: accounts)
             process.executableURL = confined.executable
             process.arguments = confined.arguments
         }
@@ -256,23 +283,24 @@ final class LocalJarProcess: @unchecked Sendable {
         self.timer = timer; timer.resume()
     }
 
-    func request(_ params: [String: String], trace: String) async throws -> [String: JSONValue] {
-        try await withCheckedThrowingContinuation { continuation in
+    /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
+    func request(_ params: [String: String], trace: String, drives: JSONValue? = nil, cancelled: (@Sendable () -> Bool)? = nil) async throws -> [String: JSONValue] {
+        if concurrent { return try await requestAlongside(params, trace: trace, drives: drives) }
+        // A script source's host answers one call at a time: each call waits its turn on the queue, so that its timeout
+        // counts only its own answer.
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
+                // A cancelled queued music call must leave the running session alone.
+                if cancelled?() == true { continuation.resume(throwing: CancellationError()); return }
                 self.lastUse = Date()
                 defer {
                     self.lastUse = Date()
                 }
                 do {
-                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout))
+                    let ready = try self.waitFor(self.job.appendingPathComponent("ready.json"), deadline: Date().addingTimeInterval(self.startupTimeout), cancelled: cancelled)
                     if ready["error"] != nil { continuation.resume(returning: ready); self.shutdown(); return }
-                    let id = UUID().uuidString
-                    Diagnostics.shared.record(.info, "jar.command", "\(self.context) request=\(trace) command=\(id)")
-                    let command: [String: Any] = ["id": id, "params": params]
-                    var data = try JSONSerialization.data(withJSONObject: command); data.append(0x0A)
-                    try self.input.fileHandleForWriting.write(contentsOf: data)
-                    let response = self.job.appendingPathComponent("responses/" + id + ".json")
-                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout))
+                    let response = try self.send(params, trace: trace, drives: drives)
+                    let value = try self.waitFor(response, deadline: Date().addingTimeInterval(self.timeout), cancelled: cancelled)
                     try? FileManager.default.removeItem(at: response)
                     continuation.resume(returning: value)
                 } catch {
@@ -282,16 +310,76 @@ final class LocalJarProcess: @unchecked Sendable {
         }
     }
 
-    private func waitFor(_ url: URL, deadline: Date) throws -> [String: JSONValue] {
+    /// A CatPawOpen bundle answers many of its sources at once (Global Search's Node lane, `SearchWidths`): its calls go
+    /// out as they come and are awaited side by side. Waiting on the queue kept a whole bundle's search to one source at
+    /// a time: 90 sources took two minutes.
+    private func requestAlongside(_ params: [String: String], trace: String, drives: JSONValue?) async throws -> [String: JSONValue] {
+        let began = Date()
+        queue.sync { lastUse = began }
+        defer { queue.sync { lastUse = Date() } }
+        do {
+            let ready = try await answer(at: job.appendingPathComponent("ready.json"), deadline: began.addingTimeInterval(startupTimeout))
+            if ready["error"] != nil { await shutDown(); return ready }
+            let response = try queue.sync { try send(params, trace: trace, drives: drives) }
+            let value = try await answer(at: response, deadline: Date().addingTimeInterval(timeout))
+            try? FileManager.default.removeItem(at: response)
+            queue.sync { lastAnswer = Date() }
+            return value
+        } catch is CancellationError {
+            // The bundle finishes the call and nobody reads its answer; it goes on serving the others.
+            throw CancellationError()
+        } catch {
+            // A bundle that answered nothing else since this call began is stuck (or gone): stop it, so the next call
+            // starts it afresh. One still answering its other calls is only waiting on this source's slow site, and
+            // stopping it would fail every search it is running.
+            if !process.isRunning || queue.sync(execute: { lastAnswer < began }) { await shutDown() }
+            throw error
+        }
+    }
+
+    /// Writes one command to the host (on the queue); the file its answer will be.
+    private func send(_ params: [String: String], trace: String, drives: JSONValue?) throws -> URL {
+        let id = UUID().uuidString
+        Diagnostics.shared.record(.info, "jar.command", "\(context) request=\(trace) command=\(id)")
+        let given = drives.flatMap { try? JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? [String: Any]()
+        let command: [String: Any] = ["id": id, "params": params, "drives": given]
+        var data = try JSONSerialization.data(withJSONObject: command); data.append(0x0A)
+        try input.fileHandleForWriting.write(contentsOf: data)
+        return job.appendingPathComponent("responses/" + id + ".json")
+    }
+
+    private func shutDown() async {
+        await withCheckedContinuation { continuation in queue.async { self.shutdown(); continuation.resume() } }
+    }
+
+    private func waitFor(_ url: URL, deadline: Date, cancelled: (@Sendable () -> Bool)?) throws -> [String: JSONValue] {
         while Date() < deadline {
-            if FileManager.default.fileExists(atPath: url.path) { return try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url)) }
-            guard process.isRunning else { throw TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")) }
+            if cancelled?() == true { throw CancellationError() }
+            if let value = try arrived(url) { return value }
             usleep(50_000)
         }
+        throw timedOut(url)
+    }
+
+    private func answer(at url: URL, deadline: Date) async throws -> [String: JSONValue] {
+        while Date() < deadline {
+            if let value = try arrived(url) { return value }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw timedOut(url)
+    }
+
+    private func arrived(_ url: URL) throws -> [String: JSONValue]? {
+        if FileManager.default.fileExists(atPath: url.path) { return try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url)) }
+        guard process.isRunning else { throw TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")) }
+        return nil
+    }
+
+    private func timedOut(_ url: URL) -> Error {
         let startup = url.lastPathComponent == "ready.json"
         Diagnostics.shared.record(.error, "jar.timeout", "\(context) timeout seconds=\(startup ? startupTimeout : timeout) stage=\(startup ? "startup" : "response")")
-        if startup { throw TVError.unsupported(L10n.text("The plugin took too long to initialize. Retry or choose another source.")) }
-        throw TVError.unsupported(L10n.text("The plugin request timed out after 60 seconds. Retry or choose another source."))
+        if startup { return TVError.unsupported(L10n.text("The plugin took too long to initialize. Retry or choose another source.")) }
+        return TVError.unsupported(L10n.text("The plugin request timed out after 60 seconds. Retry or choose another source."))
     }
     func stop() { queue.async { self.shutdown() } }
     private func shutdown() {
@@ -308,15 +396,48 @@ final class LocalJarProcess: @unchecked Sendable {
         try? output.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
         try? FileManager.default.removeItem(at: job)
+        JarHostSessions.ended(job)
     }
     deinit {
         timer?.cancel()
         try? input.fileHandleForWriting.close()
         if process.isRunning { process.terminate() }
+        // Its folder is a leftover from here on: the plugin cache may clear it.
+        JarHostSessions.ended(job)
         output.fileHandleForReading.readabilityHandler = nil
         capturedOutput.accept(Data(), end: true)
         try? output.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
+    }
+}
+
+/// The session folders of plugin processes that are starting or running (`LocalJarHost`); every other folder under
+/// JarHost/Sessions was left behind when the app quit or a process went away without its shutdown, and `PluginCache`
+/// clears those. Plugin profiles (Profiles) and prepared classes (Converted) are not sessions and are never touched.
+enum JarHostSessions {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var live: Set<String> = []
+
+    static var root: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/JarHost/Sessions", isDirectory: true)
+    }
+
+    static func started(_ job: URL) { lock.withLock { _ = live.insert(job.standardizedFileURL.path) } }
+    static func ended(_ job: URL) { lock.withLock { _ = live.remove(job.standardizedFileURL.path) } }
+
+    /// The session folders no starting or running process owns.
+    static func leftovers(in root: URL = root) -> [URL] {
+        lock.withLock { unowned(in: root) }
+    }
+
+    /// Deletes the leftovers; holds the lock throughout, so a session starting meanwhile waits and keeps its folder.
+    static func removeLeftovers(in root: URL = root) {
+        lock.withLock { for folder in unowned(in: root) { try? FileManager.default.removeItem(at: folder) } }
+    }
+
+    private static func unowned(in root: URL) -> [URL] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.filter { !live.contains($0.standardizedFileURL.path) }
     }
 }
 #endif

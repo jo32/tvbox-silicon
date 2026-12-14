@@ -267,6 +267,9 @@ private struct ProfileStatTile: View {
 struct ProfileWatchedTile: View {
     let entry: Audience.Profile.Watched
     let width: CGFloat
+    /// In a grid the tile takes its column's width (the poster keeping 2:3) instead of the fixed `width` a shelf
+    /// gives it, so a narrower page — fewer, wider columns — still fills the row edge to edge (#6189).
+    var fillsColumn = false
     @State private var item: TMDBCatalog.Item?
 
     var body: some View {
@@ -287,18 +290,7 @@ struct ProfileWatchedTile: View {
 
     private var tile: some View {
         VStack(alignment: .leading, spacing: 5) {
-            PosterImage(url: item?.poster)
-                .frame(width: width, height: width * 1.5)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    // How far they got, as a thin bar along the poster's foot.
-                    GeometryReader { proxy in
-                        Capsule().fill(.white.opacity(0.25)).overlay(alignment: .leading) {
-                            Capsule().fill(.white).frame(width: proxy.size.width * min(1, max(0.04, (entry.progress ?? 0) / 100)))
-                        }
-                    }
-                    .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 7)
-                }
+            poster
             Text(item?.name ?? " ").font(.system(size: AudienceProfileView.Metrics.heading * 0.65, weight: .medium)).lineLimit(1)
             Group {
                 if let season = entry.season, let episode = entry.episode {
@@ -309,8 +301,31 @@ struct ProfileWatchedTile: View {
             }
             .font(.system(size: AudienceProfileView.Metrics.heading * 0.55)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
         }
-        .frame(width: width, alignment: .leading)
+        .frame(width: fillsColumn ? nil : width, alignment: .leading)
+        .frame(maxWidth: fillsColumn ? .infinity : nil, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var poster: some View {
+        if fillsColumn {
+            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { posterImage }
+        } else {
+            posterImage.frame(width: width, height: width * 1.5)
+        }
+    }
+
+    private var posterImage: some View {
+        PosterImage(url: item?.poster)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(alignment: .bottom) {
+                // How far they got, as a thin bar along the poster's foot.
+                GeometryReader { proxy in
+                    Capsule().fill(.white.opacity(0.25)).overlay(alignment: .leading) {
+                        Capsule().fill(.white).frame(width: proxy.size.width * min(1, max(0.04, (entry.progress ?? 0) / 100)))
+                    }
+                }
+                .frame(height: 3).padding(.horizontal, 8).padding(.bottom, 7)
+            }
     }
 
     private func load() async {
@@ -392,9 +407,12 @@ struct AudienceHistoryView: View {
                     Text(L10n.text("Titles watched: %lld", count)).font(.system(size: poster * 0.15, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.6))
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: poster, maximum: poster * 1.25), spacing: gap, alignment: .top)],
+                // No maximum: the columns stretch to the page's width and the tiles fill them, so a page too
+                // narrow for three posters gets two wide ones edge to edge, not two small ones and dead
+                // space on the right (#6189).
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: poster), spacing: gap, alignment: .top)],
                           alignment: .leading, spacing: gap + 6) {
-                    ForEach(items, id: \.self) { entry in ProfileWatchedTile(entry: entry, width: poster) }
+                    ForEach(items, id: \.self) { entry in ProfileWatchedTile(entry: entry, width: poster, fillsColumn: true) }
                 }
                 if gone {
                     Text(L10n.text("This person no longer shares what they watch.")).foregroundStyle(.white.opacity(0.7))
@@ -544,12 +562,12 @@ struct ProfileRecommendationCard: View {
     @ViewBuilder private var menu: some View {
         if mine {
             #if !os(tvOS)
-            if item != nil { Button(L10n.text("Edit"), systemImage: "square.and.pencil") { editing = true } }
-            ShareLink(item: Audience.shareURL(recommendation: recommendation.id)) { Label(L10n.text("Share Link"), systemImage: "link") }
+            if item != nil { Button(L10n.text("Edit"), menuIcon: "square.and.pencil") { editing = true } }
+            ShareLink(item: Audience.shareURL(recommendation: recommendation.id)) { Label(L10n.text("Share Link"), menuIcon: "link") }
             #endif
-            Button(L10n.text("Delete"), systemImage: "trash", role: .destructive) { Task { await delete() } }
+            Button(L10n.text("Delete"), menuIcon: "trash", role: .destructive) { Task { await delete() } }
         } else if AccountStore.shared.signedIn, !reported {
-            Button(L10n.text("Report Note"), systemImage: "flag", role: .destructive) {
+            Button(L10n.text("Report Note"), menuIcon: "flag", role: .destructive) {
                 #if os(tvOS)
                 // No dialog on Apple TV: an alert over a pushed page there never goes away (tvOS 27).
                 Task { await report() }

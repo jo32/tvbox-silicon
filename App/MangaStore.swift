@@ -45,6 +45,37 @@ import TVCore
     var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
         didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
     }
+
+    /// Screen brightness for comic pages, 0.5 (dimmer) to 2.0 (brighter), 1.0 unchanged. Applied as a colour
+    /// multiplier on the page layer only, so the reader's controls stay at their normal brightness.
+    var pageBrightness = min(2, max(0.5, UserDefaults.standard.object(forKey: "manga.pageBrightness") as? Double ?? 1)) {
+        didSet { UserDefaults.standard.set(pageBrightness, forKey: "manga.pageBrightness") }
+    }
+    /// Warmth for comic pages, -1 (cooler/bluer) to 1 (warmer/amber), 0 unchanged.
+    var pageWarmth = min(1, max(-1, UserDefaults.standard.object(forKey: "manga.pageWarmth") as? Double ?? 0)) {
+        didSet { UserDefaults.standard.set(pageWarmth, forKey: "manga.pageWarmth") }
+    }
+
+    /// What a double tap zooms to: the viewer's choice once made, else the platform's own (`builtIn`).
+    func doubleTapZoom(builtIn: Double) -> Double {
+        UserDefaults.standard.object(forKey: "manga.pageZoomFactor") == nil ? builtIn : pageZoomFactor
+    }
+    /// Page Adjustments' Reset: the reader as it is by default.
+    func resetPageAdjustments() {
+        pageBrightness = 1; pageWarmth = 0; prefetchAhead = 0; pageZoomFactor = 2.5
+        for key in ["manga.pageBrightness", "manga.pageWarmth", "manga.prefetchAhead", "manga.pageZoomFactor"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+    /// Magnification a double-tap zooms a page to, clamped to the pinch limit of 4.
+    var pageZoomFactor = min(4, max(1.5, UserDefaults.standard.object(forKey: "manga.pageZoomFactor") as? Double ?? 2.5)) {
+        didSet { UserDefaults.standard.set(pageZoomFactor, forKey: "manga.pageZoomFactor") }
+    }
+    /// How many following pages to prefetch. 0 keeps the built-in default (4 paged, 6 scrolled); a larger value
+    /// loads further ahead for slow sources at the cost of more requests and memory.
+    var prefetchAhead = min(12, max(0, UserDefaults.standard.object(forKey: "manga.prefetchAhead") as? Int ?? 0)) {
+        didSet { UserDefaults.standard.set(prefetchAhead, forKey: "manga.prefetchAhead") }
+    }
     /// Comics whose reading direction differs from the default, by comic.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
 
@@ -298,7 +329,7 @@ import TVCore
         await MangaSources.shared.remove(key)
         reloadSources()
     }
-    func addRepository(_ url: URL) { MangaSources.shared.addRepository(url); reloadSources() }
+    func addRepository(_ url: URL, name: String? = nil) { MangaSources.shared.addRepository(url, name: name); reloadSources() }
     func removeRepository(_ url: URL) { MangaSources.shared.removeRepository(url); reloadSources() }
     func move(_ offsets: IndexSet, _ destination: Int) { MangaSources.shared.move(fromOffsets: offsets, toOffset: destination); reloadSources() }
 }
@@ -652,6 +683,14 @@ extension Error {
         if lower.contains("not logged in") || lower.contains("login required") || lower.contains("please login") || lower.contains("please log in")
             || ["未登录", "请登录", "未登入", "請登入", "需要登录"].contains(where: text.contains) {
             return L10n.text("This source needs you to sign in. Sign in under Sources › Comic Sources.") + "\n" + L10n.text("The source said: %@", text)
+        }
+        // A certificate or TLS failure says only "an SSL error has occurred": say what the reader can try (#6256).
+        if let urlError = self as? URLError,
+           [.secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+            .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+            .clientCertificateRejected, .clientCertificateRequired].contains(urlError.code) {
+            return L10n.text("Could not establish a secure connection to this source. Check your network or proxy and try again; if this is a jsDelivr repository address, try another mirror domain.")
+                + "\n" + L10n.text("The source said: %@", text)
         }
         return text
     }

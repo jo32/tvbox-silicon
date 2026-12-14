@@ -78,7 +78,7 @@ public actor HLSProxy {
         var budget: Duration {
             switch self {
             case .opening, .retryRenditions: .seconds(45)
-            case .adFiltering: .seconds(2)
+            case .adFiltering: .seconds(3)
             case .probe: .seconds(18)
             case .retry: .seconds(30)
             }
@@ -787,7 +787,9 @@ public actor HLSProxy {
         let master = text.contains("#EXT-X-STREAM-INF")
         var names = Set<String>(), lines: [String] = []
         for line in text.components(separatedBy: "\n") {
-            let value = line.trimmingCharacters(in: .whitespaces)
+            // A playlist with CRLF line ends (#6295) leaves a `\r` on each line: kept in an address, Foundation encodes it
+            // as `%0D` and a signed address no longer matches its signature (403), so it goes with the spaces.
+            let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.isEmpty { lines.append(line); continue }
             if !value.hasPrefix("#") {
                 guard let url = Self.web(value, origin: origin) else { lines.append(line); continue }
@@ -832,7 +834,7 @@ public actor HLSProxy {
     static func addresses(in text: String, origin: URL) -> [(url: URL, playlist: Bool)] {
         let master = text.contains("#EXT-X-STREAM-INF")
         return text.components(separatedBy: "\n").compactMap { line -> (url: URL, playlist: Bool)? in
-            let value = line.trimmingCharacters(in: .whitespaces)
+            let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.isEmpty { return nil }
             if !value.hasPrefix("#") { return web(value, origin: origin).map { ($0, master) } }
             guard let address = HLSSanitizer.attribute("URI", in: value), let url = web(address, origin: origin) else { return nil }

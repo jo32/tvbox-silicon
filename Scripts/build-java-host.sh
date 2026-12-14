@@ -24,8 +24,11 @@ mkdir -p "$DEST/lib"
 cp Runtime/JavaHost/target/local-jar-host-0.1.0.jar "$DEST/host.jar.$$.tmp"
 mv -f "$DEST/host.jar.$$.tmp" "$DEST/host.jar"
 cp Runtime/sandbox/spider.sb "$DEST/"
-# lib/* puts every jar here on the class path: drop a Gson the host no longer ships (2.10.1 before #500).
-for stale in "$DEST"/lib/gson-*.jar; do
+# lib/* puts every jar here on the class path, and sync-apple-javahost.sh ships every one: drop any jar the host no
+# longer lists, not only an old Gson (2.10.1 before #500). A leftover slf4j-simple 1.7.36 answered plugins' own
+# `org.slf4j.impl.StaticLoggerBinder` lookup, so 光影 and xpath sources with a shaded slf4j failed with
+# "SimpleLoggerFactory does not implement the requested interface" instead of falling back to no logging.
+for stale in "$DEST"/lib/*.jar; do
   [ -e "$stale" ] && [ ! -e "Runtime/JavaHost/target/lib/$(basename "$stale")" ] && rm -f "$stale"
 done
 for library in Runtime/JavaHost/target/lib/*.jar; do

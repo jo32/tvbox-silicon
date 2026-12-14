@@ -13,6 +13,8 @@ public struct Account: Codable, Sendable, Equatable {
         /// An email address, @username or name.
         public var label: String
         public var created: Double
+        /// Telegram's numeric user ID (nil for Apple, whose ID stays on the server).
+        public var subject: String?
         public var id: String { provider }
     }
 
@@ -155,6 +157,8 @@ public struct Account: Codable, Sendable, Equatable {
     public var feedback: Feedback
     public var points: Points?
     public var pullRequests: [PullRequest]?
+    /// The SKU IDs of the Pro bought (yingxia-accounts src/skus.ts), e.g. `ifdian-pro-2`.
+    public var skus: [String]?
     public var telegramBot: String?
     /// Paid for Pro, and whether Settings › Supporters lists them; nil from a server from before the list.
     public var supporter: SupporterStatus?
@@ -310,7 +314,7 @@ public enum AccountService {
         public let account: Account
     }
 
-    public struct TelegramLogin: Decodable, Sendable, Equatable {
+    public struct TelegramLogin: Codable, Sendable, Equatable {
         public let code: String
         /// t.me/<bot>?start=<code>: opens the bot, whose Start finishes the sign-in.
         public let url: URL
@@ -607,31 +611,49 @@ extension Data {
     }
 }
 
-/// The session token, in the keychain (this device only). QA runs with `-qaIsolatedData` keep their own.
+/// The session token, in the keychain (this device only). QA runs with `-qaIsolatedData` keep their own. A pending
+/// Telegram sign-in is kept beside it (#5918): its code can be exchanged for a session, so it gets the session's
+/// storage, not UserDefaults'.
 public enum AccountKeychain {
     static var service: String {
         "com.jo32.yingxia.account" + (UserDefaults.standard.bool(forKey: "qaIsolatedData") ? ".qa" : "")
     }
 
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "session"]
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    public static func token() -> String? {
-        var query = query
+    private static func data(_ account: String) -> Data? {
+        var query = query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard Keychain.copyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard Keychain.copyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    private static func save(_ data: Data?, account: String) {
+        Keychain.delete(query(account) as CFDictionary)
+        guard let data else { return }
+        var item = query(account)
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        Keychain.add(item as CFDictionary, nil)
+    }
+
+    public static func token() -> String? {
+        data("session").flatMap { String(data: $0, encoding: .utf8) }
     }
 
     public static func save(_ token: String?) {
-        Keychain.delete(query as CFDictionary)
-        guard let token else { return }
-        var item = query
-        item[kSecValueData as String] = Data(token.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        Keychain.add(item as CFDictionary, nil)
+        save(token.map { Data($0.utf8) }, account: "session")
+    }
+
+    public static func telegramLogin() -> AccountService.TelegramLogin? {
+        data("telegram-login").flatMap { try? JSONDecoder().decode(AccountService.TelegramLogin.self, from: $0) }
+    }
+
+    public static func saveTelegramLogin(_ login: AccountService.TelegramLogin?) {
+        save(login.flatMap { try? JSONEncoder().encode($0) }, account: "telegram-login")
     }
 }

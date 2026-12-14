@@ -121,6 +121,8 @@ public struct MusicRoutes: Sendable {
     public static var current: MusicRoutes {
         var routes = CloudMusic.current?.routes ?? MusicRoutes(order: [], primaries: 0)
         routes.order += [MusicPlatform.qq, .netease, .kuwo, .migu].map { Route($0, .lx) }
+        // Then the sources marked music: their own songs, and songs found in them by title and artist.
+        routes.order.append(Route(.spider, .spider))
         return routes
     }
 

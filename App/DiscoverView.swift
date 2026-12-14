@@ -22,6 +22,64 @@ import TVCore
     static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .warner, .universal, .paramount, .sony]
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { pages[feed]?.items ?? [] }
 
+    /// What people watch on Yingxia lately, hottest first (the Popular on Yingxia shelf). Empty until it loads, and when
+    /// the server or TMDB doesn't answer: the shelf is just left out.
+    private(set) var popular: [TMDBCatalog.Item] = []
+    private var popularLoading = false
+    static let popularShown = 20
+
+    func loadPopular() async {
+        guard !popularLoading, popular.isEmpty else { return }
+        popularLoading = true
+        defer { popularLoading = false }
+        guard let list = try? await Audience.popular() else { return }
+        let found = await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown))
+        if !Task.isCancelled { popular = found.compactMap { $0 } }
+    }
+
+    /// The titles people write about most on Yingxia, with their newest notes (the Most Commented on Yingxia shelf).
+    /// Empty until it loads, and when the server or TMDB doesn't answer: the shelf is just left out.
+    private(set) var commented: [CommentedTitle] = []
+    private var commentedLoading = false
+
+    func loadCommented() async {
+        guard !commentedLoading, commented.isEmpty else { return }
+        commentedLoading = true
+        defer { commentedLoading = false }
+        guard let list = try? await Audience.commented() else { return }
+        let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
+        let found = await Self.items(entries.compactMap { $0.title })
+        if !Task.isCancelled { commented = zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } } }
+    }
+
+    /// A note was reported or deleted: it leaves its card at once (and the card, with its last note).
+    func dropNote(_ id: String) {
+        commented = commented.compactMap { title in
+            var title = title
+            title.entry.notes.removeAll { $0.id == id }
+            return title.entry.notes.isEmpty ? nil : title
+        }
+    }
+
+    /// TMDB's details for each title, looked up together (they are kept on the device), in the order asked; nil for
+    /// one TMDB doesn't answer or that has no poster.
+    private static func items(_ titles: some Collection<(type: TMDBMatch.MediaType, id: Int)>) async -> [TMDBCatalog.Item?] {
+        let found = await withTaskGroup(of: (Int, TMDBCatalog.Item?).self) { group in
+            for (position, title) in titles.enumerated() {
+                group.addTask {
+                    guard let value = try? await TMDBMatch.details(title.type, id: title.id, season: nil) else { return (position, nil) }
+                    return (position, TMDBCatalog.Item(id: title.id, mediaType: title.type, name: value.name, originalName: value.originalName,
+                                                       year: value.year, overview: value.overview, poster: value.poster,
+                                                       backdrop: value.backdrop, rating: value.rating, genreIDs: [], date: value.date))
+                }
+            }
+            var out = [TMDBCatalog.Item?](repeating: nil, count: titles.count)
+            for await (position, item) in group where item?.poster != nil { out[position] = item }
+            return out
+        }
+        return found
+    }
+
     func load(refresh: Bool = false) async {
         guard !loading else { return }
         loading = true
@@ -261,7 +319,7 @@ struct DiscoverView: View {
         .toolbar {
             // Who watched the title on the cover, at the top left while the cover shows; opens its Audience page.
             // A toolbar item, not drawn on the cover: the cover runs under the bars, where the system blurs it.
-            if visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
+            if audienceLineupsVisible, visible(.hero), !pastHero, let item = heroItem, let summary = heroAudience, !summary.people.isEmpty {
                 ToolbarItem(placement: Self.audiencePlacement) {
                     RouteLink { AudienceView(item: item) } label: {
                         AudienceStack(summary: summary, size: 26, ring: .white.opacity(0.9))
@@ -288,7 +346,7 @@ struct DiscoverView: View {
         #if !os(tvOS)
         // A toolbar doesn't observe the line-up itself: this hands it over, and the page's state redraws the toolbar.
         .background {
-            if let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
+            if audienceLineupsVisible, let key = heroItem?.key { AudienceReader(work: key) { heroAudience = $0 }.id(key) }
         }
         #endif
         #if os(tvOS)
@@ -306,6 +364,8 @@ struct DiscoverView: View {
         .onAppear { QAFramePacing.startIfAsked() }
         #endif
         .task { await model.load() }
+        .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
+        .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
         .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
         #if DEBUG
         // `-qaPage douban-list:<movie_hot_gaia|tv_hot|show_hot>` opens that list's See All once it has loaded.
@@ -370,6 +430,8 @@ struct DiscoverView: View {
         case .douban: doubanShelves
         case .following: following
         case .favorites: favorites
+        case .popular: popularShelf
+        case .commented: commentedShelf
         case .airingAnime: airing(.anime)
         case .airingSeries: airing(.tv)
         case .nowPlaying: shelf(.nowPlaying)
@@ -481,6 +543,58 @@ struct DiscoverView: View {
                 #endif
             }
             .task(id: titles.map(\.id)) { await LibraryRatings.shared.load(titles.map(\.ratingTitle)) }
+        }
+    }
+
+    /// What people watch on Yingxia, hottest first (yingxia-accounts GET /v1/popular), for someone who has watched
+    /// something here: the shelf recommends from what the others play. Left out without a watch history.
+    @ViewBuilder private var popularShelf: some View {
+        let items = model.popular
+        if !items.isEmpty, !store.visibleHistory.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeading(DiscoverSection.popular.title)
+                #if os(tvOS)
+                DiscoverTVNativeShelf(items: items, identifier: "popular", landscape: false) { item in
+                    if let item { openRoute?(Route { AnyView(DiscoverDetailView(item: item)) }) }
+                }.frame(height: 330 + DiscoverLayout.captionHeight + 48)
+                #else
+                DiscoverRail(arrowCenter: 87) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(items, id: \.key) { item in
+                            RouteLink { DiscoverDetailView(item: item) } label: {
+                                DiscoverTile(item: item, landscape: false).frame(width: DiscoverLayout.posterWidth)
+                            }
+                            .tmdbCardButton()
+                            .accessibilityIdentifier("discover.title.popular.\(item.key)")
+                        }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
+        }
+    }
+
+    /// The titles people write about most on Yingxia lately, each card with one of its newest notes and who wrote it
+    /// (yingxia-accounts GET /v1/commented, App/DiscoverCommented.swift). Like Popular on Yingxia, only for someone
+    /// with a watch history; left out while nobody has written anything.
+    @ViewBuilder private var commentedShelf: some View {
+        let titles = model.commented
+        if !titles.isEmpty, !store.visibleHistory.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeading(DiscoverSection.commented.title)
+                #if os(tvOS)
+                DiscoverTVRow {
+                    ForEach(titles) { title in DiscoverCommentCard(title: title, onRemove: model.dropNote) }
+                }
+                #else
+                DiscoverRail(arrowCenter: DiscoverCommentCard.height / 2) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(titles) { title in DiscoverCommentCard(title: title, onRemove: model.dropNote) }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
+            .padding(.bottom, 8)
         }
     }
 
@@ -711,7 +825,7 @@ struct DiscoverView: View {
                         // The native row, as the TMDB shelves: Left from the first title brings out See All.
                         sectionHeading(feed.title)
                         DiscoverTVNativeShelf(entries: items.map { .init(key: $0.id, title: $0.title, detail: $0.year.map(String.init) ?? "",
-                                                                             image: $0.cover, ratings: $0.ratingValues) },
+                                                                             image: $0.cover, ratings: $0.ratingValues, faces: .douban($0)) },
                                               identifier: "douban.\(feed.rawValue)") { index in
                             if let index {
                                 let item = items[index]
@@ -865,8 +979,11 @@ private struct DiscoverHeroBackground: View {
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                      trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                    // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
+                    // fade) let the next colour through the cover's foot three times over and through the page under it once,
+                    // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
@@ -1858,7 +1975,7 @@ private extension TMDBCatalog.Feed {
 #endif
 
 private enum DiscoverSection: String, CaseIterable, Identifiable {
-    case hero, following, favorites, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
+    case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
     static func ordered(_ saved: String) -> [DiscoverSection] {
@@ -1870,6 +1987,8 @@ private enum DiscoverSection: String, CaseIterable, Identifiable {
         case .hero: L10n.text("Featured Titles")
         case .following: L10n.text("Following Calendar")
         case .favorites: L10n.text("Favorite Movies")
+        case .popular: L10n.text("Popular on Yingxia")
+        case .commented: L10n.text("Most Commented on Yingxia")
         case .airingAnime: TMDBCalendar.Kind.anime.shelfTitle
         case .airingSeries: TMDBCalendar.Kind.tv.shelfTitle
         case .douban: L10n.text("Douban Hot Lists")
@@ -2077,7 +2196,7 @@ private struct DoubanTile: View {
 }
 
 /// A Douban cover's line-up, as TMDB covers have (`AudienceCoverBadge`), once the TMDB Worker gives its TMDB title.
-private struct DoubanAudienceBadge: View {
+struct DoubanAudienceBadge: View {
     let item: DoubanCatalog.Item
     let size: CGFloat
     @State private var entry: DoubanMatchStore.Entry
@@ -2090,9 +2209,10 @@ private struct DoubanAudienceBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
+            if audienceLineupsVisible, let work = entry.match?.key { AudienceCoverBadge(work: work, size: size) }
         }
-        .onAppear { DoubanMatchStore.shared.want(item) }
+        .onAppear { if audienceLineupsVisible { DoubanMatchStore.shared.want(item) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { DoubanMatchStore.shared.want(item) } }
         .allowsHitTesting(false)
     }
 }
@@ -2239,9 +2359,9 @@ private struct DiscoverLayoutEditor: View {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
                         let ids = shelves.map(\.rawValue), index = shelves.firstIndex(of: section) ?? 0
-                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
                             .disabled(index == 0)
-                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
                             .disabled(index == shelves.count - 1)
                     }
                 }

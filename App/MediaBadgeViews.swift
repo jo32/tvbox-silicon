@@ -64,14 +64,21 @@ struct MediaBadgeRow: View {
 /// ("4K · 5.2G", #620).
 struct EpisodeFileDetail: View {
     let detail: EpisodeFileInfo.Detail
+    /// Read as the line is drawn, not when the episode list was worked out: a list made before the setting was
+    /// turned off kept its badges on the player's episodes until the app was started again (#6043).
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(iOS)
     @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
     #else
     private let badgeSize = MediaBadgeMetrics.episode
     #endif
     var body: some View {
-        if detail.badges.isEmpty {
-            Text(detail.text ?? "").font(.caption2).monospacedDigit().lineLimit(1).opacity(0.6)
+        if !showsMediaBadges || detail.badges.isEmpty {
+            // A name that was only media words ("2160p") has no text line of its own: with the badges off it says
+            // nothing, rather than leaving a gap the height of a caption.
+            if let text = detail.text {
+                Text(text).font(.caption2).monospacedDigit().lineLimit(1).opacity(0.6)
+            }
         } else {
             HStack(spacing: badgeSize * 0.45) {
                 MediaBadgeRow(badges: detail.badges, size: badgeSize, limit: MediaBadgeMetrics.episodeLimit).opacity(0.8)

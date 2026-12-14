@@ -249,6 +249,12 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
     @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
 
+    /// The scene and its clocks run only while this skin is the one showing. Switching skins cross-fades the old
+    /// one out with the player still presented, so `presentsPlayer` alone left the turntable's SceneKit stage and
+    /// 60 fps clocks running through the fade; a clock still running can keep a removal transition from ever
+    /// finishing, leaving the hidden skin over the window eating clicks (#5847, as Glass did before 569e5066).
+    private var live: Bool { store.music.presentsPlayer && MusicSkinAccess.shared.showing == .turntable }
+
     var body: some View {
         let music = store.music
         GeometryReader { proxy in
@@ -264,7 +270,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(director: director, stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing,
+                    TurntableSceneView(director: director, stage: stage, active: live, pace: director.pace, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -280,9 +286,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 if director.lyrics { lyricsPanel(size: size, wide: wide) }
                 controls(music, wide: wide)
             }
-            .onChange(of: TurntableSync(music: music, size: screen, top: topInset, bottom: bottomInset, browsing: director.browsing, lyrics: director.lyrics, deck: director.stage?.kind), initial: true) { _, _ in
-                director.sync(music, size: screen, top: topInset, bottom: bottomInset)
-            }
+            .background { TurntableStageSync(director: director, size: screen, top: topInset, bottom: bottomInset) }
         }
         .foregroundStyle(.white)
         .tint(.white)
@@ -312,7 +316,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     private var backdrop: some View {
         ZStack {
             Color(white: 0.04)
-            TurntableDots(tint: tint, playing: store.music.isPlaying && store.music.presentsPlayer)
+            TurntableDots(tint: tint, playing: store.music.isPlaying && live)
             RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.16), .clear], center: UnitPoint(x: 0.62, y: 0.32),
                            startRadius: 0, endRadius: 900)
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
@@ -328,7 +332,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !live || director.pace != .moving)) { _ in
                 let place = stage.captionPoint()
                 let width = min(screen.width * 0.4, max(120, place.width * screen.width))
                 let playing = index == store.music.queue?.index
@@ -659,6 +663,28 @@ extension TurntableDeck {
         case .walnut: L10n.text("Walnut")
         case .graphite: L10n.text("Graphite")
         }
+    }
+}
+
+/// Tells the stage what it follows, from a view of its own. Read in the skin's body, the song's position (ticking every
+/// quarter second) made the whole skin draw again on every tick, its top buttons and the Record Player menu with it: an
+/// open menu flickered, and picking a deck or a style lagged (#6290, #6400). Here a tick redraws only this empty view.
+private struct TurntableStageSync: View {
+    @Environment(Store.self) private var store
+    let director: TurntableDirector
+    let size: CGSize
+    let top: CGFloat
+    let bottom: CGFloat
+
+    var body: some View {
+        let music = store.music
+        Color.clear
+            .onChange(of: TurntableSync(music: music, size: size, top: top, bottom: bottom, browsing: director.browsing,
+                                        lyrics: director.lyrics, deck: director.stage?.kind), initial: true) { _, _ in
+                director.sync(music, size: size, top: top, bottom: bottom)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -1078,10 +1104,7 @@ struct MusicTurntableTV: View {
                 caption(size: size)
                 if director.lyrics { lyricsColumn(music, size: size) }
             }
-            .onChange(of: TurntableSync(music: music, size: size, top: Self.top, bottom: Self.bottom, browsing: director.browsing,
-                                        lyrics: director.lyrics, deck: director.stage?.kind), initial: true) { _, _ in
-                director.sync(music, size: size, top: Self.top, bottom: Self.bottom)
-            }
+            .background { TurntableStageSync(director: director, size: size, top: Self.top, bottom: Self.bottom) }
         }
         .onChange(of: lyricsShown, initial: true) { _, shown in
             withAnimation(.smooth) {
