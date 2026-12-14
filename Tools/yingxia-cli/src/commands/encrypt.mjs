@@ -125,7 +125,10 @@ async function encryptSubscription(options, keyId) {
         fs.writeFileSync(path.join(directory, target), seal(text, { language, keyId }));
         const from = source.url.protocol === 'file:' ? fileURLToPath(source.url) : redact(source.url);
         changed.push({ key: site.key ?? site.name ?? '?', from, to: target });
-        site.api = './' + encodeURIComponent(target);
+        // Relative to the new subscription, where the app resolves "./" from; --out-dir may be another folder.
+        const relative = path.relative(path.dirname(output), path.join(directory, target)).split(path.sep)
+            .map(part => part === '..' ? part : encodeURIComponent(part)).join('/');
+        site.api = relative.startsWith('../') ? relative : './' + relative;
         if (source.legacyPython) delete site.ext;
     }
     if (!changed.length) throw new Error('no Python or JavaScript sources found in the subscription');

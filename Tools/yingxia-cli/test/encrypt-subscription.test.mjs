@@ -53,14 +53,14 @@ test('yingxia encrypt --subscription seals every spider and rewrites the subscri
     const { stdout: log, stderr } = await run(process.execPath, [cli, 'encrypt', '--subscription', sub, '-o', output, '--out-dir', outDir, '--key', 'dev']);
 
     const result = JSON.parse(fs.readFileSync(output, 'utf8')).sites;
-    assert.equal(result.find(s => s.key === 'py').api, './one.yxpy');
-    assert.equal(result.find(s => s.key === 'js').api, './two.yxjs');
+    assert.equal(result.find(s => s.key === 'py').api, './sealed/one.yxpy');
+    assert.equal(result.find(s => s.key === 'js').api, './sealed/two.yxjs');
     const legacy = result.find(s => s.key === 'legacy');
-    assert.equal(legacy.api, './three.yxpy');
+    assert.equal(legacy.api, './sealed/three.yxpy');
     assert.equal(legacy.ext, undefined, 'a py_ script no longer needs ext once api is a .yxpy');
     assert.equal(result.find(s => s.key === 'native').api, config.sites[3].api, 'native sources stay untouched');
     assert.equal(result.find(s => s.key === 'sealed').api, './sealed.yxjs', 'already-private sources stay untouched');
-    assert.equal(result.find(s => s.key === 'remote').api, './plain.yxjs');
+    assert.equal(result.find(s => s.key === 'remote').api, './sealed/plain.yxjs');
     assert.equal(result.find(s => s.key === 'suffixless').api, `${base}/spider`, 'an unknown suffix stays a JAR source');
     assert.match(log, /4 private scripts · key dev/);
     assert.match(stderr, /skipped 1 source\(s\).*suffixless/);
