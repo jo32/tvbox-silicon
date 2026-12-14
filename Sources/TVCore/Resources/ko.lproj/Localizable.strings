@@ -1726,6 +1726,8 @@
 "Gestures" = "제스처";
 "Brightness and Volume" = "밝기 및 음량";
 "Video Page" = "비디오 페이지";
+"Play Series Automatically" = "시리즈도 자동 재생";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
 "Play Automatically" = "자동 재생";
 "Start in Full Screen" = "전체 화면으로 시작";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "‘자동 재생’을 켜면 회차가 하나인 비디오는 페이지를 열자마자 재생됩니다.";
@@ -3072,6 +3074,7 @@
 "Change" = "변경";
 "None of the sources you chose can be searched." = "선택한 소스 중 검색할 수 있는 소스가 없습니다.";
 "Don't Search This Source" = "이 소스 검색 안 함";
+"Don't Search These Sources" = "이 소스들 검색 안 함";
 "Limited" = "제한됨";
 "Sources to Search" = "검색할 소스";
 "Search Every Source" = "모든 소스 검색";
@@ -4060,3 +4063,4 @@
 "Allow “%@” to See Your Yingxia Account?" = "“%@”에서 映匣 계정 정보를 볼 수 있도록 허용하겠습니까?";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@에서 映匣 계정 정보(Pro 또는 Core 여부, 포인트, Telegram ID, 구매한 Pro)를 요청했습니다. 허용하면 이 구독의 소스가 이 정보를 볼 수 있습니다. 소스 변수에서 변경할 수 있습니다.";
 "%@ comes from your Yingxia account and can't be set here." = "%@은(는) 映匣 계정에서 오므로 여기서 설정할 수 없습니다.";
+"Two Columns" = "2열";
