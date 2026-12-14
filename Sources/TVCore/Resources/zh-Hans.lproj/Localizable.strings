@@ -512,6 +512,7 @@
 "Bilibili Live could not be reached. Try again later." = "无法连接哔哩哔哩直播，请稍后再试。";
 "Quality" = "画质";
 "Audio Quality" = "音质";
+"Default Audio Quality" = "默认音质";
 "Auto" = "自动";
 "LIVE" = "直播";
 
@@ -3074,6 +3075,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你选定的源都无法搜索。";
 "Don't Search This Source" = "不搜索此源";
+"Don't Search These Sources" = "不搜索这些源";
 "Limited" = "已限定";
 "Sources to Search" = "搜索范围";
 "Search Every Source" = "搜索全部源";
@@ -4055,3 +4057,8 @@
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
 "Turned Off" = "已关闭";
+"Yingxia Account" = "映匣账号";
+"Allow “%@” to See Your Yingxia Account?" = "允许“%@”查看你的映匣账号信息吗？";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "“%@”请求查看你的映匣账号信息：是否为 Pro 或 Core、积分、Telegram ID 以及购买的 Pro。允许后，此订阅中的插件源可以看到这些信息。你可以在插件源变量中更改。";
+"%@ comes from your Yingxia account and can't be set here." = "%@ 来自你的映匣账号，不能在这里设置。";
+"Two Columns" = "两列";

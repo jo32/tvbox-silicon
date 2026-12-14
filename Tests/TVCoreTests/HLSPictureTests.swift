@@ -55,3 +55,14 @@ private func stream(_ types: [UInt8]) -> Data {
     #expect(!HLSPicture.isPackedAudio(Data([0x89, 0x50, 0x4E, 0x47])))  // a PNG
     #expect(!HLSPicture.isPackedAudio(Data([0x49, 0x44])))
 }
+
+/// HEVC alone in MPEG-TS is repackaged before AVPlayer's picture is waited for (#6681); H.264 beside it, or another
+/// picture, is left to AVPlayer.
+@Test func hevcAloneInTransportStreamIsRepackagedAhead() {
+    #expect(HLSPicture.transportStreamVideoTypes(stream([0x24, 0x0F])) == [0x24])
+    #expect(HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x24, 0x0F, 0x81])) ?? []))
+    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x1B, 0x0F])) ?? []))
+    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x1B, 0x24, 0x0F])) ?? []))
+    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x0F])) ?? []))
+    #expect(HLSPicture.transportStreamVideoTypes(Data(repeating: 0, count: 1000)) == nil)
+}

@@ -157,6 +157,8 @@ struct DiscoverView: View {
     #if !os(tvOS)
     /// Who watched the hero's title, for the toolbar's faces.
     @State private var heroAudience: Audience.Summary?
+    /// A refresh from the toolbar is under way (#6393): the button stays out of reach until it lands.
+    @State private var refreshingCovers = false
     #endif
     @Environment(\.openRoute) private var openRoute
     #if os(tvOS)
@@ -335,6 +337,14 @@ struct DiscoverView: View {
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
+            // The covers asked for again, as pulling the page down does (#6393): the hero kept the same covers for
+            // days, and a tap is easier to find than the pull.
+            ToolbarItem(placement: .primaryAction) {
+                Button { refreshCovers() } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(refreshingCovers)
+                    .accessibilityLabel(L10n.text("Refresh"))
+                    .accessibilityIdentifier("discover.refresh")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
@@ -401,6 +411,24 @@ struct DiscoverView: View {
     private static var audiencePlacement: ToolbarItemPlacement { .topBarLeading }
     #else
     private static var audiencePlacement: ToolbarItemPlacement { .navigation }
+    #endif
+
+    #if !os(tvOS)
+    /// Asks every feed for its covers again, the same as pulling the page down (#6393).
+    private func refreshCovers() {
+        guard !refreshingCovers else { return }
+        refreshingCovers = true
+        Task {
+            if doubanShown {
+                async let douban: Void = model.loadDouban(refresh: true)
+                await model.load(refresh: true)
+                await douban
+            } else {
+                await model.load(refresh: true)
+            }
+            refreshingCovers = false
+        }
+    }
     #endif
 
     private func visible(_ section: DiscoverSection) -> Bool {
@@ -979,8 +1007,11 @@ private struct DiscoverHeroBackground: View {
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                      trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                    // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
+                    // fade) let the next colour through the cover's foot three times over and through the page under it once,
+                    // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
@@ -2362,9 +2393,9 @@ private struct DiscoverLayoutEditor: View {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
                         let ids = shelves.map(\.rawValue), index = shelves.firstIndex(of: section) ?? 0
-                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
                             .disabled(index == 0)
-                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
                             .disabled(index == shelves.count - 1)
                     }
                 }

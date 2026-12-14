@@ -779,7 +779,7 @@ struct DiscoverFavoriteLink<Label: View>: View {
         #endif
         .contextMenu {
             Button(role: .destructive) { DiscoverFollowing.unfavorite(title.id, in: store) } label: {
-                SwiftUI.Label(L10n.text("Remove from Favorites"), systemImage: "star.slash")
+                SwiftUI.Label(L10n.text("Remove from Favorites"), menuIcon: "star.slash")
             }
         }
         .accessibilityIdentifier("discover.favorites.\(title.id)")
@@ -800,7 +800,7 @@ struct DiscoverFollowingLink<Label: View>: View {
         #endif
         .contextMenu {
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
-                SwiftUI.Label(L10n.text("Unfollow Show"), systemImage: "calendar.badge.minus")
+                SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
             }
         }
         .accessibilityIdentifier("discover.following.\(show.id)")
@@ -1045,7 +1045,7 @@ struct DiscoverFollowingView: View {
             ToolbarItem(placement: .automatic) {
                 Menu {
                     Toggle(isOn: $followAlerts) {
-                        Label(L10n.text("New Episode Alerts"), systemImage: "bell")
+                        Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")

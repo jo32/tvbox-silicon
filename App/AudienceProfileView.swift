@@ -562,12 +562,12 @@ struct ProfileRecommendationCard: View {
     @ViewBuilder private var menu: some View {
         if mine {
             #if !os(tvOS)
-            if item != nil { Button(L10n.text("Edit"), systemImage: "square.and.pencil") { editing = true } }
-            ShareLink(item: Audience.shareURL(recommendation: recommendation.id)) { Label(L10n.text("Share Link"), systemImage: "link") }
+            if item != nil { Button(L10n.text("Edit"), menuIcon: "square.and.pencil") { editing = true } }
+            ShareLink(item: Audience.shareURL(recommendation: recommendation.id)) { Label(L10n.text("Share Link"), menuIcon: "link") }
             #endif
-            Button(L10n.text("Delete"), systemImage: "trash", role: .destructive) { Task { await delete() } }
+            Button(L10n.text("Delete"), menuIcon: "trash", role: .destructive) { Task { await delete() } }
         } else if AccountStore.shared.signedIn, !reported {
-            Button(L10n.text("Report Note"), systemImage: "flag", role: .destructive) {
+            Button(L10n.text("Report Note"), menuIcon: "flag", role: .destructive) {
                 #if os(tvOS)
                 // No dialog on Apple TV: an alert over a pushed page there never goes away (tvOS 27).
                 Task { await report() }

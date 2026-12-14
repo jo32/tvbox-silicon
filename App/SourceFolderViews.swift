@@ -54,7 +54,7 @@ struct SourceFolderMenu: View {
         // Apple TV's menus don't nest: one row per group.
         items(current)
         #else
-        Menu { items(current) } label: { Label(L10n.text("Move to Group"), systemImage: "folder") }
+        Menu { items(current) } label: { Label(L10n.text("Move to Group"), menuIcon: "folder") }
             .accessibilityIdentifier("source.group." + site.key)
         #endif
     }
@@ -62,14 +62,14 @@ struct SourceFolderMenu: View {
     @ViewBuilder private func items(_ current: SourceFolder?) -> some View {
         ForEach(store.sourceFolders.folders.filter { $0.id != current?.id }) { folder in
             Button { store.moveSource(site, toFolder: folder.id) } label: {
-                Label(L10n.text("Move to “%@”", folder.name), systemImage: "folder")
+                Label(L10n.text("Move to “%@”", folder.name), menuIcon: "folder")
             }
         }
-        Button { newFolder(site) } label: { Label(L10n.text("New Group…"), systemImage: "folder.badge.plus") }
+        Button { newFolder(site) } label: { Label(L10n.text("New Group…"), menuIcon: "folder.badge.plus") }
             .accessibilityIdentifier("source.newGroup." + site.key)
         if current != nil {
             Button { store.moveSource(site, toFolder: nil) } label: {
-                Label(L10n.text("Remove from Group"), systemImage: "folder.badge.minus")
+                Label(L10n.text("Remove from Group"), menuIcon: "folder.badge.minus")
             }
         }
     }
@@ -81,10 +81,10 @@ struct SourceFolderActions: View {
     let folder: SourceFolder
     let rename: (SourceFolder) -> Void
     var body: some View {
-        Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), systemImage: "pencil") }
+        Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
         // Deleting a group loses nothing: its sources go back to their subscriptions, so it asks no question.
         Button(role: .destructive) { withAnimation(.smooth) { store.sourceFolders.delete(folder.id) } } label: {
-            Label(L10n.text("Delete Group"), systemImage: "trash")
+            Label(L10n.text("Delete Group"), menuIcon: "trash")
         }
     }
 }

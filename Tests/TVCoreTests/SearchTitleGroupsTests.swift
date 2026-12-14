@@ -180,6 +180,9 @@ private struct ScriptedClient: AgentModelClient {
     // A season past the first, on either side, is still the work that was searched for.
     #expect(SearchTitleGroups.isExact(title: "凡人修仙传 第二季", keyword: "凡人修仙传"))
     #expect(SearchTitleGroups.isExact(title: "凡人修仙传", keyword: "凡人修仙传第二季"))
+    // A bare season number is a season too (#6510).
+    #expect(SearchTitleGroups.isExact(title: "喜人奇妙夜第三季", keyword: "喜人奇妙夜3"))
+    #expect(SearchTitleGroups.isExact(title: "喜人奇妙夜3", keyword: "喜人奇妙夜"))
 }
 
 @Test func looselyRelatedTitlesAreNotExact() {
