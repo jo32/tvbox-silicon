@@ -879,9 +879,11 @@ private extension Array where Element == SourceGroup {
 }
 
 extension Store {
-    /// The switched-on subscription a source came from; nil for the built-in ones. A source two subscriptions share is
-    /// the first one's, as on the Sources page.
+    /// The switched-on subscription a source came from; nil for the built-in ones. A Telegram channel's source reads
+    /// as built in but was added as a subscription of its own, so it names that one (#6652). A source two
+    /// subscriptions share is the first one's, as on the Sources page.
     func subscriptionEntry(of site: Site) -> SubscriptionEntry? {
+        if site.isTelegram { return SubscriptionFiling.entry(for: site, entries: subscriptions, documents: documents) }
         guard !site.isBuiltIn, let origin = site.provenance?.origin else { return nil }
         return subscriptions.first { $0.enabled && documents[$0.address]?.origin == origin }
     }
