@@ -73,6 +73,30 @@ private let origin = URL(string: "https://example.com/config.json")!
     #expect(again.sampled == 16.0 / 9)
 }
 
+/// #6433: a search grid takes the shape its first covers decide while the viewer hasn't scrolled (#3622), and keeps the
+/// shape it has once they have, so the columns never change under the finger. `sampled` and the remembered shape still
+/// follow the covers, so the next visit starts at the decided shape.
+@MainActor @Test func coverShapesSessionShapeHoldsOnceScrolled() {
+    let list = "session-\(UUID().uuidString)"
+    let shapes = CoverShapes()
+    shapes.show(list)
+    #expect(shapes.sessionShape == nil)              // undecided: posters
+    for index in 0..<4 { shapes.add(1.78, id: "\(index)", listed: 20, key: list) }
+    #expect(shapes.sessionShape == 16.0 / 9)         // not scrolled yet: the grid turns wide
+    let held = "held-\(UUID().uuidString)"
+    shapes.show(held)
+    #expect(shapes.sessionShape == nil)
+    shapes.hold()
+    for index in 0..<4 { shapes.add(1.78, id: "\(index)", listed: 20, key: held) }
+    #expect(shapes.sampled == 16.0 / 9)              // the live sampler did decide wide...
+    #expect(shapes.sessionShape == nil)              // ...but the scrolled grid keeps its poster columns
+    let again = CoverShapes()
+    again.show(held)
+    #expect(again.sessionShape == 16.0 / 9)          // the next visit starts wide, decided before anything shows
+    again.hold()
+    #expect(again.sessionShape == 16.0 / 9)
+}
+
 /// #3739: CatPaw's sub-lists (`cate: {}`, a Douban chart) open as lists, as `vod_tag: "folder"` does, also on an index
 /// source, whose plain titles are searched for instead.
 @Test func catPawSubListsOpenAsFolders() throws {

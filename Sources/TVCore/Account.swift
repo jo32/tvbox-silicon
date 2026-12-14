@@ -13,6 +13,8 @@ public struct Account: Codable, Sendable, Equatable {
         /// An email address, @username or name.
         public var label: String
         public var created: Double
+        /// Telegram's numeric user ID (nil for Apple, whose ID stays on the server).
+        public var subject: String?
         public var id: String { provider }
     }
 
@@ -155,6 +157,8 @@ public struct Account: Codable, Sendable, Equatable {
     public var feedback: Feedback
     public var points: Points?
     public var pullRequests: [PullRequest]?
+    /// The SKU IDs of the Pro bought (yingxia-accounts src/skus.ts), e.g. `ifdian-pro-2`.
+    public var skus: [String]?
     public var telegramBot: String?
     /// Paid for Pro, and whether Settings › Supporters lists them; nil from a server from before the list.
     public var supporter: SupporterStatus?

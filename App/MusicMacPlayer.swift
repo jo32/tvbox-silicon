@@ -331,7 +331,7 @@ struct MusicMacMenu: View {
         let music = store.music
         Menu {
             if let track = music.track {
-                Button { showsSongInfo = true } label: { Label(L10n.text("Song Info"), systemImage: "info.circle") }
+                Button { showsSongInfo = true } label: { Label(L10n.text("Song Info"), menuIcon: "info.circle") }
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
@@ -340,9 +340,9 @@ struct MusicMacMenu: View {
                 Divider()
             }
             if music.sourceStream != nil {
-                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -367,22 +367,22 @@ struct MusicMacMenu: View {
                 Menu {
                     MusicLyricsScriptPicker().pickerStyle(.inline)
                 } label: {
-                    Label(L10n.text("Chinese Script"), systemImage: "character")
+                    Label(L10n.text("Chinese Script"), menuIcon: "character")
                 }
             }
             // The lyrics window over other apps (#5169), and the lyrics' look (#4604); both also in Music Settings.
             MusicFloatingLyricsMenuItems()
-            Button { showsLyricsLook = true } label: { Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette") }
+            Button { showsLyricsLook = true } label: { Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette") }
             Divider()
             // Switches Now Playing's look in place; also in Music Settings.
             Picker(selection: $skin) {
                 MusicPlayerStyleChoices()
             } label: {
-                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+                Label(L10n.text("Player Style"), menuIcon: "paintpalette")
             }
             .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: 30, height: 30).contentShape(Circle())
