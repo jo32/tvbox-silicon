@@ -165,26 +165,25 @@ struct SourcesLibraryView: View {
             proxy.scrollTo("library." + target, anchor: .top)
         }
         #endif
-        // Another page sent the viewer to a section here (Music Settings' Music Sources row): scroll to it, once.
+        // Another page sent the viewer to a section here (Music Settings' Music Sources row): show that section.
         .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
             guard let anchor else { return }
             store.sourcesAnchor = nil
-            #if os(tvOS)
-            // Apple TV keeps the focused control in view, which undid the scroll: pick the section's chip instead, so
-            // the page under the counts is that section.
+            // Select the section's chip instead of scrolling to it. This page is often pushed fresh (Music Settings
+            // dismisses, then opens Sources on the More stack); an id-based scrollTo runs before its lazy content has
+            // laid out, and against KeepsScrollPosition's scrollPosition binding it scrolled everything out of view —
+            // a blank Sources page (#6601). Picking the chip needs no scroll and lands on the section on every platform.
             if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
                 filterKey = kind.rawValue
+                #if !os(tvOS)
+                sourceQuery = ""
+                #endif
                 return
             }
-            #endif
             filterKey = LibraryFilter.all.rawValue
             #if !os(tvOS)
             sourceQuery = ""
             #endif
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + anchor, anchor: .top) }
-            }
         }
         }
         .screenBackdrop()
@@ -392,7 +391,7 @@ struct SourcesLibraryView: View {
                                  message: L10n.text("Paste the address of a TVBox subscription or an M3U playlist, or pick a file."),
                                  action: L10n.text("Add a Source"), perform: openAdd)
             } else {
-                LazyVGrid(columns: LibraryMetrics.cardColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                LibraryGrid(minimum: LibraryMetrics.cardMin) {
                     if !off {
                         ForEach(collections) { group in
                             RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
@@ -519,7 +518,7 @@ struct SourcesLibraryView: View {
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(shownDrives) { provider in
                     let signedIn = provider.isSignedIn(accounts)
                     Group {
@@ -588,7 +587,7 @@ struct SourcesLibraryView: View {
     /// app's own folder in Files. Their files play where they are, as a WebDAV share's do. Apple TV has no files to pick.
     private var localSection: some View {
         LibrarySection(id: "local", title: L10n.text("Local Files"), footer: localError ?? Self.localFooter) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(localFolders) { folder in
                     let drive = CloudFilesDrive.local(folder)
                     RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: folder.name) } label: {
@@ -661,7 +660,7 @@ struct SourcesLibraryView: View {
         LibrarySection(id: "accounts", title: L10n.text("Accounts"), count: platformAccounts.filter(\.signedIn).count,
                        countLabel: L10n.text("%lld signed in", platformAccounts.filter(\.signedIn).count),
                        footer: L10n.text("Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality.")) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(platformAccounts) { account in
                     RouteLink { account.page } label: { AccountTile(account: account) }
                         .tileButton()
@@ -678,7 +677,7 @@ struct SourcesLibraryView: View {
         let platforms = store.livePluginPlatforms.count
         return LibrarySection(id: "live", title: L10n.text("Live TV"), count: store.allLiveSources.count,
                               footer: store.extrasUnlocked ? L10n.text("Live platforms added as AngelLive plugins show in Live TV.") : nil) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 if store.extrasUnlocked || !store.livePlugins.isEmpty {
                     RouteLink { LivePluginsView() } label: {
                         LibraryRow(symbol: "k-radio-tower-red", tint: .red, title: L10n.text("Live Plugins"),
@@ -706,7 +705,7 @@ struct SourcesLibraryView: View {
         let _ = store.sourceKindsRevision
         let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
         return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MusicSourceKind.shown) { kind in
                     RouteLink { MusicSourcesPage(kind: kind) } label: {
                         LibraryRow(symbol: kind.icon, tint: kind.tint, title: kind.title, value: musicValue(kind))
@@ -737,7 +736,7 @@ struct SourcesLibraryView: View {
         let sources = MangaStore.shared.sources
         return LibrarySection(id: "manga", title: L10n.text("Manga"), count: MangaStore.shared.repositories.count,
                               footer: L10n.text("Manga shows while a Venera comic source list is among your subscriptions.")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MangaStore.shared.repositories.map(SubscriptionExtra.manga)) { extraRow($0) }
                 RouteLink { MangaSourcesView() } label: {
                     LibraryRow(symbol: "k-book-open-orange", tint: .orange, title: L10n.text("Comic Sources"),
@@ -752,7 +751,7 @@ struct SourcesLibraryView: View {
         let novels = NovelStore.shared
         return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.lists.count,
                               footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(novels.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0) }
                 RouteLink { NovelSourcesView() } label: {
                     LibraryRow(symbol: "k-book-green", tint: .green, title: L10n.text("Book Sources"),
@@ -804,7 +803,7 @@ struct SourcesLibraryView: View {
         let hidden = store.sourceGroups(includeHidden: false).first { $0.kind == .hidden }?.sites.count ?? 0
         let removable = store.subscriptions.count + SubscriptionExtra.all(store).count
         return LibrarySection(id: "manage", title: L10n.text("Manage")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 if store.subscription != nil {
                     Button { hidingSources = true } label: {
                         LibraryRow(symbol: "k-eye-off-teal", tint: .teal, title: L10n.text("Hide or Show Sources"),
@@ -1158,9 +1157,51 @@ enum LibraryMetrics {
     #endif
     static let heroNumber: CGFloat = 54, heroIcon: CGFloat = 46
     #endif
-    static var cardColumns: [GridItem] { [GridItem(.adaptive(minimum: cardMin), spacing: gridSpacing, alignment: .top)] }
-    static var tileColumns: [GridItem] { [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] }
-    static var rowColumns: [GridItem] { [GridItem(.adaptive(minimum: rowMin), spacing: gridSpacing, alignment: .top)] }
+}
+
+/// The library's grids: as many columns of at least `minimum` as fit, each item at the top of its row, as an adaptive
+/// `LazyVGrid` lays them out, but every item is measured. The page is one scroll view with a grid in each section, and
+/// lazy grids there only guessed the height of the rows off screen: as rows came into view, or were measured again when
+/// the app came back from the background, the guesses changed under the scrolled offset, so the page jumped back to
+/// Cloud Drives or partway up (#6300, #6599), and a fast scroll to the end could keep re-measuring until the app froze
+/// (#6617, #6465). These grids hold a few dozen rows at most, so laying them all out costs little.
+struct LibraryGrid: SwiftUI.Layout {
+    let minimum: CGFloat
+    var spacing: CGFloat = LibraryMetrics.gridSpacing
+
+    private func columns(_ width: CGFloat) -> (count: Int, width: CGFloat) {
+        let count = max(1, Int(((width + spacing) / (minimum + spacing)).rounded(.down)))
+        return (count, max(0, (width - CGFloat(count - 1) * spacing) / CGFloat(count)))
+    }
+
+    /// Each row's height: its tallest item at the column's width.
+    private func rows(_ subviews: LayoutSubviews, count: Int, column: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: count).map { start in
+            subviews[start..<min(start + count, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minimum
+        let (count, column) = columns(width)
+        let heights = rows(subviews, count: count, column: column)
+        return CGSize(width: width, height: heights.reduce(0, +) + CGFloat(max(0, heights.count - 1)) * spacing)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let (count, column) = columns(bounds.width)
+        let proposed = ProposedViewSize(width: column, height: nil)
+        var y = bounds.minY
+        for (row, height) in rows(subviews, count: count, column: column).enumerated() {
+            for index in row * count..<min(row * count + count, subviews.count) {
+                // Top of the row, centred in its column, as `GridItem(alignment: .top)` places an item.
+                let x = bounds.minX + CGFloat(index - row * count) * (column + spacing) + column / 2
+                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .top, proposal: proposed)
+            }
+            y += height + spacing
+        }
+    }
 }
 
 // MARK: Hero
@@ -2805,7 +2846,9 @@ private struct ClipboardSubscriptions: ViewModifier {
     }
 
     private func check() async {
-        guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link) else { return }
+        guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link),
+              // A copied Telegram link is a chat being shared; a channel is added on purpose, in Add a Source (#6652).
+              !TelegramSource.isTelegramAddress(url) else { return }
         let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
         guard !tried.contains(link),
               !store.subscriptions.contains(where: { $0.address == link }),
@@ -2829,12 +2872,15 @@ private struct ClipboardSubscriptions: ViewModifier {
         }
         #endif
         #if os(iOS)
-        let board = UIPasteboard.general
-        guard board.changeCount != seenChange else { return nil }
-        seenChange = board.changeCount
-        if board.hasURLs { return board.url.flatMap { firstLink($0.absoluteString) } }
+        // Read away from the main thread: reading the clipboard waits on the system, and on the viewer's answer to the
+        // paste prompt, which MetricKit reported as main-thread hangs here (b2865baab665).
+        let seen = seenChange
+        guard let board = await Task.detached(priority: .userInitiated, operation: { readBoard(after: seen) }).value,
+              board.change != seenChange else { return nil }
+        seenChange = board.change
+        if board.hasURLs { return board.url.flatMap(firstLink) }
         guard board.hasStrings, await hasWebLink() else { return nil }
-        return UIPasteboard.general.string.flatMap(firstLink)
+        return await Task.detached(priority: .userInitiated, operation: { UIPasteboard.general.string }).value.flatMap(firstLink)
         #else
         let board = NSPasteboard.general
         guard board.changeCount != seenChange else { return nil }
@@ -2843,6 +2889,18 @@ private struct ClipboardSubscriptions: ViewModifier {
         return (board.string(forType: .URL) ?? board.string(forType: .string)).flatMap(firstLink)
         #endif
     }
+
+    #if os(iOS)
+    /// The clipboard's change count and, when it holds a link, that link (read, so the paste prompt may show); nil when it
+    /// hasn't changed since `seen`.
+    nonisolated private static func readBoard(after seen: Int?) -> (change: Int, hasURLs: Bool, url: String?, hasStrings: Bool)? {
+        let board = UIPasteboard.general
+        let change = board.changeCount
+        guard change != seen else { return nil }
+        if board.hasURLs { return (change, true, board.url?.absoluteString, false) }
+        return (change, false, nil, board.hasStrings)
+    }
+    #endif
 
     /// Whether the clipboard's text looks like a web link, asked without reading it (so without a prompt).
     nonisolated private static func hasWebLink() async -> Bool {
