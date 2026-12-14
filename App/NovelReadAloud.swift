@@ -478,7 +478,12 @@ private enum SystemSpeech {
         generation += 1
         producer?.cancel(); producer = nil
         wakeProducer()
-        output.stop()
+        // The engine stops too, before the session is switched off below. Only the player stopped before, so the
+        // engine's sound was still running when the session went off, and the system then has to stop it itself
+        // (AVAudioSession: "deactivating a session with running I/O"): closing a book while reading held the main thread
+        // for a second in that switch-off (MetricKit hang b2865baab665, from the reader's onDisappear). The switch-off
+        // stays here, on the main thread, so music or a video started right after always comes after it.
+        output.close()
         scheduled = []
         phase = .idle
         current = nil
@@ -880,6 +885,12 @@ private enum SystemSpeech {
 
     /// Drops everything queued; their completions still arrive and are ignored by the caller.
     func stop() { player.stop() }
+
+    /// Stops reading for good: drops everything queued and stops the engine, so no sound runs (`start` starts it again).
+    func close() {
+        player.stop()
+        if engine.isRunning { engine.stop() }
+    }
 
     /// Queues `samples` and `pause` seconds of silence after them; `played` once both have been heard.
     func schedule(_ samples: [Float], pause: Double, played: @escaping @Sendable () -> Void) {

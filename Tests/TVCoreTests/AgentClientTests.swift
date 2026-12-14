@@ -457,3 +457,16 @@ final class AgentLocked<Value>: @unchecked Sendable {
 private extension Array {
     func chunked(_ size: Int) -> [[Element]] { stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) } }
 }
+
+/// Automatic takes the preset's own model when its server lists it: DashScope lists other makers' models first and refuses
+/// them on the compatible endpoint, so the list's first made every message fail (#6498). Other servers keep their first.
+@Test func assistantAutomaticModelPrefersThePresetsOwn() throws {
+    let listed = [AgentModelInfo(id: "MiniMax/MiniMax-M4", name: "MiniMax/MiniMax-M4"), AgentModelInfo(id: "deepseek-v3", name: "deepseek-v3"),
+                  AgentModelInfo(id: "qwen-max", name: "qwen-max"), AgentModelInfo(id: "qwen-plus", name: "qwen-plus")]
+    let qwen = AgentConnection.apiKey(try #require(APIKeyProvider.qwen.connection))
+    #expect(qwen.automaticModel(from: listed) == "qwen-plus")
+    #expect(qwen.automaticModel(from: Array(listed.prefix(2))) == "MiniMax/MiniMax-M4")
+    let custom = AgentConnection.apiKey(APIKeyConnection(baseURL: URL(string: "https://llm.example/v1")!, wire: .chatCompletions))
+    #expect(custom.automaticModel(from: listed) == "MiniMax/MiniMax-M4")
+    #expect(AgentConnection.apiKey(.openAI).automaticModel(from: []) == nil)
+}

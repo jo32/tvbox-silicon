@@ -191,9 +191,9 @@ struct MemberCard: View {
 
     #if !os(tvOS)
     @ViewBuilder private func avatarMenu(_ actions: AvatarActions) -> some View {
-        Button(action: actions.choose) { Label(actions.title, systemImage: "photo") }
+        Button(action: actions.choose) { Label(actions.title, menuIcon: "photo") }
         if let remove = actions.remove {
-            Button(role: .destructive, action: remove) { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive, action: remove) { Label(L10n.text("Remove"), menuIcon: "trash") }
         }
     }
     #endif

@@ -433,7 +433,8 @@ import VideoToolbox
     }
 
     @Test func picturesAVPlayerCantDecodeAreRepackagedWhenThatShowsThem() {
-        #expect(Remux.showsPicture(["hev1"]) && Remux.showsPicture(["dvhe"]) && Remux.showsPicture(["vp09"]) && Remux.showsPicture(["bvc2"]))
+        #expect(Remux.showsPicture(["hev1"]) && Remux.showsPicture(["dvhe"]) && Remux.showsPicture(["vp09"]) && Remux.showsPicture(["bvc2"])
+                && Remux.showsPicture(["avc3"]))
         #expect(!Remux.showsPicture([]) && !Remux.showsPicture(["av01"]) && !Remux.showsPicture(["hev1", "av01"]))
     }
 
@@ -448,6 +449,22 @@ import VideoToolbox
         #expect(master.contains("CODECS=\"hvc1.") && master.contains("RESOLUTION=320x180"))
         let played = await ready(url)
         #expect(played.status == .readyToPlay && abs(played.duration - 4) < 0.2)
+    }
+
+    /// H.264 that an MP4 tags `avc3` (parameter sets carried in the stream): AVPlayer played its sound over a black
+    /// picture (#6633). Repackaged, it plays as `avc1` with its picture. 320x180, 4 s, made with FFmpeg's
+    /// `-tag:v avc3`.
+    @Test func h264TaggedAvc3PlaysRepackaged() async throws {
+        let file = try fixture("remux-avc3.mp4")
+        let track = try #require(try await AVURLAsset(url: file).loadTracks(withMediaType: .video).first)
+        #expect(try await track.load(.isPlayable) == false)
+        let url = try await Remux.open(try Remux.fileSource(file))
+        defer { Remux.stop(url) }
+        let master = String(decoding: try await fetch(url), as: UTF8.self)
+        #expect(master.contains("CODECS=\"avc1.") && master.contains("RESOLUTION=320x180"), "\(master)")
+        let played = await picture(url)
+        #expect(played.status == .readyToPlay && abs(played.duration - 4) < 0.2)
+        #expect(played.size == CGSize(width: 320, height: 180) && played.video)
     }
 
     /// An MP4 tagged `hev1` whose hvcC lists no parameter sets, as Dolby's packager writes them (the sets are in the

@@ -137,7 +137,8 @@ import TVCore
                     // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
                     // adds a subscription (the document types in project.yml).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
-                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // Copied away from the main thread: see `OpenedSubscriptionFile.open`.
+                    else if url.isFileURL { Task { if let file = await OpenedSubscriptionFile.open(url) { subscriptionRequest = .file(file) } } }
                     else if let link = DouyinHandoff.Link(url) { douyinHandoff = link }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
@@ -151,7 +152,8 @@ import TVCore
                     if MusicImportLink.handle(url, store: store) { return }
                     // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
-                    else if let file = OpenedSubscriptionFile(url) { subscriptionRequest = .file(file) }
+                    // Copied away from the main thread: see `OpenedSubscriptionFile.open`.
+                    else if url.isFileURL { Task { if let file = await OpenedSubscriptionFile.open(url) { subscriptionRequest = .file(file) } } }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
                 }
@@ -311,9 +313,9 @@ enum SubscriptionImportRequest: Identifiable {
     }
 }
 
-/// A file handed to the app by the share sheet, Open In or Finder (#983). It is copied at once: the permission to
-/// read it may not outlast this call, and Open In's own copy in Documents/Inbox shouldn't stay behind.
-struct OpenedSubscriptionFile: Identifiable {
+/// A file handed to the app by the share sheet, Open In or Finder (#983). It is copied as soon as it arrives (`open`): the permission to
+/// read it may not last, and Open In's own copy in Documents/Inbox shouldn't stay behind.
+struct OpenedSubscriptionFile: Identifiable, Sendable {
     let id = UUID().uuidString
     let name: String
     /// The copy in the temporary folder, under the file's own name, which the subscription is named after.
@@ -338,6 +340,14 @@ struct OpenedSubscriptionFile: Identifiable {
             copy = nil; failure = L10n.text("Import failed: %@", error.localizedDescription)
         }
         if url.pathComponents.suffix(3).first == "Inbox" { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// The file at `url` copied off the main thread, or nil when `url` isn't a file. Reading it can wait a long time (an iCloud
+    /// Drive file is downloaded first, through a file coordinator): on the main thread that wait ended the app by the
+    /// 10 s scene-update watchdog (8BADF00D in `ImportedFiles.read` from `onOpenURL`, report 89b31c5b36f5).
+    static func open(_ url: URL) async -> OpenedSubscriptionFile? {
+        guard url.isFileURL else { return nil }
+        return await Task.detached(priority: .userInitiated) { OpenedSubscriptionFile(url) }.value
     }
 
     /// Removes the temporary copy; an added subscription keeps its own (`ImportedFiles`).
