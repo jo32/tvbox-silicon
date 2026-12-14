@@ -31,6 +31,10 @@
 "Subscription URL" = "配信設定 URL";
 "Mute checks from “%@”?" = "「%@」の確認をミュートしますか？";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "このサイトの人間確認がまた表示されました。ミュート中はこのサイトの確認画面を表示せず、このサイトのソースは読み込めないことがあります。";
+"Cloudflare Human Check" = "Cloudflare の人間確認";
+"This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "このソースのサイトは、読み込む前に人間かどうかを確認します。下の確認を完了するか、このウインドウを閉じてスキップしてください。";
+"Why Am I Seeing This?" = "なぜこれが表示されるのですか？";
+"The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "このソースのサイトは Cloudflare で保護されており、接続が信頼できないときにこの確認を求めます。IP アドレスが共有されている・フラグ付きである（一部の VPN やプロキシでよくあります）、またはサイトがあなたの地域からのアクセスを制限している場合です。確認に合格すると、しばらくはソースが通常どおり読み込まれます。確認が何度も表示される場合は、別のネットワークや VPN サーバを試してください。";
 "Mute for 10 Minutes" = "10 分間ミュート";
 "Mute for 1 Hour" = "1 時間ミュート";
 "Don't Mute" = "ミュートしない";

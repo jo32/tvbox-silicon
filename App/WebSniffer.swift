@@ -455,6 +455,19 @@ final class SniffStage {
     }
 }
 
+/// What the human-check window says: the page alone is a bare "Verify you are human" box, so the window names what is
+/// going on, and its help button says why a source's site asked for it (a dirty IP, a VPN, a blocked region).
+private enum ChallengeText {
+    static var title: String { L10n.text("Cloudflare Human Check") }
+    static var hint: String {
+        L10n.text("This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it.")
+    }
+    static var helpTitle: String { L10n.text("Why Am I Seeing This?") }
+    static var help: String {
+        L10n.text("The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server.")
+    }
+}
+
 #if os(macOS)
 @MainActor
 final class SniffChallenge: NSObject, NSWindowDelegate {
@@ -464,13 +477,44 @@ final class SniffChallenge: NSObject, NSWindowDelegate {
     init(webView: WKWebView, onClose: @escaping () -> Void) {
         self.onClose = onClose
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Cloudflare"
-        window.contentView = webView
+        window.title = ChallengeText.title
         window.isReleasedWhenClosed = false
         super.init()
+        // A line saying what the check is, with a help button, above the page.
+        let hint = NSTextField(wrappingLabelWithString: ChallengeText.hint)
+        hint.textColor = .secondaryLabelColor
+        hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let help = NSButton(title: "", target: self, action: #selector(showHelp))
+        help.bezelStyle = .helpButton
+        help.toolTip = ChallengeText.helpTitle
+        help.setAccessibilityLabel(ChallengeText.helpTitle)
+        let content = NSView()
+        for view in [hint, help, webView] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            hint.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
+            hint.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            help.leadingAnchor.constraint(equalTo: hint.trailingAnchor, constant: 8),
+            help.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            help.centerYAnchor.constraint(equalTo: hint.centerYAnchor),
+            webView.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 10),
+            webView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+        window.contentView = content
         window.delegate = self
         window.center()
         window.makeKeyAndOrderFront(nil)
+    }
+    @objc private func showHelp() {
+        let alert = NSAlert()
+        alert.messageText = ChallengeText.helpTitle
+        alert.informativeText = ChallengeText.help
+        alert.addButton(withTitle: L10n.text("OK"))
+        alert.beginSheetModal(for: window)
     }
     func windowWillClose(_ notification: Notification) {
         guard !closed else { return }
@@ -492,19 +536,56 @@ final class SniffChallenge {
         let controller = UIViewController()
         window.rootViewController = controller
         window.windowLevel = .alert
-        // The close button sits inside the safe area, above the page, not on the status bar.
+        // The close button, title and help button sit inside the safe area, above a line saying what the check is
+        // and then the page, not on the status bar.
         let view: UIView = controller.view
         view.backgroundColor = .systemBackground
         let close = UIButton(type: .close)
         close.addAction(UIAction { _ in onClose() }, for: .touchUpInside)
-        for subview in [webView, close] as [UIView] {
+        let title = UILabel()
+        title.text = ChallengeText.title
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.adjustsFontForContentSizeCategory = true
+        title.textAlignment = .center
+        title.adjustsFontSizeToFitWidth = true
+        title.minimumScaleFactor = 0.8
+        let help = UIButton(type: .system)
+        help.setImage(UIImage(systemName: "questionmark.circle"), for: .normal)
+        help.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(textStyle: .title3), forImageIn: .normal)
+        help.accessibilityLabel = ChallengeText.helpTitle
+        help.addAction(UIAction { [weak controller] _ in
+            let alert = UIAlertController(title: ChallengeText.helpTitle, message: ChallengeText.help, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: L10n.text("OK"), style: .cancel))
+            controller?.present(alert, animated: true)
+        }, for: .touchUpInside)
+        let hint = UILabel()
+        hint.text = ChallengeText.hint
+        hint.font = .preferredFont(forTextStyle: .footnote)
+        hint.adjustsFontForContentSizeCategory = true
+        hint.textColor = .secondaryLabel
+        hint.textAlignment = .center
+        hint.numberOfLines = 0
+        for subview in [webView, close, title, help, hint] as [UIView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        let centered = title.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+        centered.priority = .defaultHigh
         NSLayoutConstraint.activate([
             close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             close.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            webView.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
+            help.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            help.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+            help.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            help.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            title.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+            title.leadingAnchor.constraint(greaterThanOrEqualTo: close.trailingAnchor, constant: 8),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: help.leadingAnchor, constant: -8),
+            centered,
+            hint.topAnchor.constraint(equalTo: help.bottomAnchor, constant: 2),
+            hint.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            hint.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            webView.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 8),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
