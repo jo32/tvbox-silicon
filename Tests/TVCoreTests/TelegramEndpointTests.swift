@@ -42,3 +42,14 @@ import Testing
     // A line that isn't Telegram's stays as the post wrote it.
     #expect(TelegramSource.embedAddress("https://example.com/a.mp4", endpoint: endpoint) == "https://example.com/a.mp4")
 }
+
+/// A copied Telegram link is never added from the clipboard (#6652): every Telegram page counts, channel or not.
+@Test func telegramAddressesAreRecognisedDirectOrThroughAnEntry() {
+    for text in ["https://t.me/somegroup", "https://t.me/+AbCdEf123", "https://telegram.me/s/channel/12",
+                 "https://www.t.me/joinchat/xyz", "https://proxy.example/https://t.me/channel"] {
+        #expect(TelegramSource.isTelegramAddress(URL(string: text)!), "\(text)")
+    }
+    for text in ["https://example.com/t.me/x", "https://raw.githubusercontent.com/a/b/main/tv.json", "https://notme.example/sub"] {
+        #expect(!TelegramSource.isTelegramAddress(URL(string: text)!), "\(text)")
+    }
+}
