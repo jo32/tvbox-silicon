@@ -1830,6 +1830,7 @@
 "Subtitle Sources" = "字幕ソース";
 "Add a Source" = "ソースを追加";
 "Script Address" = "スクリプトのアドレス";
+"This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source." = "これは字幕ソースのスクリプトです。「設定」›「字幕ソース」の「ソースを追加」から追加してください。";
 "Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site." = "プレーヤーの字幕メニューの「オンラインで検索」は、オンにしたソースを検索します。多くは各サイトの無料キーが必要です。";
 "A source script reaches only the sites it lists, and can't read your files or other sources' keys." = "ソースのスクリプトは示したサイトにしかアクセスできず、あなたのファイルや他のソースのキーは読めません。";
 "Needs a Key" = "キーが必要";

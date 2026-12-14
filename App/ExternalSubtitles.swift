@@ -306,6 +306,12 @@ import UniformTypeIdentifiers
             importFailure = L10n.text("Enter an address that starts with http:// or https://.")
             return
         }
+        // A subtitle source script is not a subtitle file: fetched here it is read as captions and fails as
+        // "No subtitles were found in the file." Point at the entry that does take scripts (#6258).
+        if url.pathExtension.lowercased() == "js" {
+            importFailure = L10n.text("This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source.")
+            return
+        }
         let id = url.absoluteString, active = generation, video = video
         if entries.contains(where: { $0.id == id && $0.document != nil }) { select(id, in: slot); return }
         if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].state = .loading }
