@@ -86,7 +86,7 @@ struct PlayerFavoriteButton: View {
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)
             Button { store.favorites.toggle(item) } label: {
-                Label(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart")
+                Label(L10n.text(on ? "Unlike" : "Like"), menuIcon: on ? "heart.slash" : "heart")
             }
             .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", context.displayName) : L10n.text("Add %@ to favorites", context.displayName))
         }
