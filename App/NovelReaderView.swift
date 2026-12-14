@@ -2625,7 +2625,7 @@ extension NovelReaderContents {
                     .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
                     .contextMenu {
                         Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
-                            Label(L10n.text("Remove Bookmark"), systemImage: "trash")
+                            Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
                         }
                     }
                     #if !os(tvOS)
