@@ -144,7 +144,7 @@ struct SleepTimerMenu: View {
                 Text(L10n.text("Sleep Timer"))
                 if timer.isOn { Text(timer.status(item: item)) }
             } icon: {
-                Image(systemName: timer.isOn ? "moon.zzz.fill" : "moon.zzz")
+                MenuIcon.image(timer.isOn ? "moon.zzz.fill" : "moon.zzz")
             }
         }
         .accessibilityIdentifier("sleepTimer.menu")
@@ -178,7 +178,7 @@ struct SleepTimerBadge: View {
         if timer.isOn {
             Menu {
                 SleepTimerMenu(item: item)
-                Button(L10n.text("Turn Off Sleep Timer"), systemImage: "xmark") { timer.cancel() }
+                Button(L10n.text("Turn Off Sleep Timer"), menuIcon: "xmark") { timer.cancel() }
             } label: {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Label(timer.countdown(item: item, at: context.date), systemImage: "moon.zzz.fill")

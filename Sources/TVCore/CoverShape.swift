@@ -54,12 +54,20 @@ public struct CoverSampler: Equatable, Sendable {
     @ObservationIgnored private var key = ""
     /// The shape the shown list's covers have; nil for posters or while undecided.
     public private(set) var sampled: Double?
+    /// The shape a grid that must not re-lay out under the viewer uses (#6433): `sampled` until `hold()`, then fixed
+    /// until another list is shown. A streaming search decides its shape as its first covers load; once the viewer
+    /// has scrolled, switching from poster columns to wide ones would move every card under the finger, so a list
+    /// held before its covers decided keeps posters this time, and a repeat visit starts at the remembered shape.
+    public private(set) var sessionShape: Double?
+    @ObservationIgnored private var held = false
     public init() {}
     /// The list now shown; its covers are counted from here on.
     public func show(_ key: String) {
         guard key != self.key else { return }
         self.key = key
         if let ratio = Self.known[key] { sampler = CoverSampler(decided: ratio) } else { sampler = CoverSampler() }
+        held = false
+        if sessionShape != sampler.ratio { sessionShape = sampler.ratio }
         if sampled != sampler.ratio { sampled = sampler.ratio }
     }
     /// A cover of list `key` loaded with this shape.
@@ -69,5 +77,8 @@ public struct CoverSampler: Equatable, Sendable {
         guard sampler.decided else { return }
         Self.known[key] = sampler.ratio
         if sampled != sampler.ratio { sampled = sampler.ratio }
+        if !held, sessionShape != sampler.ratio { sessionShape = sampler.ratio }
     }
+    /// The viewer has scrolled the shown list: `sessionShape` stays as it is until another list is shown.
+    public func hold() { held = true }
 }

@@ -111,7 +111,7 @@ struct MusicMiniPlayer: View {
                 withAnimation(.spring(duration: 0.3)) { swipe = 0 }
             })
         .contextMenu {
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: L10n.text("Now Playing")) { music.presentsPlayer = true }
