@@ -112,8 +112,8 @@ struct MobilePlayerView: View {
             danmakuEmpty: session.danmaku.isEmpty,
             qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
-            trackAudio: (tracks.audio?.options.count ?? 0) > 1,
-            subtitleDelay: session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true),
+            trackAudio: hasTrackAudio,
+            subtitleDelay: session.externalSubtitles.selected == nil && hasOwnSubtitles,
             speed: !session.isLive && !session.hasTimeline,
             skips: session.canSkip && !session.isLive)
         frozenFontSize = session.catalogDanmaku.fontSize
@@ -137,7 +137,7 @@ struct MobilePlayerView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.player.seek(to: CMTime(seconds: reached, preferredTimescale: 600)) }
+            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -195,6 +195,9 @@ struct MobilePlayerView: View {
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
+    /// back plays on, as the viewer left it.
+    @State private var pausedWhenLeft = false
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
     @State private var levelTask: Task<Void, Never>?
@@ -239,7 +242,28 @@ struct MobilePlayerView: View {
                 .onChange(of: playsSoundInBackground, initial: true) { _, on in
                     session.player.audiovisualBackgroundPlaybackPolicy = on ? .continuesIfPossible : .automatic
                 }
+                // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
+                // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
+                // carries on, and a video the viewer had already paused stays paused on return.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
+                              !session.player.isExternalPlaybackActive, !session.paused else { return }
+                        pausedWhenLeft = true
+                        session.player.pause()
+                    } else if phase == .active, pausedWhenLeft {
+                        pausedWhenLeft = false
+                        if session.paused { session.togglePlayback() }
+                    }
+                }
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
+            // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
+            if let mpv = session.mpv {
+                MPVSurface(playback: mpv)
+                    .pictureFrame(picture)
+                    .pictureZoom(zoom).playerBleed(!inline)
+                    .allowsHitTesting(false)
+            }
             // The enhanced picture covers the layer's own, under everything else.
             // Bled outside the zoom's clip, as the layer is, so the clip is the whole screen's and not the safe area's.
             EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
@@ -304,7 +328,10 @@ struct MobilePlayerView: View {
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
             if let playingOn {
                 if CastController.shared.device?.name == playingOn {
-                    CastPanel { playHereFromTV() }
+                    // Never taller than the player itself: a taller panel stretches the stack and lifts the
+                    // controls' top row into the status bar on a watch page (#5770).
+                    CastPanel(compact: inline) { playHereFromTV() }
+                        .frame(maxHeight: inline ? max(pictureArea.height, 1) : .infinity)
                 } else {
                     PlayOnPlaceholder(receiver: playingOn) {
                         self.playingOn = nil
@@ -347,6 +374,10 @@ struct MobilePlayerView: View {
                   size.width > 0, size.height > 0 else { return }
             decidedCacheOrientation = true
             if size.width != size.height { PlayerOrientation.set(landscape: size.width > size.height) }
+        }
+        // The seek bar follows whichever engine plays (`MPVPlayback`).
+        .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
         .onAppear {
             clock.attach(session.player)
@@ -1264,7 +1295,7 @@ struct MobilePlayerView: View {
                 }
             } else {
                 PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
-                    session.player.pause()
+                    session.pausePlayback()
                     playingOn = receiver
                 }
             }
@@ -1435,7 +1466,9 @@ struct MobilePlayerView: View {
         AnyView(Group {
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
-            if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
+            if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
+                Menu { MPVAudioPicker(session: session, playback: mpv) } label: { Label(L10n.text("Audio"), systemImage: "speaker.wave.2") }
+            } else if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
                 Menu {
                     Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
                         ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
@@ -1456,6 +1489,7 @@ struct MobilePlayerView: View {
                 if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
             }
             // With a seek bar the speed has its own button beside it (`speedButton`).
+            if !session.isLive { PlayerEngineMenu(session: session) }
             if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
                 Menu { speedPicker } label: { Label(L10n.text("Playback Speed"), systemImage: "speedometer") }
             }
@@ -1521,13 +1555,26 @@ struct MobilePlayerView: View {
 
     /// The delay applies to the item's own subtitles; a file's has its own (#599).
     private var subtitleDelayOffered: Bool {
-        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && !(tracks.legible?.options.isEmpty ?? true))
+        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && hasOwnSubtitles)
+    }
+
+    /// The file has subtitles of its own: AVPlayer's legible options, or mpv's tracks.
+    private var hasOwnSubtitles: Bool {
+        if let mpv = session.mpv { return !mpv.subtitleTracks.isEmpty }
+        return !(tracks.legible?.options.isEmpty ?? true)
+    }
+
+    /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
+    private var hasTrackAudio: Bool {
+        if let mpv = session.mpv { return mpv.audioTracks.count > 1 }
+        return (tracks.audio?.options.count ?? 0) > 1
     }
 
     /// Subtitles at the same level as Danmaku (#3650): one tap from the controls instead of two through the options.
     /// Filled while subtitles show, as the danmaku bubble is while comments do.
     private var subtitlesButton: some View {
-        let showing = session.externalSubtitles.selected != nil || tracks.legible.flatMap { tracks.selected(in: $0) } != nil
+        let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
+            ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
         return Menu {
             Group {
                 subtitleItems
@@ -2067,6 +2114,18 @@ struct SeekBar<Accessory: View>: View {
     }
 
     private func bar(_ position: Double) -> some View {
+        // The handle's place comes from the width layout actually gives the bar, not the width remembered
+        // from the last geometry change: paused, the TimelineView above doesn't redraw across a rotation,
+        // and the remembered width stayed the portrait one on a landscape bar — the fill stopped halfway
+        // at 87% played, the times right, until rotating again forced a redraw (#6350). The remembered
+        // width still serves the drag maths and the frame interval.
+        GeometryReader { proxy in
+            content(position, width: proxy.size.width)
+        }
+        .frame(height: Self.height)
+    }
+
+    private func content(_ position: Double, width: CGFloat) -> some View {
         let duration = clock.duration
         let value = min(max(0, position), duration)
         let x = duration > 0 ? width * value / duration : 0
@@ -2102,7 +2161,7 @@ struct SeekBar<Accessory: View>: View {
             }
             .frame(maxWidth: .infinity, minHeight: 32)
             .contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { self.width = $0 }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { changed($0, value: value, duration: duration) }
                 .onEnded { ended($0) })
@@ -2265,15 +2324,22 @@ struct SlideScrubBar: View {
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bubble = $0 }
             .offset(x: min(max(0, x - bubble / 2), max(0, width - bubble)))
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.3)).frame(height: 3)
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, x)) }
-                ProgressBarMark.marks(marks, duration: duration, width: width)
-                Circle().fill(.white).frame(width: 10, height: 10)
-                    .shadow(color: .black.opacity(0.35), radius: 3)
-                    .offset(x: x - 5)
+            // The track from the width layout gives it, as the seek bar's is (#6350): the remembered width
+            // can lag a rotation, and the fill then stops short of the handle's real place.
+            GeometryReader { proxy in
+                let laid = proxy.size.width
+                let handle = duration > 0 ? laid * target / duration : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.3)).frame(height: 3)
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, handle)) }
+                    ProgressBarMark.marks(marks, duration: duration, width: laid)
+                    Circle().fill(.white).frame(width: 10, height: 10)
+                        .shadow(color: .black.opacity(0.35), radius: 3)
+                        .offset(x: handle - 5)
+                }
+                .frame(maxWidth: .infinity, minHeight: 10)
             }
-            .frame(maxWidth: .infinity, minHeight: 10)
+            .frame(height: 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
         .foregroundStyle(.white)
@@ -3160,7 +3226,24 @@ private final class AVKitParts: @unchecked Sendable {
         tick(player.currentTime())
     }
 
+    /// Follows the mpv engine instead (`MPVPlayback`), four times a second as with AVPlayer.
+    func attach(_ playback: MPVPlayback) {
+        detach()
+        mpv = playback
+        mpvTicks = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let mpv = self.mpv else { return }
+                if self.scrubbing == nil { self.position = mpv.position }
+                self.duration = mpv.duration
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+    @ObservationIgnored private weak var mpv: MPVPlayback?
+    @ObservationIgnored private var mpvTicks: Task<Void, Never>?
+
     func detach() {
+        mpvTicks?.cancel(); mpvTicks = nil; mpv = nil
         if let token { player?.removeTimeObserver(token) }
         token = nil
         loading = nil
@@ -3172,6 +3255,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// The player's position now, read without waiting for the next tick.
     var currentPosition: Double {
+        if let mpv { return mpv.position }
         let seconds = player?.currentTime().seconds ?? 0
         return seconds.isFinite ? seconds : position
     }
@@ -3241,6 +3325,11 @@ private final class AVKitParts: @unchecked Sendable {
     /// A seek landing up to `tolerance` seconds either side of `seconds` (exact at 0); the bar stays at the target
     /// until it lands, rather than jumping back to the old position, then shows where it landed.
     func seek(to seconds: Double, tolerance: Double = 0) {
+        if let mpv {
+            mpv.seek(to: seconds)
+            position = seconds; scrubbing = nil
+            return
+        }
         guard let player else { scrubbing = nil; return }
         scrubbing = seconds
         let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
@@ -3423,7 +3512,7 @@ private final class AVKitParts: @unchecked Sendable {
             targets.append((command, target))
         }
         on(commands.playCommand) { session, _ in if session.paused { session.togglePlayback() } }
-        on(commands.pauseCommand) { session, _ in session.player.pause() }
+        on(commands.pauseCommand) { session, _ in session.pausePlayback() }
         on(commands.togglePlayPauseCommand) { session, _ in session.togglePlayback() }
         commands.skipForwardCommand.preferredIntervals = [10]
         commands.skipBackwardCommand.preferredIntervals = [10]
@@ -3431,7 +3520,7 @@ private final class AVKitParts: @unchecked Sendable {
         on(commands.skipBackwardCommand) { session, _ in session.skip(-10) }
         on(commands.changePlaybackPositionCommand) { session, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
-            session.player.seek(to: CMTime(seconds: event.positionTime, preferredTimescale: 600))
+            session.seekPlayback(to: event.positionTime)
         }
     }
 
@@ -3504,14 +3593,22 @@ private struct LockButtonStyle: ViewModifier {
     let locked: Bool
     @ViewBuilder func body(content: Content) -> some View {
         if locked {
-            content.buttonStyle(.plain)
-                .padding(.horizontal, 14).frame(height: 44)
-                .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
-                .contentShape(Capsule())
+            // The capsule drawn by the button's own style: drawn around a plain button from outside it, on iOS 17 it
+            // showed but took no tap, and a locked player couldn't be unlocked (#6586).
+            content.buttonStyle(Capsuled())
         } else {
             // The circle a thumb swipes at from across the player (#3823): the reach widens what
             // takes the tap, the drawn button stays its 44 points, as the way out's does.
             content.chromeButton(reach: 12)
+        }
+    }
+
+    private struct Capsuled: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .padding(.horizontal, 14).frame(height: 44)
+                .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
+                .contentShape(Capsule())
         }
     }
 }

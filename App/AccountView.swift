@@ -19,6 +19,7 @@ struct AccountView: View {
     @State private var appleRequest = AppleSignInRequest()
     @Environment(\.scenePhase) private var scenePhase
     @StoredSetting(AudienceFaces.key) private var showFaces = true
+    @StoredSetting(AudienceFaces.titlePageKey) private var showOnTitlePages = true
     #if !os(tvOS)
     /// The viewer's own picture (#4038): asked for as the reader asks for its background.
     @State private var choosingPhoto = false
@@ -53,7 +54,10 @@ struct AccountView: View {
                 endSection
             } else {
                 if accounts.telegramLogin != nil { telegramSection } else { signedOutSection }
-                SettingsGroup(title: L10n.text("Audience"), footer: L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) { showFacesRow }
+                SettingsGroup(title: L10n.text("Audience"), footer: L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
+                    showFacesRow
+                    titlePageFacesRow
+                }
                 guideSection
                 messages
             }
@@ -408,8 +412,9 @@ struct AccountView: View {
         let history = Binding(get: { social.showsHistory }, set: { on in setHistoryShown(on) })
         let footer = L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")
             + (social.sharing ? "\n\n" + L10n.text("People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.") : "")
-        SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.")) {
+        SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
             showFacesRow
+            titlePageFacesRow
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
             if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
@@ -440,6 +445,18 @@ struct AccountView: View {
             Label { Text(L10n.text("Show Who Watched")) } icon: { SettingsIcon(symbol: "person.crop.circle.badge.checkmark", tint: .orange) }
         }
         .accessibilityIdentifier("account.audience.showFaces")
+        #endif
+    }
+
+    /// Show Who Watched on Title Pages: a title's own Audience row, on this device only (#6311, #6312). On by default.
+    @ViewBuilder private var titlePageFacesRow: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("Show Who Watched on Title Pages"), isOn: $showOnTitlePages)
+        #else
+        Toggle(isOn: $showOnTitlePages) {
+            Label { Text(L10n.text("Show Who Watched on Title Pages")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .orange) }
+        }
+        .accessibilityIdentifier("account.audience.showOnTitlePages")
         #endif
     }
 

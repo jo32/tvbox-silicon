@@ -16,12 +16,23 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     /// How many of its cached articles are unread, kept with the list so counts need no article read; nil in a
     /// list saved before the count was kept, until `FeedLibrary` counts it.
     public var unread: Int?
+    /// False while the viewer has turned this feed off: it is not refreshed, but its saved articles stay.
+    /// Nil in a list saved before feeds could be turned off, which means on.
+    public var enabled: Bool?
+    /// Why the last refresh failed, kept so the feed can be found among many; nil after a success.
+    public var lastError: String?
+    /// When the last refresh failed.
+    public var lastFailedAt: Date?
     public var id: URL { address }
+    public var isEnabled: Bool { enabled ?? true }
+    public var isFailed: Bool { lastFailedAt != nil }
 
     public init(address: URL, title: String, site: URL? = nil, summary: String? = nil, image: URL? = nil,
-                added: Date = Date(), updated: Date? = nil, unread: Int? = nil) {
+                added: Date = Date(), updated: Date? = nil, unread: Int? = nil,
+                enabled: Bool? = nil, lastError: String? = nil, lastFailedAt: Date? = nil) {
         self.address = address; self.title = title; self.site = site; self.summary = summary
         self.image = image; self.added = added; self.updated = updated; self.unread = unread
+        self.enabled = enabled; self.lastError = lastError; self.lastFailedAt = lastFailedAt
     }
 }
 
@@ -245,6 +256,8 @@ public final class FeedLibrary: @unchecked Sendable {
             if let image = document.image { next.image = image }
             next.updated = Date()
             next.unread = unread
+            next.lastError = nil
+            next.lastFailedAt = nil
             if let index = listed.firstIndex(where: { $0.address == address }) { listed[index] = next }
             else { listed.append(next) }
             saveLocked()
@@ -297,6 +310,30 @@ public final class FeedLibrary: @unchecked Sendable {
         changed(articles: true)
     }
 
+    /// Turns a feed on or off. An off feed is not refreshed; its saved articles stay in All Feeds.
+    public func setEnabled(_ address: URL, _ enabled: Bool) {
+        lock.withLock {
+            guard let index = listed.firstIndex(where: { $0.address == address }) else { return }
+            listed[index].enabled = enabled
+            saveLocked()
+        }
+        changed(articles: false)
+    }
+
+    /// Records why a refresh failed, so the feed stays findable; a success clears it in `add`.
+    public func recordFailure(_ address: URL, message: String) {
+        lock.withLock {
+            guard let index = listed.firstIndex(where: { $0.address == address }) else { return }
+            listed[index].lastError = message
+            listed[index].lastFailedAt = Date()
+            saveLocked()
+        }
+        changed(articles: false)
+    }
+
+    /// The feeds a refresh should fetch: the ones turned on.
+    public var refreshable: [FeedSubscription] { subscriptions.filter(\.isEnabled) }
+
     // MARK: Refreshing
 
     /// Fetches a feed again and merges what it lists now into the cache. A feed not yet subscribed
@@ -306,9 +343,14 @@ public final class FeedLibrary: @unchecked Sendable {
     public func refresh(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> FeedSubscription {
         // The same user agent Add Subscription sniffed it with: a host that answered that one
         // keeps answering it.
-        let (data, finalURL) = try await http.get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent],
-                                                  fresh: true, limit: Self.fetchLimit)
-        return add(address, document: try FeedParser.parse(data, baseURL: finalURL))
+        do {
+            let (data, finalURL) = try await http.get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent],
+                                                      fresh: true, limit: Self.fetchLimit)
+            return add(address, document: try FeedParser.parse(data, baseURL: finalURL))
+        } catch {
+            recordFailure(address, message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            throw error
+        }
     }
 
     // MARK: Read state

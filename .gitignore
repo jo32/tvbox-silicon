@@ -23,3 +23,6 @@ exports/
 .env
 .env.*
 !.env.example
+
+# Build-injected release private-script key vault (Docs/PRIVATE_SCRIPTS.md); never committed.
+Sources/TVCore/BundledScriptVault.generated.swift

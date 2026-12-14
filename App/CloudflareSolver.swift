@@ -7,7 +7,8 @@ import WebKit
 /// the sniffer's stage, where most checks pass by themselves within a second or two. A check that wants the viewer
 /// (a "Verify you are human" box) comes forward after a few seconds in the sniffer's Cloudflare window; closing that
 /// window gives up, and so does a check that hasn't passed after 55 seconds: within the Mac's 60-second source
-/// request, so the window never outlasts the request that opened it.
+/// request, so the window never outlasts the request that opened it. A site whose window the viewer closed twice in a
+/// few minutes is offered a mute (`CloudflareMuteOffer`, #6118); while muted, its checks fail out of sight.
 final class WKCloudflareSolver: CloudflareSolving {
     func solve(url: URL, userAgent: String) async -> CloudflareClearance? {
         let box = CloudflareCheckBox()
@@ -53,6 +54,8 @@ private final class CloudflareCheck {
     /// unloaded and without a stage window, in the order they arrived.
     private static var running: [CloudflareCheck] = []
     private static var waiting: [CloudflareCheck] = []
+    /// The sites whose check windows the viewer muted, and how often each one's window was closed lately (#6118).
+    private static var mutes = CloudflareCheckMutes()
     private static let tick: UInt64 = 500_000_000
     /// Ticks out of sight before a check that is still showing comes forward, and before giving up.
     private static let hiddenTicks = 12, totalTicks = 110
@@ -126,7 +129,20 @@ private final class CloudflareCheck {
         let checking = (try? await webView.evaluateJavaScript(script)) as? Bool ?? false
         guard finish != nil else { return }
         guard checking else { return end(nil) }
-        challenge = SniffChallenge(webView: webView) { [weak self] in self?.end(nil) }
+        // A site the viewer muted: its check fails here instead of coming forward; other sites' still come forward.
+        guard !Self.mutes.isMuted(host) else { return end(nil) }
+        challenge = SniffChallenge(webView: webView) { [weak self] in self?.closedByViewer() }
+    }
+
+    /// The viewer closed the window: the check gives up, and a site whose window keeps coming back after being closed
+    /// is offered a mute (a search working through a source's pages asked again and again, #6118).
+    private func closedByViewer() {
+        let host = host
+        end(nil)
+        guard Self.mutes.closed(host) else { return }
+        CloudflareMuteOffer.present(site: CloudflareCheckMutes.site(host)) { duration in
+            if let duration { Self.mutes.mute(host, for: duration) }
+        }
     }
 
     private func end(_ result: CloudflareClearance?) {
@@ -150,6 +166,61 @@ private final class CloudflareCheck {
             next.begin()
         }
         finish(result)
+    }
+}
+
+/// Asks whether to mute a site's Cloudflare check windows for a while, after the viewer closed them twice in a few
+/// minutes (#6118): Mute for 10 Minutes, Mute for 1 Hour, or Don't Mute. `choose` gets the duration, or nil.
+/// Its own alert-level window on iPhone and iPad, as the check window is, so it shows over whatever page is open;
+/// a sheet on the Mac's main window, else a dialog of its own. Apple TV has no check windows (no WebKit).
+@MainActor
+enum CloudflareMuteOffer {
+    private static func title(_ site: String) -> String { L10n.text("Mute checks from “%@”?", site) }
+    private static var message: String {
+        L10n.text("Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.")
+    }
+    #if os(iOS)
+    private static var window: UIWindow?
+    #endif
+
+    static func present(site: String, choose: @escaping (TimeInterval?) -> Void) {
+        let titles = [L10n.text("Mute for 10 Minutes"), L10n.text("Mute for 1 Hour")]
+        #if os(macOS)
+        let alert = NSAlert()
+        alert.messageText = title(site)
+        alert.informativeText = message
+        for title in titles { alert.addButton(withTitle: title) }
+        alert.addButton(withTitle: L10n.text("Don't Mute"))
+        func answer(_ response: NSApplication.ModalResponse) {
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            choose(CloudflareCheckMutes.durations.indices.contains(index) ? CloudflareCheckMutes.durations[index] : nil)
+        }
+        if let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+            alert.beginSheetModal(for: window, completionHandler: answer)
+        } else {
+            answer(alert.runModal())
+        }
+        #else
+        guard window == nil, let scene = UIApplication.shared.appWindowScene else { return choose(nil) }
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        root.view.backgroundColor = .clear
+        window.rootViewController = root
+        window.windowLevel = .alert
+        window.makeKeyAndVisible()
+        Self.window = window
+        let alert = UIAlertController(title: title(site), message: message, preferredStyle: .alert)
+        func finish(_ duration: TimeInterval?) {
+            Self.window?.isHidden = true
+            Self.window = nil
+            choose(duration)
+        }
+        for (title, duration) in zip(titles, CloudflareCheckMutes.durations) {
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in finish(duration) })
+        }
+        alert.addAction(UIAlertAction(title: L10n.text("Don't Mute"), style: .cancel) { _ in finish(nil) })
+        root.present(alert, animated: true)
+        #endif
     }
 }
 

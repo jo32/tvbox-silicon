@@ -33,10 +33,11 @@ public enum Remux {
     }
 
     /// Whether repackaging shows a picture AVPlayer can't decode in the file itself, from its sample entries:
-    /// HEVC that an MP4 tags `hev1` (`dvhe`) plays inside HLS as it is, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
+    /// HEVC that an MP4 tags `hev1` (`dvhe`) and H.264 tagged `avc3` (its parameter sets inside the stream, which
+    /// AVPlayer plays as sound alone, #6633) play inside HLS as they are, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
     /// are converted. AV1 isn't, as FFmpeg here has no decoder for it.
     public static func showsPicture(_ codecs: [String]) -> Bool {
-        !codecs.isEmpty && codecs.allSatisfy { ["hev1", "dvhe", "vp09", "bvc2"].contains($0) }
+        !codecs.isEmpty && codecs.allSatisfy { ["hev1", "dvhe", "avc3", "vp09", "bvc2"].contains($0) }
     }
 
     /// Opens the file and returns the address of its HLS master playlist on a loopback server. `subtitles`, the
@@ -111,6 +112,22 @@ public enum Remux {
         if let stream = identifier(url).flatMap(RemuxStore.shared.stream) { return stream.copiesHDR }
         guard let plan = session(url)?.plan, plan.tracks.first?.kind == .video else { return false }
         return plan.videoRange != "SDR"
+    }
+
+    /// Whether the repackager converts the picture behind `url` from HDR to SDR: the work the mpv engine does better,
+    /// at full size and with nothing encoded again (`Docs/mpv-player-plan.md`). Not Dolby Vision 5, whose colours
+    /// only the repackager reshapes.
+    public static func convertsHDRPicture(_ url: URL) -> Bool {
+        guard let track = session(url)?.plan?.tracks.first, track.kind == .video else { return false }
+        return track.toneMap && track.stream.doviProfile != 5
+    }
+
+    /// Stops repackaging the file behind `url` and returns its source, still open, for the mpv engine to play;
+    /// nil when the repackager doesn't serve that file. Whoever takes it closes it.
+    public static func handOff(_ url: URL) -> RemuxSource? {
+        guard let id = identifier(url), let session = RemuxStore.shared.session(id) else { return nil }
+        _ = RemuxStore.shared.remove(id)
+        return session.handOff()
     }
 
     /// Whether the picture behind `url` is Dolby Vision profile 5, served as it is: it has no HDR10 picture to
