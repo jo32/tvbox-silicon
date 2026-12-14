@@ -64,26 +64,33 @@ public enum SubtitleArchive {
     /// archive's folder, or sizes past `limits`, refuse the archive rather than the entry.
     public static func entries(_ data: Data, limits: Limits = Limits()) throws -> [Entry] {
         guard data.count <= limits.archive else { throw Failure.tooLarge }
-        let bytes = [UInt8](data)
-        guard let end = directoryEnd(bytes) else { throw Failure.damaged }
-        let count = Int(u16(bytes, end + 10)), size = Int(u32(bytes, end + 12)), start = Int(u32(bytes, end + 16))
+        // Only the end of the archive is copied: the end record sits in its last 64 KiB, and the directory just
+        // before it. A book-sized archive (EPUB) isn't duplicated in memory to list its members.
+        let tailFrom = max(0, data.count - 22 - 0xFFFF)
+        let tail = [UInt8](data[data.startIndex + tailFrom ..< data.endIndex])
+        guard let tailEnd = directoryEnd(tail) else { throw Failure.damaged }
+        let end = tailFrom + tailEnd
+        let count = Int(u16(tail, tailEnd + 10)), size = Int(u32(tail, tailEnd + 12)), start = Int(u32(tail, tailEnd + 16))
         // ZIP64 (sizes past 4 GiB, more than 65535 entries) has no place in a subtitle archive.
-        if count == 0xFFFF || u32(bytes, end + 12) == 0xFFFF_FFFF || u32(bytes, end + 16) == 0xFFFF_FFFF { throw Failure.unsupported }
+        if count == 0xFFFF || u32(tail, tailEnd + 12) == 0xFFFF_FFFF || u32(tail, tailEnd + 16) == 0xFFFF_FFFF { throw Failure.unsupported }
         guard count <= limits.entries else { throw Failure.tooManyEntries }
         guard start >= 0, size >= 0, start + size <= end else { throw Failure.damaged }
+        // The directory, addressed by archive offsets through `base`.
+        let base = start
+        let bytes = [UInt8](data[data.startIndex + start ..< data.startIndex + start + size])
         var found: [Entry] = []
         var position = start, total = 0
         var nested = false, encrypted = false, unsupported = false
         for _ in 0..<count {
-            guard position + 46 <= start + size, u32(bytes, position) == 0x0201_4B50 else { throw Failure.damaged }
-            let flags = u16(bytes, position + 8), method = u16(bytes, position + 10)
-            let crc = u32(bytes, position + 16)
-            let compressed = Int(u32(bytes, position + 20)), inflated = Int(u32(bytes, position + 24))
-            let nameLength = Int(u16(bytes, position + 28)), extra = Int(u16(bytes, position + 30)), comment = Int(u16(bytes, position + 32))
-            let offset = Int(u32(bytes, position + 42))
+            guard position + 46 <= start + size, u32(bytes, position - base) == 0x0201_4B50 else { throw Failure.damaged }
+            let flags = u16(bytes, position - base + 8), method = u16(bytes, position - base + 10)
+            let crc = u32(bytes, position - base + 16)
+            let compressed = Int(u32(bytes, position - base + 20)), inflated = Int(u32(bytes, position - base + 24))
+            let nameLength = Int(u16(bytes, position - base + 28)), extra = Int(u16(bytes, position - base + 30)), comment = Int(u16(bytes, position - base + 32))
+            let offset = Int(u32(bytes, position - base + 42))
             let nameStart = position + 46
             guard nameStart + nameLength + extra + comment <= start + size else { throw Failure.damaged }
-            let path = Self.path(Array(bytes[nameStart..<nameStart + nameLength]), utf8: flags & 0x800 != 0)
+            let path = Self.path(Array(bytes[nameStart - base..<nameStart - base + nameLength]), utf8: flags & 0x800 != 0)
             position = nameStart + nameLength + extra + comment
             guard safe(path) else { throw Failure.unsafePath }
             if compressed == 0xFFFF_FFFF || inflated == 0xFFFF_FFFF || offset == 0xFFFF_FFFF { throw Failure.unsupported }
@@ -117,12 +124,14 @@ public enum SubtitleArchive {
     /// One subtitle file's bytes. Inflating stops as soon as it passes the size its entry declared (or `limits.entry`),
     /// and the result must match the entry's CRC-32.
     public static func extract(_ entry: Entry, from data: Data, limits: Limits = Limits()) throws -> Data {
-        let bytes = [UInt8](data)
-        guard entry.offset + 30 <= bytes.count, u32(bytes, entry.offset) == 0x0403_4B50 else { throw Failure.damaged }
-        let begin = entry.offset + 30 + Int(u16(bytes, entry.offset + 26)) + Int(u16(bytes, entry.offset + 28))
+        // Only the member's own header and bytes are copied: a book-sized archive (EPUB) is read member by member.
+        guard entry.offset >= 0, entry.offset + 30 <= data.count else { throw Failure.damaged }
+        let header = [UInt8](data[data.startIndex + entry.offset ..< data.startIndex + entry.offset + 30])
+        guard u32(header, 0) == 0x0403_4B50 else { throw Failure.damaged }
+        let begin = entry.offset + 30 + Int(u16(header, 26)) + Int(u16(header, 28))
         // Sizes come from the directory: a local header written before its data (a data descriptor) says 0.
-        guard begin + entry.compressedSize <= bytes.count else { throw Failure.damaged }
-        let stored = Data(bytes[begin..<begin + entry.compressedSize])
+        guard begin + entry.compressedSize <= data.count else { throw Failure.damaged }
+        let stored = data.subdata(in: data.startIndex + begin ..< data.startIndex + begin + entry.compressedSize)
         let limit = min(entry.size, limits.entry)
         let output: Data
         switch entry.method {
