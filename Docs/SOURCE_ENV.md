@@ -43,6 +43,36 @@ The names are drpy-node's where it has one, so its sources run unchanged.
 | `pan123_token` | 123pan | no |
 | `yun139_authorization` | China Mobile Cloud | no |
 
+### The viewer's Yingxia account
+
+A source can also ask who is watching, in Yingxia's terms. These keys are read-only and come under a question of
+their own ("Allow “<subscription>” to See Your Yingxia Account?"), with the same rules as a drive: `''` until the
+viewer allows it, then a restart and one retry; never asked while the viewer is signed out.
+
+| Key | Value |
+| --- | --- |
+| `yingxia_tier` | `pro`, `core` or `normal` (signed in, neither) |
+| `yingxia_points` | the account's points, e.g. `1234` |
+| `yingxia_telegram_id` | the numeric Telegram user ID, when Telegram is linked |
+| `yingxia_skus` | the Pro bought, comma-separated SKU IDs, oldest first: `ifdian-pro-1` (ifdian "Yingxia Pro"), `ifdian-pro-2` (ifdian "Yingxia Pro" 2 号库存), `telegram-stars` (Telegram Stars in the bot), `ifdian` (an ifdian order whose item isn't known) |
+
+```python
+if self.env.get('yingxia_tier') in ('pro', 'core'):
+    ...
+```
+
+```js
+const skus = ENV.get('yingxia_skus').split(',').filter(Boolean);   // [] when none, or not allowed
+```
+
+- "Bought" covers a purchase made from the viewer's Telegram account, claimed on the website for their account, or a
+  bought code they redeemed (a gift too). Refunded ones don't count. A Pro code from a giveaway or the developer gives
+  `pro` with no SKU.
+- Builds that don't offer Pro (App Store) give `core` or `normal` and no SKUs.
+- `ENV.set` on these keys does nothing, and a Source Variable can't use these names.
+- The values are what the app knows and a modified app can say anything: use them to tailor what a source shows,
+  not as proof of payment.
+
 ### What a read returns
 
 - The sign-in, when the viewer allowed that drive for the source's subscription, or the viewer's own value when they
@@ -79,6 +109,15 @@ ENV.delete('my_site_token');
 If the viewer set a Source Variable under the same name, `ENV.get` returns theirs. To let viewers supply a site's
 cookie, tell them the key to add (for example `bili_cookie`) in Source Variables.
 
+### Cookies from the viewer
+
+Viewers can also give a site's cookies without the source reading anything: Source Variables › Cookies. Yingxia adds
+them to every request a Python or JavaScript source sends to that site or its subdomains (`req`/`fetch` in JS,
+`self.fetch`/`self.post`, `self.net` and plain `requests` in Python), in place of a cookie of the same name the request
+sets itself; the request's other cookies stay. So a source that sends a guest or placeholder cookie gets the viewer's
+signed-in one instead. `ENV` doesn't show them. Not covered: CatPaw bundles, JAR sources, and Python requests made with
+`urllib` or another HTTP library.
+
 ### Testing
 
 - The CLI (`yingxia run`, `yingxia check`) has `ENV`, but holds no sign-ins and no Source Variables: drive keys
@@ -99,6 +138,14 @@ cookie, tell them the key to add (for example `bili_cookie`) in Source Variables
   digits, `_`, `-`, `.`, up to 64) and a value, for one subscription or All Subscriptions. Values are kept in the
   Keychain. When the same name has several values, the subscription's own wins, then the all-subscriptions value, then
   the drive sign-in.
+- **Cookies** (Source Variables › Cookies, and the same group on each subscription's page): Add Cookies takes a site
+  (an address or domain; `www.` is dropped, and subdomains are included) and one or many cookies pasted at once:
+  `name=value` pairs split by `;` or new lines, a `Cookie:` header, `Set-Cookie` lines, a Netscape cookies.txt file, or
+  a browser extension's JSON export (Cookie-Editor, EditThisCookie). A line can start with its own site
+  (`example.com a=1; b=2`), and cookies.txt and JSON exports bring theirs. Every paste is merged: a saved cookie of the
+  same site and name takes the new value, the others stay. A site's page lists its cookies by name (values masked);
+  each opens to edit or delete, and Delete All Cookies clears the site. A subscription's own cookie replaces the same
+  one for all subscriptions. Kept in the Keychain.
 - Yingxia's own sources and JAR sources don't read these answers or values.
 
 ## How it works (app code)
@@ -114,10 +161,22 @@ cookie, tell them the key to add (for example `bili_cookie`) in Source Variables
   `Sources/TVCore/ScriptAssets/tvbox/prelude.js` (QuickJS), `Runtime/ScriptHost/host.mjs` (Mac Node, drpy and CatPaw)
   and `Runtime/NodeHost/worker.mjs` (CatPaw in the device apps). **The key list is copied in all four and in
   `DriveAccess.keys`**: a new key goes into every one, plus `CloudDriveAccounts` and this page.
+- The Yingxia account is `DriveKind.yingxia`: its keys (`DriveKey(member:)`) read `YingxiaMember.current`, which
+  `App/AccountStore.swift` (`publishMember`) keeps from the signed-in account; `finish` asks about it apart from the
+  drives (`DriveAccessRequest.isAccount`), and `begin` never lets a Source Variable replace it. The server side is
+  yingxia-accounts `/v1/me` (`skus` from `src/skus.ts`, Telegram's `subject` in `identities`); the ifdian SKU IDs are
+  named in its `AFDIAN_PLANS`.
 - `Sources/TVCore/SourceVariables.swift` (Keychain account `source-variables`), `App/SourceVariablesView.swift`,
   `App/DriveAccessViews.swift` (Subscription Access).
+- `Sources/TVCore/SourceCookies.swift` (Keychain account `source-cookies`): parsing a paste, merging, and the call's
+  cookies, which `begin` adds to `drives` under `@cookies` (a JSON list of `[domain, name, value]`, a site before its
+  subdomains; `@` keeps it apart from variable names). The hosts take it out before `ENV` and add the cookies to
+  requests: `with_site_cookies` in `Runtime/PythonHost/host.py` (its `requests.Session.send` hook), `withSiteCookies`
+  in `Runtime/ScriptHost/host.mjs` and `Sources/TVCore/ScriptAssets/tvbox/prelude.js`.
 - JAR (`CloudDriveBridge`) and CatPaw (its config center and `yingxia-accounts.json`) keep reading the accounts as
   they did before `ENV`, so existing sources keep working.
-- Tests: `swift test --filter DriveAccessTests`, `Scripts/test-python-env.py`.
+- Tests: `swift test --filter "DriveAccessTests|viewersCookiesGoWithRequestsToTheirSite"`, `Scripts/test-python-env.py`,
+  `Scripts/test-script-host.py`.
 - QA in debug builds: `-qaSourceVariables 1` seeds sample values and sign-ins, `-qaDriveAccessPrompt 1` shows the
-  question, `-qaPage source-variables`, `source-variables-sub` or `source-variable-new` opens those pages.
+  question, `-qaPage source-variables`, `source-variables-sub`, `source-variable-new`, `source-cookies-site` or
+  `source-cookies-new` opens those pages.

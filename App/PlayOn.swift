@@ -198,17 +198,17 @@ struct PlayOnButton: View {
             if !cast.devices.isEmpty {
                 Section(L10n.text("TVs (DLNA)")) {
                     ForEach(cast.devices) { device in
-                        Button { send(to: device) } label: { Label(device.name, systemImage: "tv") }
+                        Button { send(to: device) } label: { Label(device.name, menuIcon: "tv") }
                     }
                     Button { cast.refresh(force: true) } label: {
-                        Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), systemImage: "arrow.clockwise")
+                        Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), menuIcon: "arrow.clockwise")
                     }
                     .disabled(cast.searching)
                 }
             }
             #if os(iOS)
             Section {
-                Button(action: airPlay.present) { Label(L10n.text("AirPlay"), systemImage: "airplay.video") }
+                Button(action: airPlay.present) { Label(L10n.text("AirPlay"), menuIcon: "airplay.video") }
             }
             #endif
         } label: {
@@ -290,7 +290,7 @@ struct PlayOnButton: View {
     /// Casts to a DLNA TV from where it plays here, then pauses here (#749).
     private func send(to device: DLNADevice) {
         let playing = session.castChannel ?? channel
-        let position = session.isLive ? nil : session.player.currentTime().seconds
+        let position = session.isLive ? nil : session.currentSeconds
         // The show and the episode, unless the episode's name already says which show.
         let show = store.catalog(for: channel)?.video.name ?? ""
         let title = show.isEmpty || playing.name.contains(show) ? (playing.name.isEmpty ? show : playing.name)
@@ -311,7 +311,7 @@ struct PlayOnButton: View {
     }
 
     private func send(to receiver: PlayOnBrowser.Receiver) {
-        let position = session.isLive ? nil : session.player.currentTime().seconds
+        let position = session.isLive ? nil : session.currentSeconds
         let request = PlayOn.Request(sender: PlayOnDevice.name, channel: channel, position: position,
                                      video: store.catalog(for: channel)?.video)
         sending = receiver.name

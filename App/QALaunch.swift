@@ -47,6 +47,12 @@ enum QALaunch {
     #endif
 
     @MainActor static func start(_ store: Store) async {
+        #if os(macOS) || os(iOS)
+        // `-qaCloudflareMute <site>`: the mute offer a site gets after its check window was closed twice (#6118).
+        if let site = UserDefaults.standard.string(forKey: "qaCloudflareMute") {
+            Task { try? await Task.sleep(for: .seconds(3)); CloudflareMuteOffer.present(site: site) { _ in } }
+        }
+        #endif
         #if !os(macOS)
         QAFramePacing.startIfAsked()
         #endif
@@ -154,11 +160,12 @@ enum QALaunch {
         // `-qaSourceVariables 1`: sample Source Variables, a made-up Quark and UC sign-in and an answer for
         // `sampleConfig`, in the Keychain of the simulator it runs in. Never on the user's own Mac or phone.
         if UserDefaults.standard.bool(forKey: "qaSourceVariables") { await seedSourceVariables() }
-        // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks.
-        if UserDefaults.standard.bool(forKey: "qaDriveAccessPrompt") {
+        // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks;
+        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys).
+        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), prompt == "1" || prompt == "account" {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
-                DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: [.quark, .uc])
+                DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: prompt == "account" ? [.yingxia] : [.quark, .uc])
             }
         }
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
@@ -184,6 +191,35 @@ enum QALaunch {
         // `-qaMusicDemo <n>` plays n made-up songs, all on this device (App/MusicQADemo.swift).
         #if DEBUG
         MusicQADemo.start(store)
+        // `-qaMusicSpider <source key>`: marks that source music, then logs its search, its Music page shelves, a chart's
+        // songs and the first song's address ("QA spider" lines), as the music catalog and channel get them.
+        if let key = UserDefaults.standard.string(forKey: "qaMusicSpider"), let config = store.subscription,
+           let site = config.sites.first(where: { $0.key == key }) {
+            store.setMediaKind(.music, for: site, origin: config.origin)
+            Task.detached {
+                let catalog = MusicSpiderCatalog()
+                do {
+                    let found = try await catalog.search("晴天", page: 1)
+                    NSLog("QA spider search: %d %@", found.count, found.prefix(3).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                    let shelves = try await catalog.browseSections()
+                    NSLog("QA spider shelves: %@", shelves.map { "\($0.title) (\($0.collections.count))" }.joined(separator: " | "))
+                    if let chart = shelves.first?.collections.first {
+                        let songs = try await catalog.tracks(of: chart)
+                        NSLog("QA spider chart %@: %d %@", chart.title, songs.count, songs.prefix(3).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                        if let first = songs.first, let id = first.ids[.spider], let provider = MusicSpiderProvider() {
+                            let stream = try await provider.resolve(id, platform: .spider, quality: .high)
+                            NSLog("QA spider resolve: %@", stream.url.host() ?? "-")
+                        }
+                    }
+                    if let lists = shelves.dropFirst().first?.collections.first {
+                        let songs = try await catalog.tracks(of: lists)
+                        NSLog("QA spider playlist %@: %d %@", lists.title, songs.count, songs.prefix(2).map { $0.title + " / " + $0.artistLine }.joined(separator: " | "))
+                    }
+                } catch {
+                    NSLog("QA spider failed: %@", String(describing: error))
+                }
+            }
+        }
         #endif
         // `-qaAppLockAsk create|confirm|profile:<name>` shows that passcode screen (App/AppLock.swift).
         AppLock.shared.startQA(store)
@@ -479,6 +515,12 @@ enum QALaunch {
             SourceVariable(key: "bili_cookie", value: "SESSDATA=1c0de2f3a4b5c6d7e8f9; bili_jct=0a1b2c3d", config: sampleConfig),
             SourceVariable(key: "site_token", value: "tk_4b1f9c2e7a6d5c4b3a29180f", config: sampleConfig),
         ])
+        try? SourceCookies.save([
+            SourceCookie(domain: "haijiao.com", name: "uid", value: "8812034", config: nil),
+            SourceCookie(domain: "haijiao.com", name: "token", value: "hj_7d0c9e1f2a3b4c5d6e7f8091a2b3", config: nil),
+            SourceCookie(domain: "bilibili.com", name: "SESSDATA", value: "8f2c1a9e%2C1767225600%2C7b3d4*c1", config: nil),
+            SourceCookie(domain: "example.com", name: "session", value: "abc123def456ghi789", config: sampleConfig),
+        ])
         var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         accounts.quarkCookie = "__pus=a1b2c3d4e5f60718293a4b5c6d7e8f90; __puus=0f9e8d7c6b5a4938271605f4e3d2c1b0"
         accounts.ucCookie = "__pus=9a8b7c6d5e4f30211203f4e5d6c7b8a9; __puus=11aa22bb33cc44dd"
@@ -507,6 +549,10 @@ enum QALaunch {
             SubscriptionVariablesView(config: sampleConfig)
         } else if section == self.section, page == "source-variable-new" {
             SourceVariableEditor(original: nil, config: sampleConfig)
+        } else if section == self.section, page == "source-cookies-site" {
+            SourceCookieSiteView(site: "haijiao.com", config: nil)
+        } else if section == self.section, page == "source-cookies-new" {
+            SourceCookiesEditor(config: nil, site: nil, original: nil)
         } else if section == self.section, page == "plex-link" {
             // Nor does adding a Plex server with a link code: `-qaPage plex-link -qaPlexTV <local plex.tv>`.
             QASheet { AListServerForm(server: AListServer(name: "", address: ""), saved: {}, linking: true) }
@@ -729,6 +775,14 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
+            // `-qaPage music-sources:<lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            case "music-sources":
+                if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
+            #if !os(tvOS)
+            // `-qaPage music-lx-detail`: the first LX Music source's own page.
+            case "music-lx-detail":
+                if let first = LXSourceLibrary.shared.sources.first { MusicLXSourceDetail(model: MusicLXSourcesModel(), id: first.id) }
+            #endif
             case "danmaku-list": QADanmakuList()
             case "danmaku-settings": QADanmakuSettings()
             case "danmaku-panel": QADanmakuPanel()
@@ -779,7 +833,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "watchnow-edit", "audience-profile", "title"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

@@ -24,6 +24,10 @@ import TVCore
     var searchDimension: NovelSearchDimension = NovelSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
         didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "novel.searchDimension") }
     }
+    /// How closely a novel search filters source answers.
+    var searchMode: NovelSearchMode = NovelSearchMode(rawValue: UserDefaults.standard.string(forKey: "novel.searchMode") ?? "") ?? .fuzzy {
+        didSet { UserDefaults.standard.set(searchMode.rawValue, forKey: "novel.searchMode") }
+    }
     /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
     /// (big lists hold thousands), but the one being browsed is the one the viewer wants to search in.
     var searchSourceKey: String? {
@@ -50,6 +54,7 @@ import TVCore
     var margin: Double { didSet { UserDefaults.standard.set(margin, forKey: "novel.margin") } }
     var font: NovelFontChoice { didSet { UserDefaults.standard.set(font.rawValue, forKey: "novel.font") } }
     var theme: NovelTheme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "novel.theme") } }
+    var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
     /// The theme to follow when Automatic turns to dark (#3230); nil keeps `theme` for both halves of the day.
     var darkTheme: NovelTheme? {
         didSet {
@@ -66,9 +71,11 @@ import TVCore
     /// iPhone and iPad: pages turn with a curl as in Books (仿真翻页, #1437/#1452) instead of sliding.
     var curl: Bool { didSet { UserDefaults.standard.set(curl, forKey: "novel.curl") } }
     /// A tap in the outer zones turns a page (#3175): in scroll mode the top and bottom 30%, in
-    /// pages mode the left and right 30%. Off, a tap only shows or hides the chrome, so a tap near
+    /// pages mode the configured left/right direction mapping. Off, a tap only shows or hides the chrome, so a tap near
     /// the top or bottom never jumps a page by mistake.
     var tapToTurn: Bool { didSet { UserDefaults.standard.set(tapToTurn, forKey: "novel.tapToTurn") } }
+    /// The left/right direction mapping for taps in paged layout.
+    var tapTurnMode: NovelTapTurnMode { didSet { UserDefaults.standard.set(tapTurnMode.rawValue, forKey: "novel.tapTurnMode") } }
     /// The script chapters are shown in (#1007).
     var script: NovelScript { didSet { UserDefaults.standard.set(script.rawValue, forKey: "novel.script") } }
     /// How strongly the background picture shows through the page colour (#1265).
@@ -145,6 +152,7 @@ import TVCore
         self.margin = Self.marginRange.contains(margin) ? margin : Self.defaultMargin
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
+        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
@@ -153,6 +161,7 @@ import TVCore
         verticalMargin = min(Self.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
         curl = defaults.bool(forKey: "novel.curl")
         tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
+        tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
         // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
         // interface reads Traditional (#1007). Off, the book stays as written.
         script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
@@ -288,6 +297,9 @@ import TVCore
         let oldID = entry.id
         entry.book = book
         entry.chapterIndex = chapter.index; entry.chapterTitle = chapter.title; entry.chapterCount = count
+        // Reading on marks new chapters as seen: the badge never counts more than the chapters after this one,
+        // so reading up to the newest clears it.
+        entry.newChapters = NovelLibrary.ShelfBook.unreadNew(entry.newChapters, count: count, chapterIndex: chapter.index)
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
@@ -298,6 +310,13 @@ import TVCore
     /// without moving the book or touching where reading stopped.
     func syncChapterCount(_ count: Int, for book: NovelBook) {
         guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
+        // A table of contents that grew since the last open means new chapters. Only count it when we had a
+        // known non-zero count before, so the first open of a book doesn't badge every chapter as new.
+        let previous = shelf[index].chapterCount
+        var added = shelf[index].newChapters
+        if previous > 0 && count > previous { added += count - previous }
+        // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
+        shelf[index].newChapters = NovelLibrary.ShelfBook.unreadNew(added, count: count, chapterIndex: shelf[index].chapterIndex)
         shelf[index].chapterCount = count
         saveShelf()
     }
@@ -557,11 +576,15 @@ struct NovelPlainCover: View {
 struct NovelCard: View {
     let book: NovelBook
     var caption: String? = nil
+    /// Chapters added since the reader last opened the book; shown as a badge on the cover.
+    var newChapters: Int = 0
     var body: some View {
         let detail = caption ?? book.author
         #if os(tvOS)
         VStack(spacing: 5) {
-            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { NovelCover(book: book) }
+            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay { NovelCover(book: book) }
+                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
             VStack(spacing: 0) {
                 Text(ContentText.display(book.name)).font(.system(size: 26))
                 Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
@@ -574,6 +597,7 @@ struct NovelCard: View {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -591,9 +615,28 @@ struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
     var caption: String? = nil
+    var newChapters: Int = 0
     var body: some View {
-        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: { NovelCard(book: book, caption: caption) }
-            .cardButton()
+        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
+            NovelCard(book: book, caption: caption, newChapters: newChapters)
+        }
+        .cardButton()
+    }
+}
+
+/// A small badge for chapters added since the reader last opened a book. Hidden at zero.
+struct NovelNewChaptersBadge: View {
+    let count: Int
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(Color.red, in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%lld new chapters", count))
+        }
     }
 }
 

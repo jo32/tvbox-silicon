@@ -142,7 +142,7 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     // Turned off, it opens its settings, as any subscription that's off does.
     #expect(SubscriptionFiling.card(for: entry(origin.absoluteString, name: "", enabled: false), document: telegram, groups: groups) == nil)
     // A channel's card never gives way to the viewer's groups, so it can always be turned off or removed.
-    #expect(!SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, hasFolders: true))
+    #expect(!SubscriptionFiling.away(entry: channelEntry, groups: groups, document: telegram, folders: [SourceFolder(name: "Mine")], folderKey: { $0.key }))
     // The name the viewer gave it, or a channel read through a mirror, still reads well.
     #expect(entry(origin.absoluteString, name: "Dramas", enabled: true).title == "Dramas")
     #expect(entry("https://t.me/s/RMDJ33", name: "", enabled: true).title == "@RMDJ33")
@@ -154,8 +154,15 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     site.provenance = SourceProvenance(origin: copy.origin, spider: nil)
     let group = SourceGroup(kind: .folder("mine"), title: "Mine", sites: [site])
     let subscription = entry(copy.origin.absoluteString, name: "One", enabled: true)
-    #expect(SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: true))
-    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, hasFolders: false))
+    let folder = SourceFolder(id: "mine", name: "Mine", keys: [SourceFolders.key(site, origin: copy.origin)])
+    let folderKey = { (site: Site) in SourceFolders.key(site, origin: copy.origin) }
+    #expect(SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, folders: [folder], folderKey: folderKey))
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group], document: copy, folders: [], folderKey: folderKey))
+    // Hiding the filed source empties its group, so it waits in Hidden; the card stays down (#6502). A hidden
+    // source that was never filed keeps its subscription's card, where it can be managed.
+    let hidden = SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [site])
+    #expect(SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [folder], folderKey: folderKey))
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [SourceFolder(name: "Mine")], folderKey: folderKey))
 }
 
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {

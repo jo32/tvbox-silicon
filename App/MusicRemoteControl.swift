@@ -72,6 +72,8 @@ extension Store {
         var line: String?
         var lyricMode: String?
         var isCar: Bool
+        /// The novel reader is reading aloud: it has the Lock Screen's controls meanwhile.
+        var readAloud: Bool
     }
 
     private var state: State {
@@ -81,7 +83,8 @@ extension Store {
                      repeatMode: music.activeRepeat, shuffled: music.shuffled,
                      liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
-                     lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar)
+                     lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar,
+                     readAloud: NovelReadAloud.shared.isActive)
     }
 
     private var showsLine: Bool {
@@ -134,7 +137,7 @@ extension Store {
 
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
-        guard let track = music.track, store.playing == nil else {
+        guard let track = music.track, store.playing == nil, !NovelReadAloud.shared.isActive else {
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }

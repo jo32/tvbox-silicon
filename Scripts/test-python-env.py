@@ -6,6 +6,8 @@ Runs with build/PythonHost's interpreter (Scripts/build-python-host.sh), whose s
 """
 import importlib.util
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import sys
 import tempfile
@@ -38,11 +40,20 @@ class Spider(BaseSpider):
             return {"list": []}
         if key == "custom":
             return {"list": [{"vod_id": "c", "vod_name": self.env.get("bili_cookie", "missing")}]}
+        if key == "member":
+            self.env.set("yingxia_tier", "pro")
+            return {"list": [{"vod_id": "m", "vod_name": self.env.get("yingxia_tier", "none") + "|" + self.env.get("yingxia_skus")}]}
         if key == "own":
             return {"list": [{"vod_id": "own", "vod_name": self.env.get("site_token", "missing")}]}
         if key == "fail":
             self.env.get("baidu_cookie")
             raise ValueError("no sign-in")
+        if key.startswith("http"):
+            import requests
+            own = self.fetch(key + "a", headers={"Cookie": "b=source; keep=1"}).text
+            plain = requests.get(key + "b").text
+            return {"list": [{"vod_id": "own", "vod_name": own}, {"vod_id": "plain", "vod_name": plain},
+                             {"vod_id": "env", "vod_name": self.env.get("@cookies", "hidden")}]}
         return {"list": []}
 '''
 
@@ -83,6 +94,16 @@ class EnvTests(unittest.TestCase):
     def test_an_allowed_sign_in_is_read_and_not_asked_for(self):
         answer = self.call({}, {'quark_cookie': '__pus=a; __puus=b'})
         self.assertEqual(self.names(answer), ['__pus=a; __puus=b'])
+        self.assertNotIn('driveRequests', answer)
+
+    def test_the_yingxia_account_is_read_like_a_drive_and_never_set_by_the_source(self):
+        answer = self.call({'wd': 'member'})
+        self.assertEqual(self.names(answer), ['none|'])
+        self.assertEqual(answer['driveRequests'], ['yingxia_skus', 'yingxia_tier'])
+        # `set` goes to the app (which drops it), not to the source's own values.
+        self.assertEqual(answer['driveUpdates'], {'yingxia_tier': 'pro'})
+        answer = self.call({'wd': 'member'}, {'yingxia_tier': 'core', 'yingxia_skus': 'ifdian-pro-2'})
+        self.assertEqual(self.names(answer), ['core|ifdian-pro-2'])
         self.assertNotIn('driveRequests', answer)
 
     def test_a_missing_sign_in_is_empty_and_reported(self):
@@ -128,6 +149,32 @@ class EnvTests(unittest.TestCase):
         answer = self.call({'wd': 'custom'})
         self.assertEqual(self.names(answer), ['missing'])
         self.assertNotIn('driveRequests', answer)
+
+    def test_the_viewers_cookies_go_with_requests_to_their_site(self):
+        class Echo(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = (self.headers.get('Cookie') or '').encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Echo)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            base = f'http://127.0.0.1:{server.server_port}/'
+            cookies = json.dumps([['example.com', 'x', 'no'], ['127.0.0.1', 'a', '1'], ['127.0.0.1', 'b', 'viewer']])
+            answer = self.call({'wd': base}, {'@cookies': cookies})
+            # In place of the request's own cookie of that name, with its others kept; ENV doesn't show them.
+            self.assertEqual(self.names(answer), ['keep=1; a=1; b=viewer', 'a=1; b=viewer', 'hidden'])
+            # Only the call's cookies: a call without them sends none.
+            self.assertEqual(self.names(self.call({'wd': base}))[1], '')
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_a_failed_call_still_reports_what_it_read(self):
         answer = self.call({'wd': 'fail'})

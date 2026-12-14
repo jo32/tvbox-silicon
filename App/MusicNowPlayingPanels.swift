@@ -36,7 +36,7 @@ struct MusicNowPlayingLyrics: View {
                         MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: !faded,
                                       synced: lyrics.synced, color: .white, music: music,
                                       alignment: alignment, showsTranslation: showsTranslation,
-                                      translationOpacity: (1, 0.32))
+                                      translationOpacity: (1, 0.32), followsPlayer: true)
                         .scaleEffect(wordTimed && faded && !reduceMotion ? 0.97 : 1, anchor: alignment.anchor)
                         .animation(reduceMotion ? nil : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.3)), value: faded)
                         .contentShape(.rect)
@@ -156,7 +156,7 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
                             Button(role: .destructive) {
                                 music.removeFromUpNext(at: index)
                             } label: {
-                                Label(L10n.text("Remove"), systemImage: "trash")
+                                Label(L10n.text("Remove"), menuIcon: "trash")
                             }
                         }
                     }

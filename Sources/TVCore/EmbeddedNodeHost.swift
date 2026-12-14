@@ -149,8 +149,16 @@ public actor EmbeddedNodeHost {
                 throw error
             }
         } onCancel: {
-            Task.detached { await self.waitForSourceCompletion(operationID, control: control, cancel: true) }
+            // Node hears the cancel at once; the caller's own `catch` above waits for the handler to settle. This waited
+            // too, so every cancelled call had two waiters asking Node, each to the 15 s limit.
+            Task.detached { await self.cancelSource(operationID, control: control) }
         }
+    }
+
+    /// Tells Node to cancel the operation, without waiting for its handler.
+    private func cancelSource(_ id: String, control: Control) async {
+        guard let body = try? JSONEncoder().encode(["sourceOperation": "cancel", "operationId": id]) else { return }
+        _ = try? await send(body, to: control, controlOnly: true)
     }
 
     private func waitForSourceCompletion(_ id: String, control: Control, cancel: Bool) async {
@@ -160,6 +168,10 @@ public actor EmbeddedNodeHost {
         // Node keeps its own lease on the worker until the handler settles or the worker exits. A handler that never
         // settles, or a worker stuck in source code, must not hold the caller (and a cancelled search) forever.
         let deadline = ContinuousClock.now + .seconds(15)
+        // An answered call's page waits for this, so it asks every 100 ms. A cancelled one is waited on only by its search's
+        // bookkeeping, and bundle code can't be stopped: leaving a search with 11 CatPaw calls under way asked Node about
+        // 200 times a second for 15 s, over a quarter of a core after the viewer had left. Its asks back off to once a second.
+        var pause = Duration.milliseconds(100)
         while true {
             do {
                 let answer = try await send(body, to: current, controlOnly: true)
@@ -184,7 +196,8 @@ public actor EmbeddedNodeHost {
                 Diagnostics.shared.record(.warning, "jar.request", "node operation \(id) still running after 15 s; not waiting longer")
                 return
             }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: pause)
+            if cancel { pause = min(pause * 2, .seconds(1)) }
         }
     }
 
