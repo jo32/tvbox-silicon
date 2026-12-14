@@ -103,6 +103,19 @@ import Testing
     #expect(try await runtime.signInAction(source, values: [:], action: cookieCheck).said == ["none"])
 }
 
+/// An explore list built by script may fetch a URL with `{{page}}` in it before any page is asked for: as in Legado,
+/// `page` is there (null, so empty in the URL), not a "page is not defined" error that left the source with no lists (#6616).
+@Test func novelExploreScriptFetchesAPageTemplateWithoutAPage() async throws {
+    prepareNovelSignInTests()
+    let host = "explore-\(UUID().uuidString.prefix(8).lowercased()).invalid"
+    let source = try #require(NovelSource(object: [
+        "bookSourceUrl": "https://\(host)", "bookSourceName": "Explore page",
+        "exploreUrl": "@js:\nconst answer = String(java.ajax('https://\(host)/search?sort=latest&page={{page}}'));\n"
+            + "JSON.stringify([{title: /is not defined/.test(answer) ? 'undefined page' : 'fetched', url: '/latest?page={{page}}'}])",
+    ]))
+    #expect(try await NovelRuntime.shared.exploreKinds(source).map(\.title) == ["fetched"])
+}
+
 /// Profiles in a temporary folder, logins in memory rather than the Keychain.
 private func prepareNovelSignInTests() {
     if NovelRuntime.profilesRoot == nil {
