@@ -197,7 +197,18 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(all.first { $0.kind == .hidden }?.sites.map(\.key) ?? []) }
-                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
+                    // Wait for the pushed page to settle before scrolling to the current choice. On iPhone the
+                    // searchable bar (navigationBarDrawer, .always) and the pinned top bar are laid out while the
+                    // push animates; scrolling in onAppear measured the still-settling content, so the list came
+                    // to rest one row too far down — the top source flashed and was then clipped under the bar,
+                    // and only pulling down revealed it (#6675). The same delayed scroll keeps the library's
+                    // anchor jump on its intended row (SourcesLibraryView).
+                    if pick != nil, let picked {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            proxy.scrollTo(picked, anchor: .center)
+                        }
+                    }
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
