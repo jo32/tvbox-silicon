@@ -45,7 +45,8 @@ struct SitesView: View {
     @State private var swipes = 0
     /// A phone's sources two across rather than one list (#5792): a subscription of a hundred sources is a long
     /// scroll in one column, and the cards read well at half a width. Kept, like the fold.
-    @AppStorage("sources.twoAcross") private var twoAcross = false
+    /// `@StoredSetting`: a dotted `@AppStorage` key doesn't redraw on iOS 17.
+    @StoredSetting("sources.twoAcross") private var twoAcross = false
     #endif
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
@@ -277,10 +278,8 @@ struct SitesView: View {
                         #if os(iOS)
                         // A phone's sources two across (#5792), for a subscription of many; iPad and Mac are always
                         // a grid.
-                        Button { twoAcross.toggle() } label: {
-                            Label(L10n.text("Two Columns"), systemImage: twoAcross ? "checkmark" : "square.grid.2x2")
-                        }
-                        .accessibilityIdentifier("sources.edit.twoAcross")
+                        Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
+                            .accessibilityIdentifier("sources.edit.twoAcross")
                         #endif
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
