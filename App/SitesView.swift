@@ -1793,11 +1793,20 @@ struct HiddenSourcesEditor: View {
         return groups.flatMap(\.sites).filter { seen.insert($0.id).inserted && !isHidden($0) }.count
     }
 
+    /// Every hidden source on its own, before the groups (#6603): the page's groups hold shown and hidden sources
+    /// together, so a subscription of a hundred sources buried the few that were hidden and finding one meant
+    /// folding groups and reading down each.
+    private func hiddenOnly(_ groups: [SourceGroup]) -> [Site] {
+        var seen = Set<Site.ID>()
+        return groups.flatMap(\.sites).filter { isHidden($0) && seen.insert($0.id).inserted }
+    }
+
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
         let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
         let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
+        let hiddenSites = hiddenOnly(groups)
         #if os(tvOS)
         NavigationStack {
             ScrollView {
@@ -1816,6 +1825,21 @@ struct HiddenSourcesEditor: View {
                     if !failing.isEmpty {
                         TVSettingsAction(title: L10n.text("Hide Sources That Aren't Working (%lld)", failing.count)) { setHidden(failing, true) }
                             .padding(.bottom, 16)
+                    }
+                    if !hiddenSites.isEmpty {
+                        Text(L10n.text("%lld hidden", hiddenSites.count)).font(.system(size: 31, weight: .semibold)).lineLimit(1)
+                            .padding(.top, 20).padding(.bottom, 6)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(hiddenSites) { site in
+                            let label = SourceLabel(site.name)
+                            Button { setHidden([site], false) } label: {
+                                TVSettingsRowLabel(title: label.parts[0], detail: label.parts.count > 1 ? label.parts.dropFirst().joined(separator: " · ") : nil, value: L10n.text("Hidden")) {
+                                    Image(systemName: "circle").font(.system(size: 30))
+                                }
+                            }
+                            .glassRow()
+                            .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
+                        }
                     }
                     ForEach(groups) { group in
                         let hidden = group.sites.filter(isHidden)
@@ -1871,6 +1895,20 @@ struct HiddenSourcesEditor: View {
                     }
                 } footer: {
                     Text(L10n.text("Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings."))
+                }
+                if !hiddenSites.isEmpty {
+                    Section {
+                        ForEach(hiddenSites) { site in
+                            Button { setHidden([site], false) } label: { HiddenSourceRow(site: site, shown: false) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
+                                #if os(iOS)
+                                .listRowBackground(Surface())
+                                #endif
+                        }
+                    } header: {
+                        Text(L10n.text("%lld hidden", hiddenSites.count)).textCase(nil)
+                    }
                 }
                 ForEach(groups) { group in
                     let hidden = group.sites.filter(isHidden)
