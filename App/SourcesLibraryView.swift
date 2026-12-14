@@ -700,8 +700,11 @@ struct SourcesLibraryView: View {
         }
     }
 
-    /// Where Music's songs come from (they were in Music Settings): a page for each kind, LX Music sources first with
-    /// each source's own row after it, as Live Plugins lists its plugins.
+    /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
+    /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
+    /// In particular, listing every LX source here made this section grow one row per source added, so with many
+    /// sources it pushed every later section far down the page — even though each source is already on the LX
+    /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
         let _ = store.sourceKindsRevision
         let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
@@ -713,7 +716,6 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .accessibilityIdentifier("sources.music." + kind.rawValue)
-                    if kind == .lx { ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0) } }
                 }
             }
         }
