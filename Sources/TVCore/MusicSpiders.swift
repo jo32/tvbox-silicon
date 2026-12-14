@@ -1,0 +1,302 @@
+import Foundation
+
+/// What the listener says a TVBox source is. `automatic` leaves it to the source's name (`AudioSources.isCandidate`),
+/// which went by words such as 音乐: the same spider was music under one file name and video under another.
+public enum SourceMediaKind: String, Codable, Sendable, CaseIterable {
+    case automatic, music, video
+}
+
+/// The listener's choice for each source, by subscription and source key, in standard defaults: the same for every
+/// profile, like the spider files themselves. A source marked music is also a music source: its search, its charts
+/// on the Music page, and a fallback for songs the music channels can't play (`MusicSpiderCatalog`).
+public enum SourceMediaKinds {
+    static let key = "sourceMediaKinds.v1"
+    /// Posted on the main thread after a change.
+    public static let changed = Notification.Name("SourceMediaKindsChanged")
+    /// Read for every source when sources are searched: kept in memory, read from defaults once.
+    private static let cache = Locked<[String: String]?>(nil)
+
+    /// The same key `AudioSourceVerdicts` uses.
+    public static func id(origin: URL, sourceKey: String) -> String { origin.absoluteString + "|" + sourceKey }
+    public static func id(_ site: Site, origin: URL) -> String { id(origin: site.origin(or: origin), sourceKey: site.sourceKey) }
+
+    static func values(_ defaults: UserDefaults) -> [String: String] {
+        if defaults == .standard, let cached = cache.value { return cached }
+        let saved = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        if defaults == .standard { cache.value = saved }
+        return saved
+    }
+
+    public static func kind(_ site: Site, origin: URL, defaults: UserDefaults = .standard) -> SourceMediaKind {
+        kind(id: id(site, origin: origin), defaults: defaults)
+    }
+
+    public static func kind(id: String, defaults: UserDefaults = .standard) -> SourceMediaKind {
+        values(defaults)[id].flatMap(SourceMediaKind.init(rawValue:)) ?? .automatic
+    }
+
+    /// The sources marked music or video.
+    public static func all(defaults: UserDefaults = .standard) -> [String: SourceMediaKind] {
+        values(defaults).compactMapValues(SourceMediaKind.init(rawValue:))
+    }
+
+    public static func set(_ kind: SourceMediaKind, for site: Site, origin: URL, defaults: UserDefaults = .standard) {
+        var saved = values(defaults)
+        let id = id(site, origin: origin)
+        guard saved[id] != (kind == .automatic ? nil : kind.rawValue) else { return }
+        saved[id] = kind == .automatic ? nil : kind.rawValue
+        defaults.set(saved, forKey: key)
+        if defaults == .standard { cache.value = saved }
+        if Thread.isMainThread { NotificationCenter.default.post(name: changed, object: nil) }
+        else { DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) } }
+    }
+}
+
+/// A value behind a lock, for the few caches read from any thread.
+final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
+/// A source of the current subscription the listener marked music.
+public struct MusicSpider: Identifiable, Sendable {
+    /// `SourceMediaKinds.id`.
+    public let id: String
+    public let name: String
+    public let client: CatalogClient
+    public init(id: String, name: String, client: CatalogClient) { self.id = id; self.name = name; self.client = client }
+}
+
+/// The sources marked music in the current subscription, which the app sets when the subscription or a mark changes.
+public final class MusicSpiders: @unchecked Sendable {
+    public static let shared = MusicSpiders()
+    private let items = Locked<[MusicSpider]>([])
+    public init() {}
+    public var all: [MusicSpider] { items.value }
+    public func set(_ list: [MusicSpider]) { items.value = list }
+    public func item(_ id: String) -> MusicSpider? { items.value.first { $0.id == id } }
+    /// The name of the source a spider song ID belongs to.
+    public func name(ofSong songID: String) -> String? {
+        MusicSpiderReference.decode(songID).flatMap { item($0[1])?.name }
+    }
+
+    /// The subscription's sources marked music, in its order.
+    public static func marked(in subscription: Subscription, defaults: UserDefaults = .standard) -> [MusicSpider] {
+        let kinds = SourceMediaKinds.all(defaults: defaults)
+        guard kinds.values.contains(.music) else { return [] }
+        return subscription.sites.compactMap { site in
+            let id = SourceMediaKinds.id(site, origin: subscription.origin)
+            guard kinds[id] == .music else { return nil }
+            let client = CatalogClient(site: site, origin: subscription.origin, jarURL: subscription.spiderURL).applying(subscription)
+            return MusicSpider(id: id, name: ContentText.display(site.name), client: client)
+        }
+    }
+}
+
+/// How a spider's song, list or chart is carried in a catalog ID: a JSON array, first the kind, then the source.
+/// `["vod", source, vodID]` is a song the source lists (its details give the address), `["ep", source, vodID, flag,
+/// address]` a song of a playlist's details, `["cat", source, typeID]` one of the source's categories.
+enum MusicSpiderReference {
+    static func encode(_ parts: [String]) -> String {
+        (try? JSONEncoder().encode(parts)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+    static func decode(_ text: String) -> [String]? {
+        guard let parts = try? JSONDecoder().decode([String].self, from: Data(text.utf8)), parts.count >= 3 else { return nil }
+        return parts
+    }
+}
+
+/// Reading a TVBox source's videos as songs. Sources put the artist in the remarks ("周杰伦 / 林俊杰 · 网易云") or the
+/// actors, and a playlist's episodes are named "title - artist".
+enum MusicSpiderItems {
+    private static let artistSeparators = CharacterSet(charactersIn: "/、,，&；;")
+
+    static func artists(_ text: String) -> [String] {
+        let line = text.components(separatedBy: " · ").first ?? text
+        return line.components(separatedBy: artistSeparators).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    static func track(_ video: Video, spider: MusicSpider) -> MusicTrack {
+        let actors = video.credits?.filter { $0.role == .actor }.map(\.name) ?? []
+        return MusicTrack(platform: .spider, songID: MusicSpiderReference.encode(["vod", spider.id, video.id]),
+                          title: video.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                          artists: actors.isEmpty ? artists(video.remarks) : actors, artwork: video.poster)
+    }
+
+    static func track(_ episode: Episode, of video: Video, spider: MusicSpider) -> MusicTrack {
+        let name = episode.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = name.components(separatedBy: " - ")
+        let title = parts.count == 2 ? parts[0] : name
+        return MusicTrack(platform: .spider, songID: MusicSpiderReference.encode(["ep", spider.id, video.id, episode.flag, episode.address]),
+                          title: title, artists: parts.count == 2 ? artists(parts[1]) : [], artwork: video.poster)
+    }
+
+    /// The episodes of a video's first line.
+    static func firstLine(_ video: Video) -> [Episode] {
+        guard let flag = video.episodes.first?.flag else { return [] }
+        return video.episodes.filter { $0.flag == flag }
+    }
+}
+
+/// The sources marked music as one catalog: their search, their categories as Music page shelves, and the songs of
+/// what they list. Each source answers in the CatVod way (home, category, detail, search, play), songs as videos.
+public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, MusicBrowseSource {
+    public let platform = MusicPlatform.spider
+    let registry: MusicSpiders
+    static let seconds: Double = 20
+    /// Pages of a chart read when it opens.
+    static let pages = 5
+    /// Categories looked at for the Music page: a source's first ones are its charts.
+    static let categoryLimit = 12
+
+    public init(registry: MusicSpiders = .shared) { self.registry = registry }
+
+    /// With none marked there is nothing to show, and that is no failure.
+    public var mayBeEmpty: Bool { true }
+
+    public func search(_ query: String, page: Int) async throws -> [MusicTrack] {
+        try await each { spider in
+            let found = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.list(category: nil, query: query, page: page) }
+            return found.videos.filter { !$0.isFolder }.map { MusicSpiderItems.track($0, spider: spider) }
+        }
+    }
+
+    /// Sources list songs, not albums or playlists, when searched.
+    public func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection] { [] }
+
+    public func tracks(of collection: MusicCollection) async throws -> [MusicTrack] {
+        guard let parts = MusicSpiderReference.decode(collection.collectionID), let spider = registry.item(parts[1]) else {
+            throw MusicProviderError.noResource
+        }
+        switch parts[0] {
+        case "cat":
+            var tracks: [MusicTrack] = [], seen = Set<String>()
+            for page in 1...Self.pages {
+                let answer = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.list(category: parts[2], query: "", page: page) }
+                let found = answer.videos.map { MusicSpiderItems.track($0, spider: spider) }.filter { seen.insert($0.id).inserted }
+                tracks += found
+                guard !found.isEmpty, page < answer.pageCount, tracks.count < MusicCollections.trackLimit else { break }
+            }
+            return tracks
+        case "vod":
+            let video = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(parts[2]) }
+            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
+        default:
+            throw MusicProviderError.noResource
+        }
+    }
+
+    /// For each source: its song categories (charts) as one shelf, and each category of playlists as its own.
+    public func browseSections() async throws -> [MusicBrowseSection] {
+        let spiders = registry.all
+        guard !spiders.isEmpty else { return [] }
+        let answers = await withTaskGroup(of: (Int, [MusicBrowseSection]).self) { group in
+            for (index, spider) in spiders.enumerated() {
+                group.addTask { (index, (try? await self.sections(spider)) ?? []) }
+            }
+            var answers: [Int: [MusicBrowseSection]] = [:]
+            for await (index, sections) in group { answers[index] = sections }
+            return answers
+        }
+        let sections = spiders.indices.flatMap { answers[$0] ?? [] }
+        if sections.isEmpty { throw MusicProviderError.noResource }
+        return sections
+    }
+
+    func sections(_ spider: MusicSpider) async throws -> [MusicBrowseSection] {
+        let home = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.home() }
+        var charts: [MusicCollection] = [], shelves: [MusicBrowseSection] = []
+        // One category after another: a source's script does one thing at a time anyway.
+        for category in home.categories.filter({ !$0.isRecommendations }).prefix(Self.categoryLimit) {
+            guard let page = try? await MusicHTTP.withTimeout(Self.seconds, { try await spider.client.list(category: category.id, query: "", page: 1) }),
+                  let first = page.videos.first else { continue }
+            // A category of playlists lists videos with many episodes; a chart lists songs, one episode each.
+            let details = try? await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(first.id) }
+            if let details, MusicSpiderItems.firstLine(details).count > 1 {
+                let lists = page.videos.prefix(MusicBrowse.shelfSize).map { video in
+                    MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["vod", spider.id, video.id]),
+                                    title: video.displayName, subtitle: video.displayRemarks, artwork: video.poster)
+                }
+                shelves.append(MusicBrowseSection(id: "spider:\(spider.id):\(category.id)", title: spider.name + " · " + ContentText.display(category.name),
+                                                  collections: lists))
+            } else {
+                charts.append(MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["cat", spider.id, category.id]),
+                                              title: ContentText.display(category.name), subtitle: spider.name, artwork: first.poster))
+            }
+        }
+        let chartShelf = charts.isEmpty ? [] : [MusicBrowseSection(id: "spider:\(spider.id):charts", title: spider.name + " · " + L10n.text("Charts"), collections: charts)]
+        return chartShelf + shelves
+    }
+
+    /// `body` for every source marked music, side by side, results in the subscription's order. Throws only when
+    /// every one failed.
+    private func each<T: Sendable>(_ body: @escaping @Sendable (MusicSpider) async throws -> [T]) async throws -> [T] {
+        let spiders = registry.all
+        guard !spiders.isEmpty else { return [] }
+        var answers: [Int: [T]] = [:], failure: Error?
+        await withTaskGroup(of: (Int, Result<[T], Error>).self) { group in
+            for (index, spider) in spiders.enumerated() {
+                group.addTask {
+                    do { return (index, .success(try await body(spider))) } catch { return (index, .failure(error)) }
+                }
+            }
+            for await (index, result) in group {
+                switch result {
+                case .success(let list): answers[index] = list
+                case .failure(let error): failure = failure ?? error
+                }
+            }
+        }
+        if answers.isEmpty, let failure { throw MusicProviderError(failure) }
+        return spiders.indices.flatMap { answers[$0] ?? [] }
+    }
+}
+
+/// The sources marked music as a channel: a song from one plays from the address the source's `play` gives. Songs
+/// from the music catalogs reach it too, when the channels before it failed: the resolver looks the song up in these
+/// sources by title and artist (`MusicCompanionFinder`).
+public struct MusicSpiderProvider: MusicStreamProvider {
+    public let id = MusicProviderID.spider
+    public let platforms: Set<MusicPlatform> = [.spider]
+    let registry: MusicSpiders
+    /// Within the resolver's eight seconds per channel: details, then the address.
+    static let seconds: Double = 7.5
+
+    public init?(registry: MusicSpiders = .shared) {
+        guard !registry.all.isEmpty else { return nil }
+        self.registry = registry
+    }
+
+    public func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream {
+        guard let parts = MusicSpiderReference.decode(songID), let spider = registry.item(parts[1]) else { throw MusicProviderError.noResource }
+        let channel = try await MusicHTTP.withTimeout(Self.seconds) { () -> Channel in
+            let episode: Episode
+            switch parts[0] {
+            case "vod":
+                let video = try await spider.client.detail(parts[2])
+                guard let first = MusicSpiderItems.firstLine(video).first else { throw MusicProviderError.noResource }
+                episode = first
+            case "ep" where parts.count >= 5:
+                episode = Episode(id: parts[4], name: "", address: parts[4], flag: parts[3], videoID: parts[2])
+            default:
+                throw MusicProviderError.noResource
+            }
+            return try await spider.client.playback(episode)
+        }
+        return ResolvedMusicStream(url: channel.url, headers: channel.headers, upstream: "spider:" + spider.name)
+    }
+}
+
+extension AudioSources {
+    /// Words in a source's name that mean songs, not books or radio: the Spider Sources page suggests these sources.
+    static let musicWords = ["音乐", "音樂", "听歌", "歌曲", "舞曲", "Music", "music", "MUSIC"]
+
+    public static func looksLikeMusic(name: String) -> Bool {
+        !videoWords.contains(where: { name.localizedCaseInsensitiveContains($0) }) && musicWords.contains(where: { name.contains($0) })
+    }
+}

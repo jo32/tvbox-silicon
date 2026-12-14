@@ -95,9 +95,52 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(SubscriptionEntry(address: "https://repo.example").title == "repo.example")
 }
 
+@Test func aSubscriptionEntryDecodesWithoutANote() throws {
+    // Saved before notes existed: no note key, and the entry must still load.
+    let old = Data(#"{"address":"https://one.example/tv/a.json","name":"One","enabled":false}"#.utf8)
+    let entry = try JSONDecoder().decode(SubscriptionEntry.self, from: old)
+    #expect(entry.note.isEmpty && !entry.enabled && entry.title == "One")
+    let noted = SubscriptionEntry(address: entry.address, name: "One", note: "main")
+    let roundTrip = try JSONDecoder().decode(SubscriptionEntry.self,
+                                             from: JSONEncoder().encode(noted))
+    #expect(roundTrip == noted)
+}
+
 @Test func aSubscriptionNameReplacesItsAddressAndBlankFallsBack() {
     let address = "https://raw.githubusercontent.com/qist/tvbox/master/fty.json"
     #expect(SubscriptionEntry(address: address).title == "qist/tvbox · fty.json")
     #expect(SubscriptionEntry(address: address, name: " 饭太硬 ").title == "饭太硬")
     #expect(SubscriptionEntry(address: address, name: "  ").title == "qist/tvbox · fty.json")
+}
+
+@Test func aBareCMSAddressImportsAsItsOwnSource() throws {
+    // A MacCMS endpoint answers its catalogue, not a configuration (#3441).
+    let cms = try subscription([
+        "code": 1, "msg": "数据列表", "page": 1, "pagecount": 9, "limit": "20", "total": 171,
+        "class": [["type_id": 1, "type_pid": 0, "type_name": "电影"], ["type_id": 2, "type_pid": 0, "type_name": "电视剧"]],
+        "list": [["vod_id": 42, "vod_name": "示例", "type_id": 1, "vod_remarks": "HD"]],
+    ], origin: URL(string: "https://jkunzyapi.example/api.php/provide/vod")!)
+    #expect(cms.sites.count == 1)
+    #expect(cms.sites[0].type == 1)
+    #expect(cms.sites[0].api == "https://jkunzyapi.example/api.php/provide/vod")
+    #expect(cms.sites[0].name == "jkunzyapi.example")
+    #expect(cms.sites[0].runtime == .api)
+    #expect(cms.lives.isEmpty)
+
+    // Either half alone is enough: categories without titles, titles without categories.
+    let classes = try subscription(["class": [["type_id": 1, "type_name": "电影"]]],
+                                   origin: URL(string: "https://a.example/api.php/provide/vod")!)
+    #expect(classes.sites.count == 1)
+    let titles = try subscription(["list": [["vod_id": 1, "vod_name": "示例"]]],
+                                  origin: URL(string: "https://b.example/api.php/provide/vod")!)
+    #expect(titles.sites.count == 1)
+
+    // Other JSON with the same key names is not a CMS answer and still refuses.
+    #expect(throws: (any Error).self) {
+        try subscription(["class": [["name": "Yoga"]], "list": [["title": "One"]]],
+                         origin: URL(string: "https://c.example/data.json")!)
+    }
+    #expect(throws: (any Error).self) {
+        try subscription(["code": 1, "msg": "ok"], origin: URL(string: "https://d.example/api")!)
+    }
 }

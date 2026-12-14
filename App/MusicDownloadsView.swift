@@ -501,10 +501,10 @@ struct MusicDownloadMenuItems: View {
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
-                Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), systemImage: "trash")
+                Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
         } else {
-            Button { library.download(tracks) } label: { Label(L10n.text("Cache"), systemImage: "arrow.down.circle") }
+            Button { library.download(tracks) } label: { Label(L10n.text("Cache"), menuIcon: "arrow.down.circle") }
         }
     }
 }

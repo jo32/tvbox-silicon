@@ -5,6 +5,8 @@ import Observation
 /// bundles). Sources ask by key (`DriveAccess.keys`); the viewer allows each drive for each subscription once.
 public enum DriveKind: String, CaseIterable, Codable, Sendable, Comparable {
     case quark, uc, aliyun, baidu, pan115, tianyi, pan123, yun139
+    /// Not a drive: the viewer's Yingxia account (`yingxia_*` keys, `YingxiaMember`), asked about the same way.
+    case yingxia
 
     public static func < (lhs: Self, rhs: Self) -> Bool {
         allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
@@ -20,6 +22,7 @@ public enum DriveKind: String, CaseIterable, Codable, Sendable, Comparable {
         case .tianyi: L10n.text("Tianyi Cloud")
         case .pan123: L10n.text("123pan")
         case .yun139: L10n.text("China Mobile Cloud")
+        case .yingxia: L10n.text("Yingxia Account")
         }
     }
 
@@ -44,6 +47,52 @@ public struct DriveKey: Sendable {
     /// The cookie that names the account. A refreshed value is kept only when it still names the same one: a source
     /// may renew the sign-in it was given, but never swap in another account.
     let account: String?
+    /// For a `yingxia_*` key: its value from the signed-in account, in place of `read`.
+    let fromMember: (@Sendable (YingxiaMember) -> String)?
+
+    init(name: String, drive: DriveKind, read: @escaping @Sendable (CloudDriveAccounts) -> String,
+         write: (@Sendable (inout CloudDriveAccounts, String) -> Void)?, account: String?) {
+        self.name = name; self.drive = drive; self.read = read; self.write = write; self.account = account; fromMember = nil
+    }
+
+    init(member name: String, _ value: @escaping @Sendable (YingxiaMember) -> String) {
+        self.name = name; drive = .yingxia; read = { _ in "" }; write = nil; account = nil; fromMember = value
+    }
+
+    /// What the app holds under this key; '' for none (signed out, no sign-in for that drive).
+    func value(_ accounts: CloudDriveAccounts, _ member: YingxiaMember?) -> String {
+        let value = fromMember.map { from in member.map(from) ?? "" } ?? read(accounts)
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// The signed-in Yingxia account as a source may see it, under the `yingxia_*` keys, once the viewer allows the
+/// subscription (`DriveKind.yingxia`). The app's AccountStore keeps `current` up to date; nil while signed out, when
+/// the keys read '' and nothing is asked. Values are what the app knows, so a source can't treat them as proof.
+public struct YingxiaMember: Sendable, Equatable {
+    public enum Tier: String, Sendable {
+        case pro, core, normal
+    }
+    public var tier: Tier
+    public var points: Int
+    /// The numeric Telegram user ID, when Telegram is linked.
+    public var telegramID: String?
+    /// The SKU IDs of the Pro bought (yingxia-accounts src/skus.ts): `ifdian-pro-1`, `ifdian-pro-2`, `telegram-stars`.
+    public var skus: [String]
+
+    public init(tier: Tier, points: Int, telegramID: String?, skus: [String]) {
+        self.tier = tier; self.points = points; self.telegramID = telegramID; self.skus = skus
+    }
+
+    private final class Holder: @unchecked Sendable {
+        let lock = NSLock()
+        var member: YingxiaMember?
+    }
+    private static let holder = Holder()
+    public static var current: YingxiaMember? {
+        get { holder.lock.lock(); defer { holder.lock.unlock() }; return holder.member }
+        set { holder.lock.lock(); defer { holder.lock.unlock() }; holder.member = newValue }
+    }
 }
 
 /// A subscription's answer for one drive.
@@ -128,6 +177,8 @@ public struct DriveAccessRequest: Identifiable, Equatable, Sendable {
     /// The source that asked.
     public let source: String
     public let drives: [DriveKind]
+    /// The question about the Yingxia account (`yingxia_*` keys), which is asked on its own.
+    public var isAccount: Bool { drives == [.yingxia] }
 }
 
 /// Which subscriptions may read the app's cloud-drive sign-ins (Settings › Cloud Drive Accounts).
@@ -155,6 +206,11 @@ public actor DriveAccess {
         DriveKey(name: "tianyi_token", drive: .tianyi, read: { $0.tianyiToken ?? "" }, write: nil, account: nil),
         DriveKey(name: "pan123_token", drive: .pan123, read: { $0.pan123Token ?? "" }, write: nil, account: nil),
         DriveKey(name: "yun139_authorization", drive: .yun139, read: { $0.yun139Authorization ?? "" }, write: nil, account: nil),
+        // The Yingxia account: one question covers all four. Read-only; the viewer's own values can't stand in for them.
+        DriveKey(member: "yingxia_tier") { $0.tier.rawValue },
+        DriveKey(member: "yingxia_points") { String($0.points) },
+        DriveKey(member: "yingxia_telegram_id") { $0.telegramID ?? "" },
+        DriveKey(member: "yingxia_skus") { $0.skus.joined(separator: ",") },
     ]
     public static func key(_ name: String) -> DriveKey? { keys.first { $0.name == name } }
 
@@ -170,6 +226,8 @@ public actor DriveAccess {
     private let saveAccounts: @Sendable (CloudDriveAccounts) throws -> Void
     private let ask: @Sendable (DriveAccessRequest) async -> Bool?
     private let loadVariables: @Sendable () -> [SourceVariable]
+    private let loadCookies: @Sendable () -> [SourceCookie]
+    private let loadMember: @Sendable () -> YingxiaMember?
     private var cache: [String: DriveGrant]?
     private var asking: [String: Task<Bool?, Never>] = [:]
 
@@ -177,13 +235,17 @@ public actor DriveAccess {
          loadAccounts: @escaping @Sendable () -> CloudDriveAccounts = { (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts() },
          saveAccounts: @escaping @Sendable (CloudDriveAccounts) throws -> Void = { try $0.save() },
          ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
-         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] }) {
+         loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] },
+         loadCookies: @escaping @Sendable () -> [SourceCookie] = { (try? SourceCookies.load()) ?? [] },
+         loadMember: @escaping @Sendable () -> YingxiaMember? = { YingxiaMember.current }) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.loadAccounts = loadAccounts
         self.saveAccounts = saveAccounts
         self.ask = ask
         self.loadVariables = loadVariables
+        self.loadCookies = loadCookies
+        self.loadMember = loadMember
     }
 
     /// Every subscription the viewer answered for, by name.
@@ -208,18 +270,20 @@ public actor DriveAccess {
     }
 
     /// Starts a call for a source of the subscription at `config`, with the sign-ins it may read.
-    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key.
+    /// The viewer's own values (Source Variables) come with them, over a drive sign-in of the same key, and the viewer's
+    /// cookies for the hosts to send (`SourceCookies.payloadKey`).
     public func begin(config: URL) -> DriveCall {
         let address = config.absoluteString
         var values: [String: String] = [:]
         if let allowed = stored()[address]?.allowed, !allowed.isEmpty {
-            let accounts = loadAccounts()
+            let accounts = loadAccounts(), member = allowed.contains(.yingxia) ? loadMember() : nil
             for key in Self.keys where allowed.contains(key.drive) {
-                let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+                let value = key.value(accounts, member)
                 if !value.isEmpty { values[key.name] = value }
             }
         }
-        values.merge(SourceVariables.values(for: address, in: loadVariables())) { _, own in own }
+        values.merge(SourceVariables.values(for: address, in: loadVariables()).filter { !Self.isAccountKey($0.key) }) { _, own in own }
+        values[SourceCookies.payloadKey] = SourceCookies.payload(for: address, in: loadCookies())
         return DriveCall(config: address, values: values)
     }
 
@@ -227,14 +291,14 @@ public actor DriveAccess {
     /// whether it is sent, and the viewer's own values. `sent` is false for a value another one replaces.
     public func entries(config: String) -> [SourceVariableEntry] {
         let grant = stored()[config]
-        let accounts = loadAccounts()
-        let variables = loadVariables()
+        let accounts = loadAccounts(), member = loadMember()
+        let variables = loadVariables().filter { !Self.isAccountKey($0.key) }
         let own = variables.filter { $0.config == config && !$0.value.isEmpty }
         let shared = variables.filter { $0.config == nil && !$0.value.isEmpty }
         let ownKeys = Set(own.map(\.key)), customKeys = ownKeys.union(shared.map(\.key))
         var entries: [SourceVariableEntry] = []
         for key in Self.keys {
-            let value = key.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = key.value(accounts, member)
             guard !value.isEmpty else { continue }
             let state: DriveAnswer = grant?.allowed.contains(key.drive) == true ? .allowed : grant?.denied.contains(key.drive) == true ? .denied : .asks
             entries.append(SourceVariableEntry(key: key.name, value: value, origin: .drive(key.drive, state),
@@ -268,15 +332,26 @@ public actor DriveAccess {
         if !updates.isEmpty { keep(updates, allowed: grant?.allowed ?? [], accounts: accounts) }
         guard asking else { return false }
         // Only drives the app holds a sign-in for: there is nothing to allow for the others.
-        let read = requested.compactMap(Self.key).filter { !$0.read(accounts).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let member = loadMember()
+        let read = requested.compactMap(Self.key).filter { !$0.value(accounts, member).isEmpty }
         let undecided = Set(read.map(\.drive)).subtracting(grant?.allowed ?? []).subtracting(grant?.denied ?? []).sorted()
         guard !undecided.isEmpty else { return false }
+        // The Yingxia account isn't a drive sign-in: it gets a question of its own, after the drives'.
+        var allowed = false
+        for drives in [undecided.filter { $0 != .yingxia }, undecided.filter { $0 == .yingxia }] where !drives.isEmpty {
+            if await question(config: call.config, drives: drives, source: source) { allowed = true }
+        }
+        return allowed
+    }
+
+    /// Asks the viewer about `drives` for a subscription and keeps the answer. True when allowed.
+    private func question(config: String, drives undecided: [DriveKind], source: String) async -> Bool {
         // Sources of one subscription asking at once (a search) share one question.
-        let id = call.config + "|" + undecided.map(\.rawValue).joined(separator: ",")
+        let id = config + "|" + undecided.map(\.rawValue).joined(separator: ",")
         let task: Task<Bool?, Never>
         if let pending = self.asking[id] { task = pending }
         else {
-            let request = DriveAccessRequest(id: UUID().uuidString, config: call.config, name: Self.title(call.config), source: source, drives: undecided)
+            let request = DriveAccessRequest(id: UUID().uuidString, config: config, name: Self.title(config), source: source, drives: undecided)
             let ask = self.ask
             task = Task { await ask(request) }
             self.asking[id] = task
@@ -284,9 +359,12 @@ public actor DriveAccess {
         let answer = await task.value
         if self.asking[id] == task { self.asking[id] = nil }
         guard let answer else { return false }
-        record(config: call.config, drives: undecided, allowed: answer)
+        record(config: config, drives: undecided, allowed: answer)
         return answer
     }
+
+    /// A `yingxia_*` key: only the app sets it, never a Source Variable.
+    public static func isAccountKey(_ name: String) -> Bool { key(name)?.drive == .yingxia }
 
     func record(config: String, drives: [DriveKind], allowed: Bool) {
         var all = stored()

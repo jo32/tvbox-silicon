@@ -297,6 +297,13 @@ public struct MusicResolver: Sendable {
     /// Whether any channel (a listed one, an LX Music source or a music extension) can be asked at all.
     public var hasChannels: Bool { !providers.isEmpty }
 
+    /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
+    /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
+    /// extension or spider (#6643) no longer makes a failure claim that no subscription lists music channels.
+    static func listsChannels(besidesLX channels: [any MusicStreamProvider]) -> Bool {
+        channels.contains { $0.id != .lx }
+    }
+
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
                 companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5) {
         self.routes = routes
@@ -315,9 +322,12 @@ public struct MusicResolver: Sendable {
             }
         }
         if preferences.enabled(.lx), let lx = LXMusicProvider(sources: LXSourceLibrary.shared.enabled, health: health) { list.append(lx) }
+        let spiders = preferences.enabled(.spider) ? MusicSpiderProvider() : nil
+        if let spiders { list.append(spiders) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
-                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)))
-        channelsListed = CloudMusic.current != nil
+                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
+                                                   + (spiders == nil ? [] : [MusicSpiderCatalog()])))
+        channelsListed = Self.listsChannels(besidesLX: list)
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
@@ -764,8 +774,16 @@ public struct MusicCompanionFinder: Sendable {
         }
         var wider = track
         for (index, catalog) in missing.enumerated() {
-            guard let results = answers[index],
-                  let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
+            guard let results = answers[index] else { continue }
+            if catalog.platform == .spider {
+                // A source lists no lengths or albums to check: the title, artist and version have to do. The listener
+                // chose these sources, and they are asked last.
+                guard let match = results.first(where: { MusicMatching.sameSong(wider, $0) }), let id = match.ids[.spider] else { continue }
+                wider.ids[.spider] = id
+                Diagnostics.shared.record(.info, "music", "companion spider found by title and artist")
+                continue
+            }
+            guard let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
             wider = MusicMatching.merge([[wider], [match]]).first ?? wider
             Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found: \(wider.evidence.joined(separator: ","))")
         }

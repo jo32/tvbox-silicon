@@ -181,7 +181,7 @@ struct DiscoverSearchView: View {
                 if filter == nil {
                     Menu {
                         ForEach(TMDBCatalog.SearchFeed.allCases, id: \.self) { value in
-                            Button { feed = value } label: { if feed == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) } }
+                            Button { feed = value } label: { if feed == value { Label(value.title, menuIcon: "checkmark") } else { Text(value.title) } }
                         }
                     } label: { Image(systemName: "line.3.horizontal.decrease.circle").font(.system(size: 23)).foregroundStyle(.secondary) }
                         .accessibilityLabel(L10n.text("Discover More")).accessibilityIdentifier("discover.search.feed")
@@ -590,7 +590,7 @@ struct DiscoverMacSearchView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     ForEach(TMDBCatalog.SearchFeed.allCases, id: \.self) { value in
-                        Button { feed = value } label: { if feed == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) } }
+                        Button { feed = value } label: { if feed == value { Label(value.title, menuIcon: "checkmark") } else { Text(value.title) } }
                     }
                 } label: { Label(L10n.text("Discover More"), systemImage: "line.3.horizontal.decrease.circle") }
                     .disabled(filter != nil)

@@ -23,6 +23,40 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var id: String { key }
 }
 
+/// A comic source list the viewer subscribed to, with the name they gave it (#3501), as a book source
+/// list keeps its name (#1099). On disk a nameless one stays the bare address older builds wrote, so
+/// their files — and backups — still read, and a downgrade loses only the names.
+public struct MangaRepository: Codable, Hashable, Sendable, Identifiable {
+    public var address: URL
+    public var name: String?
+    public var id: URL { address }
+
+    public init(address: URL, name: String? = nil) { self.address = address; self.name = name }
+
+    private enum CodingKeys: String, CodingKey { case address, name }
+
+    public init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let address = try? single.decode(URL.self) {
+            self.init(address: address)
+            return
+        }
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(address: try box.decode(URL.self, forKey: .address),
+                  name: try box.decodeIfPresent(String.self, forKey: .name))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        guard let name else {
+            var single = encoder.singleValueContainer()
+            try single.encode(address)
+            return
+        }
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(address, forKey: .address)
+        try box.encode(name, forKey: .name)
+    }
+}
+
 /// Installed Venera comic sources and the repositories they come from, kept in Application Support.
 public final class MangaSources: @unchecked Sendable {
     public static let shared = MangaSources()
@@ -34,7 +68,7 @@ public final class MangaSources: @unchecked Sendable {
 
     let lock = NSLock()
     var list: [MangaInstalledSource]
-    var repositoryList: [URL]
+    var repositoryList: [MangaRepository]
     let root: URL
     var folder: URL { root.appendingPathComponent("Sources", isDirectory: true) }
     private var listFile: URL { root.appendingPathComponent("sources.json") }
@@ -44,11 +78,16 @@ public final class MangaSources: @unchecked Sendable {
     init(root: URL = MangaLibrary.root) {
         self.root = root
         list = (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: root.appendingPathComponent("sources.json")))) ?? []
-        repositoryList = (try? JSONDecoder().decode([URL].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
+        repositoryList = (try? JSONDecoder().decode([MangaRepository].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
     }
 
     public var installed: [MangaInstalledSource] { lock.withLock { list } }
-    public var repositories: [URL] { lock.withLock { repositoryList } }
+    public var repositories: [URL] { lock.withLock { repositoryList.map(\.address) } }
+    /// The repositories with the names the viewer gave them (#3501).
+    public var namedRepositories: [MangaRepository] { lock.withLock { repositoryList } }
+    public func repositoryName(_ url: URL) -> String? {
+        lock.withLock { repositoryList.first { $0.address == url }?.name }
+    }
     public func installed(_ key: String) -> MangaInstalledSource? { lock.withLock { list.first { $0.key == key } } }
 
     func code(_ key: String) throws -> String {
@@ -82,13 +121,27 @@ public final class MangaSources: @unchecked Sendable {
 
     // MARK: Repositories
 
-    public func addRepository(_ url: URL) {
+    /// Adds a repository, or renames the one already there when `name` gives another; added again
+    /// without a name, it keeps the name the viewer gave it, as a book source list does (#3501, #1099).
+    public func addRepository(_ url: URL, name: String? = nil) {
         lock.withLock {
-            guard !repositoryList.contains(url) else { return }
-            repositoryList.append(url); save()
+            if let index = repositoryList.firstIndex(where: { $0.address == url }) {
+                guard let cleaned = Self.cleaned(name), repositoryList[index].name != cleaned else { return }
+                repositoryList[index].name = cleaned
+            } else {
+                repositoryList.append(MangaRepository(address: url, name: Self.cleaned(name)))
+            }
+            save()
         }
     }
-    public func removeRepository(_ url: URL) { lock.withLock { repositoryList.removeAll { $0 == url }; save() } }
+    public func removeRepository(_ url: URL) {
+        lock.withLock { repositoryList.removeAll { $0.address == url }; save() }
+    }
+
+    private static func cleaned(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
 
     /// How many sources a Venera source list holds, or nil when the data isn't one: a JSON array whose
     /// items name a script (`fileName` or a `.js` url) and a `key`.

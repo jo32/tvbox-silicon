@@ -326,9 +326,9 @@ struct DiscoverDetailView: View {
                 let link = details?.link ?? URL(string: "https://www.themoviedb.org/\(item.mediaType.rawValue)/\(item.id)")!
                 if AccountStore.shared.signedIn {
                     Menu {
-                        Button { recommendShown = true } label: { Label(L10n.text("Recommend"), systemImage: "quote.bubble") }
+                        Button { recommendShown = true } label: { Label(L10n.text("Recommend"), menuIcon: "quote.bubble") }
                             .accessibilityIdentifier("discover.detail.recommend")
-                        ShareLink(item: link) { Label(L10n.text("Share Link"), systemImage: "link") }
+                        ShareLink(item: link) { Label(L10n.text("Share Link"), menuIcon: "link") }
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
@@ -451,7 +451,7 @@ struct DiscoverDetailView: View {
                 .accessibilityIdentifier(doubanScore == nil ? "rating.\(item.key)" : "rating.douban.\(item.key)")
                 #if !os(tvOS)
                 .contextMenu {
-                    if doubanScore != nil { Button(L10n.text("Match Douban Title"), systemImage: "link") { editingDouban = true } }
+                    if doubanScore != nil { Button(L10n.text("Match Douban Title"), menuIcon: "link") { editingDouban = true } }
                 }
                 #endif
             // A match with too few ratings has no score (#2901): the page showed nothing different
@@ -599,7 +599,7 @@ struct DiscoverDetailView: View {
         Menu {
             ForEach(seasons, id: \.number) { value in
                 Button { seasonNumber = value.number } label: {
-                    if current == value.number { Label(value.name, systemImage: "checkmark") } else { Text(value.name) }
+                    if current == value.number { Label(value.name, menuIcon: "checkmark") } else { Text(value.name) }
                 }
             }
         } label: {
@@ -1041,7 +1041,7 @@ private struct DiscoverSeasonPicker: View {
             // it, and its episodes open in the music player, so those sources are not asked (#2293). Sources
             // left out of search aren't asked here either (#1552).
             search.search(keyword, config: config) { [store] site in
-                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site)
+                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site, origin: config.origin)
             }
             // Answered from the model's own cache, the results are in already.
             for result in search.results { absorb(result) }

@@ -453,6 +453,10 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     private func apply() {
         guard !closed else { return }
+        #if os(tvOS)
+        // The black stand-in while mpv plays (`MPVStandInItem`) says nothing about the video: the mode stays.
+        if controller?.player?.currentItem is MPVStandInItem { return }
+        #endif
         applying?.cancel()
         // Smoothing: the rate the frames are drawn at. Otherwise the video's own criteria, as AVKit would.
         let request = enhancer?.displayRequest
@@ -1930,7 +1934,7 @@ enum PlayerHDR {
         let choices = HDRStrength.allCases.map { strength in
             UIAction(title: strength.title, state: chosen == strength ? .on : .off) { _ in choose(strength) }
         }
-        return UIMenu(title: L10n.text("SDR to HDR"), subtitle: chosen?.title ?? L10n.text("Off"), image: UIImage(systemName: "sun.max"),
+        return UIMenu(title: L10n.text("SDR to HDR"), subtitle: chosen?.title ?? L10n.text("Off"), image: MenuIcon.uiImage("sun.max"),
                       options: .singleSelection, children: [off] + choices)
     }
     #endif
@@ -1967,7 +1971,7 @@ struct PlayerHDRMenu: View {
             Label {
                 Text(L10n.text("SDR to HDR"))
                 Text(chosen?.title ?? L10n.text("Off"))
-            } icon: { Image(systemName: "sun.max") }
+            } icon: { MenuIcon.image("sun.max") }
         }
         .accessibilityIdentifier("player.sdrToHDR")
     }
