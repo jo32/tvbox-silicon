@@ -457,7 +457,7 @@ struct SourcesLibraryView: View {
     /// Refresh, on or off, its settings page and Remove: a subscription's menu wherever it shows.
     @ViewBuilder func subscriptionMenu(_ entry: SubscriptionEntry) -> some View {
             Button { Task { await store.refreshSubscription(entry) } } label: {
-                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
             }
             .disabled(store.importing || !entry.enabled)
             Button { Task { await store.setSubscription(entry, enabled: !entry.enabled) } } label: {
@@ -465,7 +465,7 @@ struct SourcesLibraryView: View {
             }
             .disabled(store.importing)
             Button { open { Self.settingsPage(entry) } } label: {
-                Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
+                Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
             // tvOS has no pasteboard.
             #if !os(tvOS)
@@ -478,23 +478,23 @@ struct SourcesLibraryView: View {
                 UIPasteboard.general.string = entry.address
                 #endif
             } label: {
-                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                Label(L10n.text("Copy"), menuIcon: "doc.on.doc")
             }
             #endif
             #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
             if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
                 Button { store.moveSubscription(entry, by: -1) } label: {
-                    Label(L10n.text("Move Up"), systemImage: "arrow.up")
+                    Label(L10n.text("Move Up"), menuIcon: "arrow.up")
                 }
                 .disabled(index == 0)
                 Button { store.moveSubscription(entry, by: 1) } label: {
-                    Label(L10n.text("Move Down"), systemImage: "arrow.down")
+                    Label(L10n.text("Move Down"), menuIcon: "arrow.down")
                 }
                 .disabled(index == store.subscriptions.count - 1)
             }
             #endif
-            Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
 
@@ -536,12 +536,12 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .contextMenu {
                         if signedIn {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), systemImage: "arrow.clockwise") }
+                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
                             Button(role: .destructive) { signOut(provider) } label: {
-                                Label(L10n.text("Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
+                                Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
                             }
                         } else {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), systemImage: "person.crop.circle.badge.plus") }
+                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
                         }
                     }
                     .accessibilityIdentifier("sources.drive." + provider.rawValue)
@@ -555,8 +555,8 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .contextMenu {
-                        Button(L10n.text("Edit Server"), systemImage: "pencil") { editingServer = server }
-                        Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removingServer = server }
+                        Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
+                        Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
                     }
                     .accessibilityIdentifier("sources.server." + server.name)
                 }
@@ -598,7 +598,7 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .contextMenu {
                         if folder.bookmark != nil {
-                            Button(L10n.text("Remove Folder"), systemImage: "trash", role: .destructive) { removingFolder = folder }
+                            Button(L10n.text("Remove Folder"), menuIcon: "trash", role: .destructive) { removingFolder = folder }
                         }
                     }
                     .accessibilityIdentifier("sources.local." + folder.name)
@@ -790,10 +790,10 @@ struct SourcesLibraryView: View {
                 UIPasteboard.general.string = extra.id
                 #endif
             } label: {
-                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                Label(L10n.text("Copy"), menuIcon: "doc.on.doc")
             }
             #endif
-            Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
 
@@ -1529,6 +1529,15 @@ private struct LibraryChip: View {
     let selected: Bool
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
+    private var glass: GlassStyle {
+        let style: GlassStyle = selected ? .regular.tint(.primary.opacity(0.1)) : .regular
+        #if os(iOS)
+        // Interactive glass grows into adjacent filters when pressed (#6193).
+        return style
+        #else
+        return style.interactive()
+        #endif
+    }
     var body: some View {
         Button { if drag?.active != true { action() } } label: {
             Label { Text(title) } icon: { LineIcon(name: symbol, size: 16) }
@@ -1536,7 +1545,7 @@ private struct LibraryChip: View {
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .padding(.horizontal, 14).frame(height: 36)
-                .glassSurface(selected ? .regular.tint(.primary.opacity(0.1)).interactive() : .regular.interactive(), in: Capsule())
+                .glassSurface(glass, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

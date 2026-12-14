@@ -434,6 +434,9 @@ import CoreAudio
     /// The item playing now was repackaged because its picture didn't show (`repackage`, `repackageSegments`), and
     /// `watchRepackagedPicture` follows whether it shows now.
     @ObservationIgnored private var repackagedForPicture = false
+    /// Playlists found to carry HEVC in MPEG-TS ahead of the picture (`checkPictureAhead`) that couldn't be repackaged:
+    /// they open as they are again, and `checkSegmentedPicture` watches their frames as before.
+    @ObservationIgnored private var aheadNotRepackaged: Set<URL> = []
     @ObservationIgnored private var pictureWatch: Task<Void, Never>?
     @ObservationIgnored private var pictureWatchItem: ObjectIdentifier?
     /// Called by the player layer / controller when `isReadyForDisplay` changes, so the waiting backdrop drops on the
@@ -2491,6 +2494,7 @@ import CoreAudio
         #endif
         let item = makeItem(channel, url: url, fetchingFrom: relayed)
         watch(item, channel: channel, url: url, generation: activeGeneration)
+        checkPictureAhead(item, channel: channel, url: url, generation: activeGeneration)
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
@@ -2846,7 +2850,11 @@ import CoreAudio
               ["http", "https"].contains(upstream.scheme) else { return }
         checkingSegments = ObjectIdentifier(item)
         let isAdOrRepair = LiveRepair.upstream(url) != nil
+        // Counted a playlist as the check below counts one, from the start: an address naming "m3u8" without the
+        // extension (`/m3u8/112834`) went by as a file for the half second before the first check, and the waiting
+        // screen made way for a black picture with its sound (#6681).
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
+            || upstream.absoluteString.lowercased().contains("m3u8")
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
@@ -2945,6 +2953,61 @@ import CoreAudio
             }
             self.detachItem(); self.observation = nil
             self.configure(channel, url: url, generation: active)
+        }
+    }
+
+    /// HLS whose MPEG-TS segments carry HEVC never draws in AVPlayer (#292). `checkSegmentedPicture` tells from frames,
+    /// once the item is ready and has played two seconds without one; a slow 4K server took 5 to 20 s to get there over
+    /// a black screen, and the repackaged stream then fetched the same first segment again alongside AVPlayer (#6681).
+    /// The playlist and its first segment's program map are read alongside AVPlayer instead: listing HEVC alone in
+    /// MPEG-TS, the stream opens repackaged at once and AVPlayer's item is let go. One that can't be repackaged opens
+    /// as it was, and its frames are watched as before.
+    private func checkPictureAhead(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
+        let upstream = LiveRepair.upstream(url) ?? url
+        guard !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+              upstream.absoluteString.lowercased().contains("m3u8"), !aheadNotRepackaged.contains(upstream) else { return }
+        Task { [weak self] in
+            guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return }
+            guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
+                  !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
+            self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
+        }
+    }
+
+    private func repackageAhead(_ item: AVPlayerItem, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
+        Diagnostics.shared.record(.warning, "player", "hls lists HEVC in MPEG-TS; repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
+        let position = player.currentTime().seconds
+        if pendingResume == nil, item.status == .readyToPlay, item.duration.isNumeric, position.isFinite, position > 1 {
+            pendingResume = position
+            exactResume = true
+        }
+        // AVPlayer's item is let go: it would go on fetching the segments the repackaging reads too.
+        player.pause(); loading = true; showsPicture = false; pictureReadiness.reset()
+        detachItem(); observation = nil
+        player.replaceCurrentItem(with: nil)
+        repackagingSegments = true
+        retrying(via: "segments")
+        note(L10n.text("Repackaging the video for this device"))
+        Remux.screenCaptured = Self.screenCaptured
+        preparation = Task { [weak self] in
+            var remuxed: URL?
+            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers) }
+            catch { if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "hls not repackaged ahead \(Self.describe(error))") } }
+            guard let self, self.generation == active, !Task.isCancelled else {
+                if let remuxed { Remux.stop(remuxed) }
+                return
+            }
+            self.repackagingSegments = false
+            guard let remuxed else {
+                // Opened again as it was; the frame check decides, as before.
+                self.aheadNotRepackaged.insert(upstream)
+                self.configure(channel, url: url, generation: active)
+                return
+            }
+            self.repackagedForPicture = true
+            self.configure(channel, url: remuxed, generation: active)
+            self.externalSubtitles.playing(remuxed)
+            self.automatic = remuxed
         }
     }
 

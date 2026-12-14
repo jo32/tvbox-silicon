@@ -3075,6 +3075,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你选定的源都无法搜索。";
 "Don't Search This Source" = "不搜索此源";
+"Don't Search These Sources" = "不搜索这些源";
 "Limited" = "已限定";
 "Sources to Search" = "搜索范围";
 "Search Every Source" = "搜索全部源";

@@ -45,7 +45,7 @@ struct MusicVideoButton: View {
     let track: MusicTrack
     var body: some View {
         Button { store.playMusicVideo(video, for: track) } label: {
-            Label(L10n.text("Play Music Video"), systemImage: "music.note.tv")
+            Label(L10n.text("Play Music Video"), menuIcon: "music.note.tv")
         }
         .accessibilityIdentifier("music.playVideo")
     }
@@ -67,7 +67,7 @@ struct MusicVideoMenuItem: View {
                     }
                 }
             } label: {
-                Label(L10n.text("Play Music Video"), systemImage: "music.note.tv")
+                Label(L10n.text("Play Music Video"), menuIcon: "music.note.tv")
             }
             .accessibilityIdentifier("music.row.playVideo")
         }

@@ -3072,6 +3072,7 @@
 "Change" = "변경";
 "None of the sources you chose can be searched." = "선택한 소스 중 검색할 수 있는 소스가 없습니다.";
 "Don't Search This Source" = "이 소스 검색 안 함";
+"Don't Search These Sources" = "이 소스들 검색 안 함";
 "Limited" = "제한됨";
 "Sources to Search" = "검색할 소스";
 "Search Every Source" = "모든 소스 검색";

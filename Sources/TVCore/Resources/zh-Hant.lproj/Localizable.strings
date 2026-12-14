@@ -3072,6 +3072,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你選定的來源都無法搜尋。";
 "Don't Search This Source" = "不搜尋此來源";
+"Don't Search These Sources" = "不搜尋這些來源";
 "Limited" = "已限定";
 "Sources to Search" = "搜尋範圍";
 "Search Every Source" = "搜尋全部來源";
