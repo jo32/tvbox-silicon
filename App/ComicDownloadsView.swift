@@ -39,13 +39,13 @@ struct MangaChapterCacheMenuItems: View {
         if ComicDownloadSupport.allows(comic) {
             if let item = library.item(comic, chapter: chapter?.id) {
                 if item.status == .failed || item.status == .paused {
-                    Button(L10n.text("Retry"), systemImage: "arrow.clockwise") { library.retry(item.id) }
+                    Button(L10n.text("Retry"), menuIcon: "arrow.clockwise") { library.retry(item.id) }
                 }
-                Button(L10n.text(item.status == .completed ? "Remove from Cache" : "Cancel Caching"), systemImage: "trash", role: .destructive) {
+                Button(L10n.text(item.status == .completed ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash", role: .destructive) {
                     library.remove([item.id])
                 }
             } else {
-                Button(L10n.text(chapter == nil ? "Cache" : "Cache Chapter"), systemImage: "arrow.down.circle") {
+                Button(L10n.text(chapter == nil ? "Cache" : "Cache Chapter"), menuIcon: "arrow.down.circle") {
                     library.download(chapter.map { [$0] } ?? [], of: comic, in: chapters)
                 }
             }
@@ -98,16 +98,16 @@ struct MangaChapterCacheButton: View {
         if chapters.isEmpty {
             MangaChapterCacheMenuItems(comic: comic, chapter: nil, chapters: [])
         } else {
-            Button(L10n.text("Select Chapters"), systemImage: "checkmark.circle") { withAnimation(.smooth) { selection = [] } }
-            Button(L10n.text("Cache All"), systemImage: "arrow.down.circle") { library.download(chapters, of: comic, in: chapters) }
+            Button(L10n.text("Select Chapters"), menuIcon: "checkmark.circle") { withAnimation(.smooth) { selection = [] } }
+            Button(L10n.text("Cache All"), menuIcon: "arrow.down.circle") { library.download(chapters, of: comic, in: chapters) }
             let store = MangaStore.shared
             let unread = chapters.filter { !store.isChapterRead($0, of: comic) }
-            Button(L10n.text("Cache Unread"), systemImage: "arrow.down.circle.dotted") { library.download(unread, of: comic, in: chapters) }
+            Button(L10n.text("Cache Unread"), menuIcon: "arrow.down.circle.dotted") { library.download(unread, of: comic, in: chapters) }
                 .disabled(unread.isEmpty)
         }
         if library.comic(id: comic.identity) != nil {
             Divider()
-            Button(L10n.text("Cached Chapters"), systemImage: "books.vertical") {
+            Button(L10n.text("Cached Chapters"), menuIcon: "books.vertical") {
                 let id = comic.identity
                 openRoute?(Route { AnyView(ComicDownloadedComicView(id: id)) })
             }
@@ -362,7 +362,7 @@ private struct ComicCachedSection: View {
                 }
                 .glassRow()
                 .contextMenu {
-                    Button(L10n.text("Delete from Cache"), systemImage: "trash", role: .destructive) { library.remove(comic: entry.id) }
+                    Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove(comic: entry.id) }
                 }
             }
         }
@@ -513,7 +513,7 @@ private struct ComicCachedChapterRow: View {
         }
         .glassRow()
         .contextMenu {
-            Button(L10n.text("Delete from Cache"), systemImage: "trash", role: .destructive) { ComicDownloadLibrary.shared.remove([item.id]) }
+            Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { ComicDownloadLibrary.shared.remove([item.id]) }
         }
     }
 }

@@ -40,7 +40,9 @@ globalThis.catDartServerPort = () => messagesPort;
 // read that drive; `set` hands a renewed sign-in back. Any other key is the bundle's own value, kept in its profile.
 // Mirrored in the app's prelude.js and ScriptHost/host.mjs.
 const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
-    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization',
+    // The viewer's Yingxia account (read-only), under its own question.
+    'yingxia_tier', 'yingxia_points', 'yingxia_telegram_id', 'yingxia_skus']);
 let drives = {};
 const envFile = path.join(process.env.NODE_PATH || '.', 'yingxia-env.json');
 function ownValues() { try { return JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { return {}; } }

@@ -88,7 +88,8 @@ import TVCore
     @discardableResult func install(_ tap: MusicAudioTap, on item: AVPlayerItem, url: URL) async -> Bool {
         let tapped = await tap.install(on: item)
         reached(item, tapped)
-        if tapped { Diagnostics.shared.record(.info, "music", "sound: on (\(settings.equalizer ? settings.preset ?? "custom" : "no equalizer")\(settings.effectsOn ? ", effects" : "")\(settings.levelling ? ", leveling" : "")\(settings.crossfade ? ", crossfade" : ""))") }
+        // A neutral tap (Sound off: only placing a FLAC stream's seeks) is no sound setting.
+        if tapped, settings.processes { Diagnostics.shared.record(.info, "music", "sound: on (\(settings.equalizer ? settings.preset ?? "custom" : "no equalizer")\(settings.effectsOn ? ", effects" : "")\(settings.levelling ? ", leveling" : "")\(settings.crossfade ? ", crossfade" : ""))") }
         if tapped { await prepareLevel(tap, item: item, url: url) }
         return tapped
     }

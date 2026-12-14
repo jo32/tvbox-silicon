@@ -440,11 +440,18 @@ struct MangaReaderView: View {
                                goBack: { model.dismissFailure() }, backTitle: L10n.text("Cancel"))
                         .padding().environment(\.colorScheme, .dark)
                 } else if slowOpen, model.opening {
-                    Color.black.ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView().tint(.white).appControlSize(.large)
-                        MangaWaitNote().padding(.horizontal, 32)
+                    // It covers the pages, whose tap shows the controls, so it takes that tap itself: Close stays in reach
+                    // while a site keeps the chapter waiting (a rate-limited source answers a minute a request, and an open
+                    // may take up to three), where the reader could not be left at all (#6365).
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        VStack(spacing: 16) {
+                            ProgressView().tint(.white).appControlSize(.large)
+                            MangaWaitNote().padding(.horizontal, 32)
+                        }
                     }
+                    .contentShape(.rect)
+                    .onTapGesture { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } }
                 }
             } else if let failure = model.failure {
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
@@ -1349,18 +1356,18 @@ private struct MangaReaderChrome: View {
                     model.mode = mode
                     model.target = position
                 })) {
-                    ForEach(MangaReaderMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(MangaReaderMode.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
                 }
                 Section {
                     Toggle(L10n.text(model.mode.paged ? "Auto Turn Pages" : "Auto Scroll"),
-                           systemImage: model.autoAdvance ? "pause.fill" : "play.fill",
+                           menuIcon: model.autoAdvance ? "pause.fill" : "play.fill",
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
                 if MangaPageUpscaling.available {
                     Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
-                        Label(L10n.text("Upscale Pages"), systemImage: "wand.and.sparkles")
+                        Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
                     }
                 }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
@@ -1530,20 +1537,20 @@ private struct MangaPageOptions: View {
     @State private var store = MangaStore.shared
     var body: some View {
         // Paged reading only: the vertical column keeps a spread whole across its width.
-        Toggle(L10n.text("Split Wide Pages"), systemImage: "rectangle.split.2x1", isOn: $store.splitsSpreads)
+        Toggle(L10n.text("Split Wide Pages"), menuIcon: "rectangle.split.2x1", isOn: $store.splitsSpreads)
             .disabled(!model.mode.paged)
         // Facing pages in a landscape view (#3844), and whether the first page stands alone so the printed spreads pair.
-        Toggle(L10n.text("Two Pages in Landscape"), systemImage: "book.pages", isOn: $store.pagesSideBySide)
+        Toggle(L10n.text("Two Pages in Landscape"), menuIcon: "book.pages", isOn: $store.pagesSideBySide)
             .disabled(!model.mode.paged)
-        Toggle(L10n.text("First Page Alone"), systemImage: "rectangle.portrait", isOn: $store.coverAlone)
+        Toggle(L10n.text("First Page Alone"), menuIcon: "rectangle.portrait", isOn: $store.coverAlone)
             .disabled(!model.mode.paged || !store.pagesSideBySide)
-        Toggle(L10n.text("Trim Margins"), systemImage: "crop", isOn: Binding(get: { store.trimsMargins }, set: { trim in
+        Toggle(L10n.text("Trim Margins"), menuIcon: "crop", isOn: Binding(get: { store.trimsMargins }, set: { trim in
             // Trimmed pages are shorter in the vertical column: stay on the same page.
             let position = model.position
             store.trimsMargins = trim
             if !model.mode.paged { model.target = position }
         }))
-        Button(L10n.text("Page Adjustments"), systemImage: "sun.max") { adjust() }
+        Button(L10n.text("Page Adjustments"), menuIcon: "sun.max") { adjust() }
     }
 }
 
@@ -1610,7 +1617,7 @@ private struct MangaBookmarkToggle: View {
     @State private var store = MangaStore.shared
     var body: some View {
         let chapter = model.position.chapter
-        Toggle(L10n.text("Bookmark Chapter"), systemImage: "bookmark", isOn: Binding(
+        Toggle(L10n.text("Bookmark Chapter"), menuIcon: "bookmark", isOn: Binding(
             get: { store.isBookmarked(model.chapterID(chapter), of: model.comic) },
             set: { _ in if model.chapters.indices.contains(chapter) { store.toggleBookmark(model.chapters[chapter], at: chapter, of: model.comic) } }))
     }
@@ -1661,7 +1668,7 @@ private struct MangaChapterPicker: View {
             store.toggleChapterRead(chapter, of: model.comic)
         }
         if index > 0 {
-            Button(L10n.text("Mark as Read Up to Here"), systemImage: "text.badge.checkmark") {
+            Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
                 withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
             }
         }

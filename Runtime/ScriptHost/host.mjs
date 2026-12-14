@@ -238,7 +238,9 @@ const local = {
 // the answer, and the app asks the viewer whether this subscription may read that drive; `set` hands a renewed sign-in
 // back. Any other key is the source's own value, kept like `local`. Mirrored in the app's prelude.js and worker.mjs.
 const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
-    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization',
+    // The viewer's Yingxia account (read-only), under its own question.
+    'yingxia_tier', 'yingxia_points', 'yingxia_telegram_id', 'yingxia_skus']);
 // The starting call's sign-ins: a drpy spider's init() may read `ENV` too.
 let drives = takeCookies(input.drives), driveRequests = new Set(), driveUpdates = {};
 const ENV = Object.freeze({
