@@ -247,6 +247,16 @@ struct MPVSurface: View {
     var body: some View { MPVLayerHost(layer: playback.layer) }
 }
 
+extension MPVLayerView {
+    /// mpv's subtitle layer on the Mac and Apple TV (`vo_avfoundation`'s "mpv-osd", over the picture) takes the display
+    /// layer's size only when the video starts, but mpv draws every subtitle for the size the display layer has now.
+    /// After the view changed size (the window fitted to the picture, full screen, a drag), the new drawing was squeezed
+    /// into the old rectangle at the old corner, so a centred subtitle showed off centre and too small or too large.
+    static func fitSubtitleLayer(of displayLayer: CALayer) {
+        for layer in displayLayer.sublayers ?? [] where layer.name == "mpv-osd" { layer.frame = displayLayer.bounds }
+    }
+}
+
 #if canImport(UIKit)
 final class MPVLayerView: UIView {
     let displayLayer: AVSampleBufferDisplayLayer
@@ -262,6 +272,7 @@ final class MPVLayerView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         displayLayer.frame = bounds
+        MPVLayerView.fitSubtitleLayer(of: displayLayer)
         CATransaction.commit()
     }
 }
@@ -287,6 +298,7 @@ final class MPVLayerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         displayLayer.frame = bounds
+        MPVLayerView.fitSubtitleLayer(of: displayLayer)
         CATransaction.commit()
     }
 }
