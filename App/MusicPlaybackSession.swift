@@ -15,6 +15,8 @@ typealias MusicTrack = TVCore.MusicTrack
     #if DEBUG && !os(tvOS)
     /// `-qaNowPlayingCycles` has run (it runs once).
     private static var qaCycled = false
+    /// `-qaMusicPauseAfter` has run (it runs once).
+    private static var qaPaused = false
     #endif
     enum Phase: Equatable {
         case idle
@@ -522,6 +524,16 @@ typealias MusicTrack = TVCore.MusicTrack
         if UserDefaults.standard.bool(forKey: "qaMusicPresent") { presentsPlayer = true }
         // `-qaNowPlayingCycles <n>` then closes and opens it again n times (6 s open, 7 s closed) and leaves it closed, to see
         // that a style lets its memory go when the player closes. Once per launch.
+        // `-qaMusicPauseAfter <s>` pauses the song that many seconds after it is set, with Now Playing open (#6432). Once.
+        let pauseAfter = UserDefaults.standard.double(forKey: "qaMusicPauseAfter")
+        if pauseAfter > 0, !Self.qaPaused {
+            Self.qaPaused = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(pauseAfter))
+                print("[qa] pause")
+                pause()
+            }
+        }
         let cycles = UserDefaults.standard.integer(forKey: "qaNowPlayingCycles")
         if cycles > 0, !Self.qaCycled {
             Self.qaCycled = true

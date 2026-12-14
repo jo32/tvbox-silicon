@@ -85,6 +85,8 @@ struct AssistantPanel: View {
         .sheet(isPresented: $assistant.showsSettings, onDismiss: { assistant.prepare() }) {
             NavigationStack {
                 AssistantSettingsView()
+                    // Its Model row is a route link: without the routes in this stack, tapping it did nothing (#6498).
+                    .routeDestinations()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { assistant.showsSettings = false } }
                     }
