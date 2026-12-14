@@ -372,7 +372,7 @@ public actor NovelBooks {
         let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
         let book = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: url, name: parsed.title, author: parsed.author,
-                             kind: parsed.format.rawValue.uppercased(), wordCount: "\(parsed.chapters.count)")
+                             kind: parsed.format.rawValue.uppercased())
         let folder = Self.localFolder(book)
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
