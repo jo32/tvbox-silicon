@@ -33,10 +33,11 @@ public enum Remux {
     }
 
     /// Whether repackaging shows a picture AVPlayer can't decode in the file itself, from its sample entries:
-    /// HEVC that an MP4 tags `hev1` (`dvhe`) plays inside HLS as it is, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
+    /// HEVC that an MP4 tags `hev1` (`dvhe`) and H.264 tagged `avc3` (its parameter sets inside the stream, which
+    /// AVPlayer plays as sound alone, #6633) play inside HLS as they are, and VP9 and ByteVC2 (`bvc2`, Hongguo, #957)
     /// are converted. AV1 isn't, as FFmpeg here has no decoder for it.
     public static func showsPicture(_ codecs: [String]) -> Bool {
-        !codecs.isEmpty && codecs.allSatisfy { ["hev1", "dvhe", "vp09", "bvc2"].contains($0) }
+        !codecs.isEmpty && codecs.allSatisfy { ["hev1", "dvhe", "avc3", "vp09", "bvc2"].contains($0) }
     }
 
     /// Opens the file and returns the address of its HLS master playlist on a loopback server. `subtitles`, the

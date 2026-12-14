@@ -3109,6 +3109,21 @@ private struct PluginFocusLift<Label: View>: View {
 }
 #endif
 
+/// The details the last few pushed video pages loaded, by the page (`Route`) that showed them. A page that SwiftUI
+/// builds again for the same place on its stack finds them here (`VideoDetailView.loadDetail`); a page pushed anew
+/// is another route and loads afresh. Memory only, and only the last few.
+@MainActor final class LoadedDetails {
+    static let shared = LoadedDetails()
+    private static let limit = 6
+    private var entries: [(page: UUID, id: String, video: Video)] = []
+    func video(page: UUID, id: String) -> Video? { entries.last { $0.page == page && $0.id == id }?.video }
+    func keep(_ video: Video, page: UUID, id: String) {
+        entries.removeAll { $0.page == page && $0.id == id }
+        entries.append((page, id, video))
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    }
+}
+
 private extension PluginColor {
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 }
@@ -3124,6 +3139,7 @@ struct VideoDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.routePage) private var routePage
     let video: Video
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
@@ -3291,7 +3307,7 @@ struct VideoDetailView: View {
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
             if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
-            if detail == nil { await loadDetail() }
+            if detail == nil { await loadDetail(keptForPage: true) }
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
             // several waits on its cover for the viewer to choose the line and episode (#260).
@@ -3643,20 +3659,26 @@ struct VideoDetailView: View {
             MediaBadgeRow(badges: badges, size: size).transition(.opacity).accessibilityIdentifier("detail.mediaBadges")
         }
     }
-    private func loadDetail() async {
+    /// `keptForPage`: the page was built again on a stack it never left (Apple TV builds a tab's pages again when the
+    /// viewer returns to the tab, after Change Source's search say): it shows the details it had at once, instead of
+    /// waiting seconds on its backdrop for the source again, behind the searches still finishing (#6512).
+    private func loadDetail(keptForPage: Bool = false) async {
         guard !busy else { return }
         busy = true; error = nil
         defer { busy = false }
         do {
+            let kept = keptForPage ? routePage.flatMap { LoadedDetails.shared.video(page: $0, id: video.id) } : nil
             #if DEBUG
             // `-qaDetailDelay <seconds>`: holds the details back, to see the page while they load.
             let delay = UserDefaults.standard.double(forKey: "qaDetailDelay")
-            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+            if delay > 0, kept == nil { try await Task.sleep(for: .seconds(delay)) }
             #endif
-            let value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4)
+            let value: Video
+            if let kept { value = kept } else { value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4) }
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
+            if let routePage { LoadedDetails.shared.keep(value, page: routePage, id: video.id) }
             // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
             // drop the match and let the next one try, while another match is left. A config-center entry
             // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
