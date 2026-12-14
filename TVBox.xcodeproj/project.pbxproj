@@ -311,13 +311,16 @@
 		58184E994A1229911DDBE655 /* TraktAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99D353DE6936BBA25B42F575 /* TraktAccountView.swift */; };
 		58345E4F9A5FDF757CFB320A /* WatchNowPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70E10B1B4ED09D544D6F679 /* WatchNowPhone.swift */; };
 		58651FDAD9A850727FE2F3EF /* NovelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74141D324E35BE13394BC0C /* NovelView.swift */; };
+		588B8581E91D4617E0AB0045 /* MusicSourcePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */; };
 		58C0162322E0B17F1652E0AD /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = A3012FC04D8DAD058B1A5168 /* ThirdPartyNotices.txt */; };
 		5972E5BF7D8E5DAC27B79C74 /* MusicSoundController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0993E87C795EC623556B42 /* MusicSoundController.swift */; };
 		598C9B1ACA758778E88E48D5 /* DiscoverDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28110209CF4DBB819A2F3C74 /* DiscoverDetailView.swift */; };
 		59953BBDD74AED0A292F7079 /* CloudDriveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE19E104EAA6C4F620B8E53 /* CloudDriveView.swift */; };
+		5995611643B91AEA56989C66 /* MenuIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */; };
 		59C851CFBE6C3D360E2E50EB /* ProTestFlightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 252736119A397302F14C9EFF /* ProTestFlightView.swift */; };
 		5A35A93E4B49E93E47D2B329 /* SubscriptionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365A964FC0498458DC21A262 /* SubscriptionTools.swift */; };
 		5A4FC0AD480850C4C4570694 /* PlayerChannels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4764F84335D39C05AED00CE9 /* PlayerChannels.swift */; };
+		5A635A4BABB2890EF4222349 /* MusicSourcePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */; };
 		5B29979EF360C9A35BBA1E91 /* NovelReadAloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50AA43F0C76F5E420AA2B692 /* NovelReadAloud.swift */; };
 		5BEE74D894C2F889A6A7949E /* LANAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA522F6B4A42DB4D1BBBF67 /* LANAddView.swift */; };
 		5C819E98159B4FA7CDE14AAE /* turntable.glb in Resources */ = {isa = PBXBuildFile; fileRef = B099EC5950AF39FBB5C59579 /* turntable.glb */; };
@@ -371,6 +374,7 @@
 		6B19C21CB98BD356D5A556AD /* MusicLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443531DCE3BCB454CB9E6C81 /* MusicLyricsSettings.swift */; };
 		6B46748D2AE1F84EC428A728 /* PlaybackHistoryLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */; };
 		6B5A97E3471CFF8086F15EB7 /* JNA-Apache2.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8320284C7FB9590C44BA7102 /* JNA-Apache2.txt */; };
+		6B7F62BD32642222DBB880E6 /* MenuIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */; };
 		6B8A35576F3B6D86ACA87047 /* Unicorn-LGPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77D75493765469B6134467AE /* Unicorn-LGPL2.txt */; };
 		6B940ABF210E7EE756826526 /* OpenJDK-assembly-exception.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4EF42E1957EFE569C0D2CF7D /* OpenJDK-assembly-exception.txt */; };
 		6BD7887B6DFF159358B27ACD /* CatalogDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C093554D3863FDB5D2E832B5 /* CatalogDanmakuView.swift */; };
@@ -393,6 +397,7 @@
 		6FB75A9CED5DEEB931AD0C9A /* MusicRemoteControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E59EDBC7BE62078557E781 /* MusicRemoteControl.swift */; };
 		702A98ADFF112DDE2E511770 /* NovelCurlPager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D31855DC36A1B684385C847 /* NovelCurlPager.swift */; };
 		708C9C339893A13DE74FE7F8 /* SubtitleSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30744245D01C4D31B1F3ABD8 /* SubtitleSourcesView.swift */; };
+		709CDEEB8CD2791A63512C1A /* MenuIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */; };
 		70A835B3027D81B56F84AFB0 /* IncognitoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300033CEF326C4654411FF58 /* IncognitoViews.swift */; };
 		70B48A39092E072A62780B4B /* AppTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC8C059656D8F78B93B761F /* AppTools.swift */; };
 		7142A1BCD94E8F10E0C623B5 /* PlayerEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */; };
@@ -594,6 +599,7 @@
 		B0675D68D2918DFC4750A891 /* MusicLocalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53C537A54BA19973BBCA27A2 /* MusicLocalViews.swift */; };
 		B0AA965C1DB5AA7CF03E9415 /* SitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75124CC2471CF95C1FFB168A /* SitesView.swift */; };
 		B0AB7271FF6CC731DABEAA5B /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 8EA338728EE21139C4338309 /* AppShortcuts.strings */; };
+		B12F33A03E2B22E55091BBD1 /* MusicSourcePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */; };
 		B13EACE55DE94A531B1A4F60 /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D3CE0B68B0F030C83B0A18 /* AppIcons.swift */; };
 		B19C911614DB05B3AA69F7FF /* HeroCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B93943A92248AD063A7AE4 /* HeroCover.swift */; };
 		B19F7759D04CE58A64304EF8 /* WebSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 367AD12D73554C3C3667315D /* WebSignInView.swift */; };
@@ -944,9 +950,11 @@
 		25D401A19935F932FB027BBC /* MusicLikeCurrentButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicLikeCurrentButton.swift; sourceTree = "<group>"; };
 		26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanmakuServiceSettingsView.swift; sourceTree = "<group>"; };
 		28110209CF4DBB819A2F3C74 /* DiscoverDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverDetailView.swift; sourceTree = "<group>"; };
+		29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicSourcePages.swift; sourceTree = "<group>"; };
 		2A16B4FE6CB6B1946969D5BE /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdater.swift; sourceTree = "<group>"; };
 		2B0131105AAF88C36366936A /* MusicNowPlayingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicNowPlayingScreen.swift; sourceTree = "<group>"; };
+		2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuIcons.swift; sourceTree = "<group>"; };
 		2D1010816125FBC3792AF838 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		2ED57FDB5FE38775489E734B /* HeroCover.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = HeroCover.metal; sourceTree = "<group>"; };
 		300033CEF326C4654411FF58 /* IncognitoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncognitoViews.swift; sourceTree = "<group>"; };
@@ -1375,6 +1383,7 @@
 				6FF91FA9A33437C335253F10 /* MangaView.swift */,
 				8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */,
 				6858B2841CFD277A56DB119C /* MemberCard.swift */,
+				2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */,
 				08D7BF6713A8519BEED17EE3 /* MobilePlayer.swift */,
 				25859CA4F71FAAD347B667B7 /* MobilePlayerKeyboard.swift */,
 				31D1816B8ED53D49478FD843 /* MoreView.swift */,
@@ -1414,6 +1423,7 @@
 				EC43421CD9C5C23AE1C44EF3 /* MusicSongPicker.swift */,
 				AC0993E87C795EC623556B42 /* MusicSoundController.swift */,
 				5DB59D963ECABD8537B7F95D /* MusicSoundView.swift */,
+				29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */,
 				0FE00032BA1C8DC6A8597F75 /* MusicStudioSkin.swift */,
 				BF5733BA144503E76421BCFD /* MusicTVPlayer.swift */,
 				66DF697EACE4307031398E5A /* MusicTVScreen.swift */,
@@ -1717,6 +1727,7 @@
 			buildConfigurationList = 69187C92E06B41B0817552F3 /* Build configuration list for PBXNativeTarget "TVBox-iOS" */;
 			buildPhases = (
 				7E0F3B0D6BC3E391D1F6A374 /* Embed Dandanplay API configuration */,
+				6A6B17537EEB0D21135BC04D /* Require the private-script key vault (release builds) */,
 				FF62FD0D84F10E3C607D716E /* Sources */,
 				AEDE346CFFADBAE2169B12A1 /* Resources */,
 				E94BC2A1C955B6F2E58D19BE /* Frameworks */,
@@ -1744,6 +1755,7 @@
 			buildConfigurationList = 429EE12CD839980B47636EAD /* Build configuration list for PBXNativeTarget "TVBox-macOS" */;
 			buildPhases = (
 				DD18DA320E499D9BCF308EE1 /* Embed Dandanplay API configuration */,
+				FC4F00222AD260CC1DC540E4 /* Require the private-script key vault (release builds) */,
 				38AA9476BEF00D4E183306B5 /* Check the bundled Java host */,
 				DE668986064D1052747B0516 /* Sources */,
 				330684913FA5953506D1EE47 /* Resources */,
@@ -1808,6 +1820,7 @@
 			buildConfigurationList = DAA4895E5FBCBEE93E8522D9 /* Build configuration list for PBXNativeTarget "TVBox-tvOS" */;
 			buildPhases = (
 				9C7766533080E9B0AC54B9CD /* Embed Dandanplay API configuration */,
+				1B1015F9365290310F96C140 /* Require the private-script key vault (release builds) */,
 				3045AC51AD346EA9FB246FE5 /* Sources */,
 				28C5970E177A56CF0613AE10 /* Resources */,
 				42CF7C28FA76A27C0C01C499 /* Frameworks */,
@@ -2032,6 +2045,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		1B1015F9365290310F96C140 /* Require the private-script key vault (release builds) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Require the private-script key vault (release builds)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = Release ]; then \"$SRCROOT/Scripts/generate-script-vault.sh\" --check >/dev/null || { echo \"error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)\" >&2; exit 1; }; fi";
+		};
 		38AA9476BEF00D4E183306B5 /* Check the bundled Java host */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -2072,6 +2104,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\nRUNTIME=\"$SRCROOT/build/AppleRuntime/$PLATFORM_NAME\"\ntest -f \"$RUNTIME/lib/libTVAppleRuntime.a\"\n\"$SRCROOT/Scripts/check-java-host.sh\" \"$RUNTIME/Resources/JavaHost/host.jar\"\n\"$SRCROOT/Scripts/check-apple-runtime.sh\" \"$RUNTIME\"\nrsync -a --delete \"$RUNTIME/Resources/lib/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/lib/\"\nrsync -a --delete \"$RUNTIME/Resources/JavaHost/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/JavaHost/\"\n";
+		};
+		6A6B17537EEB0D21135BC04D /* Require the private-script key vault (release builds) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Require the private-script key vault (release builds)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = Release ]; then \"$SRCROOT/Scripts/generate-script-vault.sh\" --check >/dev/null || { echo \"error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)\" >&2; exit 1; }; fi";
 		};
 		7E0F3B0D6BC3E391D1F6A374 /* Embed Dandanplay API configuration */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -2225,6 +2276,25 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/Scripts/embed-apple-python.sh\"";
 		};
+		FC4F00222AD260CC1DC540E4 /* Require the private-script key vault (release builds) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Require the private-script key vault (release builds)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = Release ]; then \"$SRCROOT/Scripts/generate-script-vault.sh\" --check >/dev/null || { echo \"error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)\" >&2; exit 1; }; fi";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -2335,6 +2405,7 @@
 				EDD3261631B6FBC08D941C71 /* MediaBadgeViews.swift in Sources */,
 				01E0A74FCCB0D27678D4CAE5 /* MediaTools.swift in Sources */,
 				5E0A739AAF2AA786DBC9E023 /* MemberCard.swift in Sources */,
+				5995611643B91AEA56989C66 /* MenuIcons.swift in Sources */,
 				74CAE612DB09FB67343FE8B4 /* MobilePlayer.swift in Sources */,
 				A08A0C19F92F97F51356A06C /* MobilePlayerKeyboard.swift in Sources */,
 				3ED898D04E49F78F4DD57109 /* MoreView.swift in Sources */,
@@ -2372,6 +2443,7 @@
 				688C3311D6737088C2703EC4 /* MusicSongPicker.swift in Sources */,
 				5972E5BF7D8E5DAC27B79C74 /* MusicSoundController.swift in Sources */,
 				7DBF70209DB185BE07C82FA4 /* MusicSoundView.swift in Sources */,
+				588B8581E91D4617E0AB0045 /* MusicSourcePages.swift in Sources */,
 				1A4FD4F9B7B6A668135B386C /* MusicStudioSkin.swift in Sources */,
 				80FEC451B80F610A45D9D139 /* MusicTVPlayer.swift in Sources */,
 				1B07B20D202CF846C1709988 /* MusicTVScreen.swift in Sources */,
@@ -2613,6 +2685,7 @@
 				DA89C57B52F8C8FF97E87600 /* MediaBadgeViews.swift in Sources */,
 				9534B47F3A03859E20FAA1C1 /* MediaTools.swift in Sources */,
 				3C61E485B73CBA13B9C441D3 /* MemberCard.swift in Sources */,
+				6B7F62BD32642222DBB880E6 /* MenuIcons.swift in Sources */,
 				633726D6D289775DF1910809 /* MobilePlayer.swift in Sources */,
 				41947E313A2EF1F270864F02 /* MobilePlayerKeyboard.swift in Sources */,
 				545F29F3323EB776FED1A94E /* MoreView.swift in Sources */,
@@ -2650,6 +2723,7 @@
 				69D29F07E068DDE2F8779230 /* MusicSongPicker.swift in Sources */,
 				A67B63E00D775906EFA92E69 /* MusicSoundController.swift in Sources */,
 				8BFDFC33720EF08AE5AB71DB /* MusicSoundView.swift in Sources */,
+				5A635A4BABB2890EF4222349 /* MusicSourcePages.swift in Sources */,
 				FC1415227BEA5EB0F4F56511 /* MusicStudioSkin.swift in Sources */,
 				7EF594A9192339C8A03FB054 /* MusicTVPlayer.swift in Sources */,
 				F2B94D8E8A07F399F14CF5EC /* MusicTVScreen.swift in Sources */,
@@ -2854,6 +2928,7 @@
 				B54790B99E4F16ED4117A3F1 /* MediaBadgeViews.swift in Sources */,
 				CB7B213A62876D06B4A452A1 /* MediaTools.swift in Sources */,
 				275BDA8CFC2A2E03B4CEC397 /* MemberCard.swift in Sources */,
+				709CDEEB8CD2791A63512C1A /* MenuIcons.swift in Sources */,
 				7F3C4D27F233572323FAA9A4 /* MobilePlayer.swift in Sources */,
 				66C02BCC212FB53FC37DBDB3 /* MobilePlayerKeyboard.swift in Sources */,
 				0120B7D5C3369E0579B5D973 /* MoreView.swift in Sources */,
@@ -2891,6 +2966,7 @@
 				20DDBE498BE1D81F17971C2F /* MusicSongPicker.swift in Sources */,
 				E2B117EF55D0E23340774F0A /* MusicSoundController.swift in Sources */,
 				C4230931999A94E1CD38F103 /* MusicSoundView.swift in Sources */,
+				B12F33A03E2B22E55091BBD1 /* MusicSourcePages.swift in Sources */,
 				1A368B591327B652A6816610 /* MusicStudioSkin.swift in Sources */,
 				55C41E0E739A11AA44235092 /* MusicTVPlayer.swift in Sources */,
 				2A9680486C1F040EA193F12E /* MusicTVScreen.swift in Sources */,
@@ -3095,7 +3171,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 89;
+				CURRENT_PROJECT_VERSION = 90;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -3121,7 +3197,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.8.50;
+				MARKETING_VERSION = 1.8.51;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -3373,7 +3449,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 89;
+				CURRENT_PROJECT_VERSION = 90;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -3393,7 +3469,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.8.50;
+				MARKETING_VERSION = 1.8.51;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-dynamic-actor-isolation";

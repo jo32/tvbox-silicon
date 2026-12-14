@@ -29,6 +29,11 @@
 "Main, backup, shared by a friend" = "Main, backup, shared by a friend";
 "Subscription URL (TVBox JSON, M3U or TXT)" = "Subscription URL (TVBox JSON, M3U or TXT)";
 "Subscription URL" = "Subscription URL";
+"Mute checks from “%@”?" = "Mute checks from “%@”?";
+"Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load.";
+"Mute for 10 Minutes" = "Mute for 10 Minutes";
+"Mute for 1 Hour" = "Mute for 1 Hour";
+"Don't Mute" = "Don't Mute";
 "Save and Refresh" = "Save and Refresh";
 "Use Default URL" = "Use Default URL";
 "Current subscription: %@" = "Current subscription: %@";
@@ -508,6 +513,7 @@
 "Bilibili Live could not be reached. Try again later." = "Bilibili Live could not be reached. Try again later.";
 "Quality" = "Quality";
 "Audio Quality" = "Audio Quality";
+"Default Audio Quality" = "Default Audio Quality";
 "Auto" = "Auto";
 "LIVE" = "LIVE";
 
@@ -1490,7 +1496,7 @@
 "This file is not an LX Music source." = "This file is not an LX Music source.";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu).";
 "The LX Music source did not start: %@" = "The LX Music source did not start: %@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels above, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels above, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.";
 "Added “%@”." = "Added “%@”.";
 "Remove “%@”" = "Remove “%@”";
 "Add from Address" = "Add from Address";
@@ -1505,7 +1511,7 @@
 "This extension plays songs through an LX Music source. Add one in Music Settings." = "This extension plays songs through an LX Music source. Add one in Music Settings.";
 "None of your LX Music sources plays this song's catalog." = "None of your LX Music sources plays this song's catalog.";
 "This extension asks an LX Music source for something Yingxia doesn't support." = "This extension asks an LX Music source for something Yingxia doesn't support.";
-"Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust." = "Scripts in the Listenify music extension format. Their charts and playlists show on the Music page and their songs in Music search; songs play from what the extension gives, or through your LX Music sources when it asks for one. Yingxia includes none: add only extensions you trust.";
+"Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust." = "Add a Listenify extension (.js) or a single musicdl Python source file (.py). Folders aren't supported. You can paste a direct link or a GitHub file link. Extensions can add charts, playlists and search results. Some use your LX Music sources for playback. Yingxia includes no extensions. Only add scripts you trust.";
 "Douban Hot Lists" = "Douban Hot Lists";
 "Douban Hot Movies" = "Douban Hot Movies";
 "Douban Hot Series" = "Douban Hot Series";
@@ -2060,6 +2066,7 @@
 "No book source lists yet." = "No book source lists yet.";
 "No search" = "No search";
 "No source found “%@”. Try a shorter title, or the author's name." = "No source found “%@”. Try a shorter title, or the author's name.";
+"%lld new chapters" = "%lld new chapters";
 "Not started" = "Not started";
 "Novels" = "Novels";
 "Novels shows while a Legado book source list is among your subscriptions." = "Novels shows while a Legado book source list is among your subscriptions.";
@@ -2246,7 +2253,7 @@
 "Subscription address updated." = "Subscription address updated.";
 "File" = "File";
 "Yingxia keeps its own copy of this file. Later changes to the original don't reach the app; open it again to update it." = "Yingxia keeps its own copy of this file. Later changes to the original don't reach the app; open it again to update it.";
-"Added the LX Music source “%@”. Music plays songs through it; manage it in Music Settings › LX Music Sources." = "Added the LX Music source “%@”. Music plays songs through it; manage it in Music Settings › LX Music Sources.";
+"Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music." = "Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music.";
 "This address is now an LX Music source. Add it again to play music through it." = "This address is now an LX Music source. Add it again to play music through it.";
 "Use This Source" = "Use This Source";
 "“%@” is already added." = "“%@” is already added.";
@@ -3054,6 +3061,11 @@
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
+"Exact Titles" = "Exact Titles";
+"Fuzzy Match" = "Fuzzy Match";
+"No Exact Matches" = "No Exact Matches";
+"No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.";
+"Show All Results" = "Show All Results";
 "View Options" = "View Options";
 "Leave Out Unticked" = "Leave Out Unticked";
 "Only Ticked" = "Only Ticked";
@@ -3218,6 +3230,11 @@
 "The source no longer offers this quality for this episode." = "The source no longer offers this quality for this episode.";
 "Try Another Line" = "Try Another Line";
 "Another import or refresh is running. Try again when it finishes." = "Another import or refresh is running. Try again when it finishes.";
+"Double-Tap Zoom" = "Double-Tap Zoom";
+"Preload Pages" = "Preload Pages";
+"Page Performance" = "Page Performance";
+"Warmth" = "Warmth";
+"Page Adjustments" = "Page Adjustments";
 "Split Wide Pages" = "Split Wide Pages";
 "Trim Margins" = "Trim Margins";
 "Two Pages in Landscape" = "Two Pages in Landscape";
@@ -3479,6 +3496,7 @@
 "Fine Playback Speed" = "Fine Playback Speed";
 "Offer 0.1× steps from 0.5× to 2× in the player and here." = "Offer 0.1× steps from 0.5× to 2× in the player and here.";
 "Dark Theme" = "Dark Theme";
+"Always Show Status Bar" = "Always Show Status Bar";
 "Text Color" = "Text Color";
 "Page Color" = "Page Color";
 "Black" = "Black";
@@ -3976,3 +3994,69 @@
 "Unread" = "Unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
+"Music Sources" = "Music Sources";
+"%lld servers" = "%lld servers";
+"LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
+"LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";
+
+/* Spider Sources and music source pages */
+"Music Source" = "Music Source";
+"Video Source" = "Video Source";
+"Use As %@" = "Use As %@";
+"Use As" = "Use As";
+"A source marked as a music source plays in the music player, its songs show in Music search and its charts on the Music page, and it plays songs the channels and LX Music sources can't. Touch and hold any source on the Sources page and choose Use As." = "A source marked as a music source plays in the music player, its songs show in Music search and its charts on the Music page, and it plays songs the channels and LX Music sources can't. Touch and hold any source on the Sources page and choose Use As.";
+"No Music Sources Yet" = "No Music Sources Yet";
+"Suggested" = "Suggested";
+"Named like music sources. Add one to use its search and charts in Music." = "Named like music sources. Add one to use its search and charts in Music.";
+"Stop Using “%@” for Music" = "Stop Using “%@” for Music";
+"Charts" = "Charts";
+"Plays Songs" = "Plays Songs";
+"Use As Video Source" = "Use As Video Source";
+"Remove from Music" = "Remove from Music";
+"Use “%@” for Music" = "Use “%@” for Music";
+"Choose File…" = "Choose File…";
+"No LX Music Sources Yet" = "No LX Music Sources Yet";
+"Add Source…" = "Add Source…";
+"Asked in This Order" = "Asked in This Order";
+"Add LX Music Source" = "Add LX Music Source";
+"The address of an LX Music custom source script (.js), or choose the file." = "The address of an LX Music custom source script (.js), or choose the file.";
+"Catalogs" = "Catalogs";
+"Updating…" = "Updating…";
+"Remove “%@”?" = "Remove “%@”?";
+"No Music Extensions Yet" = "No Music Extensions Yet";
+"Add Extension…" = "Add Extension…";
+"Extensions" = "Extensions";
+"Add Music Extension" = "Add Music Extension";
+"The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file." = "The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file.";
+"Use This Extension" = "Use This Extension";
+"Can Do" = "Can Do";
+"Remove Extension" = "Remove Extension";
+"Spider Sources" = "Spider Sources";
+"Scripts that find a song's audio when the channels can't." = "Scripts that find a song's audio when the channels can't.";
+"Scripts with their own charts, playlists and search." = "Scripts with their own charts, playlists and search.";
+"Sources from your subscriptions, used for music." = "Sources from your subscriptions, used for music.";
+"Your own music on Navidrome and other Subsonic servers." = "Your own music on Navidrome and other Subsonic servers.";
+"Music files in folders on this device." = "Music files in folders on this device.";
+/* Source Variables › Cookies */
+"Cookies" = "Cookies";
+"Add Cookies" = "Add Cookies";
+"Delete All Cookies" = "Delete All Cookies";
+"Site" = "Site";
+"Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them." = "Python and JavaScript sources send these with every request to the site and its subdomains, in place of a cookie of the same name. A subscription's own cookie replaces the same one for all. JAR sources don't send them.";
+"Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name." = "Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name.";
+"An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2" = "An address or domain, for example haijiao.com. Its subdomains get the cookies too. A pasted line can start with its own site: example.com a=1; b=2";
+"Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay." = "Paste one or many: name=value pairs split by ; or new lines, a Cookie header, a cookies.txt file or a browser extension's JSON export. A saved cookie with the same name takes the new value, and the others stay.";
+"Enter the site these cookies are for, for example haijiao.com." = "Enter the site these cookies are for, for example haijiao.com.";
+"No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export." = "No cookies found. Paste name=value pairs, a Cookie header, a cookies.txt file or a JSON export.";
+/* Show Who Watched on Title Pages (#6311, #6312) */
+"Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
+"Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
+"Plugin Cache" = "Plugin Cache";
+"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
+"Clear plugin cache" = "Clear plugin cache";
+"Clear the plugin cache?" = "Clear the plugin cache?";
+"Turned Off" = "Turned Off";
+"Yingxia Account" = "Yingxia Account";
+"Allow “%@” to See Your Yingxia Account?" = "Allow “%@” to See Your Yingxia Account?";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables.";
+"%@ comes from your Yingxia account and can't be set here." = "%@ comes from your Yingxia account and can't be set here.";

@@ -150,3 +150,12 @@ import Testing
     // No headings, no wraps: one unheaded row, as before.
     #expect(NovelExploreKind.groups(lists.filter { $0.wrap == nil }).count == 1)
 }
+
+/// The shelf's new-chapter badge never counts more than the chapters after the reading place, nor below zero.
+@Test func novelNewChapterBadgeStaysWithinUnreadChapters() {
+    #expect(NovelLibrary.ShelfBook.unreadNew(5, count: 85, chapterIndex: 10) == 5)
+    #expect(NovelLibrary.ShelfBook.unreadNew(5, count: 85, chapterIndex: 82) == 2)
+    #expect(NovelLibrary.ShelfBook.unreadNew(5, count: 85, chapterIndex: 84) == 0)
+    #expect(NovelLibrary.ShelfBook.unreadNew(5, count: 40, chapterIndex: 60) == 0)
+    #expect(NovelLibrary.ShelfBook.unreadNew(0, count: 85, chapterIndex: 0) == 0)
+}

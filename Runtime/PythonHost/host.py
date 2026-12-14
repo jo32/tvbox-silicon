@@ -230,8 +230,44 @@ def relayed(session, prepared, options, scope):
     return response
 
 
+def take_drives(given):
+    """A call's `drives` (strings by `self.env` key) without the viewer's cookies, and those cookies: Source Variables ›
+    Cookies (Sources/TVCore/SourceCookies.swift) come under '@cookies' as a JSON list of [domain, name, value], a site
+    before its subdomains. Mirrored in ScriptHost/host.mjs and ScriptAssets/tvbox/prelude.js."""
+    drives = {str(key): value for key, value in given.items() if isinstance(value, str)} if isinstance(given, dict) else {}
+    packed = drives.pop('@cookies', '')
+    try:
+        cookies = [tuple(str(part) for part in item) for item in json.loads(packed)
+                   if isinstance(item, list) and len(item) == 3] if packed else []
+    except ValueError:
+        cookies = []
+    return drives, cookies
+
+
+def with_site_cookies(prepared):
+    """The viewer's cookies for the request's site or a parent site, in place of a cookie of the same name the request
+    names itself (a spider's `cookies=`, its session's jar, its own header). They are the running source's: the thread's
+    owner, or the one source a Mac process serves."""
+    owner = getattr(_owner, 'session', None)
+    cookies = getattr(owner.runtime if owner else base._runtime, 'site_cookies', None)
+    if not cookies:
+        return
+    host = (urlsplit(prepared.url).hostname or '').lower()
+    mine = {}
+    for domain, name, value in cookies:
+        if host and (host == domain or host.endswith('.' + domain)):
+            mine[name] = value
+    if not mine:
+        return
+    own = [part.strip() for part in (prepared.headers.get('Cookie') or '').split(';')
+           if part.strip() and part.split('=', 1)[0].strip() not in mine]
+    prepared.headers['Cookie'] = '; '.join(own + [f'{name}={value}' for name, value in mine.items()])
+
+
 def send(session, prepared, **options):
-    """Record the last upstream failure, bound waits, use the system proxy, and get past Cloudflare's check."""
+    """Record the last upstream failure, bound waits, use the system proxy, add the viewer's cookies, and get past
+    Cloudflare's check."""
+    with_site_cookies(prepared)
     parts = urlsplit(prepared.url)
     host = parts.netloc
     if system_proxy:
@@ -324,12 +360,12 @@ def refuse_private_script(path, text=None):
         raise RuntimeError('This is a Yingxia private script: only the Yingxia app opens it. Run the original .py file instead.')
 
 
-def load_source(name, path, session, dependency=None, text=None):
+def load_source(name, path, session, dependency=None, text=None, importer=None):
     if dependency is None:
         refuse_private_script(path, text)
     loader = SourceFileLoader(name, path) if text is None else OpenedSourceLoader(name, path, text)
     module = module_from_spec(spec_from_loader(name, loader))
-    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=session.import_dependency)
+    module.__dict__['__builtins__'] = dict(vars(builtins), __import__=importer or session.import_dependency)
     with session.module_lock:
         if session.modules_closed:
             raise RuntimeError('Source modules are closed')
@@ -574,8 +610,7 @@ class Session:
         # Drive sign-ins come with each call (`drives`), only those the source's subscription may read: `call`. The
         # session's first ones are here too, for a spider that reads `self.cloudDrive` in init(); what init() read
         # without a value is reported with the first answer.
-        given = request.get('drives')
-        self.runtime.drives = {str(key): value for key, value in given.items() if isinstance(value, str)} if isinstance(given, dict) else {}
+        self.runtime.drives, self.runtime.site_cookies = take_drives(request.get('drives'))
         self.runtime.drive_requests = set()
         self.runtime.drive_updates = {}
         self.modules = {}  # this source's loadModule/getDependence modules
@@ -595,14 +630,17 @@ class Session:
         if process_wide:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
-        self.runtime.proxy_url = self.start_proxy()
+        self.music = request.get('kind') == 'musicdl'
+        if not self.music:
+            self.runtime.proxy_url = self.start_proxy()
         try:
             with self.owning():
                 self.spider = self.initialize()
         except BaseException:
             try:
-                self.server.shutdown()
-                self.server.server_close()
+                if self.server:
+                    self.server.shutdown()
+                    self.server.server_close()
             finally:
                 self.close_executors()
                 self.close_modules()
@@ -706,6 +744,11 @@ class Session:
                 text = request['source'] = file.read()
             with contextlib.suppress(OSError):
                 os.remove(request['script'])
+        if self.music:
+            from base.music import MusicSource, MusicImports
+            imports = MusicImports(self, load_source)
+            module = load_source(self.module_name, request['script'], self, text=text, importer=imports)
+            return MusicSource(module, self.profile)
         module = load_source(self.module_name, request['script'], self, text=text)
         if not hasattr(module, 'Spider'):
             raise RuntimeError('The script defines no Spider class')
@@ -789,8 +832,7 @@ class Session:
         key. The answer reports the keys read without a value (`driveRequests`) and written (`driveUpdates`); a failed
         call's error carries them to `envelope`."""
         runtime = self.runtime
-        given = drives if isinstance(drives, dict) else {}
-        runtime.drives = {str(key): value for key, value in given.items() if isinstance(value, str)}
+        runtime.drives, runtime.site_cookies = take_drives(drives)
         try:
             with self.owning():
                 response = self.respond(params)
@@ -819,6 +861,15 @@ class Session:
     def respond(self, params):
         spider = self.spider
         record_failure(None)
+        if self.music:
+            from base.music_client import SearchFailure
+            try:
+                result = spider.call(params['function'], json.loads(params['argument']))
+            except SearchFailure:
+                if failure := recorded_failure():
+                    raise failure from None
+                raise
+            return {'result': json.dumps(result, ensure_ascii=False, allow_nan=False)}
         if 'play' in params:
             result = spider.playerContent(params.get('flag') or '', params['play'], [])
         elif 'ids' in params:

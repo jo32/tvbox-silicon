@@ -1284,7 +1284,9 @@ class Analyzer {
             java: this, cookie, cache, source, book: this.book, result, baseUrl: this.baseUrl, chapter: this.chapter, title: this.chapter?.title ?? null,
             src: this.content, nextChapterUrl: this.nextChapterUrl, rssArticle: null, fromBookInfo: false,
         };
-        for (const [k, v] of Object.entries(this.locals)) if (v != null) scope[k] = v;
+        // A request's `key` and `page` are there even when it has none, as null, as Legado binds them: a `{{page}}` in a
+        // URL fetched with java.ajax while the explore list is built otherwise threw "page is not defined" (#6616).
+        for (const [k, v] of Object.entries(this.locals)) if (v != null || k === 'key' || k === 'page') scope[k] = v;
         // Script functions from jsLib see the caller's bindings, as with Rhino's shared scope.
         Object.assign(globalThis, scope);
         try { return runRhino(Object.assign(scope, extraScope), rhinoSyntax(String(code))); }

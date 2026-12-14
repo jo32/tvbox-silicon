@@ -1,20 +1,29 @@
 import CryptoKit
 import Foundation
 
-/// The private X25519 keys a *release* build of Yingxia uses to open private scripts (`.yxpy`/`.yxjs`; see
-/// ``PrivateScript``). The real implementation is injected at build time by `Scripts/generate-script-vault.sh`
-/// from the private `yingxia-accounts` repository and is deliberately **not** part of this (public) repository.
+/// The release private-script key vault (Docs/PRIVATE_SCRIPTS.md).
 ///
-/// The generated vault embeds each key sealed with ChaCha20-Poly1305 under a secret "pepper" (also kept only in
-/// `yingxia-accounts`), with the pepper split and masked across several byte arrays, so the key is never a
-/// findable constant and there is no named key resource in the app bundle. This committed stub is what a plain
-/// checkout compiles: it opens nothing, exactly like a build made without the release keys. A debug build still
-/// opens `dev`-sealed scripts through ``PrivateScript/developmentKey``.
-///
-/// This raises the bar against pulling the key out of the IPA by hand; it cannot defeat a debugger attached to a
-/// running (e.g. jailbroken) device, because the app must reconstruct the key to decrypt. See Docs/PRIVATE_SCRIPTS.md.
+/// The real key material is compiled from a git-ignored file, `BundledScriptVault.generated.swift`, that
+/// `Scripts/generate-script-vault.sh` writes before a release/device build from the private yingxia-accounts repo.
+/// That file is never tracked here, so the public repo never holds the key and a normal checkout stays clean. When
+/// it is absent (contributors, CI, a debug build without the private material) there are no release keys, exactly
+/// as before these keys existed.
 enum BundledScriptVault {
-    /// The release keys this build embeds, keyed by id (e.g. `k1`). Empty unless the build-injected vault replaced
-    /// this file.
-    static func releaseKeys() -> [String: Curve25519.KeyAgreement.PrivateKey] { [:] }
+    static func releaseKeys() -> [String: Curve25519.KeyAgreement.PrivateKey] {
+        // The injected vault registers an @objc class, found here only by name, so nothing in the tracked source
+        // refers to it and a build without it still links. It unseals the raw key bytes; we turn them into keys.
+        guard let type = NSClassFromString("TVBoxInjectedScriptVault") as? NSObject.Type,
+              let provider = type.init() as? InjectedScriptVault else { return [:] }
+        var out: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
+        for (id, raw) in provider.sealedScriptKeys() {
+            if let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) { out[id] = key }
+        }
+        return out
+    }
+}
+
+/// Implemented by the git-ignored, build-injected vault (`Scripts/generate-script-vault.sh`, and the generator in
+/// the private yingxia-accounts repo). It returns each release key's raw 32 bytes, keyed by its id.
+@objc protocol InjectedScriptVault {
+    func sealedScriptKeys() -> [String: Data]
 }

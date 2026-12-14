@@ -109,7 +109,7 @@ import TVCore
     /// Entering the section fetches what is due (never fetched, or fetched over half an hour ago), at most
     /// `autoRefreshLimit` feeds, the longest-waiting first.
     func refreshStale() async {
-        let due = feeds.filter { feed in
+        let due = feeds.filter { $0.isEnabled }.filter { feed in
             guard let updated = feed.updated else { return true }
             return Date().timeIntervalSince(updated) > 30 * 60
         }
@@ -118,7 +118,7 @@ import TVCore
 
     /// Refresh: up to `refreshLimit` feeds, the longest-waiting first, so a large directory refreshes in turns.
     /// One that fails keeps its saved articles and is counted in `failure`.
-    func refreshAll() async { await refresh(Array(Self.longestWaiting(feeds).prefix(Self.refreshLimit))) }
+    func refreshAll() async { await refresh(Array(Self.longestWaiting(feeds.filter(\.isEnabled)).prefix(Self.refreshLimit))) }
 
     private static func longestWaiting(_ feeds: [FeedSubscription]) -> [FeedSubscription] {
         feeds.sorted { ($0.updated ?? .distantPast) < ($1.updated ?? .distantPast) }
@@ -182,6 +182,12 @@ import TVCore
         Task.detached(priority: .userInitiated) {
             for address in targets { FeedLibrary.shared.markAllRead(in: address) }
         }
+    }
+
+    func setEnabled(_ feed: FeedSubscription, _ enabled: Bool) {
+        if let index = feeds.firstIndex(where: { $0.address == feed.address }) { feeds[index].enabled = enabled }
+        let address = feed.address
+        Task.detached(priority: .userInitiated) { FeedLibrary.shared.setEnabled(address, enabled) }
     }
 
     func remove(_ feed: FeedSubscription) {

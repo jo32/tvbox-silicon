@@ -120,7 +120,7 @@ struct DiscoverBrowseView: View {
                             Button {
                                 filter.genres = filter.genres.contains(id) ? [] : [id]
                             } label: {
-                                if filter.genres.contains(id) { Label(L10n.text(DiscoverGenres.names[id] ?? ""), systemImage: "checkmark") }
+                                if filter.genres.contains(id) { Label(L10n.text(DiscoverGenres.names[id] ?? ""), menuIcon: "checkmark") }
                                 else { Text(L10n.text(DiscoverGenres.names[id] ?? "")) }
                             }
                         }
@@ -134,7 +134,7 @@ struct DiscoverBrowseView: View {
                     Divider()
 
                     Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { layout = layout == "grid" ? "list" : "grid" } } label: {
-                        Label(L10n.text(layout == "grid" ? "List View" : "Grid View"), systemImage: layout == "grid" ? "list.bullet" : "square.grid.3x3")
+                        Label(L10n.text(layout == "grid" ? "List View" : "Grid View"), menuIcon: layout == "grid" ? "list.bullet" : "square.grid.3x3")
                     }
                 } label: { Image(systemName: "ellipsis") }
                     .accessibilityIdentifier("discover.browse.layout")

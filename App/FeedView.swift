@@ -10,8 +10,34 @@ struct FeedView: View {
     @State private var store = FeedStore.shared
     /// The feed the list is narrowed to; nil is every feed together.
     @State private var selected: URL?
+    /// Which feeds the chips show: all, the ones whose last refresh failed, or the ones turned off.
+    @State private var feedFilter: FeedFilter = .all
     @State private var adding = false
+
+    enum FeedFilter: String, CaseIterable, Identifiable {
+        case all, failed, off
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: L10n.text("All")
+            case .failed: L10n.text("Couldn't refresh")
+            case .off: L10n.text("Off")
+            }
+        }
+        func shows(_ feed: FeedSubscription) -> Bool {
+            switch self {
+            case .all: true
+            case .failed: feed.isFailed
+            case .off: !feed.isEnabled
+            }
+        }
+    }
     @State private var removing: FeedSubscription?
+
+    /// The All / Couldn't refresh / Off chips show only while some feed failed or is off; without them every feed shows,
+    /// so a filter left on Off doesn't empty the row once the last feed is turned back on.
+    private var hasFilters: Bool { store.feeds.contains { $0.isFailed || !$0.isEnabled } }
+    private var activeFilter: FeedFilter { hasFilters ? feedFilter : .all }
 
     /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
     private var shown: [FeedArticle] { store.articles }
@@ -45,6 +71,7 @@ struct FeedView: View {
                         }
                         .tvFocusSection()
                         #endif
+                        if hasFilters { feedFilterChips }
                         feedChips
                         if let feed = selectedFeed { feedActions(feed) }
                         if let failure = store.failure {
@@ -68,7 +95,7 @@ struct FeedView: View {
                                         store.setRead(!article.read, article: article)
                                     } label: {
                                         Label(article.read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
-                                              systemImage: article.read ? "circle" : "checkmark.circle")
+                                              menuIcon: article.read ? "circle" : "checkmark.circle")
                                     }
                                 }
                                 .accessibilityIdentifier("feed.article." + article.id)
@@ -141,8 +168,8 @@ struct FeedView: View {
                 Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
                      selected: selected == nil) { selected = nil }
                     .accessibilityIdentifier("feed.all")
-                ForEach(store.feeds) { feed in
-                    Chip(title: chipTitle(feed.title, unread: feed.unread ?? 0),
+                ForEach(store.feeds.filter(activeFilter.shows)) { feed in
+                    Chip(title: chipTitle(feed),
                          selected: selected == feed.address) { selected = feed.address }
                         .contextMenu { feedMenu(feed) }
                         .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
@@ -157,6 +184,27 @@ struct FeedView: View {
         unread > 0 ? "\(title) · \(unread)" : title
     }
 
+    /// A feed's chip: its unread count, a warning mark while its last refresh failed, and Off while turned off.
+    private func chipTitle(_ feed: FeedSubscription) -> String {
+        var title = chipTitle(feed.title, unread: feed.unread ?? 0)
+        if feed.isFailed { title += " ⚠" }
+        if !feed.isEnabled { title += " · " + L10n.text("Off") }
+        return title
+    }
+
+    private var feedFilterChips: some View {
+        ChipRow {
+            HStack(spacing: 8) {
+                ForEach(FeedFilter.allCases) { kind in
+                    Chip(title: kind.title, selected: feedFilter == kind) { feedFilter = kind }
+                        .accessibilityIdentifier("feed.filter." + kind.rawValue)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .tvFocusSection()
+    }
+
     /// The chosen feed's actions, in the open as well as in its chip's menu, so removing a feed
     /// is findable without a long press (and reachable with the remote).
     private func feedActions(_ feed: FeedSubscription) -> some View {
@@ -169,6 +217,10 @@ struct FeedView: View {
                 Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
             }
             .disabled((feed.unread ?? 0) == 0)
+            Button { store.setEnabled(feed, !feed.isEnabled) } label: {
+                Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                      systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+            }
             Button(role: .destructive) { removing = feed } label: {
                 Label(L10n.text("Remove Feed"), systemImage: "trash")
             }
@@ -179,13 +231,17 @@ struct FeedView: View {
 
     @ViewBuilder private func feedMenu(_ feed: FeedSubscription) -> some View {
         Button { Task { await store.refresh(feed) } } label: {
-            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+            Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
         }
         Button { store.markAllRead(in: feed.address) } label: {
-            Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
+            Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
+        }
+        Button { store.setEnabled(feed, !feed.isEnabled) } label: {
+            Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                  systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
         }
         Button(role: .destructive) { removing = feed } label: {
-            Label(L10n.text("Remove Feed"), systemImage: "trash")
+            Label(L10n.text("Remove Feed"), menuIcon: "trash")
         }
     }
 

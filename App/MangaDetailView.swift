@@ -433,7 +433,7 @@ struct MangaDetailView: View {
         }
         // The first chapter has nothing before it: Mark as Read says it all.
         if list.first != chapter {
-            Button(L10n.text("Mark as Read Up to Here"), systemImage: "text.badge.checkmark") {
+            Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
                 withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, of: named) }
             }
         }
@@ -807,7 +807,7 @@ private struct MangaBookmarkList: View {
                     ForEach(bookmarks) { bookmark in
                         item(bookmark)
                             .contextMenu {
-                                Button(L10n.text("Remove Bookmark"), systemImage: "bookmark.slash", role: .destructive) {
+                                Button(L10n.text("Remove Bookmark"), menuIcon: "bookmark.slash", role: .destructive) {
                                     withAnimation(.smooth) { store.removeBookmark(bookmark) }
                                 }
                             }
