@@ -111,7 +111,8 @@ struct FavoriteHeartButton: View {
 
                 Image(systemName: on ? "heart.fill" : "heart")
                     .font(onArtwork ? .system(size: 14, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
-                    .foregroundStyle(on ? Color.red : (onArtwork ? Color(white: 0.82) : Color.secondary))
+                    // The app's own heart colors, as every other heart draws them: rose when saved, white on artwork.
+                    .foregroundStyle(on ? Brand.rose : (onArtwork ? Color.white : Color.secondary))
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .scaleEffect(heartScale)
             }
