@@ -1363,9 +1363,10 @@ import CoreAudio
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
     /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
     /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
-    /// line is tried instead (#2803). Single-line streams are untouched.
+    /// line is tried instead (#2803). A single-line file streamed straight from its server is reopened too (#6493); see
+    /// `SilentStall.watches`.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
+        guard SilentStall.watches(url, lines: lines.count), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }

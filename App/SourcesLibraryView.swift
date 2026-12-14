@@ -2873,12 +2873,15 @@ private struct ClipboardSubscriptions: ViewModifier {
         }
         #endif
         #if os(iOS)
-        let board = UIPasteboard.general
-        guard board.changeCount != seenChange else { return nil }
-        seenChange = board.changeCount
-        if board.hasURLs { return board.url.flatMap { firstLink($0.absoluteString) } }
+        // Read away from the main thread: reading the clipboard waits on the system, and on the viewer's answer to the
+        // paste prompt, which MetricKit reported as main-thread hangs here (b2865baab665).
+        let seen = seenChange
+        guard let board = await Task.detached(priority: .userInitiated, operation: { readBoard(after: seen) }).value,
+              board.change != seenChange else { return nil }
+        seenChange = board.change
+        if board.hasURLs { return board.url.flatMap(firstLink) }
         guard board.hasStrings, await hasWebLink() else { return nil }
-        return UIPasteboard.general.string.flatMap(firstLink)
+        return await Task.detached(priority: .userInitiated, operation: { UIPasteboard.general.string }).value.flatMap(firstLink)
         #else
         let board = NSPasteboard.general
         guard board.changeCount != seenChange else { return nil }
@@ -2887,6 +2890,18 @@ private struct ClipboardSubscriptions: ViewModifier {
         return (board.string(forType: .URL) ?? board.string(forType: .string)).flatMap(firstLink)
         #endif
     }
+
+    #if os(iOS)
+    /// The clipboard's change count and, when it holds a link, that link (read, so the paste prompt may show); nil when it
+    /// hasn't changed since `seen`.
+    nonisolated private static func readBoard(after seen: Int?) -> (change: Int, hasURLs: Bool, url: String?, hasStrings: Bool)? {
+        let board = UIPasteboard.general
+        let change = board.changeCount
+        guard change != seen else { return nil }
+        if board.hasURLs { return (change, true, board.url?.absoluteString, false) }
+        return (change, false, nil, board.hasStrings)
+    }
+    #endif
 
     /// Whether the clipboard's text looks like a web link, asked without reading it (so without a prompt).
     nonisolated private static func hasWebLink() async -> Bool {
