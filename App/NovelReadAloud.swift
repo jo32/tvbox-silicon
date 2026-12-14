@@ -2,7 +2,6 @@ import AVFoundation
 import CryptoKit
 import SwiftUI
 import TVCore
-import os
 #if os(iOS)
 import MediaPlayer
 import UIKit
@@ -306,38 +305,6 @@ private enum SystemSpeech {
 }
 
 /// Read Aloud: one reading at a time, for the reader open now.
-#if os(iOS) || os(tvOS)
-/// Read Aloud's audio session, switched on and off in order on a queue of its own. Switching it off waits for its sound to
-/// wind down: on the main thread, closing a book hung the app for a second (MetricKit hang b2865baab665, `stop()` from
-/// the reader's `onDisappear`). Switching it on stays synchronous, as the voice starts right after it.
-private enum ReadAloudAudioSession {
-    private static let queue = DispatchQueue(label: "com.tvbox.yingxia.read-aloud.session", qos: .userInitiated)
-    /// Counts each switch; a switch-off still waiting is dropped once the session has been switched on again.
-    private static let latest = OSAllocatedUnfairLock(initialState: 0)
-
-    static func activate() {
-        latest.withLock { $0 += 1 }
-        // After a switch-off already under way, never before it.
-        queue.sync {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .spokenAudio, options: [])
-            try? session.setActive(true)
-        }
-    }
-
-    static func deactivate() {
-        let switched = latest.withLock { count in
-            count += 1
-            return count
-        }
-        queue.async {
-            guard latest.withLock({ $0 }) == switched else { return }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
-    }
-}
-#endif
-
 @MainActor @Observable final class NovelReadAloud {
     static let shared = NovelReadAloud()
 
@@ -520,7 +487,7 @@ private enum ReadAloudAudioSession {
         pending = nil; waitsForModel = false
         removeRemote()
         #if os(iOS) || os(tvOS)
-        ReadAloudAudioSession.deactivate()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
         Task { await NovelSpeechMaker.shared.release(after: 60) }
     }
@@ -772,7 +739,9 @@ private enum ReadAloudAudioSession {
 
     private func activateSession() {
         #if os(iOS) || os(tvOS)
-        ReadAloudAudioSession.activate()
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        try? session.setActive(true)
         #endif
         #if os(iOS)
         // Music and the reader's voice don't talk over each other.
