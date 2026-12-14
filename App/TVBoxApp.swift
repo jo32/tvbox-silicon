@@ -162,6 +162,11 @@ import TVCore
                 // Without this, every link opened a second main window, and the sheet showed in both.
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 #endif
+                // Lone scripts just imported: a sheet at the window root, so it shows over whichever page added
+                // them (Sources, Settings or an opened file) and covers every import entry point.
+                .sheet(item: $store.pendingFiling) { filing in
+                    SourceFilingSheet(filing: filing)
+                }
                 // A launch that ends while active, without passing through here, crashed or was ended.
                 .onChange(of: scenePhase, initial: true) { _, phase in ErrorReports.shared.onScreen(phase == .active) }
                 // A day of use earns a point while signed in (Settings › Account).

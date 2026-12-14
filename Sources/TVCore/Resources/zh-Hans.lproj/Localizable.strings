@@ -3390,6 +3390,9 @@
 "Couldn't translate on this device: %@" = "本机翻译失败：%@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "播放器「字幕」菜单里翻译字幕用的方式。「本机」使用这台设备上的 Apple 翻译：免费，不会发送任何内容，每种语言在第一次用到时下载一次。「助手」使用在「设置 › 助手」里设置的模型。";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "助手尚未设置，暂时用本机翻译字幕。";
+"File Imported Sources" = "整理导入的源";
+"Imported %lld sources. Each would otherwise be its own card on Sources; a group keeps them together and you can still manage them one by one." = "已导入 %lld 个源。若不分组，每个都会在「源」单独成一张卡；放入同一分组可一起浏览，仍可逐一管理。";
+"Keep Them Separate" = "保持各自独立";
 "Move to Group" = "移到分组";
 "Move to “%@”" = "移到“%@”";
 "New Group…" = "新建分组…";

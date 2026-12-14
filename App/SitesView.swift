@@ -72,6 +72,8 @@ struct SitesView: View {
     @State private var addingSubscription = false
     /// A group of the viewer's own being named (#3670).
     @State private var namingFolder: SourceFolderNaming?
+    /// The subscription a source's menu asked to remove, confirmed before it goes.
+    @State private var removingEntry: SubscriptionEntry?
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
@@ -210,6 +212,17 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
+                .alert(L10n.text("Remove “%@”", removingEntry?.title ?? ""),
+                       isPresented: Binding(get: { removingEntry != nil }, set: { if !$0 { removingEntry = nil } }),
+                       presenting: removingEntry) { entry in
+                    Button(L10n.text("Remove"), role: .destructive) {
+                        store.removeSubscription(entry)
+                        removingEntry = nil
+                        // The group loses its last source, so this page would be blank; go back with the card.
+                        dismiss()
+                    }
+                    Button(L10n.text("Cancel"), role: .cancel) { removingEntry = nil }
+                }
                 .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
@@ -321,9 +334,15 @@ struct SitesView: View {
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
-        // A group of the viewer's own, opened on its own, closes once it is deleted or its last source moves out.
+        // A page opened on one group closes once that group has no sources left. Filing the last source away leaves
+        // the folder in place but SourceGroups.make emits no card for an empty group, so the page sat there blank
+        // (#4408). This covers a subscription's page as well: its group goes when all its sources are filed away.
+        // `hadGroup` keeps a not-yet-loaded subscription from leaving on the first refresh.
         .onChange(of: store.sourceFolders.revision) {
-            if let only, only.hasPrefix(SourceGroup.folderID("")), openFolder == nil { dismiss() }
+            guard !covered, let only, store.subscription != nil else { return }
+            let hadGroup = openFolder != nil || store.documents[only] != nil
+            guard hadGroup else { return }
+            if !store.sourceGroups(includeHidden: false).contains(where: { $0.id == only }) { dismiss() }
         }
     }
 
@@ -453,6 +472,12 @@ struct SitesView: View {
                             Label(L10n.text("Open Subscription"), menuIcon: "list.bullet.rectangle")
                         }
                         .accessibilityIdentifier("source.subscription." + site.key)
+                        // A filed source has no subscription card on the Sources page to remove it from (#4408).
+                        Button(role: .destructive) { removingEntry = entry } label: {
+                            Label(L10n.text("Remove Source"), systemImage: "trash")
+                        }
+                        .tint(.red)
+                        .accessibilityIdentifier("source.remove." + site.key)
                     }
                 }
         }

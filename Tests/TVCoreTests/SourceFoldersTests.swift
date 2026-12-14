@@ -99,3 +99,47 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(hiding.first { $0.folderID == "g" }?.sites.map(\.sourceKey) == ["filed", "pinned"])
     #expect(hiding.last?.kind == .hidden)
 }
+
+/// A filed script's key follows the site's provenance origin, which merging adds (#4408). Filing the standalone
+/// document's site instead computes the key against the merged origin, and leaves the group with no sources.
+@Test func filingAnImportedSpiderUsesTheMergedSitesOrigin() throws {
+    let firstOrigin = URL(string: "https://one.example/a.json")!
+    let scriptOrigin = URL(string: "https://files.yingxia.invalid/spider.py")!
+    let doc = try document(scriptOrigin.absoluteString, keys: ["spider"])
+    let standalone = doc.sites[0]
+    // Merging gives each site its own origin; a standalone document's site has none.
+    var merged = standalone
+    merged.provenance = SourceProvenance(origin: scriptOrigin, spider: nil)
+
+    let entries = [SubscriptionEntry(address: scriptOrigin.absoluteString, name: "spider.py", enabled: true)]
+    let documents = [scriptOrigin.absoluteString: doc]
+    let key = { (site: Site) in SourceFolders.key(site, origin: firstOrigin) }
+    func sources(in folder: SourceFolder) -> [String] {
+        let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: firstOrigin,
+                                       mergedSites: [merged], pinOrder: [], userHidden: { _ in false }, includeHidden: false,
+                                       jarURL: nil, folders: [folder], folderKey: key)
+        return groups.first { $0.folderID == folder.id }?.sites.map(\.sourceKey) ?? []
+    }
+
+    let right = SourceFolder(id: "right", name: "Right", keys: [key(merged)])
+    #expect(sources(in: right) == ["spider"])
+    let wrong = SourceFolder(id: "wrong", name: "Wrong", keys: [key(standalone)])
+    #expect(sources(in: wrong).isEmpty)
+}
+
+/// Scripts imported together are filed in one write, so iCloud sees one change for the whole batch (#4408).
+@Test @MainActor func movingImportedScriptsTogetherIsOneChange() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://files.yingxia.invalid/a.json")!
+    let scripts = try document(origin.absoluteString, keys: ["one", "two", "three"])
+    let folders = SourceFolders(defaults: store)
+    var changes = 0
+    folders.onChange = { changes += 1 }
+    let id = try #require(folders.create(named: "Scripts", origin: origin))
+    folders.move(scripts.sites, origin: origin, to: id)
+    #expect(folders.folder(id: id)?.keys.count == 3)
+    #expect(changes == 2) // create, then one move for all three
+    folders.move([], origin: origin, to: id)
+    #expect(changes == 2)
+}

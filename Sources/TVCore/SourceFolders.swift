@@ -82,17 +82,22 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         commit(next)
     }
 
-    /// Moves a source into the group `id`, at its end, or out of every group for nil. A group left with no sources
-    /// goes, as an emptied folder on the Home Screen does.
+    /// Moves a source into the group `id`, at its end, or out of every group for nil.
     public func move(_ site: Site, origin: URL, to id: String?) {
-        let key = Self.key(site, origin: origin)
-        guard id == nil || folders.contains(where: { $0.id == id }) else { return }
+        move([site], origin: origin, to: id)
+    }
+
+    /// Moves several sources into the group `id` in one write, for scripts imported together (#4408). A group left
+    /// with no sources goes, as an emptied folder on the Home Screen does.
+    public func move(_ sites: [Site], origin: URL, to id: String?) {
+        let keys = Set(sites.map { Self.key($0, origin: origin) })
+        guard !keys.isEmpty, id == nil || folders.contains(where: { $0.id == id }) else { return }
         var next = folders.map { folder in
             var folder = folder
             if folder.id == id {
-                if !folder.keys.contains(key) { folder.keys.append(key) }
+                folder.keys.append(contentsOf: keys.filter { !folder.keys.contains($0) })
             } else {
-                folder.keys.removeAll { $0 == key }
+                folder.keys.removeAll { keys.contains($0) }
             }
             return folder
         }

@@ -75,6 +75,10 @@ import TVCore
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
     var notice: String?
+    /// Single-file spiders just imported, waiting for the viewer to pick a group at the window root. Without one
+    /// each would be a card of its own on Sources (#4408); a group shows them together and they stay individually
+    /// manageable from its page.
+    var pendingFiling: PendingSourceFiling?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
@@ -521,6 +525,7 @@ import TVCore
         guard target.id != profile.id, switchesProfiles else { return }
         music.stop()
         playing = nil
+        pendingFiling = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
@@ -929,6 +934,7 @@ import TVCore
         let targets = ImportedFiles.subscriptions(among: copied)
         var failure: String?
         var added = 0
+        var filedSites: [Site] = []
         for imported in targets {
             let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
             await importSubscription(address: address)
@@ -936,6 +942,14 @@ import TVCore
                 failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
             } else {
                 added += 1
+                // A lone script is a subscription of one source, which would otherwise be a card of its own.
+                // Ask once, after the whole import, which group to keep them together in (#4408). Use the merged
+                // sites: `SourceFolders.key` follows `site.origin(or:)`, and merging gives each site its own
+                // provenance origin. The standalone document's sites have none, so filing those would compute
+                // keys against the merged origin and leave the group with no sources in it.
+                if !known, let doc = documents[address], doc.isSingleSpider, let merged = subscription {
+                    filedSites += merged.sites.filter { $0.provenance?.origin == doc.origin }
+                }
             }
             if !known, !subscriptions.contains(where: { $0.address == address }) {
                 // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
@@ -945,6 +959,7 @@ import TVCore
         importError = failure
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
+        if !filedSites.isEmpty { pendingFiling = PendingSourceFiling(sites: filedSites) }
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
     func refreshSubscriptions() async { await refreshSubscriptions(subscriptions.filter(\.enabled)) }

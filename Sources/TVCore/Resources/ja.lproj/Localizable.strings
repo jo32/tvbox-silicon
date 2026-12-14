@@ -3390,6 +3390,9 @@
 "Couldn't translate on this device: %@" = "デバイス上で翻訳できませんでした：%@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "プレーヤーの「字幕」メニューで字幕を翻訳する方法です。「デバイス上」はこのデバイスの Apple 翻訳を使います。無料で、どこにも送信されず、各言語は最初に必要になったときに一度だけダウンロードされます。「アシスタント」は「設定 › アシスタント」で設定したモデルを使います。";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "アシスタントが設定されていないため、当面はこのデバイス上で字幕を翻訳します。";
+"File Imported Sources" = "読み込んだソースをまとめる";
+"Imported %lld sources. Each would otherwise be its own card on Sources; a group keeps them together and you can still manage them one by one." = "%lld 個のソースを読み込みました。まとめない場合、「ソース」でそれぞれが別のカードになります。グループに入れるとまとめて表示でき、個別の管理もそのままできます。";
+"Keep Them Separate" = "別々のままにする";
 "Move to Group" = "グループに移動";
 "Move to “%@”" = "「%@」に移動";
 "New Group…" = "新規グループ…";
