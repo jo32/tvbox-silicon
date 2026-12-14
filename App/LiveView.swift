@@ -355,7 +355,8 @@ struct ChannelListView: View {
         .environment(guide)
         .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))
         .task(id: source.id) { if !loaded { await load() } }
-        .onChange(of: channels.count) { _, _ in openOnPlaying() }
+        // `initial`: a list whose channels are already there when it opens takes the playing one as well.
+        .onChange(of: channels.count, initial: true) { _, _ in openOnPlaying() }
         #endif
     }
     /// Opens the list on the channel playing now, once the list holds it (#6197). Nothing when another playlist is
