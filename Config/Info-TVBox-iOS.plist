@@ -29,6 +29,8 @@
 				<string>public.plain-text</string>
 				<string>public.python-script</string>
 				<string>com.netscape.javascript-source</string>
+				<string>com.jo32.yingxia.yxjs</string>
+				<string>com.jo32.yingxia.yxpy</string>
 			</array>
 		</dict>
 		<dict>
@@ -304,6 +306,40 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/x-iso9660-image</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Yingxia Private JavaScript Script</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.yxjs</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>yxjs</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Yingxia Private Python Script</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jo32.yingxia.yxpy</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>yxpy</string>
 				</array>
 			</dict>
 		</dict>

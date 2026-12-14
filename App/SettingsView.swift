@@ -3310,9 +3310,12 @@ struct RatingSitesView: View {
 }
 #endif
 
-/// What Add from File offers: a subscription, an M3U / TXT live playlist, or one spider script.
+/// What Add from File offers: a subscription, an M3U / TXT live playlist, or one spider script. A private script
+/// (.yxjs / .yxpy) is named by extension as well: its type is declared in project.yml (#6840), and naming it here
+/// keeps a downloaded one selectable instead of greyed out as unknown data.
 enum SubscriptionFile {
     static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .data]
+        + ["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }
 }
 
 #if !os(tvOS)
