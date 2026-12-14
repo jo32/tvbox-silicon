@@ -104,7 +104,7 @@ cpu_family = '$arch'
 cpu = '$arch'
 endian = 'little'
 CROSS
-  "$TOOLS/bin/meson" setup "$WORK/dav1d-build-$name" "$DAV1D" --cross-file "$build/dav1d.cross" \
+  PATH="$TOOLS/bin:$PATH" meson setup "$WORK/dav1d-build-$name" "$DAV1D" --cross-file "$build/dav1d.cross" \
     --prefix "$prefix" --libdir lib --buildtype release --default-library static -Denable_asm=$asm \
     -Denable_tools=false -Denable_examples=false -Denable_tests=false -Denable_docs=false \
     > "$build/dav1d-setup.log" 2>&1 || { tail -30 "$build/dav1d-setup.log"; exit 1; }
