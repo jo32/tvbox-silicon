@@ -1475,7 +1475,7 @@ struct MobilePlayerView: View {
                         }
                     }
                     .pickerStyle(.inline)
-                } label: { Label(L10n.text("Lines"), systemImage: "arrow.triangle.branch") }
+                } label: { Label(L10n.text("Lines"), menuIcon: "arrow.triangle.branch") }
                 .accessibilityIdentifier("player.lines")
             }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
