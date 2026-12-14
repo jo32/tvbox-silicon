@@ -107,7 +107,7 @@ struct PlaybackHistoryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button(L10n.text("Clear history"), systemImage: "trash", role: .destructive) {
+                    Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
@@ -437,11 +437,11 @@ struct HistoryCard: View {
 
     @ViewBuilder private var menu: some View {
         if let details = detailsRoute {
-            Button(L10n.text("Show Details"), systemImage: "info.circle") { openDetails?(details) }
+            Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails?(details) }
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), systemImage: "trash", role: .destructive) { store.playbackHistory.remove(entry.id) }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.playbackHistory.remove(entry.id) }
     }
 }
 
@@ -464,12 +464,12 @@ struct WatchedMenuButtons: View {
             let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
             let watched = wholeTitle ? entry?.isWatched == true : here && entry?.completed == true
             if !watched {
-                Button(L10n.text("Mark as Watched"), systemImage: "checkmark.circle") {
+                Button(L10n.text("Mark as Watched"), menuIcon: "checkmark.circle") {
                     store.playbackHistory.markWatched(context, title: wholeTitle || lastEpisode)
                 }
             }
             if let entry, wholeTitle || here {
-                Button(L10n.text("Mark as Unwatched"), systemImage: "circle") { store.playbackHistory.markUnwatched(entry.id) }
+                Button(L10n.text("Mark as Unwatched"), menuIcon: "circle") { store.playbackHistory.markUnwatched(entry.id) }
             }
         }
     }

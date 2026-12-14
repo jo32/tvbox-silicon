@@ -205,7 +205,7 @@ struct LiveSourceGrid: View {
                                 hideButton(source)
                                 if let entry = store.playlistSubscription(source) {
                                     Button(role: .destructive) { removing = (source, entry) } label: {
-                                        Label(L10n.text("Remove Playlist"), systemImage: "trash")
+                                        Label(L10n.text("Remove Playlist"), menuIcon: "trash")
                                     }
                                 }
                             }
@@ -217,7 +217,7 @@ struct LiveSourceGrid: View {
 
     private func hideButton(_ source: LiveSource) -> some View {
         Button { withAnimation(.smooth) { store.hiddenLiveSources.setHidden([source], hidden: true) } } label: {
-            Label(L10n.text("Hide"), systemImage: "eye.slash")
+            Label(L10n.text("Hide"), menuIcon: "eye.slash")
         }
     }
 }
@@ -1154,7 +1154,7 @@ struct LiveSourcesEditor: View {
                         .accessibilityAddTraits(isShown ? [.isSelected] : [])
                         .contextMenu {
                             if let entry = store.playlistSubscription(source) {
-                                Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), systemImage: "trash") }
+                                Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), menuIcon: "trash") }
                             }
                         }
                     }
@@ -1279,7 +1279,7 @@ struct LiveSourcesEditor: View {
         }
         .contextMenu {
             if let entry {
-                Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), systemImage: "trash") }
+                Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), menuIcon: "trash") }
             }
         }
         #if os(iOS)
