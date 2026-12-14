@@ -156,3 +156,16 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     #expect(EpisodeLabels.cardName("[2.1GB]Show.S01E05.mkv【太阳鱼】") == "Show.S01E05")
     #expect(EpisodeLabels.cardName("第1集") == "第1集")
 }
+
+@Test func pickerTitleForMiddleTruncatedRows() {
+    // #6801: on Apple TV a long netdisk name is cut in the middle, leaving the same head and tail on every row.
+    // A line's own label still wins; otherwise the distinguishing part is what should be shown.
+    #expect(EpisodeLabels.pickerTitle("[4.7GB]2026.11.12-第5期下[1](1).mkv", label: "第5期下") == "第5期下")
+    #expect(EpisodeLabels.pickerTitle("[4.7GB]2026.11.12-第5期下[1](1).mkv", label: nil) == "第5期下")
+    #expect(EpisodeLabels.pickerTitle("[6.6GB]2026.11.12-E05[1](1).mkv", label: nil) == "E5")
+    #expect(EpisodeLabels.pickerTitle("[3.2GB]2026-11-12.华语[1](1).mp4", label: nil) == "2026.11.12")
+    // A bare number label is localized like the other pickers.
+    #expect(EpisodeLabels.pickerTitle("[1G]anything.mkv", label: "7") == "第7集")
+    // No distinguishing part: nil, so the caller keeps the bare name (Apple TV truncates it as before).
+    #expect(EpisodeLabels.pickerTitle("[4.7GB]2026….mkv", label: nil) == nil)
+}
