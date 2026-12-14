@@ -3431,6 +3431,19 @@ struct SubscriptionDetailView: View {
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
             }
+            // A live subscription's playlists open their channels from here (#6580): after subscribing, watching meant
+            // a trip to the Live tab, which is not even on the tab bar when the viewer hid it.
+            if let lives = copy?.lives, !lives.isEmpty {
+                Section {
+                    ForEach(lives) { source in
+                        SettingsLinkRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name) {
+                            ChannelListView(source: source)
+                        }
+                    }
+                } header: {
+                    Text(L10n.text("Live Playlists"))
+                }
+            }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
                 SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh")) {
@@ -4562,6 +4575,14 @@ struct TVSubscriptionPage: View {
                 // Reload this list alone, keeping the others' copies (#2198).
                 TVSettingsAction(title: L10n.text("Refresh"), busy: store.importing) { Task { await store.refreshSubscription(current) } }
                     .disabled(store.importing || !current.enabled)
+            }
+            // A live subscription's playlists open their channels from here too (#6580).
+            if let lives = copy?.lives, !lives.isEmpty {
+                TVSettingsSection(title: L10n.text("Live Playlists")) {
+                    ForEach(lives) { source in
+                        TVSettingsLink(title: source.name) { ChannelListView(source: source) }
+                    }
+                }
             }
             // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
