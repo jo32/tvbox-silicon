@@ -867,7 +867,7 @@ struct SourcesLibraryView: View {
                 }
                 if !store.subscriptions.isEmpty {
                     let mode = SubscriptionAutoUpdate(rawValue: autoUpdateInterval) ?? .off
-                    let row = LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
+                    let row = LibraryRow(symbol: "k-repeat-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
                                          value: mode.title, choice: true)
                     Group {
                         #if os(tvOS)
@@ -1944,7 +1944,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "pencil": "pencil", "picture-in-picture": "pip.fill", "pin": "pin.fill", "plane": "airplane", "play": "play.fill",
         "playlist": "music.note.list", "playlist-plus": "text.badge.plus", "plus-square": "plus.square.fill",
         "pointer": "cursorarrow", "puzzle": "puzzlepiece.extension.fill", "rabbit": "hare.fill",
-        "radio-tower": "dot.radiowaves.left.and.right", "repeat": "repeat", "rotate-ccw": "arrow.counterclockwise",
+        "radio-tower": "dot.radiowaves.left.and.right", "repeat": "arrow.clockwise", "rotate-ccw": "arrow.counterclockwise",
         "rotate-cw": "arrow.clockwise", "rss": "list.bullet.rectangle", "scan-qr": "qrcode.viewfinder", "scan-text": "text.viewfinder",
         "scroll": "scroll.fill", "search": "magnifyingglass", "send": "paperplane.fill", "server": "server.rack",
         "settings": "gearshape.fill", "share": "square.and.arrow.up", "sidebar": "sidebar.left", "skip-forward": "forward.end.fill",

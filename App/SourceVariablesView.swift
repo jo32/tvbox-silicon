@@ -122,7 +122,7 @@ private struct DriveAnswerRow: View {
         .glassRow()
         .accessibilityIdentifier("sourceVariables.drive.\(entry.key)")
         #else
-        SettingsRow(symbol: "externaldrive.fill", tint: entry.sent ? .green : .gray, title: entry.key, subtitle: detail) {
+        SettingsRow(symbol: "externaldrive.fill", tint: entry.sent ? .green : .rowOff, title: entry.key, subtitle: detail) {
             Picker(L10n.text("Drive Access"), selection: Binding(get: { answer }, set: { set($0) })) {
                 ForEach(DriveAnswer.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
             }
@@ -171,7 +171,7 @@ private struct SourceVariableLink: View {
 
     var body: some View {
         RouteLink { SourceVariableEditor(original: variable, config: variable.config) } label: {
-            SourceVariableRowLabel(symbol: "key.fill", tint: sent ? .orange : .gray, title: variable.key, subtitle: detail)
+            SourceVariableRowLabel(symbol: "key.fill", tint: sent ? .orange : .rowOff, title: variable.key, subtitle: detail)
         }
         .sourceVariableRow()
         .accessibilityIdentifier("sourceVariables.custom.\(variable.key)")
