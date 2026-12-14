@@ -15,7 +15,11 @@ struct DriveAccessDialog: ViewModifier {
                     Button(L10n.text("Allow")) { prompt.answer(true) }
                     Button(L10n.text("Don't Allow"), role: .cancel) { prompt.answer(false) }
                 } message: { request in
-                    Text(L10n.text("%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts.", request.source))
+                    if request.isAccount {
+                        Text(L10n.text("%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables.", request.source))
+                    } else {
+                        Text(L10n.text("%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts.", request.source))
+                    }
                 }
                 .onAppear { prompt.available = true }
         }
@@ -23,6 +27,7 @@ struct DriveAccessDialog: ViewModifier {
 
     private var title: String {
         guard let request = prompt.request else { return "" }
+        if request.isAccount { return L10n.text("Allow “%@” to See Your Yingxia Account?", request.name) }
         return L10n.text("Allow “%@” to Use Your %@ Sign-In?", request.name, DriveKind.names(request.drives))
     }
 }

@@ -364,7 +364,7 @@ struct BilibiliActionBar: View {
             HStack(spacing: actionSpacing) {
                 action("hand.thumbsup", on: state?.liked == true, count: state?.likes, title: L10n.text("Like")) { await model.like() }
                     .contextMenu {
-                        Button { Task { await model.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
+                        Button { Task { await model.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), menuIcon: "sparkles") }
                     }
                     .accessibilityIdentifier("bilibili.like")
                 action("bitcoinsign.circle", on: (state?.coined ?? 0) > 0, count: state?.coins, title: L10n.text("Coin")) {
@@ -1236,7 +1236,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
                 WatchPlateLabel(symbol: "hand.thumbsup", caption: caption(state?.likes, L10n.text("Like")), on: state?.liked == true, tint: BilibiliMark.pink)
             }
             .contextMenu {
-                Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
+                Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), menuIcon: "sparkles") }
             }
             .accessibilityLabel(L10n.text("Like")).accessibilityIdentifier("bilibili.like")
             .frame(maxWidth: .infinity)
@@ -1513,7 +1513,7 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
                 MacPlate(symbol: "hand.thumbsup", caption: caption(state?.likes, L10n.text("Like")), on: state?.liked == true,
                          tint: BilibiliMark.pink, id: "bilibili.like") { Task { await actions.like() } }
                     .contextMenu {
-                        Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
+                        Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), menuIcon: "sparkles") }
                     }
                 MacPlateMenu(symbol: "bitcoinsign.circle", caption: caption(state?.coins, L10n.text("Coin")), on: (state?.coined ?? 0) > 0,
                              tint: BilibiliMark.pink, title: L10n.text("Coin"), id: "bilibili.coin") {
