@@ -4651,7 +4651,21 @@ struct VideoDetailView: View {
             setFullScreen(landscape: session.pictureLandscape ?? true)
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
+        #if DEBUG
+        // `-qaAllEpisodes 1` opens All once the episodes are in, for the picker's QA (#6279); `-qaAllEpisodes large`
+        // opens it at full height, for `-qaAutoScroll`.
+        .task(id: activeEpisodes.count) {
+            guard activeEpisodes.count > 2, UserDefaults.standard.string(forKey: "qaAllEpisodes") != nil, !Self.qaOpenedAll else { return }
+            Self.qaOpenedAll = true
+            try? await Task.sleep(for: .seconds(1))
+            showsAllEpisodes = true
+        }
+        #endif
     }
+
+    #if DEBUG
+    @MainActor private static var qaOpenedAll = false
+    #endif
 
     @ViewBuilder private var watchPlayer: some View {
         // One cover from opening the page to the first picture: the player's own wait stays under it, so nothing
@@ -5206,6 +5220,15 @@ extension VideoDetailView {
         }
     }
 
+    /// `-qaAllEpisodes large`: All opens at full height (debug builds).
+    private static var qaLargeAll: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "qaAllEpisodes") == "large"
+        #else
+        false
+        #endif
+    }
+
     private var allEpisodes: some View {
         let items = activeEpisodes
         let tile = compactTileWidth(items)
@@ -5252,7 +5275,7 @@ extension VideoDetailView {
         .environment(\.glassControls, true)
         .modifier(AppColorScheme(scheme: embed?.appColorScheme))
         #if os(iOS)
-        .presentationDetents([.medium, .large])
+        .presentationDetents(Self.qaLargeAll ? [.large] : [.medium, .large])
         #else
         .frame(minWidth: 560, minHeight: 480)
         #endif
