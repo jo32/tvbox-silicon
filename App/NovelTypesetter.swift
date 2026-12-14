@@ -24,6 +24,9 @@ struct NovelTypeStyle: Hashable {
     var paragraphSpacing: Double = Self.standardParagraphSpacing
     /// The script the chapters were converted to (#1007): not used in setting the text, but a change sets the pages again.
     var script: NovelScript = .original
+    /// Quoted dialogue highlighting: carried in the style so a change rebuilds every chapter's pages.
+    var dialogue: (enabled: Bool, mode: NovelDialogueHighlight.Mode, colors: [String]) = (
+        NovelDialogueHighlight.enabled, NovelDialogueHighlight.mode, NovelDialogueHighlight.colors)
 
     static let standardParagraphSpacing = 0.4
 
@@ -83,11 +86,43 @@ struct NovelTypeStyle: Hashable {
         paragraph.maximumLineHeight = line
         paragraph.paragraphSpacing = fontSize * paragraphSpacing
         paragraph.hyphenationFactor = 0.8
-        result.append(NSAttributedString(string: Self.paragraphs(content).joined(separator: "\n"), attributes: [
+        let bodyText = Self.paragraphs(content).joined(separator: "\n")
+        let bodyStart = result.length
+        result.append(NSAttributedString(string: bodyText, attributes: [
             .font: body, .foregroundColor: color, .paragraphStyle: paragraph,
             .baselineOffset: (line - body.lineHeightValue) / 2,
         ]))
+        if dialogue.enabled {
+            Self.highlightDialogue(in: result, from: bodyStart, style: dialogue)
+        }
         return result
+    }
+
+    /// Colours quoted dialogue without touching the text or its paragraph layout: only `.foregroundColor` is set,
+    /// over the exact character ranges the detector returns. Both paged and scroll readers share the rule and palette.
+    static func highlightDialogue(in text: NSMutableAttributedString, from start: Int,
+                                  style: (enabled: Bool, mode: NovelDialogueHighlight.Mode, colors: [String])) {
+        let whole = text.string as NSString
+        for range in NovelDialogueHighlight.ranges(in: whole) {
+            let local = NSRange(location: start + range.location, length: range.length)
+            switch style.mode {
+            case .single:
+                if let c = NovelDialogueHighlight.color(at: 0, palette: style.colors) {
+                    text.addAttribute(.foregroundColor, value: NovelPlatformColor(red: c.r, green: c.g, blue: c.b, alpha: 1), range: local)
+                }
+            case .gradient:
+                // One colour per character keeps the gradient tight to the dialogue without touching its glyphs.
+                let count = max(1, range.length)
+                for k in 0..<count {
+                    let fraction = count == 1 ? 0 : Double(k) / Double(count - 1)
+                    if let c = NovelDialogueHighlight.color(at: fraction, palette: style.colors) {
+                        text.addAttribute(.foregroundColor,
+                                          value: NovelPlatformColor(red: c.r, green: c.g, blue: c.b, alpha: 1),
+                                          range: NSRange(location: local.location + k, length: 1))
+                    }
+                }
+            }
+        }
     }
 
     private static let rule = "\u{2014}\u{2014}"

@@ -4055,3 +4055,8 @@
 "Clear plugin cache" = "플러그인 캐시 지우기";
 "Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
 "Turned Off" = "꺼짐";
+"Dialogue Highlight" = "대사 강조";
+"Single Color" = "단색";
+"Gradient" = "그라데이션";
+"Add Color" = "색상 추가";
+"Mode" = "모드";
