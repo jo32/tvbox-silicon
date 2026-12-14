@@ -352,7 +352,7 @@ struct MusicTrackMenu: View {
                 Button(L10n.text("Export"), menuIcon: "square.and.arrow.up", action: export)
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            Image(kubaiLine: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: 26, height: 26).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
@@ -526,7 +526,7 @@ struct MusicCollectionHeader: View {
                     }
                     .buttonStyle(MusicHeaderButtonStyle())
                     Button { store.music.addToUpNext(tracks) } label: {
-                        Image(systemName: "plus").frame(width: 34, height: 34)
+                        Image(kubaiLine: "plus").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Add to Up Next")).accessibilityLabel(L10n.text("Add to Up Next"))
                     .disabled(store.music.isUpNextTail(tracks))

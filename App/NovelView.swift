@@ -64,11 +64,11 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
-                Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                Button { importing = true } label: { Image(kubaiLine: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
                 if !store.searchable.isEmpty {
-                    RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
+                    RouteLink { NovelSearchView() } label: { Image(kubaiLine: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
                         .accessibilityIdentifier("novel.search")
                 }
@@ -606,7 +606,7 @@ struct NovelSearchView: View {
                 .accessibilityLabel(L10n.text("Current Source"))
             }
         } label: {
-            Label(scopeTitle, systemImage: "line.3.horizontal.decrease.circle")
+            Label(scopeTitle, menuIcon: "line.3.horizontal.decrease.circle")
         }
         .accessibilityLabel(L10n.text("Search In"))
         .accessibilityIdentifier("novel.search.scope")

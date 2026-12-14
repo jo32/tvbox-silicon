@@ -136,7 +136,7 @@ struct DiscoverBrowseView: View {
                     Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { layout = layout == "grid" ? "list" : "grid" } } label: {
                         Label(L10n.text(layout == "grid" ? "List View" : "Grid View"), menuIcon: layout == "grid" ? "list.bullet" : "square.grid.3x3")
                     }
-                } label: { Image(systemName: "ellipsis") }
+                } label: { Image(kubaiLine: "ellipsis") }
                     .accessibilityIdentifier("discover.browse.layout")
             }
         }
@@ -177,7 +177,7 @@ struct DiscoverBrowseView: View {
                 Text(L10n.text("Oldest First")).tag("date.asc")
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: 20)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
+            Image(kubaiLine: "line.3.horizontal.decrease").font(.system(size: 20)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
         }.accessibilityLabel(L10n.text("Sort By")).accessibilityIdentifier("discover.browse.sort")
     }
     /// A new filter or sort starts over; the same one, shown again, keeps its results and scroll position.

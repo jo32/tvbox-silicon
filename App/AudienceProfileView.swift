@@ -63,7 +63,7 @@ struct AudienceProfileView: View {
         .toolbar {
             if isMine, profile != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
+                    Button { sharing = true } label: { Image(kubaiLine: "square.and.arrow.up") }
                         .accessibilityLabel(L10n.text("Share Profile"))
                         .accessibilityIdentifier("audience.profile.share")
                 }

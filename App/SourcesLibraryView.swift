@@ -216,7 +216,7 @@ struct SourcesLibraryView: View {
             if !store.subscriptions.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Button { Task { await store.refreshSubscriptions() } } label: {
-                        Label(L10n.text("Refresh All"), systemImage: "arrow.clockwise")
+                        Label(L10n.text("Refresh All"), menuIcon: "arrow.clockwise")
                     }
                     .disabled(store.importing)
                     .help(L10n.text("Refresh All"))
@@ -225,7 +225,7 @@ struct SourcesLibraryView: View {
             }
             #endif
             ToolbarItem(placement: .primaryAction) {
-                Button(action: openAdd) { Label(L10n.text("Add a Source"), systemImage: "plus") }
+                Button(action: openAdd) { Label(L10n.text("Add a Source"), menuIcon: "plus") }
                     .accessibilityIdentifier("sources.add")
                     #if os(macOS)
                     .help(L10n.text("Add a Source"))

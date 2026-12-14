@@ -301,7 +301,7 @@ struct DiscoverView: View {
                 // The assistant, once turned on in Settings (App/Agent).
                 AssistantTVButton()
                 Button { searchShown = true } label: {
-                    Image(systemName: "text.magnifyingglass").font(.system(size: 28))
+                    Image(kubaiLine: "text.magnifyingglass").font(.system(size: 28))
                         .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
                 }.tileButton()
                     .focused($tvFocus, equals: .search)
@@ -333,20 +333,20 @@ struct DiscoverView: View {
             }
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
             ToolbarItem(placement: .primaryAction) {
-                Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
+                Button { editing = true } label: { Image(kubaiLine: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
             // The covers asked for again, as pulling the page down does (#6393): the hero kept the same covers for
             // days, and a tap is easier to find than the pull.
             ToolbarItem(placement: .primaryAction) {
-                Button { refreshCovers() } label: { Image(systemName: "arrow.clockwise") }
+                Button { refreshCovers() } label: { Image(kubaiLine: "arrow.clockwise") }
                     .disabled(refreshingCovers)
                     .accessibilityLabel(L10n.text("Refresh"))
                     .accessibilityIdentifier("discover.refresh")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                Button { searchShown = true } label: { Image(kubaiLine: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.home.search")
             }
@@ -2140,11 +2140,11 @@ struct DiscoverGridSizeMenu: View {
         let title = L10n.text("Poster Size")
         Menu {
             Picker(title, selection: $size) {
-                ForEach(DiscoverGridSize.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                ForEach(DiscoverGridSize.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
             }
             .pickerStyle(.inline)
         } label: {
-            Label(title, systemImage: size.symbol)
+            Label(title, menuIcon: size.symbol)
         }
         .accessibilityIdentifier("discover.gridSize")
         .help(title)

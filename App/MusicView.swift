@@ -211,10 +211,10 @@ struct MusicView: View {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
             // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
             ToolbarItemGroup(placement: .primaryAction) {
-                RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
+                RouteLink { MusicPlaylistImportView() } label: { Image(kubaiLine: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
-                Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+                Button { showsSettings = true } label: { Image(kubaiLine: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Music Settings"))
             }
         }
@@ -382,12 +382,12 @@ private struct MusicFilterMenus: View {
         if !filter.isEmpty, !MusicSearchFilter.facets(for: search.kind).isEmpty {
             Button { search.setFilter(MusicSearchFilter()) } label: {
                 #if os(tvOS)
-                Label(L10n.text("Reset Filters"), systemImage: "xmark")
+                Label(L10n.text("Reset Filters"), menuIcon: "xmark")
                 #elseif os(macOS)
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 30, height: 30)
+                Image(kubaiLine: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 30, height: 30)
                     .background(.primary.opacity(0.07), in: Circle()).contentShape(Circle())
                 #else
-                Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle())
+                Image(kubaiLine: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle())
                 #endif
             }
             #if os(tvOS)

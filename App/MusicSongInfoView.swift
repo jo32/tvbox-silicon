@@ -61,7 +61,7 @@ struct MusicSongInfoView: View {
             .navigationTitle(L10n.text("Song Info"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button { dismiss() } label: { Image(kubaiLine: "xmark") }
                         .accessibilityLabel(L10n.text("Close"))
                 }
             }

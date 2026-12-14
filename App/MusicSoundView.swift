@@ -528,7 +528,7 @@ struct MusicSoundMenuButton: View {
         }
         let label = format.map { $0.codec == .unknown ? L10n.text("Quality to be confirmed") : $0.label } ?? L10n.text("Quality to be confirmed")
         return UIMenu(title: L10n.text("Audio Quality"), subtitle: music.changingQuality ? L10n.text("Finding the best channel…") : label,
-                      image: UIImage(systemName: "waveform"), children: [
+                      image: MenuIcon.uiImage("waveform"), children: [
                         UIMenu(title: L10n.text("This Song"), options: .displayInline, children: song),
                         UIMenu(title: L10n.text("Default Audio Quality"), subtitle: music.preferences.quality.name, children: defaults),
                       ])
@@ -551,7 +551,7 @@ struct MusicSoundMenuButton: View {
         let crossfade = UIAction(title: L10n.text("Crossfade"), state: settings.crossfade ? .on : .off) { _ in
             sound.settings.crossfade.toggle()
         }
-        return UIMenu(title: L10n.text("Sound"), subtitle: sound.summary, image: UIImage(systemName: "slider.vertical.3"),
+        return UIMenu(title: L10n.text("Sound"), subtitle: sound.summary, image: MenuIcon.uiImage("slider.vertical.3"),
                       children: [equalizer, levelling, crossfade])
     }
 }

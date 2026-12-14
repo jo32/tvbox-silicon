@@ -287,7 +287,7 @@ struct SubtitleSearchSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     // Value links only: a value link on a page pushed by a destination link doesn't push.
-                    RouteLink { SubtitleSourcesView() } label: { Label(L10n.text("Subtitle Sources"), systemImage: "gearshape") }
+                    RouteLink { SubtitleSourcesView() } label: { Label(L10n.text("Subtitle Sources"), menuIcon: "gearshape") }
                 }
             }
             .routeDestinations()

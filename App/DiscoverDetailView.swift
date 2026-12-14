@@ -318,7 +318,7 @@ struct DiscoverDetailView: View {
         #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                Button { searchShown = true } label: { Image(kubaiLine: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.detail.search")
                 #if !os(tvOS)
@@ -330,12 +330,12 @@ struct DiscoverDetailView: View {
                             .accessibilityIdentifier("discover.detail.recommend")
                         ShareLink(item: link) { Label(L10n.text("Share Link"), menuIcon: "link") }
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(kubaiLine: "square.and.arrow.up")
                     }
                     .accessibilityLabel(L10n.text("Share"))
                     .accessibilityIdentifier("discover.detail.share")
                 } else {
-                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(L10n.text("Share"))
+                    ShareLink(item: link) { Image(kubaiLine: "square.and.arrow.up") }.accessibilityLabel(L10n.text("Share"))
                 }
                 #endif
             }

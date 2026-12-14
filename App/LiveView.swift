@@ -349,8 +349,8 @@ struct ChannelListView: View {
         .catalogSearchable(text: $query, prompt: L10n.text("Search channels")).screenTitle(source.name)
         .toolbar {
             ChannelResponseTimesButton()
-            Button { editingGuide = true } label: { Image(systemName: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
-            Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
+            Button { editingGuide = true } label: { Image(kubaiLine: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
+            Button { Task { await load() } } label: { Image(kubaiLine: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
         }
         .environment(guide)
         .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))
@@ -635,7 +635,7 @@ private struct TVChannelGuide: View {
         .contextMenu {
             Button { store.toggleFavorite(channel) } label: {
                 Label(store.isFavorite(channel) ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),
-                      systemImage: store.isFavorite(channel) ? "heart.slash" : "heart")
+                      menuIcon: store.isFavorite(channel) ? "heart.slash" : "heart")
             }
         }
         .accessibilityLabel("\(channel.name), \(channel.displayGroup), \(L10n.text("Play"))")

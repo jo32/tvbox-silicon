@@ -245,7 +245,7 @@ struct SitesView: View {
             if pick == nil, let only, let entry = store.subscriptions.first(where: { $0.address == only }) {
                 ToolbarItem(placement: .primaryAction) {
                     Button { openSubscription(entry) } label: {
-                        Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
+                        Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
                     }
                     .accessibilityIdentifier("sources.subscription.settings")
                     #if os(macOS)
@@ -256,7 +256,7 @@ struct SitesView: View {
             if pick == nil, let folder = openFolder {
                 ToolbarItem(placement: .primaryAction) {
                     Menu { SourceFolderActions(folder: folder) { namingFolder = .rename($0) } } label: {
-                        Label(L10n.text("Group"), systemImage: "ellipsis")
+                        Label(L10n.text("Group"), menuIcon: "ellipsis")
                     }
                     .accessibilityIdentifier("sources.group.actions")
                 }
@@ -286,7 +286,7 @@ struct SitesView: View {
                         if !duplicateSources.isEmpty {
                             Divider()
                             Button { hideDuplicates() } label: {
-                                Label(L10n.text("Hide Duplicate Sources (%lld)", duplicateSources.count), systemImage: "square.on.square.slash")
+                                Label(L10n.text("Hide Duplicate Sources (%lld)", duplicateSources.count), menuIcon: "square.on.square.slash")
                             }
                             .accessibilityIdentifier("sources.edit.duplicates")
                         }
@@ -1334,7 +1334,7 @@ struct PinSourceButton: View {
     var body: some View {
         let pinned = store.pinnedSources.contains(site, origin: origin)
         Button { store.pinnedSources.toggle(site, origin: origin) } label: {
-            Label(L10n.text(pinned ? "Unpin source" : "Pin source"), systemImage: pinned ? "pin.slash" : "pin")
+            Label(L10n.text(pinned ? "Unpin source" : "Pin source"), menuIcon: pinned ? "pin.slash" : "pin")
         }.accessibilityIdentifier("source.pin." + site.key)
     }
 }
@@ -1368,7 +1368,7 @@ struct HideSourceButton: View {
     var body: some View {
         let hidden = store.hiddenSources.contains(site, origin: origin)
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
-            Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
+            Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), menuIcon: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
     }
 }
@@ -1383,7 +1383,7 @@ struct TelegramPromosButton: View {
     init(site: Site) { self.site = site; _on = State(initialValue: TelegramPromoFilter.hidesPromos(site)) }
     var body: some View {
         Button { on.toggle(); TelegramPromoFilter.setHidesPromos(site, on) } label: {
-            Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), systemImage: on ? "eye" : "eye.slash")
+            Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), menuIcon: on ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.promos." + site.key)
     }
 }
@@ -2560,7 +2560,7 @@ struct CategoryFilterBar: View {
                             .accessibilityIdentifier("site.filter.\(filter.key)")
                     }
                     if anyChanged {
-                        Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
+                        Button(action: reset) { Image(kubaiLine: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
                             .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
                     }
                 }

@@ -73,7 +73,7 @@ struct MangaView: View {
         .toolbar {
             ToolbarItemGroup {
                 if !store.sources.isEmpty {
-                    RouteLink { MangaSearchView() } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(L10n.text("Search"))
+                    RouteLink { MangaSearchView() } label: { Image(kubaiLine: "magnifyingglass") }.accessibilityLabel(L10n.text("Search"))
                 }
             }
         }

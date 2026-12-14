@@ -190,7 +190,7 @@ struct PlayOnButton: View {
             if !browser.receivers.isEmpty {
                 Section(L10n.text("Play On")) {
                     ForEach(browser.receivers) { receiver in
-                        Button { send(to: receiver) } label: { Label(receiver.name, systemImage: Self.symbol(receiver.kind)) }
+                        Button { send(to: receiver) } label: { Label(receiver.name, menuIcon: Self.symbol(receiver.kind)) }
                     }
                 }
             }

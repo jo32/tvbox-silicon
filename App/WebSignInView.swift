@@ -369,7 +369,7 @@ struct ConfigCenterView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { Task { await open(reload: true) } } label: { Image(systemName: "arrow.clockwise") }
+                    Button { Task { await open(reload: true) } } label: { Image(kubaiLine: "arrow.clockwise") }
                         .accessibilityLabel(L10n.text("Refresh"))
                 }
             }

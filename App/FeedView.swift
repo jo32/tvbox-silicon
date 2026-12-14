@@ -100,7 +100,7 @@ struct FeedView: View {
             ToolbarItemGroup {
                 Button { Task { await refreshSelected() } } label: {
                     if !isRefreshing {
-                        Image(systemName: "arrow.clockwise")
+                        Image(kubaiLine: "arrow.clockwise")
                     } else {
                         ProgressView().appControlSize(.small)
                     }
@@ -108,7 +108,7 @@ struct FeedView: View {
                 .disabled(isRefreshing)
                 .accessibilityLabel(L10n.text("Refresh"))
                 .accessibilityIdentifier("feed.refresh")
-                Button(action: openAdd) { Label(L10n.text("Add a Source"), systemImage: "plus") }
+                Button(action: openAdd) { Label(L10n.text("Add a Source"), menuIcon: "plus") }
                     .accessibilityIdentifier("feed.add")
                 moreMenu
             }
@@ -260,7 +260,7 @@ struct FeedView: View {
                 .disabled((feed.unread ?? 0) == 0)
                 Button { store.setEnabled(feed, !feed.isEnabled) } label: {
                     Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
-                          systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+                          menuIcon: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
                 Button(role: .destructive) { removing = feed } label: {
                     Label(L10n.text("Remove Feed"), menuIcon: "trash")
@@ -286,7 +286,7 @@ struct FeedView: View {
                 }
             }
         } label: {
-            Label(L10n.text("More"), systemImage: "ellipsis.circle")
+            Label(L10n.text("More"), menuIcon: "ellipsis.circle")
         }
         .accessibilityIdentifier("feed.more")
     }

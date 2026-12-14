@@ -52,7 +52,7 @@ struct LivePlatformView: View {
         .screenTitle(platform.name)
         .onAppear { searchable = platform.searchable }
         #if !os(tvOS)
-        .toolbar { Button { reload() } label: { Image(systemName: "arrow.clockwise") }.disabled(loader != nil).accessibilityLabel(L10n.text("Refresh")) }
+        .toolbar { Button { reload() } label: { Image(kubaiLine: "arrow.clockwise") }.disabled(loader != nil).accessibilityLabel(L10n.text("Refresh")) }
         #endif
         .task {
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
@@ -557,7 +557,7 @@ struct LiveRoomCard: View {
         .cardButton()
         .contextMenu {
             Button(favorite ? L10n.text("Remove %@ from favorites", room.host) : L10n.text("Add %@ to favorites", room.host),
-                   systemImage: favorite ? "heart.slash" : "heart") { store.toggleFavorite(room.channel) }
+                   menuIcon: favorite ? "heart.slash" : "heart") { store.toggleFavorite(room.channel) }
         }
         .accessibilityLabel("\(room.host), \(room.title)")
     }

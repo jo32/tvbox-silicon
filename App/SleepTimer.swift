@@ -210,7 +210,7 @@ extension SleepTimer {
         if offersEnd {
             options.append(UIAction(title: item.title, state: endsWithItem ? .on : .off) { _ in SleepTimer.shared.stopAtEndOfItem() })
         }
-        return UIMenu(title: title, image: UIImage(systemName: isOn ? "moon.zzz.fill" : "moon.zzz"), children: options)
+        return UIMenu(title: title, image: MenuIcon.uiImage(isOn ? "moon.zzz.fill" : "moon.zzz"), children: options)
     }
 }
 #endif

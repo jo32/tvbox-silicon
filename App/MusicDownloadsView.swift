@@ -243,7 +243,7 @@ struct MusicDownloadedCollectionView: View {
             .onPlayPauseCommand { store.music.toggle() }
             #else
             .toolbar {
-                Button { confirmsRemove = true } label: { Image(systemName: "trash") }
+                Button { confirmsRemove = true } label: { Image(kubaiLine: "trash") }
                     .help(L10n.text("Remove from Cache")).accessibilityLabel(L10n.text("Remove from Cache"))
             }
             #endif

@@ -585,7 +585,7 @@ struct DiscoverTVSearchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 44) {
                 HStack(spacing: 30) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 30, weight: .medium))
+                    Image(kubaiLine: "magnifyingglass").font(.system(size: 30, weight: .medium))
                         .frame(width: 70, height: 70).background(.white.opacity(0.12), in: Circle())
                     TextField(L10n.text("Search"), text: $query)
                         .focused($focus, equals: .query)

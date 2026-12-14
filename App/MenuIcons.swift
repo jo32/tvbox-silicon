@@ -4,18 +4,21 @@ import UIKit
 #endif
 
 /// Menu pictures in the Kubai line style (owner, 12-14): the app's ⋯, context and pull-down menus use Kubai line
-/// icons instead of SF Symbols, the same family as the Kubai icons on the Sources page and in Settings.
+/// icons instead of SF Symbols, the same family as the Kubai icons on the Sources page and in Settings. Toolbar and
+/// navigation-bar buttons, the Apple TV's round top buttons and the glass circles in page headers use the same table
+/// (`Image(kubaiLine:)`, `Label(_, menuIcon:)`); ToolbarIconGuardTests keeps raw SF Symbols out of toolbars.
 ///
 /// Call sites keep naming the SF Symbol they always used (`Label(title, menuIcon: "trash")`), so this one table
 /// decides the look: a name listed here draws the Kubai symbol `m-<kubai name>`, anything else stays the SF
 /// Symbol. The `m-` assets (App/Assets.xcassets/KubaiMenu) are custom symbols drawn from the `kubai-icons` line
 /// set (MIT, see ThirdPartyNotices.txt), so UIKit and AppKit size, tint and align them like system symbols in
 /// menus; a plain picture would be drawn at its own size. Symbols without a fitting Kubai icon (Play Next,
-/// Add to Up Next, unfavourite, unlock, ...) are left out on purpose and stay SF.
+/// Add to Up Next, unfavourite, danmaku, Back chevrons, ...) are left out on purpose and stay SF.
 enum MenuIcon {
     static let kubai: [String: String] = [
         "airplay.video": "airplay",
         "antenna.radiowaves.left.and.right": "radio-tower",
+        "appletv": "tv",
         "arrow.clockwise": "rotate-cw",
         "arrow.counterclockwise": "rotate-ccw",
         "arrow.down": "arrow-down",
@@ -23,8 +26,10 @@ enum MenuIcon {
         "arrow.down.circle.dotted": "download",
         "arrow.down.to.line": "arrow-down-to-line",
         "arrow.down.to.line.compact": "arrow-down-to-line",
+        "arrow.left": "arrow-left",
         "arrow.left.and.right": "move-horizontal",
         "arrow.left.to.line.compact": "arrow-left-to-line",
+        "arrow.right": "arrow-right",
         "arrow.right.to.line": "arrow-right-to-line",
         "arrow.right.to.line.compact": "arrow-right-to-line",
         "arrow.up": "arrow-up",
@@ -34,6 +39,7 @@ enum MenuIcon {
         "arrow.up.to.line": "arrow-up-to-line",
         "arrowshape.turn.up.right": "forward",
         "aspectratio": "fullscreen",
+        "backward.end.fill": "skip-back",
         "battery.75percent": "battery-medium",
         "bell": "bell",
         "book": "book",
@@ -56,9 +62,12 @@ enum MenuIcon {
         "clock.arrow.2.circlepath": "history",
         "cpu": "cpu",
         "crop": "crop",
+        "display": "monitor",
         "doc.on.doc": "copy",
         "doc.text": "file-text",
         "doc.text.fill": "file-text",
+        "ellipsis": "more-horizontal",
+        "ellipsis.circle": "circle-ellipsis",
         "equal.circle": "equal",
         "eye": "eye",
         "eye.slash": "eye-off",
@@ -68,17 +77,26 @@ enum MenuIcon {
         "folder.badge.minus": "folder-minus",
         "folder.badge.plus": "folder-plus",
         "forward.end": "skip-forward",
+        "forward.end.fill": "skip-forward",
+        "forward.fill": "fast-forward",
+        "gauge.with.dots.needle.67percent": "gauge",
         "gearshape": "settings",
         "globe": "globe",
+        "heart": "heart",
+        "heart.fill": "heart",
         "info.circle": "info",
         "internaldrive": "hard-drive",
         "line.3.horizontal.decrease": "filter",
+        "line.3.horizontal.decrease.circle": "filter",
         "link": "link",
         "list.bullet": "list",
         "list.bullet.rectangle": "layout-list",
         "list.number": "list-ordered",
+        "lock": "lock",
         "lock.fill": "lock",
+        "lock.open": "lock-open",
         "magnifyingglass": "search",
+        "minus": "minus",
         "minus.circle": "circle-minus",
         "moon.zzz": "moon-star",
         "moon.zzz.fill": "moon-star",
@@ -87,35 +105,48 @@ enum MenuIcon {
         "music.note.list": "playlist",
         "music.note.tv": "tv",
         "paintpalette": "palette",
+        "pause.circle": "circle-pause",
         "pause.fill": "pause",
         "pencil": "pencil",
         "percent": "percent",
         "person.crop.circle.badge.plus": "user-round-plus",
         "photo": "image",
         "pin": "pin",
+        "pin.slash": "pin-off",
+        "play.circle": "play-circle",
         "play.fill": "play",
         "play.rectangle": "rectangle-horizontal-play",
         "plus": "plus",
         "point.3.connected.trianglepath.dotted": "waypoints",
         "quote.bubble": "message-square-quote",
+        "quote.bubble.fill": "message-square-quote",
+        "record.circle": "disc",
         "rectangle.center.inset.filled": "scaling",
         "rectangle.fill": "rectangle-horizontal",
         "rectangle.portrait": "rectangle-vertical",
         "rectangle.portrait.and.arrow.right": "log-out",
         "rectangle.split.2x1": "columns-2",
+        "rectangle.stack": "layers",
         "rectangle.stack.badge.minus": "layers-minus",
         "rectangle.tophalf.inset.filled": "layout-panel-top",
+        "repeat": "repeat",
+        "repeat.1": "repeat-1",
         "server.rack": "server",
+        "shuffle": "shuffle",
         "slider.horizontal.3": "sliders",
         "slider.vertical.3": "sliders-vertical",
         "sparkles": "sparkles",
+        "sparkles.tv": "hd",
         "speaker.wave.2": "volume-2",
         "speaker.wave.2.fill": "volume-2",
         "speedometer": "gauge",
+        "square.and.arrow.down": "import",
         "square.and.arrow.up": "share",
         "square.and.pencil": "square-pen",
         "square.grid.2x2": "layout-grid",
         "square.grid.3x3": "grid-3x3",
+        "square.grid.4x3.fill": "grip",
+        "square.on.square.slash": "squares-subtract",
         "square.stack": "layers",
         "square.stack.3d.down.right": "layers",
         "star.slash": "star-off",
@@ -156,6 +187,19 @@ enum MenuIcon {
         return UIImage(systemName: symbol)
     }
     #endif
+}
+
+extension Image {
+    /// A toolbar, navigation-bar or page-header button's icon in the same Kubai line style as the menus (owner, 12-14):
+    /// `symbol` is the SF Symbol name; ``MenuIcon`` draws its Kubai counterpart, or the SF Symbol when it has none.
+    /// Toolbar buttons with a label use `Label(_, menuIcon:)`, which goes through the same table.
+    ///
+    /// The custom symbol by name, as `Image(systemName:)` would be, so it takes the font, weight and scale it is drawn
+    /// with (a toolbar's large scale, a TV button's 28 pt). Through a `UIImage` (`MenuIcon.image`) it kept the
+    /// picture's own default size: a toolbar's image-only button drew it a size smaller than the SF Symbols beside it.
+    init(kubaiLine symbol: String) {
+        if let name = MenuIcon.kubai[symbol] { self.init("m-" + name) } else { self.init(systemName: symbol) }
+    }
 }
 
 extension Label where Title == Text, Icon == Image {

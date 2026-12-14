@@ -84,15 +84,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             // With the whole queue repeating, the last song is followed by the first, and the first goes back to the last.
             let previous = queue.previousIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
             let next = queue.nextIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
-            items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: UIImage(systemName: "backward.end.fill")) { _ in music.previous() })
-            items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: UIImage(systemName: "forward.end.fill"),
+            items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: MenuIcon.uiImage("backward.end.fill")) { _ in music.previous() })
+            items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: MenuIcon.uiImage("forward.end.fill"),
                                   attributes: next == nil ? [.disabled] : []) { _ in music.next() })
         }
         // Like, beside Previous and Next: the song kept in Liked Songs without leaving the player (#5519).
         if let track = music.track {
             let favorites = store.favorites
             let liked = favorites.contains(.music(track))
-            items.append(UIAction(title: L10n.text(liked ? "Unlike" : "Like"), image: UIImage(systemName: liked ? "heart.fill" : "heart"),
+            items.append(UIAction(title: L10n.text(liked ? "Unlike" : "Like"), image: MenuIcon.uiImage(liked ? "heart.fill" : "heart"),
                                   state: liked ? .on : .off) { _ in favorites.toggle(.music(track)) })
         }
         // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
@@ -100,20 +100,20 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             let repeats = MusicRepeatMode.allCases.map { mode in
                 UIAction(title: mode.label, state: music.repeatMode == mode ? .on : .off) { _ in music.setRepeat(mode) } as UIMenuElement
             }
-            items.append(UIMenu(title: music.repeatMode.label, image: UIImage(systemName: music.repeatMode.symbol), children: repeats))
+            items.append(UIMenu(title: music.repeatMode.label, image: MenuIcon.uiImage(music.repeatMode.symbol), children: repeats))
             if queue.tracks.count > 1 {
-                items.append(UIAction(title: L10n.text("Shuffle"), image: UIImage(systemName: "shuffle"), state: music.shuffled ? .on : .off) { _ in music.toggleShuffle() })
+                items.append(UIAction(title: L10n.text("Shuffle"), image: MenuIcon.uiImage("shuffle"), state: music.shuffled ? .on : .off) { _ in music.toggleShuffle() })
             }
         }
         if let video, let track = music.track {
             let store = store
-            items.append(UIAction(title: L10n.text("Play Music Video"), subtitle: video.quality, image: UIImage(systemName: "music.note.tv")) { _ in
+            items.append(UIAction(title: L10n.text("Play Music Video"), subtitle: video.quality, image: MenuIcon.uiImage("music.note.tv")) { _ in
                 store.playMusicVideo(video, for: track)
             })
         }
         if let lyrics = music.lyrics, !lyrics.lines.isEmpty {
             let binding = $showsLyrics
-            items.append(UIAction(title: L10n.text("Lyrics"), image: UIImage(systemName: showsLyrics ? "quote.bubble.fill" : "quote.bubble"),
+            items.append(UIAction(title: L10n.text("Lyrics"), image: MenuIcon.uiImage(showsLyrics ? "quote.bubble.fill" : "quote.bubble"),
                                   state: showsLyrics ? .on : .off) { _ in binding.wrappedValue.toggle() })
         }
         // The Turntable style's record player, near the front of the bar so it is found at once: the deck on its stage (MusicTurntableTV).
@@ -124,7 +124,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     UserDefaults.standard.set(deck.rawValue, forKey: TurntableDeck.key)
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks))
+            items.append(UIMenu(title: L10n.text("Record Player"), image: MenuIcon.uiImage("record.circle"), children: decks))
         }
         // The transport bar is the only place to reach a setting on Apple TV. Every skin shares it,
         // so the listener can convert Chinese lyrics whichever style is showing (#3987).
@@ -134,7 +134,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     music.lyricsScript = script
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: L10n.text("Chinese Script"), image: UIImage(systemName: "character"), children: scripts))
+            items.append(UIMenu(title: L10n.text("Chinese Script"), image: MenuIcon.uiImage("character"), children: scripts))
         }
         let channels = MusicChannelsView.rows(music).map { row in
             let current = row.candidate == music.selection?.candidate && music.failure == nil
@@ -143,7 +143,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             } as UIMenuElement
         }
         if !channels.isEmpty {
-            items.append(UIMenu(title: L10n.text("Channels"), image: UIImage(systemName: "antenna.radiowaves.left.and.right"), children: channels))
+            items.append(UIMenu(title: L10n.text("Channels"), image: MenuIcon.uiImage("antenna.radiowaves.left.and.right"), children: channels))
         }
         if let queue = music.queue, queue.tracks.count > 1 {
             let tracks = queue.tracks.enumerated().map { index, track in
@@ -151,16 +151,16 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     if index != queue.index { music.jump(to: index) }
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: L10n.text("Up Next"), image: UIImage(systemName: "list.bullet"), children: tracks))
+            items.append(UIMenu(title: L10n.text("Up Next"), image: MenuIcon.uiImage("list.bullet"), children: tracks))
         }
         if music.lyrics?.synced == true {
             var timing: [UIMenuElement] = [
-                UIAction(title: L10n.text("Lyrics Earlier"), image: UIImage(systemName: "plus")) { _ in music.adjustLyrics(by: 0.5) },
-                UIAction(title: L10n.text("Lyrics Later"), image: UIImage(systemName: "minus")) { _ in music.adjustLyrics(by: -0.5) },
+                UIAction(title: L10n.text("Lyrics Earlier"), image: MenuIcon.uiImage("plus")) { _ in music.adjustLyrics(by: 0.5) },
+                UIAction(title: L10n.text("Lyrics Later"), image: MenuIcon.uiImage("minus")) { _ in music.adjustLyrics(by: -0.5) },
             ]
             if music.lyricsOffset != 0 { timing.append(UIAction(title: L10n.text("Reset")) { _ in music.resetLyricsOffset() }) }
             let state = music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : String(format: "%+.1f s", music.lyricsOffset)
-            items.append(UIMenu(title: state, image: UIImage(systemName: "timer"), children: timing))
+            items.append(UIMenu(title: state, image: MenuIcon.uiImage("timer"), children: timing))
         }
         // The quality playing, and another for this song or as the default (#4882).
         if music.offersQuality { items.append(MusicTVSoundMenus.quality(music)) }
@@ -177,7 +177,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                 UserDefaults.standard.set(style.rawValue, forKey: MusicPlayerSkin.key)
             } as UIMenuElement
         }
-        items.append(UIMenu(title: L10n.text("Player Style"), image: UIImage(systemName: "paintpalette"), children: styles))
+        items.append(UIMenu(title: L10n.text("Player Style"), image: MenuIcon.uiImage("paintpalette"), children: styles))
         items.append(SleepTimer.shared.uiMenu(item: music.sleepItem))
         controller.transportBarCustomMenuItems = items
     }

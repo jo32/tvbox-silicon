@@ -93,7 +93,7 @@ struct WatchNowPhonePage: View {
                     Menu {
                         Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
                     } label: {
-                        Label(L10n.text("More"), systemImage: "ellipsis")
+                        Label(L10n.text("More"), menuIcon: "ellipsis")
                     }
                     .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
                     .accessibilityIdentifier("home.clearHistory")

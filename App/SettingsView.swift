@@ -5125,9 +5125,9 @@ struct ProfilesView: View {
                         .contextMenu {
                             Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), menuIcon: "pencil") }
                             if lock.settings.isLocked(profile) {
-                                Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
+                                Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), menuIcon: "lock.open") }
                             } else {
-                                Button { Task { await setLocked(true, profile) } } label: { Label(L10n.text("Lock This Profile"), systemImage: "lock") }
+                                Button { Task { await setLocked(true, profile) } } label: { Label(L10n.text("Lock This Profile"), menuIcon: "lock") }
                             }
                             if !profile.isMain {
                                 Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), menuIcon: "trash") }

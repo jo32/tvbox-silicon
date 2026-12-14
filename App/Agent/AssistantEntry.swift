@@ -60,7 +60,7 @@ struct AssistantToolbarButton: View {
     @Environment(AssistantController.self) private var assistant
     var body: some View {
         Button { assistant.toggle() } label: {
-            Label(L10n.text("Assistant"), systemImage: "sparkles")
+            Label(L10n.text("Assistant"), menuIcon: "sparkles")
         }
         .accessibilityLabel(L10n.text(assistant.isOpen ? "Close Assistant" : "Open Assistant"))
         .accessibilityIdentifier("assistant.open")
@@ -126,7 +126,7 @@ struct AssistantTVButton: View {
     }
     private var button: some View {
         Button { assistant.setOpen(true) } label: {
-            Image(systemName: "sparkles").font(.system(size: 28))
+            Image(kubaiLine: "sparkles").font(.system(size: 28))
                 .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
         }
         .tileButton()
@@ -323,7 +323,7 @@ struct AssistantTVClearButton: View {
     var body: some View {
         Button { if armed { armed = false; assistant.clear() } else { armed = true } } label: {
             HStack(spacing: 12) {
-                Image(systemName: "trash").font(.system(size: 28))
+                Image(kubaiLine: "trash").font(.system(size: 28))
                 if armed { Text(L10n.text("Press Again to Clear")).font(.system(size: 26, weight: .semibold)).fixedSize() }
             }
             .foregroundStyle(armed ? .red : .primary)
@@ -365,7 +365,7 @@ struct AssistantTVPage: View {
                     HStack(spacing: 24) {
                         AssistantTVClearButton()
                         Button { assistant.showsSettings = true } label: {
-                            Image(systemName: "gearshape").font(.system(size: 28))
+                            Image(kubaiLine: "gearshape").font(.system(size: 28))
                                 .frame(width: 76, height: 76).glassSurface(.regular, in: Circle())
                         }
                         .tileButton()

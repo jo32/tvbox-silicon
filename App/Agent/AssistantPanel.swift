@@ -54,7 +54,7 @@ struct AssistantPanel: View {
                     // (`pageSearchable`) comes before it, over the page.
                     // The item starts at the panel's edge and its words where the chat's do, so a search field before
                     // it stays clear of the panel.
-                    Label(L10n.text("Assistant"), systemImage: "sparkles").labelStyle(.titleAndIcon)
+                    Label(L10n.text("Assistant"), menuIcon: "sparkles").labelStyle(.titleAndIcon)
                         .font(.headline)
                         .padding(.leading, 12)
                         .frame(width: max(92, width - 112), alignment: .leading)
@@ -62,12 +62,12 @@ struct AssistantPanel: View {
                 }
                 .withoutGlassCapsule()
                 ToolbarItem(placement: .automatic) {
-                    AssistantMoreMenu { Image(systemName: "ellipsis") }
+                    AssistantMoreMenu { Image(kubaiLine: "ellipsis") }
                         .menuIndicator(.hidden)
                         .help(L10n.text("More"))
                 }
                 ToolbarItem(placement: .automatic) {
-                    Button { assistant.setOpen(false) } label: { Label(L10n.text("Close Assistant"), systemImage: "xmark") }
+                    Button { assistant.setOpen(false) } label: { Label(L10n.text("Close Assistant"), menuIcon: "xmark") }
                         .keyboardShortcut(.cancelAction)
                         .help(L10n.text("Assistant (⇧⌘A)"))
                 }
@@ -149,7 +149,7 @@ private struct AssistantHeader: View {
         #else
         let size: CGFloat = 36
         #endif
-        return Image(systemName: name)
+        return Image(kubaiLine: name)
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: size, height: size)

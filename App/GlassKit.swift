@@ -1144,7 +1144,7 @@ struct PinTabButton: View {
     let toggle: () -> Void
     var body: some View {
         Button(action: toggle) {
-            Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
+            Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), menuIcon: pinned ? "pin.slash" : "pin")
         }
     }
 }
@@ -1163,13 +1163,13 @@ extension View {
         contextMenu {
             PinTabButton(pinned: pinned, toggle: pin)
             if canMoveLeft {
-                Button { move(-1) } label: { Label(L10n.text("Move Left"), systemImage: "arrow.left") }
+                Button { move(-1) } label: { Label(L10n.text("Move Left"), menuIcon: "arrow.left") }
             }
             if canMoveRight {
-                Button { move(1) } label: { Label(L10n.text("Move Right"), systemImage: "arrow.right") }
+                Button { move(1) } label: { Label(L10n.text("Move Right"), menuIcon: "arrow.right") }
             }
             Button(role: .destructive, action: hide) {
-                Label(L10n.text("Hide"), systemImage: "eye.slash")
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
             }
         }
     }

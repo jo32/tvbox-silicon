@@ -186,7 +186,7 @@ struct CloudFolderView: View {
         .toolbar {
             if let files, CloudComics.reads(files) {
                 ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.text("Read as Comic"), systemImage: "book") { readFolder() }.accessibilityIdentifier("files.readComic")
+                    Button(L10n.text("Read as Comic"), menuIcon: "book") { readFolder() }.accessibilityIdentifier("files.readComic")
                 }
             }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
@@ -228,7 +228,7 @@ struct CloudFolderView: View {
             FileRowLabel(symbol: shown ? "list.bullet" : "square.grid.2x2", tint: .indigo,
                          title: L10n.text(shown ? "Show as List" : "Show as Posters"))
             #else
-            Label(L10n.text(shown ? "Show as List" : "Show as Posters"), systemImage: shown ? "list.bullet" : "square.grid.2x2")
+            Label(L10n.text(shown ? "Show as List" : "Show as Posters"), menuIcon: shown ? "list.bullet" : "square.grid.2x2")
             #endif
         }
         .accessibilityIdentifier("files.layout")

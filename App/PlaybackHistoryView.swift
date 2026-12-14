@@ -103,14 +103,14 @@ struct PlaybackHistoryView: View {
             }
         } else {
             ToolbarItem(placement: .primaryAction) {
-                Button(L10n.text("Manage history"), systemImage: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
+                Button(L10n.text("Manage history"), menuIcon: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
-                } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
+                } label: { Label(L10n.text("More"), menuIcon: "ellipsis") }
                 .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
             }
         }

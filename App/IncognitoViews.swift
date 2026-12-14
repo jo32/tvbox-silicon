@@ -57,7 +57,7 @@ private struct IncognitoMenu: View {
             Text(Incognito.summary)
             Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
-            Label(L10n.text("Incognito Is On"), systemImage: "eye.slash")
+            Label(L10n.text("Incognito Is On"), menuIcon: "eye.slash")
         }
         .accessibilityIdentifier("incognito.indicator")
         #if os(macOS)

@@ -192,7 +192,7 @@ struct DiscoverPersonView: View {
                 ForEach(["Acting", "Directing", "Writing", "Production", "Editing"], id: \.self) { Text(L10n.text($0)).tag($0) }
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: 20)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
+            Image(kubaiLine: "line.3.horizontal.decrease").font(.system(size: 20)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle())
         }
         #if os(macOS)
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()

@@ -305,7 +305,7 @@ enum SkipTimesMenu {
             })
         }
         // Not forward.end: beside Next Episode's forward.end.fill it read as a second Next button.
-        return UIMenu(title: L10n.text("Skip intro / outro") + " · " + skipping.summary, image: UIImage(systemName: "arrow.right.to.line"),
+        return UIMenu(title: L10n.text("Skip intro / outro") + " · " + skipping.summary, image: MenuIcon.uiImage("arrow.right.to.line"),
                       children: options)
     }
 }

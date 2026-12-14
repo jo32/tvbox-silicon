@@ -259,7 +259,7 @@ struct ChannelResponseTimesButton: View {
     /// symbol and colour.
     private var toggle: some View {
         Toggle(isOn: $shows) {
-            Label(L10n.text("Response Times"), systemImage: "gauge.with.dots.needle.67percent")
+            Label(L10n.text("Response Times"), menuIcon: "gauge.with.dots.needle.67percent")
         }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
@@ -476,7 +476,7 @@ struct ChannelPreviewMenu: ViewModifier {
                 let favorite = store.isFavorite(channel)
                 Button { store.toggleFavorite(channel) } label: {
                     Label(favorite ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),
-                          systemImage: favorite ? "heart.slash" : "heart")
+                          menuIcon: favorite ? "heart.slash" : "heart")
                 }
             } preview: {
                 ZStack {

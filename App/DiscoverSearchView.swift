@@ -165,7 +165,7 @@ struct DiscoverSearchView: View {
                         }
                     }
                     if filter != nil {
-                        Button { filter = nil; filterSection = nil } label: { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
+                        Button { filter = nil; filterSection = nil } label: { Image(kubaiLine: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
                             .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("discover.search.resetFilters")
                     }
                 } }.padding(.horizontal, 16)
@@ -210,7 +210,7 @@ struct DiscoverSearchView: View {
             if focused || filter != nil {
                 Button {
                     if focused { focused = false } else { filter = nil; filterSection = nil }
-                } label: { Image(systemName: "xmark").font(.system(size: 23)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle()) }
+                } label: { Image(kubaiLine: "xmark").font(.system(size: 23)).frame(width: 48, height: 48).glassSurface(.regular, in: Circle()) }
                     .accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("discover.search.cancel")
             }
         }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
@@ -592,7 +592,7 @@ struct DiscoverMacSearchView: View {
                     ForEach(TMDBCatalog.SearchFeed.allCases, id: \.self) { value in
                         Button { feed = value } label: { if feed == value { Label(value.title, menuIcon: "checkmark") } else { Text(value.title) } }
                     }
-                } label: { Label(L10n.text("Discover More"), systemImage: "line.3.horizontal.decrease.circle") }
+                } label: { Label(L10n.text("Discover More"), menuIcon: "line.3.horizontal.decrease.circle") }
                     .disabled(filter != nil)
                     .accessibilityIdentifier("discover.search.feed")
             }

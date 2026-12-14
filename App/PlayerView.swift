@@ -1877,7 +1877,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var items: [UIMenuElement] = []
         var more: [UIMenuElement] = []
         if let replaySeekSession {
-            items.append(UIAction(title: L10n.text("Playback Position"), image: UIImage(systemName: "slider.horizontal.3")) { [weak controller] _ in
+            items.append(UIAction(title: L10n.text("Playback Position"), image: MenuIcon.uiImage("slider.horizontal.3")) { [weak controller] _ in
                 guard let controller, let duration = replaySeekSession.replayProgressDuration else { return }
                 let picker = TVReplaySeekView(duration: duration, position: min(replaySeekSession.replayElapsed, duration),
                                               seek: replaySeekSession.seekReplay, close: { [weak controller] in controller?.dismiss(animated: true) })
@@ -1911,7 +1911,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let densities = DanmakuDensity.allCases.map { option in
                 UIAction(title: option.title, state: option == danmakuDensity ? .on : .off) { _ in density.wrappedValue = option }
             }
-            more.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: [
+            more.append(UIMenu(title: L10n.text("Danmaku"), image: MenuIcon.uiImage(DanmakuPreference.symbol), children: [
                 UIAction(title: L10n.text("Show Danmaku"), state: showsDanmaku ? .on : .off) { _ in binding.wrappedValue.toggle() },
                 UIMenu(title: L10n.text("Danmaku Area"), image: MenuIcon.uiImage("rectangle.tophalf.inset.filled"), children: areas),
                 UIMenu(title: L10n.text("Text Size"), image: MenuIcon.uiImage("textformat.size"), children: sizes),
@@ -1939,7 +1939,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 current = playingSource ?? current
                 if !streamOptions.isEmpty { options.append(UIMenu(title: "", options: .displayInline, children: streamOptions)) }
             }
-            items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: UIImage(systemName: "sparkles.tv"), children: options))
+            items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: MenuIcon.uiImage("sparkles.tv"), children: options))
         }
         // The tracks with their format and channels ("English · TrueHD 7.1"): AVKit's own Audio button names them by
         // language alone, so two English tracks look the same there.
@@ -1950,7 +1950,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: names[index], state: mpvAudio[index].selected ? .on : .off) { [id = mpvAudio[index].id] _ in chooseMPVAudio(id) }
             }
             let title = mpvAudio.firstIndex(where: \.selected).map { L10n.text("Audio") + " · " + names[$0] } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: title, image: MenuIcon.uiImage("speaker.wave.2"), children: options)
         }
         // mpv's subtitles: AVKit's own Subtitles button has none to offer for the stand-in item.
         if !mpvSubtitles.isEmpty {
@@ -1960,7 +1960,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: names[index], state: mpvSubtitles[index].id == mpvSubtitle ? .on : .off) { [id = mpvSubtitles[index].id] _ in chooseMPVSubtitle(id) }
             }
             let title = mpvSubtitles.firstIndex(where: { $0.id == mpvSubtitle }).map { L10n.text("Subtitles") + " · " + names[$0] } ?? L10n.text("Subtitles")
-            items.append(UIMenu(title: title, image: UIImage(systemName: "captions.bubble"), children: [off] + options))
+            items.append(UIMenu(title: title, image: MenuIcon.uiImage("captions.bubble"), children: [off] + options))
         }
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
@@ -1971,13 +1971,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 }
             }
             let title = selected.map { L10n.text("Audio") + " · " + audioTracks.name($0) } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: title, image: MenuIcon.uiImage("speaker.wave.2"), children: options)
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
             let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: current, image: MenuIcon.uiImage("speaker.wave.2"), children: options)
         }
         // Always there (but for live): adding a file by its address starts here (#576).
         var subtitleFiles: UIMenuElement?
@@ -1994,7 +1994,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         more.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
         #endif
         let skipSource = skipSource
-        let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
+        let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: MenuIcon.uiImage("forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
         if let skipping, !live { more.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }
@@ -2004,7 +2004,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let options = PlaybackSpeed.menuSpeeds().filter { $0 >= 0.5 }.map { rate in UIAction(title: Self.speedLabel(rate), state: rate == speed ? .on : .off) { _ in setSpeed(rate) } }
             // The speed it plays at: 2× when 3× is chosen for a video that can't play faster (`speedLimit`).
             let playing = PlaybackSpeed.playable(speed, limit: speedLimit)
-            items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: UIImage(systemName: "gauge.with.dots.needle.67percent"), children: options))
+            items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: MenuIcon.uiImage("gauge.with.dots.needle.67percent"), children: options))
         }
         if lines.count > 1 {
             let choose = chooseLine, line = line
@@ -2014,11 +2014,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                 }))
         }
         if let previous {
-            items.insert(UIAction(title: previous.channel ? L10n.text("Previous Channel") : L10n.text("Previous Episode"), subtitle: previous.name, image: UIImage(systemName: "backward.end.fill"),
+            items.insert(UIAction(title: previous.channel ? L10n.text("Previous Channel") : L10n.text("Previous Episode"), subtitle: previous.name, image: MenuIcon.uiImage("backward.end.fill"),
                                   attributes: previous.busy ? [.disabled] : []) { _ in previous.play() }, at: 0)
         }
         if let next {
-            items.insert(UIAction(title: next.channel ? L10n.text("Next Channel") : L10n.text("Next Episode"), subtitle: next.name, image: UIImage(systemName: "forward.end.fill"),
+            items.insert(UIAction(title: next.channel ? L10n.text("Next Channel") : L10n.text("Next Episode"), subtitle: next.name, image: MenuIcon.uiImage("forward.end.fill"),
                                   attributes: next.busy ? [.disabled] : []) { _ in next.play() }, at: previous == nil ? 0 : 1)
         }
         if let episodes {
@@ -2040,7 +2040,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                   image: playing ? MenuIcon.uiImage("speaker.wave.2.fill") : nil, children: actions(line.episodes))
                 }
             let at = (previous == nil ? 0 : 1) + (next == nil ? 0 : 1)
-            items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
+            items.insert(UIMenu(title: L10n.text("Episodes"), image: MenuIcon.uiImage("rectangle.stack"), children: children), at: at)
         }
         do {
             let upscale = upscale, smooth = smooth, fills = fills, aspect = aspect
@@ -2063,7 +2063,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 options.append(UIDeferredMenuElement.uncached { $0([PlayerHDR.menuElement()]) })
             }
             let enhances = VideoEnhancement.offered
-            items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
+            items.append(UIMenu(title: L10n.text("Picture"), image: MenuIcon.uiImage(enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
@@ -2088,7 +2088,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
         if !more.isEmpty {
-            items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))
+            items.append(UIMenu(title: L10n.text("More"), image: MenuIcon.uiImage("ellipsis.circle"), children: more))
         }
         controller.transportBarCustomMenuItems = items
     }
@@ -2138,7 +2138,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren))
         // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
         let active = external.selected != nil || external.secondarySelected != nil || secondaryTrack != nil
-        return UIMenu(title: L10n.text("Subtitle Files"), image: UIImage(systemName: active ? "doc.text.fill" : "doc.text"), children: children)
+        return UIMenu(title: L10n.text("Subtitle Files"), image: MenuIcon.uiImage(active ? "doc.text.fill" : "doc.text"), children: children)
     }
 
     private static func subtitleFileChoices(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot) -> [UIMenuElement] {
