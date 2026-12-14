@@ -127,6 +127,15 @@ public enum SubscriptionFiling {
         return document.sites.allSatisfy(\.isTelegram)
     }
 
+    /// The turned-on subscription a Telegram channel's source was added as. The source itself reads as built in
+    /// (it joins the Telegram group, not a subscription's), so provenance cannot name its subscription the way it
+    /// does other sources'; without this its menus offered no way to open that subscription and remove the channel
+    /// from where it shows (#6652). A channel added twice under two addresses is the first one's, as elsewhere.
+    public static func entry(for site: Site, entries: [SubscriptionEntry], documents: [String: Subscription]) -> SubscriptionEntry? {
+        guard site.isTelegram else { return nil }
+        return entries.first { $0.enabled && documents[$0.address]?.sites.contains { $0.key == site.key } == true }
+    }
+
     /// The group a turned-on subscription's card opens, and the sources of its own there. Its own group; for a Telegram
     /// channel, the group its channel shows in (Telegram, Pinned, one of the viewer's or Hidden), as a channel's source
     /// joins no subscription's group; for the subscription that brings Yingxia's sources, Recommended. Nil when there is
