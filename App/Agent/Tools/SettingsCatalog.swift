@@ -351,6 +351,8 @@ import TVCore
                           }, anchor: "playback", keywords: ["double tap", "seek", "full screen", "双击", "快进", "全屏"]))
         list.append(flag("play_sound_in_background", BackgroundSound.key, "Play Sound in Background", page: controls, standard: false,
                          anchor: "playback", keywords: ["background audio", "后台播放", "音频"]))
+        list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
+                         keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
         list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: true,
@@ -368,6 +370,8 @@ import TVCore
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
         list.append(flag("watch_page_auto_play", WatchPage.autoPlayKey, "Play Automatically", page: videoPage, standard: true,
+                         anchor: "playback", available: { _ in phone }))
+        list.append(flag("watch_page_auto_play_series", WatchPage.autoPlaySeriesKey, "Play Series Automatically", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone }))

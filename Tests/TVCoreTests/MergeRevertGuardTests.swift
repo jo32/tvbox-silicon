@@ -38,6 +38,18 @@ private func source(_ path: String) throws -> String {
     #expect(text.contains("!store.alternateLines(for: channel).isEmpty"))
 }
 
+@Test func privateScriptsAreDeclaredFileTypes() throws {
+    // #6840: a downloaded .yxjs was greyed out in the Add from File picker and Open With never offered Yingxia,
+    // because the private-script types were declared nowhere. Both app targets declare them in project.yml, the
+    // Subscription File document type claims them, and the picker names them by extension.
+    let project = try source("project.yml")
+    #expect(project.components(separatedBy: "UTTypeIdentifier: com.jo32.yingxia.yxjs").count - 1 == 2)
+    #expect(project.components(separatedBy: "UTTypeIdentifier: com.jo32.yingxia.yxpy").count - 1 == 2)
+    #expect(project.components(separatedBy: "com.jo32.yingxia.yxjs, com.jo32.yingxia.yxpy]").count - 1 == 2)
+    let settings = try source("App/SettingsView.swift")
+    #expect(settings.contains(#"["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }"#))
+}
+
 @Test func addSubscriptionFilePickerSaysWhyItFailed() throws {
     // #3786 (#3683): the sheet's picker goes through `Store.importSubscriptionFiles(_ result:)`, as the Sources page's does.
     let text = try source("App/SettingsView.swift")

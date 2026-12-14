@@ -187,6 +187,32 @@ import Testing
         #expect(named("file:///music/a.flac", .flac) == nil)
     }
 
+    /// A drive's link names no file, and an image host's names a picture: the copy of the MP4 behind it is served under
+    /// the name its first bytes give, so AVPlayer opens it as MP4 at once (it refused `0.ts`, #6434). A link whose
+    /// name already says what it is keeps it, and bytes that say nothing keep the relay's guess.
+    @Test func aCopyIsNamedAfterWhatTheFileIs() async throws {
+        var movie = Data([0, 0, 0, 0x18]) + Data("ftypisom".utf8) + Data(count: 12)
+        movie.append(Data((0..<(2 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 7) }))
+        let other = Data((0..<(2 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        let source = try await PrecacheOrigin.start(routes: [
+            "/file/4f2a9c": .data(movie, "video/mp4"),
+            "/cover.image": .data(movie, "video/mp4"),
+            "/E01.mkv": .data(other, "video/mp4"),
+            "/blob": .data(other, "video/mp4"),
+        ])
+        defer { source.stop() }
+        for (path, expected) in [("file/4f2a9c", "mp4"), ("cover.image", "mp4"), ("E01.mkv", "mkv"), ("blob", "ts")] {
+            let precache = StreamPrecache()
+            let link = source.url.appending(path: path)
+            await precache.warm(link, headers: [:], megabytes: 1)
+            let local = try #require(await precache.served(link), "no copy of \(path)")
+            #expect(local.pathExtension == expected, "\(path) served as \(local.lastPathComponent)")
+        }
+        #expect(StreamPrecache.sniffedExtension(.quickTime) == "mov")
+        #expect(StreamPrecache.sniffedExtension(.audio("audio/flac")) == "flac")
+        #expect(StreamPrecache.sniffedExtension(.repackage) == nil)
+    }
+
     private static func status(of local: URL) async throws -> Int? {
         var request = URLRequest(url: local)
         request.setValue("bytes=0-99", forHTTPHeaderField: "Range")

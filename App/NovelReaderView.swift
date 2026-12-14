@@ -4,6 +4,8 @@ import TVCore
 #if os(iOS)
 import PhotosUI
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 // The reader follows Readest's page (github.com/readest/readest): pages that fit the screen exactly, justified text
@@ -695,7 +697,8 @@ struct NovelReaderView: View {
     }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
-                       paragraphSpacing: store.paragraphSpacing, script: store.script)
+                       paragraphSpacing: store.paragraphSpacing, script: store.script,
+                       dialogue: .current)
     }
     private var lineHeight: CGFloat { store.fontSize * store.lineHeight }
     #if os(tvOS)
@@ -1305,14 +1308,44 @@ struct NovelReaderView: View {
         #endif
     }
 
-    /// A line's text with the part being read aloud marked.
+    /// A line's text with the part being read aloud marked and quoted dialogue coloured.
     private func marked(_ text: String, line: NovelLine, indent: Int) -> AttributedString {
         var result = AttributedString(text)
+        if NovelDialogueHighlight.enabled && !line.heading {
+            Self.colorDialogue(in: &result, text: text)
+        }
         guard readAloud.isReading(model), let part = model.highlight(in: line, utterance: readAloud.current),
               let range = Range(NSRange(location: part.location + indent, length: part.length), in: text),
               let marked = Range(range, in: result) else { return result }
         result[marked].backgroundColor = highlightColor
         return result
+    }
+
+    /// Applies the shared dialogue palette to a SwiftUI `AttributedString` line. Detection is UTF-16 based; convert
+    /// each one-character NSRange back into a SwiftUI `Range` so the colour lands on the glyph, not a byte offset.
+    private static func colorDialogue(in attributed: inout AttributedString, text: String) {
+        let ns = text as NSString
+        let mode = NovelDialogueHighlight.mode
+        let palette = NovelDialogueHighlight.colors
+        for span in NovelDialogueHighlight.ranges(in: ns) {
+            guard let swiftRange = Range(span, in: text) else { continue }
+            switch mode {
+            case .single:
+                if let c = NovelDialogueHighlight.color(at: 0, palette: palette),
+                   let run = Range(swiftRange, in: attributed) {
+                    attributed[run].foregroundColor = Color(red: Double(c.r), green: Double(c.g), blue: Double(c.b))
+                }
+            case .gradient:
+                let characters = Array(text[swiftRange].indices)
+                for (i, charIndex) in characters.enumerated() {
+                    let fraction = characters.count <= 1 ? 0 : Double(i) / Double(characters.count - 1)
+                    if let c = NovelDialogueHighlight.color(at: fraction, palette: palette),
+                       let run = Range(charIndex..<text.index(after: charIndex), in: attributed) {
+                        attributed[run].foregroundColor = Color(red: Double(c.r), green: Double(c.g), blue: Double(c.b))
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder private func lineView(_ line: NovelLine, font: Font) -> some View {
@@ -1733,6 +1766,7 @@ struct NovelReaderView: View {
             }
             adjusterRow(L10n.text("Side Margins"), value: $store.margin, range: NovelStore.marginRange, step: 2) { "\(Int($0))" }
             adjusterRow(L10n.text("Top & Bottom"), value: $store.verticalMargin, range: NovelStore.verticalMarginRange, step: marginStep) { "\(Int($0))" }
+            dialogueHighlightSettings
             // #1007: chapters in Traditional or Simplified characters, converted as they arrive.
             pickerRow(L10n.text("Chinese Script"), selection: Binding(get: { store.script }, set: { store.script = $0; model.reconvert() })) {
                 Text(L10n.text("Original Text")).tag(NovelScript.original)
@@ -1856,6 +1890,120 @@ struct NovelReaderView: View {
         .accessibilityIdentifier("novel.font.remove")
     }
     #endif
+
+    /// Quoted-dialogue highlighting: a switch, solid/gradient choice and an editable palette. Everything it reads and
+    /// writes lives in `NovelDialogueHighlight`, the single source of truth both readers use to colour dialogue.
+    @ViewBuilder
+    private var dialogueHighlightSettings: some View {
+        #if os(tvOS)
+        // No DisclosureGroup on tvOS: the rows sit in the panel as they are.
+        dialogueHighlightRows
+        #else
+        DisclosureGroup {
+            dialogueHighlightRows
+        } label: {
+            Text(L10n.text("Dialogue Highlight")).font(.caption).opacity(0.75)
+        }
+        #endif
+    }
+
+    private var dialogueHighlightRows: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Dialogue Highlight"))
+                    Toggle(L10n.text("Dialogue Highlight"), isOn: Binding(
+                        get: { NovelDialogueHighlight.enabled },
+                        set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }
+                    )).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+                // Solid/gradient, then the palette as swatches with a remove button and an add row.
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Mode"))
+                    Picker(L10n.text("Mode"), selection: Binding(
+                        get: { NovelDialogueHighlight.mode },
+                        set: { NovelDialogueHighlight.mode = $0; model.reconvert() }
+                    )) {
+                        Text(L10n.text("Single Color")).tag(NovelDialogueHighlight.Mode.single)
+                        Text(L10n.text("Gradient")).tag(NovelDialogueHighlight.Mode.gradient)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    #if os(tvOS)
+                    Color.clear.frame(width: largeAWidth, height: 1)
+                    #endif
+                }
+                ForEach(Array(NovelDialogueHighlight.colors.indices), id: \.self) { index in
+                    let hex = NovelDialogueHighlight.colors[index]
+                    HStack(spacing: 12) {
+                        Text("\(L10n.text("Color")) \(index + 1)")
+                            .font(.caption).opacity(0.75).frame(width: labelWidth, alignment: .leading)
+                        #if os(tvOS)
+                        // ColorPicker is unavailable on tvOS: a swatch cycles the built-in palette instead.
+                        Button {
+                            var palette = NovelDialogueHighlight.colors
+                            let current = NovelDialogueHighlight.defaultColors.firstIndex(of: hex) ?? -1
+                            palette[index] = NovelDialogueHighlight.defaultColors[(current + 1) % NovelDialogueHighlight.defaultColors.count]
+                            NovelDialogueHighlight.colors = palette
+                            model.reconvert()
+                        } label: {
+                            if let rgb = NovelDialogueHighlight.rgb(hex) {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color(red: Double(rgb.r), green: Double(rgb.g), blue: Double(rgb.b)))
+                                    .frame(width: 44, height: 30)
+                            }
+                        }.buttonStyle(.plain)
+                        #else
+                        if let rgb = NovelDialogueHighlight.rgb(hex) {
+                            ColorPicker("", selection: Binding(
+                                get: { Color(red: Double(rgb.r), green: Double(rgb.g), blue: Double(rgb.b)) },
+                                set: { updated in
+                                    var palette = NovelDialogueHighlight.colors
+                                    palette[index] = Self.hex(updated)
+                                    NovelDialogueHighlight.colors = palette
+                                    model.reconvert()
+                                }
+                            )).labelsHidden().frame(width: 44, height: 30)
+                        }
+                        #endif
+                        Spacer(minLength: 0)
+                        Button {
+                            var palette = NovelDialogueHighlight.colors
+                            palette.remove(at: index)
+                            NovelDialogueHighlight.colors = palette
+                            model.reconvert()
+                        } label: {
+                            Image(systemName: "minus.circle").foregroundStyle(colors.text.opacity(0.7))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(L10n.text("Remove")) \(L10n.text("Color")) \(index + 1)")
+                    }
+                }
+                if NovelDialogueHighlight.colors.count < NovelDialogueHighlight.maxColors {
+                    Button {
+                        var palette = NovelDialogueHighlight.colors
+                        palette.append(NovelDialogueHighlight.defaultColors[palette.count % NovelDialogueHighlight.defaultColors.count])
+                        NovelDialogueHighlight.colors = palette
+                        model.reconvert()
+                    } label: {
+                        Label(L10n.text("Add Color"), systemImage: "plus.circle")
+                            .font(.caption).foregroundStyle(colors.text.opacity(0.8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 6)
+    }
+
+    /// A SwiftUI `Color` as `#RRGGBB` for the shared palette.
+    private static func hex(_ color: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        #if os(macOS)
+        NSColor(color).usingColorSpace(.deviceRGB)?.getRed(&r, green: &g, blue: &b, alpha: &a)
+        #else
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        #endif
+        return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
+    }
 
     private func settingLabel(_ title: String) -> some View {
         Text(title).font(.caption).opacity(0.75).lineLimit(1).frame(width: labelWidth, alignment: .leading)
@@ -2276,7 +2424,11 @@ private struct NovelNativeColumn: UIViewRepresentable {
         private func padding(for line: NovelLine) -> (top: CGFloat, bottom: CGFloat) {
             let size = column.style.fontSize
             if line.heading {
-                return (size * (line.chapter == rows.first?.chapter ? 1.2 : 3), size * 1.8)
+                // The first chapter's heading sits at the column's top, under the controls bar (4 + 40 + 22 pt
+                // with its fade) past the column's 12 pt top margin: at 1.2× the font size its first line ran
+                // under the buttons and the fade (#6625). 54 pt of padding puts it clear of the bar.
+                let top = line.chapter == rows.first?.chapter ? max(size * 1.2, 54) : size * 3
+                return (top, size * 1.8)
             }
             return (line.continued ? max(0, size * (column.style.lineHeight - 1.3))
                                   : size * (column.style.paragraphSpacing + 0.15), 0)
@@ -2292,6 +2444,10 @@ private struct NovelNativeColumn: UIViewRepresentable {
                 attributes: [.font: line.heading ? headingFont : bodyFont, .paragraphStyle: paragraph,
                              .foregroundColor: UIColor(column.style.text)]
             )
+            if NovelDialogueHighlight.enabled && !line.heading {
+                NovelTypeStyle.highlightDialogue(in: result, from: 0,
+                                                 style: .current)
+            }
             if let part = column.model.highlight(in: line, utterance: column.highlight) {
                 result.addAttribute(.backgroundColor, value: column.highlightColor, range: NSRange(location: part.location + indent, length: part.length))
             }
@@ -2621,7 +2777,7 @@ extension NovelReaderContents {
                     .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
                     .contextMenu {
                         Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
-                            Label(L10n.text("Remove Bookmark"), systemImage: "trash")
+                            Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
                         }
                     }
                     #if !os(tvOS)

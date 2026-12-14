@@ -24,11 +24,21 @@ struct FeedReaderView: View {
                 Text(article.item.title.isEmpty ? L10n.text("Untitled Article") : article.item.title)
                     .font(.system(size: store.fontSize + 8, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
+                #if os(tvOS)
                 if !meta.isEmpty {
                     Text(meta).font(.subheadline).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 controls
+                #else
+                // The byline, with the text size at its end in one small control.
+                HStack(alignment: .center, spacing: 12) {
+                    Text(meta).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    textSizeControl
+                }
+                #endif
                 Divider()
                 if let paragraphs, paragraphs.isEmpty {
                     Text(L10n.text("This article has no text in the feed."))
@@ -76,7 +86,39 @@ struct FeedReaderView: View {
         .onDisappear { paragraphs = nil }
     }
 
-    /// Text size, in the page so the remote reaches it too; the size is remembered (`FeedStore`).
+    #if !os(tvOS)
+    /// Text size as one glass capsule, as a reader's text control: a small and a large serif "A" (letters rather than
+    /// the textformat symbols, which read 大小 in Chinese, as in the novel reader), one point a press, remembered
+    /// (`FeedStore`).
+    private var textSizeControl: some View {
+        HStack(spacing: 0) {
+            sizeStep(-1, glyph: 13, label: L10n.text("Smaller"))
+            Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1, height: 16)
+            sizeStep(1, glyph: 19, label: L10n.text("Larger"))
+        }
+        .glassSurface(.regular, in: Capsule())
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func sizeStep(_ delta: Double, glyph: CGFloat, label: String) -> some View {
+        let next = store.fontSize + delta
+        let allowed = FeedStore.fontRange.contains(next)
+        return Button { store.fontSize = next } label: {
+            Text(verbatim: "A").font(.system(size: glyph, weight: .medium, design: .serif))
+                .frame(width: 40, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(allowed ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+        .disabled(!allowed)
+        .accessibilityLabel(label)
+        .help(label)
+        .accessibilityIdentifier(delta < 0 ? "feed.reader.smaller" : "feed.reader.larger")
+    }
+    #endif
+
+    /// Text size on Apple TV, in the page so the remote reaches it; the size is remembered (`FeedStore`).
     private var controls: some View {
         HStack(spacing: 12) {
             Button {

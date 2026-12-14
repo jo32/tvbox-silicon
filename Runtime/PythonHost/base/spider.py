@@ -74,7 +74,9 @@ def _write_cache(runtime, values):
 # carries only those the source's subscription may read. A key read without a value is reported with the call: the
 # app then asks the viewer whether this subscription may read that drive, and once allowed runs the call again.
 _DRIVE_KEYS = ('quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
-               'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization')
+               'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization',
+               # The viewer's Yingxia account (read-only), under its own question.
+               'yingxia_tier', 'yingxia_points', 'yingxia_telegram_id', 'yingxia_skus')
 # `self.cloudDrive`'s field names for the same keys.
 _CLOUD_DRIVE_FIELDS = {'quarkCookie': 'quark_cookie', 'quarkServiceTicket': 'quark_service_ticket',
                        'ucCookie': 'uc_cookie', 'ucToken': 'uc_token', 'token': 'ali_token',

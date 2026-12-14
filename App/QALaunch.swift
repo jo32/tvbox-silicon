@@ -160,11 +160,12 @@ enum QALaunch {
         // `-qaSourceVariables 1`: sample Source Variables, a made-up Quark and UC sign-in and an answer for
         // `sampleConfig`, in the Keychain of the simulator it runs in. Never on the user's own Mac or phone.
         if UserDefaults.standard.bool(forKey: "qaSourceVariables") { await seedSourceVariables() }
-        // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks.
-        if UserDefaults.standard.bool(forKey: "qaDriveAccessPrompt") {
+        // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks;
+        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys).
+        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), prompt == "1" || prompt == "account" {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
-                DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: [.quark, .uc])
+                DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: prompt == "account" ? [.yingxia] : [.quark, .uc])
             }
         }
         if let subscription = UserDefaults.standard.string(forKey: "qaSubscription") {
@@ -277,7 +278,10 @@ enum QALaunch {
         let scrollDelay = UserDefaults.standard.double(forKey: "qaAutoScroll")
         if scrollDelay > 0 { Task { try? await Task.sleep(for: .seconds(scrollDelay)); QAScroller.shared.start() } }
         #endif
-        if let section { store.section = section }
+        // `-qaSection rss`: RSS lives on the Sources page, so Sources opens with RSS pushed, as its row there does.
+        if section == .rss {
+            Task { try? await AgentNavigator.push(Route { AnyView(FeedView()) }, in: .sites, store: store) }
+        } else if let section { store.section = section }
         if let page, page.hasPrefix("search:") {
             // Let the tab settle first: switching sections suspends a search that is already running.
             try? await Task.sleep(for: .seconds(2))

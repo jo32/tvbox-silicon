@@ -238,7 +238,9 @@ const local = {
 // the answer, and the app asks the viewer whether this subscription may read that drive; `set` hands a renewed sign-in
 // back. Any other key is the source's own value, kept like `local`. Mirrored in the app's prelude.js and worker.mjs.
 const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 'uc_token', 'ali_token', 'baidu_cookie',
-    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization']);
+    'pan115_cookie', 'tianyi_token', 'pan123_token', 'yun139_authorization',
+    // The viewer's Yingxia account (read-only), under its own question.
+    'yingxia_tier', 'yingxia_points', 'yingxia_telegram_id', 'yingxia_skus']);
 // The starting call's sign-ins: a drpy spider's init() may read `ENV` too.
 let drives = takeCookies(input.drives), driveRequests = new Set(), driveUpdates = {};
 const ENV = Object.freeze({
@@ -426,7 +428,12 @@ async function call(spider, params) {
     else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
     else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }
     else { method = 'home'; args = [true]; }
-    if (typeof spider[method] !== 'function') throw new Error(`The script does not implement ${method}`);
+    if (typeof spider[method] !== 'function') {
+        // A spider without `search` has nothing to find there, as on FongMi and in CatVod's Spider, whose searchContent
+        // returns nothing by default. Thrown, it made every global search list the source as failed and report it.
+        if (method === 'search') return { result: JSON.stringify({ list: [] }) };
+        throw new Error(`The script does not implement ${method}`);
+    }
     let result = await spider[method](...args);
     if (result == null || result === '') {
         if (lastFailure) throw lastFailure;

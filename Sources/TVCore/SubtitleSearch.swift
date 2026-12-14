@@ -297,6 +297,8 @@ public actor SubtitleSearch {
             if episode != nil { score += 40; reasons.append(.episode) }
         }
         if candidate.fileMatch { score += 100; reasons.insert(.file, at: 0) }
+        // A result naming the work as TMDB does is this work, whatever the source called it (#6487).
+        if hint.titles.contains(where: { namesWork(candidate.title, $0) }) { score += 25; reasons.append(.tmdb) }
         if let index = hint.languages.firstIndex(where: { SubtitleLanguage.serves(candidate.language, $0) }) {
             score += max(10, 30 - 5 * index); reasons.append(.language)
         } else if !candidate.language.isEmpty {
@@ -315,6 +317,14 @@ public actor SubtitleSearch {
         candidate.score = score
         candidate.reasons = reasons
         return candidate
+    }
+
+    /// Whether a result's name carries a TMDB name of the work, punctuation and spacing aside
+    /// (Chinese names have no spaces to split on, so containment is the test).
+    static func namesWork(_ result: String, _ name: String) -> Bool {
+        func flat(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let wanted = flat(name)
+        return wanted.count >= 2 && flat(result).contains(wanted)
     }
 
     /// How much two release names share (Jaccard over their words, extensions dropped).

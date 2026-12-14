@@ -31,6 +31,10 @@
 "Subscription URL" = "訂閱網址";
 "Mute checks from “%@”?" = "要靜音「%@」的人機驗證嗎？";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "這個網站的人機驗證又跳出來了。靜音期間不再跳出它的驗證視窗，這個網站上的來源可能無法載入。";
+"Cloudflare Human Check" = "Cloudflare 人機驗證";
+"This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "這個來源的網站要先確認你是真人才能載入。完成下方的驗證，或關閉視窗略過。";
+"Why Am I Seeing This?" = "為什麼會出現這個？";
+"The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "這個來源的網站使用了 Cloudflare 防護。Cloudflare 不信任你的網路時就會要求驗證：你的 IP 被很多人共用或被標記過（部分 VPN 和代理常見），或者網站限制了你所在地區的存取。通過驗證後，這個來源會正常載入一段時間。如果驗證反覆出現，請換個網路或 VPN 節點試試。";
 "Mute for 10 Minutes" = "靜音 10 分鐘";
 "Mute for 1 Hour" = "靜音 1 小時";
 "Don't Mute" = "不靜音";
@@ -512,6 +516,7 @@
 "Bilibili Live could not be reached. Try again later." = "無法連線至嗶哩嗶哩直播，請稍後再試。";
 "Quality" = "畫質";
 "Audio Quality" = "音質";
+"Default Audio Quality" = "預設音質";
 "Auto" = "自動";
 "LIVE" = "直播";
 
@@ -1725,6 +1730,8 @@
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
 "Video Page" = "影片詳情頁";
+"Play Series Automatically" = "劇集自動播放";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
 "Play Automatically" = "自動播放";
 "Start in Full Screen" = "開始播放時全螢幕";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "開啟「自動播放」後，單集影片在打開詳情頁時立即開始播放。";
@@ -1805,6 +1812,7 @@
 "It doesn't list the sites it uses." = "它沒有列出要存取的網站。";
 "Its settings repeat a name." = "它的設定項名稱重複。";
 "Same file" = "同一檔案";
+"TMDB match" = "TMDB 匹配";
 "This episode" = "本集";
 "Your language" = "你的語言";
 "Same release" = "同一版本";
@@ -1829,6 +1837,7 @@
 "Subtitle Sources" = "字幕來源";
 "Add a Source" = "加入來源";
 "Script Address" = "腳本網址";
+"This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source." = "這是字幕來源腳本，請在 設定 › 字幕來源 › 加入來源 中加入。";
 "Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site." = "播放器字幕選單中的「線上搜尋」會查詢已開啟的來源。大多數來源需要到其網站免費申請金鑰。";
 "A source script reaches only the sites it lists, and can't read your files or other sources' keys." = "來源腳本只能存取它列出的網站，無法讀取你的檔案或其他來源的金鑰。";
 "Needs a Key" = "需要金鑰";
@@ -3071,6 +3080,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你選定的來源都無法搜尋。";
 "Don't Search This Source" = "不搜尋此來源";
+"Don't Search These Sources" = "不搜尋這些來源";
 "Limited" = "已限定";
 "Sources to Search" = "搜尋範圍";
 "Search Every Source" = "搜尋全部來源";
@@ -3991,6 +4001,7 @@
 "This article has no text in the feed." = "該訂閱中沒有這篇文章的內文。";
 "Untitled Article" = "無標題文章";
 "Unread" = "未讀";
+"%lld unread" = "%lld 篇未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
 "Music Sources" = "音樂來源";
@@ -4055,3 +4066,31 @@
 "Clear plugin cache" = "清除插件快取";
 "Clear the plugin cache?" = "清除插件快取？";
 "Turned Off" = "已關閉";
+"Dialogue Highlight" = "對話高亮";
+"Single Color" = "單色";
+"Gradient" = "漸層";
+"Add Color" = "新增顏色";
+"Mode" = "模式";
+"Beginning" = "開篇";
+"Page %lld" = "第 %lld 頁";
+"unknown format" = "未知格式";
+"Unsupported format %@. Choose a TXT, EPUB or PDF file." = "不支援的格式 %@。請選擇 TXT、EPUB 或 PDF 檔案。";
+"This file is empty." = "此檔案為空。";
+"This file is too large to import." = "此檔案過大，無法匯入。";
+"This file is damaged and couldn't be read." = "此檔案已損毀，無法讀取。";
+"This file is password-protected and can't be read." = "此檔案受密碼保護，無法讀取。";
+"The text in this file couldn't be read." = "無法讀取此檔案中的文字。";
+"No readable text was found in this file." = "此檔案中未找到可讀取的文字。";
+"PDF import isn't available on this device." = "此裝置不支援匯入 PDF。";
+"The imported book couldn't be saved." = "匯入的書籍無法儲存。";
+"This book's text is no longer on this device." = "此書籍的內容已不在此裝置上。";
+"This chapter's text is no longer on this device." = "此章節的內容已不在此裝置上。";
+"Import Books" = "匯入書籍";
+"Imported %lld book(s)." = "已匯入 %lld 本書。";
+"Couldn't open the selected files." = "無法開啟所選檔案。";
+"Yingxia Account" = "映匣帳號";
+"Allow “%@” to See Your Yingxia Account?" = "允許「%@」查看你的映匣帳號資訊嗎？";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "「%@」要求查看你的映匣帳號資訊：是否為 Pro 或 Core、積分、Telegram ID 以及購買的 Pro。允許後，此訂閱中的外掛來源可以看到這些資訊。你可以在外掛來源變數中更改。";
+"%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
+"Start Muted" = "開始時靜音";
+"Two Columns" = "兩欄";

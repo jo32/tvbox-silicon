@@ -75,8 +75,8 @@ struct CloudFilesView: View {
                          subtitle: server.address + (server.root == "/" ? "" : server.root), chevron: true)
         }
         .contextMenu {
-            Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
-            Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removing = server }
+            Button(L10n.text("Edit Server"), menuIcon: "pencil") { editing = server }
+            Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removing = server }
         }
         #if os(iOS)
         .swipeActions {
@@ -275,7 +275,7 @@ struct CloudFolderView: View {
             }
                 .contextMenu {
                     pinButton(file)
-                    Button(L10n.text("Read as Comic"), systemImage: "book") {
+                    Button(L10n.text("Read as Comic"), menuIcon: "book") {
                         comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                     }
                 }

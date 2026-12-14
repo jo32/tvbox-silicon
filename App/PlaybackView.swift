@@ -434,6 +434,9 @@ import CoreAudio
     /// The item playing now was repackaged because its picture didn't show (`repackage`, `repackageSegments`), and
     /// `watchRepackagedPicture` follows whether it shows now.
     @ObservationIgnored private var repackagedForPicture = false
+    /// Playlists found to carry HEVC in MPEG-TS ahead of the picture (`checkPictureAhead`) that couldn't be repackaged:
+    /// they open as they are again, and `checkSegmentedPicture` watches their frames as before.
+    @ObservationIgnored private var aheadNotRepackaged: Set<URL> = []
     @ObservationIgnored private var pictureWatch: Task<Void, Never>?
     @ObservationIgnored private var pictureWatchItem: ObjectIdentifier?
     /// Called by the player layer / controller when `isReadyForDisplay` changes, so the waiting backdrop drops on the
@@ -486,6 +489,9 @@ import CoreAudio
     private func releaseSound() {
         guard soundHeld else { return }
         soundHeld = false
+        // A hold starts only on a player that is not muted (`holdSound`), so un-muting returns it to how it was. A
+        // video that starts muted (#6137) takes no hold; turning Start Muted into the release would mute a viewer who
+        // had un-muted it, at the next wait.
         player.isMuted = false
         Diagnostics.shared.record(.info, "player", "sound back muted=\(player.isMuted)")
     }
@@ -705,6 +711,12 @@ import CoreAudio
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
+    #elseif os(tvOS)
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    /// The address last looked at once the sound went to an AirPlay speaker, and its repackaging under way
+    /// (`followAirPlaySpeaker`).
+    @ObservationIgnored private var airPlayLooked: URL?
+    @ObservationIgnored private var airPlaySpeaker: Task<Void, Never>?
     #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
@@ -1363,9 +1375,10 @@ import CoreAudio
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
     /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
     /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
-    /// line is tried instead (#2803). Single-line streams are untouched.
+    /// line is tried instead (#2803). A single-line file streamed straight from its server is reopened too (#6493); see
+    /// `SilentStall.watches`.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
+        guard SilentStall.watches(url, lines: lines.count), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
@@ -1866,6 +1879,8 @@ import CoreAudio
         #endif
         player.volume = PlaybackSession.storedVolume()
         volume = player.volume
+        // Start Muted (#6137): before the first frame plays, so nothing is heard even for a moment.
+        if PlayerStartMuted.isOn { player.isMuted = true }
         // An episode ends paused on its last frame; only a queued next episode makes the queue move on.
         player.actionAtItemEnd = .pause
         #if DEBUG
@@ -1995,6 +2010,22 @@ import CoreAudio
             }
         }
         #if DEBUG
+        let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
+        if qaRoute > 1 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(qaRoute))
+                Self.qaAirPlayChosen = true
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+            }
+        }
+        #endif
+        #elseif os(tvOS)
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followAirPlaySpeaker() }
+        }
+        #if DEBUG
+        // `-qaAirPlayRoute <seconds>` (more than 1): as if the sound went to an AirPlay speaker that long after the player
+        // was set up, which the simulator can't do.
         let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
         if qaRoute > 1 {
             Task { @MainActor in
@@ -2468,6 +2499,7 @@ import CoreAudio
         #endif
         let item = makeItem(channel, url: url, fetchingFrom: relayed)
         watch(item, channel: channel, url: url, generation: activeGeneration)
+        checkPictureAhead(item, channel: channel, url: url, generation: activeGeneration)
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
@@ -2823,7 +2855,11 @@ import CoreAudio
               ["http", "https"].contains(upstream.scheme) else { return }
         checkingSegments = ObjectIdentifier(item)
         let isAdOrRepair = LiveRepair.upstream(url) != nil
+        // Counted a playlist as the check below counts one, from the start: an address naming "m3u8" without the
+        // extension (`/m3u8/112834`) went by as a file for the half second before the first check, and the waiting
+        // screen made way for a black picture with its sound (#6681).
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
+            || upstream.absoluteString.lowercased().contains("m3u8")
             || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
@@ -2922,6 +2958,61 @@ import CoreAudio
             }
             self.detachItem(); self.observation = nil
             self.configure(channel, url: url, generation: active)
+        }
+    }
+
+    /// HLS whose MPEG-TS segments carry HEVC never draws in AVPlayer (#292). `checkSegmentedPicture` tells from frames,
+    /// once the item is ready and has played two seconds without one; a slow 4K server took 5 to 20 s to get there over
+    /// a black screen, and the repackaged stream then fetched the same first segment again alongside AVPlayer (#6681).
+    /// The playlist and its first segment's program map are read alongside AVPlayer instead: listing HEVC alone in
+    /// MPEG-TS, the stream opens repackaged at once and AVPlayer's item is let go. One that can't be repackaged opens
+    /// as it was, and its frames are watched as before.
+    private func checkPictureAhead(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
+        let upstream = LiveRepair.upstream(url) ?? url
+        guard !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+              upstream.absoluteString.lowercased().contains("m3u8"), !aheadNotRepackaged.contains(upstream) else { return }
+        Task { [weak self] in
+            guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return }
+            guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
+                  !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
+            self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
+        }
+    }
+
+    private func repackageAhead(_ item: AVPlayerItem, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
+        Diagnostics.shared.record(.warning, "player", "hls lists HEVC in MPEG-TS; repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
+        let position = player.currentTime().seconds
+        if pendingResume == nil, item.status == .readyToPlay, item.duration.isNumeric, position.isFinite, position > 1 {
+            pendingResume = position
+            exactResume = true
+        }
+        // AVPlayer's item is let go: it would go on fetching the segments the repackaging reads too.
+        player.pause(); loading = true; showsPicture = false; pictureReadiness.reset()
+        detachItem(); observation = nil
+        player.replaceCurrentItem(with: nil)
+        repackagingSegments = true
+        retrying(via: "segments")
+        note(L10n.text("Repackaging the video for this device"))
+        Remux.screenCaptured = Self.screenCaptured
+        preparation = Task { [weak self] in
+            var remuxed: URL?
+            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers) }
+            catch { if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "hls not repackaged ahead \(Self.describe(error))") } }
+            guard let self, self.generation == active, !Task.isCancelled else {
+                if let remuxed { Remux.stop(remuxed) }
+                return
+            }
+            self.repackagingSegments = false
+            guard let remuxed else {
+                // Opened again as it was; the frame check decides, as before.
+                self.aheadNotRepackaged.insert(upstream)
+                self.configure(channel, url: url, generation: active)
+                return
+            }
+            self.repackagedForPicture = true
+            self.configure(channel, url: remuxed, generation: active)
+            self.externalSubtitles.playing(remuxed)
+            self.automatic = remuxed
         }
     }
 
@@ -3554,6 +3645,7 @@ import CoreAudio
         stopRescue()
         #if os(tvOS)
         HDRDisplay.reset()
+        airPlaySpeaker?.cancel(); airPlaySpeaker = nil; airPlayLooked = nil
         #endif
         if playing != nil { ErrorReports.shared.stoppedPlaying() }
         PluginConversionAhead.playbackChanged(false)
@@ -4141,6 +4233,43 @@ extension PlaybackSession {
                                              renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
         default:
             return nil
+        }
+    }
+
+    /// The sound went to an AirPlay speaker (a HomePod) after the episode was prepared. The route is known only once the
+    /// player's audio session is active, so the first episode after the app opened was checked too early: its MP4
+    /// played as it is, which loses the sound partway on tvOS 27 (#6434, #2072), while later episodes were repackaged.
+    /// The episode opens again repackaged, where it was, as `prepare` would have opened it; so does one playing when
+    /// the speaker is chosen. Once per address: a stream that isn't a plain MP4 file plays on as it is.
+    private func followAirPlaySpeaker() {
+        guard Self.airPlayRoute, airPlaySpeaker == nil, mpv == nil, !isLive, let channel = playing, let address = automatic,
+              airPlayLooked != address, !Remux.isRemuxed(address), !EmbeddedJarHost.isPluginProxy(address),
+              let current = item, player.currentItem === current else { return }
+        airPlayLooked = address
+        let active = generation
+        airPlaySpeaker = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.generation == active { self.airPlaySpeaker = nil } }
+            guard let source = await self.airPlayMP4Source(address, channel: channel) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address else { await source.close(); return }
+            guard let url = try? await Self.remux(source, channel: channel, copyingPicture: true) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address, self.player.currentItem === current else {
+                Remux.stop(url); return
+            }
+            let position = self.player.currentTime().seconds
+            Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged after the route changed host=\(address.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            // Where it was, and paused if the viewer had paused it, as a reconnect does (`followAirPlay` on the iPhone).
+            let paused = current.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
+            if self.pendingResume == nil, position.isFinite, position > 1 {
+                self.pendingResume = position; self.exactResume = true
+            }
+            self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.detachItem(); self.observation = nil
+            self.automatic = url
+            self.externalSubtitles.playing(url)
+            self.configure(channel, url: url, generation: active)
+            // The drive's stream AVPlayer read until now lets go of its read-ahead; the repackager reads the file itself.
+            if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
         }
     }
 

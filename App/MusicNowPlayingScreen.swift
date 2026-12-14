@@ -140,22 +140,18 @@ struct MusicNowPlayingScreen: View {
         .tint(.white)
         .overlay(alignment: .top) {
             if Self.coversScreen {
-                HStack {
-                    Button { music.presentsPlayer = false } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .background(.white.opacity(0.14), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Close"))
-                    Spacer(minLength: 0)
+                // The grabber closes, and it is the only thing that does (#6645): the chevron beside it closed the
+                // same screen, a finger's width apart, and the sheet form this layout replaces keeps its grabber
+                // alone. The tap is on the grabber's own row, wide enough for a thumb.
+                Button { music.presentsPlayer = false } label: {
                     grabber
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 40, height: 40)
+                        .frame(width: 120, height: 34)
+                        .contentShape(.rect)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Close"))
+                .accessibilityIdentifier("music.close")
+                .padding(.top, 4)
             }
         }
         // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
@@ -253,9 +249,10 @@ struct MusicNowPlayingScreen: View {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 
-    /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it.
+    /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it, and a tap
+    /// on it closes too (#6645).
     private var grabber: some View {
-        Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 5).padding(.top, 8).accessibilityHidden(true)
+        Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 5).accessibilityHidden(true)
     }
 
     /// The cover, drawn once over the page at the place laid out for it: large above the title, or small beside it
@@ -281,6 +278,14 @@ struct MusicNowPlayingScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
                 Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
+                // What the channel is sending (#6644): the style's other looks print the codec and rate under the
+                // title, and this one said nothing about the quality being played.
+                if let format = MusicSkinParts.format(music) {
+                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: Capsule())
+                        .padding(.top, 2)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {
@@ -300,21 +305,21 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 Button { showsSongInfo = true } label: {
-                    Label(L10n.text("Song Info"), systemImage: "info.circle")
+                    Label(L10n.text("Song Info"), menuIcon: "info.circle")
                 }
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 if let video { MusicVideoButton(video: video, track: track) }
                 Button { showsLyricsPicker = true } label: {
-                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                    Label(L10n.text("Choose Lyrics…"), menuIcon: "text.magnifyingglass")
                 }
                 if music.lyrics?.synced == true {
                     Button {
                         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
                         withAnimation(.smooth) { showsTiming = true }
                     } label: {
-                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
+                        Label(L10n.text("Lyrics Timing…"), menuIcon: "timer")
                     }
                 }
                 // Traditional or Simplified, whatever the app is read in (#3987).
@@ -322,19 +327,19 @@ struct MusicNowPlayingScreen: View {
                     Menu {
                         MusicLyricsScriptPicker().pickerStyle(.inline)
                     } label: {
-                        Label(L10n.text("Chinese Script"), systemImage: "character")
+                        Label(L10n.text("Chinese Script"), menuIcon: "character")
                     }
                 }
                 Button { showsLyricsLook = true } label: {
-                    Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette")
+                    Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette")
                 }
                 .accessibilityIdentifier("music.lyricsLook.open")
                 Divider()
             }
             if music.sourceStream != nil {
-                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -357,14 +362,15 @@ struct MusicNowPlayingScreen: View {
             Picker(selection: $skin) {
                 MusicPlayerStyleChoices()
             } label: {
-                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+                Label(L10n.text("Player Style"), menuIcon: "paintpalette")
             }
             .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: {
             label()
         }
+        .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
         .environment(\.openRoute, .underNowPlaying(store))
     }
