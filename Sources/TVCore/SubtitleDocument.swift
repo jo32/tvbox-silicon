@@ -165,7 +165,8 @@ public struct SubtitleTiming: Codable, Equatable, Sendable {
     public static let step: Double = 0.1
 
     public init(delay: Double = 0, scale: Double = 1) {
-        self.delay = min(max(delay.isFinite ? delay : 0, Self.delays.lowerBound), Self.delays.upperBound)
+        // To the millisecond, so tenth-of-a-second steps (#6303) come back to exactly 0 (`isIdentity`).
+        self.delay = min(max(delay.isFinite ? (delay * 1000).rounded() / 1000 : 0, Self.delays.lowerBound), Self.delays.upperBound)
         self.scale = scale.isFinite && scale > 0.5 && scale < 2 ? scale : 1
     }
 

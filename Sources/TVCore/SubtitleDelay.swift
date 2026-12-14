@@ -24,7 +24,9 @@ public enum SubtitleDelay {
     /// A delay the player can wait: a number in `range`, and 0 for anything that isn't one.
     public static func clamped(_ seconds: Double) -> Double {
         guard seconds.isFinite else { return 0 }
-        return min(max(seconds, range.lowerBound), range.upperBound)
+        // To the millisecond: tenth-of-a-second steps (#6303) add up in binary to 0.30000000000000004, and stepping
+        // back from there left 5.6e-17, shown as "+0.0 s" instead of In sync.
+        return min(max((seconds * 1000).rounded() / 1000, range.lowerBound), range.upperBound)
     }
 
     /// How the delay reads in Settings and in the player's menu.
