@@ -3109,6 +3109,21 @@ private struct PluginFocusLift<Label: View>: View {
 }
 #endif
 
+/// The details the last few pushed video pages loaded, by the page (`Route`) that showed them. A page that SwiftUI
+/// builds again for the same place on its stack finds them here (`VideoDetailView.loadDetail`); a page pushed anew
+/// is another route and loads afresh. Memory only, and only the last few.
+@MainActor final class LoadedDetails {
+    static let shared = LoadedDetails()
+    private static let limit = 6
+    private var entries: [(page: UUID, id: String, video: Video)] = []
+    func video(page: UUID, id: String) -> Video? { entries.last { $0.page == page && $0.id == id }?.video }
+    func keep(_ video: Video, page: UUID, id: String) {
+        entries.removeAll { $0.page == page && $0.id == id }
+        entries.append((page, id, video))
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    }
+}
+
 private extension PluginColor {
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 }
@@ -3124,6 +3139,7 @@ struct VideoDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.routePage) private var routePage
     let video: Video
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
@@ -3208,6 +3224,9 @@ struct VideoDetailView: View {
     @State private var loadingEpisode: Episode.ID?
     /// A failed or blocked playback attempt, shown as an inline banner beside the artwork.
     @State private var playbackIssue: PlaybackIssue?
+    /// The sign-in the banner last offered, kept while a retry runs (the banner itself clears, #6369): the same
+    /// episode failing again in words that no longer name the drive keeps its sign-in button.
+    @State private var offeredSignIn: PlaybackIssue?
     /// A drive sign-in the source's CatPawOpen bundle runs itself, with its own code (`CatPawSignIn`).
     @State private var bundleSignIn: BundleSignIn?
     /// The app's own sign-in for a drive whose login expired, offered from the playback banner (#3514).
@@ -3291,7 +3310,7 @@ struct VideoDetailView: View {
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
             if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
-            if detail == nil { await loadDetail() }
+            if detail == nil { await loadDetail(keptForPage: true) }
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
             // several waits on its cover for the viewer to choose the line and episode (#260).
@@ -3643,20 +3662,26 @@ struct VideoDetailView: View {
             MediaBadgeRow(badges: badges, size: size).transition(.opacity).accessibilityIdentifier("detail.mediaBadges")
         }
     }
-    private func loadDetail() async {
+    /// `keptForPage`: the page was built again on a stack it never left (Apple TV builds a tab's pages again when the
+    /// viewer returns to the tab, after Change Source's search say): it shows the details it had at once, instead of
+    /// waiting seconds on its backdrop for the source again, behind the searches still finishing (#6512).
+    private func loadDetail(keptForPage: Bool = false) async {
         guard !busy else { return }
         busy = true; error = nil
         defer { busy = false }
         do {
+            let kept = keptForPage ? routePage.flatMap { LoadedDetails.shared.video(page: $0, id: video.id) } : nil
             #if DEBUG
             // `-qaDetailDelay <seconds>`: holds the details back, to see the page while they load.
             let delay = UserDefaults.standard.double(forKey: "qaDetailDelay")
-            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+            if delay > 0, kept == nil { try await Task.sleep(for: .seconds(delay)) }
             #endif
-            let value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4)
+            let value: Video
+            if let kept { value = kept } else { value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4) }
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
+            if let routePage { LoadedDetails.shared.keep(value, page: routePage, id: video.id) }
             // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
             // drop the match and let the next one try, while another match is left. A config-center entry
             // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
@@ -4361,6 +4386,7 @@ struct VideoDetailView: View {
         let resume = resumePosition(for: episode)
         // A downloaded episode plays from the device: no link to fetch, and it works offline.
         if let saved = download(episode), saved.status == .completed {
+            offeredSignIn = nil
             store.playing = store.savedChannel(saved)
             return
         }
@@ -4397,7 +4423,9 @@ struct VideoDetailView: View {
                 try Task.checkCancellation()
                 store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback, resumePosition: resume)
             }
-        } catch { fail(episode, error) }
+        } catch { fail(episode, error); return }
+        // It plays (or a quality is being chosen, whose resolve settles it): no sign-in is owed any more.
+        if !choosingQuality { offeredSignIn = nil }
     }
     /// A quality plays without asking (#2609), so the episode's menu is one place another is picked, beside the
     /// player's Quality menu: it asks, and the new pick is remembered. Only for a source seen offering several.
@@ -4418,9 +4446,12 @@ struct VideoDetailView: View {
             store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback,
                                                  resumePosition: resumePosition(for: episode))
             RememberedQuality.remember(choice.name, for: client.site.key)
+            offeredSignIn = nil
         } catch { fail(episode, error) }
     }
     private func retryAfterSignIn() {
+        // Signed in: a further failure is a new one, not the kept sign-in's to answer.
+        offeredSignIn = nil
         if let episode = playbackIssue?.episode { startRequest { await play(episode) } }
     }
     /// The same episode on another line, by the same rules automatic line fallback uses (#2560):
@@ -4474,8 +4505,14 @@ struct VideoDetailView: View {
         // that drive instead — the plugin has no sign-in of its own to run (#3514). Routing such a source through the
         // bundle's sign-in would fail, so the `isCatPawOpen` gate stays.
         let ownDrive = provider == nil ? Self.expiredDrive(in: error.localizedDescription) : nil
+        // Retrying without signing in can fail in words that no longer name the drive (#6369): the banner is
+        // cleared while the retry runs, so the sign-in it offered is kept aside (`offeredSignIn`) and the same
+        // episode failing again keeps it, instead of the button vanishing for good.
+        let kept = provider == nil && ownDrive == nil
+            ? offeredSignIn.flatMap { $0.episode.id == episode.id && $0.episode.flag == episode.flag ? $0 : nil }
+            : nil
         // A drive that needs signing in is expected, not a failure to report.
-        if provider == nil && ownDrive == nil && !(error is CloudDriveLoginRequired) {
+        if provider == nil && ownDrive == nil && kept == nil && !(error is CloudDriveLoginRequired) {
             Diagnostics.shared.failure("catalog", "play \(client.reportContext) flag=\(episode.flag)", error)
         }
         withAnimation(.smooth(duration: 0.25)) {
@@ -4487,10 +4524,16 @@ struct VideoDetailView: View {
                 playbackIssue = PlaybackIssue(episode: episode, message: message, signIn: provider)
             } else if let ownDrive {
                 playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription, ownSignIn: ownDrive)
+            } else if let kept {
+                // The token explanation is the banner's own; a kept sign-in otherwise shows the new error as it came.
+                playbackIssue = PlaybackIssue(episode: episode,
+                                              message: kept.signIn == "ucToken" ? kept.message : error.localizedDescription,
+                                              signIn: kept.signIn, ownSignIn: kept.ownSignIn)
             } else {
                 // Other plugins say in their own words what their sign-in needs.
                 playbackIssue = PlaybackIssue(episode: episode, message: error.localizedDescription)
             }
+            if playbackIssue?.signIn != nil || playbackIssue?.ownSignIn != nil { offeredSignIn = playbackIssue }
         }
     }
 

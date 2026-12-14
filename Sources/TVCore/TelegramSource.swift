@@ -15,6 +15,11 @@ public enum TelegramSource {
     static let keyPrefix = "builtin.telegram."
     static let api = "csp_YingxiaTelegram"
 
+    /// Whether an address names a Telegram page (a channel, a group, an invite, a post), directly or through an entry
+    /// that reads t.me (#2556). A link like this copied in another app is a chat being shared, not a subscription, so
+    /// the Sources page leaves it on the clipboard instead of adding it (#6652).
+    public static func isTelegramAddress(_ url: URL) -> Bool { TelegramEndpoint.split(url) != nil }
+
     /// Whether an address is on Telegram at all: `t.me`, `telegram.me`, `telegram.dog` or `www.t.me`.
     static func isTelegramHost(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
