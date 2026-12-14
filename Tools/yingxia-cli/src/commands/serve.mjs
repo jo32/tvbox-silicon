@@ -28,7 +28,7 @@ export function lanAddresses() {
 }
 
 export default async function serve(argv) {
-    const { options, positional } = parse(argv, { boolean: ['quiet'], value: ['port', 'host', 'api', 'key', 'name', 'ext'] });
+    const { options, positional } = parse(argv, { boolean: ['quiet'], value: ['port', 'host', 'api', 'key', 'name', 'ext'], maxPositional: 1 });
     const port = servePort(options);
     const input = path.resolve(positional[0] ?? '.');
     if (!fs.existsSync(input)) throw new Error(`no such file or folder: ${positional[0]}`);
