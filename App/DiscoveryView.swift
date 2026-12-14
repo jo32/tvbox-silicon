@@ -285,14 +285,19 @@ struct GlobalSearchView: View {
     /// there before any answer comes in, so a scope is chosen first instead of chasing a row that grew as
     /// sources answered and was empty again on re-entering the page (#3527). A source's count fills in once
     /// it answers. One the viewer hid is never searched; one paused for failing gets no chip, as the search
-    /// itself skips it.
+    /// itself skips it. One left out of search (Sources to Search, Don't Search This Source) isn't asked either, so
+    /// it gets no chip: kept, it sat in the row with no count, as if still being searched, on every later search
+    /// (#6705). Only an answer it gave before it was left out keeps its chip, as its results stay on the page.
     private var sourceItems: [SearchSourceItem] {
         let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
         guard let config = store.subscription else { return [all] }
+        let answered = Set(model.results.map(\.id))
         let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
             store.hiddenSources.contains($0, origin: config.origin)
-        }.filter { !SourceHealth.shared.paused($0, origin: config.origin, now: Date()) }
-        let answered = Set(model.results.map(\.id))
+        }.filter {
+            !SourceHealth.shared.paused($0, origin: config.origin, now: Date())
+                && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
+        }
         // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
