@@ -327,12 +327,10 @@ enum SubscriptionExtra: Identifiable, Hashable {
     case novel(URL)
     case lxSource(LXSource)
     case livePlugin(LivePlugins.Installed)
-    case feed(URL)
 
     @MainActor static func all(_ store: Store) -> [SubscriptionExtra] {
         MangaStore.shared.repositories.map(SubscriptionExtra.manga) + NovelStore.shared.lists.map { .novel($0.address) }
             + store.lxSources.map(SubscriptionExtra.lxSource) + store.livePlugins.map(SubscriptionExtra.livePlugin)
-            + FeedLibrary.shared.subscriptions.map { SubscriptionExtra.feed($0.address) }
     }
 
     /// Removes the subscriptions (by address) and the other entries (by `id`) among `keys`.
@@ -348,7 +346,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): "novel " + url.absoluteString
         case .lxSource(let source): "lx " + source.id
         case .livePlugin(let plugin): "plugin " + plugin.pluginId
-        case .feed(let url): "feed " + url.absoluteString
         }
     }
     @MainActor var title: String {
@@ -357,7 +354,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.title(of: url)
         case .lxSource(let source): source.info.name
         case .livePlugin(let plugin): plugin.name
-        case .feed(let url): FeedLibrary.shared.subscription(url)?.title ?? url.host() ?? url.absoluteString
         }
     }
     /// What it feeds, as a subscription's row shows its count, or Off.
@@ -367,10 +363,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: L10n.text("Novels")
         case .lxSource(let source): source.enabled ? L10n.text("Music") : L10n.text("Off")
         case .livePlugin: L10n.text("Live Plugins")
-        case .feed(let url):
-            if let feed = FeedLibrary.shared.subscription(url), !feed.isEnabled { L10n.text("Off") }
-            else if FeedLibrary.shared.subscription(url)?.isFailed == true { L10n.text("Couldn't refresh") }
-            else { L10n.text("RSS") }
         }
     }
     /// The value in its kind's section, where the kind goes without saying (#1261): a book list's size, or Off.
@@ -379,10 +371,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.lists.first { $0.address == url }.map { L10n.text("%lld sources", $0.count) }
         case .lxSource(let source): source.enabled ? nil : L10n.text("Off")
         case .manga, .livePlugin: nil
-        case .feed(let url):
-            if let feed = FeedLibrary.shared.subscription(url), !feed.isEnabled { L10n.text("Off") }
-            else if FeedLibrary.shared.subscription(url)?.isFailed == true { L10n.text("Couldn't refresh") }
-            else { nil }
         }
     }
     var symbol: String {
@@ -391,7 +379,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: "text.book.closed.fill"
         case .lxSource: "music.note"
         case .livePlugin: "puzzlepiece.extension.fill"
-        case .feed: "dot.radiowaves.up.forward"
         }
     }
     var tint: Color {
@@ -400,7 +387,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel: .green
         case .lxSource(let source): source.enabled ? .pink : .gray
         case .livePlugin: .purple
-        case .feed(let url): FeedLibrary.shared.subscription(url)?.isEnabled == false ? .gray : .orange
         }
     }
     var lxSource: LXSource? {
@@ -409,13 +395,7 @@ enum SubscriptionExtra: Identifiable, Hashable {
         default: nil
         }
     }
-    var feed: FeedSubscription? {
-        switch self {
-        case .feed(let url): FeedLibrary.shared.subscription(url)
-        default: nil
-        }
-    }
-    var isOff: Bool { lxSource.map { !$0.enabled } ?? feed.map { !$0.isEnabled } ?? false }
+    var isOff: Bool { lxSource.map { !$0.enabled } ?? false }
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -423,7 +403,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelListView(url: url)
         case .lxSource(let source): LXSourcePage(source: source)
         case .livePlugin(let plugin): LivePluginPage(plugin: plugin)
-        case .feed(let url): FeedView(initialFeed: url)
         }
     }
 
@@ -433,7 +412,6 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .novel(let url): NovelStore.shared.removeList(url)
         case .lxSource(let source): LXSourceLibrary.shared.remove(source.id)
         case .livePlugin(let plugin): LivePlugins.shared.uninstall(plugin.pluginId)
-        case .feed(let url): FeedLibrary.shared.remove(url)
         }
     }
 }
@@ -3387,6 +3365,17 @@ struct SubscriptionDetailView: View {
                 } label: {
                     FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }
+                LabeledContent {
+                    TextField(L10n.text("Note"), text: Binding(
+                        get: { current.note },
+                        set: { store.noteSubscription(current, to: $0) }),
+                        prompt: Text(L10n.text("Main, backup, shared by a friend")))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                } label: {
+                    FormLabel(symbol: "note.text", tint: .gray, title: L10n.text("Note"))
+                }
                 if ImportedFiles.isImported(current.address) {
                     LabeledContent {
                         Text(current.address).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(.secondary)
@@ -4107,6 +4096,8 @@ struct TVSettingsView: View {
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
+    // The player's video tags are their own switch, apart from Media Badges (#6483).
+    @StoredSetting(PlaybackTags.key) private var showsTags = true
 
     var body: some View {
         TVSettingsLayout {
@@ -4214,11 +4205,15 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
-            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.")) {
+            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
-                TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
+                    .accessibilityIdentifier("settings.videoTags")
+                if showsTags {
+                    TVSettingsLink(title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                }
             }
             // Off unless chosen (#3835): it ends the black screens of a TV kept in HDR, but drops SDR's frame-rate matching.
             TVSettingsSection(footer: L10n.text("With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.")) {
@@ -4552,6 +4547,7 @@ struct TVSubscriptionPage: View {
                                  isOn: Binding(get: { current.enabled }, set: { on in Task { await store.setSubscription(current, enabled: on) } }))
                     .disabled(store.importing)
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
+                TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
                 if !ImportedFiles.isImported(current.address) {
                     // A mirror, or where the subscription moved (#982). The field hands over the text once, when its alert closes.
                     TVSettingsField(title: L10n.text("Subscription URL"), text: Binding(get: { current.address }, set: { typed in
