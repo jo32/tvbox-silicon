@@ -849,10 +849,14 @@ struct GlobalSearchView: View {
     private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
     #endif
 
-    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
+    /// A source chip's menu: leave the source out of this and later searches (`SearchSources`). The words on screen
+    /// run again without it, so its cards leave the page with it (#6705).
     @ViewBuilder private func chipActions(_ site: Site?, _ config: Subscription, titles: (leave: String, choose: String)) -> some View {
         if let site {
-            Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
+            Button {
+                store.searchSources.set([site], origin: config.origin, included: false)
+                resubmitAfterScopeChange()
+            } label: {
                 Label(titles.leave, systemImage: "minus.circle")
             }
             Button { editingSearchSources = true } label: { Label(titles.choose, systemImage: "checklist") }
@@ -1289,11 +1293,16 @@ struct GlobalSearchView: View {
 
     /// Changing which sources Global Search asks must re-run the words already on screen with the new scope (#6399).
     /// Done in the sheet's `onDismiss` only when the scope actually changed, so opening and closing it with no edit
-    /// leaves the current results (and their scroll position) alone. `model.search` re-reads the scope through
-    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources. A run in flight is stopped first.
+    /// leaves the current results (and their scroll position) alone.
     private func resubmitIfScopeChanged() {
-        guard store.searchSources.revision != scopeRevisionAtOpen,
-              !model.keyword.isEmpty, let config = store.subscription else { return }
+        guard store.searchSources.revision != scopeRevisionAtOpen else { return }
+        resubmitAfterScopeChange()
+    }
+
+    /// Stops a run in flight and asks the words on screen again: `model.search` re-reads the scope through
+    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources and drops the unticked ones.
+    private func resubmitAfterScopeChange() {
+        guard !model.keyword.isEmpty, let config = store.subscription else { return }
         let keyword = model.keyword
         model.stop()
         model.draft = keyword
