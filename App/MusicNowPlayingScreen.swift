@@ -300,21 +300,21 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 Button { showsSongInfo = true } label: {
-                    Label(L10n.text("Song Info"), systemImage: "info.circle")
+                    Label(L10n.text("Song Info"), menuIcon: "info.circle")
                 }
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 if let video { MusicVideoButton(video: video, track: track) }
                 Button { showsLyricsPicker = true } label: {
-                    Label(L10n.text("Choose Lyrics…"), systemImage: "text.magnifyingglass")
+                    Label(L10n.text("Choose Lyrics…"), menuIcon: "text.magnifyingglass")
                 }
                 if music.lyrics?.synced == true {
                     Button {
                         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
                         withAnimation(.smooth) { showsTiming = true }
                     } label: {
-                        Label(L10n.text("Lyrics Timing…"), systemImage: "timer")
+                        Label(L10n.text("Lyrics Timing…"), menuIcon: "timer")
                     }
                 }
                 // Traditional or Simplified, whatever the app is read in (#3987).
@@ -322,19 +322,19 @@ struct MusicNowPlayingScreen: View {
                     Menu {
                         MusicLyricsScriptPicker().pickerStyle(.inline)
                     } label: {
-                        Label(L10n.text("Chinese Script"), systemImage: "character")
+                        Label(L10n.text("Chinese Script"), menuIcon: "character")
                     }
                 }
                 Button { showsLyricsLook = true } label: {
-                    Label(L10n.text("Lyrics Settings…"), systemImage: "paintpalette")
+                    Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette")
                 }
                 .accessibilityIdentifier("music.lyricsLook.open")
                 Divider()
             }
             if music.sourceStream != nil {
-                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), systemImage: "play.rectangle") }
+                Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), systemImage: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -357,14 +357,15 @@ struct MusicNowPlayingScreen: View {
             Picker(selection: $skin) {
                 MusicPlayerStyleChoices()
             } label: {
-                Label(L10n.text("Player Style"), systemImage: "paintpalette")
+                Label(L10n.text("Player Style"), menuIcon: "paintpalette")
             }
             .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: {
             label()
         }
+        .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
         .environment(\.openRoute, .underNowPlaying(store))
     }

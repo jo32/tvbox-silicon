@@ -64,11 +64,11 @@ struct CatalogPlaybackItems<Middle: View>: View {
         if channel.historyContext != nil {
             if store.catalog(for: channel) != nil {
                 Toggle(isOn: Binding(get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 })) {
-                    Label(L10n.text("Auto-play next episode"), systemImage: "forward.end")
+                    Label(L10n.text("Auto-play next episode"), menuIcon: "forward.end")
                 }
                 if store.autoPlayNext {
                     Toggle(isOn: Binding(get: { store.precacheNext }, set: { store.precacheNext = $0 })) {
-                        Label(L10n.text("Precache next episode"), systemImage: "arrow.down.circle")
+                        Label(L10n.text("Precache next episode"), menuIcon: "arrow.down.circle")
                     }
                     // Submenus with their titles and the current choice: inline, a menu showed only "50 MB" and
                     // "50%" rows with nothing saying what they were (12-02).
@@ -79,7 +79,7 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             }
                             .pickerStyle(.inline)
                         } label: {
-                            Label { Text(L10n.text("Precache Size")); Text("\(store.precacheSize) MB") } icon: { Image(systemName: "internaldrive") }
+                            Label { Text(L10n.text("Precache Size")); Text("\(store.precacheSize) MB") } icon: { MenuIcon.image("internaldrive") }
                         }
                         Menu {
                             Picker(L10n.text("Start Precaching"), selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
@@ -92,7 +92,7 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             Label {
                                 Text(L10n.text("Start Precaching"))
                                 Text(L10n.text("When %@ has played", "\(store.precacheProgress)%"))
-                            } icon: { Image(systemName: "clock") }
+                            } icon: { MenuIcon.image("clock") }
                         }
                     }
                 }
@@ -105,7 +105,7 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             Text(EpisodeSkipSettings.formatTime(chapter.start) + "  " + chapter.title)
                         }
                     }
-                } label: { Label(L10n.text("Chapters"), systemImage: "list.bullet") }
+                } label: { Label(L10n.text("Chapters"), menuIcon: "list.bullet") }
                 .accessibilityIdentifier("player.chapters")
             }
             if let error = store.episodeError { Text(error) }
