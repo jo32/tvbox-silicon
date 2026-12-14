@@ -3946,11 +3946,15 @@ struct VideoDetailView: View {
                     HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
-                #if os(tvOS)
-                // No episodes, so no Play: without a button here nothing on the page could take focus, and Back
-                // did nothing at all.
-                goBackButton(prominent: true).focused($playFocused)
-                #endif
+                // No episodes to play, but the title can still be saved and sought on another source (#5490, #2434).
+                HStack(spacing: 10) {
+                    #if os(tvOS)
+                    // Without a button here nothing on the page could take focus, and Back did nothing at all.
+                    goBackButton(prominent: true).focused($playFocused)
+                    #endif
+                    videoFavoriteButton
+                    searchOtherSourcesButton()
+                }
             }
         } else if error == nil {
             // On Apple TV the hero fills the screen and the skeleton below it is off-screen: the
@@ -4731,7 +4735,8 @@ struct VideoDetailView: View {
                     mediaBadgeRow()
                 }
                 sourceExtras
-                if detail?.episodes.isEmpty == false { watchPlates }
+                // Once the details are in, even with no episodes: the heart and Change Source need none (#5490).
+                if detail != nil { watchPlates }
                 playbackBanner
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
@@ -4795,8 +4800,11 @@ struct VideoDetailView: View {
         let saved = store.favorites.contains(videoFavorite())
         let title = saved ? L10n.text("Remove %@ from favorites", currentVideo().name) : L10n.text("Add %@ to favorites", currentVideo().name)
         return HStack(alignment: .top, spacing: 14) {
-            Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
-                .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
+            // Caching needs episodes; the heart and Change Source don't (#5490, #2434).
+            if detail?.episodes.isEmpty == false {
+                Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
+                    .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
+            }
             Button { store.favorites.toggle(videoFavorite()) } label: {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
@@ -6012,17 +6020,18 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
-                        Group {
-                            tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
-                                choosingDownloads = true
-                            }
-                            let saved = store.favorites.contains(videoFavorite())
-                            tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
-                                    id: "detail.favorite", focus: .favorite) {
-                                store.favorites.toggle(videoFavorite())
-                            }
+                        tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
+                            choosingDownloads = true
                         }
                         .disabled(detail?.episodes.isEmpty ?? true)
+                        // The heart needs no episodes (#5490): a title whose source gave no lines can still be
+                        // saved, as Change Source beside it already could (#2434).
+                        let saved = store.favorites.contains(videoFavorite())
+                        tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
+                                id: "detail.favorite", focus: .favorite) {
+                            store.favorites.toggle(videoFavorite())
+                        }
+                        .disabled(detail == nil)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
                             changeSource()
@@ -6371,14 +6380,15 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
-                    Group {
-                        MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
-                        let saved = store.favorites.contains(videoFavorite())
-                        MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
-                            store.favorites.toggle(videoFavorite())
-                        }
+                    MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
+                        .disabled(detail?.episodes.isEmpty ?? true)
+                    // The heart needs no episodes (#5490): a title whose source gave no lines can still be
+                    // saved, as Change Source beside it already could (#2434).
+                    let saved = store.favorites.contains(videoFavorite())
+                    MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
+                        store.favorites.toggle(videoFavorite())
                     }
-                    .disabled(detail?.episodes.isEmpty ?? true)
+                    .disabled(detail == nil)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
                     MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }
