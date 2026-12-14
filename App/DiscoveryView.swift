@@ -41,7 +41,7 @@ private struct SearchScopeMenu: View, Equatable {
                 Label {
                     Text(L10n.text("All Sources"))
                 } icon: {
-                    if chosen == nil { Image(systemName: "checkmark") }
+                    if chosen == nil { MenuIcon.image("checkmark") }
                 }
             }
             ForEach(sources, id: \.id) { source in
@@ -49,7 +49,7 @@ private struct SearchScopeMenu: View, Equatable {
                     Label {
                         Text(source.name)
                     } icon: {
-                        if chosen == source.id { Image(systemName: "checkmark") }
+                        if chosen == source.id { MenuIcon.image("checkmark") }
                     }
                 }
             }
@@ -170,7 +170,10 @@ struct GlobalSearchView: View {
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
     private var resultShape: Double {
         let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
-        return chosen ?? covers.sampled ?? CoverShape.poster
+        // The shape the first covers decide, until the viewer scrolls; from then on the columns stay as they are, as
+        // switching from poster columns to wide ones moves every card under the finger (#6433). A repeat search of
+        // the keyword starts at the remembered shape. Other grids keep using `sampled`.
+        return chosen ?? covers.sessionShape ?? CoverShape.poster
     }
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
@@ -285,14 +288,19 @@ struct GlobalSearchView: View {
     /// there before any answer comes in, so a scope is chosen first instead of chasing a row that grew as
     /// sources answered and was empty again on re-entering the page (#3527). A source's count fills in once
     /// it answers. One the viewer hid is never searched; one paused for failing gets no chip, as the search
-    /// itself skips it.
+    /// itself skips it. One left out of search (Sources to Search, Don't Search This Source) isn't asked either, so
+    /// it gets no chip: kept, it sat in the row with no count, as if still being searched, on every later search
+    /// (#6705). Only an answer it gave before it was left out keeps its chip, as its results stay on the page.
     private var sourceItems: [SearchSourceItem] {
         let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
         guard let config = store.subscription else { return [all] }
+        let answered = Set(model.results.map(\.id))
         let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
             store.hiddenSources.contains($0, origin: config.origin)
-        }.filter { !SourceHealth.shared.paused($0, origin: config.origin, now: Date()) }
-        let answered = Set(model.results.map(\.id))
+        }.filter {
+            !SourceHealth.shared.paused($0, origin: config.origin, now: Date())
+                && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
+        }
         // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
@@ -342,7 +350,11 @@ struct GlobalSearchView: View {
         #else
         searchResults
             .holdsSearchUpdates(model, as: "results")
-            .scrollPosition(id: $model.scrollID)
+            .scrollPosition(id: Binding(get: { model.scrollID }, set: { id in
+                model.scrollID = id
+                // Past the first row: the grid keeps its cover shape from here on (`CoverShapes.hold`).
+                if let id, id != cardCache.value.cards.first?.id { covers.hold() }
+            }))
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
             .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
@@ -573,8 +585,16 @@ struct GlobalSearchView: View {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription in Settings."),
                                  action: L10n.text("Settings"), actionSymbol: "gearshape") { store.section = .settings }
                 }
-            }.pageContainer()
+            }
+            #if os(iOS)
+            .padding(.vertical, Layout.gutter).frame(maxWidth: .infinity)
+            #else
+            .pageContainer()
+            #endif
         }
+        #if os(iOS)
+        .modifier(GridScrollMargins())
+        #endif
     }
 
     /// Separates "nothing matched" from "most sources never answered" so the empty state does not blame the keyword.
@@ -951,22 +971,22 @@ struct GlobalSearchView: View {
         let viewTitle = L10n.text("View Options")
         return Menu {
             Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
-                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
-                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
+                Label(L10n.text("Show as Grid"), menuIcon: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), menuIcon: "list.bullet").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Picker(selection: Binding(get: { bySource }, set: showBySource)) {
-                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
-                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+                Label(L10n.text("By Title"), menuIcon: "square.stack").tag(false)
+                Label(L10n.text("By Source"), menuIcon: "server.rack").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Picker(selection: $exactTitles) {
-                Label(L10n.text("Fuzzy Match"), systemImage: "text.magnifyingglass").tag(false)
-                Label(L10n.text("Exact Titles"), systemImage: "equal.circle").tag(true)
+                Label(L10n.text("Fuzzy Match"), menuIcon: "text.magnifyingglass").tag(false)
+                Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Divider()
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
             SearchWidthMenu()
         } label: {
@@ -2426,6 +2446,19 @@ struct SourceLabel {
 }
 
 #if os(iOS)
+/// `pageContainer`'s side margins as the scroll view's content margins, so the results grid starts at the content's
+/// leading edge. iOS 17 keeps a `scrollPosition(id:)` in place, as results arrive or rows lay out, by moving the content
+/// so that the grid's leading edge meets the screen's: with the margins inside the content, every update slid the
+/// results sideways by the margin, and the next drag slid them back (#6433).
+private struct GridScrollMargins: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content.contentMargins(.horizontal, Layout.gutter + max(0, (geometry.size.width - Layout.maxWidth) / 2),
+                                   for: .scrollContent)
+        }
+    }
+}
+
 /// A swipe from the left edge that returns from Global Search to the tab that opened it. Search is a tab root, not a
 /// pushed page, so it has no system swipe back; this mirrors DiscoverSearchEdgeSwipe but only reports the gesture's
 /// end (there is no view to drag aside). It sits on the window to get the edge touch before the sideways-scrolling

@@ -40,6 +40,9 @@ class Spider(BaseSpider):
             return {"list": []}
         if key == "custom":
             return {"list": [{"vod_id": "c", "vod_name": self.env.get("bili_cookie", "missing")}]}
+        if key == "member":
+            self.env.set("yingxia_tier", "pro")
+            return {"list": [{"vod_id": "m", "vod_name": self.env.get("yingxia_tier", "none") + "|" + self.env.get("yingxia_skus")}]}
         if key == "own":
             return {"list": [{"vod_id": "own", "vod_name": self.env.get("site_token", "missing")}]}
         if key == "fail":
@@ -91,6 +94,16 @@ class EnvTests(unittest.TestCase):
     def test_an_allowed_sign_in_is_read_and_not_asked_for(self):
         answer = self.call({}, {'quark_cookie': '__pus=a; __puus=b'})
         self.assertEqual(self.names(answer), ['__pus=a; __puus=b'])
+        self.assertNotIn('driveRequests', answer)
+
+    def test_the_yingxia_account_is_read_like_a_drive_and_never_set_by_the_source(self):
+        answer = self.call({'wd': 'member'})
+        self.assertEqual(self.names(answer), ['none|'])
+        self.assertEqual(answer['driveRequests'], ['yingxia_skus', 'yingxia_tier'])
+        # `set` goes to the app (which drops it), not to the source's own values.
+        self.assertEqual(answer['driveUpdates'], {'yingxia_tier': 'pro'})
+        answer = self.call({'wd': 'member'}, {'yingxia_tier': 'core', 'yingxia_skus': 'ifdian-pro-2'})
+        self.assertEqual(self.names(answer), ['core|ifdian-pro-2'])
         self.assertNotIn('driveRequests', answer)
 
     def test_a_missing_sign_in_is_empty_and_reported(self):
