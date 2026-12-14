@@ -480,6 +480,10 @@ import TVCore
     }
     /// Reads the open profile's subscription list and the saved copy of each, then merges them.
     private func loadSubscriptions(resetting: Bool) {
+        // The recommendation source used to be one global pick; give a profile that has never chosen one
+        // the value it would have had before profiles, so opening it after an upgrade keeps that pick (#6786).
+        // The main profile reads the standard defaults itself, so adopt is a no-op for it.
+        RecommendationSource.adopt(from: baseDefaults, into: defaults)
         SubscriptionAutoUpdate.migrate()
         let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
         var entries = saved ?? [], copies: [String: Subscription] = [:]

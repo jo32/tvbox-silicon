@@ -1485,7 +1485,9 @@ struct RecommendationsView: View {
     var fixedSite: Site? = nil
     /// Apple TV's Watch Now: the picks as a row of covers, then a row for each of the source's first categories.
     var rails = false
-    @AppStorage("recommendationSource") private var sourceKey = ""
+    /// The open profile's pick, not one value shared by everyone (#6786). The main profile keeps the standard
+    /// defaults, so long-time users keep the source they chose; other profiles hold their own.
+    @AppStorage(RecommendationSource.key, store: Profiles.shared.currentDefaults) private var sourceKey = ""
     @State private var revision = 0
     @State private var forceRefresh = false
     @State private var choosingSource = false
