@@ -783,10 +783,10 @@ enum TVSubtitleStyleMenu {
     @MainActor static func make(secondary: Bool) -> UIMenu {
         var children = items(for: .primary)
         if secondary {
-            children.append(UIMenu(title: SubtitleStyle.Slot.secondary.title, image: UIImage(systemName: "captions.bubble"),
+            children.append(UIMenu(title: SubtitleStyle.Slot.secondary.title, image: MenuIcon.uiImage("captions.bubble"),
                                    children: items(for: .secondary)))
         }
-        return UIMenu(title: L10n.text("Subtitle Style"), image: UIImage(systemName: "textformat.size"), children: children)
+        return UIMenu(title: L10n.text("Subtitle Style"), image: MenuIcon.uiImage("textformat.size"), children: children)
     }
 
     @MainActor private static func items(for slot: SubtitleStyle.Slot) -> [UIMenuElement] {
@@ -817,7 +817,7 @@ enum TVSubtitleStyleMenu {
             choices(L10n.text("Chinese Script"), "character", NovelScript.allCases, slot: slot, title: scriptTitle,
                     isOn: { $0 == style.script }) { $0.script = $1 },
             UIMenu(options: .displayInline, children: [
-                UIAction(title: L10n.text("Reset to Standard"), image: UIImage(systemName: "arrow.counterclockwise"),
+                UIAction(title: L10n.text("Reset to Standard"), image: MenuIcon.uiImage("arrow.counterclockwise"),
                          attributes: style == slot.standardStyle ? [.disabled] : []) { _ in slot.standardStyle.save(for: slot) },
             ]),
         ]
@@ -826,7 +826,7 @@ enum TVSubtitleStyleMenu {
     @MainActor private static func choices<Choice: Sendable>(_ title: String, _ symbol: String, _ options: [Choice], slot: SubtitleStyle.Slot,
                                                               title name: (Choice) -> String, isOn: (Choice) -> Bool,
                                                               set: @escaping @MainActor @Sendable (inout SubtitleStyle, Choice) -> Void) -> UIMenu {
-        UIMenu(title: title, image: UIImage(systemName: symbol), children: options.map { option in
+        UIMenu(title: title, image: MenuIcon.uiImage(symbol), children: options.map { option in
             UIAction(title: name(option), state: isOn(option) ? .on : .off) { _ in change(slot) { set(&$0, option) } }
         })
     }

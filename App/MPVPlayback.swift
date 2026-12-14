@@ -480,6 +480,6 @@ struct PlayerEngineMenu: View {
                 ForEach(PlayerEngine.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.inline)
-        } label: { Label(L10n.text("Player Engine"), systemImage: "cpu") }
+        } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
     }
 }

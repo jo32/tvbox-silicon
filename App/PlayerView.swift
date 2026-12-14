@@ -709,14 +709,14 @@ struct PlaybackView: View {
             .accessibilityLabel(L10n.text("Subtitles"))
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), systemImage: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
                 Picker(selection: $danmakuArea) {
                     ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
+                } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
                 .pickerStyle(.menu)
                 DanmakuStylePickers(model: session.catalogDanmaku)
                 Button(L10n.text("Danmaku Settings…")) { showsDanmakuSettings = true }
-                Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), systemImage: "list.bullet.rectangle") }
+                Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), menuIcon: "list.bullet.rectangle") }
                     .disabled(session.danmaku.isEmpty)
             } label: {
                 Image(systemName: DanmakuPreference.symbol).font(.headline).frame(width: 22, height: 22)
@@ -1913,12 +1913,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             }
             more.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: [
                 UIAction(title: L10n.text("Show Danmaku"), state: showsDanmaku ? .on : .off) { _ in binding.wrappedValue.toggle() },
-                UIMenu(title: L10n.text("Danmaku Area"), image: UIImage(systemName: "rectangle.tophalf.inset.filled"), children: areas),
-                UIMenu(title: L10n.text("Text Size"), image: UIImage(systemName: "textformat.size"), children: sizes),
-                UIMenu(title: L10n.text("Opacity"), image: UIImage(systemName: "circle.lefthalf.filled"), children: opacities),
-                UIMenu(title: L10n.text("Scroll Speed"), image: UIImage(systemName: "speedometer"), children: speeds),
-                UIMenu(title: L10n.text("Line Spacing"), image: UIImage(systemName: "arrow.up.and.down"), children: spacings),
-                UIMenu(title: L10n.text("Density"), image: UIImage(systemName: "line.3.horizontal.decrease"), children: densities),
+                UIMenu(title: L10n.text("Danmaku Area"), image: MenuIcon.uiImage("rectangle.tophalf.inset.filled"), children: areas),
+                UIMenu(title: L10n.text("Text Size"), image: MenuIcon.uiImage("textformat.size"), children: sizes),
+                UIMenu(title: L10n.text("Opacity"), image: MenuIcon.uiImage("circle.lefthalf.filled"), children: opacities),
+                UIMenu(title: L10n.text("Scroll Speed"), image: MenuIcon.uiImage("speedometer"), children: speeds),
+                UIMenu(title: L10n.text("Line Spacing"), image: MenuIcon.uiImage("arrow.up.and.down"), children: spacings),
+                UIMenu(title: L10n.text("Density"), image: MenuIcon.uiImage("line.3.horizontal.decrease"), children: densities),
             ]))
         }
         // The source's qualities first, then the stream's own levels below them in the same menu.
@@ -2008,7 +2008,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         if lines.count > 1 {
             let choose = chooseLine, line = line
-            more.append(UIMenu(title: L10n.text("Lines"), image: UIImage(systemName: "point.3.connected.trianglepath.dotted"),
+            more.append(UIMenu(title: L10n.text("Lines"), image: MenuIcon.uiImage("point.3.connected.trianglepath.dotted"),
                                 children: lines.enumerated().map { index, title in
                                     UIAction(title: title, state: index == line ? .on : .off) { _ in choose(index) }
                                 }))
@@ -2037,7 +2037,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 : episodes.lines.map { line in
                     let playing = line.episodes.contains { $0.id == episodes.current }
                     return UIMenu(title: line.flag.isEmpty ? L10n.text("Play") : line.flag, subtitle: "\(line.episodes.count)",
-                                  image: playing ? UIImage(systemName: "speaker.wave.2.fill") : nil, children: actions(line.episodes))
+                                  image: playing ? MenuIcon.uiImage("speaker.wave.2.fill") : nil, children: actions(line.episodes))
                 }
             let at = (previous == nil ? 0 : 1) + (next == nil ? 0 : 1)
             items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
@@ -2048,9 +2048,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: choice.title, state: aspect.wrappedValue == choice ? .on : .off) { _ in aspect.wrappedValue = choice }
             }
             var options: [UIMenuElement] = [
-                UIAction(title: L10n.text("Fill Screen"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"),
+                UIAction(title: L10n.text("Fill Screen"), image: MenuIcon.uiImage("arrow.up.left.and.arrow.down.right"),
                          state: fills.wrappedValue ? .on : .off) { _ in fills.wrappedValue.toggle() },
-                UIMenu(title: L10n.text("Picture Aspect Ratio"), image: UIImage(systemName: "aspectratio"), options: .singleSelection, children: ratios),
+                UIMenu(title: L10n.text("Picture Aspect Ratio"), image: MenuIcon.uiImage("aspectratio"), options: .singleSelection, children: ratios),
             ]
             if VideoEnhancement.canUpscale {
                 options.append(PlayerUpscaling.menuElement(upscale))
@@ -2068,13 +2068,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
             let chooseEngine = chooseEngine, engine = PlayerEngine.current
-            more.append(UIMenu(title: L10n.text("Player Engine") + " · " + engine.title, image: UIImage(systemName: "cpu"),
+            more.append(UIMenu(title: L10n.text("Player Engine") + " · " + engine.title, image: MenuIcon.uiImage("cpu"),
                                children: PlayerEngine.allCases.map { option in
                 UIAction(title: option.title, state: option == engine ? .on : .off) { _ in chooseEngine(option) }
             }))
         }
         let info = info
-        more.append(UIAction(title: L10n.text("Show Video Info"), image: UIImage(systemName: "info.circle"),
+        more.append(UIAction(title: L10n.text("Show Video Info"), image: MenuIcon.uiImage("info.circle"),
                              state: info.wrappedValue ? .on : .off) { _ in info.wrappedValue.toggle() })
         // Our Audio goes on the bar, after the subtitle files, while the bar has room for it and More: behind More nobody
         // found the track details, only AVKit's language-only list. On a full bar it leads More.
@@ -2135,7 +2135,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         secondary += subtitleFileChoices(external, slot: .secondary)
         var secondaryChildren: [UIMenuElement] = [UIMenu(options: .displayInline, children: secondary)]
         secondaryChildren += subtitleFileActions(external, slot: .secondary, hasEmbeddedSelection: secondaryTrack != nil, presenter: presenter)
-        children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: UIImage(systemName: "captions.bubble"), children: secondaryChildren))
+        children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren))
         // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
         let active = external.selected != nil || external.secondarySelected != nil || secondaryTrack != nil
         return UIMenu(title: L10n.text("Subtitle Files"), image: UIImage(systemName: active ? "doc.text.fill" : "doc.text"), children: children)
@@ -2158,7 +2158,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                            hasEmbeddedSelection: Bool = false, presenter: UIViewController) -> [UIMenuElement] {
         var children: [UIMenuElement] = []
         if external.hasSources || external.onlineState != .idle { children.append(onlineMenu(external, slot: slot)) }
-        children.append(UIAction(title: L10n.text("Add Subtitles from Address…"), image: UIImage(systemName: "link")) { [weak presenter] _ in
+        children.append(UIAction(title: L10n.text("Add Subtitles from Address…"), image: MenuIcon.uiImage("link")) { [weak presenter] _ in
             if let presenter { askAddress(external, slot: slot, from: presenter) }
         })
         if external.document(in: slot) != nil || hasEmbeddedSelection {
@@ -2172,20 +2172,20 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: String(format: "%+.1f s", SubtitleTiming.step), attributes: timing.delay >= SubtitleTiming.delays.upperBound ? [.disabled] : []) { _ in shift(SubtitleTiming.step) },
             ]
             if !timing.isIdentity { delay.append(UIAction(title: L10n.text("Reset")) { _ in external.setTiming(SubtitleTiming(), in: slot) }) }
-            children.append(UIMenu(title: L10n.text("Subtitle Delay") + " · " + timing.title, image: UIImage(systemName: "clock.arrow.2.circlepath"), children: delay))
+            children.append(UIMenu(title: L10n.text("Subtitle Delay") + " · " + timing.title, image: MenuIcon.uiImage("clock.arrow.2.circlepath"), children: delay))
             let rates = [UIAction(title: L10n.text("As Made"), state: timing.rate == nil ? .on : .off) { _ in external.setTiming(SubtitleTiming(delay: external.timing(in: slot).delay), in: slot) }]
                 + SubtitleTiming.rates.map { rate in
                     UIAction(title: L10n.text("%@ fps", rate.title), state: timing.rate == rate ? .on : .off) { _ in
                         external.setTiming(SubtitleTiming(delay: external.timing(in: slot).delay, scale: rate.scale), in: slot)
                     }
                 }
-            children.append(UIMenu(title: L10n.text("Frame Rate"), image: UIImage(systemName: "film"), children: rates))
+            children.append(UIMenu(title: L10n.text("Frame Rate"), image: MenuIcon.uiImage("film"), children: rates))
         }
         if let document = external.document(in: slot) {
             let encodings = SubtitleEncoding.allCases.map { encoding in
                 UIAction(title: encoding.title, state: document.encoding == encoding ? .on : .off) { _ in external.read(as: encoding, in: slot) }
             }
-            children.append(UIMenu(title: L10n.text("Text Encoding"), image: UIImage(systemName: "textformat"), children: encodings))
+            children.append(UIMenu(title: L10n.text("Text Encoding"), image: MenuIcon.uiImage("textformat"), children: encodings))
             if document.format.isStyled && !ASSRenderer.isAvailable {
                 children.append(UIAction(title: L10n.text("ASS styling and effects show as plain text."), attributes: [.disabled]) { _ in })
             }
@@ -2242,7 +2242,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var items: [UIMenuElement] = []
         switch external.onlineState {
         case .idle:
-            items.append(UIAction(title: L10n.text("Search Online"), image: UIImage(systemName: "magnifyingglass")) { _ in external.search() })
+            items.append(UIAction(title: L10n.text("Search Online"), image: MenuIcon.uiImage("magnifyingglass")) { _ in external.search() })
         case .noSources:
             items.append(UIAction(title: L10n.text("No subtitle sources are on."), subtitle: L10n.text("Settings › Subtitle Sources"), attributes: [.disabled]) { _ in })
         case .searching, .done:
@@ -2259,7 +2259,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                         items.append(UIAction(title: source.name, subtitle: error.localizedDescription, attributes: [.disabled]) { _ in })
                     }
                 }
-                items.append(UIAction(title: L10n.text("Search Again"), image: UIImage(systemName: "arrow.clockwise")) { _ in external.search() })
+                items.append(UIAction(title: L10n.text("Search Again"), image: MenuIcon.uiImage("arrow.clockwise")) { _ in external.search() })
             }
         }
         return UIMenu(title: L10n.text("Online"), options: .displayInline, children: items)

@@ -198,17 +198,17 @@ struct PlayOnButton: View {
             if !cast.devices.isEmpty {
                 Section(L10n.text("TVs (DLNA)")) {
                     ForEach(cast.devices) { device in
-                        Button { send(to: device) } label: { Label(device.name, systemImage: "tv") }
+                        Button { send(to: device) } label: { Label(device.name, menuIcon: "tv") }
                     }
                     Button { cast.refresh(force: true) } label: {
-                        Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), systemImage: "arrow.clockwise")
+                        Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), menuIcon: "arrow.clockwise")
                     }
                     .disabled(cast.searching)
                 }
             }
             #if os(iOS)
             Section {
-                Button(action: airPlay.present) { Label(L10n.text("AirPlay"), systemImage: "airplay.video") }
+                Button(action: airPlay.present) { Label(L10n.text("AirPlay"), menuIcon: "airplay.video") }
             }
             #endif
         } label: {

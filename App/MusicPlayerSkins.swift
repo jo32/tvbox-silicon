@@ -184,7 +184,7 @@ struct MusicPlayerStyleChoices: View {
             if !locked {
                 Text(style.name).tag(style)
             } else if style.proOnly {
-                Label(style.name, systemImage: "lock.fill").tag(style)
+                Label(style.name, menuIcon: "lock.fill").tag(style)
             } else {
                 #if os(iOS)
                 // iOS 26 menus draw a row's picture before its name and start a row without one further left: an

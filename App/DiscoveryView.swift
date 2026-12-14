@@ -41,7 +41,7 @@ private struct SearchScopeMenu: View, Equatable {
                 Label {
                     Text(L10n.text("All Sources"))
                 } icon: {
-                    if chosen == nil { Image(systemName: "checkmark") }
+                    if chosen == nil { MenuIcon.image("checkmark") }
                 }
             }
             ForEach(sources, id: \.id) { source in
@@ -49,7 +49,7 @@ private struct SearchScopeMenu: View, Equatable {
                     Label {
                         Text(source.name)
                     } icon: {
-                        if chosen == source.id { Image(systemName: "checkmark") }
+                        if chosen == source.id { MenuIcon.image("checkmark") }
                     }
                 }
             }
@@ -956,22 +956,22 @@ struct GlobalSearchView: View {
         let viewTitle = L10n.text("View Options")
         return Menu {
             Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
-                Label(L10n.text("Show as Grid"), systemImage: "square.grid.2x2").tag(false)
-                Label(L10n.text("Show as List"), systemImage: "list.bullet").tag(true)
+                Label(L10n.text("Show as Grid"), menuIcon: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), menuIcon: "list.bullet").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Picker(selection: Binding(get: { bySource }, set: showBySource)) {
-                Label(L10n.text("By Title"), systemImage: "square.stack").tag(false)
-                Label(L10n.text("By Source"), systemImage: "server.rack").tag(true)
+                Label(L10n.text("By Title"), menuIcon: "square.stack").tag(false)
+                Label(L10n.text("By Source"), menuIcon: "server.rack").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Picker(selection: $exactTitles) {
-                Label(L10n.text("Fuzzy Match"), systemImage: "text.magnifyingglass").tag(false)
-                Label(L10n.text("Exact Titles"), systemImage: "equal.circle").tag(true)
+                Label(L10n.text("Fuzzy Match"), menuIcon: "text.magnifyingglass").tag(false)
+                Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
             Divider()
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
             SearchWidthMenu()
         } label: {

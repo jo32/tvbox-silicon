@@ -262,14 +262,14 @@ struct SitesView: View {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
                     Menu {
                         #if os(iOS)
-                        Button { addingSubscription = true } label: { Label(L10n.text("Add Subscription"), systemImage: "plus") }
+                        Button { addingSubscription = true } label: { Label(L10n.text("Add Subscription"), menuIcon: "plus") }
                             .accessibilityIdentifier("sources.edit.add")
                         #endif
-                        Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), systemImage: "eye.slash") }
+                        Button { choosingHidden = true } label: { Label(L10n.text("Hidden Sources"), menuIcon: "eye.slash") }
                             .accessibilityIdentifier("sources.edit.hidden")
-                        Button { choosingSearched = true } label: { Label(L10n.text("Sources to Search"), systemImage: "checklist") }
+                        Button { choosingSearched = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                             .accessibilityIdentifier("sources.edit.searched")
-                        Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), systemImage: "arrow.up.arrow.down") }
+                        Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), menuIcon: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
@@ -427,12 +427,12 @@ struct SitesView: View {
                     // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
                     // so a viewer long-pressing a source only ever saw left/right (#3148).
                     Button { arranging = true } label: {
-                        Label(L10n.text("Arrange Sources"), systemImage: "arrow.up.arrow.down")
+                        Label(L10n.text("Arrange Sources"), menuIcon: "arrow.up.arrow.down")
                     }
                     .accessibilityIdentifier("source.arrange." + site.key)
                     if let entry = store.subscriptionEntry(of: site, in: group) {
                         Button { openSubscription(entry) } label: {
-                            Label(L10n.text("Open Subscription"), systemImage: "list.bullet.rectangle")
+                            Label(L10n.text("Open Subscription"), menuIcon: "list.bullet.rectangle")
                         }
                         .accessibilityIdentifier("source.subscription." + site.key)
                     }
@@ -1323,16 +1323,16 @@ struct MovePinnedSourceButton: View {
     var body: some View {
         if store.pinnedSources.contains(site, origin: origin) {
             Button { store.pinnedSources.move(site, origin: origin, by: -1) } label: {
-                Label(L10n.text("Move Up"), systemImage: "arrow.up")
+                Label(L10n.text("Move Up"), menuIcon: "arrow.up")
             }
             Button { store.pinnedSources.move(site, origin: origin, by: 1) } label: {
-                Label(L10n.text("Move Down"), systemImage: "arrow.down")
+                Label(L10n.text("Move Down"), menuIcon: "arrow.down")
             }
             Button { store.pinnedSources.move(site, origin: origin, by: -Int.max) } label: {
-                Label(L10n.text("Move to Top"), systemImage: "arrow.up.to.line")
+                Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line")
             }
             Button { store.pinnedSources.move(site, origin: origin, by: Int.max) } label: {
-                Label(L10n.text("Move to Bottom"), systemImage: "arrow.down.to.line")
+                Label(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line")
             }
         }
     }
@@ -1413,10 +1413,10 @@ struct MoveSourceButtons: View {
     var body: some View {
         if let index = sites.firstIndex(where: { $0.id == site.id }) {
             if index > 0 {
-                Button { store.moveSource(site, to: 0) } label: { Label(L10n.text("Move to Top"), systemImage: "arrow.up.to.line") }
+                Button { store.moveSource(site, to: 0) } label: { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
             }
             if index < sites.count - 1 {
-                Button { store.moveSource(site, to: sites.count) } label: { Label(L10n.text("Move to Bottom"), systemImage: "arrow.down.to.line") }
+                Button { store.moveSource(site, to: sites.count) } label: { Label(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line") }
             }
         }
     }
@@ -4341,12 +4341,12 @@ struct VideoDetailView: View {
                     WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
                     chooseQualityButton(episode)
                     if saved == nil || saved?.status == .failed {
-                        Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {
+                        Button(L10n.text("Cache"), menuIcon: "arrow.down.circle") {
                             DownloadLibrary.shared.download(DownloadSource(site: client.site, videoID: video.id, episode: episode),
                                                             title: video.name, poster: video.poster, posterHeaders: video.posterHeaders)
                         }
                     } else if let saved {
-                        Button(L10n.text(saved.status == .completed ? "Delete from Cache" : "Cancel Caching"), systemImage: "trash", role: .destructive) {
+                        Button(L10n.text(saved.status == .completed ? "Delete from Cache" : "Cancel Caching"), menuIcon: "trash", role: .destructive) {
                             DownloadLibrary.shared.remove([saved.id])
                         }
                     }
@@ -4431,7 +4431,7 @@ struct VideoDetailView: View {
     /// player's Quality menu: it asks, and the new pick is remembered. Only for a source seen offering several.
     @ViewBuilder private func chooseQualityButton(_ episode: Episode) -> some View {
         if RememberedQuality.offersSeveral(client.site.key) {
-            Button(L10n.text("Choose quality"), systemImage: "slider.horizontal.3") {
+            Button(L10n.text("Choose quality"), menuIcon: "slider.horizontal.3") {
                 startRequest { await play(episode, asking: true) }
             }
         }
@@ -5187,12 +5187,12 @@ extension VideoDetailView {
             WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
-                Button(L10n.text("Cache"), systemImage: "arrow.down.circle") {
+                Button(L10n.text("Cache"), menuIcon: "arrow.down.circle") {
                     DownloadLibrary.shared.download(DownloadSource(site: client.site, videoID: video.id, episode: episode),
                                                     title: video.name, poster: video.poster, posterHeaders: video.posterHeaders)
                 }
             } else if let saved {
-                Button(L10n.text(saved.status == .completed ? "Delete from Cache" : "Cancel Caching"), systemImage: "trash", role: .destructive) {
+                Button(L10n.text(saved.status == .completed ? "Delete from Cache" : "Cancel Caching"), menuIcon: "trash", role: .destructive) {
                     DownloadLibrary.shared.remove([saved.id])
                 }
             }
