@@ -1007,8 +1007,11 @@ private struct DiscoverHeroBackground: View {
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                      trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                    // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
+                    // fade) let the next colour through the cover's foot three times over and through the page under it once,
+                    // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
@@ -2384,9 +2387,9 @@ private struct DiscoverLayoutEditor: View {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
                         let ids = shelves.map(\.rawValue), index = shelves.firstIndex(of: section) ?? 0
-                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
                             .disabled(index == 0)
-                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+                        Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
                             .disabled(index == shelves.count - 1)
                     }
                 }

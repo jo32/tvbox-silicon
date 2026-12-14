@@ -421,7 +421,7 @@ private struct MusicFilterMenus: View {
     }
 
     @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
-        if on { Label(text, systemImage: "checkmark") } else { Text(text) }
+        if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
 
@@ -698,12 +698,12 @@ struct MusicTrackRow: View {
         Divider()
         MusicDownloadMenuItems(tracks: [track])
         if let export {
-            Button(L10n.text("Export"), systemImage: "square.and.arrow.up", action: export)
+            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up", action: export)
         }
         if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
         if let removeFromPlaylist {
             Divider()
-            Button(role: .destructive, action: removeFromPlaylist) { Label(L10n.text("Remove from Playlist"), systemImage: "minus.circle") }
+            Button(role: .destructive, action: removeFromPlaylist) { Label(L10n.text("Remove from Playlist"), menuIcon: "minus.circle") }
         }
     }
 }
@@ -753,7 +753,7 @@ private struct MusicRemoveFromHistoryButton: View {
     let action: () -> Void
     var body: some View {
         Divider()
-        Button(role: .destructive, action: action) { Label(L10n.text("Remove from Recently Played"), systemImage: "minus.circle") }
+        Button(role: .destructive, action: action) { Label(L10n.text("Remove from Recently Played"), menuIcon: "minus.circle") }
     }
 }
 
@@ -772,7 +772,7 @@ struct MusicArtistMenu: View {
                 Menu {
                     ForEach(artists, id: \.self) { button($0, label: $0, openRoute) }
                 } label: {
-                    Label(L10n.text("Go to Artist"), systemImage: "music.mic")
+                    Label(L10n.text("Go to Artist"), menuIcon: "music.mic")
                 }
             }
         }
@@ -781,7 +781,7 @@ struct MusicArtistMenu: View {
     private func button(_ artist: String, label: String, _ openRoute: RouteOpener) -> some View {
         // A song of the listener's own server or folder goes to the artist there.
         let own = MusicOwnArtistPage.view(for: track, artist: artist)
-        return Button { openRoute(Route { own ?? AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, systemImage: "music.mic") }
+        return Button { openRoute(Route { own ?? AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, menuIcon: "music.mic") }
     }
 }
 
@@ -797,7 +797,7 @@ struct MusicAlbumMenu: View {
             Button {
                 let track = track
                 openRoute(Route { AnyView(MusicTrackAlbumView(track: track)) })
-            } label: { Label(L10n.text("Go to Album"), systemImage: "square.stack") }
+            } label: { Label(L10n.text("Go to Album"), menuIcon: "square.stack") }
         }
     }
 }
@@ -1402,7 +1402,7 @@ private struct MusicLikedOptions: View {
             HStack(spacing: 8) {
                 Menu {
                     Picker(L10n.text("Sort By"), selection: $order) {
-                        ForEach(MusicLikedOrder.allCases, id: \.self) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                        ForEach(MusicLikedOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
                     }
                     .pickerStyle(.inline)
                 } label: {
@@ -1455,7 +1455,7 @@ private struct MusicLikedOptions: View {
     }
 
     @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
-        if on { Label(text, systemImage: "checkmark") } else { Text(text) }
+        if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
 

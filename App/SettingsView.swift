@@ -3431,6 +3431,19 @@ struct SubscriptionDetailView: View {
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
             }
+            // A live subscription's playlists open their channels from here (#6580): after subscribing, watching meant
+            // a trip to the Live tab, which is not even on the tab bar when the viewer hid it.
+            if let lives = copy?.lives, !lives.isEmpty {
+                Section {
+                    ForEach(lives) { source in
+                        SettingsLinkRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name) {
+                            ChannelListView(source: source)
+                        }
+                    }
+                } header: {
+                    Text(L10n.text("Live Playlists"))
+                }
+            }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
                 SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh")) {
@@ -3813,14 +3826,14 @@ struct DiagnosticsView: View {
                 Image(systemName: "arrow.clockwise").frame(width: 16, height: 16)
             }.controlButton().accessibilityLabel(L10n.text("Refresh Logs")).help(L10n.text("Refresh Logs"))
             Menu {
-                Button { export() } label: { Label(L10n.text("Export Logs"), systemImage: "square.and.arrow.up") }.disabled(exporting)
+                Button { export() } label: { Label(L10n.text("Export Logs"), menuIcon: "square.and.arrow.up") }.disabled(exporting)
                 #if os(macOS)
                 Button { NSWorkspace.shared.open(Diagnostics.shared.directory) } label: {
-                    Label(L10n.text("Open Log Folder"), systemImage: "folder")
+                    Label(L10n.text("Open Log Folder"), menuIcon: "folder")
                 }
                 #endif
                 #if !os(tvOS)
-                if let exportURL { ShareLink(item: exportURL) { Label(L10n.text("Share Logs"), systemImage: "square.and.arrow.up") } }
+                if let exportURL { ShareLink(item: exportURL) { Label(L10n.text("Share Logs"), menuIcon: "square.and.arrow.up") } }
                 #endif
             } label: {
                 Label(L10n.text(exporting ? "Exporting Logs…" : "Log Files"), systemImage: "doc.text")
@@ -4563,6 +4576,14 @@ struct TVSubscriptionPage: View {
                 TVSettingsAction(title: L10n.text("Refresh"), busy: store.importing) { Task { await store.refreshSubscription(current) } }
                     .disabled(store.importing || !current.enabled)
             }
+            // A live subscription's playlists open their channels from here too (#6580).
+            if let lives = copy?.lives, !lives.isEmpty {
+                TVSettingsSection(title: L10n.text("Live Playlists")) {
+                    ForEach(lives) { source in
+                        TVSettingsLink(title: source.name) { ChannelListView(source: source) }
+                    }
+                }
+            }
             // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
@@ -5072,14 +5093,14 @@ struct ProfilesView: View {
                 ForEach(profiles.all) { profile in
                     row(profile)
                         .contextMenu {
-                            Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), systemImage: "pencil") }
+                            Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), menuIcon: "pencil") }
                             if lock.settings.isLocked(profile) {
                                 Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
                             } else {
                                 Button { Task { await setLocked(true, profile) } } label: { Label(L10n.text("Lock This Profile"), systemImage: "lock") }
                             }
                             if !profile.isMain {
-                                Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), systemImage: "trash") }
+                                Button(role: .destructive) { Task { await askToRemove(profile) } } label: { Label(L10n.text("Delete Profile"), menuIcon: "trash") }
                                     .disabled(profile.id == store.profile.id)
                             }
                         }
