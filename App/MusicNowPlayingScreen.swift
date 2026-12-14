@@ -365,6 +365,7 @@ struct MusicNowPlayingScreen: View {
         } label: {
             label()
         }
+        .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
         .environment(\.openRoute, .underNowPlaying(store))
     }
