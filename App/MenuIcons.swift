@@ -139,8 +139,14 @@ enum MenuIcon {
 
     /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
     static func image(_ symbol: String) -> Image {
-        if let name = kubai[symbol] { return Image("m-" + name) }
-        return Image(systemName: symbol)
+        guard let name = kubai[symbol] else { return Image(systemName: symbol) }
+        #if canImport(UIKit)
+        // Through the UIImage: SwiftUI drops a custom symbol named by `Image(_:)` from menus it hands to UIKit as a
+        // bar button's menu (a toolbar `Menu`, such as the RSS page's More), so those items showed no icon at all,
+        // while SF Symbols and the same symbol as a UIImage show (iOS 17 and 27).
+        if let image = UIImage(named: "m-" + name) { return Image(uiImage: image.withRenderingMode(.alwaysTemplate)) }
+        #endif
+        return Image("m-" + name)
     }
 
     #if canImport(UIKit)
