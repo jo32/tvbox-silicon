@@ -1278,6 +1278,25 @@ private struct FakeCatalog: MusicCatalogSource {
 
 // MARK: - Cover sizes
 
+@Test func extensionAndSpiderCountAsAddedChannelsNotJustLX() {
+    // #979: with only LX a miss says a channel subscription is missing. But an enabled music extension or marked
+    // spider is a channel the listener added too (#6643): a failure there must show its real cause, not claim that
+    // no subscription lists music channels.
+    let lx = EmptyMusicProvider(id: .lx, platforms: [])
+    let ext = EmptyMusicProvider(id: .extension, platforms: [])
+    let spider = EmptyMusicProvider(id: .spider, platforms: [])
+    let listed = EmptyMusicProvider(id: .vkeys, platforms: [])
+
+    #expect(!MusicResolver.listsChannels(besidesLX: []))
+    #expect(!MusicResolver.listsChannels(besidesLX: [lx]))
+    #expect(MusicResolver.listsChannels(besidesLX: [ext]))
+    #expect(MusicResolver.listsChannels(besidesLX: [spider]))
+    #expect(MusicResolver.listsChannels(besidesLX: [listed]))
+    #expect(MusicResolver.listsChannels(besidesLX: [lx, ext]))
+    #expect(MusicResolver.listsChannels(besidesLX: [lx, spider]))
+    #expect(MusicResolver.listsChannels(besidesLX: [ext, spider, lx]))
+}
+
 @Test func coversAskTheCDNForTheSideTheyAreDrawnAt() throws {
     // QQ serves up to 800 (1000 answered 404 in testing, 2026-11-30).
     let qq = try #require(URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M0000024bjiL2aocxT.jpg"))

@@ -1726,6 +1726,8 @@
 "Gestures" = "ジェスチャ";
 "Brightness and Volume" = "明るさと音量";
 "Video Page" = "動画の詳細ページ";
+"Play Series Automatically" = "シリーズも自動再生";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "「シリーズも自動再生」をオンにすると、複数話の動画も詳細ページを開くとすぐに、前回止めた話または第1話から再生されます。";
 "Play Automatically" = "自動再生";
 "Start in Full Screen" = "再生開始時にフルスクリーン";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "「自動再生」をオンにすると、1話だけの動画は詳細ページを開くとすぐに再生されます。";
@@ -3072,6 +3074,7 @@
 "Change" = "変更";
 "None of the sources you chose can be searched." = "選んだソースはどれも検索できません。";
 "Don't Search This Source" = "このソースを検索しない";
+"Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
 "Search Every Source" = "すべてのソースを検索";
@@ -4082,3 +4085,4 @@
 "Allow “%@” to See Your Yingxia Account?" = "“%@”に映匣アカウントの情報の閲覧を許可しますか？";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ が映匣アカウントの情報（Pro または Core かどうか、ポイント、Telegram ID、購入した Pro）を求めています。許可すると、この配信設定のソースがこれらを見られます。ソース変数で変更できます。";
 "%@ comes from your Yingxia account and can't be set here." = "%@ は映匣アカウントから来るため、ここでは設定できません。";
+"Two Columns" = "2列";

@@ -297,6 +297,13 @@ public struct MusicResolver: Sendable {
     /// Whether any channel (a listed one, an LX Music source or a music extension) can be asked at all.
     public var hasChannels: Bool { !providers.isEmpty }
 
+    /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
+    /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
+    /// extension or spider (#6643) no longer makes a failure claim that no subscription lists music channels.
+    static func listsChannels(besidesLX channels: [any MusicStreamProvider]) -> Bool {
+        channels.contains { $0.id != .lx }
+    }
+
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
                 companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5) {
         self.routes = routes
@@ -320,7 +327,7 @@ public struct MusicResolver: Sendable {
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
                   companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
                                                    + (spiders == nil ? [] : [MusicSpiderCatalog()])))
-        channelsListed = CloudMusic.current != nil
+        channelsListed = Self.listsChannels(besidesLX: list)
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
