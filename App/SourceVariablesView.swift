@@ -135,7 +135,7 @@ private struct DriveAnswerRow: View {
 
     /// "Quark sign-in · __pus=abcd…", or why it isn't sent.
     private var detail: String {
-        let from = L10n.text("%@ sign-in", drive.name)
+        let from = drive == .yingxia ? drive.name : L10n.text("%@ sign-in", drive.name)
         if entry.sent { return from + " · " + SourceVariables.masked(entry.value) }
         if answer == .allowed { return from + " · " + L10n.text("Replaced by your own value") }
         return from + " · " + L10n.text("Not sent")
@@ -266,6 +266,10 @@ struct SourceVariableEditor: View {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard SourceVariables.isValidKey(key) else {
             error = L10n.text("A name can use letters, digits, _, - and ., up to 64 of them.")
+            return
+        }
+        guard !DriveAccess.isAccountKey(key) else {
+            error = L10n.text("%@ comes from your Yingxia account and can't be set here.", key)
             return
         }
         do {

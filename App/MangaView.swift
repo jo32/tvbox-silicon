@@ -23,7 +23,7 @@ struct MangaView: View {
                                     // right click on the Mac. Without it this shelf could only open a comic, never remove one.
                                     .contextMenu {
                                         if let progress = store.history.first(where: { $0.id == comic.identity }) {
-                                            Button(L10n.text("Remove from History"), systemImage: "trash", role: .destructive) {
+                                            Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {
                                                 store.forget(progress)
                                             }
                                         }
@@ -688,7 +688,7 @@ struct MangaLibraryView: View {
                 case .history:
                     ForEach(store.history) { progress in
                         MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
-                            .contextMenu { Button(L10n.text("Remove from History"), systemImage: "trash", role: .destructive) { store.forget(progress) } }
+                            .contextMenu { Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) { store.forget(progress) } }
                     }
                 case .bookmarks:
                     ForEach(MangaLibrary.bookmarkedComics(store.bookmarks)) { bookmark in

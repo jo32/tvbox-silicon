@@ -126,17 +126,160 @@ import Testing
     #expect(CrashReports.summaries(Data("{}".utf8)).isEmpty)
 }
 
-/// A trap deep in SwiftUI keeps the app's frames below the top 16, so the report still finds the code (97aa0c0fd29c).
-@Test func crashReportsKeepTheAppsFramesBelowTheTop16() {
-    let deep = (0..<20).map { "SwiftUICore+0x\(String($0, radix: 16))" } + ["Yingxia+0x40", "UIKitCore+0x1", "Yingxia+0x80"]
-    let kept = CrashReports.kept(deep, executable: "Yingxia")
-    #expect(kept.count == 19)
-    #expect(Array(kept.prefix(16)) == Array(deep.prefix(16)))
-    #expect(Array(kept.suffix(3)) == ["…", "Yingxia+0x40", "Yingxia+0x80"])
-    // Short stacks, or none of the app's frames further down, stay as they were.
+/// A trap deep in SwiftUI keeps the app's frames far below the innermost ones, so the report still finds the code
+/// (97aa0c0fd29c), in the room the message has left.
+@Test func crashReportsKeepTheAppsFramesWithinTheRoomLeft() {
+    let deep = (0..<60).map { "SwiftUICore+0x\(String($0, radix: 16))" } + ["UIKitCore+0x1", "UIKitCore+0x2", "Yingxia+0x40"]
+        + (0..<30).map { "UIKitCore+0x1\(String($0, radix: 16))" } + ["Yingxia+0x80", "dyld+0x1"]
+    // Room for all of them: all, in order, nothing left out.
+    #expect(CrashReports.kept(Array(deep.prefix(30)), executable: "Yingxia") == Array(deep.prefix(30)))
+    // Room for 20 lines: the 12 innermost, then each app frame with the two it called, then the next innermost.
+    let kept = CrashReports.kept(deep, executable: "Yingxia", room: 20 * 22)
+    #expect(Array(kept.prefix(12)) == Array(deep.prefix(12)))
+    #expect(kept.contains("Yingxia+0x40") && kept.contains("Yingxia+0x80"))
+    let first = kept.firstIndex(of: "Yingxia+0x40")!
+    #expect(Array(kept[(first - 3)...first]) == ["…", "UIKitCore+0x1", "UIKitCore+0x2", "Yingxia+0x40"])
+    #expect(kept.reduce(0) { $0 + $1.count + 1 } <= 20 * 22)
+    // Short stacks stay as they were; no app frames named, the innermost that fit.
     #expect(CrashReports.kept(Array(deep.prefix(5)), executable: "Yingxia") == Array(deep.prefix(5)))
-    #expect(CrashReports.kept(Array(deep.prefix(20)), executable: "Yingxia") == Array(deep.prefix(16)))
-    #expect(CrashReports.kept(deep, executable: "") == Array(deep.prefix(16)))
+    #expect(CrashReports.kept(deep, executable: "", room: deep.prefix(12).reduce(0) { $0 + $1.count + 3 }) == Array(deep.prefix(12)))
+    #expect(CrashReports.kept(deep, executable: "Yingxia", room: 0).isEmpty)
+}
+
+/// A watchdog's termination reason (33aa354b296e) left no room for frames; on one line it leaves most of the message.
+@Test func watchdogReportsKeepFramesAfterTheTerminationReason() throws {
+    let reason = """
+        <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdog transgression: app<com.jo32.yingxia.ios.beta(FEEDEEEE-DDDD-CCCC-BBBB-0000000001F5)>:4800 exhausted real (wall clock) time allowance of 10.00 seconds
+        ProcessVisibility: Background
+        ProcessState: Running
+        WatchdogEvent: scene-update
+        WatchdogVisibility: Background
+        WatchdogCPUStatistics: (
+        "Elapsed total CPU time (seconds): 76.000 (user 76.000, system 0.000), 95% CPU",
+        "Elapsed application CPU time (seconds): 47.529, 59% CPU"
+        )
+        ThermalInfo: (
+        "Thermal Level:   0",
+        "Thermal State:   nominal"
+        ) reportType:CrashLog maxTerminationResistance:Interactive>
+        """
+    #expect(CrashReports.termination(reason) == "domain:10 code:0x8BADF00D explanation:scene-update watchdog transgression: app exhausted real "
+        + "(wall clock) time allowance of 10.00 seconds ProcessVisibility: Background ProcessState: Running WatchdogEvent: scene-update "
+        + "WatchdogVisibility: Background cpu=95% app-cpu=59% thermal=nominal")
+    #expect(CrashReports.termination("<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:[app<com.jo32.yingxia.ios>:33422] Failed to terminate gracefully after 5.0s reportType:CrashLog maxTerminationResistance:Interactive>")
+        == "domain:10 code:0x8BADF00D explanation:app Failed to terminate gracefully after 5.0s")
+
+    func frame(_ binary: String, _ offset: Int, _ below: String = "") -> String {
+        "{\"binaryName\": \"\(binary)\", \"offsetIntoBinaryTextSegment\": \(offset)" + (below.isEmpty ? "}" : ", \"subFrames\": [\(below)]}")
+    }
+    var tree = frame("dyld", 1)
+    tree = frame("Yingxia", 0x1238fe0, tree)
+    for index in 0..<40 { tree = frame(index < 30 ? "UIKitCore" : "SwiftUI", 0x100 + index, tree) }
+    for index in 0..<16 { tree = frame("SwiftUICore", 0x10 + index, tree) }
+    let json = """
+        {"crashDiagnostics": [{"callStackTree": {"callStacks": [{"threadAttributed": true, "callStackRootFrames": [\(tree)]}]},
+          "diagnosticMetaData": {"appVersion": "1.7.7", "appBuildVersion": "89", "exceptionType": 10, "signal": 9,
+            "platformArchitecture": "arm64e", "terminationReason": \(String(data: try JSONEncoder().encode(reason), encoding: .utf8)!)}}]}
+        """
+    let report = try #require(CrashReports.summaries(Data(json.utf8), executable: "Yingxia").first)
+    // The same group as before: only the first line names it.
+    #expect(ErrorReports.groupKey("crash", report.message) == "crash\ncrash EXC_CRASH SIGKILL in Yingxia+0x1238fe0")
+    #expect(report.message.count <= CrashReports.messageLimit)
+    #expect(ErrorReports.scrub(report.message) == report.message)
+    let lines = report.message.components(separatedBy: "\n")
+    #expect(lines[3] == "SwiftUICore+0x1f")
+    #expect(lines.contains("Yingxia+0x1238fe0") && lines.contains("…"))
+    #expect(lines.count > 30)
+}
+
+/// MetricKit gives a hang's stack outermost first: the report turns it, so the frames where the main thread waited
+/// come first, and keeps naming the group as before.
+@Test func hangReportsListTheWaitingFramesFirst() throws {
+    let json = """
+        {"hangDiagnostics": [{"callStackTree": {"callStacks": [{"threadAttributed": true, "callStackRootFrames": [
+            {"binaryName": "dyld", "offsetIntoBinaryTextSegment": 1, "sampleCount": 9, "subFrames": [
+              {"binaryName": "Yingxia", "offsetIntoBinaryTextSegment": 16, "sampleCount": 9, "subFrames": [
+                {"binaryName": "UIKitCore", "offsetIntoBinaryTextSegment": 2, "sampleCount": 1},
+                {"binaryName": "Yingxia", "offsetIntoBinaryTextSegment": 32, "sampleCount": 8, "subFrames": [
+                  {"binaryName": "AVFAudio", "offsetIntoBinaryTextSegment": 3, "sampleCount": 8}]}]}]}]}]},
+          "diagnosticMetaData": {"hangDuration": "1 sec", "appVersion": "1.7.7", "appBuildVersion": "89"}}]}
+        """
+    let hang = try #require(CrashReports.summaries(Data(json.utf8), executable: "Yingxia").first)
+    #expect(hang.message.components(separatedBy: "\n") == ["hang in Yingxia+0x10", "duration 1 sec app=1.7.7 (89) ",
+        "AVFAudio+0x3", "Yingxia+0x20", "Yingxia+0x10", "dyld+0x1"])
+
+}
+
+/// The embedded Java runtime's own error report (hs_err) becomes a crash report: what went wrong, where, and the frames.
+@Test func javaRuntimeErrorReportsSayWhatWentWrong() throws {
+    let segv = """
+        #
+        # A fatal error has been detected by the Java Runtime Environment:
+        #
+        #  SIGSEGV (0xb) at pc=0x0000000106d0530c, pid=20723, tid=4867
+        #
+        # JRE version: OpenJDK Runtime Environment (21.0.5) (build 21.0.5)
+        # Java VM: OpenJDK Zero VM (21.0.5, interpreted mode, serial gc, bsd-aarch64)
+        # Problematic frame:
+        # V  [TVBox-iOS+0xa4530c]  Unsafe_GetLong(JNIEnv_*, _jobject*, _jobject*, long)+0xe0
+        #
+        # If you would like to submit a bug report, please visit:
+        #   https://bugreport.java.com/bugreport/crash.jsp
+        #
+
+        ---------------  S U M M A R Y ------------
+
+        Command Line: -Xmx512m -Djava.class.path=/private/var/containers/Bundle/Application/X/TVBox-iOS.app/JavaHost/host.jar
+
+        Current thread (0x0000000150008200):  JavaThread "main" [_thread_in_vm, id=4867, stack(0x000000016b000000,0x000000016b203000)]
+
+        Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+        V  [TVBox-iOS+0xa4530c]  Unsafe_GetLong(JNIEnv_*, _jobject*, _jobject*, long)+0xe0
+        j  sun.misc.Unsafe.getLong(J)J+4 jdk.unsupported@21.0.5
+        j  com.example.Spider.homeContent(Z)Ljava/lang/String;+37
+
+        Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+        j  sun.misc.Unsafe.getLong(J)J+4 jdk.unsupported@21.0.5
+        """
+    let report = try #require(CrashReports.javaError(segv, file: "embedded-jvm-fatal-1.8.52_91-20723.log"))
+    #expect(report == """
+        crash java runtime SIGSEGV (0xb) in Unsafe_GetLong(JNIEnv_*, _jobject*, _jobject*, long)
+        frame: V  [TVBox-iOS+0xa4530c]  Unsafe_GetLong(JNIEnv_*, _jobject*, _jobject*, long)+0xe0
+        app=1.8.52 (91)
+        V  [TVBox-iOS+0xa4530c]  Unsafe_GetLong(JNIEnv_*, _jobject*, _jobject*, long)+0xe0
+        j  sun.misc.Unsafe.getLong(J)J+4 jdk.unsupported@21.0.5
+        j  com.example.Spider.homeContent(Z)Ljava/lang/String;+37
+        """)
+    let metaspace = """
+        #
+        # A fatal error has been detected by the Java Runtime Environment:
+        #
+        #  Internal Error (/Users/builder/jdk/src/hotspot/share/memory/metaspace/virtualSpaceNode.cpp:121), pid=1, tid=2
+        #  Error: ShouldNotCall()
+        #
+        # JRE version: OpenJDK Runtime Environment (21.0.5)
+
+        Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+        j  java.lang.ClassLoader.defineClass1(Ljava/lang/ClassLoader;)Ljava/lang/Class;+0 java.base
+        """
+    let other = try #require(CrashReports.javaError(metaspace, file: "embedded-jvm-fatal-1.8.52_91-1.log"))
+    #expect(other.hasPrefix("crash java runtime Internal Error (virtualSpaceNode.cpp:121)\nError: ShouldNotCall()\napp=1.8.52 (91)\nj  java.lang.ClassLoader"))
+    #expect(ErrorReports.groupKey("crash", other) == "crash\ncrash java runtime Internal Error (virtualSpaceNode.cpp:121)")
+    #expect(CrashReports.javaError("not a report", file: "x") == nil)
+}
+
+/// What holds memory, for a quit low on memory: a sample costs little and says something.
+@Test func memoryKindsNameWhatHoldsTheFootprint() {
+    let hold = [UInt8](repeating: 1, count: 64 << 20)
+    let clock = ContinuousClock()
+    var sample = ""
+    let took = clock.measure { for _ in 0..<10 { sample = MemoryKinds.sample() } } / 10
+    print("MemoryKinds.sample: \(took) for \(sample)")
+    #expect(sample.contains("malloc="))
+    #expect(sample.contains(" urlcache="))
+    #expect(took < .milliseconds(200))
+    #expect(hold.count > 0)
+    #expect(MemoryKinds.kind(0) == "untagged" && MemoryKinds.kind(88) == "gpu" && MemoryKinds.kind(52) == "images" && MemoryKinds.kind(255) == "node")
 }
 
 /// AppKit ends the app with a trap of its own for an exception thrown in a window's layout pass; the report carries the
@@ -197,11 +340,13 @@ import Testing
 
 @Test func quitReportsSayWhyALaunchEndedOnScreen() throws {
     let playback = QuitContext.Playback(live: false, format: "m3u8", source: "csp_Test", since: 1_000, danmaku: true, sharper: false)
-    let squeezed = QuitContext(launch: "a", started: 0, saved: 3_040, footprint: 812, available: 300, pressure: 3_020, pressureLevel: "critical", playback: playback)
+    let squeezed = QuitContext(launch: "a", started: 0, saved: 3_040, footprint: 812, available: 300, pressure: 3_020, pressureLevel: "critical",
+                               kinds: "untagged=400 malloc=300 urlcache=2", playback: playback)
     let report = try #require(QuitContext.report(squeezed, bootTime: 0))
     #expect(report == """
         Quit unexpectedly while on screen (low on memory, during playback)
         memory: footprint=812MB available=300MB pressure=critical 20s before the last sample
+        memory by kind (MB): untagged=400 malloc=300 urlcache=2
         playing: vod format=m3u8 source=csp_Test for=34min danmaku=on sharper=off
         launched 50min before the last sample (taken every 30s on screen)
         """)

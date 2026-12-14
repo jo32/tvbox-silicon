@@ -95,7 +95,7 @@ struct FeedView: View {
                                         store.setRead(!article.read, article: article)
                                     } label: {
                                         Label(article.read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
-                                              systemImage: article.read ? "circle" : "checkmark.circle")
+                                              menuIcon: article.read ? "circle" : "checkmark.circle")
                                     }
                                 }
                                 .accessibilityIdentifier("feed.article." + article.id)
@@ -269,17 +269,17 @@ struct FeedView: View {
 
     @ViewBuilder private func feedMenu(_ feed: FeedSubscription) -> some View {
         Button { Task { await store.refresh(feed) } } label: {
-            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+            Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
         }
         Button { store.markAllRead(in: feed.address) } label: {
-            Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
+            Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
         }
         Button { store.setEnabled(feed, !feed.isEnabled) } label: {
             Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
                   systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
         }
         Button(role: .destructive) { removing = feed } label: {
-            Label(L10n.text("Remove Feed"), systemImage: "trash")
+            Label(L10n.text("Remove Feed"), menuIcon: "trash")
         }
     }
 

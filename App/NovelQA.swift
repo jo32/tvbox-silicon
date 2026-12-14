@@ -96,7 +96,12 @@ import TVCore
             if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height * 1.5, scroll.window != nil { found.append(scroll) }
             view.subviews.forEach(walk)
         }
-        windows.forEach(walk)
+        // A sheet's list over its page: only what the topmost presented screen shows (All Episodes, #6279).
+        for window in windows {
+            var top = window.rootViewController
+            while let presented = top?.presentedViewController { top = presented }
+            if let view = top?.view { walk(view) }
+        }
         view = found.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         guard view != nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))

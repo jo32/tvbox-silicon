@@ -268,7 +268,7 @@ struct SkipTimesMenuButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label(L10n.text("Skip intro / outro"), systemImage: "arrow.right.to.line")
+            Label(L10n.text("Skip intro / outro"), menuIcon: "arrow.right.to.line")
             Text(session.skipSettings.summary)
         }
         .accessibilityIdentifier("player.skip")
@@ -300,7 +300,7 @@ enum SkipTimesMenu {
             }, at: 1)
         }
         if skipping.hasTimes {
-            options.append(UIAction(title: L10n.text("Clear Intro and Outro"), image: UIImage(systemName: "xmark")) { _ in
+            options.append(UIAction(title: L10n.text("Clear Intro and Outro"), image: MenuIcon.uiImage("xmark")) { _ in
                 set(EpisodeSkipSettings(enabled: skipping.enabled))
             })
         }
