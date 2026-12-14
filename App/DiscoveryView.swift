@@ -1097,6 +1097,22 @@ struct GlobalSearchView: View {
                     queryList(past.map { ($0, "clock.arrow.circlepath") } + titles.map { ($0, "magnifyingglass") }, removable: false)
                 }
             } else {
+                // Which sources a search asks could only be chosen once results were on the page, so with
+                // many sources the first search was always the slow one (#6589). Offer it here, before one.
+                Button { editingSearchSources = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "checklist").font(.body).foregroundStyle(.secondary).frame(width: 24)
+                        Text(L10n.text("Sources to Search")).font(.body)
+                        Spacer(minLength: 0)
+                        Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 18).frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 // Not while the chart is turned off: its "Show Trending Searches" row stands in its place, and the chart
                 // isn't fetched then, so after a relaunch this placeholder came up above that row while the same
                 // page right after hiding the chart showed the row alone (#4061).
