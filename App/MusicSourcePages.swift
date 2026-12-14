@@ -247,57 +247,27 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
     @State private var startCount = 0
     @FocusState private var focused: Bool
 
+    // The Add sheets everywhere else (Sources › Add a Source, subscription forms) sit on the app's themed canvas
+    // with rounded cards. A plain Form with .formStyle(.grouped) paints its own white grouped background, which
+    // ignores that canvas and reads as a blank board on a themed device — the same sheet drawn two different ways.
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 8) {
-                        Image(systemName: "link").foregroundStyle(.secondary)
-                        TextField(placeholder, text: $address)
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never).keyboardType(.URL)
-                            #endif
-                            .focused($focused)
-                            .onSubmit(add)
-                            .accessibilityIdentifier("music.sources.address")
-                        #if os(iOS)
-                        if address.isEmpty {
-                            PasteButton(payloadType: String.self) { strings in
-                                if let text = strings.first { address = text.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            }
-                            .labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(tint)
-                        }
-                        #endif
-                    }
-                } footer: {
-                    Text(hint)
-                }
-                Section {
-                    Button(action: add) {
-                        HStack {
-                            Spacer()
-                            if model.busy { ProgressView().appControlSize(.small) } else { Text(L10n.text("Add")).fontWeight(.semibold) }
-                            Spacer()
-                        }
-                    }
-                    .disabled(model.busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("music.sources.addAddress")
-                }
-                Section {
-                    Button { importing = true } label: {
-                        FormLabel(symbol: "doc.fill", tint: .orange, title: L10n.text("Choose File…")).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .formRowButton().tint(.primary).disabled(model.busy)
-                    .accessibilityIdentifier("music.sources.addFile")
-                }
-                if let message = model.message, model.failed {
-                    Section {
-                        Label(message, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    addressCard
+                    addButton
+                    fileCard
+                    if let message = model.message, model.failed {
+                        Label(message, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout).foregroundStyle(Brand.amber)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .padding(.horizontal, 20).padding(.vertical, 20)
+                .frame(maxWidth: 640).frame(maxWidth: .infinity)
             }
-            .formStyle(.grouped)
+            .scrollDismissesKeyboard(.interactively)
+            .background { Backdrop() }
             .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -308,8 +278,9 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 300)
-        #endif
+        #else
         .presentationDetents([.medium, .large])
+        #endif
         .fileImporter(isPresented: $importing, allowedContentTypes: fileTypes) { result in
             if case .success(let file) = result { model.add(file: file) }
         }
@@ -317,10 +288,78 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         .onChange(of: model.addedCount) { _, count in if count > startCount { dismiss() } }
     }
 
+    /// The pasted address, its hint underneath, in the same card the Add-a-Source sheet draws.
+    private var addressCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "link").foregroundStyle(.secondary)
+                TextField(placeholder, text: $address)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never).keyboardType(.URL)
+                    #endif
+                    .focused($focused)
+                    .onSubmit(add)
+                    .accessibilityIdentifier("music.sources.address")
+                #if os(iOS)
+                if address.isEmpty {
+                    PasteButton(payloadType: String.self) { strings in
+                        if let text = strings.first { address = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    }
+                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).appControlSize(.small).tint(tint)
+                }
+                #endif
+            }
+            Text(hint).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .musicAddSheetCard()
+    }
+
+    private var addButton: some View {
+        Button(action: add) {
+            HStack(spacing: 8) {
+                if model.busy { ProgressView().appControlSize(.small) }
+                Text(L10n.text("Add")).fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(tint)
+        .disabled(model.busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        .accessibilityIdentifier("music.sources.addAddress")
+    }
+
+    private var fileCard: some View {
+        Button { importing = true } label: {
+            FormLabel(symbol: "doc.fill", tint: .orange, title: L10n.text("Choose File…"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .musicAddSheetCard()
+        .contentShape(Rectangle())
+        .disabled(model.busy)
+        .accessibilityIdentifier("music.sources.addFile")
+    }
+
     private func add() {
         guard !model.busy else { return }
         model.add(address: address)
     }
+}
+
+/// The rounded card the Add-a-Source sheet uses for its fields, so the music Add sheets match it instead of
+/// showing a white system Form. Defined locally because the Sources sheet's own card is private to its file.
+private struct MusicAddSheetCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(14)
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1) }
+    }
+}
+private extension View {
+    func musicAddSheetCard() -> some View { modifier(MusicAddSheetCard()) }
 }
 
 /// A short note under a page's list: what was added or updated, or what went wrong.
