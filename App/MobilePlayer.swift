@@ -3593,14 +3593,22 @@ private struct LockButtonStyle: ViewModifier {
     let locked: Bool
     @ViewBuilder func body(content: Content) -> some View {
         if locked {
-            content.buttonStyle(.plain)
-                .padding(.horizontal, 14).frame(height: 44)
-                .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
-                .contentShape(Capsule())
+            // The capsule drawn by the button's own style: drawn around a plain button from outside it, on iOS 17 it
+            // showed but took no tap, and a locked player couldn't be unlocked (#6586).
+            content.buttonStyle(Capsuled())
         } else {
             // The circle a thumb swipes at from across the player (#3823): the reach widens what
             // takes the tap, the drawn button stays its 44 points, as the way out's does.
             content.chromeButton(reach: 12)
+        }
+    }
+
+    private struct Capsuled: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .padding(.horizontal, 14).frame(height: 44)
+                .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
+                .contentShape(Capsule())
         }
     }
 }
