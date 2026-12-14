@@ -19,12 +19,13 @@ struct DriveAccessTests {
     private let other = URL(string: "https://example.org/other.json")!
 
     private func access(_ accounts: Box<CloudDriveAccounts>, asked: Box<[DriveAccessRequest]>, answer: Bool?,
-                        variables: Box<[SourceVariable]> = Box([]), cookies: Box<[SourceCookie]> = Box([])) -> DriveAccess {
+                        variables: Box<[SourceVariable]> = Box([]), cookies: Box<[SourceCookie]> = Box([]),
+                        member: Box<YingxiaMember?> = Box(nil)) -> DriveAccess {
         let defaults = UserDefaults(suiteName: "DriveAccessTests-\(UUID().uuidString)")!
         return DriveAccess(defaults: defaults, storageKey: "grants",
                            loadAccounts: { accounts.value }, saveAccounts: { accounts.value = $0 },
                            ask: { request in asked.value.append(request); return answer },
-                           loadVariables: { variables.value }, loadCookies: { cookies.value })
+                           loadVariables: { variables.value }, loadCookies: { cookies.value }, loadMember: { member.value })
     }
 
     private func signedIn() -> CloudDriveAccounts {
@@ -37,6 +38,47 @@ struct DriveAccessTests {
     private func payload(_ call: DriveCall) -> [String: String] {
         guard case .object(let fields) = call.payload else { return [:] }
         return fields.compactMapValues { if case .string(let text) = $0 { text } else { nil } }
+    }
+
+    @Test func theYingxiaAccountIsItsOwnQuestion() async {
+        let accounts = Box(signedIn()), asked = Box<[DriveAccessRequest]>([])
+        let member = Box<YingxiaMember?>(YingxiaMember(tier: .pro, points: 1234, telegramID: "777", skus: ["ifdian-pro-1", "ifdian-pro-2"]))
+        let variables = Box([SourceVariable(key: "yingxia_tier", value: "pro", config: nil)])
+        let access = access(accounts, asked: asked, answer: true, variables: variables, member: member)
+        let call = await access.begin(config: config)
+        // A viewer's own value can't stand in for the account's.
+        #expect(payload(call).isEmpty)
+        call.absorb(["driveRequests": .array([.string("quark_cookie"), .string("yingxia_tier"), .string("yingxia_skus")])])
+        #expect(await access.finish(call, source: "Spider"))
+        #expect(asked.value.map(\.drives) == [[.quark], [.yingxia]])
+        #expect(asked.value.map(\.isAccount) == [false, true])
+
+        let again = payload(await access.begin(config: config))
+        #expect(again["yingxia_tier"] == "pro" && again["yingxia_points"] == "1234" && again["yingxia_telegram_id"] == "777")
+        #expect(again["yingxia_skus"] == "ifdian-pro-1,ifdian-pro-2")
+        #expect(again["quark_cookie"] != nil)
+        // Only for that subscription; and the account can't be renewed through `ENV.set`.
+        #expect(payload(await access.begin(config: other)).isEmpty)
+        let renew = await access.begin(config: config)
+        renew.absorb(["driveUpdates": .object(["yingxia_tier": .string("normal")])])
+        _ = await access.finish(renew, source: "Spider")
+        #expect(payload(await access.begin(config: config))["yingxia_tier"] == "pro")
+
+        // A normal member with nothing bought and no Telegram: those keys aren't sent, and reading them asks nothing.
+        member.value = YingxiaMember(tier: .normal, points: 0, telegramID: nil, skus: [])
+        let plain = await access.begin(config: config)
+        #expect(payload(plain)["yingxia_tier"] == "normal" && payload(plain)["yingxia_points"] == "0")
+        #expect(payload(plain)["yingxia_telegram_id"] == nil && payload(plain)["yingxia_skus"] == nil)
+    }
+
+    @Test func signedOutTheAccountKeysAskNothing() async {
+        let accounts = Box(CloudDriveAccounts()), asked = Box<[DriveAccessRequest]>([])
+        let access = access(accounts, asked: asked, answer: true)
+        let call = await access.begin(config: config)
+        call.absorb(["driveRequests": .array([.string("yingxia_tier")])])
+        #expect(await access.finish(call, source: "Spider") == false)
+        #expect(asked.value.isEmpty)
+        #expect(DriveAccess.isAccountKey("yingxia_points") && !DriveAccess.isAccountKey("quark_cookie") && !DriveAccess.isAccountKey("yingxia"))
     }
 
     @Test func aNewSubscriptionGetsNothingAndAsksOnce() async {

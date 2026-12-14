@@ -132,7 +132,7 @@ enum PlayerUpscaling {
         let choices = VideoUpscaler.choices.map { upscaler in
             UIAction(title: upscaler.title, state: chosen == upscaler ? .on : .off) { _ in choose(upscaler) }
         }
-        return UIMenu(title: L10n.text("Sharper Picture"), subtitle: chosen?.title ?? L10n.text("Off"), image: UIImage(systemName: "wand.and.sparkles"),
+        return UIMenu(title: L10n.text("Sharper Picture"), subtitle: chosen?.title ?? L10n.text("Off"), image: MenuIcon.uiImage("wand.and.sparkles"),
                       options: .singleSelection, children: [off] + choices)
     }
     #endif
@@ -156,10 +156,10 @@ struct PlayerUpscalerMenu: View {
                 Label {
                     Text(L10n.text("Sharper Picture"))
                     Text(chosen?.title ?? L10n.text("Off"))
-                } icon: { Image(systemName: "wand.and.sparkles") }
+                } icon: { MenuIcon.image("wand.and.sparkles") }
             }
         } else {
-            Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), systemImage: "wand.and.sparkles") }
+            Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), menuIcon: "wand.and.sparkles") }
         }
     }
 }

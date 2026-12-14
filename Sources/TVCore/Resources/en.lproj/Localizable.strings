@@ -513,6 +513,7 @@
 "Bilibili Live could not be reached. Try again later." = "Bilibili Live could not be reached. Try again later.";
 "Quality" = "Quality";
 "Audio Quality" = "Audio Quality";
+"Default Audio Quality" = "Default Audio Quality";
 "Auto" = "Auto";
 "LIVE" = "LIVE";
 
@@ -4056,3 +4057,7 @@
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
 "Turned Off" = "Turned Off";
+"Yingxia Account" = "Yingxia Account";
+"Allow “%@” to See Your Yingxia Account?" = "Allow “%@” to See Your Yingxia Account?";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables.";
+"%@ comes from your Yingxia account and can't be set here." = "%@ comes from your Yingxia account and can't be set here.";

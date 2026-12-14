@@ -512,6 +512,7 @@
 "Bilibili Live could not be reached. Try again later." = "ビリビリ生配信に接続できません。しばらくしてからもう一度お試しください。";
 "Quality" = "画質";
 "Audio Quality" = "音質";
+"Default Audio Quality" = "デフォルトの音質";
 "Auto" = "自動";
 "LIVE" = "配信中";
 
@@ -4056,3 +4057,7 @@
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
 "Turned Off" = "オフにしたもの";
+"Yingxia Account" = "映匣アカウント";
+"Allow “%@” to See Your Yingxia Account?" = "“%@”に映匣アカウントの情報の閲覧を許可しますか？";
+"%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "%@ が映匣アカウントの情報（Pro または Core かどうか、ポイント、Telegram ID、購入した Pro）を求めています。許可すると、この配信設定のソースがこれらを見られます。ソース変数で変更できます。";
+"%@ comes from your Yingxia account and can't be set here." = "%@ は映匣アカウントから来るため、ここでは設定できません。";
