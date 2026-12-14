@@ -798,7 +798,8 @@ struct SidebarStatus: View {
 /// recorded in a stack's path, so they survive clearing it; inside NavigationSplitView that left a
 /// detail page covering the newly selected sidebar section.
 struct Route: Hashable, @unchecked Sendable {
-    private let id = UUID()
+    /// The page's place on its stack: the same while it stays pushed, however often SwiftUI builds it (`routePage`).
+    let id = UUID()
     let build: @MainActor () -> AnyView
     static func == (lhs: Route, rhs: Route) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -836,6 +837,8 @@ extension EnvironmentValues {
     /// Pushes a page onto the enclosing stack's path. A page opened with `navigationDestination(item:)` is not on the
     /// path, so a `RouteLink` on it pushed underneath it: the new page only showed after Back.
     @Entry var openRoute: RouteOpener? = nil
+    /// The pushed page's route (`Route.id`), for a page to find again what it had loaded when it is built anew.
+    @Entry var routePage: UUID? = nil
 }
 
 /// A tab's stack. Its path is owned by RootView's `SectionPaths`, not by this view's `@State`: `TabView`
@@ -894,7 +897,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build().assistantPushedPage().blendingTabBar() }
+        navigationDestination(for: Route.self) { $0.build().environment(\.routePage, $0.id).assistantPushedPage().blendingTabBar() }
         #endif
     }
 }
@@ -906,9 +909,11 @@ private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute).assistantPushedPage() }
+        content.navigationDestination(for: Route.self) {
+            $0.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage()
+        }
         #else
-        content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
+        content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute).environment(\.routePage, $0.id) }
         #endif
     }
 }
