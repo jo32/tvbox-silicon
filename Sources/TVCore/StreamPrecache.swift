@@ -66,7 +66,9 @@ public actor StreamPrecache {
                 local = try await MediaRelay.shared.add(session, entry: url, kind: .playlist, fileExtension: "m3u8")
                 try? await Self.prefetchSegments(of: local, session: session)
             } else {
-                local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: fileExtension ?? RelaySession.mediaExtension(url))
+                let named: String
+                if let fileExtension { named = fileExtension } else { named = await Self.fileExtension(of: url, session: session) }
+                local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: named)
                 guard await session.precache(url, prefix: Int64(megabytes) << 20) else {
                     MediaRelay.shared.remove(session.id)
                     return
@@ -89,6 +91,35 @@ public actor StreamPrecache {
             while handedOut.count > Self.keptHandedOut { MediaRelay.shared.remove(handedOut.removeFirst().session.id) }
         }
         return entry.local
+    }
+
+    /// The name a single file's copy is served under, which tells AVPlayer its container. The address's own extension
+    /// when it names one AVPlayer or the repackager knows; otherwise the file's first bytes say. A drive's link names no
+    /// file at all: its MP4 was served as `0.ts` (`RelaySession.mediaExtension`'s guess), so AVPlayer refused the
+    /// next episode once (-11828) before it played, the gapless queue failed, and on an Apple TV whose sound goes to
+    /// a HomePod the MP4 skipped the repackaging that keeps its sound (#6434).
+    static func fileExtension(of url: URL, session: RelaySession) async -> String {
+        let guess = RelaySession.mediaExtension(url)
+        let own = url.pathExtension.lowercased()
+        if !own.isEmpty, guess == own, RelaySession.mime(own) != "application/octet-stream" || Remux.handles(name: url.lastPathComponent) {
+            return guess
+        }
+        guard let (head, _) = try? await session.probe(url) else { return guess }
+        return sniffedExtension(MediaSniff.kind(head)) ?? guess
+    }
+
+    /// The extension that serves a file of `kind` as what it is; nil for a kind no name helps (the repackager's).
+    static func sniffedExtension(_ kind: MediaSniff.Kind) -> String? {
+        switch kind {
+        case .mp4: "mp4"
+        case .quickTime: "mov"
+        case .transportStream: "ts"
+        case .audio("audio/flac"): "flac"
+        case .audio("audio/mpeg"): "mp3"
+        case .audio("audio/aac"): "aac"
+        case .audio("audio/wav"): "wav"
+        default: nil
+        }
     }
 
     /// A playlist or manifest: its segments are fetched through the relay, the first ones ahead of play.

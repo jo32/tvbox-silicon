@@ -304,3 +304,55 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
     }
 }
+
+extension SubtitleStyle {
+    /// The style as mpv properties, for a file the mpv engine plays (#6691). mpv draws the file's own subtitles
+    /// itself, and without these it kept its own size, colour and place whatever Subtitle Style said. As with the
+    /// app's own drawing, they shape plain-text subtitles; ASS and picture subtitles keep their authored look.
+    ///
+    /// mpv measures in scaled pixels, 720 to the height it draws on: the picture's, as `size` is a share of it. The
+    /// edge steps follow `subtitleEdge`'s (4% of the letters' height). A position the viewer chose moves the lines'
+    /// foot to where `subtitlePlacement` puts it for one line; left alone, mpv keeps the file's own place.
+    public var mpvProperties: [(name: String, value: String)] {
+        let style = effectiveTextStyle
+        func number(_ value: Double) -> String { String(format: "%.2f", value) }
+        func color(_ rgba: RGBA, alpha: Double) -> String {
+            let rgba = rgba.clamped
+            return [rgba.red, rgba.green, rgba.blue, min(max(alpha, 0), 1)].map { String(format: "%.3f", $0) }.joined(separator: "/")
+        }
+        let letters = style.size / 100 * 720
+        let step = max(1, letters * 0.04)
+        let text = style.foregroundRGBA
+        // mpv's shadow is a hard copy of the letters, not a blur: the app's soft shadow becomes a thin dark rim in the
+        // shadow's colour, as wide as its blur, under the same offset, so the letters stand off the picture as much.
+        let outline: Double, shadow: Double, rim: RGBA
+        switch style.edge {
+        case .none: (outline, shadow, rim) = (0, 0, style.outlineColor)
+        case .shadow:
+            let soft = style.shadowRadius > 0
+            (outline, shadow, rim) = (soft ? step * 0.5 * style.shadowRadius : 0, soft ? step * 0.6 : 0, style.shadowColor)
+        case .outline: (outline, shadow, rim) = (step * style.outlineWidth, 0, style.outlineColor)
+        case .outlineAndShadow:
+            (outline, shadow, rim) = (step * style.outlineWidth, style.shadowRadius > 0 ? step * 0.6 : 0, style.outlineColor)
+        case .raised, .depressed: (outline, shadow, rim) = (0, step, style.outlineColor)
+        }
+        let box = style.backgroundRGBA
+        var properties: [(name: String, value: String)] = [
+            ("sub-font-size", number(letters)),
+            ("sub-font", style.font ?? "sans-serif"),
+            ("sub-bold", style.bold ? "yes" : "no"),
+            ("sub-italic", style.italic ? "yes" : "no"),
+            ("sub-color", color(text, alpha: text.alpha * style.opacity)),
+            ("sub-outline-size", number(outline)),
+            ("sub-outline-color", color(rim, alpha: (style.edge == .shadow ? 0.85 : 1) * rim.alpha * style.opacity)),
+            ("sub-shadow-offset", number(shadow)),
+            ("sub-shadow-color", color(style.shadowColor, alpha: 0.85 * style.shadowColor.alpha * style.opacity)),
+            ("sub-border-style", box.alpha > 0 ? "background-box" : "outline-and-shadow"),
+            ("sub-back-color", color(box, alpha: box.alpha * style.opacity)),
+        ]
+        // mpv's 100 is its own place, a margin above the foot; below that, the foot of the lines.
+        let foot = style.y + (1 - style.y) * style.size / 100 * 1.25
+        properties.append(("sub-pos", followsSourcePosition ? "100" : number(min(max(foot * 100, 0), 100))))
+        return properties
+    }
+}

@@ -49,4 +49,19 @@ struct SilentStallTests {
         delays.append(recovery.delayAfterStall(position: .nan))
         #expect(delays == [.seconds(1), .seconds(3), .seconds(8), nil, .seconds(1), nil])
     }
+
+    @Test func watchesDrivesOtherLinesAndDirectServers() {
+        let drive = URL(string: "\(CloudStreams.scheme)://quark/abc")!
+        let direct = URL(string: "https://ykj-eos.example.cn/bac1123?sign=1")!
+        #expect(SilentStall.watches(drive, lines: 0))
+        // #6493: one line, straight from the server.
+        #expect(SilentStall.watches(direct, lines: 0))
+        #expect(SilentStall.watches(URL(string: "http://192.168.1.5:8080/a.mp4")!, lines: 1))
+        // On this device: the plugin proxy, remuxer and local server recover on their own; only another line moves on.
+        let loopback = URL(string: "http://127.0.0.1:51340/proxy/video.mp4")!
+        #expect(!SilentStall.watches(loopback, lines: 0))
+        #expect(!SilentStall.watches(URL(string: "http://localhost:9978/a.m3u8")!, lines: 1))
+        #expect(SilentStall.watches(loopback, lines: 2))
+        #expect(!SilentStall.watches(URL(fileURLWithPath: "/tmp/a.mp4"), lines: 0))
+    }
 }

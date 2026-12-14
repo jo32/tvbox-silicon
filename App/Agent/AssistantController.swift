@@ -126,10 +126,10 @@ import UIKit
     }
     @ObservationIgnored private var toolContext: AgentToolContext?
 
-    /// No model picked in Settings: the connection's first.
+    /// No model picked in Settings: the preset's own model when the server lists it, else the server's first.
     private func resolveModel() async {
         guard model.isEmpty, let client else { return }
-        if let first = try? await client.models().first?.id {
+        if let models = try? await client.models(), let first = AgentSettings.connection?.automaticModel(from: models) ?? models.first?.id {
             model = first
             conversation?.model = first
         }

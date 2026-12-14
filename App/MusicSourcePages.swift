@@ -298,6 +298,11 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
                 }
             }
             .formStyle(.grouped)
+            #if os(iOS)
+            // The Sources page hides its Form's background to show the app's canvas (`settingsForm`), and a sheet opened
+            // from it inherits that: on iOS 17 the white rows sat on a white sheet, with no cards to see (#6665).
+            .scrollContentBackground(.visible)
+            #endif
             .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
