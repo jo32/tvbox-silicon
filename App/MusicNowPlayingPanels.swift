@@ -156,7 +156,7 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
                             Button(role: .destructive) {
                                 music.removeFromUpNext(at: index)
                             } label: {
-                                Label(L10n.text("Remove"), systemImage: "trash")
+                                Label(L10n.text("Remove"), menuIcon: "trash")
                             }
                         }
                     }

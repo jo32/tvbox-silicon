@@ -104,7 +104,7 @@ newest 5,000 songs). Target -14 LUFS; gain clamped to -12...+6 dB and so the mea
 
 **Quality picker** (#4882). Now Playing shows the format read from the audio (`MusicAudioFormat.label`, e.g.
 "FLAC · 24-bit / 96 kHz", "MP3 · 320 kbps") in the ⋯ menu (iPhone/iPad/Mac) and the transport bar (Apple TV):
-Lossless / High (320 kbps) / Standard (128 kbps) for this song, and Default Quality (the existing Music Settings ›
+Lossless / High (320 kbps) / Standard (128 kbps) for this song, and Default Audio Quality (the existing Music Settings ›
 Audio Quality preference, all four choices). For this song the resolver is asked again with that tier while the song
 plays on; the new stream takes over at the same second when it is the same recording (as Channels does), and when
 no channel has the tier (or lossless comes back lossy) the song stays as it is with a short notice. Channels serve
