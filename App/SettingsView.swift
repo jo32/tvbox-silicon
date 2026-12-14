@@ -549,6 +549,15 @@ private enum FormMetrics {
 /// Settings rows use. A symbol missing here keeps the SF Symbol. Made from build/sm/kubai/settings-map.py.
 enum KubaiSymbols {
     static let settings: [String: String] = [
+        // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
+        "speaker.slash.fill": "k-volume-off-orange",
+        "play.rectangle.on.rectangle.fill": "k-skip-forward-red",
+        "character.textbox": "k-file-code-blue",
+        "note.text": "k-sticky-note-gray",
+        "doc.fill": "k-file-plus-orange",
+        "music.note.list": "k-music-pink",
+        "power": "k-power-green",
+        "checklist": "k-list-checks-purple",
         "123.rectangle.fill": "k-hash-indigo",
         "4k.tv.fill": "k-tv-star-orange",
         "airplane": "k-plane-amber",
