@@ -2360,6 +2360,8 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("startMuted"), title: L10n.text("Start Muted"), section: secPlayback,
+            keywords: ["mute", "muted", "silent", "sound", "volume", "静音", "无声", "声音", "音量"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
@@ -2373,6 +2375,8 @@ private extension FormSettingsView {
             keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
+        add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
+            keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
@@ -2636,6 +2640,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
@@ -2656,6 +2661,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -2781,13 +2787,20 @@ struct PlaybackSettingsView: View {
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
-                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page.")) {
+                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                     Toggle(isOn: $autoPlays) {
                         FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
+                    Toggle(isOn: $autoPlaysSeries) {
+                        FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
+                    }
+                    .settingsSwitch()
+                    .disabled(!autoPlays)
+                    .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                    .settingsAnchor(.playbackRow("autoPlaySeries"))
                     Toggle(isOn: $startsFullScreen) {
                         FormLabel(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: L10n.text("Start in Full Screen"))
                     }
@@ -2798,13 +2811,20 @@ struct PlaybackSettingsView: View {
             }
             else if WatchPage.autoPlaysOnPad {
                 // iPad's page opens the player full screen, so only Play Automatically applies (#1168).
-                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.")) {
+                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                     Toggle(isOn: $autoPlays) {
                         FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
+                    Toggle(isOn: $autoPlaysSeries) {
+                        FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
+                    }
+                    .settingsSwitch()
+                    .disabled(!autoPlays)
+                    .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                    .settingsAnchor(.playbackRow("autoPlaySeries"))
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
@@ -2960,6 +2980,16 @@ struct PlaybackSettingsView: View {
                     SubtitleTranslationEnginePicker(showsNote: false)
                         .settingsAnchor(.playbackRow("translationEngine"))
                 }
+            }
+            // Start Muted (#6137): a video that begins with its sound off, for an office or a clip left playing.
+            SettingsGroup(title: L10n.text("Sound")) {
+                // Through @StoredSetting: a Binding over UserDefaults alone isn't observed, so the switch did not move.
+                Toggle(isOn: $startsMuted) {
+                    FormLabel(symbol: "speaker.slash.fill", tint: .orange, title: L10n.text("Start Muted"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.startMuted")
+                .settingsAnchor(.playbackRow("startMuted"))
             }
             if store.extrasUnlocked {
                 SettingsGroup(title: L10n.text("Danmaku"), footer: SettingsNote.danmaku) {
@@ -3430,6 +3460,19 @@ struct SubscriptionDetailView: View {
                 else if let changeNotice { Text(changeNotice).foregroundStyle(.green) }
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
+            }
+            // A live subscription's playlists open their channels from here (#6580): after subscribing, watching meant
+            // a trip to the Live tab, which is not even on the tab bar when the viewer hid it.
+            if let lives = copy?.lives, !lives.isEmpty {
+                Section {
+                    ForEach(lives) { source in
+                        SettingsLinkRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name) {
+                            ChannelListView(source: source)
+                        }
+                    }
+                } header: {
+                    Text(L10n.text("Live Playlists"))
+                }
             }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
@@ -4562,6 +4605,14 @@ struct TVSubscriptionPage: View {
                 // Reload this list alone, keeping the others' copies (#2198).
                 TVSettingsAction(title: L10n.text("Refresh"), busy: store.importing) { Task { await store.refreshSubscription(current) } }
                     .disabled(store.importing || !current.enabled)
+            }
+            // A live subscription's playlists open their channels from here too (#6580).
+            if let lives = copy?.lives, !lives.isEmpty {
+                TVSettingsSection(title: L10n.text("Live Playlists")) {
+                    ForEach(lives) { source in
+                        TVSettingsLink(title: source.name) { ChannelListView(source: source) }
+                    }
+                }
             }
             // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
