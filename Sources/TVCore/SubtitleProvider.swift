@@ -118,8 +118,6 @@ public struct SubtitleHint: Codable, Hashable, Sendable {
         self.fileName = fileName; self.languages = languages; self.movieHash = movieHash; self.fileSize = fileSize
     }
 
-    /// The hint with the catalog's TMDB match (#576 M2): its id, and for a series the season (and episode offset)
-    /// TMDB numbers the episode by. A match TMDB numbers across seasons (`absolute`) keeps the source's numbers.
     /// The hint with the catalog's whole TMDB answer (#6487): the match, plus what its details know —
     /// the IMDb id, the year, and TMDB's names for the work. Details of another work are ignored.
     public func matched(_ answer: TMDBMatch.Answer) -> SubtitleHint {
@@ -136,6 +134,8 @@ public struct SubtitleHint: Codable, Hashable, Sendable {
         return hint
     }
 
+    /// The hint with the catalog's TMDB match (#576 M2): its id, and for a series the season (and episode offset)
+    /// TMDB numbers the episode by. A match TMDB numbers across seasons (`absolute`) keeps the source's numbers.
     public func matched(_ match: TMDBMatch.Match) -> SubtitleHint {
         var hint = self
         hint.tmdbID = match.id
