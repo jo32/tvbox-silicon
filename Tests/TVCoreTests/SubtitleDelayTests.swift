@@ -12,6 +12,19 @@ import Testing
     #expect(SubtitleDelay.title(2.5) == "+2.5 s")
 }
 
+@Test func tenthOfASecondStepsComeBackToInSync() {
+    var delay = 0.0
+    for _ in 0..<3 { delay = SubtitleDelay.clamped(delay + SubtitleDelay.step) }
+    #expect(delay == 0.3)
+    for _ in 0..<3 { delay = SubtitleDelay.clamped(delay - SubtitleDelay.step) }
+    #expect(delay == 0)
+    #expect(SubtitleDelay.title(delay) == L10n.text("In sync"))
+    var timing = SubtitleTiming()
+    for _ in 0..<3 { timing = SubtitleTiming(delay: timing.delay + SubtitleTiming.step) }
+    for _ in 0..<3 { timing = SubtitleTiming(delay: timing.delay - SubtitleTiming.step) }
+    #expect(timing.isIdentity)
+}
+
 @Test func aDelayedLineWaitsBeforeItShows() {
     var schedule = SubtitleSchedule(delay: 2)
     schedule.enqueue(["第一句"], at: 10)
