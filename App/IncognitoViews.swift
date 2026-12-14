@@ -55,7 +55,7 @@ private struct IncognitoMenu: View {
     var body: some View {
         Menu {
             Text(Incognito.summary)
-            Button(L10n.text("Turn Off Incognito"), systemImage: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
+            Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
             Label(L10n.text("Incognito Is On"), systemImage: "eye.slash")
         }
