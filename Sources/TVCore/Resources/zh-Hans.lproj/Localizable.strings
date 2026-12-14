@@ -1729,6 +1729,8 @@
 "Gestures" = "手势";
 "Brightness and Volume" = "亮度和音量";
 "Video Page" = "视频详情页";
+"Play Series Automatically" = "剧集自动播放";
+"With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "开启“剧集自动播放”后，多集视频也在打开详情页时立即开始播放，从上次停下的那一集或第一集开始。";
 "Play Automatically" = "自动播放";
 "Start in Full Screen" = "开始播放时全屏";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "开启“自动播放”后，单集视频在打开详情页时立即开始播放。";
@@ -3075,6 +3077,7 @@
 "Change" = "更改";
 "None of the sources you chose can be searched." = "你选定的源都无法搜索。";
 "Don't Search This Source" = "不搜索此源";
+"Don't Search These Sources" = "不搜索这些源";
 "Limited" = "已限定";
 "Sources to Search" = "搜索范围";
 "Search Every Source" = "搜索全部源";
@@ -4056,7 +4059,13 @@
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
 "Turned Off" = "已关闭";
+"Dialogue Highlight" = "对话高亮";
+"Single Color" = "单色";
+"Gradient" = "渐变";
+"Add Color" = "添加颜色";
+"Mode" = "模式";
 "Yingxia Account" = "映匣账号";
 "Allow “%@” to See Your Yingxia Account?" = "允许“%@”查看你的映匣账号信息吗？";
 "%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables." = "“%@”请求查看你的映匣账号信息：是否为 Pro 或 Core、积分、Telegram ID 以及购买的 Pro。允许后，此订阅中的插件源可以看到这些信息。你可以在插件源变量中更改。";
 "%@ comes from your Yingxia account and can't be set here." = "%@ 来自你的映匣账号，不能在这里设置。";
+"Two Columns" = "两列";

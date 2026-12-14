@@ -23,16 +23,19 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     public var lastError: String?
     /// When the last refresh failed.
     public var lastFailedAt: Date?
+    /// The OPML folder the feed was imported under, as a path ("News / Tech"); nil for a feed
+    /// added on its own, or imported before folders were kept, until its list is imported again.
+    public var folder: String?
     public var id: URL { address }
     public var isEnabled: Bool { enabled ?? true }
     public var isFailed: Bool { lastFailedAt != nil }
 
     public init(address: URL, title: String, site: URL? = nil, summary: String? = nil, image: URL? = nil,
                 added: Date = Date(), updated: Date? = nil, unread: Int? = nil,
-                enabled: Bool? = nil, lastError: String? = nil, lastFailedAt: Date? = nil) {
+                enabled: Bool? = nil, lastError: String? = nil, lastFailedAt: Date? = nil, folder: String? = nil) {
         self.address = address; self.title = title; self.site = site; self.summary = summary
         self.image = image; self.added = added; self.updated = updated; self.unread = unread
-        self.enabled = enabled; self.lastError = lastError; self.lastFailedAt = lastFailedAt
+        self.enabled = enabled; self.lastError = lastError; self.lastFailedAt = lastFailedAt; self.folder = folder
     }
 }
 
@@ -49,12 +52,16 @@ public struct FeedArticle: Hashable, Sendable, Identifiable {
     }
 }
 
-/// One feed an OPML list names: the outline's name for it and the address to fetch (`xmlUrl`).
+/// One feed an OPML list names: the outline's name for it, the address to fetch (`xmlUrl`), and
+/// the folder outlines it sits under, as a path ("News / Tech"), when it sits under any.
 public struct FeedOutline: Hashable, Sendable {
     public var title: String
     public var address: URL
+    public var folder: String?
 
-    public init(title: String, address: URL) { self.title = title; self.address = address }
+    public init(title: String, address: URL, folder: String? = nil) {
+        self.title = title; self.address = address; self.folder = folder
+    }
 }
 
 /// Reads OPML subscription lists — the file feed readers exchange, and the one a feed directory
@@ -79,6 +86,9 @@ public enum OPMLParser {
         private(set) var outlines: [FeedOutline] = []
         private var seen = Set<String>()
         private var depth = 0
+        /// The names of the outlines enclosing the current one, outermost first; nil for an
+        /// outline that names neither text nor title.
+        private var enclosing: [String?] = []
 
         func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String] = [:]) {
@@ -86,23 +96,31 @@ public enum OPMLParser {
             depth += 1
             // Outlines nest (a folder of feeds holds outlines of its own); every outline that
             // names a feed address counts, wherever it sits.
-            guard isOPML, element.lowercased() == "outline", outlines.count < 5_000 else { return }
+            guard isOPML, element.lowercased() == "outline" else { return }
             // Writers disagree on the attribute's case (`xmlUrl`, `xmlURL`); the name is the same.
             let fields = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) },
                                     uniquingKeysWith: { first, _ in first })
-            guard let text = fields["xmlurl"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+            let name = [fields["text"], fields["title"]]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            // An outline without a feed address is a folder: its name categorises the feeds
+            // under it, nested folders as a path. Pushed either way, so a feed outline holding
+            // outlines of its own categorises them too.
+            defer { enclosing.append(name) }
+            guard outlines.count < 5_000,
+                  let text = fields["xmlurl"]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let address = URL(string: text),
                   address.scheme == "http" || address.scheme == "https", address.host != nil,
                   seen.insert(address.absoluteString).inserted else { return }
-            let title = [fields["text"], fields["title"]]
-                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty } ?? address.host() ?? text
-            outlines.append(FeedOutline(title: title, address: address))
+            let folder = enclosing.compactMap { $0 }.joined(separator: " / ")
+            outlines.append(FeedOutline(title: name ?? address.host() ?? text, address: address,
+                                        folder: folder.isEmpty ? nil : folder))
         }
 
         func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?,
                     qualifiedName: String?) {
             depth -= 1
+            if isOPML, element.lowercased() == "outline", !enclosing.isEmpty { enclosing.removeLast() }
         }
     }
 }
@@ -278,23 +296,33 @@ public final class FeedLibrary: @unchecked Sendable {
     }
 
     /// Adds every feed an OPML list names, as `add(_:title:)` adds one, saving the list once. Returns how many
-    /// were new.
+    /// were new. A feed already subscribed keeps its articles and place; importing its list again
+    /// only fills in the folder it sits under, so feeds imported before folders were kept gain
+    /// their category by re-importing.
     @discardableResult
     public func add(_ outlines: [FeedOutline]) -> Int {
-        let added: Int = lock.withLock {
-            var known = Set(listed.map(\.address))
+        let (added, recategorised): (Int, Bool) = lock.withLock {
             var added = 0
-            for outline in outlines where known.insert(outline.address).inserted {
+            var recategorised = false
+            var seen = Set<URL>()
+            for outline in outlines where seen.insert(outline.address).inserted {
+                if let index = listed.firstIndex(where: { $0.address == outline.address }) {
+                    if let folder = outline.folder, listed[index].folder != folder {
+                        listed[index].folder = folder
+                        recategorised = true
+                    }
+                    continue
+                }
                 let name = outline.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 listed.append(FeedSubscription(address: outline.address,
                                                title: name.isEmpty ? (outline.address.host() ?? outline.address.absoluteString) : name,
-                                               unread: 0))
+                                               unread: 0, folder: outline.folder))
                 added += 1
             }
-            if added > 0 { saveLocked() }
-            return added
+            if added > 0 || recategorised { saveLocked() }
+            return (added, recategorised)
         }
-        if added > 0 { changed(articles: false) }
+        if added > 0 || recategorised { changed(articles: false) }
         return added
     }
 
