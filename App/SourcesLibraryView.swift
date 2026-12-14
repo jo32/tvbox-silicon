@@ -400,6 +400,16 @@ struct SourcesLibraryView: View {
                                     if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
                                         SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
                                     }
+                                    // A channel is removed from its own subscription, whose card sits far down the
+                                    // list; the Telegram card is where the channel shows, so its menu offers each
+                                    // channel's subscription here too (#6652).
+                                    if group.kind == .telegram {
+                                        ForEach(group.sites) { site in
+                                            if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
+                                                Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
+                                            }
+                                        }
+                                    }
                                 }
                                 .accessibilityIdentifier("sources.collection." + group.id)
                         }
