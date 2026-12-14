@@ -176,8 +176,10 @@ struct SitesView: View {
                 // Where the page was scrolled to stays put when the health summary above the list changes height:
                 // opening the first source of a group that answers gave the summary its bar and counts while the page
                 // was away, and the list came back that much lower than it was left (#5440). The group change below
-                // still takes a new group to its top.
-                .modifier(KeepsScrollPosition(lead: summary))
+                // still takes a new group to its top. The picker instead opens itself at its current choice; it does
+                // not need to hold a position across summary changes, and a second scrollPosition binding on top of
+                // this one scrolled the whole page out of view once its lazy content had laid out (#6601).
+                .modifier(PickerScrollPlacement(picking: pick != nil, picked: picked, lead: summary))
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
@@ -197,7 +199,6 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(all.first { $0.kind == .hidden }?.sites.map(\.key) ?? []) }
-                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
@@ -5557,6 +5558,40 @@ struct OpensAtEpisode: ViewModifier {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 settled = true
             }
+    }
+}
+
+/// Picking a source opens on the current choice (#6675). `scrollTo` from the page's `onAppear` measured content while
+/// the pushed page's searchable drawer and pinned bar were still laying out: it over-scrolled, so the first row flashed
+/// and was then covered by the bar, and only pulling down showed it. As in `OpensAtEpisode`, the position is this
+/// modifier's own state, set from a task rather than as an initial value — an initial `scrollPosition(id:)` ran before
+/// the geometry settled on iOS 17 (#2203) — so SwiftUI places the choice as part of layout, not on a fixed timer after
+/// the page appeared. No external state rewrites the position here, so the centre anchor can stay: the #2561 shake was
+/// a playing episode moving the anchor under a drag, which a picker has no counterpart of.
+struct OpensAtChoice: ViewModifier {
+    let id: String?
+    @State private var position: String?
+    init(_ id: String?) { self.id = id }
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition(id: $position, anchor: .center)
+            .task { if let id { position = id } }
+    }
+}
+
+/// The one scroll-position binding the sources page needs: a picker opens at its choice (#6675), the browsing page
+/// keeps its offset when the summary above the list changes height (#5440). Only one is ever attached — stacking a
+/// second scrollPosition over `KeepsScrollPosition` scrolled the lazy content out of view (#6601).
+private struct PickerScrollPlacement: ViewModifier {
+    let picking: Bool
+    let picked: String?
+    let lead: KeepsScrollPosition.Lead?
+    @ViewBuilder func body(content: Content) -> some View {
+        if picking {
+            content.modifier(OpensAtChoice(picked))
+        } else {
+            content.modifier(KeepsScrollPosition(lead: lead))
+        }
     }
 }
 
