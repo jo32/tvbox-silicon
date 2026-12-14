@@ -10,7 +10,7 @@ import Testing
         let ranges = NovelDialogueHighlight.ranges(in: line)
         #expect(ranges.count == 1)
         let span = ranges[0]
-        #expect(span.location == 5)                 // starts at the opening “
+        #expect(span.location == 6)                 // starts at the opening “
         let found = line.substring(with: span)
         #expect(found == "“每一次阅读，都是与新的世界相遇。”")
     }

@@ -1336,7 +1336,7 @@ struct NovelReaderView: View {
                     attributed[run].foregroundColor = Color(red: Double(c.r), green: Double(c.g), blue: Double(c.b))
                 }
             case .gradient:
-                let characters = Array(swiftRange)
+                let characters = Array(text[swiftRange].indices)
                 for (i, charIndex) in characters.enumerated() {
                     let fraction = characters.count <= 1 ? 0 : Double(i) / Double(characters.count - 1)
                     if let c = NovelDialogueHighlight.color(at: fraction, palette: palette),

@@ -83,7 +83,7 @@ public enum NovelDialogueHighlight {
         var result: [NSRange] = []
         var i = 0
         while i < length {
-            let ch = text.character(at: i)
+            let ch = UInt32(text.character(at: i))
             if ch == 0x0A { i += 1; continue }               // paragraph break ends the current line
             guard let open = pairs.first(where: { $0.open.unicodeScalars.first?.value == ch }) else { i += 1; continue }
             // Look for the matching close before the line ends. A second, identical opening mark before a close
@@ -92,7 +92,7 @@ public enum NovelDialogueHighlight {
             var j = i + 1
             var closeAt: Int? = nil
             while j < length {
-                let c = text.character(at: j)
+                let c = UInt32(text.character(at: j))
                 if c == 0x0A { break }
                 if c == open.open.unicodeScalars.first?.value, open.open != open.close {
                     depth += 1
