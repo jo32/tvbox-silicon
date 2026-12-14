@@ -131,8 +131,51 @@ extension AppSection {
         case .downloads: "k-download-teal"
         case .messages: "k-megaphone-orange"
         case .files: "k-folder-blue"
-        case .settings, .more: "k-settings-gray"
+        case .settings: "k-settings-gray"
+        case .more: "k-more-horizontal-gray"
         case .incognito: "k-eye-off-violet"
+        }
+    }
+}
+
+/// A section's Kubai artwork sized for a tab bar item: kept in its own colours (`.alwaysOriginal`), since a tab bar draws
+/// a SwiftUI image as a template in its tint. The bar doesn't scale its items, so the artwork is drawn at the tab's
+/// size for the screen's scale. Cached: the bar asks again whenever the selection changes.
+@MainActor enum KubaiTabIcon {
+    /// Points: the room a tab bar symbol takes.
+    static let side: CGFloat = 27
+    /// The tabs not selected, on tab bars without iOS 26's selection bubble.
+    static let dimmedOpacity: CGFloat = 0.5
+    private static var cache: [String: UIImage] = [:]
+
+    static func image(_ name: String, dimmed: Bool = false) -> UIImage? {
+        let key = dimmed ? name + "|dim" : name
+        if let image = cache[key] { return image }
+        guard let art = UIImage(named: name) else { return nil }
+        // The artwork's 168-point square keeps a margin for its drop shadow; the glyph spans about 25 to 148. Its
+        // middle 128 points fill the tab's square, so it sits as large as the symbols do.
+        let scale = side / 128, inset = (art.size.width - 128) / 2
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            art.draw(in: CGRect(x: -inset * scale, y: -inset * scale, width: art.size.width * scale, height: art.size.height * scale),
+                     blendMode: .normal, alpha: dimmed ? dimmedOpacity : 1)
+        }
+        .withRenderingMode(.alwaysOriginal)
+        cache[key] = image
+        return image
+    }
+}
+
+/// A section's icon in lists about the tab bar (the tab bar editor): its Kubai artwork, as on the tab and More's tiles,
+/// or its symbol tile with Icon Style › System Symbols.
+struct SectionIcon: View {
+    let section: AppSection
+    var size: CGFloat = 30
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: section.kubai, tint: section.glyphTint, size: size)
+        } else {
+            SectionGlyph(section: section, size: size)
         }
     }
 }
@@ -156,11 +199,17 @@ struct SectionGlyph: View {
 /// A miniature of the tab bar, so the order being edited is visible at a glance.
 struct TabBarPreview: View {
     let bar: [AppSection]
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     var body: some View {
         HStack(spacing: 0) {
             ForEach(bar + [.more]) { item in
                 VStack(spacing: 3) {
-                    Image(systemName: item.icon).font(.system(size: 17, weight: .medium)).frame(height: 22)
+                    // The tab's own icon: its Kubai artwork, as the tab bar shows it.
+                    if iconStyle == .kubai, let image = KubaiTabIcon.image(item.kubai) {
+                        Image(uiImage: image).resizable().frame(width: 22, height: 22)
+                    } else {
+                        Image(systemName: item.icon).font(.system(size: 17, weight: .medium)).frame(height: 22)
+                    }
                     Text(item.title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .foregroundStyle(item == bar.first ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -493,7 +542,7 @@ private struct TabBarEditor: View {
                     Section {
                         ForEach(tabs.bar + tabs.more) { section in
                             HStack(spacing: 12) {
-                                SectionGlyph(section: section, size: 30)
+                                SectionIcon(section: section, size: 30)
                                 Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                             }
                             .padding(.vertical, 3)
@@ -662,7 +711,7 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let sectionReg = UICollectionView.CellRegistration<UICollectionViewListCell, AppSection> { cell, _, section in
                 cell.contentConfiguration = UIHostingConfiguration {
                     HStack(spacing: 12) {
-                        SectionGlyph(section: section, size: 30)
+                        SectionIcon(section: section, size: 30)
                         Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 0)
                     }

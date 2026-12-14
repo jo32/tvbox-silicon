@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-more-horizontal-gray.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

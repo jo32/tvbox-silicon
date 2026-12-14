@@ -1938,7 +1938,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "log-out": "rectangle.portrait.and.arrow.right", "mail": "envelope.fill", "maximize": "arrow.up.left.and.arrow.down.right",
         "megaphone": "megaphone.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
         "message-square": "text.bubble.fill", "messages-square": "bubble.left.and.text.bubble.right.fill",
-        "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled",
+        "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled", "more-horizontal": "ellipsis",
         "move": "arrow.up.and.down", "music": "music.note", "package": "shippingbox.fill", "paintbrush": "paintbrush.fill",
         "palette": "paintpalette.fill", "panel-bottom": "dock.rectangle", "paperclip": "paperclip", "pause": "pause.fill",
         "pencil": "pencil", "picture-in-picture": "pip.fill", "pin": "pin.fill", "plane": "airplane", "play": "play.fill",

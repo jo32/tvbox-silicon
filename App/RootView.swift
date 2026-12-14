@@ -249,6 +249,8 @@ struct RootView: View {
     /// it, and why: `PhoneTabs.inUse`.
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
+    /// Kubai artwork or system symbols on the tabs, as everywhere else (Settings › Icon Style).
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     private var phoneTabs: Bool { PhoneTabs.inUse(horizontal: tabSizes.horizontal) }
     /// Sections a phone reaches through More, as arranged in the tab bar editor.
     private var inMore: [AppSection] { PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).more }
@@ -486,6 +488,10 @@ struct RootView: View {
     }
 
     @ViewBuilder private func tabLabel(_ item: AppSection) -> some View {
+        // Which icons each platform's tabs carry, on purpose: the iPhone's and iPad's bottom tab bar (`tabIcon`) the
+        // sections' Kubai artwork in its own colours; the iPad's sidebar symbols that tint with its selection; Apple TV
+        // system symbols, which its tab bar and sidebar draw in their own focus style. The Mac has no tab view: its
+        // sidebar (`MacSidebar`) keeps monochrome symbols that tint with the selection.
         #if os(tvOS)
         // tvOS tab labels have no badges: Incognito says whether it is on in its name.
         if item == .nowPlaying { MusicTabLabel() }
@@ -493,10 +499,31 @@ struct RootView: View {
         else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name.
-        Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: { Image(systemName: item.icon) }
+        Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: { tabIcon(item) }
             .accessibilityLabel(item.title)
         #endif
     }
+
+    #if os(iOS)
+    /// The bottom tab bar's icon: the section's Kubai artwork in its own colours, as on More's tiles, or its symbol with
+    /// Icon Style › System Symbols. Before iOS 26 that bar has no selection bubble and its tint doesn't reach artwork
+    /// drawn in its own colours, so there the tabs not selected are dimmed (`KubaiTabIcon`).
+    /// The iPad's sidebar keeps the symbols, which tint with its selection as a sidebar's should (its top bar shows
+    /// titles only); the same label serves both, so only screens with the bottom bar (`phoneTabs`) get the artwork.
+    @ViewBuilder private func tabIcon(_ item: AppSection) -> some View {
+        if iconStyle == .kubai, phoneTabs,
+           let image = KubaiTabIcon.image(item.kubai, dimmed: dimsOtherTabs && tabSelection.wrappedValue != item) {
+            Image(uiImage: image)
+        } else {
+            Image(systemName: item.icon)
+        }
+    }
+
+    private var dimsOtherTabs: Bool {
+        if #available(iOS 26, *) { return false }
+        return true
+    }
+    #endif
 
     #if os(iOS)
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
