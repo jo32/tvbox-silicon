@@ -3280,6 +3280,18 @@ struct VideoDetailView: View {
             macPage
             #endif
         }
+        #if os(iOS) && DEBUG
+        // `-qaAllEpisodes 1` opens All once the episodes are in, for the picker's QA (#6279); `-qaAllEpisodes large`
+        // opens it at full height, for `-qaAutoScroll`. On iPad, whose source page lists every episode, All comes up
+        // over it as Discover's title page shows it there.
+        .task(id: activeEpisodes.count) {
+            guard activeEpisodes.count > 2, UserDefaults.standard.string(forKey: "qaAllEpisodes") != nil, !Self.qaOpenedAll else { return }
+            Self.qaOpenedAll = true
+            try? await Task.sleep(for: .seconds(1))
+            showsAllEpisodes = true
+        }
+        .sheet(isPresented: Binding(get: { showsAllEpisodes && !watchLayout }, set: { showsAllEpisodes = $0 })) { allEpisodes }
+        #endif
         #if os(macOS)
         // Over the page, not an inset: as an inset the wait changed the scroll view's bottom margin when it started, when
         // its spinner became the card and when it ended, and the page jumped; its bare spinner sat between two rows as if
@@ -4651,16 +4663,6 @@ struct VideoDetailView: View {
             setFullScreen(landscape: session.pictureLandscape ?? true)
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
-        #if DEBUG
-        // `-qaAllEpisodes 1` opens All once the episodes are in, for the picker's QA (#6279); `-qaAllEpisodes large`
-        // opens it at full height, for `-qaAutoScroll`.
-        .task(id: activeEpisodes.count) {
-            guard activeEpisodes.count > 2, UserDefaults.standard.string(forKey: "qaAllEpisodes") != nil, !Self.qaOpenedAll else { return }
-            Self.qaOpenedAll = true
-            try? await Task.sleep(for: .seconds(1))
-            showsAllEpisodes = true
-        }
-        #endif
     }
 
     #if DEBUG
@@ -5148,14 +5150,13 @@ extension VideoDetailView {
     /// An episode: a small tile for short names (第1集, 01), a two-line card for long ones, TMDB's still above the name
     /// when there is one. The one playing is filled with the accent, like the chosen line above it (#290). There is no
     /// per-episode favorite on this page.
+    /// The video whose cover the picker's cards fall back to: the card it opened from, else its details.
+    private var pickerPoster: Video { video.poster != nil ? video : detail ?? video }
+
+    /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil,
-                                  chosen: (() -> Void)? = nil) -> some View {
+                                  card: Bool = false, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
-        #if os(iOS)
-        let wrapsTitle = fill && !compact
-        #else
-        let wrapsTitle = false
-        #endif
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -5167,7 +5168,11 @@ extension VideoDetailView {
             guard !(current && watchChannel != nil) else { return }
             startRequest { await play(episode) }
         } label: {
-            if let info {
+            if card {
+                EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
+                                  downloaded: saved?.status == .completed, backdrops: tmdb.episodeBackdrops,
+                                  poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
+            } else if let info {
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                 width: fill ? nil : 168, backdrops: tmdb.episodeBackdrops, showsOverview: embed != nil)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -5175,11 +5180,11 @@ extension VideoDetailView {
             HStack(spacing: 6) {
                 if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
                 VStack(alignment: compact ? .center : .leading, spacing: 1) {
-                    // In the expanded picker the episode number can be in the middle of a long filename (#6279).
+                    // With the small line under it, a long name keeps to one line so the card keeps its height.
                     // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
                     // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
                     // (#3574; same trick as poster titles, #3244).
-                    Text(episodeTitle(episode)).lineLimit(wrapsTitle ? nil : (compact || detail != nil ? 1 : 2)).truncationMode(.middle)
+                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
                         .multilineTextAlignment(compact ? .center : .leading)
                     if let detail { EpisodeFileDetail(detail: detail) }
                 }
@@ -5188,9 +5193,7 @@ extension VideoDetailView {
             .foregroundStyle(current ? Brand.onAccent : Color.primary)
             .tint(current ? Brand.onAccent : nil)
             .padding(.horizontal, compact ? 8 : 12)
-            .padding(.vertical, wrapsTitle ? 8 : 0)
-            .frame(width: fill ? nil : tile ?? 150, height: wrapsTitle ? nil : (compact ? 44 : 54), alignment: compact ? .center : .leading)
-            .frame(minHeight: wrapsTitle ? 54 : nil)
+            .frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: compact ? .center : .leading)
             .frame(maxWidth: fill ? .infinity : nil, alignment: compact ? .center : .leading)
             .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
                          current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
@@ -5238,6 +5241,15 @@ extension VideoDetailView {
         let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
         let page = pages.isEmpty ? nil : min(episodePage ?? EpisodePages.page(holding: current, in: pages), pages.count - 1)
         let shown = page.map { Array(items[pages[$0]]) } ?? items
+        // On iPhone and iPad every episode is a picture card of one height (#6279): long variety-show names wrapped to
+        // uneven rows, and TMDB's stills sat beside plain cards. Lines of short names (第1集, 01) with no stills keep their
+        // small tiles, which fit a long series on a screen.
+        #if os(iOS)
+        let cards = !stills.isEmpty || tile == nil
+        #else
+        let cards = false
+        #endif
+        let pictures = cards || !stills.isEmpty
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -5247,9 +5259,9 @@ extension VideoDetailView {
                             .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                             .padding(.horizontal, -16)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: stills.isEmpty ? tile ?? 150 : 160), spacing: stills.isEmpty ? 8 : 12, alignment: .top)],
-                              spacing: stills.isEmpty ? 8 : 14) {
-                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id]) { showsAllEpisodes = false } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: pictures ? 12 : 8, alignment: .top)],
+                              spacing: pictures ? 14 : 8) {
+                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], card: cards) { showsAllEpisodes = false } }
                     }
                     .scrollTargetLayout()
                 }
