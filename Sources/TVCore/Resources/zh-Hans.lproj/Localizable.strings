@@ -4001,6 +4001,7 @@
 "This article has no text in the feed." = "该订阅中没有这篇文章的正文。";
 "Untitled Article" = "无标题文章";
 "Unread" = "未读";
+"%lld unread" = "%lld 篇未读";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
 "Music Sources" = "音乐源";

@@ -4001,6 +4001,7 @@
 "This article has no text in the feed." = "This article has no text in the feed.";
 "Untitled Article" = "Untitled Article";
 "Unread" = "Unread";
+"%lld unread" = "%lld unread";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";

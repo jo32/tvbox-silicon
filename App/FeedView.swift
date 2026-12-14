@@ -1,9 +1,9 @@
 import SwiftUI
 import TVCore
 
-/// The RSS section (#6035): every feed's articles together, newest first, with a picker
+/// The RSS page (#6035), opened from Sources › RSS: every feed's articles together, newest first, with a picker
 /// at the top left to narrow to one feed. Feeds are added with Add a Source, which recognises a feed or OPML
-/// address like any other subscription; the section itself appears with the first feed.
+/// address like any other subscription; Sources lists RSS from the first feed.
 struct FeedView: View {
     @Environment(Store.self) private var appStore
     @Environment(\.openRoute) private var openRoute
@@ -48,8 +48,8 @@ struct FeedView: View {
     var body: some View {
         Group {
             if store.feeds.isEmpty {
-                // Reachable only after the last feed is removed here: with none subscribed the
-                // section is hidden, as Manga and Novels are with no source list.
+                // Reachable only after the last feed is removed here: with none subscribed Sources
+                // has no RSS row, as it has no Manga or Novels without a source list.
                 EmptyResults(symbol: "dot.radiowaves.up.forward", title: L10n.text("No RSS Feeds Yet"),
                              message: L10n.text("Paste an RSS or Atom feed address, or an OPML list, in Add a Source."),
                              action: L10n.text("Add a Source"), actionSymbol: "plus", fills: true) { openAdd() }
@@ -114,7 +114,8 @@ struct FeedView: View {
             }
         }
         .sheet(isPresented: $adding) { AddSourceSheet() }
-        #endif
+        // Apple TV asks in the More menu instead: this page is pushed from Sources, and a dialog on a pushed page
+        // hangs tvOS 27 (#272).
         .confirmationDialog(L10n.text("Remove “%@”", removing?.title ?? ""),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { feed in
@@ -126,6 +127,7 @@ struct FeedView: View {
         } message: { _ in
             Text(L10n.text("Its saved articles and read state are removed too."))
         }
+        #endif
         .task { await store.refreshStale() }
         // The list is read when the section first shows it or another feed is chosen; a feed chosen before it
         // was ever fetched (an OPML import's) is fetched then.
@@ -262,9 +264,26 @@ struct FeedView: View {
                     Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
                           systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
+                #if os(tvOS)
+                // Asked again in a menu, not a dialog (see `body`).
+                Menu {
+                    Section(L10n.text("Its saved articles and read state are removed too.")) {
+                        Button(role: .destructive) {
+                            if selected == feed.address { selected = nil }
+                            store.remove(feed)
+                        } label: {
+                            Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                        }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    }
+                } label: {
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                }
+                #else
                 Button(role: .destructive) { removing = feed } label: {
                     Label(L10n.text("Remove Feed"), menuIcon: "trash")
                 }
+                #endif
             } else {
                 Button { store.markAllRead(in: nil) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")

@@ -4001,6 +4001,7 @@
 "This article has no text in the feed." = "該訂閱中沒有這篇文章的內文。";
 "Untitled Article" = "無標題文章";
 "Unread" = "未讀";
+"%lld unread" = "%lld 篇未讀";
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
 "Music Sources" = "音樂來源";
