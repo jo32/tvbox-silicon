@@ -221,7 +221,10 @@ import TVCore
     private(set) var searchGroups: [(name: String, count: Int)] = []
     private(set) var currentExplore: NovelSource?
     @ObservationIgnored private var names: [String: String] = [:]
-    func name(of key: String) -> String { names[key] ?? URL(string: key)?.host() ?? key }
+    func name(of key: String) -> String {
+        if key == NovelLibrary.localSourceKey { return L10n.text("Local Files") }
+        return names[key] ?? URL(string: key)?.host() ?? key
+    }
 
     // MARK: Lists and sources
 
@@ -273,10 +276,15 @@ import TVCore
         for url in urls {
             let name = url.lastPathComponent
             do {
-                let reached = url.startAccessingSecurityScopedResource()
-                defer { if reached { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                let parsed = try NovelLocalBook.parse(name: name, data: data)
+                // Off the main thread, and mapped rather than read: a large PDF or EPUB is parsed from the file's
+                // pages, not from a copy of the whole file in memory. Only the extracted text is kept, in the app's
+                // own folder; the picked file itself is never copied or moved.
+                let parsed = try await Task.detached(priority: .userInitiated) {
+                    let reached = url.startAccessingSecurityScopedResource()
+                    defer { if reached { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    return try NovelLocalBook.parse(name: name, data: data)
+                }.value
                 let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
                 if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
                 else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }

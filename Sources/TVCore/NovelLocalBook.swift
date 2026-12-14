@@ -133,6 +133,8 @@ public enum NovelLocalBook {
     static let chapterPattern: String = #"^\s*(?:第\s*[0-9零一二三四五六七八九十百千万两]+\s*[章节回卷部篇集]|卷\s*[0-9零一二三四五六七八九十百千万两]+|Chapter\s+[0-9]+|CHAPTER\s+[0-9]+)[^\n]{0,80}$"#
 
     static func parseTxt(name: String, data: Data) throws -> ParsedBook {
+        // No encoding takes more than 4 bytes a character: refuse before decoding a file that can't fit the limit.
+        guard data.count <= Limits.txtCharacters * 4 else { throw Failure.tooLarge }
         let text = try decodeTxt(data)
         guard text.utf16.count <= Limits.txtCharacters else { throw Failure.tooLarge }
         let lines = text.components(separatedBy: .newlines)
@@ -221,42 +223,41 @@ public enum NovelLocalBook {
         }
 
         // The container file points at the OPF; some books put it at a fixed path instead.
+        // XMLDocument exists only on macOS, so the container and the OPF are read with XMLParser (EpubXML).
         var opfPath: String?
-        if let container = text("META-INF/container.xml"), let parsed = XMLDocument(string: container) {
-            for node in parsed.nodes(forXPath: "//*[local-name()='rootfile']") {
-                if let element = node as? XMLElement, let full = element.attribute(forName: "full-path")?.stringValue {
-                    opfPath = full; break
-                }
-            }
+        if let container = text("META-INF/container.xml"), let parsed = EpubXML.elements(container) {
+            opfPath = parsed.first { $0.name == "rootfile" && $0.attributes["full-path"] != nil }?.attributes["full-path"]
         }
         opfPath = opfPath ?? entries.first(where: { $0.path.hasSuffix(".opf") })?.path
-        guard let opfPath, let opf = text(opfPath) else { throw Failure.damaged }
-
-        guard let document = XMLDocument(string: opf) else { throw Failure.damaged }
-        func firstText(_ xpath: String) -> String? {
-            document.nodes(forXPath: xpath).first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let opfPath, let opf = text(opfPath), let document = EpubXML.elements(opf) else { throw Failure.damaged }
+        func firstText(_ name: String) -> String? {
+            document.first { $0.name == name && $0.ancestors.contains("metadata") }?.text
+                .trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        var title = firstText("//*[local-name()='metadata']/*[local-name()='title']") ?? name
-        var author = firstText("//*[local-name()='metadata']/*[local-name()='creator']") ?? ""
+        var title = firstText("title") ?? name
+        let author = firstText("creator") ?? ""
 
         // Manifest id → href, then spine order. Books with no spine fall back to manifest HTML order.
         var hrefById: [String: String] = [:]
-        for node in document.nodes(forXPath: "//*[local-name()='manifest']/*[local-name()='item']") {
-            guard let element = node as? XMLElement,
-                  let id = element.attribute(forName: "id")?.stringValue,
-                  let href = element.attribute(forName: "href")?.stringValue else { continue }
+        for element in document where element.name == "item" && element.ancestors.contains("manifest") {
+            guard let id = element.attributes["id"], let href = element.attributes["href"] else { continue }
             hrefById[id] = href
         }
         let base = (opfPath as NSString).deletingLastPathComponent
         func resolve(_ href: String) -> String {
-            let cleaned = href.removingPercentEncoding ?? href
+            let cleaned = (href.removingPercentEncoding ?? href).components(separatedBy: "#")[0]
             if cleaned.contains("://") { return cleaned }
-            return base.isEmpty ? cleaned : base + "/" + cleaned
+            // Folders as the archive names them: "OEBPS/Text/../Images" is "OEBPS/Images".
+            var parts: [Substring] = []
+            for part in ((base.isEmpty ? "" : base + "/") + cleaned).split(separator: "/") {
+                if part == ".." { _ = parts.popLast() } else if part != "." { parts.append(part) }
+            }
+            return parts.joined(separator: "/")
         }
         var ordered: [String] = []
-        for node in document.nodes(forXPath: "//*[local-name()='spine']/*[local-name()='itemref']") {
-            guard let element = node as? XMLElement, let idref = element.attribute(forName: "idref")?.stringValue,
-                  let href = hrefById[idref], element.attribute(forName: "linear")?.stringValue != "no" else { continue }
+        for element in document where element.name == "itemref" && element.ancestors.contains("spine") {
+            guard let idref = element.attributes["idref"], let href = hrefById[idref],
+                  element.attributes["linear"] != "no" else { continue }
             ordered.append(resolve(href))
         }
         if ordered.isEmpty {
@@ -326,8 +327,8 @@ public enum NovelLocalBook {
         guard count > 0 else { throw Failure.noText }
         var chapters: [Chapter] = []
         for index in 0..<count {
-            guard let page = document.page(at: index) else { continue }
-            let raw = page.string ?? ""
+            // Each page's text and glyph caches are autoreleased: drain them per page, not after the whole book.
+            let raw: String = autoreleasepool { document.page(at: index)?.string ?? "" }
             let paragraphs = raw.components(separatedBy: .newlines)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
@@ -343,5 +344,50 @@ public enum NovelLocalBook {
         #else
         throw Failure.pdfUnavailable
         #endif
+    }
+}
+
+/// The few things an EPUB's container.xml and OPF are read for: every element's local name (prefix dropped),
+/// its attributes, its own text and the local names of the elements around it. `XMLDocument` isn't on iOS/tvOS.
+private final class EpubXML: NSObject, XMLParserDelegate {
+    struct Element {
+        var name: String
+        var attributes: [String: String]
+        var text = ""
+        var ancestors: [String]
+    }
+    private var found: [Element] = []
+    private var open: [Int] = []
+
+    /// The elements in document order; nil when nothing could be read. A parse error after some elements keeps
+    /// what was read, the way a lenient reader would.
+    static func elements(_ text: String) -> [Element]? {
+        let reader = EpubXML()
+        let parser = XMLParser(data: Data(text.utf8))
+        parser.delegate = reader
+        parser.shouldResolveExternalEntities = false
+        _ = parser.parse()
+        return reader.found.isEmpty ? nil : reader.found
+    }
+
+    private static func local(_ name: String) -> String {
+        name.split(separator: ":").last.map(String.init) ?? name
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        var attributes: [String: String] = [:]
+        for (key, value) in attributeDict { attributes[Self.local(key)] = attributes[Self.local(key)] ?? value }
+        found.append(Element(name: Self.local(elementName), attributes: attributes,
+                             ancestors: open.map { found[$0].name }))
+        open.append(found.count - 1)
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        _ = open.popLast()
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if let last = open.last { found[last].text += string }
     }
 }
