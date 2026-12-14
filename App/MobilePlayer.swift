@@ -1449,7 +1449,7 @@ struct MobilePlayerView: View {
             // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
             // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
             // Change Source (Search's results) did not.
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
+            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerFavoriteButton(channel: channel); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
@@ -1476,6 +1476,20 @@ struct MobilePlayerView: View {
 
     private var menuPartB: AnyView {
         AnyView(Group {
+            // A live channel's lines, at the top of the options (#6593): they sat in the channel list, a screen
+            // further than the rest of what the picture offers, though switching a line is the first thing a viewer
+            // reaches for when one stalls.
+            if session.lines.count > 1 {
+                Menu {
+                    Picker(L10n.text("Lines"), selection: Binding(get: { session.line }, set: { session.choose(line: $0) })) {
+                        ForEach(session.lines.indices, id: \.self) { index in
+                            Text(L10n.text("Line %@", "\(index + 1)")).tag(index)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: { Label(L10n.text("Lines"), menuIcon: "arrow.triangle.branch") }
+                .accessibilityIdentifier("player.lines")
+            }
             // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
             // item's audible media selection group.
             if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
@@ -1887,7 +1901,7 @@ private struct PlayerSubtitleItems: View {
     }
 }
 
-/// A subtitle track that runs ahead of its picture (#599): each step holds it back half a second.
+/// A subtitle track that runs ahead of its picture (#599): each step holds it back a tenth of a second.
 /// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
 private struct PlayerSubtitleDelayMenu: View {
     let session: PlaybackSession
@@ -2716,7 +2730,10 @@ struct PlayerStatusBadge: View {
     @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        // The time over the battery, as the status bar stacks them (#5842): side by side the pair was wide enough to
+        // crowd the buttons it shares the capsule with, and the percentage sat beside an outline whose fill, at a low
+        // level, was read first. Two rows keep the pair inside the buttons' own height.
+        VStack(spacing: 1) {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
