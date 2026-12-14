@@ -48,8 +48,10 @@ export default function bundle(argv) {
     const used = new Map(), sites = [];
     for (const file of files) {
         const site = singleSiteConfig(file).sites[0];
-        const relative = path.relative(folder, file).split(path.sep).join('/');
-        site.api = './' + relative.split('/').map(encodeURIComponent).join('/');
+        // Relative to the subscription file, which is where the app resolves "./" from (-o may put it elsewhere).
+        const relative = path.relative(path.dirname(output), file).split(path.sep).join('/');
+        const encoded = relative.split('/').map(part => part === '..' ? part : encodeURIComponent(part)).join('/');
+        site.api = encoded.startsWith('../') ? encoded : './' + encoded;
         const base = site.key, seen = (used.get(base) ?? 0) + 1;
         used.set(base, seen);
         if (seen > 1) {

@@ -52,6 +52,11 @@ test('bundle stays on the top level by default and never overwrites a subscripti
     assert.deepEqual(config.sites.map(s => s.api), ['./one.js'], 'subfolders need --recursive');
     assert.equal(config.name, undefined);
 
+    // -o elsewhere: each api is relative to the subscription file, where the app resolves it from.
+    const nested = path.join(folder, 'out', 'nested.json');
+    run('bundle', folder, '-o', nested);
+    assert.deepEqual(JSON.parse(fs.readFileSync(nested, 'utf8')).sites.map(s => s.api), ['../one.js']);
+
     const again = spawnSync(process.execPath, [cli, 'bundle', folder, '-o', output], { encoding: 'utf8' });
     assert.notEqual(again.status, 0);
     assert.match(again.stderr, /already exists; use -o/);
