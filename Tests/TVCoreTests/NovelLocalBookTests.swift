@@ -38,8 +38,10 @@ import Testing
         let body = "正文一行"
         #expect(try NovelLocalBook.decodeTxt(Data(body.utf8)) == body)
         #expect(try NovelLocalBook.decodeTxt(Data([0xEF, 0xBB, 0xBF]) + Data(body.utf8)) == body)
-        #expect(try NovelLocalBook.decodeTxt(Data([0xFF, 0xFE]) + Data(body.utf16LittleEndian)) == body)
-        #expect(try NovelLocalBook.decodeTxt(Data([0xFE, 0xFF]) + Data(body.utf16BigEndian)) == body)
+        let little = try #require(body.data(using: .utf16LittleEndian))
+        let big = try #require(body.data(using: .utf16BigEndian))
+        #expect(try NovelLocalBook.decodeTxt(Data([0xFF, 0xFE]) + little) == body)
+        #expect(try NovelLocalBook.decodeTxt(Data([0xFE, 0xFF]) + big) == body)
         let gb = try #require(body.data(using: gb18030))
         #expect(try NovelLocalBook.decodeTxt(gb) == body)
     }

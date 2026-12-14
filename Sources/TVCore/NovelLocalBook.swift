@@ -117,10 +117,12 @@ public enum NovelLocalBook {
             return String(data: data.dropFirst(3), encoding: .utf8) ?? String(decoding: data.dropFirst(3), as: UTF8.self)
         }
         if data.starts(with: [0xFF, 0xFE]) {
-            return String(data: data.dropFirst(2), encoding: .utf16LittleEndian) ?? { throw Failure.unreadableEncoding }()
+            guard let text = String(data: data.dropFirst(2), encoding: .utf16LittleEndian) else { throw Failure.unreadableEncoding }
+            return text
         }
         if data.starts(with: [0xFE, 0xFF]) {
-            return String(data: data.dropFirst(2), encoding: .utf16BigEndian) ?? { throw Failure.unreadableEncoding }()
+            guard let text = String(data: data.dropFirst(2), encoding: .utf16BigEndian) else { throw Failure.unreadableEncoding }
+            return text
         }
         if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
         let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
@@ -159,6 +161,9 @@ public enum NovelLocalBook {
             if isHeading {
                 flush()
                 currentTitle = trimmed
+            } else if currentTitle == nil, chapters.isEmpty, metadataPrefixes.contains(where: trimmed.hasPrefix) {
+                // The 书名/作者 header is the book's metadata (read below), not a chapter of its own.
+                continue
             } else {
                 current.append(line)
             }
@@ -169,6 +174,8 @@ public enum NovelLocalBook {
         // Titles from the book's own heading beat the file name; the author line is kept as metadata only.
         return ParsedBook(format: .txt, title: meta.title, author: meta.author, chapters: chapters)
     }
+
+    static let metadataPrefixes = ["书名：", "书名:", "作者：", "作者:"]
 
     /// Picks up a leading "书名：…" / "作者：…" pair when the file starts with one.
     static func metadata(from text: String, fallbackTitle: String) -> (title: String, author: String) {
@@ -198,7 +205,9 @@ public enum NovelLocalBook {
         limits.anyFile = true
         limits.entries = Limits.epubEntries
         limits.entry = Limits.epubMember
-        limits.total = Limits.epubTotal
+        // Pictures and fonts are listed but never read, so the archive-wide total isn't the guard here; the text
+        // actually inflated is counted against `Limits.epubTotal` below.
+        limits.total = Int.max
         limits.archive = Limits.file
         limits.ratio = 200
         let entries: [SubtitleArchive.Entry]
@@ -211,8 +220,10 @@ public enum NovelLocalBook {
             }
         }
 
+        var inflated = 0
         func read(_ path: String) -> Data? {
-            guard let entry = entries.first(where: { $0.path == path }) else { return nil }
+            guard let entry = entries.first(where: { $0.path == path }), inflated + entry.size <= Limits.epubTotal else { return nil }
+            inflated += entry.size
             return try? SubtitleArchive.extract(entry, from: data, limits: limits)
         }
         func text(_ path: String) -> String? {
@@ -268,18 +279,22 @@ public enum NovelLocalBook {
 
         var chapters: [Chapter] = []
         for path in ordered {
-            guard let html = text(path) else { continue }
-            var paragraphs = plainText(fromHTML: html)
-            guard !paragraphs.isEmpty else { continue }
-            let chapterTitle: String
-            if let heading = firstParagraphTitle(in: paragraphs) {
-                chapterTitle = heading
-                paragraphs.removeFirst()
-            } else {
-                chapterTitle = (path as NSString).lastPathComponent
+            // Each chapter's markup and the strings stripped from it are let go before the next one is read.
+            let chapter: Chapter? = autoreleasepool {
+                guard let html = text(path) else { return nil }
+                var paragraphs = plainText(fromHTML: html)
+                guard !paragraphs.isEmpty else { return nil }
+                let chapterTitle: String
+                if let heading = firstParagraphTitle(in: paragraphs) {
+                    chapterTitle = heading
+                    paragraphs.removeFirst()
+                } else {
+                    chapterTitle = (path as NSString).lastPathComponent
+                }
+                guard !paragraphs.isEmpty else { return nil }
+                return Chapter(title: chapterTitle, paragraphs: paragraphs)
             }
-            guard !paragraphs.isEmpty else { continue }
-            chapters.append(Chapter(title: chapterTitle, paragraphs: paragraphs))
+            if let chapter { chapters.append(chapter) }
         }
         guard !chapters.isEmpty else { throw Failure.noText }
         if title.isEmpty { title = name }

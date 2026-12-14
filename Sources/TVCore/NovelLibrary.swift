@@ -371,7 +371,7 @@ public actor NovelBooks {
     public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
         let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
-        let book = NovelBook(sourceKey: Self.localSourceKey, url: url, name: parsed.title, author: parsed.author,
+        let book = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: url, name: parsed.title, author: parsed.author,
                              kind: parsed.format.rawValue.uppercased(), wordCount: "\(parsed.chapters.count)")
         let folder = Self.localFolder(book)
         let manager = FileManager.default
@@ -399,7 +399,7 @@ public actor NovelBooks {
     /// The book's page: intro, cover, the table of contents' address.
     public func details(_ book: NovelBook) async throws -> NovelBook {
         // An imported book carries its own metadata: there is no source to ask.
-        guard !Self.isLocal(book) else { return book }
+        guard !NovelLibrary.isLocal(book) else { return book }
         let source = try await Self.source(book.sourceKey)
         var filled = try await NovelRuntime.shared.details(source, book: book)
         // Keep what the search found when the page leaves a field out.
@@ -415,7 +415,7 @@ public actor NovelBooks {
     }
 
     private static func folder(_ book: NovelBook) -> URL {
-        if Self.isLocal(book) { return Self.localFolder(book) }
+        if NovelLibrary.isLocal(book) { return Self.localFolder(book) }
         return NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
 
@@ -431,7 +431,7 @@ public actor NovelBooks {
             return saved
         }
         // Imported books have no source: refresh still just reads the saved table of contents.
-        if Self.isLocal(book) {
+        if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty { return saved }
             throw TVError.unsupported(L10n.text("This book's text is no longer on this device."))
         }
@@ -466,7 +466,7 @@ public actor NovelBooks {
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
-        if Self.isLocal(book) {
+        if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
             throw TVError.unsupported(L10n.text("This chapter's text is no longer on this device."))
         }
