@@ -9,6 +9,7 @@ const COMMANDS = {
     run: ['Call one spider method and print the answer', () => import('./commands/run.mjs')],
     check: ['Test every source: home → category → detail → play → media', () => import('./commands/check.mjs')],
     sites: ['List the sources of a subscription and how the app runs them', () => import('./commands/sites.mjs')],
+    bundle: ['Turn a folder of local spiders into one subscription', () => import('./commands/bundle.mjs')],
     serve: ['Serve a folder to Yingxia on your phone or TV, with live logs', () => import('./commands/serve.mjs')],
     init: ['Start a new source from a template', () => import('./commands/init.mjs')],
     lint: ['Check a subscription for mistakes the app rejects', () => import('./commands/lint.mjs')],

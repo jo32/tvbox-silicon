@@ -690,7 +690,7 @@ private extension View {
     }
 }
 
-/// The chosen file's timing: half a second at a time, earlier as well as later. Stepping usually
+/// The chosen file's timing: a tenth of a second at a time, earlier as well as later. Stepping usually
 /// takes several taps, so the menu stays open (#6243).
 struct ExternalSubtitleDelayMenu: View {
     let subtitles: ExternalSubtitles
