@@ -3222,6 +3222,7 @@
 "While a video plays, the first Back says a second one stops it." = "While a video plays, the first Back says a second one stops it.";
 "Press Back again to stop playing" = "Press Back again to stop playing";
 "Default Quality" = "Default Quality";
+"Default Audio Quality" = "Default Audio Quality";
 "Last Picked" = "Last Picked";
 "Source's First" = "Source's First";
 "Ask for Each Source" = "Ask for Each Source";

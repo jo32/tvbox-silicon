@@ -3219,6 +3219,7 @@
 "While a video plays, the first Back says a second one stops it." = "播放影片時，按第一下返回鍵會提示再按一次才停止播放。";
 "Press Back again to stop playing" = "再按一次返回鍵停止播放";
 "Default Quality" = "預設畫質";
+"Default Audio Quality" = "預設音質";
 "Last Picked" = "上次選擇的";
 "Source's First" = "來源的第一項";
 "Ask for Each Source" = "每個來源詢問一次";

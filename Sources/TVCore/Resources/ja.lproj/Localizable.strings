@@ -3219,6 +3219,7 @@
 "While a video plays, the first Back says a second one stops it." = "動画の再生中は、最初に「戻る」を押すと、もう一度押すと停止することを知らせます。";
 "Press Back again to stop playing" = "もう一度「戻る」を押すと再生を停止します";
 "Default Quality" = "デフォルトの画質";
+"Default Audio Quality" = "デフォルトの音質";
 "Last Picked" = "前回選んだ画質";
 "Source's First" = "ソースの先頭";
 "Ask for Each Source" = "ソースごとに確認";

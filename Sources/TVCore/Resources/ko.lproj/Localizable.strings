@@ -3219,6 +3219,7 @@
 "While a video plays, the first Back says a second one stops it." = "비디오 재생 중에 뒤로 버튼을 처음 누르면 한 번 더 눌러야 정지된다고 알려 줍니다.";
 "Press Back again to stop playing" = "뒤로 버튼을 한 번 더 누르면 재생을 정지합니다";
 "Default Quality" = "기본 화질";
+"Default Audio Quality" = "기본 음질";
 "Last Picked" = "마지막으로 선택한 화질";
 "Source's First" = "소스의 첫 번째";
 "Ask for Each Source" = "소스마다 묻기";
