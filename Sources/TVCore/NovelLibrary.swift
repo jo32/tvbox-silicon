@@ -53,12 +53,15 @@ public enum NovelLibrary {
         public var updated: Date
         /// Places the viewer marked (#1452), in reading order.
         public var bookmarks: [NovelBookmark]
+        /// Chapters added since the reader last saw this book; clears once they read up to the latest chapter.
+        public var newChapters: Int
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
-                    updated: Date = Date(), bookmarks: [NovelBookmark] = []) {
+                    updated: Date = Date(), bookmarks: [NovelBookmark] = [], newChapters: Int = 0) {
             self.book = book; self.added = added; self.chapterIndex = chapterIndex; self.chapterTitle = chapterTitle
             self.chapterCount = chapterCount; self.position = position; self.updated = updated; self.bookmarks = bookmarks
+            self.newChapters = newChapters
         }
         /// Shelves saved before bookmarks have none.
         public init(from decoder: any Decoder) throws {
@@ -72,8 +75,13 @@ public enum NovelLibrary {
             seconds = ((try? c.decodeIfPresent(Double.self, forKey: .seconds)) ?? nil)
             updated = ((try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? nil) ?? added
             bookmarks = ((try? c.decodeIfPresent([NovelBookmark].self, forKey: .bookmarks)) ?? nil) ?? []
+            newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
+        /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
+        public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
+            max(0, min(new, count - chapterIndex - 1))
+        }
 
         /// Adds a bookmark, keeping them in reading order.
         public mutating func mark(_ bookmark: NovelBookmark) {

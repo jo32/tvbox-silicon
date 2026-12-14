@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import TVCore
 
@@ -157,4 +158,77 @@ export default {
         #expect(await session.evaluate("6 * 7", within: 5)["value"]?.int == 42)
         #expect(try await session.call([:])["result"]?.string == "3000 3000")
     }
+}
+
+/// The viewer's cookies (Source Variables › Cookies) come with a call's `drives`: the prelude sends them to their site in
+/// place of the request's own cookie of that name, keeps the request's others, and `ENV` doesn't show them.
+@Test func viewersCookiesGoWithRequestsToTheirSite() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            return JSON.stringify({ class: [], list: [], checks: {
+                own: req(base + 'a', { headers: { cookie: 'b=source; keep=1' } }).content,
+                none: req(base + 'b').content,
+                env: ENV.get('@cookies', 'hidden')
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/cookies.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let cookies = #"[["example.com","x","no"],["127.0.0.1","a","1"],["127.0.0.1","b","viewer"]]"#
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString), SourceCookies.payloadKey: .string(cookies)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["own"]?.string == "keep=1; a=1; b=viewer")
+    #expect(checks["none"]?.string == "a=1; b=viewer")
+    #expect(checks["env"]?.string == "hidden")
+    // Only the call's cookies: a call without them sends none.
+    let bare = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
+    let bareResult = try #require(bare["result"]?.string, "\(bare)")
+    let plain = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(bareResult.utf8))["checks"]?.object)
+    #expect(plain["none"]?.string == "")
+}
+
+/// Answers every request with its Cookie header.
+private final class CookieEchoServer: @unchecked Sendable {
+    private let listener: NWListener
+    var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
+    private init(_ listener: NWListener) { self.listener = listener }
+
+    static func start() async throws -> CookieEchoServer {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let server = CookieEchoServer(listener)
+        let queue = DispatchQueue(label: "cookie.echo.fixture")
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { request, _, _, _ in
+                let lines = String(decoding: request ?? Data(), as: UTF8.self).components(separatedBy: "\r\n")
+                let cookie = lines.first { $0.lowercased().hasPrefix("cookie:") }.map { String($0.dropFirst("cookie:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
+                let body = Data(cookie.utf8)
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(header.utf8) + body, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            final class Flag: @unchecked Sendable { var done = false }
+            let flag = Flag()
+            listener.stateUpdateHandler = { state in
+                guard !flag.done else { return }
+                if case .ready = state { flag.done = true; continuation.resume() }
+                if case .failed(let error) = state { flag.done = true; continuation.resume(throwing: error) }
+            }
+            listener.start(queue: queue)
+        }
+        return server
+    }
+
+    func stop() { listener.cancel() }
 }

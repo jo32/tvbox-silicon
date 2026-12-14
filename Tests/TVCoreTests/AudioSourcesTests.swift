@@ -18,14 +18,14 @@ private func book(chapters: Int, lines: [String] = ["线路1"]) -> Video {
     for (name, api) in [("🎃‍小红┃听书🎃", "csp_BookHongGuoGuard"), ("🎼蜻蜓┃电台🎼", "csp_MusicAiQingTingGuard"),
                         ("🎼易听┃音乐🎼", "csp_MusicAi163Guard"),
                         ("🎼轮回┃舞曲🎼", "csp_MusicAiLunHuiGuard"), ("喜马拉雅", "csp_XiMaLaYa"), ("懒人", "csp_LanRenTingShu")] {
-        #expect(AudioSources.isCandidate(site(name, api)), "\(name)")
+        #expect(AudioSources.isCandidate(site(name, api), origin: origin), "\(name)")
     }
     for (name, api) in [("💃跳舞┃教学💃", "csp_MusicAiTangDouGuard"), ("🎎戏曲┃秒播🎎", "csp_MusicAiLiYuanGuard"),
                         ("🎼KTV┃音乐🎼", "csp_MusicAiIKtvGuard"), ("🅱‍哔哩┃歌曲🅱‍", "csp_BiliGuard"),
                         ("💓玩偶┃4K💓", "csp_AiNewWoggGuard"), ("🍉短剧┃好看🍉", "csp_DuanJuAiHaoKanGuard"),
                         // Its children's songs are cartoon videos.
                         ("👼宝宝┃儿歌👼", "csp_ChildrenAiBaoBaoGuard")] {
-        #expect(!AudioSources.isCandidate(site(name, api)), "\(name)")
+        #expect(!AudioSources.isCandidate(site(name, api), origin: origin), "\(name)")
     }
 }
 

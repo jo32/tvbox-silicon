@@ -705,6 +705,12 @@ import CoreAudio
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
+    #elseif os(tvOS)
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    /// The address last looked at once the sound went to an AirPlay speaker, and its repackaging under way
+    /// (`followAirPlaySpeaker`).
+    @ObservationIgnored private var airPlayLooked: URL?
+    @ObservationIgnored private var airPlaySpeaker: Task<Void, Never>?
     #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
@@ -768,6 +774,8 @@ import CoreAudio
         var loaded: TimeInterval = 0
     }
     private(set) var transfer = Transfer()
+    /// The playing item's access and error logs for the once-a-second sample, read off the main thread (#6517).
+    @ObservationIgnored private let itemLogs = ItemLogReader()
     /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
     @ObservationIgnored private var openingStart = OpeningStart()
     @ObservationIgnored private var openingBuffer = false
@@ -1361,9 +1369,10 @@ import CoreAudio
     /// connection (`resumeAfterDrop`) and counted with those. Closing the player and opening the episode again was the
     /// only way on before. A catalog episode with more than one line is watched the same way: a line that stalls
     /// with no error never reaches the error path that switches lines, so once the reopenings are used up the next
-    /// line is tried instead (#2803). Single-line streams are untouched.
+    /// line is tried instead (#2803). A single-line file streamed straight from its server is reopened too (#6493); see
+    /// `SilentStall.watches`.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard url.scheme == CloudStreams.scheme || lines.count > 1, !isLive, !savedDownload else { return false }
+        guard SilentStall.watches(url, lines: lines.count), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
@@ -2002,6 +2011,22 @@ import CoreAudio
             }
         }
         #endif
+        #elseif os(tvOS)
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followAirPlaySpeaker() }
+        }
+        #if DEBUG
+        // `-qaAirPlayRoute <seconds>` (more than 1): as if the sound went to an AirPlay speaker that long after the player
+        // was set up, which the simulator can't do.
+        let qaRoute = UserDefaults.standard.double(forKey: "qaAirPlayRoute")
+        if qaRoute > 1 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(qaRoute))
+                Self.qaAirPlayChosen = true
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+            }
+        }
+        #endif
         #endif
         // How warm the device gets while something plays, in the log, so a report of heat says what was on (#1428).
         thermalObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -2217,11 +2242,40 @@ import CoreAudio
     func chooseSecondarySubtitleTrack(_ id: String?) {
         guard let id else {
             externalSubtitles.select(nil, in: .secondary)
+            // Off is a choice too, remembered for this title as the main subtitle's is (#4168).
+            SubtitleChoice.remember(nil, for: subtitleScope, key: SubtitleChoice.secondaryKey)
             return
         }
         guard let track = secondarySubtitleTracks.first(where: { $0.id == id }) else { return }
         externalSubtitles.select(nil, in: .secondary)
         secondarySubtitles.showSecondaryTrack(track, timing: externalSubtitles.secondaryTiming, at: player.currentTime().seconds)
+        SubtitleChoice.remember(secondaryDescription(track), for: subtitleScope, key: SubtitleChoice.secondaryKey)
+    }
+
+    /// A secondary track as the remembered-choice record sees it: its own name, and the language the legible
+    /// group gives the same track when it lists one.
+    private func secondaryDescription(_ track: SubtitleCues.SecondaryTrack) -> TrackLabel.Option {
+        let listed = mediaTracks.legible?.descriptions.first {
+            ($0.title ?? $0.displayName) == track.title || $0.title == track.name
+        }
+        return TrackLabel.Option(displayName: track.title, language: listed?.language, title: track.name)
+    }
+
+    /// The remembered secondary subtitle, restored as the main one is: the same track by name in this title,
+    /// else the first in its language. Only an embedded track — a subtitle file picked for the slot stays the
+    /// viewer's to pick again. Nothing is restored over a choice already made for this episode.
+    private func restoreSecondarySubtitleChoice(scope: String?) {
+        guard secondarySubtitleTrack == nil, externalSubtitles.secondarySelected == nil,
+              case .track(let choice) = SubtitleChoice.preference(for: scope, key: SubtitleChoice.secondaryKey)
+        else { return }
+        let tracks = secondarySubtitleTracks
+        let picked = tracks.first { $0.name == choice.name || $0.title == choice.name }
+            ?? choice.language.flatMap { language in
+                tracks.first { secondaryDescription($0).language == language }
+            }
+        guard let picked else { return }
+        secondarySubtitles.showSecondaryTrack(picked, timing: externalSubtitles.secondaryTiming,
+                                              at: player.currentTime().seconds)
     }
 
     /// The saved subtitle style as the rule AVPlayer lays over every subtitle cue it draws itself.
@@ -3063,6 +3117,7 @@ import CoreAudio
                 if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                     self.externalSubtitles.nativeChosen()
                 }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
             }
         }
     }
@@ -3155,6 +3210,7 @@ import CoreAudio
                            self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
                             self.externalSubtitles.nativeChosen()
                         }
+                        self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
                         if self.audioChoices.isEmpty, UngroupedAudio.trackIDs(item).count <= (self.mediaTracks.audio?.options.count ?? 0) {
                             _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope)
                         }
@@ -3376,9 +3432,10 @@ import CoreAudio
         if let url = playing?.url { CENCStreams.updatePosition(for: url, seconds: pendingResume ?? player.currentTime().seconds) }
         if tick % 5 == 0 { saveHistory() }
         if player.timeControlStatus == .playing { reportToServer(.tick) }
-        let events = item.accessLog()?.events ?? []
+        // Read away from the main thread (`ItemLogReader`, #6517): the last reading, a second old at most.
+        let logs = itemLogs.latest(item)
         let now = Date()
-        var next = Transfer(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
+        var next = Transfer(received: logs?.received ?? 0)
         // A resource-loader stream's bytes never reach the access log.
         let cloud = automatic.flatMap { CloudStreams.transfer(for: $0) ?? Remux.transfer(for: $0) }
         let liveTransfer = Remux.liveTransfer(for: url)
@@ -3395,7 +3452,7 @@ import CoreAudio
         // Prefer the decoded media's own bitrate; single-variant playlists declare none. AVFoundation's
         // average counts a half-fetched segment's bytes against finished durations, so it runs high
         // mid-segment and settles at each boundary: keep the lowest value seen.
-        if let last = events.last {
+        if let last = logs?.last {
             // The access log can report an infinite bitrate (crash d7b70a868820); skip it rather than show it.
             let media = max(0, last.averageVideoBitrate) + max(0, last.averageAudioBitrate)
             let indicated = last.indicatedBitrate
@@ -3404,14 +3461,14 @@ import CoreAudio
             next.required = [current, transfer.required].compactMap { $0 }.min()
         }
         // The Mac plays HLS through a local proxy; name the real server instead.
-        let segmentHost = events.last?.uri.flatMap { URL(string: $0)?.host() }
+        let segmentHost = logs?.last?.uri.flatMap { URL(string: $0)?.host() }
         next.host = segmentHost.flatMap { ["127.0.0.1", "localhost"].contains($0) ? nil : $0 } ?? cloud?.host ?? origin
         if let upstream {
             next.host = upstream.host ?? next.host
             next.httpStatus = upstream.status.flatMap { (400..<600).contains($0) ? $0 : nil }
             next.failure = upstream.failure ?? upstream.status.map { "HTTP \($0)" }
         }
-        if next.failure == nil, let error = item.errorLog()?.events.last, let date = error.date, now.timeIntervalSince(date) < 30 {
+        if next.failure == nil, let error = logs?.error, let date = error.date, now.timeIntervalSince(date) < 30 {
             // The loopback server behind the episode stopped listening: AVPlayer would keep trying it for 30 s.
             if error.errorDomain == NSURLErrorDomain,
                recoverLoopback(error.errorStatusCode, channel: channel, url: url, generation: activeGeneration, fromFailure: false) { return false }
@@ -3520,6 +3577,7 @@ import CoreAudio
         stopRescue()
         #if os(tvOS)
         HDRDisplay.reset()
+        airPlaySpeaker?.cancel(); airPlaySpeaker = nil; airPlayLooked = nil
         #endif
         if playing != nil { ErrorReports.shared.stoppedPlaying() }
         PluginConversionAhead.playbackChanged(false)
@@ -4110,6 +4168,43 @@ extension PlaybackSession {
         }
     }
 
+    /// The sound went to an AirPlay speaker (a HomePod) after the episode was prepared. The route is known only once the
+    /// player's audio session is active, so the first episode after the app opened was checked too early: its MP4
+    /// played as it is, which loses the sound partway on tvOS 27 (#6434, #2072), while later episodes were repackaged.
+    /// The episode opens again repackaged, where it was, as `prepare` would have opened it; so does one playing when
+    /// the speaker is chosen. Once per address: a stream that isn't a plain MP4 file plays on as it is.
+    private func followAirPlaySpeaker() {
+        guard Self.airPlayRoute, airPlaySpeaker == nil, mpv == nil, !isLive, let channel = playing, let address = automatic,
+              airPlayLooked != address, !Remux.isRemuxed(address), !EmbeddedJarHost.isPluginProxy(address),
+              let current = item, player.currentItem === current else { return }
+        airPlayLooked = address
+        let active = generation
+        airPlaySpeaker = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.generation == active { self.airPlaySpeaker = nil } }
+            guard let source = await self.airPlayMP4Source(address, channel: channel) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address else { await source.close(); return }
+            guard let url = try? await Self.remux(source, channel: channel, copyingPicture: true) else { return }
+            guard !Task.isCancelled, self.generation == active, self.automatic == address, self.player.currentItem === current else {
+                Remux.stop(url); return
+            }
+            let position = self.player.currentTime().seconds
+            Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged after the route changed host=\(address.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            // Where it was, and paused if the viewer had paused it, as a reconnect does (`followAirPlay` on the iPhone).
+            let paused = current.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
+            if self.pendingResume == nil, position.isFinite, position > 1 {
+                self.pendingResume = position; self.exactResume = true
+            }
+            self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.detachItem(); self.observation = nil
+            self.automatic = url
+            self.externalSubtitles.playing(url)
+            self.configure(channel, url: url, generation: active)
+            // The drive's stream AVPlayer read until now lets go of its read-ahead; the repackager reads the file itself.
+            if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
+        }
+    }
+
     /// Extensions that name no MP4, whose first bytes aren't worth a request.
     private static let namesNoMP4: Set<String> = ["m3u8", "m3u", "mpd", "ts", "m2ts", "mts", "flv", "mp3", "m4a", "aac", "flac", "wav"]
     #endif
@@ -4628,6 +4723,71 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     }
 }
 #endif
+
+/// An `AVPlayerItem`'s access and error logs, read on a background queue. Both calls wait on the item's own queue, and
+/// while that queue was busy (a large file opening through a local stream) the once-a-second sample held the main
+/// thread there until the system ended the app: "scene-update watchdog transgression", 0x8BADF00D, with the main
+/// thread in `accessLog()` (#6517). The sample now takes the last reading and asks for the next; one read at a time
+/// per item, so a read that waits doesn't pile up others behind it.
+final class ItemLogReader: @unchecked Sendable {
+    struct Reading: Sendable {
+        struct Event: Sendable {
+            let averageVideoBitrate: Double
+            let averageAudioBitrate: Double
+            let indicatedBitrate: Double
+            let uri: String?
+        }
+        struct Failure: Sendable {
+            let date: Date?
+            let errorDomain: String
+            let errorStatusCode: Int
+            let errorComment: String?
+        }
+        /// The bytes of every access log event together.
+        var received: Int64 = 0
+        var last: Event?
+        var error: Failure?
+    }
+
+    private let lock = NSLock()
+    private var item: ObjectIdentifier?
+    private var reading: Reading?
+    private var pending: Set<ObjectIdentifier> = []
+
+    /// `item`'s last reading (nil before its first), and the next one asked for unless one is under way.
+    func latest(_ item: AVPlayerItem) -> Reading? {
+        let id = ObjectIdentifier(item)
+        lock.lock()
+        if self.item != id { self.item = id; reading = nil }
+        let last = reading
+        let starts = pending.insert(id).inserted
+        lock.unlock()
+        guard starts else { return last }
+        nonisolated(unsafe) let item = item
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let next = Self.read(item)
+            lock.lock()
+            if self.item == id { reading = next }
+            pending.remove(id)
+            lock.unlock()
+        }
+        return last
+    }
+
+    private static func read(_ item: AVPlayerItem) -> Reading {
+        let events = item.accessLog()?.events ?? []
+        var reading = Reading(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
+        if let last = events.last {
+            reading.last = .init(averageVideoBitrate: last.averageVideoBitrate, averageAudioBitrate: last.averageAudioBitrate,
+                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri)
+        }
+        if let error = item.errorLog()?.events.last {
+            reading.error = .init(date: error.date, errorDomain: error.errorDomain, errorStatusCode: error.errorStatusCode,
+                                  errorComment: error.errorComment)
+        }
+        return reading
+    }
+}
 
 #if os(tvOS)
 /// Every display mode the player asks for goes through here, so that closing it gives the TV its own mode back

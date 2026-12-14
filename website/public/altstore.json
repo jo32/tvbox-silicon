@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.51",
+          "buildVersion": "90",
+          "date": "2026-12-14",
+          "localizedDescription": "• mpv 播放内核\n• 音乐源移到点播源页面\n• 为插件源设置 Cookie\n• 搜索与 RSS\n• 小说与漫画\n• 静音网站的人机验证\n• 设置与备份\n• 其他修复\n\n• mpv Player Engine\n• Music Sources on the Sources Page\n• Cookies for Sources\n• Search and RSS\n• Novels and Comics\n• Mute a Site's Human Checks\n• Settings and Backups\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-ios.ipa",
+          "size": 236105004,
+          "sha256": "dc99d799bfff40baef2a71e1c6ed016c17e413188d3f0d373403d45d5f423834",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.50",
           "buildVersion": "89",
           "date": "2026-12-13",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.47/Yingxia-1.8.47-ios.ipa",
           "size": 216445024,
           "sha256": "f0744e1fd58c067458530c626f6342a9a5455574f0f2f5ec0f00a63a48aae06a",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.46",
-          "buildVersion": "85",
-          "date": "2026-12-09",
-          "localizedDescription": "• 你自己的音乐服务器\n• 均衡器与音效\n• 歌单与歌词\n• 胡桃木与石墨唱机\n• 其他修复\n\n• Your Own Music Servers\n• Equalizer and Sound Effects\n• Playlists and Lyrics\n• Walnut and Graphite Record Players\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.46/Yingxia-1.8.46-ios.ipa",
-          "size": 215778610,
-          "sha256": "0e67801e71a86b6874d3c8eff5b26b6a9b4a333960201549c1115aceb0fddcea",
           "minOSVersion": "17.0"
         }
       ],

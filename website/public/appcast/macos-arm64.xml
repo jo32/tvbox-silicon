@@ -6,6 +6,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Yingxia</title>
         <item>
+            <title>1.8.51</title>
+            <pubDate>Mon, 14 Dec 2026 01:33:18 +0800</pubDate>
+            <sparkle:version>90</sparkle:version>
+            <sparkle:shortVersionString>1.8.51</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-macos-arm64.dmg" length="271125676" type="application/octet-stream" sparkle:edSignature="7O1aQ2o1R5zapnW6QK5w9/6jMbMEMLRMQp+GhWJ4Lf/tDC9Q7IXGliL/2EUgoGqyGMN+RkeVqJRaMyKkSloIBg=="/>
+            <sparkle:deltas>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.51/Yingxia90-89-arm64.delta" sparkle:deltaFrom="89" length="10975370" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="tVuE24WbTOx+BenLRral/VED3CcslIAwxJwZ4g3+cZY8Fbzb7QCvi0rA/oJLUQNFR4Zm/XyPTm6mtpOmkULgDw=="/>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.51/Yingxia90-88-arm64.delta" sparkle:deltaFrom="88" length="21317314" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="PhFZvCfbsOTXtmYHS7Xf+bAJS52Czg+XuIWFlpKdacio/v+GQg0WI9A3B0OHEhzyXpnVys8i1zvG462jsvwMBw=="/>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.51/Yingxia90-87-arm64.delta" sparkle:deltaFrom="87" length="22174914" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ckac1IyJ8V/OkSm+5b0NB6LgYLDkuHRzTvDLbvBOKuyxLkW28Lz3tgtlliRXAnohQBiYu2PWvAQRU5Q//UyfDw=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.8.50</title>
             <pubDate>Sun, 13 Dec 2026 05:49:35 +0800</pubDate>
             <sparkle:version>89</sparkle:version>
@@ -33,23 +47,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
                 <enclosure url="https://download.getmegaportal.com/yingxia/1.8.49/Yingxia88-85-arm64.delta" sparkle:deltaFrom="85" length="9037286" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Vclz57QLLJ5on8RmrOiR7ioRNa+7sKDcaOWOOwjWXOM6+47EMatx8F+Jss8shNFjW8X7HcLlJVtphFd/nAkDBA=="/>
             </sparkle:deltas>
         </item>
-        <item>
-            <title>1.8.48</title>
-            <pubDate>Sat, 12 Dec 2026 03:08:12 +0800</pubDate>
-            <sparkle:version>87</sparkle:version>
-            <sparkle:shortVersionString>1.8.48</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-macos-arm64.dmg" length="249256347" type="application/octet-stream" sparkle:edSignature="QKpj6rwofNVvWrRVKwnLYzkJer03Aa+REPblAZqTSAk0xrppHFAMum4prjFfhXk3xOXW11laolplG601TKcSCw=="/>
-            <sparkle:deltas>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.48/Yingxia87-86-arm64.delta" sparkle:deltaFrom="86" length="7151054" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="vcxkif2hdobci9z+Mt8M9P6rgsImG19FoTPOxZTs9HCojx98fmJMF3sglfZSfNi2Li1+W2exn8OtwvU1WaAWCQ=="/>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.48/Yingxia87-85-arm64.delta" sparkle:deltaFrom="85" length="8151730" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="yJTfqRtcQiKZ7FpIjHhFkP5eHj9aa3VNmB3gsZFb+v/VbsId4tSMuvsHIljbTq1+RrzpBWObLi4pUnyDP8tOBA=="/>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.48/Yingxia87-84-arm64.delta" sparkle:deltaFrom="84" length="10233366" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="468528" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="MXPdSsoehNHtV++EidFj5y6Jtn0h5Nj3WVnU0vdhg0RgevBCDF5HkmH2bLH4g0eoNrtmEybzSXiGUQ2ez/Z0DA=="/>
-            </sparkle:deltas>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: SwBpK9pnfGQMc+zHm3L7Jh6xhUEDRJyF24+5eHcCckUT5rkmF5oAMSZKR77WxGZ1t3lF6PHX3yoXLIJclUL7DQ==
-length: 6248
+edSignature: ozsqd03t24Zcwj33rvHqC1FP5BBFeUbRoOs5LTnPUemogirfHIT8OGoT2p9qgNIuf1WPXXFrpK18NXTxA+sqCw==
+length: 6250
 -->

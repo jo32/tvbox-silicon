@@ -138,6 +138,20 @@ actor PluginDownloads {
         for file in files where file.pathExtension == "bin" && !kept.contains(file.deletingPathExtension().lastPathComponent) { try? FileManager.default.removeItem(at: file) }
     }
     private var revalidating: Set<URL> = []
+
+    /// The space the stored packages take (`PluginCache`).
+    func diskBytes() -> Int64 {
+        guard let directory else { return 0 }
+        return PluginCache.allocatedBytes(in: directory)
+    }
+
+    /// Deletes the stored packages (`PluginCache`). No plugin runs from these files: the hosts copy what they are given.
+    /// Those in memory stay for their few minutes; each comes down again once they lapse. On the actor, so no save is
+    /// half written when the files go.
+    func clearDisk() {
+        guard let directory, let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for file in files { try? FileManager.default.removeItem(at: file) }
+    }
     /// Whether a copy whose MD5 is `md5` is the plugin at `url`: no MD5 is declared for it, the copy matches, or a fresh
     /// download didn't match the declared one either (`DeclaredChecksums`).
     private func current(_ md5: String, of url: URL, declared: String?, mismatch: String? = nil) -> Bool {

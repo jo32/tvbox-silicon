@@ -1,7 +1,7 @@
 import SwiftUI
 import TVCore
 
-/// The server being added or edited in Music Settings, and signing in to it.
+/// The server being added or edited on Sources › Music › Music Servers, and signing in to it.
 @MainActor @Observable final class MusicServerDraft {
     var name = ""
     var address = ""
@@ -59,13 +59,13 @@ import TVCore
 }
 
 #if os(tvOS)
-/// Music Servers in Music Settings on Apple TV: each server's qualities and Remove; a new one from its address,
+/// Music Servers on Apple TV (Sources › Music): each server's qualities and Remove; a new one from its address,
 /// user name and password, then Connect.
 struct MusicServersSection: View {
     @State private var draft = MusicServerDraft()
     var body: some View {
         let own = MusicOwnModel.shared
-        TVSettingsSection(title: L10n.text("Music Servers"), footer: [draft.message, MusicServerDraft.note].compactMap { $0 }.joined(separator: "\n\n")) {
+        TVSettingsSection(footer: [draft.message, MusicServerDraft.note].compactMap { $0 }.joined(separator: "\n\n")) {
             ForEach(own.servers) { server in
                 TVSettingsAction(title: server.displayName, value: server.quality.name) {
                     var changed = server
@@ -87,7 +87,7 @@ struct MusicServersSection: View {
     }
 }
 #else
-/// Music Servers in Music Settings: each server opens its editor; Add Server opens an empty one.
+/// Music Servers (Sources › Music): each server opens its editor; Add Server opens an empty one.
 struct MusicServersSection: View {
     @State private var editing: MusicServerDraft?
     var body: some View {
@@ -121,8 +121,6 @@ struct MusicServersSection: View {
                     editing = MusicServerDraft(MusicOwnModel.shared.servers.first)
                 }
                 #endif
-        } header: {
-            Text(L10n.text("Music Servers"))
         } footer: {
             Text(MusicServerDraft.note)
         }
@@ -206,7 +204,7 @@ struct MusicServerEditor: View {
     }
 }
 
-/// Local Music in Music Settings: the folders indexed, Add Folder and Rescan.
+/// Local Music (Sources › Music): the folders indexed, Add Folder and Rescan.
 struct MusicLocalFoldersSection: View {
     @State private var picking = false
     @State private var failure: String?
@@ -246,11 +244,103 @@ struct MusicLocalFoldersSection: View {
                 }
             }
             if let failure { Text(failure).font(.caption).foregroundStyle(Brand.amber) }
-        } header: {
-            Text(L10n.text("Local Music"))
         } footer: {
             Text(MusicLocalView.emptyMessage)
         }
     }
 }
 #endif
+
+// MARK: Music on the Sources page
+
+/// Where songs come from, each a page off Sources › Music with the app's other sources. They were sections of Music
+/// Settings, which now only links to Sources (`MusicSettingsView.openSources`).
+enum MusicSourceKind: String, CaseIterable, Identifiable {
+    case lx, extensions, spiders, servers, local
+    var id: String { rawValue }
+
+    /// The kinds this device has: Apple TV has no folders of its own.
+    static var shown: [MusicSourceKind] {
+        #if os(tvOS)
+        [.lx, .extensions, .spiders, .servers]
+        #else
+        allCases
+        #endif
+    }
+
+    var title: String {
+        switch self {
+        case .lx: L10n.text("LX Music Sources")
+        case .extensions: L10n.text("Music Extensions")
+        case .spiders: L10n.text("Spider Sources")
+        case .servers: L10n.text("Music Servers")
+        case .local: L10n.text("Local Music")
+        }
+    }
+    /// The row's Kubai artwork on the Sources page (Assets.xcassets/Kubai).
+    var icon: String {
+        switch self {
+        case .lx: "k-music-pink"
+        case .extensions: "k-package-purple"
+        case .spiders: "k-playlist-indigo"
+        case .servers: "k-server-teal"
+        case .local: "k-folder-blue"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .lx: .pink
+        case .extensions: .purple
+        case .spiders: .indigo
+        case .servers: .teal
+        case .local: .blue
+        }
+    }
+    /// One line under the page's title: what this kind of source does.
+    var subtitle: String {
+        switch self {
+        case .lx: L10n.text("Scripts that find a song's audio when the channels can't.")
+        case .extensions: L10n.text("Scripts with their own charts, playlists and search.")
+        case .spiders: L10n.text("Sources from your subscriptions, used for music.")
+        case .servers: L10n.text("Your own music on Navidrome and other Subsonic servers.")
+        case .local: L10n.text("Music files in folders on this device.")
+        }
+    }
+    /// The page's symbol on Apple TV.
+    var symbol: String {
+        switch self {
+        case .lx: "music.note"
+        case .extensions: "puzzlepiece.extension.fill"
+        case .spiders: "ant.fill"
+        case .servers: "server.rack"
+        case .local: "folder.fill"
+        }
+    }
+}
+
+/// One kind of music source on its own page. On iPhone, iPad and Mac LX Music sources and music extensions are cards
+/// with their own pages and an Add sheet; Apple TV keeps its settings list.
+struct MusicSourcesPage: View {
+    let kind: MusicSourceKind
+    var body: some View {
+        SettingsPage(title: kind.title, symbol: kind.symbol, subtitle: kind.subtitle, glassCards: true) {
+            switch kind {
+            #if os(tvOS)
+            case .lx: MusicLXSourcesSection()
+            case .extensions: MusicExtensionsSection()
+            #else
+            case .lx: MusicLXSourcesPageContent()
+            case .extensions: MusicExtensionsPageContent()
+            #endif
+            case .spiders: MusicSpiderSourcesSection()
+            case .servers: MusicServersSection()
+            case .local:
+                #if os(tvOS)
+                EmptyView()
+                #else
+                MusicLocalFoldersSection()
+                #endif
+            }
+        }
+    }
+}
