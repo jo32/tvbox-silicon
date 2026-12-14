@@ -1,4 +1,7 @@
-// A small argument parser: `--name value`, `--name=value`, boolean flags and repeated options.
+// A small argument parser: fixed-parameter commands pass maxPositional so an extra
+// argument errors instead of being silently ignored (`check good.json missing.json`
+// checked only the first file and still exited green; `update chek` fell through to
+// a real install). `--name value`, `--name=value`, boolean flags and repeated options.
 // A value option never swallows the next option: `update --version --check` used to take
 // "--check" as the version and drop the check flag, so a forgotten value could turn a
 // check-only run into one that writes or installs. A value that really starts with a dash
@@ -37,5 +40,9 @@ export function parse(argv, spec = {}) {
         if (repeated.has(name)) (options[name] ??= []).push(value);
         else options[name] = value;
     }
+    if (spec.maxPositional !== undefined && positional.length > spec.maxPositional)
+        throw new Error(spec.maxPositional === 0
+            ? `unexpected argument: ${positional[0]}`
+            : `unexpected extra argument: ${positional[spec.maxPositional]}`);
     return { options, positional };
 }
