@@ -50,7 +50,7 @@ struct MusicPlaylistMenu: View {
                 store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
                 done?()
             } label: {
-                Label(L10n.text("New Playlist…"), systemImage: "plus")
+                Label(L10n.text("New Playlist…"), menuIcon: "plus")
             }
             ForEach(store.playlists.playlists.filter { $0.id != excluding && $0.id != moving }) { playlist in
                 Button {
@@ -65,13 +65,13 @@ struct MusicPlaylistMenu: View {
                         }
                     }
                     done?()
-                } label: { Label(playlist.name, systemImage: "music.note.list") }
+                } label: { Label(playlist.name, menuIcon: "music.note.list") }
             }
         } label: {
             if moving != nil {
-                Label(L10n.text("Move to Playlist"), systemImage: "arrowshape.turn.up.right")
+                Label(L10n.text("Move to Playlist"), menuIcon: "arrowshape.turn.up.right")
             } else {
-                Label(L10n.text("Add to Playlist"), systemImage: "text.badge.plus")
+                Label(L10n.text("Add to Playlist"), menuIcon: "text.badge.plus")
             }
         }
     }
@@ -212,12 +212,12 @@ struct MusicPlaylistsView: View {
                     .contextMenu {
                         // In the order its page shows (#6236).
                         Button { store.music.play(MusicQueue(tracks: playlist.tracks(in: store.playlists.order(for: playlist.id)), start: 0, source: playlist.name)) } label: {
-                            Label(L10n.text("Play"), systemImage: "play.fill")
+                            Label(L10n.text("Play"), menuIcon: "play.fill")
                         }
                         .disabled(playlist.tracks.isEmpty)
-                        Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(playlist.id)) } label: { Label(L10n.text("Rename"), systemImage: "pencil") }
+                        Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(playlist.id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                         Divider()
-                        Button(role: .destructive) { store.playlists.delete(playlist.id) } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                        Button(role: .destructive) { store.playlists.delete(playlist.id) } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     }
                 }
             }
@@ -391,9 +391,9 @@ struct MusicPlaylistView: View {
                     // The page's order (#6236): the playlist's own, or the songs added last first. Adding still puts
                     // songs at the end; this only changes how the page lists and plays them.
                     Picker(selection: Binding(get: { store.playlists.order(for: id) }, set: { store.playlists.setOrder($0, for: id) })) {
-                        ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                        ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
                     } label: {
-                        Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("music.playlist.order")
@@ -402,18 +402,18 @@ struct MusicPlaylistView: View {
                         Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
                     }
                     .disabled(tracks.isEmpty)
-                    Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), systemImage: "pencil") }
+                    Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                     #if !os(tvOS)
                     // The playlist's own photo (#3552): asked for as the reader asks for its background.
                     Divider()
                     Button { choosingPhoto = true } label: {
-                        Label(L10n.text(MusicPlaylistArtwork.exists(id: id) ? "Change Image…" : "Choose Image…"), systemImage: "photo")
+                        Label(L10n.text(MusicPlaylistArtwork.exists(id: id) ? "Change Image…" : "Choose Image…"), menuIcon: "photo")
                     }
                     if MusicPlaylistArtwork.exists(id: id) {
                         Button(role: .destructive) {
                             MusicPlaylistArtwork.remove(id: id)
                             artworkRevision += 1
-                        } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+                        } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                     }
                     #endif
                     Divider()
@@ -421,11 +421,11 @@ struct MusicPlaylistView: View {
                     // Asked again in a menu, not a dialog: one on a pushed page hangs tvOS 27 (#272).
                     Menu {
                         Button(role: .destructive) { store.playlists.delete(id); dismiss() } label: {
-                            Label(L10n.text("Delete Playlist"), systemImage: "trash")
+                            Label(L10n.text("Delete Playlist"), menuIcon: "trash")
                         }
-                    } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                    } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     #else
-                    Button(role: .destructive) { deleting = true } label: { Label(L10n.text("Delete Playlist"), systemImage: "trash") }
+                    Button(role: .destructive) { deleting = true } label: { Label(L10n.text("Delete Playlist"), menuIcon: "trash") }
                     #endif
                 } label: {
                     Label(L10n.text("More"), systemImage: "ellipsis").labelStyle(.iconOnly)

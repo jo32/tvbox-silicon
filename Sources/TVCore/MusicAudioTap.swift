@@ -147,6 +147,8 @@ public final class MusicAudioTap: @unchecked Sendable {
     private var readable = false
     /// Whether AVFoundation ran the tap (prepare was called): it doesn't for HLS.
     public private(set) var prepared = false
+    /// The sound after a seek, for `FlacLanding`.
+    public let landing = MusicLandingProbe()
 
     public init(processor: MusicSoundProcessor, measuresLoudness: Bool) {
         self.processor = processor
@@ -178,12 +180,14 @@ public final class MusicAudioTap: @unchecked Sendable {
         listener?.prepare(format)
         meter?.prepare(rate: rate, channels: channels)
         processor.prepare(rate: rate, channels: channels)
+        landing.prepare(rate: rate)
         prepared = true
     }
 
     /// The audio thread's part: never waits for the lock; a buffer that finds it taken skips the level meter.
     fileprivate func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, start: Double) {
         guard readable, frames > 0 else { return }
+        landing.add(list, frames: frames, start: start)
         let taken = shared.withLockIfAvailable { ($0.listener, $0.measures) }
         if let listener = taken?.0 { listener.add(list, frames: frames, start: start) }
         if taken?.1 ?? true, let meter { meter.add(UnsafePointer(list), frames: frames) }

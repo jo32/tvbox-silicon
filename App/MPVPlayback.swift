@@ -60,6 +60,8 @@ final class MPVPlayback {
     @ObservationIgnored private let opened = Date()
     @ObservationIgnored private var ended = false
     @ObservationIgnored private var seekStarted: Date?
+    /// Settings › Subtitle Style changing while the file plays (`applySubtitleStyle`).
+    @ObservationIgnored private var styleObserver: NSObjectProtocol?
 
     /// Whether files the repackager would convert to SDR play in mpv. `-qaEngine av` keeps them on AVPlayer, to compare.
     static var enabled: Bool {
@@ -91,6 +93,10 @@ final class MPVPlayback {
         player.setProperty("speed", String(speed))
         player.setProperty("volume", String(Int((volume * 100).rounded())))
         player.setProperty("mute", muted ? "yes" : "no")
+        applySubtitleStyle()
+        styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applySubtitleStyle() }
+        }
         for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
         player.observe("duration")
         player.observeText("track-list")
@@ -117,6 +123,7 @@ final class MPVPlayback {
 
     func stop() {
         clock?.cancel(); clock = nil
+        if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         guard let player else { return }
         Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
         player.stop()
@@ -151,6 +158,12 @@ final class MPVPlayback {
     func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no") }
     /// Seconds the file's subtitles wait (`SubtitleDelay`); negative shows them early.
     func setSubtitleDelay(_ seconds: Double) { player?.setProperty("sub-delay", String(seconds)) }
+    /// The file's own subtitles in the saved Subtitle Style (#6691): mpv draws them, so the size, colour, edge and place
+    /// chosen there reach it only as its properties. Written without waiting, so safe before the first frame.
+    private func applySubtitleStyle() {
+        guard let player else { return }
+        for property in SubtitleStyle.load().mpvProperties { player.setProperty(property.name, property.value) }
+    }
 
     private func handle(_ event: MPVPlayer.Event) {
         guard let player else { return }
@@ -467,6 +480,6 @@ struct PlayerEngineMenu: View {
                 ForEach(PlayerEngine.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.inline)
-        } label: { Label(L10n.text("Player Engine"), systemImage: "cpu") }
+        } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
     }
 }
