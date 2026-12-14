@@ -55,6 +55,12 @@ struct FeedView: View {
     }
     private var scopedAddresses: Set<URL> { Set(scopedFeeds.map(\.address)) }
     private var scopedUnread: Int { scopedFeeds.reduce(0) { $0 + ($1.unread ?? 0) } }
+    /// The picker says when a filter is narrowing All Feeds, and counts only the feeds it keeps.
+    private var allFeedsTitle: String {
+        let base = activeFilter == .all ? L10n.text("All Feeds")
+            : L10n.text("All Feeds") + " · " + activeFilter.title
+        return pickerTitle(base, unread: scopedUnread)
+    }
 
     /// The chosen feed's articles, or the newest across every feed: `FeedStore` reads them for the list on screen.
     private var shown: [FeedArticle] { store.articles }
@@ -162,8 +168,9 @@ struct FeedView: View {
         .onChange(of: store.feeds) { _, feeds in
             if let selected, !feeds.contains(where: { $0.address == selected }) { self.selected = nil }
         }
-        // The filter narrows the articles themselves, not only the picker: picking one re-reads the list.
-        .task(id: activeFilter) {
+        // The filter narrows the articles themselves, not only the picker: picking one, or a feed
+        // entering or leaving its scope, re-reads the list.
+        .task(id: selected == nil ? scopedAddresses : nil) {
             guard selected == nil else { return }
             await store.show(nil, among: scopedAddresses, excludingOff: activeFilter == .all)
         }
@@ -199,9 +206,9 @@ struct FeedView: View {
         Menu {
             Button { selected = nil } label: {
                 if selected == nil {
-                    Label(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount), menuIcon: "checkmark")
+                    Label(allFeedsTitle, menuIcon: "checkmark")
                 } else {
-                    Text(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount))
+                    Text(allFeedsTitle)
                 }
             }
             .accessibilityIdentifier("feed.all")
@@ -215,7 +222,7 @@ struct FeedView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(selectedFeed.map(pickerTitle) ?? pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount))
+                Text(selectedFeed.map(pickerTitle) ?? allFeedsTitle)
                     .lineLimit(1)
                 Image(systemName: "chevron.down").imageScale(.small)
             }
