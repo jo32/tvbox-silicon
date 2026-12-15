@@ -235,3 +235,53 @@ struct PlaybackFailureTests {
         #expect(PlaybackFailure.describe(error("AVFoundationErrorDomain", -11828)).allowsAutomaticLineSwitch)
     }
 }
+
+struct PlaybackSourceFallbackTests {
+    private let origin = URL(string: "https://example.com/config.json")!
+
+    private func context(name: String, sourceKey: String, videoName: String = "Show", year: String? = nil) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: origin, sourceKey: sourceKey, sourceName: "Source",
+                               videoID: "v1", videoName: videoName, episodeID: "e1", episodeName: name,
+                               episodeFlag: "line", year: year)
+    }
+
+    @Test func neverRetriesASourceAndStopsAtItsLimit() {
+        var fallback = PlaybackSourceFallback()
+        fallback.track(context(name: "第1集", sourceKey: "a", year: "2024"))
+        #expect(!fallback.allows("a"))
+        #expect(fallback.claim("b"))
+        #expect(!fallback.claim("b"))
+        #expect(fallback.claim("c"))
+        #expect(fallback.claim("d"))
+        #expect(!fallback.canAttempt)
+        #expect(!fallback.allows("e"))
+        #expect(!fallback.claim("e"))
+    }
+
+    @Test func keepsItsBudgetAcrossSourcesForTheSameEpisode() {
+        var fallback = PlaybackSourceFallback()
+        fallback.track(context(name: "第1集", sourceKey: "a", year: "2024"))
+        #expect(fallback.claim("b"))
+        // The new source spells the title differently, but the names still overlap.
+        fallback.track(context(name: "第01集", sourceKey: "b", videoName: "Show 2024", year: "2024"))
+        #expect(!fallback.allows("a"))
+        #expect(!fallback.allows("b"))
+        #expect(fallback.claim("c"))
+        #expect(fallback.claim("d"))
+        #expect(!fallback.canAttempt)
+    }
+
+    @Test func resetsForAnotherEpisodeOrYear() {
+        var fallback = PlaybackSourceFallback()
+        fallback.track(context(name: "第1集", sourceKey: "a", year: "2024"))
+        #expect(fallback.claim("b"))
+        fallback.track(context(name: "第2集", sourceKey: "b", year: "2024"))
+        #expect(fallback.allows("a"))
+        #expect(fallback.claim("a"))
+        fallback.track(context(name: "第2集", sourceKey: "a", year: "2025"))
+        #expect(fallback.allows("b"))
+        fallback.reset()
+        #expect(fallback.canAttempt)
+        #expect(fallback.allows("a"))
+    }
+}
