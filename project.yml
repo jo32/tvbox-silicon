@@ -60,6 +60,39 @@ targetTemplates:
         buildPhase: resources
     dependencies:
       - package: TVCore
+      # AetherEngine, the third player engine (Docs/aether-engine.md): embedded, never linked. The app loads YXAether
+      # at run time (App/AetherEngineLoader.swift); the AetherLib frameworks are its own FFmpeg.
+      # Scripts/build-apple-aether.sh makes them.
+      - framework: Vendor/Aether/Frameworks/YXAether.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavcodec.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavfilter.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavformat.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavutil.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibdav1d.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswresample.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswscale.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzimg.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzvbi.xcframework
+        embed: true
+        link: false
     info:
       path: Config/Info-${target_name}.plist
       properties:

@@ -84,6 +84,7 @@ Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
 Scripts/build-apple-sherpa-onnx.sh
 Scripts/build-apple-mpv.sh
+Scripts/build-apple-aether.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
