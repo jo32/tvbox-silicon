@@ -9,6 +9,10 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
     case avPlayer = "avplayer"
     /// mpv for every file the app repackages (MKV and the other formats AVPlayer can't open itself).
     case mpv
+    /// AetherEngine for every file the app repackages (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
+    /// decodes and AVFoundation shows it, so Dolby Vision, HDR and Atmos keep the system's own handling. Only where
+    /// the YXAether framework runs (iOS and tvOS 17.4, every Mac): the app's `PlayerEngine.offered`.
+    case aether
 
     public static let key = "player.engine"
 
@@ -22,6 +26,7 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
         case .automatic: L10n.text("Automatic")
         case .avPlayer: "AVPlayer"
         case .mpv: "mpv"
+        case .aether: "AetherEngine"
         }
     }
 }

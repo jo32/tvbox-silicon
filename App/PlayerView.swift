@@ -222,7 +222,7 @@ struct PlaybackView: View {
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
                                  onReadyForDisplay: { session.setDisplayReady($0) },
-                                 mpvLayer: session.mpv?.layer, mpvAudio: session.mpv?.audioTracks ?? [],
+                                 mpvLayer: session.mpv?.layer, mpvEngineView: session.mpv?.engineView, mpvAudio: session.mpv?.audioTracks ?? [],
                                  mpvSubtitles: session.mpv?.subtitleTracks ?? [],
                                  mpvSubtitle: session.externalSubtitles.selected == nil ? session.mpv?.selectedSubtitle : nil,
                                  chooseMPVAudio: { session.chooseMPVAudio($0) }, chooseMPVSubtitle: { session.chooseMPVSubtitle($0) },
@@ -1568,6 +1568,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// While mpv plays the file (`PlaybackSession.mpv`): its picture, under AVKit's controls, and its subtitle and
     /// audio tracks for the bar's menus (the AVPlayer item is only a stand-in, with none of its own).
     var mpvLayer: AVSampleBufferDisplayLayer? = nil
+    /// AetherEngine's picture when it plays in mpv's place (`MPVPlayback.engineView`).
+    var mpvEngineView: UIView? = nil
     var mpvAudio: [MPVTrack] = []
     var mpvSubtitles: [MPVTrack] = []
     /// The subtitle playing; nil: Off, or a subtitle file.
@@ -1786,7 +1788,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             coordinator.mpvView?.removeFromSuperview()
             coordinator.mpvView = nil
             if let mpvLayer, let container = controller.contentOverlayView {
-                let view = MPVLayerView(layer: mpvLayer)
+                let view = MPVLayerView(layer: mpvLayer, engineView: mpvEngineView)
                 view.isUserInteractionEnabled = false
                 view.frame = container.bounds
                 view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -2069,7 +2071,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         if !live {
             let chooseEngine = chooseEngine, engine = PlayerEngine.current
             more.append(UIMenu(title: L10n.text("Player Engine") + " · " + engine.title, image: MenuIcon.uiImage("cpu"),
-                               children: PlayerEngine.allCases.map { option in
+                               children: PlayerEngine.offered.map { option in
                 UIAction(title: option.title, state: option == engine ? .on : .off) { _ in chooseEngine(option) }
             }))
         }

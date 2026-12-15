@@ -5071,17 +5071,18 @@ extension PlaybackSession {
         guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
         mpvByChoice = !converts
         stopMPV()
-        let playback = MPVPlayback()
+        // Player Engine set to AetherEngine: every file the repackager opens plays there; otherwise mpv.
+        let playback = MPVPlayback(engine: PlayerEngine.effective == .aether ? .aether : .mpv)
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        Diagnostics.shared.record(.info, "player", "engine=mpv hdr-to-sdr resume=\(Int(start ?? 0))s")
+        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(converts ? "hdr-to-sdr" : "chosen") resume=\(Int(start ?? 0))s")
         do {
             try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
                                volume: player.volume, muted: player.isMuted)
         } catch {
-            Diagnostics.shared.failure("mpv", "start", error)
-            fallBackFromMPV(channel, reason: "\(error)", generation: active)
+            Diagnostics.shared.failure(playback.engine.rawValue, "start", error)
+            fallBackFromMPV(channel, reason: "\(error)", generation: active, engine: playback.engine)
             return true
         }
         mpv = playback
@@ -5117,7 +5118,7 @@ extension PlaybackSession {
             self.releaseSound()
             self.countPlay(.started)
             let waited = Date().timeIntervalSince(self.openedAt)
-            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=mpv")
+            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=\(playback.engine.rawValue)")
         }
         #if DEBUG
         // `-qaMPVSeeks 30,-20,40`: those skips, 8 seconds apart, through the same path as the remote's.
@@ -5269,24 +5270,31 @@ extension PlaybackSession {
     /// Whether `engine` would play the episode in the other engine: a file mpv can't take (HLS, MP4 AVPlayer opens
     /// itself) stays with AVPlayer, and Automatic keeps whichever already plays it for its own reason.
     private func changesEngine(to engine: PlayerEngine) -> Bool {
-        if mpv != nil {
-            return engine == .avPlayer || (engine == .automatic && mpvByChoice)
+        if let mpv {
+            switch engine {
+            case .avPlayer: return true
+            // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
+            case .automatic: return mpvByChoice || mpv.engine != .mpv
+            case .mpv, .aether: return mpv.engine != engine
+            }
         }
         guard let url = automatic, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
         switch engine {
         case .avPlayer: return false
         case .mpv: return true
+        case .aether: return AetherEngineLoader.isAvailable
         case .automatic: return !mpvFailed && Remux.convertsHDRPicture(url)
         }
     }
 
     /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.
-    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID) {
+    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID, engine failed: PlayerEngine? = nil) {
         let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
+        let engine = failed ?? mpv?.engine ?? .mpv
         stopMPV()
         mpvFailed = true
-        retrying(via: "mpv-av")
-        Diagnostics.shared.record(.warning, "player", "mpv failed, converting with avplayer: \(reason)")
+        retrying(via: engine == .aether ? "aether-av" : "mpv-av")
+        Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with avplayer: \(reason)")
         if let resume { pendingResume = resume }
         sampler?.cancel(); sampler = nil
         preparation = Task { [weak self] in
