@@ -214,7 +214,7 @@ export default {
     #expect(plain["none"]?.string == "")
 }
 
-/// Answers every request with its Cookie header.
+/// Answers every request with its Cookie header. `/set` also sets the cookie `redirectModes=1`, `/clear` removes it.
 private final class CookieEchoServer: @unchecked Sendable {
     private let listener: NWListener
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
@@ -230,7 +230,10 @@ private final class CookieEchoServer: @unchecked Sendable {
                 let lines = String(decoding: request ?? Data(), as: UTF8.self).components(separatedBy: "\r\n")
                 let cookie = lines.first { $0.lowercased().hasPrefix("cookie:") }.map { String($0.dropFirst("cookie:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
                 let body = Data(cookie.utf8)
-                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                let path = lines.first?.split(separator: " ").dropFirst().first ?? ""
+                let setCookie = path.hasPrefix("/set") ? "Set-Cookie: redirectModes=1; Path=/\r\n"
+                    : path.hasPrefix("/clear") ? "Set-Cookie: redirectModes=; Max-Age=0; Path=/\r\n" : ""
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\(setCookie)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(header.utf8) + body, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
             }
         }
@@ -254,4 +257,36 @@ private final class CookieEchoServer: @unchecked Sendable {
     // A cookie set through the redirect-following session must be there for the redirect-stopping one.
     #expect(ScriptHTTP.following.configuration.httpCookieStorage != nil)
     #expect(ScriptHTTP.following.configuration.httpCookieStorage === ScriptHTTP.stopping.configuration.httpCookieStorage)
+}
+
+/// A cookie an answer set reaches the next request whichever way either handles redirects: requests that stop at
+/// redirects and requests that follow them share the default cookie store, as a named jar's two sessions do.
+@Test func defaultRequestsShareCookiesAcrossRedirectModes() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            req(base + 'set', { redirect: 0 });
+            const followed = req(base + 'echo').content;
+            req(base + 'set');
+            const stopped = req(base + 'echo', { redirect: 0 }).content;
+            req(base + 'clear', { redirect: 0 });
+            req(base + 'clear');
+            return JSON.stringify({ class: [], list: [], checks: { followed, stopped } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/redirect-modes.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["followed"]?.string == "redirectModes=1")
+    #expect(checks["stopped"]?.string == "redirectModes=1")
 }
