@@ -138,7 +138,7 @@ public struct OfficialDanmakuCatalog: Sendable {
             guard !tracks.isEmpty else { return nil }
             let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
             let id = stableID ?? "iqiyi-result-\(index)"
-            guard seen.insert((stableID ?? "") + "|" + CatalogDanmakuMatcher.normalized(title) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "") + "|" + tracks.map { String($0.number) + ":" + $0.page }.joined(separator: ",")).inserted else { return nil }
+            guard seen.insert((stableID ?? "") + "|" + CatalogDanmakuMatcher.normalized(title) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "") + "|" + tracks.map { String($0.number) + ":" + ($0.page?.absoluteString ?? "") }.joined(separator: ",")).inserted else { return nil }
             return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks)
         }
         let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: DanmakuService.titleMatchingMode(),
