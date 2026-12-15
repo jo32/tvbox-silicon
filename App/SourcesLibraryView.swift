@@ -137,8 +137,10 @@ struct SourcesLibraryView: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
-        // the list rebuilt at the top (#3638).
-        .modifier(KeepsScrollPosition())
+        // the list rebuilt at the top (#3638). The filter is the identity of the list's content: switching it
+        // (a chip, or Music Sources arriving on the Music section) rebuilds a different, often shorter list, so
+        // the remembered offset must reset rather than blank the page (#6601).
+        .modifier(KeepsScrollPosition(resetKey: filterKey))
         #if os(iOS)
         // Refresh All, which the banner no longer carries.
         .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
@@ -184,6 +186,18 @@ struct SourcesLibraryView: View {
             #if !os(tvOS)
             sourceQuery = ""
             #endif
+        }
+        // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
+        // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
+        // offset; past the end of the shorter content that shows a blank page. Bring the always-present top
+        // anchor back into view on the next frame, after the filtered sections have laid out — no fixed timer.
+        // iOS 18+ is handled by KeepsScrollPosition's resetKey below: calling proxy.scrollTo alongside its
+        // scrollPosition binding is exactly what scrolled the page out of view in the first place, so skip it there.
+        .onChange(of: filterKey) { _, _ in
+            if #available(iOS 18, macOS 15, tvOS 18, *) { return }
+            Task { @MainActor in
+                proxy.scrollTo("library.top", anchor: .top)
+            }
         }
         }
         .screenBackdrop()
@@ -2840,6 +2854,14 @@ struct KeepsScrollPosition: ViewModifier {
     /// showed the list a few rows from where it was left (#5440). The offset moves with it instead.
     var lead: Lead?
 
+    /// The identity of the content the offset belongs to. This modifier remembers a raw offset, so when the content
+    /// is rebuilt into a different, shorter shape that offset no longer refers to the same place: opening the Sources
+    /// page on its Music section shrinks a long list to one section, and the remembered offset scrolled everything out
+    /// of view and left a blank page even after #6622 stopped the id-based scroll (#6601). When this key changes the
+    /// offset is meaningless, so the page returns to the top instead of reusing it. Returning without a change keeps
+    /// the position (#3638, #5440). Pages whose content never reshapes can leave this nil.
+    var resetKey: String?
+
     struct Lead: Equatable {
         /// What the height belongs to (the group shown): another one's is not a change to make up for.
         var id: String
@@ -2847,12 +2869,13 @@ struct KeepsScrollPosition: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead)) } else { content }
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead, resetKey: resetKey)) } else { content }
     }
 
     @available(iOS 18, macOS 15, tvOS 18, *)
     private struct Kept: ViewModifier {
         let lead: Lead?
+        let resetKey: String?
         @State private var position = ScrollPosition()
         /// Where the page is scrolled to, kept out of the view's state: it changes on every frame of a scroll.
         @State private var scrolled = Scrolled()
@@ -2867,6 +2890,13 @@ struct KeepsScrollPosition: ViewModifier {
                 .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) } action: { _, new in
                     scrolled.inset = new.x
                     scrolled.offset = new.y
+                }
+                .onChange(of: resetKey) { old, new in
+                    // The list was rebuilt into different content: the remembered offset pointed into the old shape.
+                    // Top is always valid, so land there rather than scroll the new, shorter content off screen.
+                    guard let old, let new, old != new else { return }
+                    scrolled.offset = 0
+                    position = ScrollPosition()
                 }
                 .onChange(of: lead) { old, new in
                     // Only once the summary is out of sight: at the top of the page it grows in view, as it should.

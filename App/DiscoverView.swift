@@ -1038,6 +1038,10 @@ private struct DiscoverHeroBackground: View {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
                             let candidates = [details?.backdrop, item.backdrop, item.poster]
+                            #elseif os(macOS)
+                            // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
+                            // whole picture shows instead of a portrait poster cropped to its middle (#6795).
+                            let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
                             #else
                             let candidates = [details?.heroPoster, item.poster]
                             #endif
