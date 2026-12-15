@@ -12,7 +12,7 @@ SearchTitleGroups.group(hits, id: \.id, name: \.name, year: \.year, note: \.note
 @Test func copiesOfOneWorkMakeOneGroup() {
 let result = groups([
 Hit(id: "a", name: "凡人修仙传"),
-Hit(id: "b", name: "凡人修仙傳"),
+Hit(id: "b", name: "凡人修仙傳 4K高码"),
 Hit(id: "c", name: "凡人 修仙传 [国语]"),
 Hit(id: "d", name: "凡人修仙传 第二季"),
 Hit(id: "e", name: "完全不同"),
@@ -49,7 +49,7 @@ Hit(id: "button", name: "设置", folder: true),
 Hit(id: "one", name: "甲"),
 Hit(id: "hd", name: "乙 1080P"),
 Hit(id: "many1", name: "丙"),
-Hit(id: "many2", name: "丙"),
+Hit(id: "many2", name: "丙 4K"),
 Hit(id: "eps", name: "丁", note: "全40集"),
 ])
 #expect(result.map { $0.items[0].id} == ["many2", "hd", "eps", "one", "button"])
@@ -113,7 +113,7 @@ let later = groups([Hit(id: "a", name: "X", year: "2020"), Hit(id: "b", name: "X
 }
 
 @Test func qualityHintsReadCommonTags() {
-#expect(VideoQualityHint.label("凡人修仙传") == "4K")
+#expect(VideoQualityHint.label("凡人修仙传 4K高码") == "4K")
 #expect(VideoQualityHint.label("X 2160p HDR10") == "4K HDR")
 #expect(VideoQualityHint.label("蓝光") == "1080P")
 #expect(VideoQualityHint.label("更新至20集") == nil)
