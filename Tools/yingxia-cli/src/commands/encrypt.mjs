@@ -25,7 +25,7 @@ Point the source's "api" at the new file; nothing else in the subscription chang
   --check               show what private scripts hold (language, key) without encrypting
 
 With --subscription, local .py/.js files are sealed beside the output subscription (or in --out-dir), and remote
-script addresses are downloaded and sealed there too; native, JAR, CatPaw and already-private sources are left out.
+script addresses are downloaded and sealed there too; native, JAR (including bare `csp_` class names), CatPaw and already-private sources are left out.
 Upload the encrypted files with the new subscription; keep the plain sources, since a private script can't be opened
 again. Test the plain files first (yingxia run, yingxia check): the CLI can't run private scripts.
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
@@ -76,6 +76,10 @@ function sourceOf(site, origin) {
     if (!api || /\.yx(py|js)(\?|$)/i.test(api)) return null;
     let reference = api;
     if (/^py_/i.test(api) && typeof site.ext === 'string' && site.ext.trim()) reference = site.ext.trim();
+    // A bare class name (`csp_X`, no path and no suffix) names a class inside a JAR, not a script file:
+    // resolving it as a file beside the subscription crashes the whole run with ENOENT. Leave it as it is.
+    // (`py_` above is the one bare name that does name a script, through `ext`.)
+    else if (/^[A-Za-z_$][\w$]*$/.test(api)) return null;
     let url;
     try { url = toURL(reference, origin); } catch { return null; }
     const name = decodeURIComponent(url.pathname);
