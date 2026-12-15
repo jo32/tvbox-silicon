@@ -1313,6 +1313,8 @@
 "Talk" = "脫口秀";
 
 "Edit Layout" = "編輯版面";
+"Auto Search Sources" = "自動搜尋片源";
+"When off, a title's page waits for Search Sources before searching your sources." = "關閉後，影片詳細頁會等你點按「搜尋片源」後才搜尋你的來源。";
 "Featured Titles" = "精選影片";
 "Featured Collections" = "精選專題";
 "People" = "人物";
