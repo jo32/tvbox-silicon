@@ -379,6 +379,41 @@ private func temporaryCache() -> SubtitleResourceCache {
     }
 }
 
+/// A pick belongs to the file, not to the folder or show that shares its scope (#6044).
+@Suite struct SubtitleFileChoiceTests {
+    @Test func picksAreKeptPerEpisode() throws {
+        let name = "SubtitleFileChoiceTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let first = candidate("s", "ep1"), second = candidate("s", "ep2")
+
+        SubtitleFileChoiceStore.remember(first, for: "show", episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(second, for: "show", episode: "ep2", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == first)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == second)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "other", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == nil)
+    }
+
+    @Test func olderTitleWidePicksStillApply() throws {
+        let name = "SubtitleFileChoiceFallbackTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let shared = candidate("s", "show")
+
+        SubtitleFileChoiceStore.remember(shared, for: "show", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == shared)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == shared)
+
+        // Off on one episode hides the title's pick there without deleting it elsewhere.
+        SubtitleFileChoiceStore.remember(nil, for: "show", episode: "ep1", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == shared)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
+    }
+}
+
 /// The built-in sources against their real APIs, without a valid key: each must reach its API through the sandbox
 /// and turn the refusal into the right kind. Off by default (network); run with SUBTITLE_LIVE=1.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["SUBTITLE_LIVE"] != nil)) struct SubtitleLiveTests {
