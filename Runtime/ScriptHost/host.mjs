@@ -63,9 +63,46 @@ parentPort.on('message', async (req) => {
     try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), req.timeout + 2000);
-        const init = { method: req.method, headers: req.headers, redirect: req.redirect, signal: controller.signal };
-        if (req.bodyBase64 !== undefined) init.body = Buffer.from(req.bodyBase64, 'base64');
-        const response = await fetch(req.url, init);
+        // Redirects are followed hop by hop, as URLSession does on iOS: a login's 302 carries the
+        // Set-Cookie a named jar must keep, and fetch's own following would hide every hop but the last.
+        let method = req.method, sendHeaders = { ...req.headers }, body = req.bodyBase64, current = req.url, response;
+        const hops = [];
+        // The named jar's cookies ride each hop for their own host; the jar itself lives on the main thread,
+        // which stores every hop's Set-Cookie when the answer returns.
+        const jarByHost = new Map();
+        if (Array.isArray(req.jarCookies) && req.jarCookies.length) jarByHost.set(new URL(current).hostname, new Map(req.jarCookies));
+        for (let hop = 0; ; hop++) {
+            const jarLine = jarByHost.get(new URL(current).hostname);
+            if (jarLine && jarLine.size && !Object.keys(sendHeaders).some(name => name.toLowerCase() === 'cookie')) {
+                sendHeaders = { ...sendHeaders, Cookie: [...jarLine].map(([name, value]) => name + '=' + value).join('; ') };
+            }
+            const init = { method, headers: sendHeaders, redirect: 'manual', signal: controller.signal };
+            if (body !== undefined) init.body = Buffer.from(body, 'base64');
+            response = await fetch(current, init);
+            const setCookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+            if (setCookies.length) {
+                hops.push({ url: current, setCookies });
+                const host = new URL(current).hostname;
+                if (!jarByHost.has(host)) jarByHost.set(host, new Map());
+                for (const header of setCookies) {
+                    const pair = header.split(';')[0], equals = pair.indexOf('=');
+                    if (equals > 0) jarByHost.get(host).set(pair.slice(0, equals).trim(), pair.slice(equals + 1).trim());
+                }
+            }
+            const location = response.headers.get('location');
+            if (req.redirect !== 'follow' || !location || ![301, 302, 303, 307, 308].includes(response.status)) break;
+            if (hop >= 16) throw new Error('too many redirects');
+            await response.arrayBuffer().catch(() => { });
+            if ((response.status === 303 && method !== 'GET' && method !== 'HEAD') || ((response.status === 301 || response.status === 302) && method === 'POST')) {
+                method = 'GET'; body = undefined;
+                for (const name of Object.keys(sendHeaders)) if (/^content-(encoding|language|location|type|length)$/i.test(name)) delete sendHeaders[name];
+            }
+            const next = new URL(location, current);
+            if (next.origin !== new URL(current).origin) {
+                for (const name of Object.keys(sendHeaders)) if (name.toLowerCase() === 'authorization') delete sendHeaders[name];
+            }
+            current = next.href;
+        }
         const chunks = []; let total = 0; let overflow = false;
         if (response.body) {
             const reader = response.body.getReader();
@@ -87,7 +124,7 @@ parentPort.on('message', async (req) => {
         const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
         if (cookies.length) headers['set-cookie'] = cookies.length === 1 ? cookies[0] : cookies;
         if (overflow) { wake({ error: 'Script response exceeded 20 MB' }); return; }
-        wake({ status: response.status, url: response.url, headers, bodyBase64: Buffer.concat(chunks).toString('base64') });
+        wake({ status: response.status, url: current, headers, hops, bodyBase64: Buffer.concat(chunks).toString('base64') });
     } catch (error) {
         wake({ error: String((error && error.message) || error) });
     }
@@ -171,13 +208,64 @@ function withSiteCookies(address, headers) {
     headers.Cookie = [...own, ...[...mine].map(([name, value]) => `${name}=${value}`)].join('; ');
     return headers;
 }
+// Named cookie jars (`jar` in a request's options, the Yingxia extension prelude.js sends): requests naming
+// the same jar share its cookies and no others, and the answer carries the jar's `cookies` for the answered
+// address (or `cookiesFor`). Mirrored in Sources/TVCore/ScriptRuntime.swift and the CLI's scripthttp.mjs;
+// the store's rules are Tools/yingxia-cli/src/cookies.mjs.
+class CookieJar {
+    constructor() { this.cookies = new Map(); }
+    store(url, setCookies) {
+        for (const header of setCookies) {
+            const [pair, ...attributes] = header.split(';');
+            const equals = pair.indexOf('=');
+            if (equals <= 0) continue;
+            const name = pair.slice(0, equals).trim(), value = pair.slice(equals + 1).trim();
+            let domain = url.hostname, hostOnly = true, path = defaultCookiePath(url), expires = null, secure = false;
+            for (const attribute of attributes) {
+                const [k, ...v] = attribute.split('='); const key = k.trim().toLowerCase(), val = v.join('=').trim();
+                if (key === 'domain' && val) {
+                    const d = val.replace(/^\./, '').toLowerCase();
+                    if (url.hostname !== d && !url.hostname.endsWith('.' + d)) { domain = null; break; }
+                    domain = d; hostOnly = false;
+                } else if (key === 'path' && val.startsWith('/')) path = val;
+                else if (key === 'max-age') { const secs = Number(val); if (!Number.isNaN(secs)) expires = Date.now() + secs * 1000; }
+                else if (key === 'expires' && expires === null) { const t = Date.parse(val); if (!Number.isNaN(t)) expires = t; }
+                else if (key === 'secure') secure = true;
+            }
+            if (!domain) continue;
+            const id = `${domain};${path};${name}`;
+            if (expires !== null && expires <= Date.now()) this.cookies.delete(id);
+            else this.cookies.set(id, { name, value, domain, hostOnly, path, expires, secure });
+        }
+    }
+    matching(url) {
+        const now = Date.now(), found = [];
+        for (const [id, c] of this.cookies) {
+            if (c.expires !== null && c.expires <= now) { this.cookies.delete(id); continue; }
+            const domainOK = c.hostOnly ? url.hostname === c.domain : url.hostname === c.domain || url.hostname.endsWith('.' + c.domain);
+            const pathOK = url.pathname === c.path || url.pathname.startsWith(c.path.endsWith('/') ? c.path : c.path + '/');
+            if (domainOK && pathOK && (!c.secure || url.protocol === 'https:')) found.push(c);
+        }
+        return found.sort((a, b) => b.path.length - a.path.length);
+    }
+    header(url) { return this.matching(url).map(c => `${c.name}=${c.value}`).join('; '); }
+}
+function defaultCookiePath(url) { const p = url.pathname; const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
+const cookieJars = new Map();
+function cookieJar(name) {
+    if (!cookieJars.has(name)) { cookieJars.set(name, new CookieJar()); while (cookieJars.size > 8) cookieJars.delete(cookieJars.keys().next().value); }
+    return cookieJars.get(name);
+}
 function request(address, options = {}) {
     const url = new URL(String(address));
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP and HTTPS script requests are supported');
     const timeout = Math.max(1000, Math.min(30000, Number(options.timeout || 20000)));
     const method = String(options.method || 'GET').toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new Error('Invalid HTTP method');
+    const jar = typeof options.jar === 'string' && options.jar && options.jar.length <= 80 ? cookieJar(options.jar) : null;
     let headers = withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
+    const jarCookies = jar && options.cookies !== false && !Object.keys(headers).some(key => key.toLowerCase() === 'cookie')
+        ? jar.matching(url).map(c => [c.name, c.value]) : undefined;
     if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = 'Mozilla/5.0';
     let body = options.body;
     if (options.data != null) {
@@ -201,8 +289,12 @@ function request(address, options = {}) {
             bodyBase64: (sendMethod === 'GET' || sendMethod === 'HEAD') ? undefined : bodyBase64,
             // `fetch` only ever follows http(s) redirects; 'manual' returns the 3xx untouched.
             redirect: (options.redirect !== 0 && options.redirect !== false) ? 'follow' : 'manual',
+            jarCookies,
             timeout
         });
+        if (jar && options.cookies !== false && Array.isArray(result.hops)) {
+            for (const hop of result.hops) jar.store(new URL(hop.url), hop.setCookies);
+        }
         if (result.error) throw remoteError(url.host, 0, 'Network request failed: ' + result.error);
         const code = result.status;
         const responseHeaders = result.headers || {};
@@ -217,6 +309,11 @@ function request(address, options = {}) {
         if (code >= 400) lastFailure = remoteError(url.host, code, `The source ${url.host} returned HTTP ${code}`);
         else if (lastFailure?.remote === url.host) lastFailure = undefined;
         const response = { code, headers: responseHeaders, content, url: result.url || url.href };
+        if (jar) {
+            let about;
+            try { about = new URL(String(options.cookiesFor ?? response.url)); } catch { about = url; }
+            response.cookies = Object.fromEntries(jar.matching(about).filter(c => c.value).map(c => [c.name, c.value]));
+        }
         if (typeof options.complete === 'function') options.complete(response);
         return response;
     } catch (error) {
