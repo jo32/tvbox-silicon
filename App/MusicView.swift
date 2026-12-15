@@ -619,10 +619,13 @@ struct MusicTrackRow: View {
         .contextMenu {
             menuContent(picking: picking)
         } preview: {
+            // The preview is drawn in a host of its own that inherits none of the page's environment: the playing
+            // song's bars (MusicActivityMark) read the Store there, and a long press on that row stopped the app (#6792).
             label(picking: picking, current: current)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
                 .background { Surface() }
+                .environment(store)
         }
         #else
         .contextMenu {

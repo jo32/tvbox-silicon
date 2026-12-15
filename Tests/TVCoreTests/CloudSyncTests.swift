@@ -4,10 +4,12 @@ import Testing
 
 @MainActor private final class MemoryCloud: CloudValueStore {
     var values: [String: Data] = [:]
+    var dictionaryRepresentation: [String: Any] { values }
     var synchronizations = 0
+    var available = true
     func data(forKey key: String) -> Data? { values[key] }
     func set(_ data: Data?, forKey key: String) { values[key] = data }
-    func synchronize() -> Bool { synchronizations += 1; return true }
+    func synchronize() -> Bool { synchronizations += 1; return available }
 }
 
 /// One device holding names by id, with its own ledger folder and defaults.
@@ -451,4 +453,58 @@ import Testing
     history.adopt([older, newer])
     #expect(history.entries.map(\.context.videoID) == ["new", "old"])
     #expect(PlaybackHistory(file: file).entries.count == 2)
+}
+
+/// Sync Now in Settings: what waits goes up at once, iCloud is asked twice (send, then fetch what it brought), and the
+/// status says when it ran; it does nothing while sync is off.
+@Test @MainActor func syncNowSendsWhatWaitsAndSaysWhen() async {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud)
+    phone.sync.start()
+    #expect(phone.sync.status.lastSync != nil)
+    phone.names["a"] = "Alpha"
+    phone.sync.changed("names")
+    #expect(cloud.values["sync.names"].flatMap { CloudSync.decode(CloudSyncLedger<String>.self, from: $0) }?.values["a"] == nil)
+    let before = cloud.synchronizations
+    await phone.sync.syncNow(answerWait: .zero)
+    #expect(cloud.synchronizations == before + 2)
+    #expect(cloud.values["sync.names"].flatMap { CloudSync.decode(CloudSyncLedger<String>.self, from: $0) }?.values == ["a": "Alpha"])
+    #expect(!phone.sync.status.syncing && !phone.sync.status.unavailable)
+
+    cloud.available = false
+    await phone.sync.syncNow(answerWait: .zero)
+    #expect(phone.sync.status.unavailable)
+    cloud.available = true
+    phone.sync.setEnabled(false)
+    let off = cloud.synchronizations
+    await phone.sync.syncNow(answerWait: .zero)
+    #expect(cloud.synchronizations == off)
+}
+
+/// A kind may take what the others leave of iCloud's 1 MB, less headroom; once iCloud says it is full, nothing more
+/// until Sync Now.
+@Test @MainActor func roomIsWhatTheOtherKindsLeave() {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud)
+    cloud.values["sync.names"] = Data(count: 100_000)
+    cloud.values["sync.files"] = Data(count: 300_000)
+    let others = 100_000 + "sync.names".utf8.count
+    #expect(phone.sync.room(for: "files") == CloudSync.storeLimit - CloudSync.headroom - others)
+    #expect(phone.sync.usedBytes == others + 300_000 + "sync.files".utf8.count)
+    phone.sync.receive(reason: NSUbiquitousKeyValueStoreQuotaViolationChange, keys: nil)
+    #expect(phone.sync.status.full && phone.sync.room(for: "files") == nil)
+}
+
+/// A kind registered with a larger limit (imported files) goes up past the usual 256 KB; others still stop there.
+@Test @MainActor func aKindsOwnLimitLetsALargerLedgerGoUp() {
+    let cloud = MemoryCloud()
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let sync = CloudSync(cloud: cloud, directory: directory, defaults: UserDefaults(suiteName: "cloudsync." + UUID().uuidString)!)
+    // Random text barely compresses: about 300 KB in iCloud.
+    let text = Data((0..<300_000).map { _ in UInt8.random(in: 0...255) }).base64EncodedString()
+    sync.register("small", current: { ["a": text] }, apply: { _ in })
+    sync.register("large", limit: 512 * 1024, current: { ["a": text] }, apply: { _ in })
+    sync.flush()
+    #expect(cloud.values["sync.small"] == nil)
+    #expect((cloud.values["sync.large"]?.count ?? 0) > CloudSync.valueLimit)
 }

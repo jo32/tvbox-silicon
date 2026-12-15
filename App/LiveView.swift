@@ -41,6 +41,10 @@ struct LiveView: View {
                                 .buttonStyle(.bordered)
                                 #endif
                             }
+                            // The page's full width, at its leading edge: with every playlist section folded and no
+                            // recent searches, nothing in the stack was wider than its headings, and the page centred
+                            // them (#6667).
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             LiveSearchResults(query: trimmed, sources: sources)
                         }
