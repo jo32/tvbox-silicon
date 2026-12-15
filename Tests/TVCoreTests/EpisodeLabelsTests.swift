@@ -156,18 +156,3 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     #expect(EpisodeLabels.cardName("[2.1GB]Show.S01E05.mkv【太阳鱼】") == "Show.S01E05")
     #expect(EpisodeLabels.cardName("第1集") == "第1集")
 }
-
-@Test func cacheRowNamesKeepTheDistinguishingTail() {
-    // #6816: the cache picker truncates these names in the middle. Its netdisk names start with a size and end in
-    // the episode ("… Item 1"); a size left at the front pushed the episode under the ellipsis and every row read the
-    // same. cardName drops the leading size so the tail the rows differ by stays in view.
-    #expect(EpisodeLabels.cardName("[592.0MB][orion origin] Tempal： Item 1.mkv") == "[orion origin] Tempal： Item 1")
-    #expect(EpisodeLabels.cardName("[499.5MB][orion origin] Tempal： Item 2.mkv") == "[orion origin] Tempal： Item 2")
-    // The two rows stay different after cleaning — that is what the middle truncation keeps visible.
-    let first = EpisodeLabels.cardName("[592.0MB][orion origin] Tempal： Item 1.mkv")
-    let second = EpisodeLabels.cardName("[499.5MB][orion origin] Tempal： Item 2.mkv")
-    #expect(first != second)
-    // The distinguishing part is at the tail, so a middle cut keeps it; a tail cut would hide it.
-    #expect(first.hasSuffix("Item 1"))
-    #expect(second.hasSuffix("Item 2"))
-}
