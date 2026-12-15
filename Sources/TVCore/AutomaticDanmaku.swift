@@ -143,7 +143,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         }
         let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: DanmakuService.titleMatchingMode(),
             in: candidates.map(\.anime))
-        guard matches.count == 1, let match = candidates.filter { $0.anime.id == matches[0].id }.max { $0.tracks.count < $1.tracks.count } else { return nil }
+        guard matches.count == 1, let match = candidates.filter { $0.anime == matches[0] }.max { $0.tracks.count < $1.tracks.count } else { return nil }
         let metadata = CatalogDanmakuMatcher.titleMetadata(match.anime.title)
         return DanmakuMapping(provider: "iqiyi", title: match.anime.title, year: match.anime.year ?? metadata.year, tracks: match.tracks)
     }

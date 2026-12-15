@@ -305,7 +305,7 @@ public enum CatalogDanmakuMatcher {
     private static func numericTitleSignature(_ title: String) -> [String] {
         let simplified = title.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? title
         let core = simplified.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[\u2160-\u217f]+"#
+        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[ivxlcdm]+$|[\u2160-\u217f]+"#
         guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
         return expression.matches(in: core, range: NSRange(core.startIndex..., in: core)).compactMap { match in
             guard let range = Range(match.range, in: core) else { return nil }
