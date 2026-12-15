@@ -45,7 +45,7 @@ Status: **in progress** on `feature/mpv-engine-spike`, built with the recommende
   subtitles mpv draws into its frames. Subtitles the app draws (a file, an online subtitle) and danmaku don't show in
   that window yet.
 - **Not done yet:** the frame tap for Smooth Motion / Sharper Picture,
-  scrub previews (black on Apple TV: they come from the stand-in), next-episode prefetch, frame-rate matching for
+  scrub preview frames (on Apple TV the blank stand-in has no picture, so scrubbing shows the time alone), next-episode prefetch, frame-rate matching for
   mpv, skipping the repackager's read when the engine is mpv, and asking for the tone-mapped plan up front on an SDR Apple TV (today the
   first AVPlayer attempt is refused, about 0.7 s, before mpv takes over).
 

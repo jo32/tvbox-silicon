@@ -5170,14 +5170,21 @@ extension PlaybackSession {
             var tick = 0
             while !Task.isCancelled {
                 guard let self, self.generation == active, let mpv = self.mpv else { return }
-                self.position = mpv.position; self.duration = mpv.duration
-                // A file: the seek bar shows once its length is known.
-                if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
-                self.paused = mpv.paused
-                self.buffering = mpv.started && mpv.buffering
-                if tick % 5 == 0 { self.saveHistory() }
+                // A wait (a seek landing, the drive slowing) shows within a quarter second; the rest once a second.
+                let waiting = mpv.started && mpv.buffering
+                if self.buffering != waiting {
+                    self.buffering = waiting
+                    Diagnostics.shared.record(.info, "player", "engine waiting=\(waiting) at=\(Int(mpv.position))s engine=\(mpv.engine.rawValue)")
+                }
+                if tick % 4 == 0 {
+                    self.position = mpv.position; self.duration = mpv.duration
+                    // A file: the seek bar shows once its length is known.
+                    if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
+                    self.paused = mpv.paused
+                }
+                if tick % 20 == 0 { self.saveHistory() }
                 tick += 1
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .milliseconds(250))
             }
         }
         return true

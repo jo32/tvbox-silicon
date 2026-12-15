@@ -84,6 +84,8 @@ final class MPVPlayback {
     @ObservationIgnored private var gravityObservation: NSKeyValueObservation?
     /// When play or pause was last asked for: until AetherEngine has acted on it, its own state is older.
     @ObservationIgnored private var steered = Date.distantPast
+    /// A seek AetherEngine was asked for while playing, until its picture moves on from where it landed (`settling`).
+    @ObservationIgnored private var landing: (since: Date, at: Double?)?
 
     init(engine: PlayerEngine = .mpv) { self.engine = engine == .aether ? .aether : .mpv }
 
@@ -179,6 +181,10 @@ final class MPVPlayback {
         ended = false
         player?.seek(target, relative: false)
         aether?.seek(to: target)
+        // Waiting until the picture plays on from the new place: mpv says so with `playback-restart`, AetherEngine
+        // by its position moving on (`settling`). Either may need seconds to read there from a slow drive.
+        if !paused { buffering = true }
+        landing = aether != nil && !paused ? (Date(), nil) : nil
         onSeek?(target)
         onStateChange?()
     }
@@ -340,7 +346,7 @@ final class MPVPlayback {
                     if length > 0, abs(length - self.duration) > 0.5 { self.duration = length; self.onStateChange?() }
                     // The engine's own pauses (the end, an interruption), once it has acted on the last ask.
                     if Date().timeIntervalSince(self.steered) > 1.5, self.paused != bridge.isPaused { self.paused = bridge.isPaused; self.onStateChange?() }
-                    let waiting = !self.started || bridge.isBuffering
+                    let waiting = !self.started || bridge.isBuffering || self.settling(at: bridge.position, paused: bridge.isPaused)
                     if self.buffering != waiting { self.buffering = waiting; self.onStateChange?() }
                     // A file that neither shows a picture nor fails in 45 seconds plays through AVPlayer instead.
                     if !self.started, Date().timeIntervalSince(self.opened) > 45 {
@@ -351,6 +357,18 @@ final class MPVPlayback {
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
         }
+    }
+
+    /// Whether AetherEngine is still landing a seek: its position, read at `position`, hasn't moved on since the first
+    /// reading after the seek. The engine's own wait (`isBuffering`) spans the landing where AVPlayer shows its picture;
+    /// where it decodes the picture itself, the position stands still while the new place is read and nothing says so.
+    /// Not while paused, and never longer than 30 seconds.
+    private func settling(at position: Double, paused: Bool) -> Bool {
+        guard let landing else { return false }
+        if paused || Date().timeIntervalSince(landing.since) > 30 || !position.isFinite { self.landing = nil; return false }
+        guard let at = landing.at else { self.landing = (landing.since, position); return true }
+        if position > at + 0.3 { self.landing = nil; return false }
+        return true
     }
 
     private func handleAether(_ event: String, _ detail: String) {
@@ -515,53 +533,56 @@ struct MPVLayerHost: NSViewRepresentable {
 #endif
 
 #if os(tvOS)
-/// The item AVKit's player shows while mpv plays the file on Apple TV: a black frame stretched to the file's length,
-/// silent and never on screen (mpv's picture covers it). With it, AVPlayerViewController keeps everything it does for
-/// an AVPlayer video (the transport bar, scrubbing, the info tabs and the app's menus) and `MPVStandInSync` passes
-/// what the viewer does there on to mpv.
+/// The item AVKit's player shows while mpv or AetherEngine plays the file on Apple TV: a clip as long as the file with
+/// neither picture nor sound, one timed-metadata entry spanning it (the engine's picture covers the player). With it,
+/// AVPlayerViewController keeps everything it does for an AVPlayer video (the transport bar, scrubbing, the info tabs
+/// and the app's menus) and `MPVStandInSync` passes what the viewer does there on to the engine.
+///
+/// No picture track, on purpose: AVKit makes the frame above the scrub bar's handle from a local file's own picture,
+/// and the black stand-in it replaced drew an empty black box there. Without one, scrubbing shows the time alone, as
+/// it does for the repackaged streams AVPlayer plays.
 final class MPVStandInItem: AVPlayerItem {
-    /// A stand-in `duration` seconds long: a black clip of that length, two frames in all, written to Caches.
+    /// A stand-in `duration` seconds long, written to Caches.
     static func make(duration: Double) async throws -> MPVStandInItem {
-        let clip = try await blackClip(seconds: max(1, duration))
+        let clip = try await blankClip(seconds: max(1, duration))
         return MPVStandInItem(asset: AVURLAsset(url: clip), automaticallyLoadedAssetKeys: nil)
     }
 
-    /// A 64x64 black H.264 clip `seconds` long: one frame at the start, one near the end. (A one-second clip stretched
-    /// in an `AVMutableComposition` plays on the Mac, but tvOS refuses the insert, -12780.)
-    private static func blackClip(seconds: Double) async throws -> URL {
+    /// The identifier of the stand-in's one metadata entry.
+    static let identifier = AVMetadataIdentifier(rawValue: "mdta/com.tvbox.yingxia.stand-in")
+
+    /// A clip `seconds` long holding one timed-metadata entry from start to end, and nothing else: a few hundred
+    /// bytes. (A one-second clip stretched in an `AVMutableComposition` plays on the Mac, but tvOS refuses the
+    /// insert, -12780.)
+    static func blankClip(seconds: Double) async throws -> URL {
         let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("mpv-stand-in", isDirectory: true)
         let length = CMTime(seconds: seconds, preferredTimescale: 600)
-        let url = folder.appendingPathComponent("black-\(length.value).mov")
+        let url = folder.appendingPathComponent("blank-\(length.value).mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        // One clip at a time: the last film's goes.
+        // One clip at a time: the last film's goes (and the black ones made before).
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let partial = folder.appendingPathComponent("partial-\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: partial, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264,
-                                                                        AVVideoWidthKey: 64, AVVideoHeightKey: 64])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 64,
-            kCVPixelBufferHeightKey as String: 64])
+        let specification: [String: Any] = [kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier as String: identifier.rawValue,
+                                            kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType as String: kCMMetadataBaseDataType_UTF8 as String]
+        var format: CMMetadataFormatDescription?
+        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
+                                                                    metadataSpecifications: [specification] as CFArray, formatDescriptionOut: &format)
+        guard let format else { throw CocoaError(.fileWriteUnknown) }
+        let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
+        let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: input)
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
-        var buffer: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
-        guard let buffer else { throw CocoaError(.fileWriteUnknown) }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        if let base = CVPixelBufferGetBaseAddress(buffer) {
-            // Black, opaque: B, G, R = 0 and alpha 255.
-            let bytes = CVPixelBufferGetBytesPerRow(buffer) * 64
-            memset(base, 0, bytes)
-            for offset in stride(from: 3, to: bytes, by: 4) { base.storeBytes(of: UInt8(255), toByteOffset: offset, as: UInt8.self) }
-        }
-        CVPixelBufferUnlockBaseAddress(buffer, [])
-        let last = CMTimeMaximum(CMTime(value: 1, timescale: 2), CMTimeSubtract(length, CMTime(value: 1, timescale: 2)))
-        for time in [CMTime.zero, last] {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            adaptor.append(buffer, withPresentationTime: time)
+        let entry = AVMutableMetadataItem()
+        entry.identifier = identifier
+        entry.dataType = kCMMetadataBaseDataType_UTF8 as String
+        entry.value = "stand-in" as NSString
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        guard adaptor.append(AVTimedMetadataGroup(items: [entry], timeRange: CMTimeRange(start: .zero, duration: length))) else {
+            throw writer.error ?? CocoaError(.fileWriteUnknown)
         }
         input.markAsFinished()
         writer.endSession(atSourceTime: length)

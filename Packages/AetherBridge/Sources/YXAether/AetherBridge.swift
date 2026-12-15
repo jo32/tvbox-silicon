@@ -98,7 +98,15 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         default: false
         }
     }
-    public var isBuffering: Bool { engine.isBuffering || engine.state == .loading || engine.state == .seeking }
+    /// Loading, seeking or waiting for data. From the engine's `playbackPhase`, not `state`: `state` turns from
+    /// `.seeking` back to `.playing` as soon as a seek is asked for, while the picture lands seconds later on a slow
+    /// drive (the engine's `isSeeking`), so a seek showed no wait at all.
+    public var isBuffering: Bool {
+        switch engine.playbackPhase {
+        case .loading, .seeking, .rebuffering, .stalled: true
+        default: false
+        }
+    }
     public var hasPicture: Bool { engine.hasFirstFrameReadyForDisplay }
 
     public var tracks: [[String: Any]] {

@@ -26,9 +26,11 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   Playing, Sleep Timer), so the session and views didn't need a second path.
 - **Views.** iPhone, iPad and Mac show the engine's view (`MPVPlayback.engineView`) under the app's own controls.
   Apple TV keeps AVKit's controls: the engine's view sits in `AVPlayerViewController.contentOverlayView` over the
-  same black stand-in item mpv uses (`MPVStandInItem`, `MPVStandInSync`), so the transport bar, scrubbing, the info
-  tabs and the app's menus stay. On Apple TV the engine writes the TV's display criteria itself (its default),
-  with Match Content as the viewer set it.
+  same blank stand-in item mpv uses (`MPVStandInItem`, `MPVStandInSync`), so the transport bar, scrubbing, the info
+  tabs and the app's menus stay. The stand-in has no picture or sound track, so scrubbing shows the time alone (no
+  preview frame), as for the streams the repackager serves AVPlayer. Seeks and stalls show the player's wait words
+  (the bridge reports the engine's `playbackPhase`, which spans a seek until its picture lands). On Apple TV the
+  engine writes the TV's display criteria itself (its default), with Match Content as the viewer set it.
 - **Tracks and subtitles.** The engine's audio and subtitle tracks appear in the same Audio and Subtitles menus as
   mpv's (`MPVTrack`), with the remembered picks (`AudioChoice`, `SubtitleChoice`). The engine leaves drawing
   subtitles to the host: the YXAether view draws text cues (with the Subtitle Style's size, place, colour,
@@ -61,6 +63,7 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
 ## Not done
 
 - Picture in Picture (the engine offers it; the app's PiP is built on its own AVPlayer).
-- Scrub previews on Apple TV (they come from the stand-in, as with mpv), next-episode prefetch, Smooth Motion /
+- Scrub preview frames on Apple TV (the engine can make them, `scrubThumbnail`, but AVKit takes a preview only from
+  the item's own picture or an I-frame playlist), next-episode prefetch, Smooth Motion /
   Sharper Picture, the app's AI subtitle translation and second subtitle line for the file's own tracks.
 - Pro gating: none (the issue asks for Pro; the owner hasn't decided).
