@@ -2386,11 +2386,20 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    /// Whether the hero and a title's page play their trailer by themselves (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
         List {
             Section { toggle(.hero) }
+            Section {
+                Toggle(L10n.text("Autoplay Trailers"), isOn: $autoplaysTrailers)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoplayTrailers")
+            }
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
