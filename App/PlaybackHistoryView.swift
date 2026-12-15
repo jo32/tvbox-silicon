@@ -107,6 +107,8 @@ struct PlaybackHistoryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    recentClearButtons
+                    Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
                         deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
                     }
@@ -157,13 +159,62 @@ struct PlaybackHistoryView: View {
                     Label(L10n.text("Clear history"), systemImage: "trash").lineLimit(1).fixedSize()
                 }
                 .controlButton()
+                // The spans of the More menu off Apple TV (#5653).
+                Menu {
+                    recentClearButtons
+                } label: {
+                    Label(L10n.text("Clear Recent History"), systemImage: "clock.arrow.circlepath").lineLimit(1).fixedSize()
+                }
+                .controlButton()
+                .disabled(recentEntries(within: HistoryClearSpan.day.seconds).isEmpty)
             }
     }
     #endif
 
+    /// Clear the titles watched in the last hour, three hours, half a day or a day (#5653), each only while
+    /// something was watched in it. They go through the same confirmation as Clear history.
+    @ViewBuilder private var recentClearButtons: some View {
+        ForEach(HistoryClearSpan.allCases) { span in
+            let ids = Set(recentEntries(within: span.seconds).map(\.id))
+            Button(role: .destructive) { deletionIDs = ids; confirmsDelete = true } label: {
+                Label(L10n.text(span.title), menuIcon: "clock.arrow.circlepath")
+            }
+            .disabled(ids.isEmpty)
+        }
+    }
+
+    /// The visible titles whose newest record is within the last given number of seconds.
+    private func recentEntries(within seconds: TimeInterval) -> [PlaybackHistoryEntry] {
+        let since = Date().addingTimeInterval(-seconds)
+        return visibleEntries.filter { $0.updatedAt >= since }
+    }
+
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
+    }
+}
+
+/// The spans of history that can be cleared at once: what was watched in the last hour, three hours,
+/// half a day or a day (#5653).
+enum HistoryClearSpan: CaseIterable, Identifiable {
+    case hour, threeHours, halfDay, day
+    var id: Self { self }
+    var seconds: TimeInterval {
+        switch self {
+        case .hour: 3600
+        case .threeHours: 3 * 3600
+        case .halfDay: 12 * 3600
+        case .day: 24 * 3600
+        }
+    }
+    var title: String {
+        switch self {
+        case .hour: "Clear the Last Hour"
+        case .threeHours: "Clear the Last 3 Hours"
+        case .halfDay: "Clear the Last 12 Hours"
+        case .day: "Clear the Last Day"
+        }
     }
 }
 
