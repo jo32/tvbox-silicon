@@ -2022,11 +2022,11 @@ import TVCore
         return label
     }
 
-    /// Every line of the current source has failed (#6967): search the other sources for the same
-    /// title and move this episode there, at the position playback had reached. Like a line switch
-    /// this returns the waiting-state label, or nil when this episode's bounded budget is spent.
-    /// Stops the automatic search and any candidate switch it started: cancelling the search task
-    /// alone does not reach the unstructured switch task, which could still move playback.
+    /// Stops the automatic source search (#6967) and its candidate switch,
+    /// so leaving, retrying, or picking a source by hand cannot be
+    /// overtaken by an unwanted switch. Cancelling the search task
+    /// alone does not reach the unstructured switch task, which
+    /// could still move playback to a source already left behind.
     private func cancelSourceFallback() {
         sourceFallbackTask?.cancel()
         sourceFallbackTask = nil
