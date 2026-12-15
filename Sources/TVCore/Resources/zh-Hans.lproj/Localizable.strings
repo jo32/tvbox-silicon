@@ -4094,3 +4094,24 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 来自你的映匣账号，不能在这里设置。";
 "Start Muted" = "开始时静音";
 "Two Columns" = "两列";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "积分排行榜";
+"All time and the last 30 days" = "总榜和近 30 天";
+"All Time" = "总榜";
+"Last 30 Days" = "近 30 天";
+"No One Here Yet" = "还没有人上榜";
+"No one has earned points in the last 30 days yet." = "近 30 天还没有人获得积分。";
+"No one has earned points yet." = "还没有人获得积分。";
+"Couldn't Load the Leaderboard" = "无法载入排行榜";
+"Check your connection and try again." = "请检查网络连接后重试。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "近 30 天（含今天）获得的积分。积分相同的人名次相同。";
+"Everyone's points so far. People with the same points share a rank." = "每个人至今的总积分。积分相同的人名次相同。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "你已退出排行榜。在“设置 › 账户”中打开“在排行榜中显示我”即可回来。";
+"You don't have points here yet." = "你在这里还没有积分。";
+"Sign in under Settings › Account to see your own rank." = "在“设置 › 账户”中登录，即可看到自己的名次。";
+"You: No. %lld · %@" = "我：第 %lld 名 · %@";
+"You" = "我";
+"No. %lld, %@, %@" = "第 %lld 名，%@，%@";
+"Show Me on Leaderboards" = "在排行榜中显示我";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "你的名字、头像和积分会显示在“设置 › 积分排行榜”中，所有使用映匣的人都能看到。";

@@ -4094,3 +4094,24 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ は映匣アカウントから来るため、ここでは設定できません。";
 "Start Muted" = "開始時にミュート";
 "Two Columns" = "2列";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "ポイントランキング";
+"All time and the last 30 days" = "累計と直近 30 日";
+"All Time" = "累計";
+"Last 30 Days" = "直近 30 日";
+"No One Here Yet" = "まだ誰もいません";
+"No one has earned points in the last 30 days yet." = "直近 30 日でポイントを獲得した人はまだいません。";
+"No one has earned points yet." = "ポイントを獲得した人はまだいません。";
+"Couldn't Load the Leaderboard" = "ランキングを読み込めません";
+"Check your connection and try again." = "接続を確認して、もう一度お試しください。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "今日を含む直近 30 日に獲得したポイントです。同じポイントの人は同じ順位です。";
+"Everyone's points so far. People with the same points share a rank." = "これまでに獲得したポイントの合計です。同じポイントの人は同じ順位です。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "ランキングから外れています。戻るには「設定 › アカウント」で「ランキングに自分を表示」をオンにしてください。";
+"You don't have points here yet." = "ここではまだポイントがありません。";
+"Sign in under Settings › Account to see your own rank." = "自分の順位を見るには「設定 › アカウント」でサインインしてください。";
+"You: No. %lld · %@" = "自分：%lld 位 · %@";
+"You" = "自分";
+"No. %lld, %@, %@" = "%lld 位、%@、%@";
+"Show Me on Leaderboards" = "ランキングに自分を表示";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "あなたの名前、写真、ポイントは「設定 › ポイントランキング」に表示され、Yingxia を使うすべての人に見えます。";

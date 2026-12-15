@@ -168,6 +168,14 @@ public struct Account: Codable, Sendable, Equatable {
         public var shown: Bool
     }
 
+    /// Whether Settings › Points Leaderboard ranks them (yingxia-accounts src/leaderboard.ts); nil from a server from
+    /// before the leaderboards.
+    public var leaderboard: LeaderboardStatus?
+
+    public struct LeaderboardStatus: Codable, Sendable, Equatable {
+        public var shown: Bool
+    }
+
     /// How others see the person in a title's audience (yingxia-accounts src/social.ts); nil from a server from before.
     public var social: Social?
 
@@ -446,6 +454,12 @@ public enum AccountService {
     /// Lists the account under Settings › Supporters, or takes it off.
     public static func setSupporterShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/supporter", json: try JSONEncoder().encode(["shown": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Ranks the account on Settings › Points Leaderboard, or takes it off.
+    public static func setLeaderboardShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/leaderboard", json: try JSONEncoder().encode(["shown": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 
