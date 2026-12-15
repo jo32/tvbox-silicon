@@ -48,7 +48,7 @@ struct MusicNowPlayingScreen: View {
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
-                    .presentationBackground(.black)
+                    .nowPlayingSheetGround { Color.black }
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
                 MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
@@ -728,11 +728,12 @@ extension View {
         }
     }
 
-    /// The sheet's own ground under the standard layout, from iOS 18. On iOS 17 a presentation background of its own,
+    /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,
     /// gradient or plain colour, kept the sheet laying itself out without end as it came up: the app froze at full CPU
     /// with its memory climbing by over 100 MB a second until the system stopped it (#6432, #6375). There the page's
-    /// backdrop, which fills the whole sheet, is all that shows.
-    @ViewBuilder fileprivate func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
+    /// backdrop, which fills the whole sheet, is all that shows. Every style goes through here: the skins set
+    /// their own grounds on the same sheet, and the loop was the sheet's, not the standard layout's.
+    @ViewBuilder func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
         if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
     }
 

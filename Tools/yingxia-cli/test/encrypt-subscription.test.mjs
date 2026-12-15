@@ -101,3 +101,43 @@ test('same-named sources get different private files, and a subscription with no
     assert.match(failed.stderr, /no Python or JavaScript sources/);
     assert.equal(fs.existsSync(path.join(folder, 'native.private.json')), false, 'no misleading subscription is written');
 });
+
+test('yingxia encrypt --subscription leaves Venera comic sources unchanged', async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-sub-encrypt-comic-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    write(folder, 'comic.js', 'class Demo extends ComicSource { name = "demo"; }\n');
+    write(folder, 'plain.js', javascript);
+    const config = {
+        sites: [
+            { key: 'comic', name: 'Comic', type: 3, api: './comic.js' },
+            { key: 'js', name: 'JavaScript', type: 3, api: './plain.js' },
+        ],
+    };
+    const sub = path.join(folder, 'sources.json');
+    fs.writeFileSync(sub, JSON.stringify(config, null, 2) + '\n');
+    const output = path.join(folder, 'private.json'), outDir = path.join(folder, 'sealed');
+    await run(process.execPath, [cli, 'encrypt', '--subscription', sub, '-o', output, '--out-dir', outDir, '--key', 'dev']);
+    const result = JSON.parse(fs.readFileSync(output, 'utf8')).sites;
+    assert.equal(result.find(s => s.key === 'comic').api, './comic.js');
+    assert.equal(result.find(s => s.key === 'js').api, './sealed/plain.yxjs');
+    assert.ok(!fs.existsSync(path.join(outDir, 'comic.yxjs')));
+});
+
+test('yingxia encrypt --subscription leaves bare class-name sources unchanged', async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-sub-encrypt-class-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    write(folder, 'plain.js', javascript);
+    const config = {
+        sites: [
+            { key: 'jar', name: 'JAR class', type: 3, api: 'csp_Demo' },
+            { key: 'js', name: 'JavaScript', type: 3, api: './plain.js' },
+        ],
+    };
+    const sub = path.join(folder, 'sources.json');
+    fs.writeFileSync(sub, JSON.stringify(config, null, 2) + '\n');
+    const output = path.join(folder, 'private.json'), outDir = path.join(folder, 'sealed');
+    await run(process.execPath, [cli, 'encrypt', '--subscription', sub, '-o', output, '--out-dir', outDir, '--key', 'dev']);
+    const result = JSON.parse(fs.readFileSync(output, 'utf8')).sites;
+    assert.equal(result.find(s => s.key === 'jar').api, 'csp_Demo');
+    assert.equal(result.find(s => s.key === 'js').api, './sealed/plain.yxjs');
+});

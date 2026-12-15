@@ -2413,6 +2413,10 @@
 "This sign-in link has expired. Start again." = "This sign-in link has expired. Start again.";
 "Too many tries. Wait a minute and try again." = "Too many tries. Wait a minute and try again.";
 "Waiting for Telegram…" = "Waiting for Telegram…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "Scan with your iPhone, then sign in with Apple on the page that opens.";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Sign in on Apple's page to finish. On another device, scan the code instead.";
+"Waiting for Apple…" = "Waiting for Apple…";
+"Open Sign-In Page" = "Open Sign-In Page";
 "Yingxia Pro" = "Yingxia Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "Your feedback points and Pro time are deleted with it, and can't be brought back.";
 "You've already redeemed this code." = "You've already redeemed this code.";
@@ -4094,4 +4098,31 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ comes from your Yingxia account and can't be set here.";
 "Start Muted" = "Start Muted";
 "Two Columns" = "Two Columns";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "Points Leaderboard";
+"All time and the last 30 days" = "All time and the last 30 days";
+"All Time" = "All Time";
+"Last 30 Days" = "Last 30 Days";
+"No One Here Yet" = "No One Here Yet";
+"No one has earned points in the last 30 days yet." = "No one has earned points in the last 30 days yet.";
+"No one has earned points yet." = "No one has earned points yet.";
+"Couldn't Load the Leaderboard" = "Couldn't Load the Leaderboard";
+"Check your connection and try again." = "Check your connection and try again.";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "Points earned in the last 30 days, today included. People with the same points share a rank.";
+"Everyone's points so far. People with the same points share a rank." = "Everyone's points so far. People with the same points share a rank.";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back.";
+"You don't have points here yet." = "You don't have points here yet.";
+"Sign in under Settings › Account to see your own rank." = "Sign in under Settings › Account to see your own rank.";
+"You: No. %lld · %@" = "You: No. %lld · %@";
+"You" = "You";
+"No. %lld, %@, %@" = "No. %lld, %@, %@";
+"Show Me on Leaderboards" = "Show Me on Leaderboards";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia.";
+"Sync Now" = "Sync Now";
+"Syncing…" = "Syncing…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again.";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it.";
+"Using %@ of %@ in iCloud." = "Using %@ of %@ in iCloud.";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.";
 "Turn Off Sources That Sign In" = "Turn Off Sources That Sign In";
