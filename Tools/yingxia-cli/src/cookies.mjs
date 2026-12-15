@@ -12,6 +12,12 @@ export class CookieJar {
                 const [k, ...v] = attribute.split('='); const key = k.trim().toLowerCase(), val = v.join('=').trim();
                 if (key === 'domain' && val) {
                     const d = val.replace(/^\./, '').toLowerCase();
+                    // A Domain that is a public suffix (`com`) or a piece of an IP address (`1.10`)
+                    // would send the cookie to unrelated sites; browsers reject both. An IP host
+                    // may only set a cookie for itself exactly.
+                    const labels = d.split('.');
+                    const ipHost = /^[0-9.]+$/.test(url.hostname) || url.hostname.includes(':');
+                    if (labels.length < 2 || labels.every(label => /^[0-9]+$/.test(label)) || (ipHost && url.hostname !== d)) { domain = null; break; }
                     if (url.hostname !== d && !url.hostname.endsWith('.' + d)) { domain = null; break; }
                     domain = d; hostOnly = false;
                 } else if (key === 'path' && val.startsWith('/')) path = val;
