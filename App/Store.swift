@@ -78,11 +78,12 @@ import TVCore
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
+            if playing != oldValue { cancelSourceFallback() }
             if let channel = playing {
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
             } else {
-                lineFallback.reset(); cancelSourceFallback()
+                lineFallback.reset()
             }
             if let playing { rememberLiveChannel(playing) }
         }
