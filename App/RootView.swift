@@ -1141,9 +1141,13 @@ private struct MacSwipeBack: NSViewRepresentable {
         }
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
-        guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
+        // SwiftUI can take the area out of its window before the first event (#6075), leaving `window`
+        // nil and `frame` zero. Fall back to the app's main window and skip the frame check until one
+        // has been remembered, or every swipe after navigation passes through again.
+        guard let window = window ?? NSApp.mainWindow, event.window === window, isEnabled(),
+              event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
-              frame.contains(event.locationInWindow),
+              (frame.isEmpty || frame.contains(event.locationInWindow)),
               !belongsToPage(event, in: window)
         else { return true }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
