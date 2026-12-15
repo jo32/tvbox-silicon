@@ -316,7 +316,7 @@ private struct TVDanmakuSettingsPage: View {
     @AppStorage(DanmakuService.automaticKey) private var automatic = true
     @AppStorage(DanmakuService.preferredSourceKey) private var preferredSource = ""
     @AppStorage(DanmakuService.serverKey) private var server = CatalogDanmakuClient.defaultServer
-    @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
+    @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true; @AppStorage(DanmakuService.titleMatchingModeKey) private var titleMatchingMode = DanmakuTitleMatchingMode.smart.rawValue
     @State private var failure: String?
     @State private var servers = DanmakuService.servers()
     private static let sizes: [Double] = [16, 18, 20, 22, 24, 26, 30, 36]
@@ -368,7 +368,11 @@ private struct TVDanmakuSettingsPage: View {
                             let all = DanmakuProvider.allCases
                             save(source: all[((all.firstIndex(of: source) ?? 0) + 1) % all.count])
                         }
-                        TVSettingsLink(title: L10n.text("Danmaku Servers"), value: servers.count == 1 ? DanmakuService.title(for: servers[0]) : servers.count.formatted()) {
+                        TVSettingsAction(title: L10n.text("Title Matching"), value: L10n.text(titleMatchingMode == DanmakuTitleMatchingMode.precise.rawValue ? "Precise Matching" : "Smart Matching")) {
+                                titleMatchingMode = titleMatchingMode == DanmakuTitleMatchingMode.precise.rawValue ? DanmakuTitleMatchingMode.smart.rawValue : DanmakuTitleMatchingMode.precise.rawValue
+                                NotificationCenter.default.post(name: DanmakuService.changed, object: nil)
+                            }
+                            TVSettingsLink(title: L10n.text("Danmaku Servers"), value: servers.count == 1 ? DanmakuService.title(for: servers[0]) : servers.count.formatted()) {
                             TVDanmakuServersPage()
                         }
                     }

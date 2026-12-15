@@ -40,7 +40,7 @@ public struct DanmakuMapping: Codable, Sendable {
     }
     public func track(for context: PlaybackHistoryContext) -> DanmakuTrack? {
         let work = CatalogDanmakuAnime(id: animeID ?? "mapping", title: title, source: source ?? provider, year: year)
-        guard CatalogDanmakuMatcher.anime(title: context.videoName, year: context.year, in: [work]) != nil else { return nil }
+        guard CatalogDanmakuMatcher.anime(title: context.videoName, year: context.year, matchingMode: DanmakuService.titleMatchingMode(), in: [work]) != nil else { return nil }
         // Official catalogs already provide authoritative episode numbers; keep their existing behavior.
         if animeID == nil, source == nil {
             if let number = CatalogDanmakuMatcher.episodeNumber(context.episodeName) {
@@ -136,14 +136,14 @@ public struct OfficialDanmakuCatalog: Sendable {
             }
             let tracks = iqiyiTracks(album)
             guard !tracks.isEmpty else { return nil }
-            if let stableID, !seen.insert(stableID).inserted { return nil }
-            let id = stableID ?? "iqiyi-result-\(index)"
             let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
+            let id = stableID ?? "iqiyi-result-\(index)"
+            guard seen.insert((stableID ?? "") + "|" + CatalogDanmakuMatcher.normalized(title) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "") + "|" + tracks.map { String($0.number) + ":" + $0.page }.joined(separator: ",")).inserted else { return nil }
             return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks)
         }
         let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic,
             in: candidates.map(\.anime))
-        guard matches.count == 1, let match = candidates.first(where: { $0.anime.id == matches[0].id }) else { return nil }
+        guard matches.count == 1, let match = candidates.filter { $0.anime.id == matches[0].id }.max { $0.tracks.count < $1.tracks.count } else { return nil }
         let metadata = CatalogDanmakuMatcher.titleMetadata(match.anime.title)
         return DanmakuMapping(provider: "iqiyi", title: match.anime.title, year: match.anime.year ?? metadata.year, tracks: match.tracks)
     }
@@ -178,11 +178,11 @@ public struct OfficialDanmakuCatalog: Sendable {
         let candidates = items.compactMap { item -> CatalogDanmakuAnime? in
             guard let info = item["videoInfo"] as? [String: Any], let title = info["title"] as? String,
                   (info["playFlag"] as? Int) != 2, let id = (item["doc"] as? [String: Any])?["id"] as? String,
-                  id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil, seen.insert(id).inserted else { return nil }
-            let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String
+                  id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil else { return nil }
+            let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String; guard seen.insert(id + "|" + CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "")).inserted else { return nil }
             return CatalogDanmakuAnime(id: id, title: HTMLText.plain(title), source: "tencent", year: year)
         }
-        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, in: candidates)
+        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: DanmakuService.titleMatchingMode(), in: candidates)
         guard matches.count == 1, let match = matches.first else { return nil }
         let cid = match.id
         let initial = try await tencentPage(cid: cid, pageContext: "cid=\(cid)&detail_page_type=1&req_from=web_vsite&req_type=0")
