@@ -59,6 +59,14 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   all ten and links none: `AetherEngineLoader` loads YXAether at run time on iOS / tvOS 17.4 or later and every Mac,
   and talks to it only through the Objective-C protocols in `App/AetherBridging.swift`. Below 17.4 the menu doesn't
   offer AetherEngine (a saved choice plays in mpv there; on Apple TV it counts as Automatic).
+- **Back-deployed `Date` comparisons.** YXAether weak-imports Foundation's back-deployed `Date <=` / `>=`
+  (`$s10Foundation4DateV2leoiySbAC_ACtFZ`, `...geoiy...`) from upstream AetherEngine code, which we don't patch. Built
+  with Xcode 27.2's SDK, those calls go to the system's copy on 27.2 or later, and early 27.2 betas lack it, so the
+  import is NULL there (the crash `Scripts/check-weak-imports.sh` exists for, TestFlight 51/52). For YXAether that
+  can only matter when a video plays in AetherEngine on such a beta (the framework is loaded then, not at launch), not
+  on any released system. 1.8.53 (92) shipped with that one binary exempted. `Scripts/check-aether-frameworks.sh` runs
+  `check-weak-imports.sh` on every framework binary the app embeds with exactly that exemption
+  (`ALLOW_BACKDEPLOYED_DATE=1` for YXAether only; its other checks still apply).
 - Licences: `Vendor/Aether/UPSTREAM.md` (exact tags and commits) and `Vendor/Aether/LICENSE`, `LICENSES/`, as mpv's
   are kept in `Vendor/MPV`. AetherEngine is unmodified and dynamically linked; none of its optional, possibly
   patent-encumbered traits (TrueHD / DTS:X objects, Dolby Vision FEL composer and curve fold, Dolby Vision stills)

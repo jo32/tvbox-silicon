@@ -3,13 +3,37 @@
 #   Scripts/check-aether-frameworks.sh <app>
 # With AETHER=0 the app must have none of them. Otherwise it must have every framework project.yml embeds, each with
 # its binary; in an iPhone/iPad or Apple TV app, for the same platform as the app and none declaring a newer system
-# than the app (App Store processing refuses that, ITMS-90208). Run by verify.sh, testflight-upload.sh and
-# package-mac-release.sh.
+# than the app (App Store processing refuses that, ITMS-90208). Either way every framework binary the app embeds goes
+# through Scripts/check-weak-imports.sh, with one exemption: YXAether may import Foundation's back-deployed Date <=/>=
+# (upstream AetherEngine code; the import is NULL only on early OS 27.2 betas; 1.8.53 shipped with this exemption,
+# Docs/aether-engine.md). Run by verify.sh, testflight-upload.sh and package-mac-release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=${1:?usage: Scripts/check-aether-frameworks.sh <app>}
 fail() { echo "check-aether-frameworks: $(basename "$app"): $*" >&2; exit 1; }
 [ -d "$app" ] || fail "no app at $app"
+
+# Every framework the app embeds, its binary through check-weak-imports.sh.
+weak_imports() {
+  local folder=$app/Frameworks framework name binary checked=0
+  [ -d "$app/Contents" ] && folder=$app/Contents/Frameworks
+  [ -d "$folder" ] || return 0
+  for framework in "$folder"/*.framework; do
+    [ -d "$framework" ] || continue
+    name=$(basename "$framework" .framework)
+    binary=$framework/$name
+    [ -f "$binary" ] || binary=$framework/Versions/A/$name
+    [ -f "$binary" ] || continue
+    if [ "$name" = YXAether ]; then
+      ALLOW_BACKDEPLOYED_DATE=1 Scripts/check-weak-imports.sh "$binary" 2>/dev/null || fail "$name.framework fails check-weak-imports.sh"
+    else
+      Scripts/check-weak-imports.sh "$binary" || fail "$name.framework fails check-weak-imports.sh"
+    fi
+    checked=$((checked + 1))
+  done
+  echo "weak imports: $checked embedded frameworks checked (YXAether's Date <=/>= allowed)"
+}
+weak_imports
 
 if [ "${AETHER:-1}" = 0 ]; then
   found=$(find "$app" \( -name 'Aether*' -o -name 'YXAether*' \) -prune -print)
