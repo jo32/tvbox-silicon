@@ -991,6 +991,8 @@ private struct DiscoverHeroTheme: ViewModifier {
 }
 
 private struct DiscoverHeroBackground: View {
+    /// Whether the hero plays its trailer by itself (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let state: DiscoverHeroState
     let items: [TMDBCatalog.Item]
     let width: CGFloat
@@ -1015,7 +1017,7 @@ private struct DiscoverHeroBackground: View {
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
+                                 trailer: state.trailer, playsTrailer: autoplaysTrailers && active && state.scrollY < height * 0.35,
                                  heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
@@ -1038,6 +1040,10 @@ private struct DiscoverHeroBackground: View {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
                             let candidates = [details?.backdrop, item.backdrop, item.poster]
+                            #elseif os(macOS)
+                            // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
+                            // whole picture shows instead of a portrait poster cropped to its middle (#6795).
+                            let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
                             #else
                             let candidates = [details?.heroPoster, item.poster]
                             #endif
@@ -2008,7 +2014,7 @@ private extension TMDBCatalog.Feed {
 @MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false }
 #endif
 
-private enum DiscoverSection: String, CaseIterable, Identifiable {
+enum DiscoverSection: String, CaseIterable, Identifiable {
     case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
@@ -2384,11 +2390,31 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    /// Whether the hero and a title's page play their trailer by themselves (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
+    /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
+    @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
         List {
             Section { toggle(.hero) }
+            Section {
+                Toggle(L10n.text("Autoplay Trailers"), isOn: $autoplaysTrailers)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoplayTrailers")
+            }
+            Section {
+                Toggle(L10n.text("Auto Search Sources"), isOn: $autoSearchesSources)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoSearchSources")
+            } footer: {
+                Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
+            }
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {

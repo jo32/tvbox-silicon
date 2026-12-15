@@ -1313,6 +1313,9 @@
 "Talk" = "토크";
 
 "Edit Layout" = "레이아웃 편집";
+"Autoplay Trailers" = "예고편 자동 재생";
+"Auto Search Sources" = "소스 자동 검색";
+"When off, a title's page waits for Search Sources before searching your sources." = "끄면 작품 페이지는 소스 검색을 누를 때까지 소스를 검색하지 않습니다.";
 "Featured Titles" = "추천 작품";
 "Featured Collections" = "추천 컉렉션";
 "People" = "인물";
@@ -2410,6 +2413,10 @@
 "This sign-in link has expired. Start again." = "이 로그인 링크가 만료되었습니다. 처음부터 다시 시작하세요.";
 "Too many tries. Wait a minute and try again." = "시도 횟수가 너무 많습니다. 1분 후에 다시 시도하세요.";
 "Waiting for Telegram…" = "Telegram 기다리는 중…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "iPhone으로 스캔한 다음 열리는 페이지에서 Apple로 로그인하세요.";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Apple 페이지에서 로그인하면 완료됩니다. 다른 기기에서는 코드를 스캔하세요.";
+"Waiting for Apple…" = "Apple 기다리는 중…";
+"Open Sign-In Page" = "로그인 페이지 열기";
 "Yingxia Pro" = "Yingxia Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "피드백 포인트와 Pro 기간도 함께 삭제되며 복구할 수 없습니다.";
 "You've already redeemed this code." = "이미 사용한 코드입니다.";
@@ -4094,9 +4101,36 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@은(는) 映匣 계정에서 오므로 여기서 설정할 수 없습니다.";
 "Start Muted" = "시작 시 음소거";
 "Two Columns" = "2열";
+"Clear Recent History" = "최근 기록 지우기";
+"Clear the Last Hour" = "최근 1시간 지우기";
+"Clear the Last 3 Hours" = "최근 3시간 지우기";
+"Clear the Last 12 Hours" = "최근 12시간 지우기";
+"Clear the Last Day" = "최근 1일 지우기";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "포인트 순위";
+"All time and the last 30 days" = "전체 기간과 최근 30일";
+"All Time" = "전체 기간";
+"Last 30 Days" = "최근 30일";
+"No One Here Yet" = "아직 아무도 없어요";
+"No one has earned points in the last 30 days yet." = "최근 30일 동안 포인트를 얻은 사람이 아직 없어요.";
+"No one has earned points yet." = "포인트를 얻은 사람이 아직 없어요.";
+"Couldn't Load the Leaderboard" = "순위를 불러올 수 없어요";
+"Check your connection and try again." = "연결을 확인하고 다시 시도하세요.";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "오늘을 포함한 최근 30일 동안 얻은 포인트예요. 포인트가 같으면 순위도 같아요.";
+"Everyone's points so far. People with the same points share a rank." = "지금까지 얻은 포인트 합계예요. 포인트가 같으면 순위도 같아요.";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "순위에서 나가 있어요. 다시 표시하려면 설정 › 계정에서 '순위에 나를 표시'를 켜세요.";
+"You don't have points here yet." = "여기서는 아직 포인트가 없어요.";
+"Sign in under Settings › Account to see your own rank." = "내 순위를 보려면 설정 › 계정에서 로그인하세요.";
+"You: No. %lld · %@" = "나: %lld위 · %@";
+"You" = "나";
+"No. %lld, %@, %@" = "%lld위, %@, %@";
+"Show Me on Leaderboards" = "순위에 나를 표시";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "내 이름, 사진, 포인트가 설정 › 포인트 순위에 표시되어 Yingxia를 쓰는 모든 사람이 볼 수 있어요.";
 "Sync Now" = "지금 동기화";
 "Syncing…" = "동기화 중…";
 "iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "이 기기에서 iCloud를 사용할 수 없습니다. 시스템 설정에서 iCloud에 로그인한 다음 '지금 동기화'를 다시 선택하세요.";
 "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "iCloud의 이 앱 공간이 가득 차서 일부 변경 사항을 동기화할 수 없습니다. 가져온 파일이 차지하는 공간을 줄였습니다.";
 "Using %@ of %@ in iCloud." = "iCloud 사용량: %@ / %@.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "다음 파일은 iCloud로 동기화되지 않습니다(남은 공간보다 크거나 텍스트 파일이 아님): %@. 다른 기기에서는 웹 주소로 추가하세요.";
+"Turn Off Sources That Sign In" = "로그인이 필요한 소스 끄기";

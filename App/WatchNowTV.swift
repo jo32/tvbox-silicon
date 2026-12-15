@@ -606,6 +606,16 @@ struct WatchNowTVCategoryRail: View {
                     } else if let poster = entry.context.poster {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
                     } else { nil }
+                    #elseif os(macOS)
+                    // The Mac's Watch Now hero is wide like Apple TV's: use the landscape backdrop when there is one,
+                    // so the carousel shows the whole picture. Without a backdrop, fall back to a soft poster (#6795).
+                    let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
+                        await DiscoverPainter.shared.paint(backdrop)
+                    } else if let poster = details?.heroPoster ?? details?.poster {
+                        await DiscoverPainter.shared.paint(poster, soft: true)
+                    } else if let poster = entry.context.poster {
+                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
+                    } else { nil }
                     #else
                     // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
                     // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.

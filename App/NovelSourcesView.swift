@@ -193,6 +193,10 @@ struct NovelListView: View {
             SettingsGroup(footer: message) {
                 TVSettingsAction(title: L10n.text("Turn All On")) { store.setEnabled(true, sources.map(\.key)) }
                 TVSettingsAction(title: L10n.text("Turn All Off")) { store.setEnabled(false, sources.map(\.key)) }
+                // Sources that ask for an account, turned off in one step (#5733).
+                if signing.contains(where: { store.enabledKeys.contains($0.key) }) {
+                    TVSettingsAction(title: L10n.text("Turn Off Sources That Sign In")) { store.setEnabled(false, signing.map(\.key)) }
+                }
                 TVSettingsAction(title: L10n.text("Refresh List"), busy: working) { refresh() }.disabled(working)
             }
             if !signing.isEmpty {
@@ -231,6 +235,12 @@ struct NovelListView: View {
                 }
                 SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Turn All Off")) {
                     store.setEnabled(false, sources.map(\.key))
+                }
+                // Sources that ask for an account, turned off in one step (#5733).
+                if signing.contains(where: { store.enabledKeys.contains($0.key) }) {
+                    SettingsActionRow(symbol: "person.crop.circle.badge.xmark", tint: .gray, title: L10n.text("Turn Off Sources That Sign In")) {
+                        store.setEnabled(false, signing.map(\.key))
+                    }
                 }
             } footer: {
                 Text(L10n.text("Search asks every source that is on. Turn off the ones that never answer to make it faster.") + " "

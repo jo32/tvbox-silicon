@@ -1388,6 +1388,8 @@ import TVCore
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, "content.appScript": .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
+        // Discover's Edit Layout (#6890)
+        "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
         "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "videoSDRToHDRStrength": .string,
@@ -1395,8 +1397,8 @@ import TVCore
         // Controls, gestures and player buttons
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool,
-        "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
-        "player.button.rotate": .bool, "player.button.saveFrame": .bool,
+        "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
@@ -1418,6 +1420,21 @@ import TVCore
         let catalog = AgentSettingsCatalog.settings
         for (key, value) in settings {
             if legacyBackupSettings.contains(key) { accepted[key] = value; continue }
+            // Edit Layout lives on Discover, outside the Settings catalog. Featured Titles is fixed
+            // at the top, and Douban's visibility has its own switch.
+            if key == "discover.sectionOrder" || key == "discover.hiddenSections" {
+                let fixed: DiscoverSection = key == "discover.sectionOrder" ? .hero : .douban
+                guard case .string(let text) = value, Self.validSections(text, excluding: fixed) else {
+                    refused.insert(key)
+                    continue
+                }
+                accepted[key] = value
+                continue
+            }
+            if key == "discover.doubanShown" {
+                if case .bool = value { accepted[key] = value } else { refused.insert(key) }
+                continue
+            }
             let json: JSONValue? = switch value {
             case .bool(let on): .bool(on)
             case .int(let number): .number(Double(number))
@@ -1432,6 +1449,15 @@ import TVCore
             accepted[key] = value
         }
         return (accepted, refused)
+    }
+
+    private static func validSections(_ text: String, excluding fixed: DiscoverSection) -> Bool {
+        if text.isEmpty { return true }
+        var seen = Set<DiscoverSection>()
+        for id in text.split(separator: ",", omittingEmptySubsequences: false) {
+            guard let section = DiscoverSection(rawValue: String(id)), section != fixed, seen.insert(section).inserted else { return false }
+        }
+        return true
     }
 
     /// Whether a restored value is one the setting's row could hold here. Text (blocked words) is any text; a decimal
