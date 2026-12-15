@@ -71,7 +71,7 @@ public enum DashManifest {
         var representations: [Item] = []
         var duration: String?
         /// The open elements, each with the attributes it hands down and its `BaseURL`s.
-        private var stack: [(name: String, attributes: [String: String], bases: [String])] = []
+        private var stack: [(name: String, attributes: [String: String], bases: [String], indexRange: String?, initialization: String?)] = []
         private var text = ""
         private var current: Item?
         init(base: URL) { self.base = base }
@@ -95,6 +95,11 @@ public enum DashManifest {
                 item.height = inherited("height").flatMap { Int($0) }
                 item.bandwidth = attributes["bandwidth"].flatMap { Int($0) }
                 item.frameRate = inherited("frameRate")
+                // A SegmentBase may sit on an ancestor (AdaptationSet, Period, MPD) instead of the
+                // Representation, and then applies to every Representation under it. The Representation's
+                // own SegmentBase, read below, overrides each range it names.
+                item.indexRange = stack.reversed().lazy.compactMap { $0.indexRange }.first
+                item.initialization = stack.reversed().lazy.compactMap { $0.initialization }.first
                 current = item
             case "ContentComponent":
                 // Bili plugins name the kind here: <ContentComponent contentType="video" mimeType="video/mp4"/>.
@@ -102,12 +107,20 @@ public enum DashManifest {
                     stack[index].attributes["contentType"] = type
                 }
             case "SegmentBase":
-                current?.indexRange = attributes["indexRange"]
+                if let range = attributes["indexRange"] {
+                    if current != nil { current?.indexRange = range }
+                    // Outside a Representation it belongs to the element holding it, which outlives the
+                    // SegmentBase itself and hands it down to the Representations that follow.
+                    else if !stack.isEmpty { stack[stack.count - 1].indexRange = range }
+                }
             case "Initialization":
-                if let range = attributes["range"] { current?.initialization = range }
+                if let range = attributes["range"] {
+                    if current != nil { current?.initialization = range }
+                    else if let holder = stack.lastIndex(where: { $0.name != "SegmentBase" }) { stack[holder].initialization = range }
+                }
             default: break
             }
-            stack.append((name, attributes, []))
+            stack.append((name, attributes, [], nil, nil))
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
