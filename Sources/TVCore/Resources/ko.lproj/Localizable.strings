@@ -2410,6 +2410,10 @@
 "This sign-in link has expired. Start again." = "이 로그인 링크가 만료되었습니다. 처음부터 다시 시작하세요.";
 "Too many tries. Wait a minute and try again." = "시도 횟수가 너무 많습니다. 1분 후에 다시 시도하세요.";
 "Waiting for Telegram…" = "Telegram 기다리는 중…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "iPhone으로 스캔한 다음 열리는 페이지에서 Apple로 로그인하세요.";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Apple 페이지에서 로그인하면 완료됩니다. 다른 기기에서는 코드를 스캔하세요.";
+"Waiting for Apple…" = "Apple 기다리는 중…";
+"Open Sign-In Page" = "로그인 페이지 열기";
 "Yingxia Pro" = "Yingxia Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "피드백 포인트와 Pro 기간도 함께 삭제되며 복구할 수 없습니다.";
 "You've already redeemed this code." = "이미 사용한 코드입니다.";

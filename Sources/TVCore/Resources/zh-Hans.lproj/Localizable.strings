@@ -2413,6 +2413,10 @@
 "This sign-in link has expired. Start again." = "此登录链接已过期，请重新开始。";
 "Too many tries. Wait a minute and try again." = "尝试次数过多，请等一分钟后再试。";
 "Waiting for Telegram…" = "正在等待 Telegram…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "用 iPhone 扫描，然后在打开的页面上通过 Apple 登录。";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "在 Apple 的页面上登录即可完成。在其他设备上，请扫描二维码。";
+"Waiting for Apple…" = "正在等待 Apple…";
+"Open Sign-In Page" = "打开登录页面";
 "Yingxia Pro" = "映匣 Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "反馈积分和 Pro 时长会一起删除，且无法恢复。";
 "You've already redeemed this code." = "你已兑换过此兑换码。";
