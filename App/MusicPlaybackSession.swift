@@ -922,8 +922,8 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
         task = Task {
+            let failedAttempts = MusicAttemptsBox()
             do {
-                let failedAttempts = MusicAttemptsBox()
                 let selection = try await resolver.select(track, preference: preference, cache: cache,
                                                           hedgeSlowLX: preference == .losslessOnly,
                                                           onAttempts: { failedAttempts.value = $0 })
