@@ -374,7 +374,7 @@ private actor DanmakuRequestLog {
     let iqiyi = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": album]]]], context: context))
     #expect(iqiyi.title == "葬送的芙莉莲")
     var emptyDuplicate = album
-    emptyDuplicate["videos"] = []
+    emptyDuplicate["videos"] = [] as [Any]
     let repeatedAlbum = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": emptyDuplicate], ["albumInfo": album]]]], context: context))
     #expect(repeatedAlbum.title == "葬送的芙莉莲")
     var closeAlbum = album
