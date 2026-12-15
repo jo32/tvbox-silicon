@@ -71,6 +71,16 @@ for xcframework in "$DERIVED"/SourcePackages/checkouts/FFmpegBuild/Sources/Aethe
   # Package checkouts are read-only; the copies get their Info.plist trimmed below.
   chmod -R u+w "$OUTPUT.partial/$name"
   /usr/libexec/PlistBuddy -c Print "$OUTPUT.partial/$name/Info.plist" > /dev/null
+  # FFmpegBuild's iOS and tvOS frameworks declare MinimumOSVersion 26.0, though their binaries need only 16.0. The app
+  # runs on 17.0, and App Store processing refuses an embedded framework that claims a newer system than the app
+  # (ITMS-90208), so each declares the app's deployment target, as YXAether does, after checking its binary's minos.
+  for framework in "$OUTPUT.partial/$name"/ios-*/*.framework "$OUTPUT.partial/$name"/tvos-*/*.framework; do
+    binary="$framework/$(plutil -extract CFBundleExecutable raw "$framework/Info.plist")"
+    needed="$(xcrun vtool -show-build "$binary" | awk '$1 == "minos" { print $2 }' | sort -V | tail -1)"
+    [ -n "$needed" ] && [ "$(printf '%s\n17.0\n' "$needed" | sort -V | tail -1)" = 17.0 ] ||
+      { echo "$(basename "$framework") needs ${needed:-an unknown system}, newer than the app's 17.0" >&2; exit 1; }
+    plutil -replace MinimumOSVersion -string 17.0 "$framework/Info.plist"
+  done
 done
 python3 - "$OUTPUT.partial" <<'PY'
 import plistlib, sys, pathlib
