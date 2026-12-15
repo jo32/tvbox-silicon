@@ -7,6 +7,7 @@ import Testing
 
 @MainActor private final class PolishCloud: CloudValueStore {
     var values: [String: Data] = [:]
+    var dictionaryRepresentation: [String: Any] { values }
     func data(forKey key: String) -> Data? { values[key] }
     func set(_ data: Data?, forKey key: String) { values[key] = data }
     func synchronize() -> Bool { true }
