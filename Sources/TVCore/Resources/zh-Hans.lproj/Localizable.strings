@@ -1774,6 +1774,9 @@
 "Bottom Comments" = "底部弹幕";
 "Danmaku Settings…" = "弹幕设置…";
 "Preferred Source Platform" = "弹幕来源平台";
+"Title Matching" = "弹幕匹配方式";
+"Smart Matching" = "智能匹配";
+"Precise Matching" = "精准匹配";
 "Use Official URL" = "使用官方地址";
 "Danmaku service settings saved." = "弹幕服务设置已保存。";
 "Enter a Dandanplay-compatible server root or an API prefix ending in /api/v2. A token in the path is supported. The URL is saved only on this device." = "填写兼容弹弹play的服务根地址，也可填写以 /api/v2 结尾的接口地址；支持路径中的令牌。地址仅保存在本机。";
