@@ -2388,6 +2388,8 @@ private struct DiscoverLayoutEditor: View {
     let shown: (DiscoverSection) -> Binding<Bool>
     /// Whether the hero and a title's page play their trailer by themselves (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
+    /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
+    @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -2399,6 +2401,15 @@ private struct DiscoverLayoutEditor: View {
                     .settingsSwitch()
                     #endif
                     .accessibilityIdentifier("discover.layout.autoplayTrailers")
+            }
+            Section {
+                Toggle(L10n.text("Auto Search Sources"), isOn: $autoSearchesSources)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoSearchSources")
+            } footer: {
+                Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
             }
             Section {
                 ForEach(shelves) { section in

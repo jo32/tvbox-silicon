@@ -249,3 +249,69 @@ private final class CookieEchoServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 }
+
+/// `cookies: false` sends only the request's own Cookie header: the viewer's site cookies stay out too.
+@Test func cookiesFalseSendsOnlyTheRequestsOwnCookie() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            return JSON.stringify({ class: [], list: [], checks: {
+                own: req(base + 'a', { headers: { cookie: 'b=source' }, cookies: false }).content,
+                none: req(base + 'b', { cookies: false }).content,
+                usual: req(base + 'c', { headers: { cookie: 'b=source' } }).content
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/cookies-off.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let cookies = #"[["127.0.0.1","b","viewer"]]"#
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString), SourceCookies.payloadKey: .string(cookies)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["own"]?.string == "b=source")
+    #expect(checks["none"]?.string == "")
+    #expect(checks["usual"]?.string == "b=viewer")
+}
+
+/// The prelude's URL follows edits to its searchParams, as a real URL does; a URLSearchParams of its own is unchanged.
+@Test func urlSearchParamsEditsRewriteTheAddress() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const url = new URL('https://example.com/list?a=1&b=2#top');
+            url.searchParams.set('page', '2');
+            url.searchParams.append('q', 'x');
+            url.searchParams.delete('a');
+            const empty = new URL('https://example.com/list?a=1');
+            empty.searchParams.delete('a');
+            const own = new URLSearchParams('k=v');
+            own.set('k', 'w');
+            return JSON.stringify({ class: [], list: [], checks: {
+                href: url.href, search: url.search, text: String(url), empty: empty.href, own: own.toString()
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/url.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:])
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["href"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["search"]?.string == "?b=2&page=2&q=x")
+    #expect(checks["text"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["empty"]?.string == "https://example.com/list")
+    #expect(checks["own"]?.string == "k=w")
+}

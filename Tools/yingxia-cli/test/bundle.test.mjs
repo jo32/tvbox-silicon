@@ -72,3 +72,31 @@ test('bundle stays on the top level by default and never overwrites a subscripti
     assert.notEqual(nothing.status, 0);
     assert.match(nothing.stderr, /no \.js\/\.mjs\/\.py\/\.yxjs\/\.yxpy files/);
 });
+
+test('bundle never repeats a source key, even when a generated key meets a real file', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-bundle-keys-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    // a.py would be renamed a-py-2, but a-py-2.js already owns that key.
+    fs.writeFileSync(path.join(folder, 'a.js'), 'export default {};\n');
+    fs.writeFileSync(path.join(folder, 'a.py'), 'from base.spider import Spider\n');
+    fs.writeFileSync(path.join(folder, 'a-py-2.js'), 'export default {};\n');
+    run('bundle', folder);
+    const config = JSON.parse(fs.readFileSync(path.join(folder, 'tvbox.json'), 'utf8'));
+    assert.deepEqual(config.sites.map(s => s.key), ['a-py-2', 'a', 'a-py-3']);
+    assert.equal(new Set(config.sites.map(s => s.key)).size, config.sites.length);
+    assert.equal(config.sites.find(s => s.api === './a.py').name, 'a (py 3)');
+    assert.match(run('lint', path.join(folder, 'tvbox.json')), /no problems/);
+
+    // The other order: the generated key comes first and the real file must move instead.
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-bundle-keys-other-'));
+    t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(other, 'aaa'));
+    fs.mkdirSync(path.join(other, 'zzz'));
+    fs.writeFileSync(path.join(other, 'aaa', 'a.js'), 'export default {};\n');
+    fs.writeFileSync(path.join(other, 'aaa', 'a.py'), 'from base.spider import Spider\n');
+    fs.writeFileSync(path.join(other, 'zzz', 'a-py-2.js'), 'export default {};\n');
+    run('bundle', other, '--recursive');
+    const recursive = JSON.parse(fs.readFileSync(path.join(other, 'tvbox.json'), 'utf8'));
+    assert.deepEqual(recursive.sites.map(s => s.key), ['a', 'a-py-2', 'a-py-2-js-2']);
+    assert.equal(new Set(recursive.sites.map(s => s.key)).size, recursive.sites.length);
+});

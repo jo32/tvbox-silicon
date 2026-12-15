@@ -407,9 +407,11 @@ public struct CatalogClient: Sendable {
             else if let data = try? JSONEncoder().encode(ext) { values["extend"] = String(data: data, encoding: .utf8) }
         }
         parts.queryItems = (parts.queryItems ?? []).filter { values[$0.name] == nil } + values.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        // A query item keeps `+`, which servers read as a space: escape it in the filters (base64 has `+`).
+        // A query item keeps `+`, which servers read as a space: escape it in every value this request adds
+        // (base64 in ext/extend/f, but equally a search word, an id or a token in any other parameter).
+        // The endpoint's own query is left exactly as written: those items are not in `values`.
         parts.percentEncodedQueryItems = parts.percentEncodedQueryItems?.map { item in
-            values[item.name] == nil || !["ext", "extend", "f"].contains(item.name) ? item
+            values[item.name] == nil ? item
                 : URLQueryItem(name: item.name, value: item.value?.replacingOccurrences(of: "+", with: "%2B"))
         }
         guard let url = parts.url else { throw TVError.invalidURL }

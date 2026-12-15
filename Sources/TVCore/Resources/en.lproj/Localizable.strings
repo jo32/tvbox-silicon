@@ -1317,6 +1317,8 @@
 
 "Edit Layout" = "Edit Layout";
 "Autoplay Trailers" = "Autoplay Trailers";
+"Auto Search Sources" = "Auto Search Sources";
+"When off, a title's page waits for Search Sources before searching your sources." = "When off, a title's page waits for Search Sources before searching your sources.";
 "Featured Titles" = "Featured Titles";
 "Featured Collections" = "Featured Collections";
 "People" = "People";
@@ -4095,3 +4097,9 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ comes from your Yingxia account and can't be set here.";
 "Start Muted" = "Start Muted";
 "Two Columns" = "Two Columns";
+"Sync Now" = "Sync Now";
+"Syncing…" = "Syncing…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again.";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it.";
+"Using %@ of %@ in iCloud." = "Using %@ of %@ in iCloud.";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.";
