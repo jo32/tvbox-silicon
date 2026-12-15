@@ -1100,6 +1100,14 @@ private struct MacSwipeBack: NSViewRepresentable {
     final class AreaView: NSView {
         // The page above takes every click; this view only sizes the area a swipe counts in.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MacSwipeBackController.shared.remember(self)
+        }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            MacSwipeBackController.shared.remember(self)
+        }
     }
 }
 
@@ -1135,10 +1143,7 @@ private struct MacSwipeBack: NSViewRepresentable {
         // SwiftUI takes the background view out of its window while navigating. It is held strongly, and its window
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
-        if let area, let attached = area.window {
-            window = attached
-            frame = area.convert(area.bounds, to: nil)
-        }
+        if let area { remember(area) }
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
@@ -1158,6 +1163,15 @@ private struct MacSwipeBack: NSViewRepresentable {
             goBack()
             return false
         }
+    }
+
+    /// The area's window and frame, while it is in one. Also when it joins a window or changes size, not only on a
+    /// scroll event: a folder opened before any scroll took the area out of its window with nothing remembered, so
+    /// every swipe on the page it opened passed through (#6075, from 1.8.52).
+    func remember(_ view: NSView) {
+        guard view === area, let attached = view.window else { return }
+        window = attached
+        frame = view.convert(view.bounds, to: nil)
     }
 
     /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.

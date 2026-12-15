@@ -110,6 +110,7 @@ function writeEvidence(dir, sub, results) {
             fs.writeFileSync(prefix + '.params.json', JSON.stringify(c.params, null, 1));
             fs.writeFileSync(prefix + '.log', c.log ?? '');
             if (c.error) fs.writeFileSync(prefix + '.error.txt', c.error);
+            else fs.rmSync(prefix + '.error.txt', { force: true });
         });
     }
 }
