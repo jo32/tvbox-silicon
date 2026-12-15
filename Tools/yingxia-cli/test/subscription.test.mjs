@@ -33,3 +33,15 @@ test('Python sniffing', () => {
     assert.equal(sniffRuntime(Buffer.from('import json\nfrom base.spider import Spider\n')), 'python');
     assert.equal(sniffRuntime(Buffer.from('PK\x03\x04')), null);
 });
+
+test('a non-object ext reaches init unchanged, a rule path still resolves', () => {
+    const script = new URL('https://example.com/sub/site.js');
+    const site = ext => ({ type: 3, api: './site.js', ext });
+    assert.equal(extString(site('abc123token'), origin, script), 'abc123token');
+    assert.equal(extString(site(['a', 'b']), origin, script), '["a","b"]');
+    assert.equal(extString(site(' {"token":"abc"}'), origin, script), ' {"token":"abc"}');
+    assert.equal(extString(site(12345), origin, script), '12345');
+    assert.equal(extString(site({ token: 'abc' }), origin, script), '{"token":"abc"}');
+    assert.equal(extString(site('./rules/site.js'), origin, script), 'https://example.com/sub/rules/site.js');
+    assert.equal(extString(site('rules.js'), origin, script), 'https://example.com/sub/rules.js');
+});
