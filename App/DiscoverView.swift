@@ -991,6 +991,8 @@ private struct DiscoverHeroTheme: ViewModifier {
 }
 
 private struct DiscoverHeroBackground: View {
+    /// Whether the hero plays its trailer by itself (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let state: DiscoverHeroState
     let items: [TMDBCatalog.Item]
     let width: CGFloat
@@ -1015,7 +1017,7 @@ private struct DiscoverHeroBackground: View {
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
+                                 trailer: state.trailer, playsTrailer: autoplaysTrailers && active && state.scrollY < height * 0.35,
                                  heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
@@ -2388,6 +2390,8 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    /// Whether the hero and a title's page play their trailer by themselves (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     var body: some View {
@@ -2395,6 +2399,13 @@ private struct DiscoverLayoutEditor: View {
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
         List {
             Section { toggle(.hero) }
+            Section {
+                Toggle(L10n.text("Autoplay Trailers"), isOn: $autoplaysTrailers)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoplayTrailers")
+            }
             Section {
                 Toggle(L10n.text("Auto Search Sources"), isOn: $autoSearchesSources)
                     #if !os(tvOS)
