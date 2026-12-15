@@ -1313,6 +1313,9 @@
 "Talk" = "脫口秀";
 
 "Edit Layout" = "編輯版面";
+"Autoplay Trailers" = "自動播放預告片";
+"Auto Search Sources" = "自動搜尋片源";
+"When off, a title's page waits for Search Sources before searching your sources." = "關閉後，影片詳細頁會等你點按「搜尋片源」後才搜尋你的來源。";
 "Featured Titles" = "精選影片";
 "Featured Collections" = "精選專題";
 "People" = "人物";
@@ -4099,3 +4102,9 @@
 "Clear the Last 3 Hours" = "清除最近三小時";
 "Clear the Last 12 Hours" = "清除最近半天";
 "Clear the Last Day" = "清除最近一天";
+"Sync Now" = "立即同步";
+"Syncing…" = "正在同步…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "這台裝置上的 iCloud 無法使用。請在系統設定中登入 iCloud，然後再試一次「立即同步」。";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "App 在 iCloud 中的空間已滿，部分變更無法同步。匯入的檔案已改為佔用較少空間。";
+"Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";

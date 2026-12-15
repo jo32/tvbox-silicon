@@ -90,3 +90,17 @@ test('encoded traversal cannot serve a sibling directory with the same root pref
         assert.deepEqual(await valid.json(), { inside: true });
     }
 });
+
+test('a symlink inside the root pointing outside it is not served', async t => {
+    const root = fixture(t);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-static-outside-'));
+    t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside the served folder');
+    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(root, 'link.txt'));
+    const { server, port } = await startStatic(root);
+    t.after(() => server.close());
+    const linked = await fetch(`http://127.0.0.1:${port}/link.txt`);
+    assert.equal(linked.status, 404);
+    const inside = await fetch(`http://127.0.0.1:${port}/tvbox.json`);
+    assert.equal(inside.status, 200);
+});
