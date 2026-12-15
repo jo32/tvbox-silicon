@@ -30,6 +30,9 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("2160p 60fps") == nil)
         #expect(TMDBMatch.episodeNumber("H264 03.mp4") == 3)
         #expect(TMDBMatch.episodeNumber("05.mp4") == 5)
+        // Nor is a size after the name.
+        #expect(TMDBMatch.episodeNumber("2026.1080p中英字幕.mp4 [40G]") == nil)
+        #expect(TMDBMatch.episodeNumber("第3集 700MB.mp4") == 3)
     }
 
     // A title with a quality note in brackets reads as a different work than the same title bare, so the poster wall

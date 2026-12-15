@@ -5519,6 +5519,9 @@ extension VideoDetailView {
     private func tvEmbeddedEpisodes(_ embed: DetailEmbed) -> some View {
         let items = activeEpisodes
         let metadata = tmdb.episodes(items)
+        // A movie has no season for `embeddedTMDB` to load, so no stills: its tiles take the work's own landscape
+        // backdrop, which the page already shows, instead of a bare plate.
+        let backdrops = tmdb.episodeBackdrops.isEmpty ? [embed.work.backdrop].compactMap { $0 } : tmdb.episodeBackdrops
         let current = watchHistory?.context.episode(in: items)?.id
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
@@ -5564,7 +5567,7 @@ extension VideoDetailView {
                             Button { startRequest { await play(episode) } } label: {
                                 TMDBEpisodeTile(name: episodeTitle(episode), info: metadata[episode.id], detail: episodeDetails[episode.id],
                                                 current: episode.id == current, loading: episode.id == loadingEpisode, width: 360,
-                                                backdrops: tmdb.episodeBackdrops, showsOverview: true)
+                                                backdrops: backdrops, showsOverview: true)
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.sources.episode")

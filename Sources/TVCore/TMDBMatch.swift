@@ -421,6 +421,8 @@ extension TMDBMatch {
             guard !digits.contains("."), let value = wholeNumber(digits) else { continue }
             let after = text[match.range.upperBound...].first.map { String($0).lowercased() } ?? ""
             if after == "p" || after == "k" { continue }
+            // A size is no episode: a drive file's "[40G]" put a large 40 on its tile.
+            if after == "g" || after == "m" || after == "t" { continue }
             // An extension, codec or frame rate is no episode: an episode tile showed "4K.mp4" as 04 and
             // "4KHQHDR60FPS" as 60 (#4096).
             if let before = text[..<match.range.lowerBound].last, before.isASCII, before.isLetter { continue }
