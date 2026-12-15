@@ -2410,6 +2410,10 @@
 "This sign-in link has expired. Start again." = "此登入連結已過期，請重新開始。";
 "Too many tries. Wait a minute and try again." = "嘗試次數過多，請等一分鐘後再試。";
 "Waiting for Telegram…" = "正在等待 Telegram…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "用 iPhone 掃描，然後在開啟的頁面上使用 Apple 登入。";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "在 Apple 的頁面上登入即可完成。在其他裝置上，請掃描 QR 碼。";
+"Waiting for Apple…" = "正在等待 Apple…";
+"Open Sign-In Page" = "打開登入頁面";
 "Yingxia Pro" = "映匣 Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "意見積分和 Pro 時長會一併刪除，且無法復原。";
 "You've already redeemed this code." = "你已兌換過此兌換碼。";
@@ -4094,3 +4098,30 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
 "Start Muted" = "開始時靜音";
 "Two Columns" = "兩欄";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "積分排行榜";
+"All time and the last 30 days" = "總榜和近 30 天";
+"All Time" = "總榜";
+"Last 30 Days" = "近 30 天";
+"No One Here Yet" = "還沒有人上榜";
+"No one has earned points in the last 30 days yet." = "近 30 天還沒有人獲得積分。";
+"No one has earned points yet." = "還沒有人獲得積分。";
+"Couldn't Load the Leaderboard" = "無法載入排行榜";
+"Check your connection and try again." = "請檢查網路連線後再試一次。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "近 30 天（含今天）獲得的積分。積分相同的人名次相同。";
+"Everyone's points so far. People with the same points share a rank." = "每個人至今的總積分。積分相同的人名次相同。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "你已退出排行榜。在「設定 › 帳號」中開啟「在排行榜中顯示我」即可回來。";
+"You don't have points here yet." = "你在這裡還沒有積分。";
+"Sign in under Settings › Account to see your own rank." = "在「設定 › 帳號」中登入，即可看到自己的名次。";
+"You: No. %lld · %@" = "我：第 %lld 名 · %@";
+"You" = "我";
+"No. %lld, %@, %@" = "第 %lld 名，%@，%@";
+"Show Me on Leaderboards" = "在排行榜中顯示我";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "你的名字、頭像和積分會顯示在「設定 › 積分排行榜」中，所有使用映匣的人都看得到。";
+"Sync Now" = "立即同步";
+"Syncing…" = "正在同步…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "這台裝置上的 iCloud 無法使用。請在系統設定中登入 iCloud，然後再試一次「立即同步」。";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "App 在 iCloud 中的空間已滿，部分變更無法同步。匯入的檔案已改為佔用較少空間。";
+"Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";

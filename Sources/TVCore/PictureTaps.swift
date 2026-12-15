@@ -153,6 +153,8 @@ public enum PlayerButtons {
     public static let subtitlesKey = "player.button.subtitles"
     public static let rotateKey = "player.button.rotate"
     public static let saveFrameKey = "player.button.saveFrame"
+    /// The heart on a live channel's picture, which keeps the channel (#6587). On unless turned off (#6916).
+    public static let favoriteKey = "player.button.favorite"
 }
 
 /// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a
