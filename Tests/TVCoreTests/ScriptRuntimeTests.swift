@@ -249,3 +249,9 @@ private final class CookieEchoServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 }
+
+@Test func defaultScriptSessionsShareOneCookieStore() {
+    // A cookie set through the redirect-following session must be there for the redirect-stopping one.
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage != nil)
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage === ScriptHTTP.stopping.configuration.httpCookieStorage)
+}
