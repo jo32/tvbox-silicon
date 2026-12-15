@@ -11,10 +11,17 @@ enum SubscriptionDocument {
             // TVBox image envelopes end in an eight-character marker and **base64.
             // Decode bytes rather than UTF-8: the image prefix can be arbitrary binary.
             if let start = envelopeStart(bytes) {
-                let payload = bytes[start...].filter { !whitespace($0) }
-                guard let decoded = Data(base64Encoded: Data(payload)) else { throw TVError.invalidConfiguration }
+                guard let decoded = tolerantBase64(Array(bytes[start...])) else { throw TVError.invalidConfiguration }
                 bytes = [UInt8](decoded)
                 if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes.removeFirst(3) }
+            } else if let decoded = tolerantBase64(bytes) {
+                // Some subscriptions are the whole JSON document in base64, with no envelope
+                // marker. Adopt the decoding only when it plainly is a JSON object: a short
+                // error page can also be valid base64 by accident, and must keep failing as
+                // itself rather than as whatever it happens to decode to.
+                var candidate = [UInt8](decoded)
+                if candidate.starts(with: [0xEF, 0xBB, 0xBF]) { candidate.removeFirst(3) }
+                if candidate.first(where: { !whitespace($0) }) == 123 { bytes = candidate }
             }
         }
         let prefix = String(decoding: bytes.prefix(256), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -26,6 +33,27 @@ enum SubscriptionDocument {
     }
 
     private static func whitespace(_ byte: UInt8) -> Bool { [9, 10, 13, 32].contains(byte) }
+
+    /// Base64 as subscriptions actually write it: line breaks anywhere, the URL-safe alphabet,
+    /// and padding that may be missing or repeated. Anything outside that alphabet (after
+    /// whitespace) is not base64 at all and returns nil, so callers can tell "not encoded"
+    /// apart from "encoded but broken". A length of 1 mod 4 can never be repaired.
+    private static func tolerantBase64(_ input: [UInt8]) -> Data? {
+        var payload = [UInt8]()
+        payload.reserveCapacity(input.count)
+        for byte in input where !whitespace(byte) {
+            switch byte {
+            case 45: payload.append(43) // '-' -> '+'
+            case 95: payload.append(47) // '_' -> '/'
+            case 43, 47, 48...57, 65...90, 97...122: payload.append(byte)
+            case 61: break // padding is rebuilt below
+            default: return nil
+            }
+        }
+        guard payload.count >= 4, payload.count % 4 != 1 else { return nil }
+        while payload.count % 4 != 0 { payload.append(61) }
+        return Data(base64Encoded: Data(payload))
+    }
 
     /// CatVod encrypted configuration (FongMi `Decoder.cbc`): the hex of `$#key#$`, the AES-CBC ciphertext
     /// and a 13-character IV. Key and IV are lowercased and padded with "0" to 16 bytes.
