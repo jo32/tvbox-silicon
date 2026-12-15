@@ -334,9 +334,12 @@ struct SourcesLibraryView: View {
 
     /// The kinds this library has, in the chips' order; a kind with nothing in it has no chip.
     private var filters: [LibraryFilter] {
-        var kinds: [LibraryFilter] = [.all, .subscriptions, .drives]
+        var kinds: [LibraryFilter] = [.all, .subscriptions]
         // A chip for the subscriptions the viewer switched off, so they can be gathered and turned back on (#6443).
+        // It sits right after Subscriptions, before Cloud Drives: the switched-off lists are subscriptions too,
+        // so the chip belongs beside them rather than after the other kinds (#6871).
         if store.subscriptions.contains(where: { !$0.enabled }) { kinds.append(.off) }
+        kinds.append(.drives)
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
         if showsMusic { kinds.append(.music) }
