@@ -72,3 +72,16 @@ private func source(_ path: String) throws -> String {
     // The Sources page passes its filter as that identity; other callers (SitesView) leave it nil and are unchanged.
     #expect(text.contains(".modifier(KeepsScrollPosition(resetKey: filterKey))"))
 }
+
+@Test func sourcesPageReturnsToTopOnFilterChangeForIOS17() throws {
+    // #6897 (#6601): iOS 17 has no ScrollPosition, so KeepsScrollPosition is a no-op there. When the filter
+    // shortens the list (Music Sources entry), the page must still return to the top or it shows a blank view.
+    // Guard the source: an onChange of filterKey scrolls to the always-present top anchor, but only below iOS 18
+    // (where proxy.scrollTo would fight the scrollPosition binding that caused #6601).
+    let text = try source("App/SourcesLibraryView.swift")
+    #expect(text.contains(".onChange(of: filterKey) { _, _ in"))
+    #expect(text.contains("if #available(iOS 18, macOS 15, tvOS 18, *) { return }"))
+    #expect(text.contains("proxy.scrollTo(\"library.top\", anchor: .top)"))
+    // The top anchor must exist for that scrollTo to land.
+    #expect(text.contains(".id(\"library.top\")"))
+}

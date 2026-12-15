@@ -187,6 +187,18 @@ struct SourcesLibraryView: View {
             sourceQuery = ""
             #endif
         }
+        // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
+        // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
+        // offset; past the end of the shorter content that shows a blank page. Bring the always-present top
+        // anchor back into view on the next frame, after the filtered sections have laid out — no fixed timer.
+        // iOS 18+ is handled by KeepsScrollPosition's resetKey below: calling proxy.scrollTo alongside its
+        // scrollPosition binding is exactly what scrolled the page out of view in the first place, so skip it there.
+        .onChange(of: filterKey) { _, _ in
+            if #available(iOS 18, macOS 15, tvOS 18, *) { return }
+            Task { @MainActor in
+                proxy.scrollTo("library.top", anchor: .top)
+            }
+        }
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
