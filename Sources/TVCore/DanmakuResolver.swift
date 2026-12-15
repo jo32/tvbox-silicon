@@ -60,7 +60,7 @@ public struct DanmakuResolver: Sendable {
         }
     }
     private func lookupKey(_ context: PlaybackHistoryContext) -> String {
-        String(decoding: try! JSONEncoder().encode(["danmaku-mapping-v2", CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "",
+        String(decoding: try! JSONEncoder().encode(["danmaku-mapping-v3", titleMatchingMode.rawValue, CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "",
             DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource), dmkuServer.absoluteString]), as: UTF8.self)
     }
     private struct Outcome: Sendable {
