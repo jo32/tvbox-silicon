@@ -21,6 +21,35 @@ import Testing
     #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连第二季", in: [match]) == nil)
 }
 
+@Test func catalogAutomaticDanmakuTreatsFirstSeasonAsUnseasoned() {
+    let unseasoned = CatalogDanmakuAnime(id: "1", title: "长安的荔枝", year: "2025")
+    let first = CatalogDanmakuAnime(id: "2", title: "长安的荔枝第一季", year: "2025")
+    let second = CatalogDanmakuAnime(id: "3", title: "长安的荔枝第二季", year: "2025")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第一季", year: "2025", in: [unseasoned])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [first])?.id == "2")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第一季", year: "2025", in: [second]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第二季", year: "2025", in: [unseasoned, first]) == nil)
+}
+
+@Test func catalogAutomaticDanmakuPreciseMatchingUsesStrictDice() {
+    let match = CatalogDanmakuAnime(id: "1", title: "abcdefghijkl", year: "2025")
+    #expect(CatalogDanmakuMatcher.anime(title: "abxdefghijkl", year: "2025", matchingMode: .smart, in: [match])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "abxdefghijkl", year: "2025", matchingMode: .precise, in: [match]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "abcdefghijkx", year: "2025", matchingMode: .precise, in: [match])?.id == "1")
+}
+
+@Test func catalogAutomaticDanmakuIgnoresBadgeYearsAndDuplicateRows() {
+    let badge = CatalogDanmakuAnime(id: "1", title: "长安的荔枝", year: "VIP")
+    #expect(badge.year == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [badge])?.id == "1")
+    let alias = CatalogDanmakuAnime(id: "2", title: "完全不同的标题啊", year: "2025")
+    let exact = CatalogDanmakuAnime(id: "2", title: "长安的荔枝", year: "2025")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [alias, exact])?.id == "2")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [exact, exact])?.id == "2")
+    let dated = CatalogDanmakuAnime(id: "2", title: "长安的荔枝", year: "2024")
+    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", in: [exact, dated]) == nil)
+}
+
 @Test func catalogAutomaticDanmakuKeepsCloseAndDifferentYearCandidatesAmbiguous() {
     let first = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", year: "2023")
     let second = CatalogDanmakuAnime(id: "2", title: "葬送的芙莉链", year: "2023")

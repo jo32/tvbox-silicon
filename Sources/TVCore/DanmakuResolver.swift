@@ -8,17 +8,17 @@ public struct DanmakuResolver: Sendable {
     /// Asked for an official page's comments when dmku fails or has none. It takes `type=json&id=<page>`.
     public let backupServer: URL?
     public let officialLookup: Bool
-    public let preferredSource: DanmakuProvider
+    public let preferredSource: DanmakuProvider; public let titleMatchingMode: DanmakuTitleMatchingMode
     private let dandanCredentials: DandanplayCredentials?
     public var isCustomServer: Bool { DanmakuService.isCustomServer(dandanServer) }
     public static let defaultBackupServer = URL(string: "https://danmu.zxz.ee/")!
     public init(cache: MediaCache = .shared, http: DanmakuHTTP = .init(),
                 dandanServer: String = CatalogDanmakuClient.defaultServer, dmkuServer: URL = URL(string: "https://dmku.hls.one/")!,
                 backupServer: URL? = Self.defaultBackupServer, officialLookup: Bool = true,
-                preferredSource: DanmakuProvider = .automatic, dandanCredentials: DandanplayCredentials? = .bundled) {
+                preferredSource: DanmakuProvider = .automatic, titleMatchingMode: DanmakuTitleMatchingMode = DanmakuService.titleMatchingMode(), dandanCredentials: DandanplayCredentials? = .bundled) {
         self.cache = cache; self.http = http; self.dandanServer = (try? CatalogDanmakuClient(address: dandanServer).server.absoluteString) ?? dandanServer
         self.dmkuServer = dmkuServer; self.backupServer = backupServer; self.officialLookup = officialLookup
-        self.preferredSource = preferredSource; self.dandanCredentials = dandanCredentials
+        self.preferredSource = preferredSource; self.titleMatchingMode = titleMatchingMode; self.dandanCredentials = dandanCredentials
     }
     /// Legacy unscoped episode identity. Use the instance method for reading, storing or removing comments.
     public static func episodeKey(_ context: PlaybackHistoryContext) -> String {
@@ -30,7 +30,7 @@ public struct DanmakuResolver: Sendable {
     }
     /// MediaCache key for this server/platform and episode; pair it with `kind: .danmaku, scope: context.id`.
     public func cacheKey(_ context: PlaybackHistoryContext) -> String {
-        String(decoding: try! JSONEncoder().encode(["danmaku-v2", DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource),
+        String(decoding: try! JSONEncoder().encode(["danmaku-v3", titleMatchingMode.rawValue, DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource),
             CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "", Self.episodeKey(context)]), as: UTF8.self)
     }
     public func forget(_ context: PlaybackHistoryContext) { cache.remove(cacheKey(context), kind: .danmaku, scope: context.id) }
@@ -358,7 +358,7 @@ public struct DanmakuResolver: Sendable {
                                          accept: (DanmakuMapping, DanmakuTrack, String) async throws -> Value?) async throws -> (DanmakuMapping, Value)? {
         let results = try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName), source: preference)
         try Task.checkCancellation()
-        let candidates = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, in: results)
+        let candidates = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, matchingMode: titleMatchingMode, in: results)
         let groups = Dictionary(grouping: candidates) {
             $0.provider == .automatic ? CatalogDanmakuMatcher.normalized($0.source) : $0.provider.rawValue
         }
