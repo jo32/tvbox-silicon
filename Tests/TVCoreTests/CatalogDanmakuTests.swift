@@ -10,6 +10,69 @@ import Testing
     #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲", in: [original, CatalogDanmakuAnime(id: "3", title: original.title, type: "Movie")]) == nil)
 }
 
+@Test func catalogAutomaticDanmakuUsesHighConfidenceTitleSimilarityAsFallback() {
+    let match = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", year: "2023")
+    let unrelated = CatalogDanmakuAnime(id: "2", title: "海贼王", year: "1999")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", year: "2023", in: [unrelated, match])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", in: [unrelated, match])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送芙莉莲", year: "2023", in: [match])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", year: "2022", in: [match]) == nil)
+    // A named season stays significant even when the unseasoned title is otherwise very close.
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连第二季", in: [match]) == nil)
+}
+
+@Test func catalogAutomaticDanmakuKeepsCloseAndDifferentYearCandidatesAmbiguous() {
+    let first = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", year: "2023")
+    let second = CatalogDanmakuAnime(id: "2", title: "葬送的芙莉链", year: "2023")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", in: [first, second]) == nil)
+
+    let remake = CatalogDanmakuAnime(id: "3", title: "葬送的芙莉莲", year: "2024")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", in: [first, remake]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", year: "2024", in: [first, remake])?.id == "3")
+
+    let undated = CatalogDanmakuAnime(id: "4", title: "葬送的芙莉链")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", in: [first, undated]) == nil)
+
+    let frozenThree = CatalogDanmakuAnime(id: "5", title: "Frozen 3")
+    #expect(CatalogDanmakuMatcher.anime(title: "Frozen 2", in: [frozenThree]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "唐人街探案二", in: [.init(id: "6", title: "唐人街探案三")]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "唐人街探案II", in: [.init(id: "7", title: "唐人街探案III")]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "Rocky II", in: [.init(id: "8", title: "Rocky III")]) == nil)
+}
+
+@Test func catalogAutomaticDanmakuKeepsExactMatchesAndRejectsShortTitleGuesses() {
+    let exact = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲")
+    let similar = CatalogDanmakuAnime(id: "2", title: "葬送的芙莉连")
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲", in: [similar, exact])?.id == "1")
+    #expect(CatalogDanmakuMatcher.anime(title: "三休", in: [CatalogDanmakuAnime(id: "3", title: "三体")]) == nil)
+    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲第二季",
+        in: [CatalogDanmakuAnime(id: "4", title: "葬送的芙莉连第三季")]) == nil)
+}
+
+@Test func catalogAutomaticDanmakuRejectsTitlesBelowTheSimilarityThreshold() {
+    let candidate = CatalogDanmakuAnime(id: "1", title: "abcdefghxy")
+    #expect(CatalogDanmakuMatcher.anime(title: "abcdefghij", in: [candidate]) == nil)
+}
+
+@Test func catalogAutomaticDanmakuRanksEachSourceIndependently() {
+    let iqiyi = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", source: "iqiyi", year: "2023")
+    let tencent = CatalogDanmakuAnime(id: "2", title: iqiyi.title, source: "tencent", year: "2023")
+    let matches = CatalogDanmakuMatcher.animeCandidates(title: "葬送的芙莉连", year: "2023", source: .automatic, in: [tencent, iqiyi])
+    #expect(Set(matches.map(\.id)) == Set(["1", "2"]))
+}
+
+@Test func catalogAutomaticDanmakuRequiresAClearLeadBetweenPlausibleCandidates() {
+    let query = "abcdefghijklm"
+    let first = CatalogDanmakuAnime(id: "1", title: "abcdefghijkln")
+    let second = CatalogDanmakuAnime(id: "2", title: "abcdefghijkno")
+    #expect(CatalogDanmakuMatcher.anime(title: query, in: [first, second]) == nil)
+
+    let nearThresholdQuery = "abcdefghijk"
+    let aboveThreshold = CatalogDanmakuAnime(id: "3", title: "abcdefghiXkY")
+    let justBelowThreshold = CatalogDanmakuAnime(id: "4", title: "abcdefghiXY")
+    #expect(CatalogDanmakuMatcher.anime(title: nearThresholdQuery, in: [aboveThreshold, justBelowThreshold]) == nil)
+}
+
 @Test func catalogAutomaticDanmakuUnderstandsEpisodeNumbersWithoutGuessingSpecialsOrQuality() {
     for (name, expected) in [("1",1), ("第01集",1), ("第十二话",12), ("第两百零一集",201), ("EP. 02",2), ("Episode 3 - title",3)] {
         #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)

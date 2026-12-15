@@ -185,7 +185,7 @@ public enum CatalogDanmakuMatcher {
         return matches.count == 1 ? matches.first : nil
     }
 
-    /// Exact work/season matches. Multiple platforms are kept separate by the resolver; duplicate
+    /// Exact work/season matches with a conservative spelling fallback. Multiple platforms are kept separate by the resolver; duplicate
     /// editions within one platform remain ambiguous. Unknown aggregators can expose a requested platform.
     static func animeCandidates(title: String, year: String?, source: DanmakuProvider,
                                 in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
@@ -194,18 +194,70 @@ public enum CatalogDanmakuMatcher {
         let requestedYear = year.flatMap(parseYear) ?? metadata.year
         if let year = year.flatMap(parseYear), let titledYear = metadata.year, year != titledYear { return [] }
         var seen = Set<String>()
-        let matches = results.filter { anime in
+        let eligible = results.filter { anime in
             let candidate = titleMetadata(anime.title)
-            guard normalized(candidate.title) == key,
-                  source == .automatic || anime.provider == source || anime.provider == .automatic,
+            guard source == .automatic || anime.provider == source || anime.provider == .automatic,
                   anime.year == nil || candidate.year == nil || anime.year == candidate.year,
                   requestedYear == nil || anime.year == nil || anime.year == requestedYear else { return false }
             return seen.insert(anime.source + "|" + anime.id).inserted
+        }
+        // Keep every exact edition so the caller can preserve ambiguity. Similarity is a fallback for minor title
+        // differences only, ranked independently within each source so matching catalogs do not compete.
+        let exact = eligible.filter { normalized(titleMetadata($0.title).title) == key }
+        let matches: [CatalogDanmakuAnime]
+        if !exact.isEmpty {
+            matches = exact
+        } else {
+            let targetSeason = SeasonTitles.parse(metadata.title).season
+            let bySource = Dictionary(grouping: eligible, by: \.source)
+            matches = bySource.keys.sorted().compactMap { catalog in
+                let ranked = (bySource[catalog] ?? []).compactMap { anime -> (CatalogDanmakuAnime, Double)? in
+                    let candidate = titleMetadata(anime.title)
+                    // A season named on only one side is meaningful information, so it cannot be scored away.
+                    guard SeasonTitles.parse(candidate.title).season == targetSeason else { return nil }
+                    // Numeric sequel markers are significant even when they are not season markers.
+                    guard numericTitleSignature(candidate.title) == numericTitleSignature(metadata.title) else { return nil }
+                    return (anime, titleSimilarity(key, normalized(candidate.title)))
+                }.sorted { $0.1 > $1.1 }
+                guard let best = ranked.first, best.1 >= 0.82,
+                      ranked.dropFirst().first.map({ best.1 - $0.1 >= 0.08 }) ?? true else { return nil }
+                if requestedYear == nil, Set(ranked.filter { $0.1 >= 0.82 }.map { $0.0.year }).count > 1 { return nil }
+                return best.0
+            }
         }
         if requestedYear == nil, Set(matches.compactMap(\.year)).count > 1 { return [] }
         // A known exact year is stronger than an undated duplicate, but only for that platform.
         return matches.filter { anime in
             requestedYear == nil || anime.year != nil || !matches.contains { $0.source == anime.source && $0.year == requestedYear }
+        }
+    }
+
+    /// Normalized character edit similarity, bounded to titles long enough for a one-character typo to be useful.
+    /// This deliberately handles spelling differences, not translated aliases or semantic similarity.
+    private static func titleSimilarity(_ left: String, _ right: String) -> Double {
+        guard left.count <= 256, right.count <= 256 else { return 0 }
+        let a = Array(left), b = Array(right)
+        let length = max(a.count, b.count)
+        guard length >= 5, !a.isEmpty, !b.isEmpty else { return 0 }
+        var previous = Array(0...b.count)
+        for (i, character) in a.enumerated() {
+            var current = [i + 1] + Array(repeating: 0, count: b.count)
+            for (j, other) in b.enumerated() {
+                current[j + 1] = min(current[j] + 1, previous[j + 1] + 1, previous[j] + (character == other ? 0 : 1))
+            }
+            previous = current
+        }
+        return 1 - Double(previous[b.count]) / Double(length)
+    }
+
+    private static func numericTitleSignature(_ title: String) -> [String] {
+        let simplified = title.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? title
+        let core = simplified.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[\u2160-\u217f]+"#
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return expression.matches(in: core, range: NSRange(core.startIndex..., in: core)).compactMap { match in
+            guard let range = Range(match.range, in: core) else { return nil }
+            return String(core[range])
         }
     }
 

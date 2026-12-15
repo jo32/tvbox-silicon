@@ -121,21 +121,31 @@ public struct OfficialDanmakuCatalog: Sendable {
             if let album = item["albumInfo"] as? [String: Any] { return [album] }
             return item["intentAlbumInfos"] as? [[String: Any]] ?? []
         }
-        let matches = albums.filter { album in
-            guard let title = album["title"] as? String,
-                  CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) == CatalogDanmakuMatcher.normalized(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)) else { return false }
-            let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
-            return context.year == nil || year == context.year
-        }
         // Repeated templates for the same album are common; remakes remain ambiguous. Only an album with episodes (or a
-        // movie's page) counts: a short clip titled exactly like the show ("狂飙", 片花) made every search ambiguous,
-        // and the show found no comments (#3839, #3841).
+        // movie's page) counts: a short clip titled like the show ("狂飙", 片花) has no usable comments (#3839, #3841).
         var seen = Set<String>()
-        let unique = matches.filter { seen.insert(String(describing: $0["qipuId"] ?? $0["pageUrl"] ?? "")).inserted }
-            .map { (album: $0, tracks: iqiyiTracks($0)) }.filter { !$0.tracks.isEmpty }
-        guard unique.count == 1, let match = unique.first else { return nil }
-        return DanmakuMapping(provider: "iqiyi", title: HTMLText.plain(match.album["title"] as? String ?? ""),
-            year: (match.album["year"] as? [String: Any])?["value"] as? String, tracks: match.tracks)
+        let candidates = albums.enumerated().compactMap { entry -> (anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])? in
+            let (index, album) = entry
+            guard let rawTitle = album["title"] as? String else { return nil }
+            let title = HTMLText.plain(rawTitle)
+            let stableID: String?
+            if let rawID = album["qipuId"], !(rawID is NSNull), !String(describing: rawID).isEmpty {
+                stableID = String(describing: rawID)
+            } else {
+                stableID = (album["pageUrl"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            }
+            let tracks = iqiyiTracks(album)
+            guard !tracks.isEmpty else { return nil }
+            if let stableID, !seen.insert(stableID).inserted { return nil }
+            let id = stableID ?? "iqiyi-result-\(index)"
+            let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
+            return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks)
+        }
+        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic,
+            in: candidates.map(\.anime))
+        guard matches.count == 1, let match = candidates.first(where: { $0.anime.id == matches[0].id }) else { return nil }
+        let metadata = CatalogDanmakuMatcher.titleMetadata(match.anime.title)
+        return DanmakuMapping(provider: "iqiyi", title: match.anime.title, year: match.anime.year ?? metadata.year, tracks: match.tracks)
     }
     private static func iqiyiTracks(_ album: [String: Any]) -> [DanmakuTrack] {
         let tracks = (album["videos"] as? [[String: Any]] ?? []).compactMap { row -> DanmakuTrack? in
@@ -165,16 +175,16 @@ public struct OfficialDanmakuCatalog: Sendable {
         let boxes = data["areaBoxList"] as? [[String: Any]] ?? []
         let items = boxes.flatMap { $0["itemList"] as? [[String: Any]] ?? [] } + ((data["normalList"] as? [String: Any])?["itemList"] as? [[String: Any]] ?? [])
         var seen = Set<String>()
-        let matches = items.filter { item in
+        let candidates = items.compactMap { item -> CatalogDanmakuAnime? in
             guard let info = item["videoInfo"] as? [String: Any], let title = info["title"] as? String,
-                  CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) == CatalogDanmakuMatcher.normalized(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)),
                   (info["playFlag"] as? Int) != 2, let id = (item["doc"] as? [String: Any])?["id"] as? String,
-                  id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil else { return false }
+                  id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil, seen.insert(id).inserted else { return nil }
             let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String
-            return (context.year == nil || context.year == year) && seen.insert(id).inserted
+            return CatalogDanmakuAnime(id: id, title: HTMLText.plain(title), source: "tencent", year: year)
         }
-        guard matches.count == 1, let item = matches.first, let info = item["videoInfo"] as? [String: Any],
-              let cid = (item["doc"] as? [String: Any])?["id"] as? String else { return nil }
+        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, in: candidates)
+        guard matches.count == 1, let match = matches.first else { return nil }
+        let cid = match.id
         let initial = try await tencentPage(cid: cid, pageContext: "cid=\(cid)&detail_page_type=1&req_from=web_vsite&req_type=0")
         var tracks = Self.tencentTracks(initial, cid: cid)
         // Fetch only the tab containing the current episode, never crawl the whole series.
@@ -190,8 +200,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         }
         var pages = Set<URL>()
         tracks = tracks.filter { $0.page.map { pages.insert($0).inserted } ?? false }
-        return DanmakuMapping(provider: "tencent", title: HTMLText.plain(info["title"] as? String ?? ""),
-            year: (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String, tracks: tracks)
+        return DanmakuMapping(provider: "tencent", title: match.title, year: match.year, tracks: tracks)
     }
     private func tencentPage(cid: String, pageContext: String) async throws -> [String: Any] {
         let url = URL(string: "https://pbaccess.video.qq.com/trpc.universal_backend_service.page_server_rpc.PageServer/GetPageData?video_appid=3000010&vversion_name=8.2.96&vversion_platform=2")!

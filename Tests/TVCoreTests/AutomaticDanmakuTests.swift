@@ -363,3 +363,28 @@ private actor DanmakuRequestLog {
     let redirected = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": elsewhere]]]], context: context))
     #expect(redirected.track(for: context)?.page?.absoluteString == "https://v.qq.com/x/cover/mzc002003rpvd4j/z0046hupybb.html")
 }
+
+@Test func officialDanmakuCatalogsUseTheConservativeTitleFallback() async throws {
+    let base = automaticContext()
+    var context = PlaybackHistoryContext(origin: base.origin, sourceKey: base.sourceKey, sourceName: base.sourceName,
+        videoID: base.videoID, videoName: "葬送的芙莉连", episodeID: "第1集", episodeName: "第1集", episodeFlag: "line")
+    context.year = "2023"
+    let album: [String: Any] = ["title": "葬送的芙莉莲", "qipuId": "iqiyi-1", "year": ["value": "2023"],
+        "videos": [["number": "1", "title": "第1集", "pageUrl": "https://www.iqiyi.com/v_a.html"]]]
+    let iqiyi = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": album]]]], context: context))
+    #expect(iqiyi.title == "葬送的芙莉莲")
+    var emptyDuplicate = album
+    emptyDuplicate["videos"] = []
+    let repeatedAlbum = try #require(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": emptyDuplicate], ["albumInfo": album]]]], context: context))
+    #expect(repeatedAlbum.title == "葬送的芙莉莲")
+    var closeAlbum = album
+    closeAlbum["title"] = "葬送的芙莉链"
+    closeAlbum["qipuId"] = "iqiyi-2"
+    #expect(OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": [["albumInfo": album], ["albumInfo": closeAlbum]]]], context: context) == nil)
+
+    let search = Data(#"{"ret":0,"data":{"areaBoxList":[{"itemList":[{"videoInfo":{"title":"葬送的芙莉莲","year":2023},"doc":{"id":"cover1"}}]}]}}"#.utf8)
+    let tencent = OfficialDanmakuCatalog(http: DanmakuHTTP { request in
+        request.url?.path.contains("MultiTerminalSearch") == true ? search : Data(#"{"ret":0,"data":{}}"#.utf8)
+    })
+    #expect(try await tencent.tencent(context)?.title == "葬送的芙莉莲")
+}
