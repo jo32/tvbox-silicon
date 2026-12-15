@@ -262,8 +262,8 @@ struct PlaybackSourceFallbackTests {
         var fallback = PlaybackSourceFallback()
         fallback.track(context(name: "第1集", sourceKey: "a", year: "2024"))
         #expect(fallback.claim("b"))
-        // The new source spells the title differently, but the names still overlap.
-        fallback.track(context(name: "第01集", sourceKey: "b", videoName: "Show 2024", year: "2024"))
+        // The new source pads the episode number, but it is the same episode.
+        fallback.track(context(name: "第01集", sourceKey: "b", year: "2024"))
         #expect(!fallback.allows("a"))
         #expect(!fallback.allows("b"))
         #expect(fallback.claim("c"))
