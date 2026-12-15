@@ -553,6 +553,31 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(await listed.lyrics(for: neteaseTrack("无悔当下", ["梦涵"], duration: 233, id: "2646486144"), playing: .netease) != nil)
 }
 
+@Test func spiderLyricsUsePlaybackDurationWithoutRelaxingRecordingMatching() async {
+    struct Lyrics: MusicLyricsSource {
+        let platform = MusicPlatform.netease
+        func lyrics(songID: String) async throws -> MusicLyrics? {
+            MusicLyrics.parse("[00:01.00]\(songID)", platform: .netease)
+        }
+    }
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        [neteaseTrack("两难 (Live)", ["加木"], duration: 169, id: "live"),
+         neteaseTrack("两 难", ["加木"], duration: 170, id: "studio")]
+    }
+    let loader = MusicLyricsLoader(sources: [Lyrics()], companions: MusicCompanionFinder(catalogs: [catalog]))
+    let song = MusicTrack(platform: .spider, songID: "test", title: "两难", artists: ["加木"])
+    let timed = song.forLyrics(playbackDuration: 169)
+    #expect(await loader.catalogLyrics(for: song, playing: .spider) == nil)
+    #expect(neteaseTrack("两难", ["加木"], duration: nil).forLyrics(playbackDuration: 169).duration == nil)
+    #expect(await loader.catalogLyrics(for: timed, playing: .spider)?.lines.first?.text == "studio")
+    #expect(await loader.catalogLyrics(for: song.forLyrics(playbackDuration: 199), playing: .spider) == nil)
+    #expect(song.duration == nil)
+    #expect(timed.forLyrics(playbackDuration: 199).duration == 169)
+    for invalid in [0.0, -1, .nan, .infinity] {
+        #expect(song.forLyrics(playbackDuration: invalid).duration == nil)
+    }
+}
+
 @Test func theBudgetBoundsSlowChannels() async throws {
     let track = qqTrack("夜曲", ["周杰伦"], duration: 226.83, id: "001zMQr71F1Qo8")
     let slow = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in

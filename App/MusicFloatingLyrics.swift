@@ -248,7 +248,15 @@ struct MusicFloatingLyricsView: View {
         self.store = store
         layer.videoGravity = .resizeAspect
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.didBecomeActiveNotification, object: nil)
+        // The Picture in Picture setting governs this window too (#6790), as it does the video player's:
+        // read again when defaults change, and once more as the app is about to leave (#3554).
+        NotificationCenter.default.addObserver(self, selector: #selector(preferenceChanged), name: UserDefaults.didChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(preferenceChanged), name: UIApplication.willResignActiveNotification, object: nil)
         observe()
+    }
+
+    @objc private func preferenceChanged() {
+        Task { @MainActor [weak self] in self?.update() }
     }
 
     private func observe() {
@@ -264,6 +272,10 @@ struct MusicFloatingLyricsView: View {
     }
 
     private func update() {
+        // Picture in Picture off in Settings: no window is held at all, so leaving the app floats nothing
+        // (#6790, as the video player holds no controller, #3948). Turned on again, the next update sets
+        // one up; a window already floating is taken down with the rest.
+        guard PictureInPicturePreference.isOn() else { tearDown(); return }
         guard let frame else { tearDown(); return }
         setUp()
         guard frame != drawn else { return }

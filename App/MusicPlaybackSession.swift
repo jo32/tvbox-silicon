@@ -190,6 +190,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// A song of the listener's own server counted as played there, once it is half over (#4817).
     private var scrobbled = false
     private var lyricsFor: String?
+    @ObservationIgnored private var lyricsAwaitingDuration: Int?
     private var lastSavedPosition: Double = -10
     /// The next song's channel, found while this one ends (#834), and the song it was asked for: once for each song.
     private var prepared: MusicPreparedSelection?
@@ -1238,12 +1239,14 @@ typealias MusicTrack = TVCore.MusicTrack
         let songID = selection.track.id
         // Recovering or switching channels keeps the song, and its lyrics.
         guard lyricsFor != songID else { return }
+        lyricsAwaitingDuration = nil
         lyricsFor = songID
         lyricsTask?.cancel()
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
-        let track = selection.track, platform = selection.candidate.platform, revision = lyricsChoiceRevision
+        let track = selection.track.forLyrics(playbackDuration: duration)
+        let platform = selection.candidate.platform, revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
             if let chosen = await self.chosenLyrics(for: songID) {
@@ -1274,9 +1277,21 @@ typealias MusicTrack = TVCore.MusicTrack
                     showedLyrics = true
                     if result.online { group.cancelAll(); break }
                 }
-                if !showedLyrics { _ = await self.showLoadedLyrics(nil, songID: songID, revision: revision) }
+                if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision),
+                   track.ids[.spider] != nil, track.duration == nil {
+                    self.lyricsAwaitingDuration = revision
+                    self.retryLyricsWithDuration()
+                }
             }
         }
+    }
+
+    /// The player can learn the length before or after the first lookup misses. Retry once for that choice.
+    private func retryLyricsWithDuration() {
+        guard lyricsAwaitingDuration == lyricsChoiceRevision, let duration, duration.isFinite, duration > 0,
+              let selection, lyricsFor == selection.track.id, lyrics == nil else { return }
+        lyricsFor = nil
+        loadLyrics(for: selection)
     }
 
     /// Both the lookup and script conversion can finish after a song, choice or source changes.
@@ -1559,6 +1574,7 @@ typealias MusicTrack = TVCore.MusicTrack
             songEnded(run: generation)
             return
         }
+        retryLyricsWithDuration()
         if sourceStream != nil, let track, lyricsFor != track.id, let duration { loadSourceLyrics(for: track, duration: duration) }
         saveResumePoint(force: false)
         skipIfDue(time.seconds)

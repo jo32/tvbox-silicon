@@ -41,6 +41,48 @@ import Testing
     #expect(again.currentDefaults.data(forKey: "videoSearchHistory") == Data("x".utf8))
 }
 
+/// The recommendation source is a per-profile choice (#6786). Picking a non-recommended source in the main
+/// profile, then switching away and importing in another profile, must not reset the main profile's pick.
+@Test @MainActor func recommendationSourceIsPerProfile() throws {
+    let sandbox = Sandbox(), profiles = sandbox.profiles()
+    defer { sandbox.clean(profiles) }
+    let main = profiles.defaults(for: .main)
+    #expect(main === sandbox.defaults)
+
+    // The main profile chose a source; that value lives in the standard defaults and stays there.
+    main.set("main-pick", forKey: RecommendationSource.key)
+    let kid = profiles.add(named: "Kid")
+    let kidStore = profiles.defaults(for: kid)
+    #expect(kidStore !== main)
+
+    // Opening the other profile once adopts the shared value, but only into its own store.
+    RecommendationSource.adopt(from: sandbox.defaults, into: kidStore)
+    #expect(kidStore.string(forKey: RecommendationSource.key) == "main-pick")
+
+    // Changing the source in the other profile leaves the main profile's choice untouched.
+    kidStore.set("kid-pick", forKey: RecommendationSource.key)
+    #expect(main.string(forKey: RecommendationSource.key) == "main-pick")
+    #expect(kidStore.string(forKey: RecommendationSource.key) == "kid-pick")
+
+    // Adopting again does not overwrite a profile that already chose for itself.
+    RecommendationSource.adopt(from: sandbox.defaults, into: kidStore)
+    #expect(kidStore.string(forKey: RecommendationSource.key) == "kid-pick")
+}
+
+@Test @MainActor func recommendationSourceAdoptLeavesMainAndEmptyLegacyAlone() throws {
+    let sandbox = Sandbox()
+    defer { sandbox.defaults.removePersistentDomain(forName: sandbox.name) }
+    // The main profile's store is the legacy store: nothing moves.
+    RecommendationSource.adopt(from: sandbox.defaults, into: sandbox.defaults)
+    #expect(sandbox.defaults.string(forKey: RecommendationSource.key) == nil)
+
+    let other = UserDefaults(suiteName: sandbox.name + ".other")!
+    defer { other.removePersistentDomain(forName: sandbox.name + ".other") }
+    // No shared value yet: adoption must not invent one.
+    RecommendationSource.adopt(from: sandbox.defaults, into: other)
+    #expect(other.string(forKey: RecommendationSource.key) == nil)
+}
+
 @Test @MainActor func onlyAProfileThatIsNeitherMainNorOpenIsDeleted() throws {
     let sandbox = Sandbox(), profiles = sandbox.profiles()
     defer { sandbox.clean(profiles) }

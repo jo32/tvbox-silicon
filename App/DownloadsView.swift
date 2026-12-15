@@ -1760,7 +1760,10 @@ struct DownloadPicker: View {
             HStack(spacing: 10) {
                 Image(systemName: locked ? "checkmark.circle.fill" : selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(locked ? AnyShapeStyle(.tertiary) : selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
-                Text(episode.name).lineLimit(1)
+                // #6816: a netdisk name starts with its size and ends with the episode (… Item 1). Tail truncation
+                // kept the size but cut the episode off, so every row read the same "… Item n...". Truncate in the
+                // middle, as the Mac row does: the tail that tells episodes apart stays visible, and so does the size.
+                Text(episode.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if let existing, locked {
                     Text(existing.status == .completed ? L10n.text("Cached") : L10n.text("In Queue")).font(.caption).foregroundStyle(.secondary)
