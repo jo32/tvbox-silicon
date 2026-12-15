@@ -317,3 +317,22 @@ import Testing
     #expect(ConfigCenter.shown(try #require(URL(string: "https://pan.example.com/"))) == "pan.example.com")
     #expect(ConfigCenter.shown(try #require(URL(string: "http://[::1]:8080/config"))) == "[::1]:8080/config")
 }
+
+@Test func aWholeBase64SubscriptionDecodes() throws {
+    let base = try WebAddress.resolve("https://example.com/config")
+    let json = Data(#"{"sites":[{"key":"a","type":3,"api":"csp_A"}]}"#.utf8)
+    // URL-safe alphabet, padding dropped, and a line break in the middle.
+    var encoded = json.base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+    encoded.insert("\n", at: encoded.index(encoded.startIndex, offsetBy: 8))
+    let sub = try Subscription.parse(Data(("  " + encoded + "\r\n").utf8), origin: base)
+    #expect(sub.sites.first?.key == "a")
+    // The image envelope keeps working when its payload lost its padding.
+    let payload = Data(#"{"sites":[{"key":"b","type":3,"api":"csp_B"}]}"#.utf8)
+        .base64EncodedString().replacingOccurrences(of: "=", with: "")
+    let wrapped = Data([0xFF, 0xD8, 0xFF, 0xD9]) + Data(("Abcd1234**" + payload).utf8)
+    #expect(try Subscription.parse(wrapped, origin: base).sites.first?.key == "b")
+    // Plain text that merely looks like base64 is not adopted: it decodes to no JSON object.
+    #expect(throws: (any Error).self) { try Subscription.parse(Data("aGVsbG8gd29ybGQ=".utf8), origin: base) }
+}
