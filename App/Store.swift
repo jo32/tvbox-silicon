@@ -1390,6 +1390,7 @@ import TVCore
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
+        "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
         "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "videoSDRToHDRStrength": .string,
@@ -1431,7 +1432,7 @@ import TVCore
                 accepted[key] = value
                 continue
             }
-            if key == "discover.doubanShown" {
+            if discoverLayoutSwitches.contains(key) {
                 if case .bool = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
@@ -1450,6 +1451,12 @@ import TVCore
         }
         return (accepted, refused)
     }
+
+    /// Edit Layout's on/off switches: Douban's shelf, Autoplay Trailers (#6905), Auto Search Sources (#6742) and
+    /// Show Favorite Movies in Favorites (#6854). Each is taken only as on or off.
+    static let discoverLayoutSwitches: Set<String> = [
+        "discover.doubanShown", "discover.autoplayTrailers", "discover.autoSearchSources", "favorites.discoverMovies",
+    ]
 
     private static func validSections(_ text: String, excluding fixed: DiscoverSection) -> Bool {
         if text.isEmpty { return true }

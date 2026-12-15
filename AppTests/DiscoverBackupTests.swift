@@ -38,6 +38,30 @@ import XCTest
         XCTAssertEqual(Store.restorableSettings(empty).accepted, empty)
     }
 
+    /// Edit Layout's newer switches (#6905, #6742, #6854) go into a backup and come back from it, and only as on or off.
+    func testEditLayoutSwitchesSurviveBackupAndRestore() throws {
+        let switches = ["discover.autoplayTrailers": false, "discover.autoSearchSources": false, "favorites.discoverMovies": true]
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for (key, on) in switches { defaults.set(on, forKey: key) }
+        let keys = Store.backupSettings
+        let data = try JSONEncoder().encode(BackupSettings.read(defaults, keys: keys))
+        let saved = try JSONDecoder().decode([String: BackupValue].self, from: data)
+        for key in switches.keys { XCTAssertNotNil(saved[key], key) }
+        let (values, refused) = Store.restorableSettings(saved)
+        XCTAssertTrue(refused.isEmpty)
+        defaults.removePersistentDomain(forName: suite)
+        for (key, on) in switches { defaults.set(!on, forKey: key) }
+        BackupSettings.write(values, to: defaults, keys: keys, mode: .replace)
+        for (key, on) in switches { XCTAssertEqual(defaults.object(forKey: key) as? Bool, on, key) }
+
+        let damaged: [String: BackupValue] = [
+            "discover.autoplayTrailers": .string("false"), "discover.autoSearchSources": .int(0), "favorites.discoverMovies": .double(1),
+        ]
+        XCTAssertEqual(Store.restorableSettings(damaged).refused, Set(damaged.keys))
+    }
+
     func testReplaceKeepsSectionsOutsideTheBackupOrRefused() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
