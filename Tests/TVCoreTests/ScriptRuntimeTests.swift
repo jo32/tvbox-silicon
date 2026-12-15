@@ -280,3 +280,38 @@ private final class CookieEchoServer: @unchecked Sendable {
     #expect(checks["none"]?.string == "")
     #expect(checks["usual"]?.string == "b=viewer")
 }
+
+/// The prelude's URL follows edits to its searchParams, as a real URL does; a URLSearchParams of its own is unchanged.
+@Test func urlSearchParamsEditsRewriteTheAddress() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const url = new URL('https://example.com/list?a=1&b=2#top');
+            url.searchParams.set('page', '2');
+            url.searchParams.append('q', 'x');
+            url.searchParams.delete('a');
+            const empty = new URL('https://example.com/list?a=1');
+            empty.searchParams.delete('a');
+            const own = new URLSearchParams('k=v');
+            own.set('k', 'w');
+            return JSON.stringify({ class: [], list: [], checks: {
+                href: url.href, search: url.search, text: String(url), empty: empty.href, own: own.toString()
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/url.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:])
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["href"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["search"]?.string == "?b=2&page=2&q=x")
+    #expect(checks["text"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["empty"]?.string == "https://example.com/list")
+    #expect(checks["own"]?.string == "k=w")
+}
