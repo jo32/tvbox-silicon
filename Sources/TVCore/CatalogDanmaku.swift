@@ -228,7 +228,7 @@ public enum CatalogDanmakuMatcher {
                     // Only the first season may be named on one side alone; later seasons must agree.
                     guard seasonsCompatible(requestedSeason, SeasonTitles.parse(candidate.title).season) else { return nil }
                     // Numeric sequel markers are significant even when they are not season markers.
-                    guard numericTitleSignature(canonicalTitle(candidate.title)) == numericTitleSignature(key) else { return nil }
+                    guard numericTitleSignature(candidate.title) == numericTitleSignature(metadata.title) else { return nil }
                     return (anime, titleSimilarity(key, canonicalTitle(candidate.title), matchingMode))
                 }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id < $1.0.id })
                 guard let best = ranked.first, best.1 >= threshold,
@@ -303,9 +303,10 @@ public enum CatalogDanmakuMatcher {
         }
 
     private static func numericTitleSignature(_ title: String) -> [String] {
+        let parsed = SeasonTitles.parse(title); let title = parsed.season == 1 ? parsed.core : title
         let simplified = title.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? title
         let core = simplified.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[ivxlcdm]+$|[\u2160-\u217f]+"#
+        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[\u2160-\u217f]+"#
         guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
         return expression.matches(in: core, range: NSRange(core.startIndex..., in: core)).compactMap { match in
             guard let range = Range(match.range, in: core) else { return nil }
