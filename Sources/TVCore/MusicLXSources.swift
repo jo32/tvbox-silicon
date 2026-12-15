@@ -458,6 +458,14 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         let source: LXSource
         let tier: String
         var declaresLossless: Bool { tier == "flac" || tier == "flac24bit" }
+
+        func supports(_ quality: MusicAudioQuality) -> Bool {
+            switch quality {
+            case .lossless: declaresLossless
+            case .high: tier == "320k"
+            case .standard: tier == "128k"
+            }
+        }
     }
 
     private enum PlaybackReply: Sendable {
@@ -503,23 +511,26 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         return nil
     }
 
-    /// Within one catalog: while the first lossless source is slow, one other lossless source is asked early.
-    /// It wins only with verified, complete lossless audio.
+    /// Ask one other source early only when both support the requested tier. Lower tiers
+    /// remain eligible for ordinary fallback if the preferred source fails.
     func resolveForForegroundPlayback(_ songID: String, platform: MusicPlatform, track: MusicTrack, deadline: Date,
+                                      quality: MusicAudioQuality = .lossless, fallbackSignal: AsyncStream<Void>? = nil,
                                       verify: @escaping @Sendable (ResolvedMusicStream) async throws -> MusicProbeResult) async throws -> MusicStreamCache.Entry? {
         let key = LXSourceKey.key(platform)
         let options = await ordered(for: platform).compactMap { source -> SourceTier? in
-            guard let declared = source.sources[key], let tier = LXSourceKey.quality(from: declared, for: .lossless) else { return nil }
+            guard source.enabled, let declared = source.sources[key],
+                  let tier = LXSourceKey.quality(from: declared, for: quality) else { return nil }
             return SourceTier(source: source, tier: tier)
         }
-        guard options.count >= 2, options[0].declaresLossless, options[1].declaresLossless,
+        guard options.count >= 2, options[0].supports(quality), options[1].supports(quality),
               options[0].source.id != options[1].source.id,
               !(await health.failing(Self.healthKey(options[0].source, platform))),
               !(await health.failing(Self.healthKey(options[1].source, platform))) else { return nil }
         let lookup = PlaybackLookup(platform: platform, key: key,
                                     info: LXSourceKey.musicInfo(songID: songID, platform: platform, track: track), deadline: deadline, verify: verify)
         let initialAddressDeadline = min(deadline, Date().addingTimeInterval(8))
-        let firstTwo = await firstPlaybackReplies(options[0], fallback: options[1], lookup: lookup)
+        let firstTwo = await firstPlaybackReplies(options[0], fallback: options[1], lookup: lookup, quality: quality,
+                                                  fallbackSignal: fallbackSignal)
         var failure = MusicProviderError.noResource
         var unplayable: MusicProviderError?
         for (index, option) in options.enumerated() {
@@ -548,11 +559,27 @@ public struct LXMusicProvider: MusicStreamAlternatives {
 
     private static let foregroundFallbackDelay: Duration = .milliseconds(1_250)
 
-    private func firstPlaybackReplies(_ first: SourceTier, fallback: SourceTier, lookup: PlaybackLookup) async -> [Int: PlaybackReply] {
+    /// A script can return a different tier than it advertised. Only preempt a pending
+    /// source when the probe confirms the requested quality and the entire recording.
+    private static func canPreempt(_ probe: MusicProbeResult, quality: MusicAudioQuality) -> Bool {
+        guard probe.completeness == .complete else { return false }
+        let format = probe.format
+        if quality == .lossless { return format.isLossless }
+        guard !format.isLossless, format.codec != .unknown, let bitrate = format.bitrate else { return false }
+        return quality == .high ? bitrate >= 320 : (1...128).contains(bitrate)
+    }
+
+    private func firstPlaybackReplies(_ first: SourceTier, fallback: SourceTier, lookup: PlaybackLookup,
+                                      quality: MusicAudioQuality, fallbackSignal: AsyncStream<Void>?) async -> [Int: PlaybackReply] {
         await withTaskGroup(of: PlaybackEvent.self) { group in
             group.addTask { .reply(0, await playbackReply(first, lookup: lookup, racing: true)) }
             group.addTask {
-                try? await Task.sleep(for: Self.foregroundFallbackDelay)
+                if let fallbackSignal {
+                    var signal = fallbackSignal.makeAsyncIterator()
+                    _ = await signal.next()
+                } else {
+                    try? await Task.sleep(for: Self.foregroundFallbackDelay)
+                }
                 return .delayElapsed
             }
             var replies: [Int: PlaybackReply] = [:]
@@ -566,14 +593,14 @@ public struct LXMusicProvider: MusicStreamAlternatives {
                     group.addTask { .reply(1, await playbackReply(fallback, lookup: lookup, idleOnly: true, racing: true)) }
                 case .reply(let index, let reply):
                     if index == 0 {
+                        // A playable primary never has to wait for a bitrate estimate from a backup.
                         if case .playable(let verified)? = reply,
-                           !startedFallback || (verified.probe.format.isLossless && verified.probe.completeness == .complete) {
+                           !startedFallback || quality != .lossless || Self.canPreempt(verified.probe, quality: quality) {
                             group.cancelAll()
                             return [0: .playable(verified)]
                         }
                         if !startedFallback { group.cancelAll(); return [0: reply].compactMapValues { $0 } }
-                    } else if case .playable(let verified)? = reply,
-                              verified.probe.format.isLossless, verified.probe.completeness == .complete {
+                    } else if case .playable(let verified)? = reply, Self.canPreempt(verified.probe, quality: quality) {
                         group.cancelAll()
                         return [1: .playable(verified)]
                     }
@@ -585,12 +612,27 @@ public struct LXMusicProvider: MusicStreamAlternatives {
     }
 
     private func playbackReply(_ option: SourceTier, lookup: PlaybackLookup, idleOnly: Bool = false, racing: Bool = false) async -> PlaybackReply? {
+        // The source records its own errors. Keep those separate from the outer deadline:
+        // a race that actually times out still counts, but a cancelled runner-up does not.
+        let timeout = min(8, lookup.deadline.timeIntervalSinceNow)
+        let result: Result<ResolvedMusicStream, Error>
+        do {
+            result = try await MusicHTTP.withTimeout(timeout) {
+                do {
+                    return .success(try await address(option.source, platform: lookup.platform, key: lookup.key, tier: option.tier,
+                                                      info: lookup.info, idleOnly: idleOnly, race: racing))
+                } catch { return .failure(error) }
+            }
+        } catch {
+            let failure = MusicProviderError(error)
+            if racing, !Task.isCancelled, failure == .timeout, timeout >= Self.slowAnswer {
+                await health.record(Self.healthKey(option.source, lookup.platform), error: .timeout)
+            }
+            return .failed(failure, hasAddress: false)
+        }
         var hasAddress = false
         do {
-            let stream = try await MusicHTTP.withTimeout(min(8, lookup.deadline.timeIntervalSinceNow)) {
-                try await address(option.source, platform: lookup.platform, key: lookup.key, tier: option.tier, info: lookup.info,
-                                  idleOnly: idleOnly, race: racing)
-            }
+            let stream = try result.get()
             hasAddress = true
             let probe = try await lookup.verify(stream)
             return .playable(.init(stream: stream, probe: probe))

@@ -45,6 +45,15 @@ public struct MPVTrack: Decodable, Sendable, Equatable, Identifiable {
         image = (try? container.decodeIfPresent(Bool.self, forKey: .image)) ?? false
     }
 
+    /// A track another engine lists (AetherEngine), in mpv's terms: `id` is the engine's id for it, `codec` FFmpeg's name.
+    public init(id: Int, kind: Kind, title: String? = nil, lang: String? = nil, codec: String? = nil, profile: String? = nil,
+                channels: Int? = nil, isDefault: Bool = false, forced: Bool = false, external: Bool = false,
+                selected: Bool = false, image: Bool = false) {
+        self.id = id; self.kind = kind; self.title = title; self.lang = lang; self.codec = codec; self.profile = profile
+        self.channels = channels; self.isDefault = isDefault; self.forced = forced; self.external = external
+        self.selected = selected; self.image = image
+    }
+
     /// The tracks in mpv's JSON `track-list`; empty when it can't be read.
     public static func list(_ json: String?) -> [MPVTrack] {
         guard let data = json?.data(using: .utf8) else { return [] }
