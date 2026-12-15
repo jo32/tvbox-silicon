@@ -491,6 +491,11 @@ struct DiscoverView: View {
                 }
             }.value
         }
+        // `-qaEditLayout 1` opens Edit Layout, for its switches.
+        if defaults.bool(forKey: "qaEditLayout"), !DiscoverQA.layoutOpened {
+            DiscoverQA.layoutOpened = true
+            editing = true
+        }
         if let page = defaults.string(forKey: "qaDiscoverOpen"), !DiscoverQA.pageOpened {
             DiscoverQA.pageOpened = true
             if page == "following" { openRoute?(Route { AnyView(DiscoverFollowingView()) }) }
@@ -2007,7 +2012,7 @@ private extension TMDBCatalog.Feed {
 }
 
 #if DEBUG
-@MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false }
+@MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false, layoutOpened = false }
 #endif
 
 private enum DiscoverSection: String, CaseIterable, Identifiable {
