@@ -72,12 +72,23 @@ public actor ScriptRuntime {
         return String(decoding: try encoder.encode(value), as: UTF8.self)
     }
 
+    /// Whether an ext looks like a rule-file address (and so is resolved), as opposed to the
+    /// spider's own data — a token, a key=value string, JSON — which must reach init unchanged.
+    static func extLooksLikePath(_ ext: String) -> Bool {
+        let text = ext.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.hasPrefix("{"), !text.hasPrefix("[") else { return false }
+        if text.hasPrefix("./") || text.hasPrefix("../") || text.hasPrefix("/") { return true }
+        let path = text.split(separator: "?", maxSplits: 1).first.map(String.init) ?? text
+        let lower = path.lowercased()
+        return [".js", ".mjs", ".json", ".txt"].contains { lower.hasSuffix($0) }
+    }
+
     /// The source's session, counted as in use until `release(key)`.
     private func session(site: Site, scriptURL: URL, origin: URL, http: HTTPClient) async throws -> (String, ScriptSession) {
         var ext = try Self.extensionText(site: site, origin: origin)
         // JavaScript ext names a rule script, resolved like the source's own address. A lite port's ext is
         // its JAR spider's configuration (possibly encrypted text), so it reaches the port unchanged.
-        if !ext.isEmpty, !ext.hasPrefix("{"), site.liteScript == nil { ext = (try? WebAddress.resolve(ext, relativeTo: origin).absoluteString) ?? ext }
+        if !ext.isEmpty, Self.extLooksLikePath(ext), site.liteScript == nil { ext = (try? WebAddress.resolve(ext, relativeTo: origin).absoluteString) ?? ext }
         // A local file edited in place keeps its address, so its session key would never change
         // (#3118): fold the file's modification date and size into the key, so an edit starts a
         // fresh session instead of running the old code until the app restarts. Remote scripts
