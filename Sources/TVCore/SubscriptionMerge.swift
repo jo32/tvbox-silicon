@@ -32,8 +32,17 @@ extension Site {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        func canonical(_ value: JSONValue?) -> String {
+            value.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        }
         let ext = (try? pluginExtension(origin: origin)).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
-        return [String(type), api, archive, ext].joined(separator: "\n")
+        // `header` changes how the same address answers (a different account, region or user
+        // agent), and `catPawOpen` changes which bundle runs it: two entries that differ only
+        // there are not one source, and dropping the second loses the variant that works.
+        // Hashed, because headers and ext can carry credentials and the set outlives the merge.
+        let identity = [String(type), api, archive, ext, canonical(raw["header"]), canonical(raw["catPawOpen"])]
+            .joined(separator: "\n")
+        return PluginChecksum.sha256(Data(identity.utf8))
     }
 
     /// The MD5 an archive address declares after `;md5;`, when it is a well-formed one.
@@ -59,6 +68,8 @@ extension Subscription {
         var lives: [LiveSource] = [], liveURLs = Set<URL>()
         var parses: [JSONValue] = [], parseURLs = Set<String>()
         var hosts: [JSONValue] = [], hostEntries = Set<String>()
+        var ads: [String] = [], adEntries = Set<String>()
+        var rules: [JSONValue] = [], ruleEntries = Set<String>()
         var doh: [JSONValue]?
         for part in parts {
             let provenance = SourceProvenance(origin: part.origin, spider: part.spiderURL)
@@ -66,7 +77,6 @@ extension Subscription {
             for var site in part.sites {
                 let fingerprint = site.fingerprint(origin: part.origin, spider: part.spiderURL, spiderChecksum: part.spiderChecksum)
                 guard !offered.contains(fingerprint) else { continue }
-                own.insert(fingerprint)
                 if !keys.insert(site.key).inserted {
                     let renamed = site.key + "@" + part.tag
                     guard keys.insert(renamed).inserted else { continue }
@@ -74,6 +84,10 @@ extension Subscription {
                 }
                 site.provenance = provenance
                 sites.append(site)
+                // Only a source that actually joined the list counts as offered. Recording it
+                // before the rename check let a dropped entry suppress the same source in a
+                // later subscription, where it would have fitted.
+                own.insert(fingerprint)
             }
             offered.formUnion(own)
             for live in part.lives where liveURLs.insert(live.url).inserted { lives.append(live) }
@@ -85,11 +99,24 @@ extension Subscription {
                 guard let text = host.string, hostEntries.insert(text).inserted else { continue }
                 hosts.append(host)
             }
+            // Sniffing ads/rules belong to the subscription that wrote them; a merged list
+            // sniffing with only the first subscription's loses the others' exclusions.
+            // `ads` is written as one string or an array of them (see `sniffAds`).
+            let partAds = part.raw["ads"]?.string.map { [$0] } ?? part.raw["ads"]?.array?.compactMap(\.string) ?? []
+            for ad in partAds where !ad.isEmpty && adEntries.insert(ad).inserted { ads.append(ad) }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            for rule in part.raw["rules"]?.array ?? [] {
+                let key = (try? encoder.encode(rule)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                if ruleEntries.insert(key).inserted { rules.append(rule) }
+            }
             if doh == nil, let providers = part.raw["doh"]?.array, !providers.isEmpty { doh = providers }
         }
         var raw = first.raw
         if !parses.isEmpty { raw["parses"] = .array(parses) }
         if !hosts.isEmpty { raw["hosts"] = .array(hosts) }
+        if !ads.isEmpty { raw["ads"] = .array(ads.map(JSONValue.string)) }
+        if !rules.isEmpty { raw["rules"] = .array(rules) }
         if raw["doh"] == nil, let doh { raw["doh"] = .array(doh) }
         return Subscription(origin: first.origin, importedAt: parts.map(\.importedAt).max() ?? first.importedAt,
                             sites: sites, lives: lives, raw: raw)
