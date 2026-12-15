@@ -15,7 +15,16 @@ struct PlayerEngineTests {
         for engine in [PlayerEngine.automatic, .avPlayer, .mpv] {
             #expect(engine.applying(aetherRuns: false) == engine)
             #expect(engine.applying(aetherRuns: true) == engine)
+            #expect(engine.applying(aetherRuns: false, mpvStandsIn: false) == engine)
         }
+    }
+
+    /// Apple TVs below tvOS 17.4 keep today's behaviour: a saved AetherEngine choice counts as Automatic there.
+    @Test func belowTVOS174ASavedAetherEngineChoiceStaysAutomatic() {
+        #expect(PlayerEngine.aether.applying(aetherRuns: false, mpvStandsIn: false) == .automatic)
+        #expect(PlayerEngine.aether.applying(aetherRuns: true, mpvStandsIn: false) == .aether)
+        // Automatic plays in mpv only a file AVPlayer can only show converted, and never in AetherEngine.
+        #expect(PlayerEngine.aether.applying(aetherRuns: false, mpvStandsIn: false).engine(after: []) == .mpv)
     }
 
     /// AetherEngine falls back to mpv first, and only then to AVPlayer (nil).

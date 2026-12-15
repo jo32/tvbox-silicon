@@ -41,8 +41,12 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   that wouldn't load isn't offered again until the app restarts.
 - **Where it can't run** (below iOS / tvOS 17.4, an `AETHER=0` build, a framework that wouldn't load) the Player
   Engine menu offers Automatic, AVPlayer and mpv, and a saved AetherEngine choice shows and plays as **mpv**, the
-  engine that takes the same files (`PlayerEngine.applying(aetherRuns:)`, `PlayerEngine.chosen`). The saved choice
-  stays, so a device or build that can run AetherEngine still plays it.
+  engine that takes the same files (`PlayerEngine.applying(aetherRuns:mpvStandsIn:)`, `PlayerEngine.chosen`).
+  **Except on Apple TVs below tvOS 17.4**: there it counts as **Automatic**, as before
+  (`AetherEngineLoader.mpvStandsInForAether`). mpv has never been tried on a real tvOS 17.0–17.3 Apple TV, and on the
+  tvOS 17.2 simulator it aborts at audio start (`AURemoteIO::Start` RPC timeout), so a choice the viewer can't have
+  made there doesn't move every file to it. The saved choice stays, so a device or build that can run AetherEngine
+  still plays it.
 
 ## Packaging and licence
 
@@ -54,7 +58,7 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   iOS / tvOS `MinimumOSVersion` says 17.0 (FFmpegBuild ships 26.0; App Store processing refuses ITMS-90208). The app embeds
   all ten and links none: `AetherEngineLoader` loads YXAether at run time on iOS / tvOS 17.4 or later and every Mac,
   and talks to it only through the Objective-C protocols in `App/AetherBridging.swift`. Below 17.4 the menu doesn't
-  offer AetherEngine (a saved choice plays in mpv there).
+  offer AetherEngine (a saved choice plays in mpv there; on Apple TV it counts as Automatic).
 - Licences: `Vendor/Aether/UPSTREAM.md` (exact tags and commits) and `Vendor/Aether/LICENSE`, `LICENSES/`, as mpv's
   are kept in `Vendor/MPV`. AetherEngine is unmodified and dynamically linked; none of its optional, possibly
   patent-encumbered traits (TrueHD / DTS:X objects, Dolby Vision FEL composer and curve fold, Dolby Vision stills)
@@ -75,7 +79,7 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   generated again. Unset or `1` is today's app, with AetherEngine.
 - **What changes.** None of the ten frameworks is embedded, and `NO_AETHER` compiles the engine out of
   `AetherEngineLoader` (no framework lookup or loading) and so out of the Player Engine choices: the menu offers
-  Automatic, AVPlayer and mpv, and a saved AetherEngine choice plays in mpv.
+  Automatic, AVPlayer and mpv, and a saved AetherEngine choice plays in mpv (Automatic below tvOS 17.4).
 - **Scripts.** `Scripts/build-apple-aether.sh` builds nothing with `AETHER=0`. Xcode still checks that the
   xcframeworks exist, so frameworks built before are kept, and on a Mac that never built them it links empty
   stand-ins (`build/AetherStandIns`); the next build without `AETHER=0` links the real ones back. verify.sh,

@@ -7,7 +7,8 @@ import UIKit
 /// AetherEngine, the third player engine (`Docs/aether-engine.md`, issue #6588): the YXAether framework, loaded the
 /// first time a video plays in it. The app ships the framework but never links it (`AetherBridging`), so a device
 /// below iOS / tvOS 17.4, a build without it (`AETHER=0`, which compiles this with `NO_AETHER`), or a framework that
-/// wouldn't load simply doesn't offer the engine, and mpv plays its files (`PlayerEngine.applying(aetherRuns:)`).
+/// wouldn't load simply doesn't offer the engine, and mpv plays its files (`PlayerEngine.applying(aetherRuns:)`),
+/// except below tvOS 17.4, where a saved choice counts as Automatic (`mpvStandsInForAether`).
 @MainActor enum AetherEngineLoader {
     /// The framework is in the app, the system is new enough for it, and it hasn't failed to load.
     static var isAvailable: Bool {
@@ -16,6 +17,17 @@ import UIKit
         #else
         guard #available(iOS 17.4, tvOS 17.4, macOS 15, *) else { return false }
         return !loadFailed && frameworkURL != nil
+        #endif
+    }
+
+    /// Whether mpv plays a saved AetherEngine choice where AetherEngine can't run. Not on Apple TVs below tvOS 17.4: mpv
+    /// was never tried on a real one (it aborted at audio start on the tvOS 17.2 simulator), so there it stays Automatic.
+    static var mpvStandsInForAether: Bool {
+        #if os(tvOS)
+        if #available(tvOS 17.4, *) { return true }
+        return false
+        #else
+        return true
         #endif
     }
 
@@ -87,8 +99,11 @@ extension PlayerEngine {
     /// The engines the Player Engine menu offers here: AetherEngine only where it can run.
     @MainActor static var offered: [PlayerEngine] { offered(aetherRuns: AetherEngineLoader.isAvailable) }
 
-    /// The engine picked, as the menu shows it and it plays here: AetherEngine picked where it can't run is mpv.
-    @MainActor static var chosen: PlayerEngine { current.applying(aetherRuns: AetherEngineLoader.isAvailable) }
+    /// The engine picked, as the menu shows it and it plays here: AetherEngine picked where it can't run is mpv
+    /// (Automatic below tvOS 17.4).
+    @MainActor static var chosen: PlayerEngine {
+        current.applying(aetherRuns: AetherEngineLoader.isAvailable, mpvStandsIn: AetherEngineLoader.mpvStandsInForAether)
+    }
 
     /// `chosen`, with the QA override.
     @MainActor static var effective: PlayerEngine {
@@ -97,7 +112,7 @@ extension PlayerEngine {
         // `-qaEngine aether`: as if AetherEngine were picked, for QA.
         if UserDefaults.standard.string(forKey: "qaEngine") == "aether" { engine = .aether }
         #endif
-        return engine.applying(aetherRuns: AetherEngineLoader.isAvailable)
+        return engine.applying(aetherRuns: AetherEngineLoader.isAvailable, mpvStandsIn: AetherEngineLoader.mpvStandsInForAether)
     }
 }
 
