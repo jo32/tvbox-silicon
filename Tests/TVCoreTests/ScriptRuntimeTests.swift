@@ -249,3 +249,13 @@ private final class CookieEchoServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 }
+
+@Test func aRemoteScriptsContentIsPartOfItsSessionKey() {
+    // The same address, site and ext with different script content must not share a session:
+    // a script updated in place would otherwise keep running its old code until restart.
+    let address = "https://scripts.example/spider.js"
+    let before = ScriptRuntime.sessionKey(address: address, siteKey: "vod", ext: "", fingerprint: "\nremote:aaa")
+    let after = ScriptRuntime.sessionKey(address: address, siteKey: "vod", ext: "", fingerprint: "\nremote:bbb")
+    #expect(before != after)
+    #expect(before == ScriptRuntime.sessionKey(address: address, siteKey: "vod", ext: "", fingerprint: "\nremote:aaa"))
+}
