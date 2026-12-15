@@ -762,7 +762,20 @@ struct FavoritesView: View {
 
     private var liveSection: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Live TV"))
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(title: L10n.text("Live TV"))
+                #if !os(tvOS)
+                // The favorite channels as an M3U file, for other players (#6553). Apple TV has no share sheet.
+                Spacer(minLength: 12)
+                if let file = liveFavoritesFile {
+                    ShareLink(item: file) {
+                        Label(L10n.text("Export M3U"), systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("favorites.live.export")
+                }
+                #endif
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
                 ForEach(store.favorites.liveChannels) { channel in
                     // The other favorite channels are the ones to switch through in the player (#1010).
@@ -772,6 +785,25 @@ struct FavoritesView: View {
         }
         .tvFocusSection()
     }
+
+    #if !os(tvOS)
+    /// The favorite channels shown here, written to a temporary M3U file for sharing (#6553); nil if it can't be written.
+    private var liveFavoritesFile: URL? {
+        let channels = store.visibleFavorites(.live).compactMap { item -> Channel? in
+            if case .live(let channel) = item { channel } else { nil }
+        }
+        guard !channels.isEmpty else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "LiveFavorites", directoryHint: .isDirectory)
+        let file = folder.appending(path: "Live Favorites.m3u")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try LiveFavoritesExport.m3u(channels).write(to: file, atomically: true, encoding: .utf8)
+            return file
+        } catch {
+            return nil
+        }
+    }
+    #endif
 
     private var filmSection: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
