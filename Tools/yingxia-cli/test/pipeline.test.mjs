@@ -437,3 +437,46 @@ test('a single unnamed line still fails and reports #1', async () => {
     assert.equal(result.lines.length, 1);
     assert.equal(result.lines[0].flag, '#1');
 });
+
+test('two groups sharing the same flag are still checked one by one', async () => {
+    // Some sources repeat a name in vod_play_from (A$$$A) while the "$$$" groups hold different
+    // play lines. Keying by flag collapsed them into one and checked only the first: a dead first
+    // line then failed a source whose second line plays. Each group must be its own line.
+    const server = await mediaServer();
+    try {
+        const plays = [], flags = [];
+        const factory = async () => ({
+            async call(params) {
+                if (params.ac === 'detail') return { result: { list: [{
+                    vod_play_from: 'A$$$A',
+                    vod_play_url: 'Ep 1$dead$$$Ep 1$hls/index.m3u8',
+                }] }, ms: 1, log: '' };
+                if (params.play !== undefined) {
+                    plays.push(params.play); flags.push(params.flag);
+                    return { result: { url: `${server.base}/${params.play}` }, ms: 1, log: '' };
+                }
+                return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+            },
+            close() { },
+        });
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        // Both groups were played, even though their flag was identical.
+        assert.deepEqual(plays, ['dead', 'hls/index.m3u8']);
+        // The flag handed to the spider stays the source's original value.
+        assert.deepEqual(flags, ['A', 'A']);
+        assert.equal(result.lines.length, 2);
+        // The verdicts are told apart by group number.
+        assert.deepEqual(result.lines.map(l => l.flag), ['A#1', 'A#2']);
+        assert.deepEqual(result.lines.map(l => l.ok), [false, true]);
+    } finally { server.close(); }
+});
+
+test('all dead lines sharing a flag are reported separately', async () => {
+    const { factory } = linesCaller(['A', 'A'], () => ({ url: 'not-a-url' }));
+    const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, false);
+    assert.equal(result.lines.length, 2);
+    assert.deepEqual(result.lines.map(l => l.flag), ['A#1', 'A#2']);
+    assert.match(result.error, /all 2 lines failed/);
+});

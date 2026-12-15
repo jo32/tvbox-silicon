@@ -179,22 +179,24 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         // dead lines behind it (#4735). Play the first episode of each distinct line instead (up to
         // 3), report each line's verdict, and pass the source when any line plays. Play calls go one
         // at a time through the spider; each line's media probe runs while the next line is asked for.
-        // A "$$$" group is a line even when the source omits vod_play_from: then every flag is "".
-        // Keying only by flag collapsed those distinct lines into one and checked just the first,
-        // hiding a dead line behind a live one (and failing a healthy all-unnamed source if the
-        // first line was dead). Fall back to the group's ordinal so each unnamed line is checked.
-        // Named lines keep the exact old key (flag), so their order and count never change.
-        const lineKey = episode => episode.flag !== '' ? episode.flag : `#${episode.group + 1}`;
-        const byFlag = new Map();
-        for (const episode of episodes) {
-            const key = lineKey(episode);
-            if (!byFlag.has(key)) byFlag.set(key, episode);
-        }
-        const lines = [...byFlag.values()].slice(0, MAX_LINES);
+        // Each "$$$" group is one playback line: it is the group ordinal that tells lines apart,
+        // not the flag. Some sources leave vod_play_from out (every flag is ""), and some repeat a
+        // name for several groups (A$$$A) — keying by flag collapsed those distinct lines into one
+        // and checked only the first, hiding a dead line behind a live one (or failing a healthy
+        // source whose first line was dead). Key by the group ordinal so every line is checked.
+        const byGroup = new Map();
+        for (const episode of episodes) if (!byGroup.has(episode.group)) byGroup.set(episode.group, episode);
+        const lines = [...byGroup.values()].slice(0, MAX_LINES);
+        // Flags are for display only. An unnamed line reads #1, #2…; a name shared by several lines
+        // gets its group number appended (A → A#1, A#2) so the per-line verdicts remain tellable apart.
+        const repeated = new Map();
+        for (const episode of lines) repeated.set(episode.flag, (repeated.get(episode.flag) ?? 0) + 1);
+        const display = episode => episode.flag === '' ? `#${episode.group + 1}`
+            : repeated.get(episode.flag) > 1 ? `${episode.flag}#${episode.group + 1}` : episode.flag;
         const verdicts = [], probes = [];
         const failLine = (verdict, at, failure) => Object.assign(verdict, { ok: false, stage: at, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, failure });
         for (const episode of lines) {
-            const verdict = { flag: lineKey(episode), episode: episode.name || episode.id };
+            const verdict = { flag: display(episode), episode: episode.name || episode.id };
             verdicts.push(verdict);
             try {
                 const played = site.type === 3 || site.type === 4 ? await call({ play: episode.id, flag: episode.flag, detailID: String(video.vod_id) }) : { url: episode.id };
