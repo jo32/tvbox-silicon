@@ -88,7 +88,7 @@ public actor ScriptRuntime {
            let modified = values.contentModificationDate {
             fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
         }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
+        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + origin.absoluteString + "\n" + ext + fingerprint).utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             busy[key, default: 0] += 1
