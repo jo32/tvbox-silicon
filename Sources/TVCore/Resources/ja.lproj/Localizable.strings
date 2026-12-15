@@ -4094,3 +4094,8 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ は映匣アカウントから来るため、ここでは設定できません。";
 "Start Muted" = "開始時にミュート";
 "Two Columns" = "2列";
+"Clear Recent History" = "最近の履歴を消去";
+"Clear the Last Hour" = "過去1時間を消去";
+"Clear the Last 3 Hours" = "過去3時間を消去";
+"Clear the Last 12 Hours" = "過去12時間を消去";
+"Clear the Last Day" = "過去1日を消去";

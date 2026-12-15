@@ -4094,3 +4094,8 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
 "Start Muted" = "開始時靜音";
 "Two Columns" = "兩欄";
+"Clear Recent History" = "清除最近的記錄";
+"Clear the Last Hour" = "清除最近一小時";
+"Clear the Last 3 Hours" = "清除最近三小時";
+"Clear the Last 12 Hours" = "清除最近半天";
+"Clear the Last Day" = "清除最近一天";

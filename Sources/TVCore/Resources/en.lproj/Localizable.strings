@@ -4094,3 +4094,8 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ comes from your Yingxia account and can't be set here.";
 "Start Muted" = "Start Muted";
 "Two Columns" = "Two Columns";
+"Clear Recent History" = "Clear Recent History";
+"Clear the Last Hour" = "Clear the Last Hour";
+"Clear the Last 3 Hours" = "Clear the Last 3 Hours";
+"Clear the Last 12 Hours" = "Clear the Last 12 Hours";
+"Clear the Last Day" = "Clear the Last Day";
