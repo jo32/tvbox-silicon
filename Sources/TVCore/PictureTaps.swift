@@ -146,6 +146,8 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
+    /// The Picture Aspect Ratio menu beside Picture Size (#6923).
+    public static let pictureAspectKey = "player.button.pictureAspect"
     public static let danmakuKey = "player.button.danmaku"
     /// Subtitles beside Danmaku instead of in the options menu (#3650).
     public static let subtitlesKey = "player.button.subtitles"

@@ -2649,6 +2649,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
@@ -2923,6 +2924,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.pictureSize")
                 .settingsAnchor(.playbackRow("buttonPictureSize"))
+                Toggle(isOn: $showsPictureAspectButton) {
+                    FormLabel(symbol: "aspectratio", tint: .indigo, title: L10n.text("Picture Aspect Ratio"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.pictureAspect")
+                .settingsAnchor(.playbackRow("buttonPictureAspect"))
                 if store.extrasUnlocked {
                     Toggle(isOn: $showsDanmakuButton) {
                         FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Danmaku"))
