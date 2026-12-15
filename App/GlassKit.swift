@@ -1557,8 +1557,9 @@ private actor PosterLoader {
 struct PosterImage: View {
     let url: URL?
     var headers: [String: String] = [:]
-    /// Shown until the image loads, and when there is none.
-    var symbol = "film"
+    /// Shown until the image loads, and when there is none. Nil for none: a backdrop blurred over a whole page, where
+    /// the symbol came out as a flat grey square in the middle of the screen.
+    var symbol: String? = "film"
     /// Receives the loaded cover's own width over height (not the frame's when fitted to `shape`), for a frame that shows
     /// the whole cover and for a list working out its covers' shape.
     var aspect: Binding<CGFloat?>? = nil
@@ -1672,7 +1673,7 @@ struct PosterImage: View {
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
         GeometryReader { proxy in
             Image(decorative: baked(Self.cover(bitmap?.image, proxy.size), proxy.size), scale: 1).resizable()
-                .overlay { if bitmap == nil { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
+                .overlay { if bitmap == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
                 .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
         }
     }
@@ -1710,7 +1711,7 @@ struct PosterImage: View {
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
         ZStack {
             Color(white: 0.20)
-            Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55))
+            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
             if let bitmap { Color.clear.overlay { Image(decorative: bitmap.image, scale: 1).resizable().scaledToFill() } }
         }
         // A filled cover is wider than its frame; clip its drawing and its hit area, or the overflow

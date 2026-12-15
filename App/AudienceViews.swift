@@ -361,7 +361,9 @@ struct AudienceBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: url)
+            // No placeholder symbol: blurred over the whole page it was a grey square in the middle of the screen, over
+            // the profile's points on Apple TV, until the picture came, and for good when there is none.
+            PosterImage(url: url, symbol: nil)
                 .scaleEffect(1.3)
                 .blur(radius: 60, opaque: true)
                 .opacity(0.85)
