@@ -244,13 +244,14 @@ struct MobilePlayerView: View {
                 }
                 // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
                 // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
-                // carries on, and a video the viewer had already paused stays paused on return.
+                // carries on, and a video the viewer had already paused stays paused on return. Through
+                // `pausePlayback`, so the mpv engine pauses too, not only AVPlayer.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
                               !session.player.isExternalPlaybackActive, !session.paused else { return }
                         pausedWhenLeft = true
-                        session.player.pause()
+                        session.pausePlayback()
                     } else if phase == .active, pausedWhenLeft {
                         pausedWhenLeft = false
                         if session.paused { session.togglePlayback() }
