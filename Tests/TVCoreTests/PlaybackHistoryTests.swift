@@ -520,3 +520,19 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.videoID == "share-id")
     #expect(context.episode(in: opened.episodes)?.id == "share/1")
 }
+
+@Test func historyFallbackMergeKeepsTheNewerEntryPerTitle() {
+    func entry(_ video: String, _ position: Double, _ at: TimeInterval) -> PlaybackHistoryEntry {
+        PlaybackHistoryEntry(context: historyContext(video: video), position: position, duration: 1800,
+                             updatedAt: Date(timeIntervalSince1970: at))
+    }
+    // The JSON file's copy (older), then the fallback's: a title watched again while the
+    // database was down keeps the fallback position, and titles only one copy holds survive.
+    let merged = PlaybackHistoryPersistence.merged(
+        [entry("a", 10, 100), entry("b", 20, 90)],
+        [entry("a", 300, 200), entry("c", 30, 150)])
+    #expect(merged.map(\.context.videoID) == ["a", "c", "b"])
+    #expect(merged.first?.position == 300)
+    // An older fallback entry never rolls a newer database entry back.
+    #expect(PlaybackHistoryPersistence.merged([entry("a", 300, 200)], [entry("a", 10, 100)]).first?.position == 300)
+}
