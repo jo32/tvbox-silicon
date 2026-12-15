@@ -152,7 +152,7 @@ let named = beforeYear(title).map(SeasonTitles.parse) ?? whole
 let bare = (named.core.isEmpty ? title: named.core).replacingOccurrences(of: tags, with: " ", options:.regularExpression)
 let stripped = TitleMatch.normalize(bare)
 let core = stripped.isEmpty ? TitleMatch.normalize(title): stripped
-guard!core.isEmpty else { return nil}
+guard !core.isEmpty else { return nil}
 return core
 }
 
@@ -213,15 +213,15 @@ private static let hdr = try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(h
 /// Higher is sharper: 8 4K, 6 1080P, 4 720P, 2 SD, 0 unknown; HDR or Dolby Vision adds one.
 public static func rank(_ text: String) -> Int {
 let range = NSRange(text.startIndex..., in: text)
-let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range)!= nil}?.rank ?? 0
-return tier + (hdr.firstMatch(in: text, range: range)!= nil ? 1: 0)
+let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range) != nil}?.rank ?? 0
+return tier + (hdr.firstMatch(in: text, range: range) != nil ? 1: 0)
 }
 
 /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
 public static func label(_ text: String) -> String? {
 let range = NSRange(text.startIndex..., in: text)
-let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range)!= nil}
-let isHDR = hdr.firstMatch(in: text, range: range)!= nil
+let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range) != nil}
+let isHDR = hdr.firstMatch(in: text, range: range) != nil
 let words = [tier.flatMap { $0.rank > 2 ? $0.label: nil}, isHDR ? "HDR": nil].compactMap { $0}
 return words.isEmpty ? nil: words.joined(separator: " ")
 }
