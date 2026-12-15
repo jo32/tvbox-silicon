@@ -95,13 +95,23 @@ export function pluginExtension(site, origin) {
 }
 
 // Ext as the hosts receive it: a string. JavaScript rule paths resolve against the script; a legacy py_ source gets none.
+// Only an ext that looks like a rule-file address is resolved against the subscription/script.
+// A token, a key=value string, an array or a number is the spider's own data and must reach
+// init unchanged, not as a made-up URL.
+export function extLooksLikePath(ext) {
+    const text = ext.trim();
+    if (!text || text.startsWith('{') || text.startsWith('[')) return false;
+    if (/^(\.\/|\.\.\/|\/\/|\/)/.test(text)) return true;
+    return /\.(js|mjs|json|txt)([?#].*)?$/i.test(text);
+}
+
 export function extString(site, origin, script) {
     const runtime = runtimeOf(site);
     let ext = pluginExtension(site, origin);
     if (ext === undefined || ext === null) ext = '';
     if (typeof ext !== 'string') ext = stableJSON(ext);
     if (runtime === 'python' && String(site.api).startsWith('py_')) ext = '';
-    if (runtime === 'javascript' && script && ext && !ext.startsWith('{')) { try { ext = toURL(ext, script).href; } catch { } }
+    if (runtime === 'javascript' && script && ext && extLooksLikePath(ext)) { try { ext = toURL(ext, script).href; } catch { } }
     return ext;
 }
 
