@@ -350,20 +350,11 @@ struct ShortcutTile: View {
 
 // MARK: iCloud Sync page
 
-/// The iCloud switch and what it keeps, opened from the iCloud tile.
+/// The iCloud switch, Sync Now and what it keeps, opened from the iCloud tile.
 struct ICloudSyncSettingsView: View {
-    @Environment(Store.self) private var store
-    @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     var body: some View {
         SettingsPage(title: L10n.text("iCloud Sync"), symbol: "icloud.fill", glassCards: true) {
-            SettingsGroup(footer: SettingsNote.iCloud) {
-                Toggle(isOn: $syncsWithICloud) {
-                    FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
-                }
-                .settingsSwitch()
-                .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
-                .accessibilityIdentifier("settings.iCloudSwitch")
-            }
+            ICloudSyncSection()
         }
     }
 }

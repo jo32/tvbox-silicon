@@ -4094,3 +4094,9 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
 "Start Muted" = "開始時靜音";
 "Two Columns" = "兩欄";
+"Sync Now" = "立即同步";
+"Syncing…" = "正在同步…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "這台裝置上的 iCloud 無法使用。請在系統設定中登入 iCloud，然後再試一次「立即同步」。";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "App 在 iCloud 中的空間已滿，部分變更無法同步。匯入的檔案已改為佔用較少空間。";
+"Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";
