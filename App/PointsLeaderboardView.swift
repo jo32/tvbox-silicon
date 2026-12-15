@@ -7,14 +7,89 @@ import TVCore
 // row is marked in the list, or pinned under it when they rank lower. People with a public profile open it. Shown where
 // Settings › Supporters is: not in App Store builds, and only with extras unlocked.
 
-/// The row on Settings that opens the leaderboard.
+/// The row on Settings that opens the leaderboard. Off Apple TV it is one line, like the rows around it: the trophy and
+/// the title, then the first three people's faces in their gold, silver and bronze rings and, signed in and ranked, the
+/// viewer's own place (12-16: the owner found the two-line row, its small "All time and the last 30 days" under the
+/// title, cramped under the account card).
 struct PointsLeaderboardRow: View {
+    #if os(tvOS)
     var body: some View {
         SettingsLinkRow(symbol: "trophy.fill", tint: Brand.amber, title: L10n.text("Points Leaderboard"),
                         subtitle: L10n.text("All time and the last 30 days")) { PointsLeaderboardView() }
             .accessibilityIdentifier("settings.pointsLeaderboard")
     }
+    #else
+    @State private var preview = LeaderboardPreview.shared
+
+    var body: some View {
+        RouteLink { PointsLeaderboardView() } label: {
+            HStack(spacing: 10) {
+                FormLabel(symbol: "trophy.fill", tint: Brand.amber, title: L10n.text("Points Leaderboard"))
+                    .lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 6)
+                if let board = preview.board, !board.people.isEmpty { LeaderboardTeaser(board: board) }
+            }
+        }
+        .accessibilityIdentifier("settings.pointsLeaderboard")
+        .task { await preview.check() }
+    }
+    #endif
 }
+
+#if !os(tvOS)
+/// The Settings row's right side: the all-time board's first three faces, overlapping with the first on top, each in its
+/// medal ring, then the viewer's own place, "#12" on a gold pill, when they are ranked.
+private struct LeaderboardTeaser: View {
+    let board: Leaderboard
+    private let face: CGFloat = 26
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: -face * 0.32) {
+                ForEach(Array(board.people.prefix(3).enumerated()), id: \.element.id) { index, entry in
+                    AudienceAvatar(person: entry.person, size: face)
+                        .padding(1.5)
+                        .background(LinearGradient(colors: LeaderboardRowLabel.medal(entry.rank) ?? [.gray, .gray],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                        .zIndex(Double(3 - index))
+                }
+            }
+            .accessibilityHidden(true)
+            if let me = board.me, me.shown, let rank = me.rank {
+                Text(verbatim: "#\(rank)")
+                    .font(.subheadline.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(LinearGradient(colors: LeaderboardRowLabel.medal(1) ?? [Brand.amber],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel(L10n.text("No. %lld, %@, %@", rank, L10n.text("You"), PointsLeaderboardView.points(me.points)))
+            }
+        }
+    }
+}
+
+/// The all-time board behind the Settings row, asked for at most every ten minutes; the leaderboard page hands over the
+/// one it loads, so the row is current after a visit.
+@MainActor @Observable final class LeaderboardPreview {
+    static let shared = LeaderboardPreview()
+    private(set) var board: Leaderboard?
+    private var checked: Date?
+
+    func check() async {
+        if let checked, Date().timeIntervalSince(checked) < 600 { return }
+        checked = Date()
+        if let fetched = try? await Leaderboard.fetch(.allTime, token: AccountKeychain.token()) { board = fetched }
+    }
+
+    func keep(_ fetched: Leaderboard) {
+        guard fetched.period == .allTime else { return }
+        board = fetched
+        checked = Date()
+    }
+}
+#endif
 
 struct PointsLeaderboardView: View {
     @State private var period: Leaderboard.Period = Self.initialPeriod
@@ -187,6 +262,9 @@ struct PointsLeaderboardView: View {
         do {
             let fetched = try await fetch.value
             withAnimation(.easeOut(duration: 0.2)) { boards[period] = fetched }
+            #if !os(tvOS)
+            LeaderboardPreview.shared.keep(fetched)
+            #endif
             failures[period] = nil
         } catch {
             failures[period] = error.localizedDescription
