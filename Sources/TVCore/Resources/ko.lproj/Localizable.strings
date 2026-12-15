@@ -2621,6 +2621,8 @@
 "%@ didn't play. Trying %@." = "%@을(를) 재생하지 못했습니다. %@ 시도 중입니다.";
 "Trying %@…" = "%@ 시도 중…";
 "another line" = "다른 회선";
+"another source" = "다른 소스";
+"Couldn't switch to another source." = "다른 소스로 전환할 수 없습니다.";
 "PGS bitmap subtitles use this size and position." = "PGS 비트맵 자막에도 이 크기와 위치가 적용됩니다.";
 
 // Online intro and outro times, opt-in (#2653).
