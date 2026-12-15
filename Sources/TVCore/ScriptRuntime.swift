@@ -672,8 +672,18 @@ enum ScriptHTTP {
             completionHandler(nil)
         }
     }
-    private static let following = URLSession(configuration: .ephemeral)
-    private static let stopping = URLSession(configuration: .ephemeral, delegate: Redirects(), delegateQueue: nil)
+    /// The default jar, built like a named one below: one ephemeral configuration, so both sessions share
+    /// its cookie store. Two configurations would each have a store of their own, and a cookie a
+    /// redirect-following request was set would be missing from the next redirect-stopping one (and back).
+    /// This does not separate sources from each other — unnamed requests still share this one jar, so one
+    /// source's cookies can still reach another's requests to the same host; `jar` is the way to isolate.
+    private static let configuration: URLSessionConfiguration = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieAcceptPolicy = .always
+        return configuration
+    }()
+    static let following = URLSession(configuration: configuration)
+    static let stopping = URLSession(configuration: configuration, delegate: Redirects(), delegateQueue: nil)
 
     /// Cookie jars a script names (`jar`): requests naming the same jar share its cookies and no others, so a
     /// sign-in's cookies neither leak into a source's other requests nor pick theirs up. In memory only.
