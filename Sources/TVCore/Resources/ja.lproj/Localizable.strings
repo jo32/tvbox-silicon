@@ -2410,6 +2410,10 @@
 "This sign-in link has expired. Start again." = "このサインインリンクは期限切れです。もう一度お試しください。";
 "Too many tries. Wait a minute and try again." = "試行回数が多すぎます。1分待ってからもう一度お試しください。";
 "Waiting for Telegram…" = "Telegramを待っています…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "iPhoneでスキャンし、開いたページでAppleでサインインしてください。";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Appleのページでサインインすると完了します。別のデバイスではコードをスキャンしてください。";
+"Waiting for Apple…" = "Appleを待っています…";
+"Open Sign-In Page" = "サインインページを開く";
 "Yingxia Pro" = "映匣 Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "フィードバックポイントとProの期間も削除され、元に戻せません。";
 "You've already redeemed this code." = "このコードはすでに引き換え済みです。";

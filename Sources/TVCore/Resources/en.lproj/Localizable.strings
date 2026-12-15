@@ -2413,6 +2413,10 @@
 "This sign-in link has expired. Start again." = "This sign-in link has expired. Start again.";
 "Too many tries. Wait a minute and try again." = "Too many tries. Wait a minute and try again.";
 "Waiting for Telegram…" = "Waiting for Telegram…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "Scan with your iPhone, then sign in with Apple on the page that opens.";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Sign in on Apple's page to finish. On another device, scan the code instead.";
+"Waiting for Apple…" = "Waiting for Apple…";
+"Open Sign-In Page" = "Open Sign-In Page";
 "Yingxia Pro" = "Yingxia Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "Your feedback points and Pro time are deleted with it, and can't be brought back.";
 "You've already redeemed this code." = "You've already redeemed this code.";

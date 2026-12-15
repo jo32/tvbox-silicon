@@ -314,12 +314,16 @@ public enum AccountService {
         public let account: Account
     }
 
-    public struct TelegramLogin: Codable, Sendable, Equatable {
+    /// A sign-in finished somewhere else: in the Telegram bot, or on Apple's web page (yingxia-accounts
+    /// src/appleweb.ts). The app asks with `code` until it is done.
+    public struct PendingLogin: Codable, Sendable, Equatable {
         public let code: String
-        /// t.me/<bot>?start=<code>: opens the bot, whose Start finishes the sign-in.
+        /// Telegram: t.me/<bot>?start=<code>, whose Start finishes the sign-in. Apple: the page that goes on to Apple's
+        /// sign-in (a web sheet, or a QR code on Apple TV); its ticket isn't `code`.
         public let url: URL
         public let expires: Double
     }
+    public typealias TelegramLogin = PendingLogin
 
     private struct SignInBody: Decodable { let token: String?; let account: Account }
     private struct RedeemBody: Decodable { let days: Int?; let account: Account }
@@ -352,6 +356,37 @@ public enum AccountService {
         case 503: throw Failure.unavailable
         default: throw Failure.failed
         }
+    }
+
+    private struct AvailableBody: Decodable { let available: Bool }
+
+    /// Whether the server offers Sign in with Apple on Apple's web page (yingxia-accounts src/appleweb.ts): for builds
+    /// that can't show the system's sheet. False from a server without it (404).
+    public static func appleWebAvailable() async throws -> Bool {
+        var request = URLRequest(url: base.appending(path: "v1/auth/apple/web"), timeoutInterval: 20)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: return (try? JSONDecoder().decode(AvailableBody.self, from: data))?.available ?? false
+        case 404, 405: return false
+        default: throw Failure.failed
+        }
+    }
+
+    /// Starts Sign in with Apple on Apple's web page; `token`: already signed in, so Apple joins that account.
+    public static func startAppleWeb(token: String?) async throws -> PendingLogin {
+        let (data, _) = try await call("v1/auth/apple/web", body: device, token: token)
+        return try JSONDecoder().decode(PendingLogin.self, from: data)
+    }
+
+    /// The sign-in once the person finished on Apple's page, nil while it is still waiting. 409: that Apple ID belongs
+    /// to another account (`identityTaken`).
+    public static func pollAppleWeb(code: String, token: String?) async throws -> SignIn? {
+        let (data, status) = try await call("v1/auth/apple/web/poll", body: ["code": code], token: token)
+        if status == 202 { return nil }
+        let decoded = try JSONDecoder().decode(SignInBody.self, from: data)
+        return SignIn(token: decoded.token, account: decoded.account)
     }
 
     /// The install (its error reports and feedback carry the same random ID) and platform, so the server can count
