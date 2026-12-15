@@ -17,7 +17,7 @@ export class CookieJar {
                     // may only set a cookie for itself exactly.
                     const labels = d.split('.');
                     const ipHost = /^[0-9.]+$/.test(url.hostname) || url.hostname.includes(':');
-                    if (labels.length < 2 || labels.every(label => /^[0-9]+$/.test(label)) || (ipHost && url.hostname !== d)) { domain = null; break; }
+                    if (labels.length < 2 || (labels.every(label => /^[0-9]+$/.test(label)) && url.hostname !== d) || (ipHost && url.hostname !== d)) { domain = null; break; }
                     if (url.hostname !== d && !url.hostname.endsWith('.' + d)) { domain = null; break; }
                     domain = d; hostOnly = false;
                 } else if (key === 'path' && val.startsWith('/')) path = val;
