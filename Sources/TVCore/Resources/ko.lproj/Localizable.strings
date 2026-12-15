@@ -1315,6 +1315,8 @@
 "Edit Layout" = "레이아웃 편집";
 "Autoplay Trailers" = "예고편 자동 재생";
 "Auto Search Sources" = "소스 자동 검색";
+"Show Favorite Movies in Favorites" = "즐겨찾는 영화를 즐겨찾기에 표시";
+"Movies starred on Discover also appear on the Favorites page." = "둘러보기에서 별표한 영화를 즐겨찾기 페이지에도 표시합니다.";
 "When off, a title's page waits for Search Sources before searching your sources." = "끄면 작품 페이지는 소스 검색을 누를 때까지 소스를 검색하지 않습니다.";
 "Featured Titles" = "추천 작품";
 "Featured Collections" = "추천 컉렉션";

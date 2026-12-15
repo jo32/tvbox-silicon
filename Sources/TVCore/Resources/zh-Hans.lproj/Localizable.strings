@@ -1318,6 +1318,8 @@
 "Edit Layout" = "编辑布局";
 "Autoplay Trailers" = "自动播放预告片";
 "Auto Search Sources" = "自动搜索片源";
+"Show Favorite Movies in Favorites" = "在收藏中显示收藏的电影";
+"Movies starred on Discover also appear on the Favorites page." = "在「发现」中加星的电影也会出现在「收藏」页面。";
 "When off, a title's page waits for Search Sources before searching your sources." = "关闭后，影片详情页会等你点按“搜索片源”后才搜索你的源。";
 "Featured Titles" = "精选影片";
 "Featured Collections" = "精选专题";

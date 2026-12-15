@@ -781,9 +781,16 @@ struct FavoritesView: View {
     private func shows(_ kind: FavoriteKind) -> Bool {
         (filter == nil || filter == kind) && !store.visibleFavorites(kind).isEmpty
     }
+    /// Whether the movies starred on Discover show here too (#6854). Off by default: then this page is as it was.
+    @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
+    /// The movies favorited from Discover (#2782) live in their own store, not among the hearted kinds above;
+    /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854).
+    private var showsMovies: Bool {
+        showsDiscoverMovies && (filter == nil || filter == .video) && !store.followedTitles.titles.isEmpty
+    }
     var body: some View {
         Group {
-            if store.visibleFavorites.isEmpty {
+            if store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) {
                 EmptyPage(symbol: AppSection.favorites.icon, title: L10n.text("No Favorites Yet"),
                           message: L10n.text("Save a live channel, a video, an episode, a song, or a cloud file with the heart."),
                           action: AppSection.live.title, actionSymbol: AppSection.live.icon, perform: { store.section = .live })
@@ -796,6 +803,7 @@ struct FavoritesView: View {
                         if store.visibleKinds.count > 1 { filterBar }
                         if shows(.live) { liveSection }
                         if shows(.video) { filmSection }
+                        if showsMovies { movieSection }
                         if shows(.episode) { episodeSection }
                         if shows(.music) { musicSection }
                         if shows(.cloud) { cloudSection }
@@ -858,6 +866,25 @@ struct FavoritesView: View {
             .levelsPosterTitles()
         }
         .tvFocusSection()
+    }
+
+    /// The movies starred on Discover (#2782), as its own shelf draws them; the star promised Favorites, so
+    /// they are here too, not only on Discover (#6854).
+    private var movieSection: some View {
+        let titles = store.followedTitles.titles
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Favorite Movies"))
+            LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                ForEach(titles) { title in
+                    DiscoverFavoriteLink(title: title) {
+                        DiscoverFavoriteTile(title: title, width: Layout.posterMin)
+                    }
+                }
+            }
+        }
+        .tvFocusSection()
+        // The tiles' scores, as on Discover's shelf: kept without scores, the Worker has them.
+        .task(id: titles.map(\.id)) { await LibraryRatings.shared.load(titles.map(\.ratingTitle)) }
     }
 
     private var episodeSection: some View {

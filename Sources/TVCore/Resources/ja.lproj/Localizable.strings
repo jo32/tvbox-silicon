@@ -1315,6 +1315,8 @@
 "Edit Layout" = "レイアウトを編集";
 "Autoplay Trailers" = "予告編を自動再生";
 "Auto Search Sources" = "配信元を自動検索";
+"Show Favorite Movies in Favorites" = "お気に入りの映画をお気に入りに表示";
+"Movies starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画をお気に入りページにも表示します。";
 "When off, a title's page waits for Search Sources before searching your sources." = "オフにすると、作品ページは「配信元を検索」が押されるまで配信元を検索しません。";
 "Featured Titles" = "注目の作品";
 "Featured Collections" = "特集";
