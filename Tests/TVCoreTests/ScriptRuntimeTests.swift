@@ -249,3 +249,34 @@ private final class CookieEchoServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 }
+
+/// `cookies: false` sends only the request's own Cookie header: the viewer's site cookies stay out too.
+@Test func cookiesFalseSendsOnlyTheRequestsOwnCookie() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            return JSON.stringify({ class: [], list: [], checks: {
+                own: req(base + 'a', { headers: { cookie: 'b=source' }, cookies: false }).content,
+                none: req(base + 'b', { cookies: false }).content,
+                usual: req(base + 'c', { headers: { cookie: 'b=source' } }).content
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/cookies-off.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let cookies = #"[["127.0.0.1","b","viewer"]]"#
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString), SourceCookies.payloadKey: .string(cookies)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["own"]?.string == "b=source")
+    #expect(checks["none"]?.string == "")
+    #expect(checks["usual"]?.string == "b=viewer")
+}
