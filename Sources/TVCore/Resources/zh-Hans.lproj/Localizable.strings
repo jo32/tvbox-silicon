@@ -4125,3 +4125,4 @@
 "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "应用在 iCloud 中的空间已满，部分更改无法同步。导入的文件已改为占用更少空间。";
 "Using %@ of %@ in iCloud." = "iCloud 已用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下文件未通过 iCloud 同步（超出剩余空间，或不是文本文件）：%@。在其他设备上请改用网址添加。";
+"Turn Off Sources That Sign In" = "关闭需要登录的书源";

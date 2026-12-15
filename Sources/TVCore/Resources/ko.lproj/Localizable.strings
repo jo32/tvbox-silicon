@@ -4125,3 +4125,4 @@
 "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "iCloud의 이 앱 공간이 가득 차서 일부 변경 사항을 동기화할 수 없습니다. 가져온 파일이 차지하는 공간을 줄였습니다.";
 "Using %@ of %@ in iCloud." = "iCloud 사용량: %@ / %@.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "다음 파일은 iCloud로 동기화되지 않습니다(남은 공간보다 크거나 텍스트 파일이 아님): %@. 다른 기기에서는 웹 주소로 추가하세요.";
+"Turn Off Sources That Sign In" = "로그인이 필요한 소스 끄기";
