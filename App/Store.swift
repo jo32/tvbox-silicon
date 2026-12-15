@@ -2025,12 +2025,20 @@ import TVCore
     /// Every line of the current source has failed (#6967): search the other sources for the same
     /// title and move this episode there, at the position playback had reached. Like a line switch
     /// this returns the waiting-state label, or nil when this episode's bounded budget is spent.
+    /// Stops the automatic search and any candidate switch it started: cancelling the search task
+    /// alone does not reach the unstructured switch task, which could still move playback.
+    private func cancelSourceFallback() {
+        sourceFallbackTask?.cancel()
+        sourceFallbackTask = nil
+        sourceSwitchTask?.cancel()
+    }
+
     func switchToFallbackSource(from channel: Channel, session: PlaybackSession,
                                 context: PlaybackHistoryContext) -> String? {
         sourceFallback.track(context)
         guard sourceFallback.canAttempt, subscription != nil else { return nil }
         let position = session.position
-        sourceFallbackTask?.cancel()
+        cancelSourceFallback()
         sourceFallbackTask = Task { [weak self, weak session] in
             guard let self else { return }
             if let message = await self.runSourceFallback(from: channel, context: context, position: position),
@@ -2074,7 +2082,7 @@ import TVCore
             }
             let settled = !search.busy || Date() >= deadline
             guard let candidate = found.first(where: \.decisive) ?? (settled ? found.first : nil) else {
-                if settled { return message }
+                if settled { sourceFallback.exhaust(); return message }
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }
@@ -2108,8 +2116,7 @@ import TVCore
     func retryPlayback(for channel: Channel, session: PlaybackSession, fallback: @escaping @MainActor () -> Void) -> Bool {
         lineFallback.reset()
         sourceFallback.reset()
-        sourceFallbackTask?.cancel()
-        sourceFallbackTask = nil
+        cancelSourceFallback()
         guard playing == channel, let context = channel.historyContext, let catalog = catalog(for: channel),
               !LiveCatalog.isRoom(channel.url),
               let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
@@ -2256,8 +2263,7 @@ import TVCore
         // switch passes a completion and keeps the budget it is spending.
         if completion == nil {
             sourceFallback.reset()
-            sourceFallbackTask?.cancel()
-            sourceFallbackTask = nil
+            cancelSourceFallback()
         }
         guard playing == channel, let config = subscription, let context = channel.historyContext,
               let catalog = catalog(for: channel) else {
@@ -2297,6 +2303,9 @@ import TVCore
                     }
                 }
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
+                if completion != nil, let nextContext = next.historyContext {
+                    self.sourceFallback.adopt(nextContext)
+                }
                 self.playing = next
                 completion?(nil)
             } catch {
