@@ -41,19 +41,32 @@ public enum SpiderProxy {
 
     private static let routes = Routes()
 
-    /// The JavaScript sources that answered, by the key their scripts were given (`siteKey`), and the last of them.
+    /// The JavaScript sources that answered, by the key their scripts were given (`siteKey`) and the
+    /// subscription they came from, and the last of them. Two subscriptions can carry the same script
+    /// under the same key with different sign-ins; keying by `siteKey` alone let the later one silently
+    /// replace the earlier, so the earlier source's proxy addresses were answered with the later
+    /// subscription's client (and its credentials).
     private final class Routes: @unchecked Sendable {
         private let lock = NSLock()
-        private var sources: [String: CatalogClient] = [:]
+        private var sources: [String: [CatalogClient]] = [:]
         private var last: CatalogClient?
         func note(_ client: CatalogClient) {
-            lock.withLock { sources[client.site.sourceKey] = client; last = client }
+            lock.withLock {
+                var clients = sources[client.site.sourceKey] ?? []
+                clients.removeAll { $0.origin == client.origin }
+                clients.append(client)
+                sources[client.site.sourceKey] = clients
+                last = client
+            }
         }
         /// The source `key` names; with no key, the last one. A key no source answered under is no one's.
+        /// An address carries only `siteKey`, so when several subscriptions share it the most recently
+        /// noted one answers — the address itself cannot say more — but noting one no longer destroys
+        /// the others' routes.
         func client(_ key: String?) -> CatalogClient? {
             lock.withLock {
                 guard let key else { return last }
-                return sources[key]
+                return sources[key]?.last
             }
         }
     }
