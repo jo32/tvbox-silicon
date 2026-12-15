@@ -30,6 +30,17 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     }
 
     private let file: URL
+    /// Where saves go while the database can't be used. A separate file, never `file` itself:
+    /// `file` is the pre-database copy `importOnce` already consumed, so writing the fallback
+    /// history over it would both destroy that copy and strand the new entries there — the
+    /// next successful database open reads the database, not the file, and they would be lost.
+    /// The next open that can read the database merges this file back in and removes it.
+    /// Deletions made while on the fallback are not recorded (no tombstones), so an entry
+    /// deleted then can return from the database on merge; losing a deletion is recoverable,
+    /// losing the entries watched in the meantime is not.
+    private var fallbackFile: URL { URL(fileURLWithPath: file.path + ".fallback.json") }
+    /// Saves are going to `fallbackFile` because the database failed. Only on `queue`.
+    private var usingFallback = false
     /// Where the history is kept, row by row; nil keeps it in `file`, as does a database that couldn't be read when
     /// the history opened. Only on `queue` once `load` ran.
     private var database: Database?
@@ -58,21 +69,68 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     /// nil without a database, or when it can't be read: then the caller reads the JSON file.
     func load() -> [PlaybackHistoryEntry]? {
         queue.sync {
-            guard let database else { return nil }
+            guard let database else {
+                // No database was given (or it couldn't be opened at all): the JSON file is
+                // the history, as before — unless a fallback file is waiting, which holds
+                // entries the file never saw and must not be overwritten unseen.
+                guard let fallback = Self.readEntries(fallbackFile) else { return nil }
+                usingFallback = true
+                return Self.merged(Self.readEntries(file) ?? [], fallback)
+            }
             do {
+                let fallback = Self.readEntries(fallbackFile)
                 let rows = try database.write { db in
                     try UserDatabase.importOnce("history", db) { try Self.importFile(file, db) }
+                    if let fallback { try Self.merge(fallback, into: db) }
                     return try Self.rows(db)
                 }
+                // Only once the merge is committed may the fallback go; a failed merge keeps
+                // it for the next open to retry.
+                if fallback != nil { try? FileManager.default.removeItem(at: fallbackFile) }
+                usingFallback = false
                 written = Dictionary(rows.map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
                 sequence = rows.map(\.seq).max() ?? 0
                 return rows.map(\.entry)
             } catch {
-                // The JSON file again, for reading and saving: its copy is older, but nothing is lost from now on.
-                Diagnostics.shared.record(.error, "history", "database read failed, saving to the file: \(error)")
+                // The fallback file, for reading and saving: the JSON file's copy predates the
+                // database and must stay untouched, or everything watched since the database
+                // took over is stranded outside it. What the fallback already holds (an
+                // earlier failure) is newer than the file, so it wins per entry.
+                Diagnostics.shared.record(.error, "history", "database read failed, saving to the fallback file: \(error)")
                 self.database = nil
-                return nil
+                usingFallback = true
+                return Self.merged(Self.readEntries(file) ?? [], Self.readEntries(fallbackFile) ?? [])
             }
+        }
+    }
+
+    /// The entries in a JSON history file, or nil when there is no readable one.
+    private static func readEntries(_ file: URL) -> [PlaybackHistoryEntry]? {
+        guard let data = try? Data(contentsOf: file), data.count <= 2 * 1024 * 1024,
+              let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) else { return nil }
+        return PlaybackHistory.normalized(decoded)
+    }
+
+    /// Two copies of the history as one: per title the newer entry wins, newest first.
+    static func merged(_ older: [PlaybackHistoryEntry], _ newer: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
+        var byID: [String: PlaybackHistoryEntry] = [:]
+        for entry in older + newer where byID[entry.id].map({ entry.updatedAt >= $0.updatedAt }) ?? true {
+            byID[entry.id] = entry
+        }
+        return PlaybackHistory.normalized(Array(byID.values))
+    }
+
+    /// Copies fallback entries the database lacks or holds older into it, newest last so
+    /// `seq` keeps their order. Entries only in the database stay (see `fallbackFile`).
+    private static func merge(_ fallback: [PlaybackHistoryEntry], into db: Database.Connection) throws {
+        let existing = Dictionary(try rows(db).map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
+        var sequence = try db.scalar("SELECT MAX(seq) FROM history") ?? 0
+        let encoder = JSONEncoder()
+        for entry in fallback.reversed() where existing[entry.id].map({ entry.updatedAt > $0.updatedAt }) ?? true {
+            sequence += 1
+            try db.execute("INSERT OR REPLACE INTO history(id, updated, seq, entry) VALUES (?, ?, ?, ?)",
+                           [.text(entry.id), .real(entry.updatedAt.timeIntervalSince1970), .init(sequence),
+                            .blob(try encoder.encode(entry))])
         }
     }
 
@@ -162,11 +220,25 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
             let outcome: Result
             do {
                 if let database {
-                    try store(save.entries, in: database)
+                    do {
+                        try store(save.entries, in: database)
+                        if usingFallback {
+                            // The database took a save again; the fallback copy is in it now
+                            // (this save is the whole history), so it must not merge back later
+                            // and resurrect what was deleted since.
+                            usingFallback = false
+                            try? FileManager.default.removeItem(at: fallbackFile)
+                        }
+                    } catch {
+                        // Keep the whole history somewhere durable before reporting the
+                        // failure: if the app ends here, the next open merges this copy back
+                        // instead of finding only the database's older rows.
+                        try? Self.write(save.entries, to: fallbackFile)
+                        usingFallback = true
+                        throw error
+                    }
                 } else {
-                    let data = try JSONEncoder().encode(save.entries)
-                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try data.write(to: file, options: .atomic)
+                    try Self.write(save.entries, to: usingFallback ? fallbackFile : file)
                 }
                 outcome = Result(revision: save.revision, error: nil)
             } catch { outcome = Result(revision: save.revision, error: error.localizedDescription) }
@@ -212,6 +284,12 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
             written = nil
             throw error
         }
+    }
+
+    private static func write(_ entries: [PlaybackHistoryEntry], to file: URL) throws {
+        let data = try JSONEncoder().encode(entries)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
     }
 
     private static func json(_ ids: [String]) -> String {
