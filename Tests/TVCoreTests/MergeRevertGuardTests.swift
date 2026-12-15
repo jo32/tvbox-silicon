@@ -55,3 +55,30 @@ private func source(_ path: String) throws -> String {
     let text = try source("App/SettingsView.swift")
     #expect(text.contains("await store.importSubscriptionFiles(result)"))
 }
+
+@Test func danmakuOffsetButtonsAreIndependent() throws {
+    // #6882: in a Form, an HStack of Buttons is one tappable row, so tapping one offset button fired them all and a
+    // single tap shifted the offset by +/-5.5 s. Both the advance and delay button rows must opt out with .plain so
+    // each Button keeps its own hit target; the Video view can't run here, so guard the source instead.
+    let text = try source("App/CatalogDanmakuView.swift")
+    #expect(text.contains("Button(L10n.text(\"Advance 5 s\")) { shift(by: -5) }"))
+    #expect(text.contains("Button(L10n.text(\"Delay 5 s\")) { shift(by: 5) }"))
+    // Each of the two offset rows carries .buttonStyle(.plain) immediately after its closing brace.
+    let advanceRow = """
+                            HStack {
+                                Button(L10n.text("Advance 5 s")) { shift(by: -5) }
+                                Button(L10n.text("Advance 0.5 s")) { shift(by: -0.5) }
+                            }
+                            .buttonStyle(.plain)
+    """
+    let delayRow = """
+                            HStack {
+                                Button(L10n.text("Delay 0.5 s")) { shift(by: 0.5) }
+                                Button(L10n.text("Delay 5 s")) { shift(by: 5) }
+                                Button(L10n.text("Reset Timing")) { model.offset = 0 }.disabled(model.offset == 0)
+                            }
+                            .buttonStyle(.plain)
+    """
+    #expect(text.contains(advanceRow))
+    #expect(text.contains(delayRow))
+}

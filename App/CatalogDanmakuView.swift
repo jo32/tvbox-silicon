@@ -347,15 +347,21 @@ struct CatalogDanmakuSettingsView: View {
                                 Text(L10n.text("Time Offset: %@ s", String(format: "%+.1f", model.offset)))
                             }
                             #endif
+                            // In a Form a row whose HStack holds several Buttons is treated as one tappable
+                            // row: tapping any of them fired every Button in the row, so a single tap added
+                            // both 5 s and 0.5 s (+/-5.5 s) instead of the one that was pressed (#6882).
+                            // .plain stops the row gesture and gives each Button its own hit target.
                             HStack {
                                 Button(L10n.text("Advance 5 s")) { shift(by: -5) }
                                 Button(L10n.text("Advance 0.5 s")) { shift(by: -0.5) }
                             }
+                            .buttonStyle(.plain)
                             HStack {
                                 Button(L10n.text("Delay 0.5 s")) { shift(by: 0.5) }
                                 Button(L10n.text("Delay 5 s")) { shift(by: 5) }
                                 Button(L10n.text("Reset Timing")) { model.offset = 0 }.disabled(model.offset == 0)
                             }
+                            .buttonStyle(.plain)
                             Text(L10n.text("A positive offset shows comments later. Playback controls stay available."))
                                 .font(.caption).foregroundStyle(.secondary)
                             Button(L10n.text("Clear Danmaku"), role: .destructive) { cancelWork(); model.clear(keepingContext: true) }
