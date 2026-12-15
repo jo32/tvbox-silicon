@@ -1004,14 +1004,18 @@ struct MusicScrubber: View {
         run { try await LXSourceLibrary.shared.add(script: LXSourceLibrary.download(url), origin: url) }
     }
 
-    func add(file: URL) {
-        run {
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            let data = try ImportedFiles.read(file)
-            guard let script = String(data: data, encoding: .utf8) else { throw TVError.unsupported(L10n.text("This file is not an LX Music source.")) }
-            return try await LXSourceLibrary.shared.add(script: script, origin: nil)
-        }
+    /// Every picked file, one after another (#7011: the music picker took one file where the video
+    /// sources' picker takes many); one that fails names its file and the rest still go in.
+    func add(files: [URL]) {
+        run(files.map { file -> @MainActor () async throws -> LXSource in
+            {
+                let scoped = file.startAccessingSecurityScopedResource()
+                defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+                let data = try ImportedFiles.read(file)
+                guard let script = String(data: data, encoding: .utf8) else { throw TVError.unsupported(L10n.text("This file is not an LX Music source.")) }
+                return try await LXSourceLibrary.shared.add(script: script, origin: nil)
+            }
+        }, names: files.map(\.lastPathComponent))
     }
 
     func enabled(_ source: LXSource) -> Binding<Bool> {
@@ -1060,17 +1064,31 @@ struct MusicScrubber: View {
         ([source.info.version] + [source.platforms.map(\.name).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func run(_ work: @escaping @MainActor () async throws -> LXSource) {
-        guard !busy else { return }
+    private func run(_ work: @escaping @MainActor () async throws -> LXSource) { run([work]) }
+
+    /// The picked files in turn, under the one busy flag: calling `add` per file would drop every file
+    /// after the first while the first is still being read. `addedCount` bumps once at the end, so the
+    /// Add sheet closes when the batch is done, not after its first file; a failure is kept and named.
+    private func run(_ works: [@MainActor () async throws -> LXSource], names: [String] = []) {
+        guard !busy, !works.isEmpty else { return }
         busy = true; message = nil; failed = false
         Task {
-            do {
-                let added = Set(sources.map(\.id))
-                let source = try await work()
-                sources = LXSourceLibrary.shared.sources
-                message = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name) : L10n.text("Added “%@”.", source.info.name)
-                if !added.contains(source.id) { addedCount += 1 }
-            } catch { report(error) }
+            var failure: String?
+            var addedNew = 0
+            for (index, work) in works.enumerated() {
+                do {
+                    let added = Set(sources.map(\.id))
+                    let source = try await work()
+                    sources = LXSourceLibrary.shared.sources
+                    message = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name) : L10n.text("Added “%@”.", source.info.name)
+                    if !added.contains(source.id) { addedNew += 1 }
+                } catch {
+                    let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    failure = names.indices.contains(index) ? "\(names[index]): \(reason)" : reason
+                }
+            }
+            if let failure { message = failure; failed = true }
+            if addedNew > 0 { addedCount += addedNew }
             busy = false
         }
     }
@@ -1168,8 +1186,8 @@ struct MusicLXSourcesSection: View {
                 }
             }
         }
-        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
-            if case .success(let files) = result, let file = files.first { model.add(file: file) }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data], allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { model.add(files: files) }
         }
     }
 
@@ -1206,14 +1224,18 @@ struct MusicLXSourcesSection: View {
         run { try await MusicExtensionLibrary.shared.add(script: MusicExtensionLibrary.download(url), origin: url) }
     }
 
-    func add(file: URL) {
-        run {
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            let data = try ImportedFiles.read(file)
-            guard let script = String(data: data, encoding: .utf8) else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
-            return try await MusicExtensionLibrary.shared.add(script: script, origin: nil)
-        }
+    /// Every picked file, one after another (#7011: the music picker took one file where the video
+    /// sources' picker takes many); one that fails names its file and the rest still go in.
+    func add(files: [URL]) {
+        run(files.map { file -> @MainActor () async throws -> MusicExtension in
+            {
+                let scoped = file.startAccessingSecurityScopedResource()
+                defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+                let data = try ImportedFiles.read(file)
+                guard let script = String(data: data, encoding: .utf8) else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
+                return try await MusicExtensionLibrary.shared.add(script: script, origin: nil)
+            }
+        }, names: files.map(\.lastPathComponent))
     }
 
     func enabled(_ item: MusicExtension) -> Binding<Bool> {
@@ -1235,18 +1257,34 @@ struct MusicLXSourcesSection: View {
         [item.version, item.summary].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func run(_ work: @escaping @MainActor () async throws -> MusicExtension) {
-        guard !busy else { return }
+    private func run(_ work: @escaping @MainActor () async throws -> MusicExtension) { run([work]) }
+
+    /// The picked files in turn, under the one busy flag: calling `add` per file would drop every file
+    /// after the first while the first is still being read. `addedCount` bumps once at the end, so the
+    /// Add sheet closes when the batch is done, not after its first file; a failure is kept and named.
+    private func run(_ works: [@MainActor () async throws -> MusicExtension], names: [String] = []) {
+        guard !busy, !works.isEmpty else { return }
         busy = true; message = nil; failed = false
         Task {
-            do {
-                let added = Set(items.map(\.id))
-                let item = try await work()
-                items = MusicExtensionLibrary.shared.extensions
-                message = added.contains(item.id) ? L10n.text("“%@” is already added.", item.name) : L10n.text("Added “%@”.", item.name)
-                if !added.contains(item.id) { addedCount += 1 }
-                changed()
-            } catch { report(error) }
+            var failure: String?
+            var addedNew = 0
+            var anyAdded = false
+            for (index, work) in works.enumerated() {
+                do {
+                    let added = Set(items.map(\.id))
+                    let item = try await work()
+                    items = MusicExtensionLibrary.shared.extensions
+                    message = added.contains(item.id) ? L10n.text("“%@” is already added.", item.name) : L10n.text("Added “%@”.", item.name)
+                    if !added.contains(item.id) { addedNew += 1 }
+                    anyAdded = true
+                } catch {
+                    let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    failure = names.indices.contains(index) ? "\(names[index]): \(reason)" : reason
+                }
+            }
+            if let failure { message = failure; failed = true }
+            if addedNew > 0 { addedCount += addedNew }
+            if anyAdded { changed() }
             busy = false
         }
     }
@@ -1323,8 +1361,8 @@ struct MusicExtensionsSection: View {
         } footer: {
             Text(MusicExtensionsModel.note)
         }
-        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data]) { result in
-            if case .success(let files) = result, let file = files.first { model.add(file: file) }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data], allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { model.add(files: files) }
         }
         .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
     }

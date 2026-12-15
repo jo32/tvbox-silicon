@@ -227,7 +227,7 @@ struct MusicSourceEmptyState: View {
     /// Bumps when one was added, so the sheet closes.
     var addedCount: Int { get }
     func add(address text: String)
-    func add(file: URL)
+    func add(files: [URL])
 }
 
 extension MusicLXSourcesModel: MusicSourceAdding {}
@@ -317,8 +317,8 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         .presentationDetents([.medium, .large])
         // The copying picker, as subscription imports use: in a sideloaded app run inside another one
         // (LiveContainer) the plain picker greys local files out, so an LX script can't be chosen (#7051).
-        .copyingFileImporter(isPresented: $importing, allowedContentTypes: fileTypes) { result in
-            if case .success(let files) = result, let file = files.first { model.add(file: file) }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: fileTypes, allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { model.add(files: files) }
         }
         .onAppear { startCount = model.addedCount; focused = true }
         .onChange(of: model.addedCount) { _, count in if count > startCount { dismiss() } }
