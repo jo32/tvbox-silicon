@@ -344,6 +344,17 @@ extension NeteaseMusicCatalog: MusicLyricsSource {
     }
 }
 
+extension MusicTrack {
+    /// A spider may list only the title and artist. Use the stream length to identify the recording (#6744).
+    public func forLyrics(playbackDuration: Double?) -> MusicTrack {
+        guard ids[.spider] != nil, duration == nil, let playbackDuration,
+              playbackDuration.isFinite, playbackDuration > 0 else { return self }
+        var copy = self
+        copy.duration = playbackDuration
+        return copy
+    }
+}
+
 /// Finds a track's lyrics: optional community TTML first, then the catalog whose recording is playing,
 /// and finally the other catalog that lists the same recording.
 public struct MusicLyricsLoader: Sendable {
