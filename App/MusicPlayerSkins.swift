@@ -962,7 +962,10 @@ struct MusicGlassPhone<Menu: View>: View {
         // The system's volume, read and set through a hidden volume view, as the standard player's slider does.
         .background { MusicVolumeSlider.HiddenVolumeView(system: system).frame(width: 1, height: 1).opacity(0.01) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { level = Double($0) }
-        .presentationBackground(.black)
+        // Black under the scene too, so the sheet's corners stay black on iOS 17, where the ground below
+        // is not set (#6432, #6375).
+        .background { Color.black.ignoresSafeArea() }
+        .nowPlayingSheetGround { Color.black }
         .sheet(isPresented: $showsQueue) {
             // Inset as the standard player's Up Next.
             MusicUpNext()

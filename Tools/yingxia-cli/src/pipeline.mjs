@@ -23,7 +23,7 @@ export function episodesOf(item) {
         for (const entry of group.split('#')) {
             if (!entry) continue;
             const parts = entry.split('$');
-            episodes.push({ flag: flags[index] ?? '', name: parts.length > 1 ? parts[0] : '', id: parts.length > 1 ? parts.slice(1).join('$') : parts[0] });
+            episodes.push({ flag: flags[index] ?? '', group: index, name: parts.length > 1 ? parts[0] : '', id: parts.length > 1 ? parts.slice(1).join('$') : parts[0] });
         }
     });
     return episodes;
@@ -179,13 +179,22 @@ export async function checkSite(site, context, { onStage, record: base = {}, cal
         // dead lines behind it (#4735). Play the first episode of each distinct line instead (up to
         // 3), report each line's verdict, and pass the source when any line plays. Play calls go one
         // at a time through the spider; each line's media probe runs while the next line is asked for.
+        // A "$$$" group is a line even when the source omits vod_play_from: then every flag is "".
+        // Keying only by flag collapsed those distinct lines into one and checked just the first,
+        // hiding a dead line behind a live one (and failing a healthy all-unnamed source if the
+        // first line was dead). Fall back to the group's ordinal so each unnamed line is checked.
+        // Named lines keep the exact old key (flag), so their order and count never change.
+        const lineKey = episode => episode.flag !== '' ? episode.flag : `#${episode.group + 1}`;
         const byFlag = new Map();
-        for (const episode of episodes) if (!byFlag.has(episode.flag)) byFlag.set(episode.flag, episode);
+        for (const episode of episodes) {
+            const key = lineKey(episode);
+            if (!byFlag.has(key)) byFlag.set(key, episode);
+        }
         const lines = [...byFlag.values()].slice(0, MAX_LINES);
         const verdicts = [], probes = [];
         const failLine = (verdict, at, failure) => Object.assign(verdict, { ok: false, stage: at, error: failure instanceof Failure ? failure.message : `harness: ${failure.message}`, failure });
         for (const episode of lines) {
-            const verdict = { flag: episode.flag, episode: episode.name || episode.id };
+            const verdict = { flag: lineKey(episode), episode: episode.name || episode.id };
             verdicts.push(verdict);
             try {
                 const played = site.type === 3 || site.type === 4 ? await call({ play: episode.id, flag: episode.flag, detailID: String(video.vod_id) }) : { url: episode.id };

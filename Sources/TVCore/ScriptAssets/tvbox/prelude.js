@@ -153,7 +153,8 @@ function withSiteCookies(address, headers) {
     return headers;
 }
 function request(address, options = {}) {
-    const headers = withSiteCookies(address, { ...(options.headers || options.header || {}) });
+    const headers = options.cookies === false ? { ...(options.headers || options.header || {}) }
+        : withSiteCookies(address, { ...(options.headers || options.header || {}) });
     let body = options.body;
     if (options.data != null) {
         if (options.postType === 'json') { body = JSON.stringify(options.data); headers['Content-Type'] ||= 'application/json'; }

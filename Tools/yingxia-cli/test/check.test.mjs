@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
@@ -8,6 +9,36 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/yingxia.mjs', import.meta.url));
+
+test('check replaces a previous error and clears it when the same call succeeds', async t => {
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-check-retry-'));
+    t.after(() => fs.rmSync(output, { recursive: true, force: true }));
+    let status = 500;
+    const server = createServer((request, response) => {
+        if (status !== 200) return response.writeHead(status).end();
+        if (request.url === '/media.m3u8') return response.end('#EXTM3U\n#EXT-X-ENDLIST\n');
+        response.end(JSON.stringify({ list: [{ vod_id: '1', vod_name: 'Video', vod_play_from: 'line', vod_play_url: `Episode$${base}/media.m3u8` }] }));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const input = path.join(output, 'input.json');
+    fs.writeFileSync(input, JSON.stringify({ sites: [{ key: 'demo', name: 'Demo', type: 1, api: `${base}/api`, searchable: 0 }] }));
+    const run = () => promisify(execFile)(process.execPath, [cli, 'check', input, '--json', '--output', output], { timeout: 15000 });
+    const folder = path.join(output, 'evidence', '1-demo');
+    const error = path.join(folder, '1-home.error.txt');
+    for (status of [500, 503]) {
+        await assert.rejects(run(), { code: 1 });
+        assert.match(fs.readFileSync(error, 'utf8'), new RegExp(`HTTP ${status}`));
+    }
+    const note = path.join(folder, 'notes.txt');
+    fs.writeFileSync(note, 'keep');
+    status = 200;
+    const { stdout } = await run();
+    assert.equal(JSON.parse(stdout)[0].ok, true);
+    assert.equal(fs.existsSync(error), false);
+    assert.equal(fs.readFileSync(note, 'utf8'), 'keep');
+});
 
 for (const [name, keys] of [
     ['Unicode keys with the same sanitized name', ['玩偶', '木偶']],
