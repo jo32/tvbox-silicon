@@ -2008,7 +2008,7 @@ private extension TMDBCatalog.Feed {
 @MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false }
 #endif
 
-private enum DiscoverSection: String, CaseIterable, Identifiable {
+enum DiscoverSection: String, CaseIterable, Identifiable {
     case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
