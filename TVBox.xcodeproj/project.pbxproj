@@ -93,12 +93,14 @@
 		1C589A22A672DBAF74EF2927 /* PhotosVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF3C217F359440F4177B20FD /* PhotosVideo.swift */; };
 		1C99DB1723154DB302030CB5 /* MusicLyricsPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E80533BC86D73D3ECBE6741 /* MusicLyricsPicker.swift */; };
 		1CAC69ACFB8224802F9BFF18 /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
+		1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
 		1D206EDCE9B6412346BCC150 /* DouyinAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7347843C885A97DFE397DD /* DouyinAccountView.swift */; };
 		1D82C5470FDA73053EAD6398 /* CloudFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */; };
 		1D9F55E8F4446D174D346871 /* DiscoverPersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */; };
 		1DB2172EFCE0D3B8FE7DE93F /* SubtitleStyleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D091093D028D2FD9AB72B79C /* SubtitleStyleView.swift */; };
 		1E4B0163BABCB43BA85836D6 /* TVCore in Frameworks */ = {isa = PBXBuildFile; productRef = 758A0D5359D0622060D86C20 /* TVCore */; };
 		1E4F9610F30ABB2C63D6A0B9 /* SourcesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */; };
+		1F73B338751944BA25F54D8D /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
 		1FAC6965CB4F8B33135C85C5 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1010816125FBC3792AF838 /* Store.swift */; };
 		205A504161C475756FE63A91 /* WatchAudience.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97516C250FF8950483AC0830 /* WatchAudience.swift */; };
 		20963E8880C5A8116C552E76 /* NovelReadAloudPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C9D4846ECBCA678E513336F /* NovelReadAloudPanel.swift */; };
@@ -731,6 +733,7 @@
 		DB6B2ABC52A5A3F6273DAA08 /* SourcesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */; };
 		DBC3CE787002095C1BA56C84 /* BilibiliCastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */; };
 		DBC8741A78FEBA10C325D08A /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D3CE0B68B0F030C83B0A18 /* AppIcons.swift */; };
+		DBF5BB0606730C67324701E7 /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
 		DC924476DE57D340C4D1A9D6 /* WidgetStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0393EFC545019767EE1DDA /* WidgetStyle.swift */; };
 		DC9FE649E0C2DA0F156FD876 /* BilibiliViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57363D217E83F0E69B2DF678 /* BilibiliViews.swift */; };
 		DCA11A29757C300445BFA5C4 /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
@@ -1004,6 +1007,7 @@
 		5233AA86487DA4AD4437B3FF /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Widgets.strings; sourceTree = "<group>"; };
 		52B784080CDE6CF171AEA5E7 /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
 		53C537A54BA19973BBCA27A2 /* MusicLocalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicLocalViews.swift; sourceTree = "<group>"; };
+		54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPictureFeeds.swift; sourceTree = "<group>"; };
 		54B675F34E8A2461DF48D3AC /* TopShelfSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfSnapshot.swift; sourceTree = "<group>"; };
 		54E33D8D04D2A133EF74B3C4 /* AssistantActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantActivity.swift; sourceTree = "<group>"; };
 		559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
@@ -1446,6 +1450,7 @@
 				11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */,
 				A74141D324E35BE13394BC0C /* NovelView.swift */,
 				FF3C217F359440F4177B20FD /* PhotosVideo.swift */,
+				54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */,
 				24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */,
 				334B106CCFB47B5E27376A16 /* PlaybackHistoryView.swift */,
 				9D968C2040E542B4B7ADBE19 /* PlaybackSleepFade.swift */,
@@ -2468,6 +2473,7 @@
 				46F68199900EF21A30F76EAB /* NovelTypesetter.swift in Sources */,
 				CA31C0421630E2AD63674573 /* NovelView.swift in Sources */,
 				01FB6E3643D00914EFE1DCDB /* PhotosVideo.swift in Sources */,
+				1F73B338751944BA25F54D8D /* PictureInPictureFeeds.swift in Sources */,
 				6DC63423F08E6141C4B9357A /* PlayOn.swift in Sources */,
 				6B46748D2AE1F84EC428A728 /* PlaybackHistoryLifecycle.swift in Sources */,
 				49FAE12E9DA2ED063E9C4754 /* PlaybackHistoryView.swift in Sources */,
@@ -2749,6 +2755,7 @@
 				DA8C1C5A565A05C1E3370C26 /* NovelTypesetter.swift in Sources */,
 				58651FDAD9A850727FE2F3EF /* NovelView.swift in Sources */,
 				42E0DA8C6CC1E0DAE01AF607 /* PhotosVideo.swift in Sources */,
+				DBF5BB0606730C67324701E7 /* PictureInPictureFeeds.swift in Sources */,
 				6DEB6CBDB1E1383EA1947894 /* PlayOn.swift in Sources */,
 				9F810C84F767B02A164D7402 /* PlaybackHistoryLifecycle.swift in Sources */,
 				EE40CAB25587252D370219D3 /* PlaybackHistoryView.swift in Sources */,
@@ -2993,6 +3000,7 @@
 				4B34C185D1E4BCC04927A562 /* NovelTypesetter.swift in Sources */,
 				1BF343BD1E1696F46D9983DC /* NovelView.swift in Sources */,
 				1C589A22A672DBAF74EF2927 /* PhotosVideo.swift in Sources */,
+				1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */,
 				C6A0D43B82613E91DDF9857A /* PlayOn.swift in Sources */,
 				501867C63AC93AC4D6FAB0FD /* PlaybackHistoryLifecycle.swift in Sources */,
 				024BC7DE6E06F79B6511FC89 /* PlaybackHistoryView.swift in Sources */,

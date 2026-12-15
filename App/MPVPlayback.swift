@@ -53,6 +53,11 @@ final class MPVPlayback {
     /// Told of every seek, with its target (the Apple TV stand-in follows: `MPVStandInSync`).
     @ObservationIgnored var onSeek: ((Double) -> Void)?
     @ObservationIgnored var onFirstFrame: (() -> Void)?
+    /// Told when it plays, pauses, waits, seeks or learns its length: Picture in Picture's controls and clock follow
+    /// (`MPVPictureInPictureFeed`).
+    @ObservationIgnored var onStateChange: (() -> Void)?
+    /// The speed it plays at, for Picture in Picture's clock.
+    @ObservationIgnored private(set) var speed: Float = 1
     @ObservationIgnored var onEnd: (() -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
@@ -90,6 +95,7 @@ final class MPVPlayback {
             throw error
         }
         self.player = player
+        self.speed = speed
         player.setProperty("speed", String(speed))
         player.setProperty("volume", String(Int((volume * 100).rounded())))
         player.setProperty("mute", muted ? "yes" : "no")
@@ -128,13 +134,13 @@ final class MPVPlayback {
         Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
         player.stop()
         self.player = nil
-        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
     }
 
     var isPlaying: Bool { player != nil && !paused }
 
-    func play() { player?.paused = false; paused = false }
-    func pause() { player?.paused = true; paused = true }
+    func play() { player?.paused = false; paused = false; onStateChange?() }
+    func pause() { player?.paused = true; paused = true; onStateChange?() }
     func toggle() { paused ? play() : pause() }
 
     func seek(to seconds: Double) {
@@ -145,11 +151,16 @@ final class MPVPlayback {
         ended = false
         player.seek(target, relative: false)
         onSeek?(target)
+        onStateChange?()
     }
 
     func skip(by seconds: Double) { seek(to: position + seconds) }
 
-    func setSpeed(_ speed: Float) { player?.setProperty("speed", String(speed)) }
+    func setSpeed(_ speed: Float) {
+        player?.setProperty("speed", String(speed))
+        self.speed = speed
+        onStateChange?()
+    }
     func setVolume(_ volume: Float) { player?.setProperty("volume", String(Int((volume * 100).rounded()))) }
     func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no") }
 
@@ -189,6 +200,10 @@ final class MPVPlayback {
             case "pause": paused = value == 1
             case "paused-for-cache": buffering = value == 1
             case "duration": duration = value.map { max(0, $0) } ?? 0
+            default: break
+            }
+            if name == "pause" || name == "paused-for-cache" || name == "duration" { onStateChange?() }
+            switch name {
             case "eof-reached":
                 // `keep-open` holds the last frame at the end instead of unloading the file.
                 if value == 1, started, !ended {
