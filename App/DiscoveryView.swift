@@ -218,13 +218,15 @@ struct GlobalSearchView: View {
             keyword: keyword, title: { $0.video.name }, memo: memo)
         let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
         // Exact titles: only the titles that are exactly the keyword show; everything else counts as the other
-        // results, shown again by turning exact off. Unlike the loosely related fold below, this holds even when
-        // nothing is exact — the empty state says so instead of showing what was asked to be hidden.
-        if exactTitles {
+        // results. "Show Other Results" unfolds them for this search alone (`showsOthers`, as in the loosely
+        // related fold below) and never turns the persisted exact choice off (#7032): the next search is exact
+        // again. Unlike that fold, this holds even when nothing is exact — the empty state says so instead of
+        // showing what was asked to be hidden.
+        if exactTitles, !showsOthers {
             let exact = (first.matching + first.other + later).filter { SearchTitleGroups.isExact(title: $0.video.name, keyword: keyword) }
             let posters = exact.filter { seen.insert($0.id).inserted }
             let all = (first.matching + first.other + later).filter { seen.insert($0.id).inserted }.count
-            return (posters, all)
+            return (posters, all - posters.count)
         }
         // Plenty of sources pad their answer with loosely related titles. While some titles do match, only those
         // show and the rest wait behind one button (#770, #773). A search no title matches (an actor's name, say)
@@ -338,6 +340,7 @@ struct GlobalSearchView: View {
             .screenBackdrop()
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
+            .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
             .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
@@ -390,6 +393,8 @@ struct GlobalSearchView: View {
             .searchFieldFocused($inputFocused)
             .onSearchSubmit { if let config = store.subscription { submit(config) } }
             .onChange(of: model.draft) { _, draft in if draft.isEmpty && !model.keyword.isEmpty { model.reset() } }
+            // Turning exact back on folds this search again, even if its other results were unfolded (#7032).
+            .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
             .task(id: model.draft) { if model.keyword.isEmpty { await suggest(model.draft) } }
             #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
@@ -538,7 +543,7 @@ struct GlobalSearchView: View {
                                              title: L10n.text("No Exact Matches"),
                                              message: L10n.text("No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.", model.keyword),
                                              hasActions: true) {
-                                    Button(L10n.text("Show All Results")) { exactTitles = false }
+                                    Button(L10n.text("Show All Results")) { othersShownFor = model.keyword }
                                         .controlButton(prominent: true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 420)
@@ -561,7 +566,7 @@ struct GlobalSearchView: View {
                                 // A focus section of its own: the results above are one, and without this the remote
                                 // has nowhere to move to when the results are folded (#2163).
                                 Group {
-                                    Button { if exactTitles { exactTitles = false } else { othersShownFor = model.keyword } } label: {
+                                    Button { othersShownFor = model.keyword } label: {
                                         searchActionLabel(L10n.text("Show %lld Other Results", display.others), symbol: "ellipsis")
                                     }
                                     .searchAction()
