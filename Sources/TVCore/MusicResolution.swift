@@ -359,7 +359,8 @@ public struct MusicResolver: Sendable {
     private static let parallelCatalogDelay: Duration = .milliseconds(1_250)
 
     public func select(_ track: MusicTrack, preference: MusicQualityPreference, excluding: Set<String> = [],
-                       cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false) async throws -> MusicPlaybackSelection {
+                       cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false,
+                       onAttempts: (@Sendable ([MusicAttempt]) -> Void)? = nil) async throws -> MusicPlaybackSelection {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
         var (queue, cooling) = await pending(for: track, asked: excluding)
@@ -493,6 +494,7 @@ public struct MusicResolver: Sendable {
         }
         let usable = Self.usable(found, for: preference)
         guard let best = usable.min(by: { Self.better($0, than: $1, preference: preference) }) else {
+            onAttempts?(attempts)
             if !found.isEmpty { throw MusicProviderError.notLossless }
             let failures = attempts.compactMap { attempt -> MusicProviderError? in
                 if case .failed(let error) = attempt.outcome { return error }

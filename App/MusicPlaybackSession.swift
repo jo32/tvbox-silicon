@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import SwiftUI
 import TVCore
@@ -922,8 +923,10 @@ typealias MusicTrack = TVCore.MusicTrack
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
         task = Task {
             do {
+                let failedAttempts = MusicAttemptsBox()
                 let selection = try await resolver.select(track, preference: preference, cache: cache,
-                                                          hedgeSlowLX: preference == .losslessOnly)
+                                                          hedgeSlowLX: preference == .losslessOnly,
+                                                          onAttempts: { failedAttempts.value = $0 })
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
                 // A saved position only applies to a stream as long as the song, well before its end.
@@ -932,6 +935,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 self.start(selection, at: at, run: run)
             } catch {
                 guard self.generation == run else { return }
+                if !failedAttempts.value.isEmpty { self.attempts = failedAttempts.value }
                 self.songFailed(MusicProviderError(error), run: run, channelsAsked: resolver.hasChannels)
             }
         }
@@ -1452,7 +1456,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // With no channel at all, the next song fails the same way: stop and say so. LX Music sources that had nothing
         // for this song may have the next one (#1206).
         if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: activeRepeat == .all), let title = track?.title {
-            let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? error.localizedDescription
+            let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? MusicAttempt.failureSummary(attempts) ?? error.localizedDescription
             notice = L10n.text("Skipped “%@”: %@", title, reason)
             Diagnostics.shared.record(.warning, "music", "skipped after: \(error.detail)")
             phase = .resolving
@@ -1528,7 +1532,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func fail(_ error: MusicProviderError, message: String? = nil) {
         startWatch?.cancel()
         failureDetail = failureDetail ?? error.detail
-        phase = .failed(message ?? error.localizedDescription)
+        phase = .failed(message ?? MusicAttempt.failureSummary(attempts) ?? error.localizedDescription)
         // Another version of the song waiting for the listener's choice is not a failure.
         let expected: Bool
         // Nor is having no music channel at all: the listener's subscriptions list none, and the message says so.
@@ -2007,5 +2011,16 @@ enum MusicNowPlayingPanel: Hashable { case lyrics, queue }
          tap: MusicAudioTap, mayPassEnd: Bool) {
         self.trackID = trackID; self.selection = selection; self.cache = cache; self.player = player; self.item = item
         self.tap = tap; self.mayPassEnd = mayPassEnd
+    }
+}
+
+
+/// Carries the channels tried out of a failed selection, synchronously (#6969).
+private final class MusicAttemptsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [MusicAttempt] = []
+    var value: [MusicAttempt] {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
