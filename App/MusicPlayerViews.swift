@@ -1168,8 +1168,8 @@ struct MusicLXSourcesSection: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
-            if case .success(let file) = result { model.add(file: file) }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
+            if case .success(let files) = result, let file = files.first { model.add(file: file) }
         }
     }
 
@@ -1323,8 +1323,8 @@ struct MusicExtensionsSection: View {
         } footer: {
             Text(MusicExtensionsModel.note)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data]) { result in
-            if case .success(let file) = result { model.add(file: file) }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data]) { result in
+            if case .success(let files) = result, let file = files.first { model.add(file: file) }
         }
         .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
     }
