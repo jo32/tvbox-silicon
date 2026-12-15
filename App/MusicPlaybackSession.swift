@@ -936,8 +936,12 @@ typealias MusicTrack = TVCore.MusicTrack
                 self.start(selection, at: at, run: run)
             } catch {
                 guard self.generation == run else { return }
-                if !failedAttempts.value.isEmpty { self.attempts = failedAttempts.value }
-                self.songFailed(MusicProviderError(error), run: run, channelsAsked: resolver.hasChannels)
+                let failure = MusicProviderError(error), tried = failedAttempts.value
+                if !tried.isEmpty { self.attempts = tried }
+                // The channels asked for this song and why each failed (#6969). Not when one answered with a stream
+                // that is not lossless: that reason is the error's own.
+                let summary = failure == .notLossless ? nil : MusicAttempt.failureSummary(tried)
+                self.songFailed(failure, run: run, message: summary, channelsAsked: resolver.hasChannels)
             }
         }
     }
@@ -1471,7 +1475,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // With no channel at all, the next song fails the same way: stop and say so. LX Music sources that had nothing
         // for this song may have the next one (#1206).
         if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: activeRepeat == .all), let title = track?.title {
-            let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? MusicAttempt.failureSummary(attempts) ?? error.localizedDescription
+            let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? error.localizedDescription
             notice = L10n.text("Skipped “%@”: %@", title, reason)
             Diagnostics.shared.record(.warning, "music", "skipped after: \(error.detail)")
             phase = .resolving
@@ -1547,7 +1551,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func fail(_ error: MusicProviderError, message: String? = nil) {
         startWatch?.cancel()
         failureDetail = failureDetail ?? error.detail
-        phase = .failed(message ?? MusicAttempt.failureSummary(attempts) ?? error.localizedDescription)
+        phase = .failed(message ?? error.localizedDescription)
         // Another version of the song waiting for the listener's choice is not a failure.
         let expected: Bool
         // Nor is having no music channel at all: the listener's subscriptions list none, and the message says so.
