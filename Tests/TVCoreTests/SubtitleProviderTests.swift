@@ -401,8 +401,12 @@ private func temporaryCache() -> SubtitleResourceCache {
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         let shared = candidate("s", "show")
-
-        SubtitleFileChoiceStore.remember(shared, for: "show", defaults)
+        struct LegacyEntry: Encodable {
+            var candidate: SubtitleCandidate
+            var at: Date
+        }
+        defaults.set(try JSONEncoder().encode(["show": LegacyEntry(candidate: shared, at: Date())]),
+                     forKey: SubtitleFileChoiceStore.key)
         #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == shared)
         #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == shared)
 

@@ -11,9 +11,9 @@ public enum SubtitleFileChoiceStore {
     static let key = "subtitleFileChoices.v1"
 
     private struct Entry: Codable {
-        var candidate: SubtitleCandidate? = nil
-        /// An explicit Off for one episode, so it does not fall back to the title's earlier pick.
-        var off = false
+        /// Nil is an explicit Off for one episode, so it does not fall back to the title's earlier pick. Optional
+        /// decoding also keeps records written before this per-episode key was added readable.
+        var candidate: SubtitleCandidate?
         /// When it was picked, so the oldest go first.
         var at: Date
     }
@@ -24,10 +24,10 @@ public enum SubtitleFileChoiceStore {
         guard let scope, !scope.isEmpty else { return nil }
         let kept = entries(defaults)
         if let episode, !episode.isEmpty, let own = kept[episodeKey(scope, episode: episode)] {
-            return own.off ? nil : own.candidate
+            return own.candidate
         }
         guard let title = kept[scope] else { return nil }
-        return title.off ? nil : title.candidate
+        return title.candidate
     }
 
     /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil. `scope` is the title's
@@ -42,7 +42,7 @@ public enum SubtitleFileChoiceStore {
             kept[own ?? scope] = Entry(candidate: candidate, at: Date())
         } else if let own {
             guard kept[own] == nil else { return }
-            kept[own] = Entry(off: true, at: Date())
+            kept[own] = Entry(candidate: nil, at: Date())
         } else {
             guard kept.removeValue(forKey: scope) != nil else { return }
         }
