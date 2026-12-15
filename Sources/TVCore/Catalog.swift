@@ -1024,6 +1024,16 @@ public struct CatalogClient: Sendable {
         let items = pluginProxyQuery(address)
         guard items.first(where: { $0.name == "do" })?.value == "m3u8",
               let inner = items.first(where: { $0.name == "url" })?.value, !inner.isEmpty else { return address }
+        // In this file's `do=` forms, `do=m3u8` carries only `url` after it (`do=bili` has aid/cid/ep,
+        // `do=js` has siteKey; those never reach here). So when `url=` is the last host parameter, everything
+        // after it is the wrapped address — including an unencoded inner query (`...m3u8?token=1&exp=2`),
+        // whose `&` splitting by host parameters would silently truncate it. A `url=` before `do=` is not
+        // last, and keeps the parameter-by-parameter reading above.
+        if let marker = address.range(of: "/proxy?"),
+           let url = address[marker.upperBound...].range(of: "&url=") {
+            let raw = address[url.upperBound...]
+            if !raw.isEmpty { return String(raw).removingPercentEncoding ?? String(raw) }
+        }
         return inner
     }
 }
