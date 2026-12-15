@@ -394,10 +394,14 @@ public actor NovelBooks {
         // network cache never removes them. One folder per book, shared by all its chapters.
         let imageFolder = folder.appendingPathComponent("Images", isDirectory: true)
         if !parsed.images.isEmpty { try? manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
+        // One picture in memory at a time: read from the book file, written, let go (#6931).
         var written = Set<String>()
         for image in parsed.images where !written.contains(image.file) {
-            let target = imageFolder.appendingPathComponent(image.file)
-            if (try? image.data.write(to: target, options: .atomic)) != nil { written.insert(image.file) }
+            written.insert(image.file)
+            autoreleasepool {
+                guard let bytes = parsed.imageData(image) else { return }
+                try? bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
+            }
         }
 
         for (index, chapter) in parsed.chapters.enumerated() {
@@ -410,15 +414,6 @@ public actor NovelBooks {
             }
         }
         return book
-    }
-
-    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
-    /// are accepted, so a crafted content file can't point outside the local copy.
-    public static func imageData(_ book: NovelBook, file: String) -> Data? {
-        guard isLocal(book), !file.isEmpty,
-              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
-        let url = localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
-        return try? Data(contentsOf: url)
     }
 
     // MARK: Books
@@ -623,5 +618,16 @@ public actor NovelBooks {
     private static func size(of folder: URL) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+}
+
+extension NovelLibrary {
+    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
+    /// are accepted, so a crafted content file can't point outside the local copy.
+    public static func imageData(_ book: NovelBook, file: String) -> Data? {
+        guard isLocal(book), !file.isEmpty,
+              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
+        let url = NovelBooks.localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
+        return try? Data(contentsOf: url)
     }
 }

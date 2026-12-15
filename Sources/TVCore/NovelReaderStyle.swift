@@ -69,7 +69,8 @@ public enum NovelScript: String, CaseIterable, Codable, Sendable {
     public func convert(_ content: NovelContent) -> NovelContent {
         guard transform != nil else { return content }
         let converted = convert([content.title] + content.paragraphs)
-        return NovelContent(title: converted[0], paragraphs: Array(converted.dropFirst()))
+        // An imported EPUB's pictures stay with their markers (#6931).
+        return NovelContent(title: converted[0], paragraphs: Array(converted.dropFirst()), images: content.images)
     }
 }
 

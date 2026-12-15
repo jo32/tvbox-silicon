@@ -35,9 +35,10 @@ struct NovelTypeStyle: Hashable {
     /// A chapter as attributed text: a chapter opening set as books print it ("第一章" small and spaced above the
     /// title, centred, a short rule under it, with air above), then the paragraphs, justified, each first line
     /// indented two characters, on a fixed line pitch so every page has the same rhythm.
-    /// `imageData` resolves an imported illustration's file name to bytes. Source books have no images, so the
-    /// default nil keeps every existing caller unchanged and the chapter sets exactly as before.
-    func text(_ content: NovelContent, imageData: ((String) -> Data?)? = nil) -> NSAttributedString {
+    /// `decoded` gives an imported illustration, already decoded, by its file name, and `fit` the room one picture may
+    /// take: a page's column, so a tall picture is scaled down to fit one page (#6931). Source books have no
+    /// pictures, so the defaults keep every other caller unchanged.
+    func text(_ content: NovelContent, decoded: ((String) -> CGImage?)? = nil, fit: CGSize? = nil) -> NSAttributedString {
         let body = bodyFont()
         let color = NovelPlatformColor(text)
         let result = NSMutableAttributedString()
@@ -102,13 +103,16 @@ struct NovelTypeStyle: Hashable {
             if NovelContent.isImageMarker(item), let images = content.images, imageIndex < images.count {
                 let image = images[imageIndex]
                 imageIndex += 1
-                if let data = imageData?(image.file), let attachment = Self.imageAttachment(data, width: fontSize * 24) {
+                // Inside the column with a line's room to spare, so the picture always fits one page.
+                let room = fit.map { CGSize(width: max(1, $0.width - 2), height: max(fontSize * 2, $0.height * 0.92 - fontSize * 2)) }
+                    ?? CGSize(width: fontSize * 24, height: fontSize * 24 * 1.6)
+                if let picture = decoded?(image.file), let attachment = Self.imageAttachment(picture, fit: room) {
                     let centred = NSMutableParagraphStyle()
                     centred.alignment = .center
                     centred.lineBreakMode = .byWordWrapping
-                    let picture = NSMutableAttributedString(attachment: attachment)
-                    picture.addAttributes([.paragraphStyle: centred, .font: body], range: NSRange(location: 0, length: 1))
-                    result.append(picture)
+                    let drawn = NSMutableAttributedString(attachment: attachment)
+                    drawn.addAttributes([.paragraphStyle: centred, .font: body], range: NSRange(location: 0, length: 1))
+                    result.append(drawn)
                     continue
                 }
                 // No bytes to draw: keep the single marker character so offsets still match the scroll layout.
@@ -127,18 +131,16 @@ struct NovelTypeStyle: Hashable {
         return result
     }
 
-    /// Decodes one imported illustration into a bounded TextKit attachment. Height is capped so a tall scan can't
-    /// swallow a whole chapter's layout; width is capped to a comfortable reading column.
-    static func imageAttachment(_ data: Data, width: CGFloat) -> NSTextAttachment? {
-        #if os(macOS)
-        guard let image = NSImage(data: data) else { return nil }
-        let size = image.size
-        #else
-        guard let image = UIImage(data: data) else { return nil }
-        let size = image.size
-        #endif
+    /// One imported illustration, already decoded, as a TextKit attachment scaled down to fit `fit`.
+    static func imageAttachment(_ picture: CGImage, fit: CGSize) -> NSTextAttachment? {
+        let size = CGSize(width: picture.width, height: picture.height)
         guard size.width > 0, size.height > 0 else { return nil }
-        let scale = min(1, width / size.width, (width * 1.6) / size.height)
+        #if os(macOS)
+        let image = NSImage(cgImage: picture, size: size)
+        #else
+        let image = UIImage(cgImage: picture)
+        #endif
+        let scale = min(1, fit.width / size.width, fit.height / size.height)
         let attachment = NSTextAttachment()
         attachment.image = image
         attachment.bounds = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
@@ -541,3 +543,51 @@ private struct NovelColumnCanvas: UIViewRepresentable {
     }
 }
 #endif
+
+
+/// Imported EPUB pictures (#6931), decoded off the main thread and kept downsampled in a bounded cache, so the
+/// readers only look them up: the paged layout, the iPhone's rows and the scroll view never decode on the main thread.
+enum NovelIllustrations {
+    private final class Box: @unchecked Sendable {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+    /// About a screenful of pictures at most; NSCache lets them go under memory pressure.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+    /// The longest side a picture is decoded at: sharp on a phone's or a TV's width, small beside a full scan.
+    static let maxPixels = 1_400
+
+    private static func key(_ book: NovelBook, _ file: String) -> NSString { (book.url + "|" + file) as NSString }
+
+    static func cached(_ book: NovelBook, file: String) -> CGImage? { cache.object(forKey: key(book, file))?.image }
+
+    /// Reads and decodes one picture, downsampled, on the calling thread: call it off the main thread.
+    static func decode(_ book: NovelBook, file: String) -> CGImage? {
+        if let hit = cached(book, file: file) { return hit }
+        return autoreleasepool {
+            guard let data = NovelLibrary.imageData(book, file: file),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            cache.setObject(Box(image), forKey: key(book, file), cost: image.bytesPerRow * image.height)
+            return image
+        }
+    }
+
+    /// Decodes a chapter's pictures off the main thread before it is laid out.
+    static func prepare(_ book: NovelBook, _ content: NovelContent) async {
+        guard NovelLibrary.isLocal(book), let images = content.images, !images.isEmpty else { return }
+        await Task.detached(priority: .userInitiated) {
+            for image in images { _ = decode(book, file: image.file) }
+        }.value
+    }
+}

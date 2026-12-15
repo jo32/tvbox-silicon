@@ -200,7 +200,7 @@ import Testing
         let image = try #require(chapter.images.first)
         #expect(image.source == "OEBPS/Text/Images/cover.png")
         #expect(image.alt == "封面")
-        #expect(image.data == tinyPNG)
+        #expect(parsed.imageData(image) == tinyPNG)
         #expect(image.file.hasSuffix(".png"))
     }
 

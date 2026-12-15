@@ -34,16 +34,30 @@ public enum NovelLocalBook {
         }
     }
 
-    /// An image found in an EPUB chapter, with the bytes needed to show it offline.
+    /// An image found in an EPUB chapter. Only where it is: its bytes are read from the archive at import, one
+    /// picture at a time, and written straight to the book's folder (`ParsedBook.imageData`).
     public struct ImageResource: Sendable {
         /// Safe file name inside the book's `Images` folder.
         public var file: String
-        /// The archive path the chapter referred to, before normalisation.
+        /// The archive path the chapter referred to, after normalisation.
         public var source: String
         public var alt: String
-        public var data: Data
-        public init(file: String, source: String, alt: String, data: Data) {
-            self.file = file; self.source = source; self.alt = alt; self.data = data
+        public init(file: String, source: String, alt: String) {
+            self.file = file; self.source = source; self.alt = alt
+        }
+    }
+
+    /// Reads one picture out of the EPUB when asked, so a book's pictures never sit in memory together.
+    final class ArchivePictures: @unchecked Sendable {
+        private let data: Data
+        private let entries: [SubtitleArchive.Entry]
+        private let limits: SubtitleArchive.Limits
+        init(data: Data, entries: [SubtitleArchive.Entry], limits: SubtitleArchive.Limits) {
+            self.data = data; self.entries = entries; self.limits = limits
+        }
+        func read(_ path: String) -> Data? {
+            guard let entry = entries.first(where: { $0.path == path }), entry.size <= Limits.epubImage else { return nil }
+            return try? SubtitleArchive.extract(entry, from: data, limits: limits)
         }
     }
 
@@ -56,6 +70,10 @@ public enum NovelLocalBook {
         public var chapters: [Chapter]
         /// Illustrations collected across all chapters, written to the book's folder at import.
         public var images: [ImageResource]
+        /// Where their bytes are read from, one picture at a time; nil for formats without pictures.
+        var pictures: ArchivePictures?
+        /// One picture's bytes, read from the book file now. Call it per picture and let each go before the next.
+        public func imageData(_ image: ImageResource) -> Data? { pictures?.read(image.source) }
         /// OPF metadata the shelf understands: language and identifier are kept in `intro`.
         public var language: String
         public var identifier: String
@@ -312,17 +330,18 @@ public enum NovelLocalBook {
         var chapters: [Chapter] = []
         var images: [ImageResource] = []
         var imageBytes = 0
-        func safeFileName(for path: String, data: Data) -> String {
+        var counted = Set<String>()
+        func safeFileName(for path: String) -> String {
             let ext = (path as NSString).pathExtension.lowercased()
             let allowed = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "avif"]
             let suffix = allowed.contains(ext) ? ext : "png"
-            let digest = PluginChecksum.sha256(Data(path.utf8) + data.prefix(256)).prefix(12)
+            let digest = PluginChecksum.sha256(Data(path.utf8)).prefix(12)
             return "\(digest).\(suffix)"
         }
 
         for path in ordered {
             // Each chapter's markup and the strings stripped from it are let go before the next one is read.
-            let result: (chapter: Chapter?, images: [ImageResource])? = autoreleasepool {
+            let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource])? in
                 guard let html = text(path) else { return nil }
                 let chapterBase = (path as NSString).deletingLastPathComponent
                 let found = imageReferences(in: html)
@@ -332,13 +351,15 @@ public enum NovelLocalBook {
                 // not OEBPS/Images/a.jpg. Fall back to the OPF base for loose books. Only tags whose bytes were
                 // actually extracted get a marker, so marker order always matches the `images` array.
                 for reference in found {
-                    let candidates = [resolve(reference.src, relativeTo: chapterBase), resolve(reference.src)]
+                    // Sized from the archive's directory: nothing is inflated here, the pictures are read at import.
+                    let candidates = [Self.resolve(reference.src, relativeTo: chapterBase), resolve(reference.src)]
                     guard let resolved = candidates.first(where: { path in entries.contains { $0.path == path } }),
-                          let bytes = read(resolved), bytes.count <= Limits.epubImage,
-                          imageBytes + bytes.count <= Limits.epubImageTotal else { keep.append(false); continue }
-                    imageBytes += bytes.count
-                    chapterImages.append(ImageResource(file: safeFileName(for: resolved, data: bytes),
-                                                      source: resolved, alt: reference.alt, data: bytes))
+                          let entry = entries.first(where: { $0.path == resolved }), entry.size > 0,
+                          entry.size <= Limits.epubImage,
+                          counted.contains(resolved) || imageBytes + entry.size <= Limits.epubImageTotal
+                    else { keep.append(false); continue }
+                    if counted.insert(resolved).inserted { imageBytes += entry.size }
+                    chapterImages.append(ImageResource(file: safeFileName(for: resolved), source: resolved, alt: reference.alt))
                     keep.append(true)
                 }
                 // Put one marker paragraph where each extracted image was, then strip tags as before.
@@ -363,12 +384,14 @@ public enum NovelLocalBook {
         }
         guard !chapters.isEmpty else { throw Failure.noText }
         if title.isEmpty { title = name }
-        return ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
-                          images: images, language: language, identifier: identifier)
+        var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
+                                images: images, language: language, identifier: identifier)
+        if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
+        return parsed
     }
 
     /// An `<img>` / `<image>` reference, with the raw `src` and its `alt` text.
-    private struct ImageReference {
+    struct ImageReference {
         var src: String
         var alt: String
     }

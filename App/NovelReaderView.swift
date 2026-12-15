@@ -10,12 +10,18 @@ import UIKit
 import AppKit
 #endif
 
-/// One imported illustration in the scroll reader. The bytes are already in the book's folder, so decoding is
-/// local and bounded; a missing or broken picture leaves a small caption instead of failing the chapter.
+/// One imported illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
+/// it shows (`NovelIllustrations.prepare`); one let go since is decoded again off the main thread. A missing or
+/// broken picture leaves a small caption instead of failing the chapter.
 struct NovelChapterImage: View {
     let image: NovelContentImage
     let book: NovelBook
     @State private var cgImage: CGImage?
+
+    init(image: NovelContentImage, book: NovelBook) {
+        self.image = image; self.book = book
+        _cgImage = State(initialValue: NovelIllustrations.cached(book, file: image.file))
+    }
 
     var body: some View {
         Group {
@@ -29,10 +35,9 @@ struct NovelChapterImage: View {
             }
         }
         .task(id: image.file) {
-            guard let data = NovelLibrary.imageData(book, file: image.file),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
-            cgImage = decoded
+            guard cgImage == nil else { return }
+            let book = book, file = image.file
+            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: file) }.value
         }
     }
 }
@@ -204,6 +209,8 @@ struct NovelPageKey: Equatable {
     func load(_ index: Int, refresh: Bool = false) async throws -> NovelContent {
         if !refresh, let content = contents[index] { return content }
         let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index, refresh: refresh)
+        // An imported EPUB's pictures are decoded off the main thread before the chapter is laid out (#6931).
+        await NovelIllustrations.prepare(book, source)
         if refresh { paged[index] = nil }
         lineStarts[index] = nil
         fetched[index] = source
@@ -299,7 +306,9 @@ struct NovelPageKey: Equatable {
         if key != pagedKey { paged = [:]; pagedKey = key }
         if let pages = paged[chapter] { return pages }
         guard let content = contents[chapter] else { return nil }
-        let text = key.style.text(content, imageData: { [book] file in NovelLibrary.imageData(book, file: file) })
+        // Pictures were decoded as the chapter arrived; each is fitted inside one page (#6931).
+        let text = key.style.text(content, decoded: { [book] file in NovelIllustrations.cached(book, file: file) },
+                                  fit: CGSize(width: key.width, height: key.height))
         let pages = NovelPages(chapter: chapter, text: text, column: CGSize(width: key.width, height: key.height), columns: key.columns)
         paged[chapter] = pages
         return pages
@@ -2482,9 +2491,8 @@ private struct NovelNativeColumn: UIViewRepresentable {
         private func text(for line: NovelLine) -> NSAttributedString {
             if let image = line.image {
                 let result = NSMutableAttributedString()
-                if let data = NovelLibrary.imageData(column.model.book, file: image.file),
-                   let source = CGImageSourceCreateWithData(data as CFData, nil),
-                   let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+                // Decoded off the main thread as the chapter arrived (`NovelIllustrations.prepare`).
+                if let cg = NovelIllustrations.cached(column.model.book, file: image.file) {
                     let ui = UIImage(cgImage: cg)
                     let attachment = NSTextAttachment()
                     attachment.image = ui
