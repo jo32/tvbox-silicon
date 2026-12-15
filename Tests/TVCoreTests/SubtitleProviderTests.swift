@@ -396,7 +396,7 @@ private func temporaryCache() -> SubtitleResourceCache {
         #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == nil)
     }
 
-    @Test func olderTitleWidePicksStillApply() throws {
+    @Test func titleWidePicksStayOffOtherEpisodes() throws {
         let name = "SubtitleFileChoiceFallbackTests-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
@@ -407,13 +407,19 @@ private func temporaryCache() -> SubtitleResourceCache {
         }
         defaults.set(try JSONEncoder().encode(["show": LegacyEntry(candidate: shared, at: Date())]),
                      forKey: SubtitleFileChoiceStore.key)
-        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == shared)
-        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == shared)
+        // A pick kept before episodes were kept apart was made for one episode nobody knows: it stays off the others.
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
 
-        // Off on one episode hides the title's pick there without deleting it elsewhere.
+        // Off after a pick forgets that episode's pick only.
+        let own = candidate("s", "ep1")
+        SubtitleFileChoiceStore.remember(own, for: "show", episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(own, for: "show", episode: "ep2", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == own)
         SubtitleFileChoiceStore.remember(nil, for: "show", episode: "ep1", defaults)
         #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == nil)
-        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == shared)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == own)
         #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
     }
 }

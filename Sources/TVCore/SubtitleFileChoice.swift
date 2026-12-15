@@ -11,40 +11,30 @@ public enum SubtitleFileChoiceStore {
     static let key = "subtitleFileChoices.v1"
 
     private struct Entry: Codable {
-        /// Nil is an explicit Off for one episode, so it does not fall back to the title's earlier pick. Optional
-        /// decoding also keeps records written before this per-episode key was added readable.
-        var candidate: SubtitleCandidate?
+        var candidate: SubtitleCandidate
         /// When it was picked, so the oldest go first.
         var at: Date
     }
 
     /// The file picked for `episode` of `scope` last, if one was. A pick saved before episodes were kept apart is
-    /// keyed by the title alone and still serves every episode that has no pick of its own.
+    /// keyed by the title alone and serves only a video without an episode: which episode it was picked for is not
+    /// known, and bringing it back on every episode was the fault this key fixes.
     public static func choice(for scope: String?, episode: String? = nil, _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
-        guard let scope, !scope.isEmpty else { return nil }
-        let kept = entries(defaults)
-        if let episode, !episode.isEmpty, let own = kept[episodeKey(scope, episode: episode)] {
-            return own.candidate
-        }
-        guard let title = kept[scope] else { return nil }
-        return title.candidate
+        guard let key = entryKey(scope, episode: episode) else { return nil }
+        return entries(defaults)[key]?.candidate
     }
 
     /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil. `scope` is the title's
     /// own, the one its skip times are kept under; `episode` tells the files of a folder or the episodes of a show
-    /// apart. Off is kept as its own record so it hides the title's pick without deleting it.
+    /// apart.
     public static func remember(_ candidate: SubtitleCandidate?, for scope: String?, episode: String? = nil,
                                 _ defaults: UserDefaults = .standard) {
-        guard let scope, !scope.isEmpty else { return }
+        guard let key = entryKey(scope, episode: episode) else { return }
         var kept = entries(defaults)
-        let own = episode.flatMap { $0.isEmpty ? nil : episodeKey(scope, episode: $0) }
         if let candidate {
-            kept[own ?? scope] = Entry(candidate: candidate, at: Date())
-        } else if let own {
-            guard kept[own] == nil else { return }
-            kept[own] = Entry(candidate: nil, at: Date())
+            kept[key] = Entry(candidate: candidate, at: Date())
         } else {
-            guard kept.removeValue(forKey: scope) != nil else { return }
+            guard kept.removeValue(forKey: key) != nil else { return }
         }
         // The oldest go first: a viewer picking one per episode for months keeps the recent ones.
         if kept.count > limit {
@@ -61,9 +51,12 @@ public enum SubtitleFileChoiceStore {
         return kept
     }
 
-    /// JSON, as skip settings are keyed, so identifiers containing delimiters cannot collide.
-    private static func episodeKey(_ scope: String, episode: String) -> String {
-        String(data: try! JSONEncoder().encode([scope, episode]), encoding: .utf8)!
+    /// The title's scope alone, or with the episode as JSON (as skip settings are keyed), so identifiers containing
+    /// delimiters cannot collide.
+    private static func entryKey(_ scope: String?, episode: String?) -> String? {
+        guard let scope, !scope.isEmpty else { return nil }
+        guard let episode, !episode.isEmpty else { return scope }
+        return String(data: try! JSONEncoder().encode([scope, episode]), encoding: .utf8)!
     }
 
     private static func save(_ kept: [String: Entry], _ defaults: UserDefaults) {
