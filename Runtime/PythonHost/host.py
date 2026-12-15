@@ -454,6 +454,79 @@ def buffered(body, limit=None):
         close_body(body)
 
 
+def _declared_length(headers, body):
+    """The body's total length when it is declared up front (spider headers, or an upstream
+    response's own), else None. A content coding makes a declared length the encoded length,
+    not the length of what `body_chunks` yields, so it is not trusted then."""
+    sources = [headers]
+    if isinstance(body, requests.Response):
+        sources.append(body.headers)
+    declared = None
+    for source in sources:
+        for name, value in source.items():
+            value = value[0] if isinstance(value, list) and value else value
+            if name.lower() == 'content-encoding' \
+                    and str(value).strip().lower() not in ('', 'identity'):
+                return None
+            if name.lower() == 'content-length' and str(value).strip().isdigit():
+                declared = int(str(value).strip())
+    return declared
+
+
+def ranged_body(body, match, total):
+    """One byte range cut from a streamed body, as (data, first, last, total); first is None
+    for an unsatisfiable range. Spiders never see the player's Range, so the bytes before the
+    range are read and discarded and reading stops at the range's end: a `bytes=0-1` probe of a
+    movie costs one chunk, not the whole file in memory. Without a declared total the stream
+    must be read to its end to know the total for Content-Range, but only the range itself
+    (or the tail, for a suffix range) is kept."""
+    suffix = not match.group(1)
+    wanted_first = None if suffix else int(match.group(1))
+    wanted_last = int(match.group(2)) if match.group(2) else None
+    if total is not None:
+        if suffix:
+            first, last = max(0, total - wanted_last), total - 1
+        else:
+            first = wanted_first
+            last = min(wanted_last, total - 1) if wanted_last is not None else total - 1
+        if first >= total or first > last:
+            close_body(body)
+            return b'', None, None, total
+    else:
+        first, last = wanted_first, wanted_last
+    kept, tail, position, exhausted = [], bytearray(), 0, True
+    try:
+        for chunk in body_chunks(body):
+            start, position = position, position + len(chunk)
+            if suffix and total is None:
+                tail += chunk
+                del tail[:max(0, len(tail) - wanted_last)]
+                continue
+            overlap_first = max(start, first)
+            overlap_last = position - 1 if last is None else min(position - 1, last)
+            if overlap_first <= overlap_last:
+                kept.append(chunk[overlap_first - start:overlap_last - start + 1])
+            if total is not None and last is not None and position > last:
+                exhausted = False
+                break
+    finally:
+        close_body(body)
+    if total is None:
+        total = position
+        if suffix:
+            first, last = max(0, total - wanted_last), total - 1
+            kept = [bytes(tail)]
+        elif last is None or last >= total:
+            last = total - 1
+    elif exhausted and position < total:
+        # The stream ended before its declared length: the bytes that arrived are the truth.
+        total = position
+        last = min(last, total - 1)
+    if first >= total or first > last:
+        return b'', None, None, total
+    return b''.join(kept), first, last, total
+
+
 class ProxyHandler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     session = None  # set on each source's subclass
@@ -468,23 +541,35 @@ class ProxyHandler(BaseHTTPRequestHandler):
         session = self.session
         match = _RANGE.match(self.headers.get('Range', '').strip())
         ranged = bool(match and (match.group(1) or match.group(2)))
+        sliced = None  # (first, last, total) when data is already the requested range
         try:
             with open(os.path.join(session.cache, 'proxy-active'), 'w'):
                 pass
             # AVPlayer reads progressive media in byte ranges, starting with `bytes=0-1`. Keep the last
-            # complete response so each range does not make the spider download the file again.
+            # complete response so each range does not make the spider download the file again. The lock
+            # only guards that one cache slot: calling the spider and reading its body happen outside it,
+            # so one slow download does not queue every other proxied request of this source behind it.
             with session.cache_lock:
                 cached_path, response = session.cached_response
-                if cached_path != self.path:
-                    response = session.proxy_response(self.path, include_body=include_body or ranged)
-                    # Spiders never see the player's Range, so a range is cut from the whole body, kept for the
-                    # next one. Any other request for a body that arrives as a stream gets it as it arrives,
-                    # outside this lock: a live stream may never end, and a movie needn't wait in memory.
-                    if ranged or isinstance(response[3], bytes):
-                        response = response[:3] + (buffered(response[3]),)
-                        if response[0] == 200 and not manifest_kind(response[1], response[3]) \
-                                and len(response[3]) <= 512 * 1024 * 1024:
-                            session.cached_response = (self.path, response)
+            if cached_path != self.path:
+                response = session.proxy_response(self.path, include_body=include_body or ranged)
+                if ranged and not isinstance(response[3], bytes):
+                    if response[0] == 200 and not manifest_kind(response[1], response[3]):
+                        # Cut the range from the stream instead of buffering the whole body first:
+                        # buffering had no limit, and a body over the cache limit below was thrown
+                        # away after buffering, so every range downloaded the file again in full.
+                        data, first, last, total = ranged_body(
+                            response[3], match, _declared_length(response[2], response[3]))
+                        response = response[:3] + (data,)
+                        sliced = first, last, total
+                    elif manifest_kind(response[1], response[3]):
+                        response = response[:3] + (buffered(response[3], MANIFEST_LIMIT),)
+                    # Any other streamed body (an upstream error, say) is sent as it arrives below.
+                elif isinstance(response[3], bytes) and response[0] == 200 \
+                        and not manifest_kind(response[1], response[3]) \
+                        and len(response[3]) <= 512 * 1024 * 1024:
+                    with session.cache_lock:
+                        session.cached_response = (self.path, response)
             status, mime, headers, data = response
         except Exception as error:
             log('PY_PROXY_FAILED', ''.join(traceback.format_exception(error)))
@@ -494,7 +579,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
         extra = {}
         if status == 200:
             extra['Accept-Ranges'] = 'bytes'
-            if ranged:
+            if sliced is not None:
+                first, last, total = sliced
+                if first is None:
+                    status, data, extra = 416, b'', {'Content-Range': f'bytes */{total}'}
+                else:
+                    status = 206
+                    extra['Content-Range'] = f'bytes {first}-{last}/{total}'
+            elif ranged:
                 total = len(data)
                 if match.group(1):
                     first = int(match.group(1))
