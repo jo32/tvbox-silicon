@@ -1313,6 +1313,7 @@
 "Talk" = "토크";
 
 "Edit Layout" = "레이아웃 편집";
+"Autoplay Trailers" = "예고편 자동 재생";
 "Auto Search Sources" = "소스 자동 검색";
 "When off, a title's page waits for Search Sources before searching your sources." = "끄면 작품 페이지는 소스 검색을 누를 때까지 소스를 검색하지 않습니다.";
 "Featured Titles" = "추천 작품";

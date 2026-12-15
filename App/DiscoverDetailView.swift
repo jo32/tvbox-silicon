@@ -35,6 +35,10 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    #if os(tvOS)
+    /// Whether the page plays its trailer behind the title by itself (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
+    #endif
     /// Whether the page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     #if !os(tvOS)
@@ -1398,13 +1402,15 @@ private struct DiscoverSourcePicker: View {
 }
 
 private struct DiscoverDetailBackground: View {
+    /// Whether the page plays its trailer by itself (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let model: DiscoverDetailModel
     let width: CGFloat
     let height: CGFloat
     let active: Bool
     var body: some View {
         DiscoverBackdrop(paint: model.paint, width: width, heroHeight: height, scrollY: model.scrollY,
-                         trailer: model.details?.trailer, playsTrailer: active && model.scrollY < height * 0.35)
+                         trailer: model.details?.trailer, playsTrailer: autoplaysTrailers && active && model.scrollY < height * 0.35)
     }
 }
 private struct DiscoverDetailScroll: ViewModifier {
@@ -1571,7 +1577,7 @@ extension DiscoverDetailView {
     }
 
     private var tvPlaysTrailer: Bool {
-        onScreen && scenePhase == .active && !tvScrolled && !trailerShown && !searchShown && !tvOverviewShown && episode == nil && still == nil
+        autoplaysTrailers && onScreen && scenePhase == .active && !tvScrolled && !trailerShown && !searchShown && !tvOverviewShown && episode == nil && still == nil
     }
 
     private var tvBackdrop: some View {
