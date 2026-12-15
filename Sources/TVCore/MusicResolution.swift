@@ -360,6 +360,7 @@ public struct MusicResolver: Sendable {
 
     public func select(_ track: MusicTrack, preference: MusicQualityPreference, excluding: Set<String> = [],
                        cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false,
+                       hedgeSlowCatalogs: Bool = true,
                        onAttempts: (@Sendable ([MusicAttempt]) -> Void)? = nil) async throws -> MusicPlaybackSelection {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
@@ -426,15 +427,20 @@ public struct MusicResolver: Sendable {
             // Lossless Only, started by the listener: a channel running alone (a cooling one too) that is slow to
             // answer gets one matched catalog's channel beside it after `parallelCatalogDelay`. Whether that one is
             // asked depends only on its own channel's health.
-            let parallelCatalog = hedgeSlowLX && preference.wantsLossless && parallel > 1 && wave.count == 1 && !armedParallel &&
-                (knownAlternate || mayFindAlternate)
+            let parallelCatalog = hedgeSlowLX && hedgeSlowCatalogs && preference.wantsLossless && parallel > 1 &&
+                wave.count == 1 && !armedParallel && (knownAlternate || mayFindAlternate)
             armedParallel = armedParallel || parallelCatalog
+            // Give a matching catalog first choice of the second lookup. If the search finds none,
+            // the waiting LX channel can use it for another source without a second delay.
+            let lxFallback = parallelCatalog && !knownAlternate && first.provider == .lx && preference == .losslessOnly
+                ? AsyncStream<Void>.makeStream() : nil
             let winner: (Found, MusicTrack?)? = await withTaskGroup(of: WaveEvent.self) { group in
                 for candidate in wave {
                     group.addTask {
                         defer { if parallelCatalog { looked.finishPrimary() } }
                         return .reply(await attempt(candidate, track: asking, quality: quality, timeout: remaining, cache: cache,
-                                                    hedgeSlowLX: hedgeSlowLX && wave.count == 1 && !parallelCatalog))
+                                                    hedgeSlowLX: hedgeSlowLX && wave.count == 1 && !parallelCatalog,
+                                                    lxFallback: lxFallback?.stream))
                     }
                 }
                 if parallelCatalog {
@@ -446,6 +452,9 @@ public struct MusicResolver: Sendable {
                 }
                 var startedAlternate = false
                 for await event in group {
+                    if case .unavailable = event, !startedAlternate, !Task.isCancelled {
+                        lxFallback?.continuation.finish()
+                    }
                     if case .ready(let pick) = event, !Task.isCancelled {
                         startedAlternate = true
                         group.addTask { await parallelAttempt(pick, alongside: first, deadline: deadline, cache: cache) }
@@ -665,7 +674,8 @@ public struct MusicResolver: Sendable {
     }
 
     private func attempt(_ candidate: MusicCandidate, track: MusicTrack, quality: MusicAudioQuality, timeout: TimeInterval,
-                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, requireCompleteLossless: Bool = false) async -> Attempt {
+                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, lxFallback: AsyncStream<Void>? = nil,
+                         requireCompleteLossless: Bool = false) async -> Attempt {
         let start = Date()
         // Each quality gets its own address: a lossless resolution is no stand-in for a 128 kbps request.
         let cacheKey = candidate.id + "|" + quality.rawValue
@@ -675,9 +685,9 @@ public struct MusicResolver: Sendable {
             guard let provider = providers[candidate.provider] else { throw MusicProviderError.authRequired }
             let deadline = start.addingTimeInterval(timeout)
             let checked: MusicStreamCache.Entry?
-            if hedgeSlowLX, quality == .lossless, let lx = provider as? LXMusicProvider {
+            if hedgeSlowLX || lxFallback != nil, let lx = provider as? LXMusicProvider {
                 checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
-                                                                    deadline: deadline) { stream in
+                                                                    deadline: deadline, quality: quality, fallbackSignal: lxFallback) { stream in
                     await health.record(key, error: nil)
                     return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                 }

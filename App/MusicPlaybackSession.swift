@@ -926,7 +926,7 @@ typealias MusicTrack = TVCore.MusicTrack
             let failedAttempts = MusicAttemptsBox()
             do {
                 let selection = try await resolver.select(track, preference: preference, cache: cache,
-                                                          hedgeSlowLX: preference == .losslessOnly,
+                                                          hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly,
                                                           onAttempts: { failedAttempts.value = $0 })
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
@@ -1912,7 +1912,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id
         Diagnostics.shared.record(.info, "music", "quality asked: \(preference.rawValue)")
         qualityTask = Task { [weak self] in
-            let found = try? await resolver.select(track, preference: preference, cache: cache, hedgeSlowLX: preference == .losslessOnly)
+            let found = try? await resolver.select(track, preference: preference, cache: cache,
+                                                   hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly)
             guard let self, !Task.isCancelled, self.track?.id == trackID, let playing = self.selection else { return }
             self.changingQuality = false
             guard let found, found.stream.url != playing.stream.url,
