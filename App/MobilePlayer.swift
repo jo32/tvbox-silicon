@@ -189,6 +189,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -1319,7 +1320,7 @@ struct MobilePlayerView: View {
             }
             // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
             // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if session.isLive {
+            if session.isLive && showsFavoriteButton {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)

@@ -365,6 +365,8 @@ import TVCore
                          keywords: ["button", "旋转", "按钮"], available: { _ in phone }))
         list.append(flag("save_frame_button", PlayerButtons.saveFrameKey, "Save Frame", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["screenshot", "button", "截图", "按钮"]))
+        list.append(flag("favorite_button", PlayerButtons.favoriteKey, "Favorite", page: playerButtons, standard: true,
+                         anchor: "playback", keywords: ["button", "heart", "live", "收藏", "按钮"]))
         list.append(flag("brightness_and_volume", PictureLevel.key, "Brightness and Volume", page: gestures, standard: true,
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
