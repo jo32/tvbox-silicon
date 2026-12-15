@@ -55,6 +55,7 @@ struct AccountView: View {
                 feedbackSection(account)
                 contributeSection(account)
                 if accounts.proAvailable, account.supporter?.paid == true { supporterSection(account) }
+                if accounts.proAvailable, let leaderboard = account.leaderboard { leaderboardSection(leaderboard) }
                 if let social = account.social { sharingSection(social) }
                 if accounts.telegramLogin != nil { telegramSection } else if accounts.appleWebLogin != nil { appleWebSection } else { methodsSection(account) }
                 endSection
@@ -479,6 +480,24 @@ struct AccountView: View {
         }
     }
 
+    /// Ranked on Settings › Points Leaderboard (#6855) unless they turn it off; on by default, as Supporters is.
+    @ViewBuilder private func leaderboardSection(_ status: Account.LeaderboardStatus) -> some View {
+        let shown = Binding(get: { status.shown }, set: { on in setLeaderboardShown(on) })
+        SettingsGroup(title: L10n.text("Points Leaderboard"),
+                      footer: L10n.text("Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Show Me on Leaderboards"), isOn: shown)
+            #else
+            Toggle(isOn: shown) {
+                Label { Text(L10n.text("Show Me on Leaderboards")) } icon: { SettingsIcon(symbol: "trophy.fill", tint: Brand.amber) }
+            }
+            .disabled(accounts.busy)
+            .accessibilityIdentifier("account.leaderboard.shown")
+            .id("account.leaderboard") // `-qaScrollTo account.leaderboard`
+            #endif
+        }
+    }
+
     /// Whether the titles they watch show them in those titles' audiences (Discover's covers, the Audience page), and
     /// whether their profile lists them (only while sharing: off already hides everything).
     @ViewBuilder private func sharingSection(_ social: Account.Social) -> some View {
@@ -555,6 +574,14 @@ struct AccountView: View {
         notice = nil
         Task {
             do { try await accounts.setSharing(sharing) } catch { show(error) }
+        }
+    }
+
+    private func setLeaderboardShown(_ shown: Bool) {
+        error = nil
+        notice = nil
+        Task {
+            do { try await accounts.setLeaderboardShown(shown) } catch { show(error) }
         }
     }
 

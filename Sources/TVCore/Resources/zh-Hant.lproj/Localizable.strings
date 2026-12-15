@@ -4098,6 +4098,27 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 來自你的映匣帳號，不能在這裡設定。";
 "Start Muted" = "開始時靜音";
 "Two Columns" = "兩欄";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "積分排行榜";
+"All time and the last 30 days" = "總榜和近 30 天";
+"All Time" = "總榜";
+"Last 30 Days" = "近 30 天";
+"No One Here Yet" = "還沒有人上榜";
+"No one has earned points in the last 30 days yet." = "近 30 天還沒有人獲得積分。";
+"No one has earned points yet." = "還沒有人獲得積分。";
+"Couldn't Load the Leaderboard" = "無法載入排行榜";
+"Check your connection and try again." = "請檢查網路連線後再試一次。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "近 30 天（含今天）獲得的積分。積分相同的人名次相同。";
+"Everyone's points so far. People with the same points share a rank." = "每個人至今的總積分。積分相同的人名次相同。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "你已退出排行榜。在「設定 › 帳號」中開啟「在排行榜中顯示我」即可回來。";
+"You don't have points here yet." = "你在這裡還沒有積分。";
+"Sign in under Settings › Account to see your own rank." = "在「設定 › 帳號」中登入，即可看到自己的名次。";
+"You: No. %lld · %@" = "我：第 %lld 名 · %@";
+"You" = "我";
+"No. %lld, %@, %@" = "第 %lld 名，%@，%@";
+"Show Me on Leaderboards" = "在排行榜中顯示我";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "你的名字、頭像和積分會顯示在「設定 › 積分排行榜」中，所有使用映匣的人都看得到。";
 "Sync Now" = "立即同步";
 "Syncing…" = "正在同步…";
 "iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "這台裝置上的 iCloud 無法使用。請在系統設定中登入 iCloud，然後再試一次「立即同步」。";

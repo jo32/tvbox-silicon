@@ -312,6 +312,11 @@ import TVCore
         SupporterList.shared.forget()
     }
 
+    /// Settings › Account's switch for the points leaderboards.
+    func setLeaderboardShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setLeaderboardShown(shown, token: $0) })
+    }
+
     // MARK: Audiences (yingxia-accounts src/social.ts)
 
     /// The picture picked on the member card goes to the server too, so others see it in titles' audiences.

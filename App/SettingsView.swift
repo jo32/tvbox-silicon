@@ -1133,7 +1133,11 @@ struct FormSettingsView: View {
 
             #if !os(iOS)
             // Who is signed in: their feedback points, and Pro.
-            Section { AccountSettingsRow().settingsAnchor(.account) }
+            Section {
+                AccountSettingsRow().settingsAnchor(.account)
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             #endif
 
             #if !os(iOS)
@@ -1736,6 +1740,8 @@ struct FormSettingsView: View {
         // version are the first row of About. A waiting release is a banner right under the account.
         Section {
             AccountHeaderRow().settingsAnchor(.account)
+            // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
         if let title = updates.availableTitle {
             Section {
@@ -4150,7 +4156,11 @@ struct TVSettingsView: View {
             TVSettingsHero()
         } list: {
             if !updates.available.isEmpty { updateSection }
-            TVSettingsSection { AccountSettingsRow() }
+            TVSettingsSection {
+                AccountSettingsRow()
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             // First in the list, beside the app: a problem or an idea is one press away.
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Send Feedback")) { FeedbackView() }
