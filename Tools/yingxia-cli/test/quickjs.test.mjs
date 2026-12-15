@@ -31,7 +31,7 @@ test('a spider runs on the iPhone engine', { skip: !helperPath() && 'yx-tvscript
     try {
         const home = (await caller.call({})).result;
         assert.equal(home.class[0].type_id, '1');
-        assert.equal(home.ext, new URL('hello', sub.origin).href, 'non-JSON ext resolves against the subscription, as on iOS');
+        assert.equal(home.ext, 'hello', 'a non-JSON ext that is not a rule-file path reaches init unchanged, not as a made-up URL');
         assert.equal(home.local, 'v');
         assert.equal(home.md5, '0cc175b9c0f1b6a831c399e269772661');
         assert.equal((await caller.call({ t: '1', pg: '1' })).result.list[0].vod_id, '7');
