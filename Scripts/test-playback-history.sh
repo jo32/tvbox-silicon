@@ -113,6 +113,7 @@ $WIDGET_DEPENDENCIES
       - path: ../../AppTests/PlaybackHistoryTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
+      - path: ../../AppTests/DiscoverBackupTests.swift
       - path: ../../AppTests/HDRConversionTests.swift
       - path: ../../AppTests/MusicLyricsRenderingTests.swift
       - path: subtitles.mkv
