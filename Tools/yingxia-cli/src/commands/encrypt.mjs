@@ -25,7 +25,7 @@ Point the source's "api" at the new file; nothing else in the subscription chang
   --check               show what private scripts hold (language, key) without encrypting
 
 With --subscription, local .py/.js files are sealed beside the output subscription (or in --out-dir), and remote
-script addresses are downloaded and sealed there too; native, JAR (including bare `csp_` class names), CatPaw and already-private sources are left out.
+script addresses are downloaded and sealed there too; native, JAR (including bare csp_ class names), CatPaw and already-private sources are left out.
 Upload the encrypted files with the new subscription; keep the plain sources, since a private script can't be opened
 again. Test the plain files first (yingxia run, yingxia check): the CLI can't run private scripts.
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
