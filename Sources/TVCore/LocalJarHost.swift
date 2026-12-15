@@ -112,7 +112,7 @@ public actor LocalJarHost {
                     // JavaScript ext names a rule script. Python ext is the spider's own string, except that a
                     // legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
                     if runtime == .python, site.api.hasPrefix("py_") { ext = "" }
-                    if runtime == .javascript, let scriptOrigin, !ext.isEmpty, !ext.hasPrefix("{") { ext = (try? WebAddress.resolve(ext, relativeTo: scriptOrigin).absoluteString) ?? ext }
+                    if runtime == .javascript, let scriptOrigin, !ext.isEmpty, ScriptRuntime.extLooksLikePath(ext) { ext = (try? WebAddress.resolve(ext, relativeTo: scriptOrigin).absoluteString) ?? ext }
                     var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
                     // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
                     // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
