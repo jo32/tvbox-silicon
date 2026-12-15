@@ -2621,6 +2621,8 @@
 "%@ didn't play. Trying %@." = "%@ 無法播放，正在嘗試 %@。";
 "Trying %@…" = "正在嘗試 %@…";
 "another line" = "其他線路";
+"another source" = "其他隨選來源";
+"Couldn't switch to another source." = "無法切換到其他隨選來源。";
 "PGS bitmap subtitles use this size and position." = "PGS 點陣字幕共用這裡的大小和位置。";
 
 // Online intro and outro times, opt-in (#2653).
