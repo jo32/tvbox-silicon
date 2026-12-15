@@ -1,13 +1,10 @@
 import SwiftUI
 import TVCore
 
-/// The RSS page (#6035), its own section while a feed is subscribed and also opened from Sources › RSS:
-/// every feed's articles together, newest first, with a picker at the top left to narrow to one feed.
-/// Feeds are added with Add a Source, which recognises a feed or OPML address like any other
-/// subscription; Sources lists RSS from the first feed.
+/// The RSS page (#6035), opened from Sources › RSS: every feed's articles together, newest first, with a picker
+/// at the top left to narrow to one feed. Feeds are added with Add a Source, which recognises a feed or OPML
+/// address like any other subscription; Sources lists RSS from the first feed.
 struct FeedView: View {
-    /// Opens narrowed to one feed, as its row on Sources does; nil is All Feeds.
-    init(selected: URL? = nil) { _selected = State(initialValue: selected) }
     @Environment(Store.self) private var appStore
     @Environment(\.openRoute) private var openRoute
     @State private var store = FeedStore.shared

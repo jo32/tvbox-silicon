@@ -35,8 +35,8 @@ private struct AgentPageFollower: ViewModifier {
     /// The sections in the order the sidebar lists them, by the names the tools use.
     static let names: [(AppSection, String)] = [
         (.home, "watch_now"), (.discover, "discover"), (.live, "live_tv"), (.music, "music"), (.manga, "manga"),
-        (.novels, "novels"), (.rss, "rss"), (.search, "global_search"), (.sites, "sources"), (.files, "cloud_files"),
-        (.history, "history"), (.favorites, "favorites"), (.downloads, "downloads"), (.settings, "settings"),
+        (.novels, "novels"), (.search, "global_search"), (.sites, "sources"), (.files, "cloud_files"),
+        (.history, "history"), (.favorites, "favorites"), (.downloads, "downloads"), (.settings, "settings"), (.rss, "rss"),
     ]
 
     static func name(_ section: AppSection) -> String {
@@ -46,13 +46,18 @@ private struct AgentPageFollower: ViewModifier {
     static func section(named name: String) -> AppSection? { names.first { $0.1 == name }?.0 }
 
     /// The sections the viewer can open now: what the App Store build hides until a subscription is added (Music),
-    /// and Manga, Novels and RSS with nothing subscribed, stay out.
+    /// and Manga, Novels and RSS with nothing subscribed, stay out. RSS is a page on Sources, opened there (`open`).
     static func sections(_ store: Store) -> [AppSection] {
-        names.map(\.0).filter { !store.hiddenSections.contains($0) }
+        names.map(\.0).filter { $0 == .rss ? !FeedStore.shared.feeds.isEmpty : !store.hiddenSections.contains($0) }
     }
 
     static func open(_ section: AppSection, in store: Store) throws {
         guard sections(store).contains(section) else { throw AgentToolError("\(name(section)) isn't available in this app right now.") }
+        // RSS lives on the Sources page: Sources opens with RSS pushed, as its row there does.
+        if section == .rss {
+            Task { try? await push(Route { AnyView(FeedView()) }, in: .sites, store: store) }
+            return
+        }
         store.section = section
     }
 

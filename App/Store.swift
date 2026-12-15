@@ -222,13 +222,16 @@ import TVCore
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
         didSet {
+            // RSS moved into Sources: a launch page set to it (or the assistant setting it) opens on Sources.
+            if launchSection == .rss { launchSection = .sites }
             if let value = launchSection { defaults.set(value.rawValue, forKey: "launchSection") }
             else { defaults.removeObject(forKey: "launchSection") }
         }
     }
-    /// A saved launch page, as it was saved.
+    /// A saved launch page: RSS, a section until it moved into Sources, opens on Sources.
     static func savedLaunchSection(_ raw: String?) -> AppSection? {
-        AppSection(rawValue: raw ?? "")
+        let section = AppSection(rawValue: raw ?? "")
+        return section == .rss ? .sites : section
     }
     /// Where the app opens: the launch page, unless it is hidden now (Music before extras, Manga or Novels with no
     /// list), which would open on a tab that isn't there.
@@ -261,9 +264,8 @@ import TVCore
         var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
-        // RSS like Manga and Novels: its section shows from the first subscribed feed, and Sources
-        // lists it there too.
-        if FeedStore.shared.feeds.isEmpty { hidden.append(.rss) }
+        // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
+        hidden.append(.rss)
         return hidden
     }
     /// The open profile's defaults: the main defaults for the main profile.

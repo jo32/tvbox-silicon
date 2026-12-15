@@ -5,8 +5,8 @@ import ImageIO
 #endif
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    /// `rss` is a section of its own while a feed is subscribed, as Manga and Novels are with a source
-    /// list (`Store.hiddenSections`); Sources lists it there too.
+    /// `rss` is no longer a section of its own: RSS lives on the Sources page (Sources › RSS). The case stays so saved tab
+    /// orders, launch pages, the assistant's "rss" page and QA's `-qaSection rss` still read; each leads to Sources › RSS.
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
@@ -17,7 +17,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case incognito = "Incognito"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
-    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .rss, .sites, .files, .favorites, .downloads]
+    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
     var title: String { self == .downloads ? L10n.text("Offline Cache") : L10n.text(rawValue) }
     /// Where Software Update lives: Settings, or More when Settings is folded into it.
@@ -119,7 +119,7 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .rss, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -677,7 +677,7 @@ private struct MacSidebar: View {
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
     let reselect: () -> Void
     private var groups: [(title: String, items: [AppSection])] {
-        let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .rss, .sites, .files]),
+        let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
         #if DEBUG
         // QA: `-qaAllSections 1` lists every section the sidebar can show (Cloud Files is never listed), for screenshots.
@@ -1232,8 +1232,9 @@ enum IPadTopBar {
 
     @available(iOS 18, *)
     static func customization(_ stored: String, order: [String]) -> TabViewCustomization {
+        // An order saved while RSS was a section of its own still matches without it: RSS moved into Sources.
         guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)),
-              saved.order == order else { return TabViewCustomization() }
+              saved.order.filter({ $0 != AppSection.rss.rawValue }) == order else { return TabViewCustomization() }
         return saved.customization
     }
 
