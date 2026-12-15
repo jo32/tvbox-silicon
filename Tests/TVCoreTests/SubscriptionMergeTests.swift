@@ -144,3 +144,43 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
         try subscription(["code": 1, "msg": "ok"], origin: URL(string: "https://d.example/api")!)
     }
 }
+
+@Test func mergedIdentityIncludesHeaderAndCatPawOpen() throws {
+    func variant(_ extra: [String: Any]) throws -> Subscription {
+        var entry = site("x", "X", type: 1, api: "https://api.example/vod")
+        for (key, value) in extra { entry[key] = value }
+        return try subscription(["sites": [entry]], origin: first)
+    }
+    let plain = try variant([:])
+    let headed = try variant(["header": ["User-Agent": "Other"]])
+    let bundled = try variant(["catPawOpen": "https://cdn.example/bundle.js"])
+    #expect(try #require(Subscription.merge([plain, headed])).sites.count == 2)
+    #expect(try #require(Subscription.merge([plain, bundled])).sites.count == 2)
+    #expect(try #require(Subscription.merge([headed, try variant(["header": ["User-Agent": "Other"]])])).sites.count == 1)
+}
+
+@Test func aDroppedRenameDoesNotSuppressALaterCopy() throws {
+    // In the second subscription both the key and its renamed form are taken, so its copy is
+    // dropped; the third subscription's identical source must still be offered.
+    let b = try subscription(["sites": [site("x", "B", type: 1, api: "https://api.example/vod")]], origin: second)
+    // Rename b's clash target into a's list by rebuilding a with b's tag.
+    let aTagged = try subscription(["sites": [site("x", "A", type: 1, api: "https://a.example/vod"),
+                                              site("x@" + b.tag, "P", type: 1, api: "https://p.example/vod")]], origin: first)
+    let c = try subscription(["sites": [site("y", "C", type: 1, api: "https://api.example/vod")]],
+                             origin: URL(string: "https://three.example/box/c.json")!)
+    let merged = try #require(Subscription.merge([aTagged, b, c]))
+    #expect(merged.sites.map { $0.key } == ["x", "x@" + b.tag, "y"])
+}
+
+@Test func mergedAdsAndRulesJoinWithoutRepeats() throws {
+    let rule: [String: Any] = ["hosts": ["a.example"], "regex": ["ad\\.js"]]
+    let a = try subscription(["sites": [site("a", "A", type: 1, api: "https://a.example/vod")],
+                              "ads": "one.example", "rules": [rule]], origin: first)
+    let b = try subscription(["sites": [site("b", "B", type: 1, api: "https://b.example/vod")],
+                              "ads": ["one.example", "two.example"],
+                              "rules": [rule, ["hosts": ["b.example"], "regex": ["pop"]]]], origin: second)
+    let merged = try #require(Subscription.merge([a, b]))
+    #expect(merged.sniffAds == ["one.example", "two.example"])
+    #expect(merged.sniffRules.count == 2)
+    #expect(merged.sniffRules.map(\.hosts) == [["a.example"], ["b.example"]])
+}
