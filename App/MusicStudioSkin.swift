@@ -866,7 +866,7 @@ struct MusicStudioPhone<Menu: View>: View {
         // The system's volume, read and set through a hidden volume view, as the standard player's slider does.
         .background { MusicVolumeSlider.HiddenVolumeView(system: system).frame(width: 1, height: 1).opacity(0.01) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { level = Double($0) }
-        .presentationBackground(Studio.ground)
+        .nowPlayingSheetGround { Studio.ground }
     }
 
     /// Close, the song, AirPlay, Up Next and the song's menu.

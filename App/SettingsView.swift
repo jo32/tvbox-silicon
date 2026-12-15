@@ -1133,7 +1133,11 @@ struct FormSettingsView: View {
 
             #if !os(iOS)
             // Who is signed in: their feedback points, and Pro.
-            Section { AccountSettingsRow().settingsAnchor(.account) }
+            Section {
+                AccountSettingsRow().settingsAnchor(.account)
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             #endif
 
             #if !os(iOS)
@@ -1237,16 +1241,7 @@ struct FormSettingsView: View {
             #if !os(iOS)
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
-                Section {
-                    Toggle(isOn: $syncsWithICloud) {
-                        FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
-                    }
-                    .settingsSwitch()
-                    .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
-                    .settingsAnchor(.iCloudSync)
-                } footer: {
-                    Text(SettingsNote.iCloud)
-                }
+                ICloudSyncSection(anchored: true)
                 // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
                 // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
@@ -1745,6 +1740,8 @@ struct FormSettingsView: View {
         // version are the first row of About. A waiting release is a banner right under the account.
         Section {
             AccountHeaderRow().settingsAnchor(.account)
+            // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
         if let title = updates.availableTitle {
             Section {
@@ -4159,7 +4156,11 @@ struct TVSettingsView: View {
             TVSettingsHero()
         } list: {
             if !updates.available.isEmpty { updateSection }
-            TVSettingsSection { AccountSettingsRow() }
+            TVSettingsSection {
+                AccountSettingsRow()
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             // First in the list, beside the app: a problem or an idea is one press away.
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Send Feedback")) { FeedbackView() }
@@ -4183,10 +4184,7 @@ struct TVSettingsView: View {
             AppLockSettingsSection()
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
-                TVSettingsSection(footer: L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")) {
-                    TVSettingsToggle(title: L10n.text("iCloud Sync"), isOn: $syncsWithICloud)
-                        .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
-                }
+                ICloudSyncSection()
                 // What's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
                 if Trakt.isAvailable {
                     TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
@@ -5256,3 +5254,101 @@ struct FollowAlertsSettingsGroup: View {
     }
 }
 #endif
+
+// MARK: iCloud Sync section
+
+/// The iCloud switch with Sync Now under it, alike on every platform: when this device last synced, a spinner while
+/// Sync Now runs, how much of iCloud's 1 MB the app uses, iCloud refusing, and imported files that don't go.
+struct ICloudSyncSection: View {
+    @Environment(Store.self) private var store
+    @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
+    /// Whether the switch is Settings search's iCloud target here (not on iPhone, where the dashboard tile is).
+    var anchored = false
+    @State private var used: Int?
+    @State private var unsynced: [String] = []
+
+    var body: some View {
+        SettingsGroup(footer: footer) {
+            #if os(tvOS)
+            switchRow
+            #else
+            if anchored { switchRow.settingsAnchor(.iCloudSync) } else { switchRow }
+            #endif
+            if syncsWithICloud, let sync = store.cloudSync {
+                syncNowRow(sync.status)
+            }
+        }
+        // Measured when shown, after each Sync Now and when the list changes, never on every redraw.
+        .task(id: "\(syncsWithICloud) \(store.cloudSync?.status.syncing == true) \(store.subscriptions.count)") { measure() }
+    }
+
+    @ViewBuilder private var switchRow: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("iCloud Sync"), isOn: $syncsWithICloud)
+            .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
+        #else
+        Toggle(isOn: $syncsWithICloud) {
+            FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
+        }
+        .settingsSwitch()
+        .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
+        .accessibilityIdentifier("settings.iCloudSwitch")
+        #endif
+    }
+
+    @ViewBuilder private func syncNowRow(_ status: CloudSyncStatus) -> some View {
+        #if os(tvOS)
+        TVSettingsAction(title: L10n.text("Sync Now"), value: value(status), busy: status.syncing) { syncNow() }
+            .disabled(status.syncing)
+            .accessibilityIdentifier("settings.iCloudSyncNow")
+        #else
+        Button { syncNow() } label: {
+            BackupActionLabel(symbol: "arrow.triangle.2.circlepath", tint: .blue, title: L10n.text("Sync Now"),
+                              value: value(status), busy: status.syncing)
+        }
+        .formRowButton().tint(.primary).disabled(status.syncing)
+        .accessibilityIdentifier("settings.iCloudSyncNow")
+        #endif
+    }
+
+    private func value(_ status: CloudSyncStatus) -> String? {
+        status.syncing ? L10n.text("Syncing…") : status.lastSync.map(BackupNote.when)
+    }
+
+    private func syncNow() {
+        Task { await store.cloudSync?.syncNow() }
+    }
+
+    private func measure() {
+        guard syncsWithICloud, let sync = store.cloudSync else { used = nil; unsynced = []; return }
+        used = sync.usedBytes
+        unsynced = ImportedFiles.unsyncedNames(for: store.subscriptions.map(\.address), budget: store.importedFilesSyncBudget)
+    }
+
+    private var footer: String {
+        #if os(tvOS)
+        var lines = [L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")]
+        #else
+        var lines = [SettingsNote.iCloud]
+        #endif
+        if syncsWithICloud, let status = store.cloudSync?.status {
+            if status.unavailable {
+                lines.append(L10n.text("iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again."))
+            } else if status.full {
+                lines.append(L10n.text("The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it."))
+            }
+            if let used {
+                let formatter = ByteCountFormatter()
+                formatter.countStyle = .memory
+                formatter.allowsNonnumericFormatting = false  // "0 KB", not "Zero KB"
+                let size = { (bytes: Int) in formatter.string(fromByteCount: Int64(bytes)) }
+                lines.append(L10n.text("Using %@ of %@ in iCloud.", size(used), size(CloudSync.storeLimit)))
+            }
+            if !unsynced.isEmpty {
+                lines.append(L10n.text("Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.",
+                                       unsynced.joined(separator: ", ")))
+            }
+        }
+        return lines.joined(separator: "\n\n")
+    }
+}

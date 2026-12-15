@@ -64,6 +64,11 @@ final class MPVPlayback {
     /// Told of every seek, with its target (the Apple TV stand-in follows: `MPVStandInSync`).
     @ObservationIgnored var onSeek: ((Double) -> Void)?
     @ObservationIgnored var onFirstFrame: (() -> Void)?
+    /// Told when it plays, pauses, waits, seeks or learns its length: Picture in Picture's controls and clock follow
+    /// (`MPVPictureInPictureFeed`).
+    @ObservationIgnored var onStateChange: (() -> Void)?
+    /// The speed it plays at, for Picture in Picture's clock.
+    @ObservationIgnored private(set) var speed: Float = 1
     @ObservationIgnored var onEnd: (() -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
@@ -110,6 +115,7 @@ final class MPVPlayback {
             throw error
         }
         self.player = player
+        self.speed = speed
         player.setProperty("speed", String(speed))
         player.setProperty("volume", String(Int((volume * 100).rounded())))
         player.setProperty("mute", muted ? "yes" : "no")
@@ -156,13 +162,13 @@ final class MPVPlayback {
             player.stop()
             self.player = nil
         }
-        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
     }
 
     var isPlaying: Bool { (player != nil || aether != nil) && !paused }
 
-    func play() { player?.paused = false; aether?.play(); paused = false; steered = Date() }
-    func pause() { player?.paused = true; aether?.pause(); paused = true; steered = Date() }
+    func play() { player?.paused = false; aether?.play(); paused = false; steered = Date(); onStateChange?() }
+    func pause() { player?.paused = true; aether?.pause(); paused = true; steered = Date(); onStateChange?() }
     func toggle() { paused ? play() : pause() }
 
     func seek(to seconds: Double) {
@@ -174,11 +180,17 @@ final class MPVPlayback {
         player?.seek(target, relative: false)
         aether?.seek(to: target)
         onSeek?(target)
+        onStateChange?()
     }
 
     func skip(by seconds: Double) { seek(to: position + seconds) }
 
-    func setSpeed(_ speed: Float) { player?.setProperty("speed", String(speed)); aether?.setRate(speed) }
+    func setSpeed(_ speed: Float) {
+        player?.setProperty("speed", String(speed))
+        aether?.setRate(speed)
+        self.speed = speed
+        onStateChange?()
+    }
     func setVolume(_ volume: Float) { player?.setProperty("volume", String(Int((volume * 100).rounded()))); aether?.setVolume(volume) }
     func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no"); aether?.setMuted(muted) }
 
@@ -220,6 +232,10 @@ final class MPVPlayback {
             case "pause": paused = value == 1
             case "paused-for-cache": buffering = value == 1
             case "duration": duration = value.map { max(0, $0) } ?? 0
+            default: break
+            }
+            if name == "pause" || name == "paused-for-cache" || name == "duration" { onStateChange?() }
+            switch name {
             case "eof-reached":
                 // `keep-open` holds the last frame at the end instead of unloading the file.
                 if value == 1, started, !ended {
@@ -288,6 +304,7 @@ final class MPVPlayback {
         aether = bridge; aetherSource = bytes
         bridge.onEvent = { [weak self] event, detail in self?.handleAether(event, detail) }
         bridge.setRate(speed); bridge.setVolume(volume); bridge.setMuted(muted)
+        self.speed = speed
         bridge.setSubtitleDelay(0)
         applySubtitleStyle()
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
@@ -320,11 +337,11 @@ final class MPVPlayback {
                 }
                 if !fast || ticks % 5 == 0 {
                     let length = bridge.duration
-                    if length > 0, abs(length - self.duration) > 0.5 { self.duration = length }
+                    if length > 0, abs(length - self.duration) > 0.5 { self.duration = length; self.onStateChange?() }
                     // The engine's own pauses (the end, an interruption), once it has acted on the last ask.
-                    if Date().timeIntervalSince(self.steered) > 1.5, self.paused != bridge.isPaused { self.paused = bridge.isPaused }
+                    if Date().timeIntervalSince(self.steered) > 1.5, self.paused != bridge.isPaused { self.paused = bridge.isPaused; self.onStateChange?() }
                     let waiting = !self.started || bridge.isBuffering
-                    if self.buffering != waiting { self.buffering = waiting }
+                    if self.buffering != waiting { self.buffering = waiting; self.onStateChange?() }
                     // A file that neither shows a picture nor fails in 45 seconds plays through AVPlayer instead.
                     if !self.started, Date().timeIntervalSince(self.opened) > 45 {
                         self.handleAether("failed", "no picture after 45 s")
