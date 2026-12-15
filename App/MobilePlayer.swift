@@ -185,10 +185,12 @@ struct MobilePlayerView: View {
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -244,13 +246,14 @@ struct MobilePlayerView: View {
                 }
                 // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
                 // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
-                // carries on, and a video the viewer had already paused stays paused on return.
+                // carries on, and a video the viewer had already paused stays paused on return. Through
+                // `pausePlayback`, so the mpv engine pauses too, not only AVPlayer.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
                               !session.player.isExternalPlaybackActive, !session.paused else { return }
                         pausedWhenLeft = true
-                        session.player.pause()
+                        session.pausePlayback()
                     } else if phase == .active, pausedWhenLeft {
                         pausedWhenLeft = false
                         if session.paused { session.togglePlayback() }
@@ -282,6 +285,9 @@ struct MobilePlayerView: View {
             SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: presentation.stretchesToScreen,
                             keepsFitSize: true, zoom: zoom, aspectRatio: pictureAspect.ratio)
                 .playerBleed(!inline)
+            if pip.supported {
+                PictureInPictureFeedChoice(session: session, pip: pip, showsDanmaku: showsDanmaku)
+            }
             // The artwork, and the video coming in through its dots (PlaybackWaitLayer).
             if inline {
                 // On a watch page: the cover across the player, blurred, as before it started; the full-screen
@@ -1241,7 +1247,8 @@ struct MobilePlayerView: View {
             && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { base += 1 }
         if session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) { base += 1 }
         let sizeExtra = showsPictureSizeButton ? 1 : 0
-        if base + sizeExtra + 1 <= maxButtons { return .both }
+        let aspectExtra = showsPictureAspectButton ? 1 : 0
+        if base + sizeExtra + aspectExtra <= maxButtons { return .both }
         if base + sizeExtra <= maxButtons { return .size }
         return .none
     }
@@ -1315,7 +1322,7 @@ struct MobilePlayerView: View {
             }
             // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
             // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if session.isLive {
+            if session.isLive && showsFavoriteButton {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)
@@ -1347,7 +1354,7 @@ struct MobilePlayerView: View {
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
                 }
-                if shortcuts == .both {
+                if shortcuts == .both && showsPictureAspectButton {
                     Menu {
                         pictureAspectPicker
                     } label: {
@@ -1856,6 +1863,32 @@ private struct PlayerDanmakuLayer: View {
         if !comments.isEmpty {
             DanmakuOverlay(player: session.player, comments: comments, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
         }
+    }
+}
+
+/// Chooses what Picture in Picture shows (`PictureInPictureSource`). In a view of its own, as the comments are read here
+/// too: a live room's chat runs only this small body again, not the player's.
+private struct PictureInPictureFeedChoice: View {
+    let session: PlaybackSession
+    let pip: PictureInPicture
+    let showsDanmaku: Bool
+
+    private struct Choice: Equatable {
+        let source: PictureInPictureSource
+        let mpv: ObjectIdentifier?
+        let showsDanmaku: Bool
+    }
+
+    var body: some View {
+        let source = PictureInPictureSource.choose(mpv: session.mpv != nil,
+                                                   appSubtitles: session.subtitles.needsClock || session.secondarySubtitles.needsClock,
+                                                   danmaku: showsDanmaku && !session.danmaku.isEmpty)
+        Color.clear.frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: Choice(source: source, mpv: session.mpv.map(ObjectIdentifier.init), showsDanmaku: showsDanmaku), initial: true) { _, choice in
+                pip.show(choice.source, session: session, showsDanmaku: choice.showsDanmaku)
+            }
     }
 }
 
@@ -2636,6 +2669,22 @@ private struct PictureGestures: UIViewRepresentable {
 final class PlayerLayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    /// The picture Picture in Picture shows with the app's subtitles and danmaku drawn in (`OverlayPictureInPictureFeed`).
+    /// A window's source must be in the window: it lies over the player's picture, empty and clear until the window opens.
+    var overlayLayer: CALayer? {
+        didSet {
+            guard overlayLayer !== oldValue else { return }
+            oldValue?.removeFromSuperlayer()
+            if let overlayLayer { layer.addSublayer(overlayLayer); setNeedsLayout() }
+        }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let overlayLayer, overlayLayer.frame != bounds else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        overlayLayer.frame = bounds
+        CATransaction.commit()
+    }
 }
 
 /// The picture in an AVPlayerLayer, which Picture in Picture takes over while it runs. A player screen opened again
@@ -2939,6 +2988,17 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         get { avKit.observation }
         set { avKit.observation = newValue }
     }
+    /// What the window shows now instead of the player's layer (`PictureInPictureSource`): mpv's picture, or AVPlayer's
+    /// with the app's subtitles and danmaku. Nil: the layer.
+    private var feed: PictureInPictureFeed? {
+        get { avKit.feed }
+        set { avKit.feed = newValue }
+    }
+    /// The source asked for last (`show`). The window's source can't change while it is up, so it waits for it to close.
+    private var wanted: PictureInPictureFeed? {
+        get { avKit.wanted }
+        set { avKit.wanted = newValue }
+    }
     @ObservationIgnored private let avKit = AVKitParts()
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
@@ -2965,7 +3025,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // its controller and observation, and doing that off the main thread aborts the app. Hand them to the
         // main thread to let go of there.
         let avKit = self.avKit
-        guard !Thread.isMainThread, avKit.controller != nil || avKit.layerView != nil else { return }
+        guard !Thread.isMainThread, avKit.controller != nil || avKit.layerView != nil || avKit.wanted != nil else { return }
         DispatchQueue.main.async { withExtendedLifetime(avKit) {} }
     }
 
@@ -2998,15 +3058,13 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard PictureInPicturePreference.isOn() || controller?.isPictureInPictureActive == true else { return applyPreference() }
         if let controller {
             // A new layer for the same player: Picture in Picture follows the one on screen.
-            if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {
-                controller.contentSource = .init(playerLayer: layer)
-                // A new content source: state the setting again, so the layer now shown starts only
-                // as it is allowed to (#3554).
-                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
-            }
+            if !controller.isPictureInPictureActive { install() }
             return
         }
-        let controller = AVPictureInPictureController(contentSource: .init(playerLayer: layer))
+        view.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
+        let controller = AVPictureInPictureController(contentSource: wanted.map { .init(sampleBufferDisplayLayer: $0.displayLayer, playbackDelegate: $0) }
+                                                      ?? .init(playerLayer: layer))
+        use(wanted)
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
         // Settings turned Picture in Picture off (#1731) or chose Background Sound (#2968). Read live, not from a flag an
@@ -3019,12 +3077,60 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         self.controller = controller
     }
 
+    /// What the window shows from its next start (`PictureInPictureSource`): the player's layer, mpv's picture, or
+    /// AVPlayer's with the app's subtitles and danmaku drawn in. A window already up keeps its source until it closes.
+    func show(_ source: PictureInPictureSource, session: PlaybackSession, showsDanmaku: Bool) {
+        switch source {
+        case .player:
+            wanted = nil
+        case .mpv:
+            guard let mpv = session.mpv else { wanted = nil; break }
+            if (wanted as? MPVPictureInPictureFeed)?.playback !== mpv { wanted = MPVPictureInPictureFeed(session: session, playback: mpv) }
+        case .overlays:
+            if let same = wanted as? OverlayPictureInPictureFeed, same.session === session {
+                same.showsDanmaku = showsDanmaku
+            } else {
+                let made = OverlayPictureInPictureFeed(session: session)
+                made.showsDanmaku = showsDanmaku
+                wanted = made
+            }
+        }
+        install()
+    }
+
+    /// Points the window at `wanted`, or at the player's layer, while it is down.
+    private func install() {
+        guard let controller, !controller.isPictureInPictureActive else { return }
+        let current = controller.contentSource
+        if let wanted {
+            guard current?.sampleBufferDisplayLayer !== wanted.displayLayer else { return use(wanted) }
+            layerView?.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
+            controller.contentSource = .init(sampleBufferDisplayLayer: wanted.displayLayer, playbackDelegate: wanted)
+        } else {
+            layerView?.overlayLayer = nil
+            guard let layer = layerView?.playerLayer, current?.playerLayer !== layer else { return use(nil) }
+            controller.contentSource = .init(playerLayer: layer)
+        }
+        // A new content source: state the setting again, so the picture now shown starts only as it is allowed to (#3554).
+        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
+        use(wanted)
+    }
+
+    private func use(_ next: PictureInPictureFeed?) {
+        guard next !== feed else { return }
+        feed?.onPlaybackChange = nil
+        feed = next
+        next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
+    }
+
     func toggle() {
         guard let controller else { return }
         if controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
         } else {
             state.beginManualStart()
+            // Frames with the subtitles drawn in are on their way before the window asks for its first.
+            feed?.willStart()
             controller.startPictureInPicture()
         }
     }
@@ -3042,7 +3148,11 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     }
 
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor [weak self] in self?.state.willStart() }
+        Task { @MainActor [weak self] in
+            self?.state.willStart()
+            // The picture the window opens on starts coming now (mpv's clock, or frames with the subtitles drawn in).
+            self?.feed?.willStart()
+        }
     }
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
@@ -3059,6 +3169,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         Task { @MainActor [weak self] in
             guard let self else { return }
             state.didStop()
+            feed?.didStop()
+            // A source asked for while the window was up takes over now.
+            install()
             Diagnostics.shared.record(.info, "player", "Picture in Picture stopped")
             FloatingPlayback.shared.stopped(self)
         }
@@ -3076,6 +3189,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         let detail = Diagnostics.describe(error)
         Task { @MainActor [weak self] in
             self?.state.didFailToStart()
+            self?.feed?.didStop()
+            self?.install()
             Diagnostics.shared.record(.warning, "player", "Picture in Picture failed: \(detail)")
         }
     }
@@ -3085,6 +3200,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
 /// them to the main thread when the last reference to their owner goes elsewhere.
 private final class AVKitParts: @unchecked Sendable {
     var layerView: PlayerLayerUIView?
+    var feed: PictureInPictureFeed?
+    var wanted: PictureInPictureFeed?
     var controller: AVPictureInPictureController?
     var observation: NSKeyValueObservation?
 }

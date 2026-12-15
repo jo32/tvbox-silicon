@@ -177,7 +177,8 @@ function request(address, options = {}) {
     const timeout = Math.max(1000, Math.min(30000, Number(options.timeout || 20000)));
     const method = String(options.method || 'GET').toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new Error('Invalid HTTP method');
-    let headers = withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
+    let headers = options.cookies === false ? { ...(options.headers || options.header || {}) }
+        : withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
     if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = 'Mozilla/5.0';
     let body = options.body;
     if (options.data != null) {

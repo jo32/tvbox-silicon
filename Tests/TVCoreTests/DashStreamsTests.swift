@@ -111,4 +111,30 @@ struct DashStreamsTests {
         let chosen = DashStreams.choose([item, stream(80, "hev1.1.6.L150.90")!, stream(64, "avc1.64001F")!, stream(125, "avc1.640033", range: "PQ")!, stream(32, "mp4a")!])
         #expect(chosen.map(\.quality) == [80, 64])
     }
+
+    @Test func segmentBaseOnAnAdaptationSetIsInheritedAndOwnRangesOverride() throws {
+        let manifest = """
+        <MPD mediaPresentationDuration="PT60S"><Period>
+          <AdaptationSet mimeType="video/mp4" codecs="avc1.640032">
+            <SegmentBase indexRange="1000-1500"><Initialization range="0-999"/></SegmentBase>
+            <Representation id="80" bandwidth="1000" width="1920" height="1080"><BaseURL>https://cdn.example/v80.m4s</BaseURL></Representation>
+            <Representation id="64" bandwidth="500" width="1280" height="720">
+              <BaseURL>https://cdn.example/v64.m4s</BaseURL>
+              <SegmentBase indexRange="2000-2500"><Initialization range="0-499"/></SegmentBase>
+            </Representation>
+            <Representation id="32" bandwidth="250" width="640" height="360">
+              <BaseURL>https://cdn.example/v32.m4s</BaseURL>
+              <SegmentBase><Initialization range="0-249"/></SegmentBase>
+            </Representation>
+          </AdaptationSet>
+        </Period></MPD>
+        """
+        let dash = try #require(DashManifest.dash(Data(manifest.utf8), url: URL(string: "https://cdn.example/manifest.mpd")!))
+        let video = try #require(dash["video"]?.array?.compactMap { $0.object })
+        #expect(video.count == 3)
+        // Inherited whole, overridden whole, and overridden in one range only.
+        #expect(video[0]["indexRange"]?.string == "1000-1500" && video[0]["initialization"]?.string == "0-999")
+        #expect(video[1]["indexRange"]?.string == "2000-2500" && video[1]["initialization"]?.string == "0-499")
+        #expect(video[2]["indexRange"]?.string == "1000-1500" && video[2]["initialization"]?.string == "0-249")
+    }
 }

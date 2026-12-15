@@ -20,10 +20,11 @@ load → explore → category → details → the first image's bytes → settin
 
 Options:
   --device mac|iphone|tv       which app's runtimes to check against (default mac)
-  --site <key>                 only this source (repeatable)
+  --site <key>                 only this source (repeatable; every key must exist in the subscription)
   --only <text>                only sources whose entry contains the text (repeatable)
   --runtime js|python|jar|catpaw|api|comic  only sources of this runtime (repeatable)
-  --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator)
+  --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator; --jobs is an alias)
+  --timeout <seconds>          per call (default 60; the iPhone's Apple runtime gets 240)
   --keyword <text>             search keyword (repeatable; default 爱, 我的): search-only sources try each in turn,
                                the others search once with the first
   --output <dir>               write results.json and each call's log there
@@ -36,14 +37,21 @@ Options:
 const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api', comic: 'comic' };
 
 export default async function check(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose' }, maxPositional: 1 });
+    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
     const timeout = callTimeout(options);
     const sub = await openSubscription(positional[0], { api: options.api, ext: options.ext });
     const runtimes = (options.runtime ?? []).map(r => { if (!RUNTIME[r]) throw new Error(`unknown runtime ${r}`); return RUNTIME[r]; });
-    const sites = selectSites(sub.config, { only: options.only ?? [], keys: options.site ?? [], runtimes: [] });
+    const keys = options.site ?? [];
+    if (keys.length) {
+        const available = new Set(sub.config.sites.map(site => site.key));
+        for (const key of keys) {
+            if (!available.has(key)) throw new Error(`unknown --site key: ${JSON.stringify(key)}`);
+        }
+    }
+    const sites = selectSites(sub.config, { only: options.only ?? [], keys });
     await sniffSites(sites, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
@@ -110,6 +118,7 @@ function writeEvidence(dir, sub, results) {
             fs.writeFileSync(prefix + '.params.json', JSON.stringify(c.params, null, 1));
             fs.writeFileSync(prefix + '.log', c.log ?? '');
             if (c.error) fs.writeFileSync(prefix + '.error.txt', c.error);
+            else fs.rmSync(prefix + '.error.txt', { force: true });
         });
     }
 }

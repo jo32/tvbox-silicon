@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import SwiftUI
 import TVCore
@@ -189,6 +190,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// A song of the listener's own server counted as played there, once it is half over (#4817).
     private var scrobbled = false
     private var lyricsFor: String?
+    @ObservationIgnored private var lyricsAwaitingDuration: Int?
     private var lastSavedPosition: Double = -10
     /// The next song's channel, found while this one ends (#834), and the song it was asked for: once for each song.
     private var prepared: MusicPreparedSelection?
@@ -921,9 +923,11 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         Diagnostics.shared.record(.info, "music", "play \(track.ids.keys.map(\.rawValue).sorted().joined(separator: "+")) preference=\(preference.rawValue)")
         task = Task {
+            let failedAttempts = MusicAttemptsBox()
             do {
                 let selection = try await resolver.select(track, preference: preference, cache: cache,
-                                                          hedgeSlowLX: preference == .losslessOnly)
+                                                          hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly,
+                                                          onAttempts: { failedAttempts.value = $0 })
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
                 // A saved position only applies to a stream as long as the song, well before its end.
@@ -932,7 +936,12 @@ typealias MusicTrack = TVCore.MusicTrack
                 self.start(selection, at: at, run: run)
             } catch {
                 guard self.generation == run else { return }
-                self.songFailed(MusicProviderError(error), run: run, channelsAsked: resolver.hasChannels)
+                let failure = MusicProviderError(error), tried = failedAttempts.value
+                if !tried.isEmpty { self.attempts = tried }
+                // The channels asked for this song and why each failed (#6969). Not when one answered with a stream
+                // that is not lossless: that reason is the error's own.
+                let summary = failure == .notLossless ? nil : MusicAttempt.failureSummary(tried)
+                self.songFailed(failure, run: run, message: summary, channelsAsked: resolver.hasChannels)
             }
         }
     }
@@ -1234,12 +1243,14 @@ typealias MusicTrack = TVCore.MusicTrack
         let songID = selection.track.id
         // Recovering or switching channels keeps the song, and its lyrics.
         guard lyricsFor != songID else { return }
+        lyricsAwaitingDuration = nil
         lyricsFor = songID
         lyricsTask?.cancel()
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
-        let track = selection.track, platform = selection.candidate.platform, revision = lyricsChoiceRevision
+        let track = selection.track.forLyrics(playbackDuration: duration)
+        let platform = selection.candidate.platform, revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
             if let chosen = await self.chosenLyrics(for: songID) {
@@ -1270,9 +1281,21 @@ typealias MusicTrack = TVCore.MusicTrack
                     showedLyrics = true
                     if result.online { group.cancelAll(); break }
                 }
-                if !showedLyrics { _ = await self.showLoadedLyrics(nil, songID: songID, revision: revision) }
+                if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision),
+                   track.ids[.spider] != nil, track.duration == nil {
+                    self.lyricsAwaitingDuration = revision
+                    self.retryLyricsWithDuration()
+                }
             }
         }
+    }
+
+    /// The player can learn the length before or after the first lookup misses. Retry once for that choice.
+    private func retryLyricsWithDuration() {
+        guard lyricsAwaitingDuration == lyricsChoiceRevision, let duration, duration.isFinite, duration > 0,
+              let selection, lyricsFor == selection.track.id, lyrics == nil else { return }
+        lyricsFor = nil
+        loadLyrics(for: selection)
     }
 
     /// Both the lookup and script conversion can finish after a song, choice or source changes.
@@ -1555,6 +1578,7 @@ typealias MusicTrack = TVCore.MusicTrack
             songEnded(run: generation)
             return
         }
+        retryLyricsWithDuration()
         if sourceStream != nil, let track, lyricsFor != track.id, let duration { loadSourceLyrics(for: track, duration: duration) }
         saveResumePoint(force: false)
         skipIfDue(time.seconds)
@@ -1888,7 +1912,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id
         Diagnostics.shared.record(.info, "music", "quality asked: \(preference.rawValue)")
         qualityTask = Task { [weak self] in
-            let found = try? await resolver.select(track, preference: preference, cache: cache, hedgeSlowLX: preference == .losslessOnly)
+            let found = try? await resolver.select(track, preference: preference, cache: cache,
+                                                   hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly)
             guard let self, !Task.isCancelled, self.track?.id == trackID, let playing = self.selection else { return }
             self.changingQuality = false
             guard let found, found.stream.url != playing.stream.url,
@@ -2007,5 +2032,16 @@ enum MusicNowPlayingPanel: Hashable { case lyrics, queue }
          tap: MusicAudioTap, mayPassEnd: Bool) {
         self.trackID = trackID; self.selection = selection; self.cache = cache; self.player = player; self.item = item
         self.tap = tap; self.mayPassEnd = mayPassEnd
+    }
+}
+
+
+/// Carries the channels tried out of a failed selection, synchronously (#6969).
+private final class MusicAttemptsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [MusicAttempt] = []
+    var value: [MusicAttempt] {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }

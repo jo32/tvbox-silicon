@@ -1,0 +1,86 @@
+#!/bin/bash
+# Builds the AetherEngine player engine (Docs/aether-engine.md, issue #6588): Packages/AetherBridge as the dynamic
+# framework YXAether (AetherEngine 7.83.1 compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
+# Simulator, tvOS, the tvOS Simulator and the Mac (arm64 + x86_64). Next to it go the FFmpeg frameworks AetherEngine
+# calls (its own LGPL FFmpeg build, FFmpegBuild, as published: dynamic, Aether-prefixed, so they never meet the app's
+# static FFmpeg). The app embeds all of them and links none (App/AetherEngineLoader.swift loads YXAether at run time).
+# Output: build/Aether/ (Vendor/Aether/Frameworks links to it). Cached per recipe, like mpv's.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CACHE="${TVBOX_AETHER_CACHE:-$HOME/Library/Caches/tvbox-aether}"
+PACKAGE="$PWD/Packages/AetherBridge"
+SIGNATURE="$({ sed -n '/^# RECIPE$/,/^# END$/p' "$0"; cat "$PACKAGE/Package.swift" "$PACKAGE/Package.resolved" "$PACKAGE"/Sources/YXAether/*.swift; } | shasum -a 256 | cut -c1-16)"
+OUTPUT="$CACHE/$SIGNATURE"
+LINK="$PWD/build/Aether"
+link() {
+  [ "$(readlink "$LINK" 2>/dev/null)" = "$OUTPUT" ] || { rm -rf "$LINK"; ln -s "$OUTPUT" "$LINK"; }
+}
+mkdir -p build
+if [ -f "$OUTPUT/YXAether.xcframework/Info.plist" ]; then
+  link
+  echo "AetherEngine is up to date: $OUTPUT"
+  exit 0
+fi
+mkdir -p "$CACHE"
+mkdir "$CACHE/lock" 2>/dev/null || { echo "Another AetherEngine build is running (or remove $CACHE/lock)" >&2; exit 1; }
+trap 'rmdir "$CACHE/lock"' EXIT
+
+# RECIPE
+WORK="$CACHE/work"
+DERIVED="$WORK/DerivedData"
+rm -rf "$OUTPUT.partial"; mkdir -p "$OUTPUT.partial" "$WORK"
+frameworks=()
+# LibDovi has no x86_64 tvOS Simulator slice, so that one is arm64 only (Apple silicon Macs).
+for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 'tvOS Simulator|appletvsimulator|ARCHS=arm64' 'macOS|macosx|'; do
+  IFS='|' read -r platform sdk archs <<< "$entry"
+  echo "Building YXAether for $platform"
+  # Release, every architecture of the platform (the Mac app is universal). The package's own Package.resolved pins
+  # AetherEngine and its dependencies (FFmpegBuild, LibDovi), so every build compiles the same sources.
+  (cd "$PACKAGE" && xcodebuild -scheme AetherBridge -destination "generic/platform=$platform" -configuration Release \
+    -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+    ${archs:+"$archs"} build > "$WORK/build-$sdk.log" 2>&1) || { tail -40 "$WORK/build-$sdk.log"; exit 1; }
+  products="$DERIVED/Build/Products/Release-$sdk"
+  [ "$sdk" = macosx ] && products="$DERIVED/Build/Products/Release"
+  framework="$products/PackageFrameworks/YXAether.framework"
+  [ -d "$framework" ] || { echo "No YXAether.framework in $products" >&2; exit 1; }
+  # Its own copy per platform: the next build writes over the products folder.
+  mkdir -p "$WORK/slices/$sdk"
+  rm -rf "$WORK/slices/$sdk/YXAether.framework"
+  cp -R "$framework" "$WORK/slices/$sdk/"
+  # The app runs on iOS and tvOS 17.0 and loads YXAether only on 17.4 or later (`AetherEngineLoader`). An embedded
+  # framework that claims a newer system than the app is refused by App Store validation, so it claims the app's.
+  case "$sdk" in
+    # Mach-O platform numbers (vtool knows no name for the tvOS Simulator).
+    iphoneos) vplatform=2 ;; iphonesimulator) vplatform=7 ;;
+    appletvos) vplatform=3 ;; appletvsimulator) vplatform=8 ;; *) vplatform= ;;
+  esac
+  if [ -n "$vplatform" ]; then
+    binary="$WORK/slices/$sdk/YXAether.framework/YXAether"
+    sdkversion=$(xcrun vtool -show-build "$binary" | awk '$1 == "sdk" { print $2; exit }')
+    xcrun vtool -set-build-version "$vplatform" 17.0 "$sdkversion" -replace -output "$binary" "$binary"
+    plutil -replace MinimumOSVersion -string 17.0 "$WORK/slices/$sdk/YXAether.framework/Info.plist"
+  fi
+  frameworks+=(-framework "$WORK/slices/$sdk/YXAether.framework")
+done
+xcodebuild -create-xcframework "${frameworks[@]}" -output "$OUTPUT.partial/YXAether.xcframework" > /dev/null
+# AetherEngine's FFmpeg, exactly as FFmpegBuild publishes it (prebuilt, LGPL-2.1; its licences in Vendor/Aether).
+for xcframework in "$DERIVED"/SourcePackages/checkouts/FFmpegBuild/Sources/AetherLib*.xcframework; do
+  name="$(basename "$xcframework")"
+  # Apple Vision slices stay out: the app has no visionOS target.
+  rsync -a --exclude 'xros-*' "$xcframework/" "$OUTPUT.partial/$name/"
+  # Package checkouts are read-only; the copies get their Info.plist trimmed below.
+  chmod -R u+w "$OUTPUT.partial/$name"
+  /usr/libexec/PlistBuddy -c Print "$OUTPUT.partial/$name/Info.plist" > /dev/null
+done
+python3 - "$OUTPUT.partial" <<'PY'
+import plistlib, sys, pathlib
+# Drop the visionOS entries from each copied Info.plist, so Xcode never looks for the slices left out.
+for plist in pathlib.Path(sys.argv[1]).glob("AetherLib*.xcframework/Info.plist"):
+    info = plistlib.loads(plist.read_bytes())
+    info["AvailableLibraries"] = [entry for entry in info["AvailableLibraries"] if entry.get("SupportedPlatform") != "xros"]
+    plist.write_bytes(plistlib.dumps(info))
+PY
+# END
+rm -rf "$OUTPUT"; mv "$OUTPUT.partial" "$OUTPUT"
+link
+echo "AetherEngine built: $OUTPUT"

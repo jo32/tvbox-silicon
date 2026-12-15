@@ -302,9 +302,12 @@ struct DiscoverBackdrop: View {
                             .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
                     }
                 } else {
-                // Fitting the width: the cover's own height (a poster's foot already fades into its colour), but no less
-                // than most of the box, so a landscape picture still fills it, cropped at the sides.
-                let pictureHeight = fitsWidth
+                // A landscape backdrop (the Mac hero's cover) is already wide: fit it by width and let its foot fade
+                // into the colour, rather than scaling a portrait poster by a fifth and cropping its top and sides
+                // (#6795). Portrait covers keep filling the box, so an upright poster still shows on the phone.
+                let landscapeArt = paint.image.width > paint.image.height
+                let fitByWidth = fitsWidth || landscapeArt
+                let pictureHeight = fitByWidth
                     ? max(artWidth * CGFloat(paint.image.height) / CGFloat(max(paint.image.width, 1)), heroHeight * 0.6) : heroHeight
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
@@ -312,9 +315,9 @@ struct DiscoverBackdrop: View {
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
                         .frame(width: artWidth, height: pictureHeight)
                         // Fitting the width, pulling down stretches it from its top edge, which stays put.
-                        .scaleEffect(fitsWidth ? 1 + max(0, -scrollY) / max(pictureHeight, 1) : 1.2 + max(0, -scrollY) / max(heroHeight, 1),
-                                     anchor: fitsWidth ? .top : .center)
-                        .offset(y: fitsWidth ? -max(0, scrollY) * 0.78 : -scrollY * 0.78)
+                        .scaleEffect(fitByWidth ? 1 + max(0, -scrollY) / max(pictureHeight, 1) : 1.2 + max(0, -scrollY) / max(heroHeight, 1),
+                                     anchor: fitByWidth ? .top : .center)
+                        .offset(y: fitByWidth ? -max(0, scrollY) * 0.78 : -scrollY * 0.78)
                         .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
                         .opacity(videoReady ? 0 : 1)
                         .frame(width: artWidth, height: heroHeight, alignment: .top).clipped()
@@ -322,7 +325,7 @@ struct DiscoverBackdrop: View {
                         // that moves with the scroll was rendered offscreen again on every frame (#3412). The same
                         // picture: the art shows through the gradient as it did through the mask.
                         .overlay {
-                            if fitsWidth {
+                            if fitByWidth {
                                 // The fade ends at the picture's own foot, not the box's: a landscape cover is shorter
                                 // than the box, and a fade measured on the box began under it, so the picture stopped
                                 // at a hard edge above the colour. Eased, over the picture's lower part: a straight ramp

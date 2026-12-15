@@ -2860,7 +2860,10 @@ import CoreAudio
         // screen made way for a black picture with its sound (#6681).
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || upstream.absoluteString.lowercased().contains("m3u8")
-            || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
+            // The last background reading, not `accessLog()` here: that call waits on the item's queue, and
+            // on the main thread it held the app until the watchdog ended it (#6517). It may say nothing
+            // until the first reading lands; the loop below asks again.
+            || ["VOD", "LIVE"].contains(itemLogs.latest(item)?.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
         // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
@@ -2877,7 +2880,8 @@ import CoreAudio
             for _ in 0..<120 {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else { return }
-                let playback = item.accessLog()?.events.last?.playbackType ?? ""
+                // Away from the main thread (`ItemLogReader`, #6517), as the sample reads it.
+                let playback = itemLogs.latest(item)?.last?.playbackType ?? ""
                 let playlist = isAdOrRepair || ["VOD", "LIVE"].contains(playback) || upstream.absoluteString.lowercased().contains("m3u8")
                 if playlist { self.checkingSegmentsActive = true }
                 let video = item.tracks.filter { $0.assetTrack?.mediaType == .video }
@@ -4796,7 +4800,9 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
 /// while that queue was busy (a large file opening through a local stream) the once-a-second sample held the main
 /// thread there until the system ended the app: "scene-update watchdog transgression", 0x8BADF00D, with the main
 /// thread in `accessLog()` (#6517). The sample now takes the last reading and asks for the next; one read at a time
-/// per item, so a read that waits doesn't pile up others behind it.
+/// per item, so a read that waits doesn't pile up others behind it. `checkSegmentedPicture` reads the same way:
+/// it asked `accessLog()` on the main actor at entry and then twice a second, in the slow-open window when the
+/// item's queue is busiest.
 final class ItemLogReader: @unchecked Sendable {
     struct Reading: Sendable {
         struct Event: Sendable {
@@ -4804,6 +4810,8 @@ final class ItemLogReader: @unchecked Sendable {
             let averageAudioBitrate: Double
             let indicatedBitrate: Double
             let uri: String?
+            /// "VOD"/"LIVE" for a playlist, as `checkSegmentedPicture` tells one.
+            let playbackType: String?
         }
         struct Failure: Sendable {
             let date: Date?
@@ -4847,7 +4855,7 @@ final class ItemLogReader: @unchecked Sendable {
         var reading = Reading(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
         if let last = events.last {
             reading.last = .init(averageVideoBitrate: last.averageVideoBitrate, averageAudioBitrate: last.averageAudioBitrate,
-                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri)
+                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri, playbackType: last.playbackType)
         }
         if let error = item.errorLog()?.events.last {
             reading.error = .init(date: error.date, errorDomain: error.errorDomain, errorStatusCode: error.errorStatusCode,
@@ -5071,17 +5079,18 @@ extension PlaybackSession {
         guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
         mpvByChoice = !converts
         stopMPV()
-        let playback = MPVPlayback()
+        // Player Engine set to AetherEngine: every file the repackager opens plays there; otherwise mpv.
+        let playback = MPVPlayback(engine: PlayerEngine.effective == .aether ? .aether : .mpv)
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        Diagnostics.shared.record(.info, "player", "engine=mpv hdr-to-sdr resume=\(Int(start ?? 0))s")
+        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(converts ? "hdr-to-sdr" : "chosen") resume=\(Int(start ?? 0))s")
         do {
             try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
                                volume: player.volume, muted: player.isMuted)
         } catch {
-            Diagnostics.shared.failure("mpv", "start", error)
-            fallBackFromMPV(channel, reason: "\(error)", generation: active)
+            Diagnostics.shared.failure(playback.engine.rawValue, "start", error)
+            fallBackFromMPV(channel, reason: "\(error)", generation: active, engine: playback.engine)
             return true
         }
         mpv = playback
@@ -5117,7 +5126,7 @@ extension PlaybackSession {
             self.releaseSound()
             self.countPlay(.started)
             let waited = Date().timeIntervalSince(self.openedAt)
-            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=mpv")
+            Diagnostics.shared.record(.info, "player", "picture after=\(String(format: "%.2f", waited))s at=\(Int(playback.position))s frame=true engine=\(playback.engine.rawValue)")
         }
         #if DEBUG
         // `-qaMPVSeeks 30,-20,40`: those skips, 8 seconds apart, through the same path as the remote's.
@@ -5269,24 +5278,31 @@ extension PlaybackSession {
     /// Whether `engine` would play the episode in the other engine: a file mpv can't take (HLS, MP4 AVPlayer opens
     /// itself) stays with AVPlayer, and Automatic keeps whichever already plays it for its own reason.
     private func changesEngine(to engine: PlayerEngine) -> Bool {
-        if mpv != nil {
-            return engine == .avPlayer || (engine == .automatic && mpvByChoice)
+        if let mpv {
+            switch engine {
+            case .avPlayer: return true
+            // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
+            case .automatic: return mpvByChoice || mpv.engine != .mpv
+            case .mpv, .aether: return mpv.engine != engine
+            }
         }
         guard let url = automatic, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
         switch engine {
         case .avPlayer: return false
         case .mpv: return true
+        case .aether: return AetherEngineLoader.isAvailable
         case .automatic: return !mpvFailed && Remux.convertsHDRPicture(url)
         }
     }
 
     /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.
-    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID) {
+    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID, engine failed: PlayerEngine? = nil) {
         let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
+        let engine = failed ?? mpv?.engine ?? .mpv
         stopMPV()
         mpvFailed = true
-        retrying(via: "mpv-av")
-        Diagnostics.shared.record(.warning, "player", "mpv failed, converting with avplayer: \(reason)")
+        retrying(via: engine == .aether ? "aether-av" : "mpv-av")
+        Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with avplayer: \(reason)")
         if let resume { pendingResume = resume }
         sampler?.cancel(); sampler = nil
         preparation = Task { [weak self] in

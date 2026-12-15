@@ -54,6 +54,7 @@ if [ "$BUILD" = 1 ]; then
   Scripts/build-apple-libass.sh
   Scripts/build-apple-sherpa-onnx.sh
   Scripts/build-apple-mpv.sh
+  Scripts/build-apple-aether.sh
   xcodegen generate >/dev/null
   # Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
   # (TRAKT_CLIENT_ID=...). Without it the app has no Trakt.

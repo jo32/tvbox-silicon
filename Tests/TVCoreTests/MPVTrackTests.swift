@@ -44,4 +44,13 @@ struct MPVTrackTests {
         let dub = AudioChoice(scope: "other show", name: "Japanese", language: "ja")
         #expect(dub.match(audio.map(\.label), in: "show") == 1)
     }
+
+    /// AetherEngine's tracks come through the memberwise initializer and must read as mpv's own do (#6588).
+    @Test func anotherEnginesTrackIsTheSameTrack() {
+        let director = MPVTrack(id: 1, kind: .audio, title: "Director", lang: "eng", codec: "ac3", channels: 6,
+                                isDefault: true, selected: true)
+        #expect(director == MPVTrack.list(Self.json)[1])
+        #expect(director.format == "AC-3 5.1" && director.language == "en")
+        #expect(PlayerEngine(rawValue: "aether") == .aether && PlayerEngine.aether.title == "AetherEngine")
+    }
 }

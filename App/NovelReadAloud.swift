@@ -338,13 +338,23 @@ private enum SystemSpeech {
     var rate: Double {
         didSet {
             UserDefaults.standard.set(rate, forKey: Self.rateKey)
-            output.rate = Float(rate)
+            madeOutput?.rate = Float(rate)
             updateNowPlaying()
         }
     }
 
     @ObservationIgnored private(set) weak var reader: NovelReaderModel?
-    @ObservationIgnored private var output = NovelSpeechOutput()
+    /// The audio engine, made the first time something is read (#6746). Made with the reader at launch, where Now
+    /// Playing's state asks `isActive`, its engine's output started the audio session with the app's default category,
+    /// which doesn't mix: opening Yingxia stopped the music another app was playing.
+    @ObservationIgnored private var madeOutput: NovelSpeechOutput?
+    private var output: NovelSpeechOutput {
+        if let madeOutput { return madeOutput }
+        let made = NovelSpeechOutput()
+        made.rate = Float(rate)
+        madeOutput = made
+        return made
+    }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var producer: Task<Void, Never>?
     @ObservationIgnored private var scheduled: [(utterance: NovelUtterance, seconds: Double)] = []
@@ -372,7 +382,6 @@ private enum SystemSpeech {
         voice = stored ?? (Kokoro.isAvailable ? NovelVoice.defaultKokoro : .system)
         let savedRate = UserDefaults.standard.double(forKey: Self.rateKey)
         rate = savedRate > 0 ? min(2.5, max(0.5, savedRate)) : 1
-        output.rate = Float(rate)
         observe()
     }
 
@@ -483,7 +492,7 @@ private enum SystemSpeech {
         // (AVAudioSession: "deactivating a session with running I/O"): closing a book while reading held the main thread
         // for a second in that switch-off (MetricKit hang b2865baab665, from the reader's onDisappear). The switch-off
         // stays here, on the main thread, so music or a video started right after always comes after it.
-        output.close()
+        madeOutput?.close()
         scheduled = []
         phase = .idle
         current = nil
@@ -789,7 +798,7 @@ private enum SystemSpeech {
             MainActor.assumeIsolated {
                 // A new output (another speaker, AirPods) stops the engine: carry on from the sentence being read.
                 let reading = NovelReadAloud.shared
-                guard reading.isActive, sender == ObjectIdentifier(reading.output.engine), let current = reading.current else { return }
+                guard reading.isActive, let output = reading.madeOutput, sender == ObjectIdentifier(output.engine), let current = reading.current else { return }
                 reading.restart(at: Cursor(chapter: current.chapter, index: current.index))
             }
         })

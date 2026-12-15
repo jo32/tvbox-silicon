@@ -45,7 +45,7 @@ export default function bundle(argv) {
     const files = collect(folder, options.recursive, output);
     if (!files.length) throw new Error(`no .js/.mjs/.py/.yxjs/.yxpy files in ${folder}`);
 
-    const used = new Map(), sites = [];
+    const used = new Map(), taken = new Set(), sites = [];
     for (const file of files) {
         const site = singleSiteConfig(file).sites[0];
         // Relative to the subscription file, which is where the app resolves "./" from (-o may put it elsewhere).
@@ -54,11 +54,16 @@ export default function bundle(argv) {
         site.api = encoded.startsWith('../') ? encoded : './' + encoded;
         const base = site.key, seen = (used.get(base) ?? 0) + 1;
         used.set(base, seen);
-        if (seen > 1) {
+        if (seen > 1 || taken.has(base)) {
+            // A generated key can collide with a real file's key (a.py -> a-py-2 beside a-py-2.js),
+            // in either order, so keep incrementing until the final key is unused.
             const suffix = path.extname(file).slice(1).toLowerCase();
-            site.key = `${base}-${suffix}-${seen}`;
-            site.name = `${site.name} (${suffix} ${seen})`;
+            let number = Math.max(seen, 2);
+            while (taken.has(`${base}-${suffix}-${number}`)) number++;
+            site.key = `${base}-${suffix}-${number}`;
+            site.name = `${site.name} (${suffix} ${number})`;
         }
+        taken.add(site.key);
         sites.push(site);
     }
     const config = { ...(options.name ? { name: options.name } : {}), sites };

@@ -288,9 +288,53 @@ public struct NovelExploreGroup: Hashable, Sendable {
     public init(heading: String?, kinds: [NovelExploreKind]) { self.heading = heading; self.kinds = kinds }
 }
 
+/// An image a chapter refers to. Imported books keep the bytes in the book's own folder and the reader draws
+/// the picture between paragraphs; source books never set this, so nothing changes for them.
+public struct NovelContentImage: Codable, Hashable, Sendable {
+    /// File name inside the book's `Images` folder.
+    public var file: String
+    /// Original archive path, kept for diagnostics and stable re-imports.
+    public var source: String
+    public var alt: String
+    public init(file: String, source: String = "", alt: String = "") {
+        self.file = file; self.source = source; self.alt = alt
+    }
+}
+
 /// A chapter's text: paragraphs, already cleaned of markup and the source's replace rules.
 public struct NovelContent: Codable, Hashable, Sendable {
     public var title: String
     public var paragraphs: [String]
-    public init(title: String, paragraphs: [String]) { self.title = title; self.paragraphs = paragraphs }
+    /// EPUB illustrations, indexed by the marker left in `paragraphs`. Optional so chapters saved before this
+    /// field existed still decode: `images` is nil and the reader sees only the text, as before.
+    public var images: [NovelContentImage]?
+
+    public init(title: String, paragraphs: [String], images: [NovelContentImage]? = nil) {
+        self.title = title; self.paragraphs = paragraphs; self.images = images
+    }
+
+    private enum CodingKeys: String, CodingKey { case title, paragraphs, images }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        paragraphs = (try? c.decodeIfPresent([String].self, forKey: .paragraphs)) ?? []
+        images = try? c.decodeIfPresent([NovelContentImage].self, forKey: .images)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(paragraphs, forKey: .paragraphs)
+        if let images { try c.encode(images, forKey: .images) }
+    }
+}
+
+public extension NovelContent {
+    /// A paragraph holding only this marker stands where an illustration belongs. A Private Use Area character
+    /// cannot collide with book text. It is deliberately one UTF-16 unit: replacing it with an attachment keeps
+    /// every character offset identical, so bookmarks, read-aloud ranges and page/scroll round trips still match.
+    static let imageMarker = "\u{E000}"
+
+    static func isImageMarker(_ paragraph: String) -> Bool { paragraph == imageMarker }
 }

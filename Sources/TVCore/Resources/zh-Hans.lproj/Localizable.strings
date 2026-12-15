@@ -1316,6 +1316,11 @@
 "Talk" = "脱口秀";
 
 "Edit Layout" = "编辑布局";
+"Autoplay Trailers" = "自动播放预告片";
+"Auto Search Sources" = "自动搜索片源";
+"Show Favorite Movies in Favorites" = "在收藏中显示收藏的电影";
+"Movies starred on Discover also appear on the Favorites page." = "在「发现」中加星的电影也会出现在「收藏」页面。";
+"When off, a title's page waits for Search Sources before searching your sources." = "关闭后，影片详情页会等你点按“搜索片源”后才搜索你的源。";
 "Featured Titles" = "精选影片";
 "Featured Collections" = "精选专题";
 "People" = "人物";
@@ -2413,6 +2418,10 @@
 "This sign-in link has expired. Start again." = "此登录链接已过期，请重新开始。";
 "Too many tries. Wait a minute and try again." = "尝试次数过多，请等一分钟后再试。";
 "Waiting for Telegram…" = "正在等待 Telegram…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "用 iPhone 扫描，然后在打开的页面上通过 Apple 登录。";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "在 Apple 的页面上登录即可完成。在其他设备上，请扫描二维码。";
+"Waiting for Apple…" = "正在等待 Apple…";
+"Open Sign-In Page" = "打开登录页面";
 "Yingxia Pro" = "映匣 Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "反馈积分和 Pro 时长会一起删除，且无法恢复。";
 "You've already redeemed this code." = "你已兑换过此兑换码。";
@@ -4094,3 +4103,36 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 来自你的映匣账号，不能在这里设置。";
 "Start Muted" = "开始时静音";
 "Two Columns" = "两列";
+"Clear Recent History" = "清除最近的记录";
+"Clear the Last Hour" = "清除最近一小时";
+"Clear the Last 3 Hours" = "清除最近三小时";
+"Clear the Last 12 Hours" = "清除最近半天";
+"Clear the Last Day" = "清除最近一天";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "积分排行榜";
+"All time and the last 30 days" = "总榜和近 30 天";
+"All Time" = "总榜";
+"Last 30 Days" = "近 30 天";
+"No One Here Yet" = "还没有人上榜";
+"No one has earned points in the last 30 days yet." = "近 30 天还没有人获得积分。";
+"No one has earned points yet." = "还没有人获得积分。";
+"Couldn't Load the Leaderboard" = "无法载入排行榜";
+"Check your connection and try again." = "请检查网络连接后重试。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "近 30 天（含今天）获得的积分。积分相同的人名次相同。";
+"Everyone's points so far. People with the same points share a rank." = "每个人至今的总积分。积分相同的人名次相同。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "你已退出排行榜。在“设置 › 账户”中打开“在排行榜中显示我”即可回来。";
+"You don't have points here yet." = "你在这里还没有积分。";
+"Sign in under Settings › Account to see your own rank." = "在“设置 › 账户”中登录，即可看到自己的名次。";
+"You: No. %lld · %@" = "我：第 %lld 名 · %@";
+"You" = "我";
+"No. %lld, %@, %@" = "第 %lld 名，%@，%@";
+"Show Me on Leaderboards" = "在排行榜中显示我";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "你的名字、头像和积分会显示在“设置 › 积分排行榜”中，所有使用映匣的人都能看到。";
+"Sync Now" = "立即同步";
+"Syncing…" = "正在同步…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "这台设备上的 iCloud 不可用。请在系统设置中登录 iCloud，然后再试一次“立即同步”。";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "应用在 iCloud 中的空间已满，部分更改无法同步。导入的文件已改为占用更少空间。";
+"Using %@ of %@ in iCloud." = "iCloud 已用 %@，共 %@。";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下文件未通过 iCloud 同步（超出剩余空间，或不是文本文件）：%@。在其他设备上请改用网址添加。";
+"Turn Off Sources That Sign In" = "关闭需要登录的书源";

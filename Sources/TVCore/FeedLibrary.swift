@@ -29,6 +29,11 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     public var id: URL { address }
     public var isEnabled: Bool { enabled ?? true }
     public var isFailed: Bool { lastFailedAt != nil }
+    /// Never fetched yet: an OPML import past the refresh limits, so no failure was ever recorded for it.
+    public var isUnfetched: Bool { updated == nil }
+    /// What the Couldn't refresh filter gathers: feeds whose last refresh failed and feeds never
+    /// fetched at all, which otherwise have no mark and cannot be found among many.
+    public var needsAttention: Bool { isFailed || isUnfetched }
 
     public init(address: URL, title: String, site: URL? = nil, summary: String? = nil, image: URL? = nil,
                 added: Date = Date(), updated: Date? = nil, unread: Int? = nil,
@@ -228,11 +233,12 @@ public final class FeedLibrary: @unchecked Sendable {
         return cache.items.map { FeedArticle(feed: feed, item: $0.listing, read: read.contains($0.id)) }
     }
 
-    /// The newest `limit` articles across every feed, for lists. The feeds are read one at a time and only the
-    /// newest `limit` are kept between them, so a large directory of feeds never sits in memory together.
-    public func newestArticles(limit: Int) -> [FeedArticle] {
+    /// The newest `limit` articles across every feed (or only the feeds in `among`), for lists. The feeds are
+    /// read one at a time and only the newest `limit` are kept between them, so a large directory of feeds
+    /// never sits in memory together.
+    public func newestArticles(limit: Int, among: Set<URL>? = nil) -> [FeedArticle] {
         var kept: [FeedArticle] = []
-        for feed in subscriptions where feed.updated != nil {
+        for feed in subscriptions where feed.updated != nil && (among?.contains(feed.address) ?? true) {
             kept = Array(Self.newestFirst(kept + articles(in: feed.address)).prefix(limit))
         }
         return kept
@@ -338,7 +344,8 @@ public final class FeedLibrary: @unchecked Sendable {
         changed(articles: true)
     }
 
-    /// Turns a feed on or off. An off feed is not refreshed; its saved articles stay in All Feeds.
+    /// Turns a feed on or off. An off feed is not refreshed and its saved articles leave All Feeds
+    /// (they stay cached, and the Off filter still shows them).
     public func setEnabled(_ address: URL, _ enabled: Bool) {
         lock.withLock {
             guard let index = listed.firstIndex(where: { $0.address == address }) else { return }

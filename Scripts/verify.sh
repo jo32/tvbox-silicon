@@ -46,6 +46,7 @@ Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
 Scripts/build-apple-sherpa-onnx.sh
 Scripts/build-apple-mpv.sh
+Scripts/build-apple-aether.sh
 
 # The three app builds run side by side, each with its own DerivedData. Run deadline-sensitive tests afterward
 # so compilation does not starve their local servers and trigger retries or timeouts.
