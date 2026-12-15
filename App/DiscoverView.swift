@@ -353,6 +353,7 @@ struct DiscoverView: View {
         }
         #endif
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
+        .historyDetailsDestination()
         #if !os(tvOS)
         // A toolbar doesn't observe the line-up itself: this hands it over, and the page's state redraws the toolbar.
         .background {
@@ -456,6 +457,7 @@ struct DiscoverView: View {
                 #endif
             }
         case .douban: doubanShelves
+        case .continueWatching: continueWatching
         case .following: following
         case .favorites: favorites
         case .popular: popularShelf
@@ -540,6 +542,32 @@ struct DiscoverView: View {
             }
             // Followed series are kept without scores: the Worker has them (`LibraryRatings`).
             .task(id: shows.map(\.id)) { await LibraryRatings.shared.load(shows.map(\.ratingTitle)) }
+        }
+    }
+
+    /// Continue Watching, as Watch Now lists it (#6631): the titles being watched, newest first, each card
+    /// resuming where it stopped. Only while there is something to continue. Edit Layout turns it off and moves it.
+    @ViewBuilder private var continueWatching: some View {
+        let entries = store.continueWatching
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeading(DiscoverSection.continueWatching.title)
+                #if os(tvOS)
+                DiscoverTVRow {
+                    ForEach(entries.prefix(12)) {
+                        HistoryCard(entry: $0, posterAspectRatio: HistoryMetrics.landscapeShape, cardWidth: HistoryMetrics.landscapeCard)
+                    }
+                }
+                #else
+                DiscoverRail(arrowCenter: HistoryMetrics.landscapeCard / HistoryMetrics.landscapeShape / 2) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(entries.prefix(12)) {
+                            HistoryCard(entry: $0, posterAspectRatio: HistoryMetrics.landscapeShape, cardWidth: HistoryMetrics.landscapeCard)
+                        }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
         }
     }
 
@@ -2009,7 +2037,7 @@ private extension TMDBCatalog.Feed {
 #endif
 
 private enum DiscoverSection: String, CaseIterable, Identifiable {
-    case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
+    case hero, continueWatching, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
     static func ordered(_ saved: String) -> [DiscoverSection] {
@@ -2019,6 +2047,7 @@ private enum DiscoverSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .hero: L10n.text("Featured Titles")
+        case .continueWatching: L10n.text("Continue Watching")
         case .following: L10n.text("Following Calendar")
         case .favorites: L10n.text("Favorite Movies")
         case .popular: L10n.text("Popular on Yingxia")
