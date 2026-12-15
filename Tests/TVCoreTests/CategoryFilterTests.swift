@@ -127,3 +127,16 @@ export default {
     #expect(try await extend(["t": "1", "pg": "1", "filters": #"{"area":"美国"}"#]) == ["area": "美国"])
     #expect(try await extend(["t": "1", "pg": "1"]).isEmpty)
 }
+
+@Test func requestURLPlusIsEscapedInEveryValueItAdds() throws {
+    let base = URL(string: "https://example.com/config.json")!
+    // The endpoint's own `token=a+b` stays exactly as written; values the request adds do not.
+    let config = try Subscription.parse(Data(#"{"sites":[{"key":"a","api":"https://example.com/api?token=a+b","type":4}]}"#.utf8), origin: base)
+    let client = CatalogClient(site: config.sites[0], origin: base)
+    let url = try client.requestURL(["wd": "a+b", "ids": "x+y", "t": "1"])
+    let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    #expect(query.percentEncodedQuery?.contains("token=a+b") == true)
+    #expect(query.percentEncodedQuery?.contains("wd=a%2Bb") == true)
+    #expect(query.percentEncodedQuery?.contains("ids=x%2By") == true)
+    #expect(query.queryItems?.first { $0.name == "wd" }?.value == "a+b")
+}

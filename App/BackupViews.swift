@@ -154,7 +154,7 @@ struct BackupSettingsView: View {
 
 #if !os(tvOS)
 /// A Settings row that does something: icon, title, the latest result and a spinner while it runs.
-private struct BackupActionLabel: View {
+struct BackupActionLabel: View {
     let symbol: String
     let tint: Color
     let title: String

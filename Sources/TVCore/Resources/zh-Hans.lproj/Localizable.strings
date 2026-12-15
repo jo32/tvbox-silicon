@@ -1316,6 +1316,9 @@
 "Talk" = "脱口秀";
 
 "Edit Layout" = "编辑布局";
+"Autoplay Trailers" = "自动播放预告片";
+"Auto Search Sources" = "自动搜索片源";
+"When off, a title's page waits for Search Sources before searching your sources." = "关闭后，影片详情页会等你点按“搜索片源”后才搜索你的源。";
 "Featured Titles" = "精选影片";
 "Featured Collections" = "精选专题";
 "People" = "人物";
@@ -4094,3 +4097,14 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ 来自你的映匣账号，不能在这里设置。";
 "Start Muted" = "开始时静音";
 "Two Columns" = "两列";
+"Clear Recent History" = "清除最近的记录";
+"Clear the Last Hour" = "清除最近一小时";
+"Clear the Last 3 Hours" = "清除最近三小时";
+"Clear the Last 12 Hours" = "清除最近半天";
+"Clear the Last Day" = "清除最近一天";
+"Sync Now" = "立即同步";
+"Syncing…" = "正在同步…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "这台设备上的 iCloud 不可用。请在系统设置中登录 iCloud，然后再试一次“立即同步”。";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "应用在 iCloud 中的空间已满，部分更改无法同步。导入的文件已改为占用更少空间。";
+"Using %@ of %@ in iCloud." = "iCloud 已用 %@，共 %@。";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下文件未通过 iCloud 同步（超出剩余空间，或不是文本文件）：%@。在其他设备上请改用网址添加。";

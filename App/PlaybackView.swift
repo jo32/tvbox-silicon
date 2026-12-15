@@ -2860,7 +2860,10 @@ import CoreAudio
         // screen made way for a black picture with its sound (#6681).
         checkingSegmentsActive = isAdOrRepair || upstream.pathExtension.lowercased() == "m3u8"
             || upstream.absoluteString.lowercased().contains("m3u8")
-            || ["VOD", "LIVE"].contains(item.accessLog()?.events.last?.playbackType ?? "")
+            // The last background reading, not `accessLog()` here: that call waits on the item's queue, and
+            // on the main thread it held the app until the watchdog ended it (#6517). It may say nothing
+            // until the first reading lands; the loop below asks again.
+            || ["VOD", "LIVE"].contains(itemLogs.latest(item)?.last?.playbackType ?? "")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
         // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
@@ -2877,7 +2880,8 @@ import CoreAudio
             for _ in 0..<120 {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else { return }
-                let playback = item.accessLog()?.events.last?.playbackType ?? ""
+                // Away from the main thread (`ItemLogReader`, #6517), as the sample reads it.
+                let playback = itemLogs.latest(item)?.last?.playbackType ?? ""
                 let playlist = isAdOrRepair || ["VOD", "LIVE"].contains(playback) || upstream.absoluteString.lowercased().contains("m3u8")
                 if playlist { self.checkingSegmentsActive = true }
                 let video = item.tracks.filter { $0.assetTrack?.mediaType == .video }
@@ -4796,7 +4800,9 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
 /// while that queue was busy (a large file opening through a local stream) the once-a-second sample held the main
 /// thread there until the system ended the app: "scene-update watchdog transgression", 0x8BADF00D, with the main
 /// thread in `accessLog()` (#6517). The sample now takes the last reading and asks for the next; one read at a time
-/// per item, so a read that waits doesn't pile up others behind it.
+/// per item, so a read that waits doesn't pile up others behind it. `checkSegmentedPicture` reads the same way:
+/// it asked `accessLog()` on the main actor at entry and then twice a second, in the slow-open window when the
+/// item's queue is busiest.
 final class ItemLogReader: @unchecked Sendable {
     struct Reading: Sendable {
         struct Event: Sendable {
@@ -4804,6 +4810,8 @@ final class ItemLogReader: @unchecked Sendable {
             let averageAudioBitrate: Double
             let indicatedBitrate: Double
             let uri: String?
+            /// "VOD"/"LIVE" for a playlist, as `checkSegmentedPicture` tells one.
+            let playbackType: String?
         }
         struct Failure: Sendable {
             let date: Date?
@@ -4847,7 +4855,7 @@ final class ItemLogReader: @unchecked Sendable {
         var reading = Reading(received: events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) })
         if let last = events.last {
             reading.last = .init(averageVideoBitrate: last.averageVideoBitrate, averageAudioBitrate: last.averageAudioBitrate,
-                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri)
+                                 indicatedBitrate: last.indicatedBitrate, uri: last.uri, playbackType: last.playbackType)
         }
         if let error = item.errorLog()?.events.last {
             reading.error = .init(date: error.date, errorDomain: error.errorDomain, errorStatusCode: error.errorStatusCode,
