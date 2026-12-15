@@ -408,6 +408,9 @@ def proxy_failure_status(error):
 
 _RANGE = re.compile(r'bytes=(\d*)-(\d*)$')
 _CHUNK = 64 * 1024
+# Streamed bodies up to this size are read whole when a range of them is asked for, and kept for the next
+# range; larger ones are sent range by range from the stream, never held in memory.
+_RANGE_CACHE_LIMIT = 32 * 1024 * 1024
 
 
 def body_chunks(body):
@@ -542,6 +545,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         match = _RANGE.match(self.headers.get('Range', '').strip())
         ranged = bool(match and (match.group(1) or match.group(2)))
         sliced = None  # (first, last, total) when data is already the requested range
+        streamed_range = None  # the total length, when the range is sent from the stream as it arrives
         try:
             with open(os.path.join(session.cache, 'proxy-active'), 'w'):
                 pass
@@ -558,10 +562,20 @@ class ProxyHandler(BaseHTTPRequestHandler):
                         # Cut the range from the stream instead of buffering the whole body first:
                         # buffering had no limit, and a body over the cache limit below was thrown
                         # away after buffering, so every range downloaded the file again in full.
-                        data, first, last, total = ranged_body(
-                            response[3], match, _declared_length(response[2], response[3]))
-                        response = response[:3] + (data,)
-                        sliced = first, last, total
+                        total = _declared_length(response[2], response[3])
+                        if total is not None and total <= _RANGE_CACHE_LIMIT:
+                            # A small file is still read once and kept, so its other ranges cost nothing.
+                            response = response[:3] + (buffered(response[3]),)
+                            with session.cache_lock:
+                                session.cached_response = (self.path, response)
+                        elif total is not None:
+                            # A large one goes out range by range as it arrives: a player's `bytes=0-`
+                            # read of a whole movie holds one chunk, not the movie.
+                            streamed_range = total
+                        else:
+                            data, first, last, total = ranged_body(response[3], match, None)
+                            response = response[:3] + (data,)
+                            sliced = first, last, total
                     elif manifest_kind(response[1], response[3]):
                         response = response[:3] + (buffered(response[3], MANIFEST_LIMIT),)
                     # Any other streamed body (an upstream error, say) is sent as it arrives below.
@@ -574,6 +588,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
         except Exception as error:
             log('PY_PROXY_FAILED', ''.join(traceback.format_exception(error)))
             status, mime, headers, data = proxy_failure_status(error), 'text/plain', {}, str(error).encode()
+        if streamed_range is not None:
+            return self.stream_range(mime, headers, data, match, streamed_range, include_body)
         if not isinstance(data, bytes):
             return self.stream(status, mime, headers, data, include_body)
         extra = {}
@@ -610,6 +626,49 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 self.wfile.write(data)
             except (BrokenPipeError, ConnectionResetError):
                 pass  # Players routinely drop a range once they have the bytes they need.
+
+    def stream_range(self, mime, headers, body, match, total, include_body):
+        """Sends one byte range of a streamed body whose total length is known, as it arrives. Spiders never
+        see the player's Range, so the bytes before it are read and dropped, and reading stops at its end."""
+        if match.group(1):
+            first = int(match.group(1))
+            last = min(int(match.group(2)), total - 1) if match.group(2) else total - 1
+        else:
+            first, last = max(0, total - int(match.group(2))), total - 1
+        try:
+            if first >= total or first > last:
+                self.send_response(416)
+                self.send_spider_headers(headers)
+                self.send_header('Content-Range', f'bytes */{total}')
+                self.send_header('Content-Type', mime)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_spider_headers(headers)
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Content-Range', f'bytes {first}-{last}/{total}')
+            self.send_header('Content-Type', mime)
+            self.send_header('Content-Length', str(last - first + 1))
+            self.end_headers()
+            if not include_body:
+                return
+            position = 0
+            for chunk in body_chunks(body):
+                start, position = position, position + len(chunk)
+                if position > first:
+                    piece = chunk[max(0, first - start):last - start + 1]
+                    if piece:
+                        self.wfile.write(piece)
+                if position > last:
+                    break
+            if position <= last:
+                # The upstream ended before its declared length: the player sees a short answer and asks again.
+                self.close_connection = True
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True  # Players routinely drop a range once they have the bytes they need.
+        finally:
+            close_body(body)
 
     def send_spider_headers(self, headers):
         for key, value in headers.items():
