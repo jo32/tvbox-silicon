@@ -1177,13 +1177,13 @@ extension View {
         contextMenu {
             PinTabButton(pinned: pinned, toggle: pin)
             if canMoveLeft {
-                Button { move(-1) } label: { Label(L10n.text("Move Left"), systemImage: "arrow.left") }
+                Button { move(-1) } label: { Label(L10n.text("Move Left"), menuIcon: "arrow.left") }
             }
             if canMoveRight {
-                Button { move(1) } label: { Label(L10n.text("Move Right"), systemImage: "arrow.right") }
+                Button { move(1) } label: { Label(L10n.text("Move Right"), menuIcon: "arrow.right") }
             }
             Button(role: .destructive, action: hide) {
-                Label(L10n.text("Hide"), systemImage: "eye.slash")
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
             }
         }
     }

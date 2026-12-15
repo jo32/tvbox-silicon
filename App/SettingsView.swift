@@ -550,6 +550,11 @@ private enum FormMetrics {
 enum KubaiSymbols {
     static let settings: [String: String] = [
         // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
+        // Rows that came in after that (Points Leaderboard, Picture Aspect Ratio, Check Sources' Stop, a novel source's Save).
+        "trophy.fill": "k-trophy-amber",
+        "aspectratio": "k-crop-indigo",
+        "stop.circle": "k-stop-red",
+        "checkmark": "k-circle-check-green",
         "speaker.slash.fill": "k-volume-off-orange",
         "play.rectangle.on.rectangle.fill": "k-skip-forward-red",
         "character.textbox": "k-file-code-blue",
