@@ -402,7 +402,10 @@ struct ChannelListView: View {
                                     Button { hideGroup(value) } label: { Label(L10n.text("Hide"), menuIcon: "eye.slash") }
                                 }
                         }
+                        // Apple TV shows its own Hidden category in TVChannelGuide; this menu is for the other platforms.
+                        #if !os(tvOS)
                         if !hiddenGroups.isEmpty { hiddenGroupMenu }
+                        #endif
                     }
                 }.padding(.vertical, 4)
             }
