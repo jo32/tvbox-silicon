@@ -682,7 +682,7 @@ private struct TVChannelGuide: View {
                 Button {
                     store.tabLayout.setHidden(scope: groupPinScope, id: value, true, current: groups)
                     if group == value { group = nil }
-                } label: { Label(L10n.text("Hide"), systemImage: "eye.slash") }
+                } label: { Label(L10n.text("Hide"), menuIcon: "eye.slash") }
             }
         } else {
             button
