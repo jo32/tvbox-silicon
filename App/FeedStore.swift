@@ -40,13 +40,19 @@ import TVCore
     private static let defaultFont = 18.0
     #endif
 
-    var unreadCount: Int { feeds.reduce(0) { $0 + ($1.unread ?? 0) } }
+    /// Unread across the feeds that are on: an off feed's articles are out of All Feeds, so its count is too.
+    var unreadCount: Int { feeds.filter(\.isEnabled).reduce(0) { $0 + ($1.unread ?? 0) } }
     func unreadCount(in feed: URL) -> Int { feeds.first { $0.address == feed }?.unread ?? 0 }
     func title(of feed: URL) -> String { titles[feed] ?? feed.host() ?? feed.absoluteString }
 
     @ObservationIgnored private var titles: [URL: String] = [:]
-    /// Which list `articles` holds (nil: every feed's), while `showing`.
+    /// Which list `articles` holds (nil: the feeds in `shownAmong`), while `showing`.
     @ObservationIgnored private var shownFeed: URL?
+    /// The feeds the All Feeds list is narrowed to by the filter; nil is every feed.
+    @ObservationIgnored private var shownAmong: Set<URL>?
+    /// The All Feeds list leaves off feeds out; the Off and Couldn't refresh filters name their feeds
+    /// in `shownAmong` and show them as they are.
+    @ObservationIgnored private var shownExcludesOff = true
     @ObservationIgnored private var showing = false
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var articlesChanged = false
@@ -67,23 +73,33 @@ import TVCore
 
     // MARK: The list
 
-    /// Shows `feed`'s articles, or the newest across every feed when nil. The list already showing is kept
-    /// (coming back from an article); changes reach it through `scheduleReload`.
-    func show(_ feed: URL?) async {
-        if showing, feed == shownFeed, !articles.isEmpty { return }
+    /// Shows `feed`'s articles, or the newest across the feeds in `among` when nil (every feed when
+    /// `among` is nil too, leaving the off ones out while `excludingOff`). The list already showing is
+    /// kept (coming back from an article); changes reach it through `scheduleReload`.
+    func show(_ feed: URL?, among: Set<URL>? = nil, excludingOff: Bool = true) async {
+        if showing, feed == shownFeed, among == shownAmong, excludingOff == shownExcludesOff, !articles.isEmpty { return }
         shownFeed = feed
+        shownAmong = among
+        shownExcludesOff = excludingOff
         showing = true
         await loadArticles()
     }
 
     private func loadArticles() async {
-        let feed = shownFeed, limit = Self.listLimit
+        let feed = shownFeed, among = shownAmong, excludingOff = shownExcludesOff, limit = Self.listLimit
         loading = true
         let loaded = await Task.detached(priority: .userInitiated) {
-            feed.map { FeedLibrary.shared.articles(in: $0) } ?? FeedLibrary.shared.newestArticles(limit: limit)
+            if let feed { return FeedLibrary.shared.articles(in: feed) }
+            // Read the on/off state as it is now, not as it was when the filter was picked: a feed
+            // turned off since leaves All Feeds at the next reload.
+            var addresses = among ?? Set(FeedLibrary.shared.subscriptions.map(\.address))
+            if excludingOff {
+                addresses.formIntersection(FeedLibrary.shared.subscriptions.filter(\.isEnabled).map(\.address))
+            }
+            return FeedLibrary.shared.newestArticles(limit: limit, among: addresses)
         }.value
-        // Another feed was chosen meanwhile: that one decides.
-        guard feed == shownFeed else { return }
+        // Another feed or filter was chosen meanwhile: that one decides.
+        guard feed == shownFeed, among == shownAmong, excludingOff == shownExcludesOff else { return }
         articles = loaded
         loading = false
     }
@@ -116,9 +132,12 @@ import TVCore
         await refresh(Array(Self.longestWaiting(due).prefix(Self.autoRefreshLimit)))
     }
 
-    /// Refresh: up to `refreshLimit` feeds, the longest-waiting first, so a large directory refreshes in turns.
-    /// One that fails keeps its saved articles and is counted in `failure`.
-    func refreshAll() async { await refresh(Array(Self.longestWaiting(feeds.filter(\.isEnabled)).prefix(Self.refreshLimit))) }
+    /// Refresh: up to `refreshLimit` of `targets` (every feed when nil), the longest-waiting first, so a
+    /// large directory refreshes in turns. Off feeds are never refreshed, filter or not. One that fails
+    /// keeps its saved articles and is counted in `failure`.
+    func refreshAll(in targets: [FeedSubscription]? = nil) async {
+        await refresh(Array(Self.longestWaiting((targets ?? feeds).filter(\.isEnabled)).prefix(Self.refreshLimit)))
+    }
 
     private static func longestWaiting(_ feeds: [FeedSubscription]) -> [FeedSubscription] {
         feeds.sorted { ($0.updated ?? .distantPast) < ($1.updated ?? .distantPast) }
@@ -175,10 +194,17 @@ import TVCore
         Task.detached(priority: .userInitiated) { FeedLibrary.shared.setRead(read, feed: feed, item: item) }
     }
 
-    /// Every article read: one feed's, or all of them when `feed` is nil.
-    func markAllRead(in feed: URL?) {
-        for index in articles.indices where feed == nil || articles[index].feed == feed { articles[index].read = true }
-        let targets = feeds.map(\.address).filter { feed == nil || $0 == feed }
+    /// Every article read: one feed's, or the feeds in `among` when `feed` is nil (the ones that are
+    /// on when `among` is nil too, as All Feeds shows them).
+    func markAllRead(in feed: URL?, among: Set<URL>? = nil) {
+        let scoped = among ?? Set(feeds.filter(\.isEnabled).map(\.address))
+        for index in articles.indices where feed.map({ articles[index].feed == $0 }) ?? scoped.contains(articles[index].feed) {
+            articles[index].read = true
+        }
+        let targets = feeds.map(\.address).filter { address in
+            if let feed { return address == feed }
+            return scoped.contains(address)
+        }
         Task.detached(priority: .userInitiated) {
             for address in targets { FeedLibrary.shared.markAllRead(in: address) }
         }

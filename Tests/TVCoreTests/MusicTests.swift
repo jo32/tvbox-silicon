@@ -1341,3 +1341,16 @@ private struct FakeCatalog: MusicCatalogSource {
     #expect(MusicCovers.upscaled(other, side: 800) == other)
     #expect(MusicCovers.upscaled(nil, side: 800) == nil)
 }
+
+@Test func failureSummaryNamesChannelAndReason() {
+    let a = MusicAttempt(candidate: MusicCandidate(platform: .qq, songID: "1", provider: MusicProviderID(rawValue: "chanA")),
+                         outcome: .failed(.invalidResponse("x")), seconds: 1)
+    let b = MusicAttempt(candidate: MusicCandidate(platform: .netease, songID: "2", provider: MusicProviderID(rawValue: "chanB")),
+                         outcome: .failed(.authRequired), seconds: 1)
+    let summary = MusicAttempt.failureSummary([a, b])
+    #expect(summary?.contains("chanA") == true)
+    #expect(summary?.contains("chanB") == true)
+    #expect(summary?.contains(MusicProviderError.invalidResponse("x").localizedDescription) == true)
+    #expect(summary?.contains(MusicProviderError.authRequired.localizedDescription) == true)
+    #expect(MusicAttempt.failureSummary([]) == nil)
+}

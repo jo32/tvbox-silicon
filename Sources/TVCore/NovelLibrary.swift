@@ -371,8 +371,13 @@ public actor NovelBooks {
     public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
         let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
+        // OPF language/identifier are kept as book variables: the detail page already shows intro/cover, and
+        // overloading intro with metadata would push the book's own description aside.
+        var variables: [String: String] = [:]
+        if !parsed.language.isEmpty { variables["epub.language"] = parsed.language }
+        if !parsed.identifier.isEmpty { variables["epub.identifier"] = parsed.identifier }
         let book = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: url, name: parsed.title, author: parsed.author,
-                             kind: parsed.format.rawValue.uppercased())
+                             kind: parsed.format.rawValue.uppercased(), variables: variables)
         let folder = Self.localFolder(book)
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -385,8 +390,25 @@ public actor NovelBooks {
         }
         try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
 
+        // Illustrations live beside the chapter JSON so the reader can draw them offline, and so clearing the
+        // network cache never removes them. One folder per book, shared by all its chapters.
+        let imageFolder = folder.appendingPathComponent("Images", isDirectory: true)
+        if !parsed.images.isEmpty { try? manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
+        // One picture in memory at a time: read from the book file, written, let go (#6931).
+        var written = Set<String>()
+        for image in parsed.images where !written.contains(image.file) {
+            written.insert(image.file)
+            autoreleasepool {
+                guard let bytes = parsed.imageData(image) else { return }
+                try? bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
+            }
+        }
+
         for (index, chapter) in parsed.chapters.enumerated() {
-            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs)
+            let refs = chapter.images.map {
+                NovelContentImage(file: $0.file, source: $0.source, alt: $0.alt)
+            }
+            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs, images: refs.isEmpty ? nil : refs)
             if let data = try? JSONEncoder().encode(content) {
                 try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
             }
@@ -596,5 +618,16 @@ public actor NovelBooks {
     private static func size(of folder: URL) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+}
+
+extension NovelLibrary {
+    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
+    /// are accepted, so a crafted content file can't point outside the local copy.
+    public static func imageData(_ book: NovelBook, file: String) -> Data? {
+        guard isLocal(book), !file.isEmpty,
+              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
+        let url = NovelBooks.localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
+        return try? Data(contentsOf: url)
     }
 }
