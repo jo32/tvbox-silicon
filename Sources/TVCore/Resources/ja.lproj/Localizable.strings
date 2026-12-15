@@ -4094,3 +4094,4 @@
 "%@ comes from your Yingxia account and can't be set here." = "%@ は映匣アカウントから来るため、ここでは設定できません。";
 "Start Muted" = "開始時にミュート";
 "Two Columns" = "2列";
+"Turn Off Sources That Sign In" = "ログインが必要なソースをオフにする";
