@@ -2079,8 +2079,8 @@ import TVCore
                         SourceTitleMatch.candidates(result.page?.videos ?? [], site: result.site, wanted: wanted)
                     }, sourceOrder: order)
                     .filter { $0.laterSeason == nil && $0.year != .other && sourceFallback.allows($0.site.key)
-                                && !leftOutOfSearch($0.site, origin: config.origin)
-                            && !AudioSources.isCandidate($0.site, origin: config.origin)
+                        && !leftOutOfSearch($0.site, origin: config.origin)
+                        && !AudioSources.isCandidate($0.site, origin: config.origin)
                         }
             }
             let settled = !search.busy || Date() >= deadline
