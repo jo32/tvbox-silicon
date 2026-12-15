@@ -2390,6 +2390,8 @@ private struct DiscoverLayoutEditor: View {
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
+    /// Whether the movies starred here also show on the Favorites page (#6854); off by default.
+    @StoredSetting("favorites.discoverMovies") private var moviesInFavorites = false
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -2410,6 +2412,15 @@ private struct DiscoverLayoutEditor: View {
                     .accessibilityIdentifier("discover.layout.autoSearchSources")
             } footer: {
                 Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
+            }
+            Section {
+                Toggle(L10n.text("Show Favorite Movies in Favorites"), isOn: $moviesInFavorites)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.moviesInFavorites")
+            } footer: {
+                Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
             }
             Section {
                 ForEach(shelves) { section in

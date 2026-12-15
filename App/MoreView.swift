@@ -195,6 +195,8 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
+    @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
     static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -315,8 +317,8 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
-        // The starred Discover movies count too: they are on the Favorites page now (#6854).
-        case .favorites: store.visibleFavorites.count + store.followedTitles.titles.count
+        // The starred Discover movies count too while they show on the Favorites page (#6854).
+        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
         case .downloads:
             // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
             // show only videos, so a cache holding just one downloaded song read as 0 (#6195).
