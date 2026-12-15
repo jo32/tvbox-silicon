@@ -4,6 +4,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { fetchBytes, takeCredentials, redact } from '../src/fetch.mjs';
 import { perform } from '../src/device/scripthttp.mjs';
+import { download } from '../src/download.mjs';
 
 // Obviously fake login, as a Xiaoya subscription address carries it (#1180).
 const USER = 'xiaoya-user', PASS = 'fake-pass-123';
@@ -76,4 +77,12 @@ test('script http sends the address login, drops it cross-origin, and never echo
     assert.equal(away.content, 'elsewhere');
     assert.deepEqual(other.seen, [{ path: '/landed', authorization: null }]);
     assert.equal(seen.filter(r => r.authorization === BASIC).length, 2);
+});
+
+test('a failed spider download never repeats the password', async t => {
+    const { base } = await server(t, (req, res) => { res.writeHead(404).end('not found'); });
+    const failure = await download(new URL(`${base.replace('http://', `http://${USER}:${PASS}@`)}/missing.js`)).catch(e => e);
+    assert.ok(failure instanceof Error);
+    assert.ok(!failure.message.includes(PASS), failure.message);
+    assert.ok(failure.message.includes('/missing.js'), failure.message);
 });

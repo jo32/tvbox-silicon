@@ -10,7 +10,7 @@ import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { layout, dataDir, ensureDir } from '../paths.mjs';
-import { fetchBytes } from '../fetch.mjs';
+import { fetchBytes, redact } from '../fetch.mjs';
 import { kindOf, scriptURL, pluginURL, pluginExtension, stableJSON } from '../subscription.mjs';
 import { HostSession, Failure, decode, stageOf, track } from '../session.mjs';
 import { QuickJSCaller } from './quickjs.mjs';
@@ -40,7 +40,7 @@ export async function createAppleCaller(context) {
 
 async function download(url) {
     try { return (await fetchBytes(url, { timeout: 60000 })).data; }
-    catch (error) { throw new Failure(`download failed: ${url.href}: ${error.message}`); }
+    catch (error) { throw new Failure(`download failed: ${redact(url)}: ${error.message}`); }
 }
 
 // Python: the app's interpreter imports host.py and calls handle(json); 140 s per request (EmbeddedPythonHost).
@@ -56,7 +56,7 @@ class PythonCaller {
         if (!L.python) throw new Failure('the Python runtime is missing (run `yingxia doctor`)');
         const url = scriptURL(this.site, this.origin);
         const data = await download(url);
-        if (/^\s*<(!doctype|html)/i.test(data.subarray(0, 512).toString())) throw new Failure(`${url.href} is a web page, not a Python spider`);
+        if (/^\s*<(!doctype|html)/i.test(data.subarray(0, 512).toString())) throw new Failure(`${redact(url)} is a web page, not a Python spider`);
         const root = ensureDir(path.join(dataDir(), 'ios-python'));
         const identity = sha(`${url.href}\n${this.site.key}\n${this.site.api}\n${this.origin.href}\n${stableJSON(this.site)}`);
         const digest = sha(data);
