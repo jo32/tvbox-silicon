@@ -1250,7 +1250,9 @@ import TVCore
                       apply: { history.adopt($0.map(\.value)) })
         sync.register("subscriptions", current: { [weak self] in self?.syncedSubscriptions ?? [:] }, apply: { [weak self] in self?.adoptSubscriptions($0) })
         // After the list, so a file arrives in the same merge as the subscription that names it (#1235).
-        sync.register("importedFiles", current: { [weak self] in ImportedFiles.syncedTexts(for: self?.subscriptions.map(\.address) ?? []) },
+        // Files take what the other kinds leave of iCloud's room, from 160 KB up to 512 KB compressed.
+        sync.register("importedFiles", limit: ImportedFiles.largestSyncBudget + 64 * 1024,
+                      current: { [weak self] in self?.syncedImportedFiles ?? [:] },
                       apply: { [weak self] items in
                           guard ImportedFiles.adopt(Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })) else { return }
                           Task { await self?.restoreSubscriptionWhenIdle() }
@@ -1346,6 +1348,13 @@ import TVCore
                 MainActor.assumeIsolated { for key in keys { self?.cloudSync?.changed(key) } }
             }
         }
+    }
+    /// The imported files' budget in iCloud now: what the other kinds leave of its room.
+    var importedFilesSyncBudget: Int {
+        ImportedFiles.syncBudget(room: cloudSync?.room(for: "importedFiles"))
+    }
+    private var syncedImportedFiles: [String: String] {
+        ImportedFiles.syncedTexts(for: subscriptions.map(\.address), budget: importedFilesSyncBudget)
     }
     private var syncedSubscriptions: [String: SyncedSubscription] {
         Dictionary(subscriptions.enumerated().map { ($0.element.address, SyncedSubscription(entry: $0.element, rank: $0.offset)) },

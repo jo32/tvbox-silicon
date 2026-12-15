@@ -25,7 +25,7 @@ Point the source's "api" at the new file; nothing else in the subscription chang
   --check               show what private scripts hold (language, key) without encrypting
 
 With --subscription, local .py/.js files are sealed beside the output subscription (or in --out-dir), and remote
-script addresses are downloaded and sealed there too; native, JAR, CatPaw and already-private sources are left out.
+script addresses are downloaded and sealed there too; native, JAR, CatPaw, Venera and already-private sources are left out.
 Upload the encrypted files with the new subscription; keep the plain sources, since a private script can't be opened
 again. Test the plain files first (yingxia run, yingxia check): the CLI can't run private scripts.
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
@@ -112,6 +112,12 @@ async function encryptSubscription(options, keyId) {
         const data = source.url.protocol === 'file:'
             ? fs.readFileSync(fileURLToPath(source.url))
             : await download(source.url);
+        // A Venera comic source and a CatPaw bundle both look like a JavaScript spider by address, but neither
+        // is one: the docs promise they are left unchanged, so the text decides before anything is sealed.
+        if (sniffRuntime(data) === 'comic' || data.includes('catServerFactory')) {
+            skipped.push(String(site.key ?? site.name ?? '?'));
+            continue;
+        }
         let language = source.language;
         if (!language) {
             // An address with no file suffix can still be a spider; let the source text decide (#4703's sniffing).

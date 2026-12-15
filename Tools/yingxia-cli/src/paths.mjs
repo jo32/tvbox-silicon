@@ -83,9 +83,12 @@ function checkoutLayout(repo) {
 }
 
 function commonFolder(paths) {
+    // Every path here is a folder (the repo root, interpreter folders), so all of its
+    // segments may be common. Treating the first as a file dropped the repo root's last
+    // segment and made RESOURCES the repo's parent, readable in full by the sandbox.
     const split = paths.map(p => path.resolve(p).split(path.sep));
     const common = [];
-    for (let i = 0; split.every(parts => i < parts.length - 1 && parts[i] === split[0][i]); i++) common.push(split[0][i]);
+    for (let i = 0; split.every(parts => i < parts.length && parts[i] === split[0][i]); i++) common.push(split[0][i]);
     return common.join(path.sep) || path.sep;
 }
 
