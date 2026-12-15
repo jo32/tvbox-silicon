@@ -1,6 +1,8 @@
 import Foundation
 import CoreFoundation
-#if canImport(PDFKit)
+// The tvOS SDK has a PDFKit stub, so canImport is true there, but Apple TVs don't have the framework: linking it
+// made 1.8.52 (91) quit at launch on every Apple TV (dyld "Library not loaded: PDFKit").
+#if canImport(PDFKit) && !os(tvOS)
 import PDFKit
 #endif
 
@@ -452,7 +454,7 @@ public enum NovelLocalBook {
 
     /// PDFKit is available on iOS and macOS but not tvOS, so the format is only imported where it exists.
     static func parsePdf(name: String, data: Data) throws -> ParsedBook {
-        #if canImport(PDFKit)
+        #if canImport(PDFKit) && !os(tvOS)
         guard let document = PDFDocument(data: data) else { throw Failure.damaged }
         if document.isEncrypted { throw Failure.encrypted }
         let count = document.pageCount

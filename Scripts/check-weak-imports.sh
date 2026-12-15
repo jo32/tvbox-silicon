@@ -15,5 +15,15 @@ for bin in "$@"; do
     echo "Add a copy of Sources/TVCore/DateComparison.swift to the Swift module that compares dates." >&2
     status=1
   fi
+  # The tvOS SDK has stubs for frameworks that Apple TVs don't have (PDFKit): canImport passes and the build links,
+  # then dyld stops the app at launch on every Apple TV (1.8.52 (91), Sources/TVCore/NovelLocalBook.swift).
+  if xcrun vtool -show-build "$bin" 2>/dev/null | grep -q 'platform TVOS'; then
+    missing=$(xcrun dyld_info -linked_dylibs "$bin" | grep -E '/System/Library/Frameworks/(PDFKit)\.framework/' || true)
+    if [ -n "$missing" ]; then
+      echo "$missing" >&2
+      echo "$bin links a framework Apple TVs don't have (crash at launch). Guard its import with !os(tvOS)." >&2
+      status=1
+    fi
+  fi
 done
 exit $status

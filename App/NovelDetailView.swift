@@ -569,6 +569,9 @@ extension View {
         #else
         buttonStyle(.plain)
             .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // The whole card takes the tap, not just the name on it (#6974): the glass is on the button, so the
+            // hit shape has to be stated after it, as the episode cells state theirs.
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         #endif
     }
 }
