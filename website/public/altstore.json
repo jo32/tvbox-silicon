@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.53",
+          "buildVersion": "92",
+          "date": "2026-12-16",
+          "localizedDescription": "• 新增 AetherEngine 播放内核\n• 积分排行榜\n• 所有版本都能通过 Apple 登录\n• 画中画保留字幕和弹幕\n• 发现、收藏和观看记录\n• 播放器、直播和搜索\n• 音乐和小说\n• 其他修复\n\n• AetherEngine Joins the Player Engines\n• Points Leaderboard\n• Sign in with Apple Everywhere\n• Picture in Picture Keeps Subtitles\n• Discover, Favorites and History\n• Player, Live TV and Search\n• Music and Novels\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.53/Yingxia-1.8.53-ios.ipa",
+          "size": 247477722,
+          "sha256": "fb5748097bbda1ee6dfa51d232e2500d953f15266b2247796f31b2cdea74a170",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.52",
           "buildVersion": "91",
           "date": "2026-12-15",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.49/Yingxia-1.8.49-ios.ipa",
           "size": 217172139,
           "sha256": "3738f467ee8cd95800be6143def8d5de91d84787563d4c52636ce65e600ee420",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.48",
-          "buildVersion": "87",
-          "date": "2026-12-12",
-          "localizedDescription": "• 映匣热播\n• 控件排成一行\n• 片源更好管理\n• 网盘登录由你掌控\n• 音乐随机播放\n• 其他修复\n\n• Popular on Yingxia\n• Controls in One Row\n• Tidier Sources\n• Your Drive Sign-ins Stay Yours\n• Shuffle in Music\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-ios.ipa",
-          "size": 216699123,
-          "sha256": "01eb6f96cbe0420e5ca7551f5b4dfb5958c57caaf68be70ae2784a53dc2c8841",
           "minOSVersion": "17.0"
         }
       ],
