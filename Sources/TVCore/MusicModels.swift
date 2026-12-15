@@ -289,6 +289,21 @@ public struct MusicAttempt: Identifiable, Hashable, Sendable {
     public init(candidate: MusicCandidate, outcome: Outcome, seconds: Double) {
         self.candidate = candidate; self.outcome = outcome; self.seconds = seconds
     }
+
+    /// One line naming the channel and why it failed (#6969), so a failure says which channel
+    /// broke and whether it was the network, a key, or an answer the app could not read.
+    public var failureLine: String? {
+        switch outcome {
+        case .failed(let error), .skipped(let error): candidate.name + ": " + error.localizedDescription
+        case .playable: nil
+        }
+    }
+
+    /// Every failed channel, one per line; nil when none failed.
+    public static func failureSummary(_ attempts: [MusicAttempt]) -> String? {
+        let lines = attempts.compactMap(\.failureLine)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
 }
 
 /// The channel chosen for a track and why, with what is left to fall back on.

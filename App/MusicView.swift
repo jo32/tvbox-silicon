@@ -906,7 +906,10 @@ struct MusicCollectionLikeButton: View {
 
 struct MusicCollectionRow: View {
     let collection: MusicCollection
-    /// In Recently Played: takes this album or playlist out of it, from the row's menu.
+    /// In Liked Albums & Playlists: moves it to the top, from the row's menu (#6938).
+    var moveToTop: (() -> Void)?
+    /// In Recently Played: takes this album or playlist out of it, from the row's menu. Last, so its callers can
+    /// pass it as a trailing closure.
     var removeFromHistory: (() -> Void)?
 
     var body: some View {
@@ -929,6 +932,9 @@ struct MusicCollectionRow: View {
         // On Apple TV, a long press.
         .contextMenu {
             MusicCollectionLikeButton(collection: collection)
+            if let moveToTop {
+                Button(action: moveToTop) { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
+            }
             if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
         }
     }
@@ -967,7 +973,7 @@ struct MusicLikedCollectionsView: View {
     static var title: String { L10n.text("Liked Albums & Playlists") }
 
     var body: some View {
-        let collections = store.favorites.musicCollections
+        let collections = store.favorites.orderedMusicCollections
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
@@ -980,7 +986,11 @@ struct MusicLikedCollectionsView: View {
                     EmptyResults(symbol: "heart", title: L10n.text("No Liked Albums or Playlists"),
                                  message: L10n.text("Like an album or playlist on its page, and it waits here."))
                 }
-                ForEach(collections) { MusicCollectionRow(collection: $0) }
+                ForEach(collections) { collection in
+                    // The one at the top has nowhere to move.
+                    MusicCollectionRow(collection: collection,
+                                       moveToTop: collection.id == collections.first?.id ? nil : { withAnimation(.smooth) { store.favorites.moveMusicCollectionToTop(collection) } })
+                }
             }
             .glassRowInsets()
             .pageContainer()
