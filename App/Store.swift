@@ -222,9 +222,16 @@ import TVCore
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
         didSet {
+            // RSS moved into Sources: a launch page set to it (or the assistant setting it) opens on Sources.
+            if launchSection == .rss { launchSection = .sites }
             if let value = launchSection { defaults.set(value.rawValue, forKey: "launchSection") }
             else { defaults.removeObject(forKey: "launchSection") }
         }
+    }
+    /// A saved launch page: RSS, a section until it moved into Sources, opens on Sources.
+    static func savedLaunchSection(_ raw: String?) -> AppSection? {
+        let section = AppSection(rawValue: raw ?? "")
+        return section == .rss ? .sites : section
     }
     /// Where the app opens: the launch page, unless it is hidden now (Music before extras, Manga or Novels with no
     /// list), which would open on a tab that isn't there.
@@ -250,14 +257,15 @@ import TVCore
         currentProfileUnlocksExtras || otherProfileUnlocksExtras
     }
     /// Sections kept out of the tab bar and sidebar until then; Manga while no Venera comic source list
-    /// is subscribed, RSS while no feed is (each is added with Add Subscription, like any other).
+    /// is subscribed (added with Add Subscription, like any other).
     var hiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
         var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
-        if FeedStore.shared.feeds.isEmpty { hidden.append(.rss) }
+        // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
+        hidden.append(.rss)
         return hidden
     }
     /// The open profile's defaults: the main defaults for the main profile.
@@ -397,7 +405,7 @@ import TVCore
         playbackHistory = library.history
         profileFolder = library.folder
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
-        launchSection = AppSection(rawValue: library.defaults.string(forKey: "launchSection") ?? "")
+        launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
@@ -557,7 +565,7 @@ import TVCore
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
         rememberSiteLists("")
         loadSubscriptions(resetting: true)
-        launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
+        launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
         section = openingSection
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
@@ -1242,7 +1250,9 @@ import TVCore
                       apply: { history.adopt($0.map(\.value)) })
         sync.register("subscriptions", current: { [weak self] in self?.syncedSubscriptions ?? [:] }, apply: { [weak self] in self?.adoptSubscriptions($0) })
         // After the list, so a file arrives in the same merge as the subscription that names it (#1235).
-        sync.register("importedFiles", current: { [weak self] in ImportedFiles.syncedTexts(for: self?.subscriptions.map(\.address) ?? []) },
+        // Files take what the other kinds leave of iCloud's room, from 160 KB up to 512 KB compressed.
+        sync.register("importedFiles", limit: ImportedFiles.largestSyncBudget + 64 * 1024,
+                      current: { [weak self] in self?.syncedImportedFiles ?? [:] },
                       apply: { [weak self] items in
                           guard ImportedFiles.adopt(Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })) else { return }
                           Task { await self?.restoreSubscriptionWhenIdle() }
@@ -1338,6 +1348,13 @@ import TVCore
                 MainActor.assumeIsolated { for key in keys { self?.cloudSync?.changed(key) } }
             }
         }
+    }
+    /// The imported files' budget in iCloud now: what the other kinds leave of its room.
+    var importedFilesSyncBudget: Int {
+        ImportedFiles.syncBudget(room: cloudSync?.room(for: "importedFiles"))
+    }
+    private var syncedImportedFiles: [String: String] {
+        ImportedFiles.syncedTexts(for: subscriptions.map(\.address), budget: importedFilesSyncBudget)
     }
     private var syncedSubscriptions: [String: SyncedSubscription] {
         Dictionary(subscriptions.enumerated().map { ($0.element.address, SyncedSubscription(entry: $0.element, rank: $0.offset)) },
@@ -1502,7 +1519,7 @@ import TVCore
                 precacheSize = defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, defaults.integer(forKey: "precacheNextMegabytes"))
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
-                launchSection = AppSection(rawValue: defaults.string(forKey: "launchSection") ?? "")
+                launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
             } else {
                 let library = storedLibrary(target)
                 let next = library.restore(backup, subscriptions: BackupLibrary.savedSubscriptions(library.defaults), mode: mode)

@@ -489,6 +489,9 @@ import CoreAudio
     private func releaseSound() {
         guard soundHeld else { return }
         soundHeld = false
+        // A hold starts only on a player that is not muted (`holdSound`), so un-muting returns it to how it was. A
+        // video that starts muted (#6137) takes no hold; turning Start Muted into the release would mute a viewer who
+        // had un-muted it, at the next wait.
         player.isMuted = false
         Diagnostics.shared.record(.info, "player", "sound back muted=\(player.isMuted)")
     }
@@ -1876,6 +1879,8 @@ import CoreAudio
         #endif
         player.volume = PlaybackSession.storedVolume()
         volume = player.volume
+        // Start Muted (#6137): before the first frame plays, so nothing is heard even for a moment.
+        if PlayerStartMuted.isOn { player.isMuted = true }
         // An episode ends paused on its last frame; only a queued next episode makes the queue move on.
         player.actionAtItemEnd = .pause
         #if DEBUG

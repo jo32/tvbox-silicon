@@ -428,7 +428,12 @@ async function call(spider, params) {
     else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
     else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }
     else { method = 'home'; args = [true]; }
-    if (typeof spider[method] !== 'function') throw new Error(`The script does not implement ${method}`);
+    if (typeof spider[method] !== 'function') {
+        // A spider without `search` has nothing to find there, as on FongMi and in CatVod's Spider, whose searchContent
+        // returns nothing by default. Thrown, it made every global search list the source as failed and report it.
+        if (method === 'search') return { result: JSON.stringify({ list: [] }) };
+        throw new Error(`The script does not implement ${method}`);
+    }
     let result = await spider[method](...args);
     if (result == null || result === '') {
         if (lastFailure) throw lastFailure;

@@ -355,6 +355,7 @@
 		67E6A7CC3D496FB46C963AC7 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */; };
 		680802EFEFE0C8D1CB521F1D /* SourceFolderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C2D01E8E74277AFB47F802 /* SourceFolderViews.swift */; };
 		681294486ABCC5B8DE208916 /* LibraryTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA2AE335DA91CFDC3903E4B /* LibraryTools.swift */; };
+		68230541C89329881739D8D6 /* PlayerStartMuted.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */; };
 		684FEC879B1015867D8DC8AD /* GLBModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA73A673CBF3D598856CE99 /* GLBModel.swift */; };
 		688C3311D6737088C2703EC4 /* MusicSongPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC43421CD9C5C23AE1C44EF3 /* MusicSongPicker.swift */; };
 		68952BF47707079971D26F5A /* DiscoverDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28110209CF4DBB819A2F3C74 /* DiscoverDetailView.swift */; };
@@ -657,6 +658,7 @@
 		C1D117E0C1C2C735F7170EB9 /* StoredSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */; };
 		C1FCEDA6E6F2138B13A8E200 /* TopShelfPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */; };
 		C205444953E700EF5D4FBFA4 /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
+		C214387979EA6BD86FA9EE07 /* PlayerStartMuted.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */; };
 		C26BEC41A54BDE0ECCA1FB06 /* YingxiaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618E0CD63EB6D40C633B3BEB /* YingxiaWidgets.swift */; };
 		C346F634AB0A855E298A759D /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
 		C4230931999A94E1CD38F103 /* MusicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB59D963ECABD8537B7F95D /* MusicSoundView.swift */; };
@@ -783,6 +785,7 @@
 		ED3BFF07859A99C455624644 /* DanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5737402EC96F0FBF79243E /* DanmakuView.swift */; };
 		EDD3261631B6FBC08D941C71 /* MediaBadgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */; };
 		EE40CAB25587252D370219D3 /* PlaybackHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334B106CCFB47B5E27376A16 /* PlaybackHistoryView.swift */; };
+		EE5B301A928B110F040A5F62 /* PlayerStartMuted.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */; };
 		EE69AE0800A8DAB7450170D3 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559683A9A4BDFA11A4A9FE67 /* FeedbackView.swift */; };
 		EF0B1C626478D79D1B6486D7 /* PlaybackWaitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57642E0B8E9377FD57BC9D7F /* PlaybackWaitView.swift */; };
 		EFDD67F1D0792DC8D2C52B58 /* FollowNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95DB1AA366B7EA9EAC5D9590 /* FollowNotifications.swift */; };
@@ -1155,6 +1158,7 @@
 		D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliCastController.swift; sourceTree = "<group>"; };
 		D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelDetailView.swift; sourceTree = "<group>"; };
 		D7F15799E2A2FB8B88DCF8E4 /* MusicPlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlaybackSession.swift; sourceTree = "<group>"; };
+		D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerStartMuted.swift; sourceTree = "<group>"; };
 		D9F4275BE17F472757F36B9C /* MusicOwnSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicOwnSettings.swift; sourceTree = "<group>"; };
 		DAA73A673CBF3D598856CE99 /* GLBModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLBModel.swift; sourceTree = "<group>"; };
 		DB900D01D10F44A858FB96D1 /* StateViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateViews.swift; sourceTree = "<group>"; };
@@ -1451,6 +1455,7 @@
 				4764F84335D39C05AED00CE9 /* PlayerChannels.swift */,
 				6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */,
 				994C4728439BDA70B59404A5 /* PlayerSources.swift */,
+				D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */,
 				8CB1FA4BB4990588B428781E /* PlayerView.swift */,
 				226C6E62CA6E50C8609C1EF3 /* PlayOn.swift */,
 				16A2EAC1E601E2806E5CD63D /* PlexLinkView.swift */,
@@ -2473,6 +2478,7 @@
 				B60CAF5EDCF535BBCFB484FF /* PlayerChannels.swift in Sources */,
 				ACA5E3296CAC1496D0C5606B /* PlayerEpisodes.swift in Sources */,
 				71706A6B82B42136A797795B /* PlayerSources.swift in Sources */,
+				EE5B301A928B110F040A5F62 /* PlayerStartMuted.swift in Sources */,
 				FDA61F14FE9C263521D69DD7 /* PlayerView.swift in Sources */,
 				BD84AE79257BFD796DC69D08 /* PlexLinkView.swift in Sources */,
 				85586B8E5EBB58EE523F9FCE /* PluginSignInView.swift in Sources */,
@@ -2753,6 +2759,7 @@
 				5A4FC0AD480850C4C4570694 /* PlayerChannels.swift in Sources */,
 				7142A1BCD94E8F10E0C623B5 /* PlayerEpisodes.swift in Sources */,
 				57715A1AE066F39B7AC82999 /* PlayerSources.swift in Sources */,
+				C214387979EA6BD86FA9EE07 /* PlayerStartMuted.swift in Sources */,
 				97DFD3224F5E543A2BE6EDE0 /* PlayerView.swift in Sources */,
 				D384C72655F00879B44090FC /* PlexLinkView.swift in Sources */,
 				2158BE026F2A22702C9A2890 /* PluginSignInView.swift in Sources */,
@@ -2996,6 +3003,7 @@
 				57AD4A892698CD195F736933 /* PlayerChannels.swift in Sources */,
 				5CAE176F68875F1B290E66AA /* PlayerEpisodes.swift in Sources */,
 				964961BF003F18D540118467 /* PlayerSources.swift in Sources */,
+				68230541C89329881739D8D6 /* PlayerStartMuted.swift in Sources */,
 				C5E9C8C7F693011882FC1F22 /* PlayerView.swift in Sources */,
 				469F3E62517B026D7ED8FCB6 /* PlexLinkView.swift in Sources */,
 				9A75F15C645F052034EA6926 /* PluginSignInView.swift in Sources */,
@@ -3171,7 +3179,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 90;
+				CURRENT_PROJECT_VERSION = 91;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -3197,7 +3205,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.8.51;
+				MARKETING_VERSION = 1.8.52;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -3449,7 +3457,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 90;
+				CURRENT_PROJECT_VERSION = 91;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -3469,7 +3477,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.8.51;
+				MARKETING_VERSION = 1.8.52;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-dynamic-actor-isolation";

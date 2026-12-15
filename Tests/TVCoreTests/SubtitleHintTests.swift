@@ -56,6 +56,35 @@ import Testing
         #expect(json.contains(#""movieHash":"0123456789abcdef""#) && json.contains(#""tmdbID":1234"#))
     }
 
+    @Test func theHintTakesTMDBNamesAndIMDbFromTheAnswer() throws {
+        let json = #"""
+        {"mediaType":"tv","id":1234,"imdbID":"tt1234567","name":"庆余年","originalName":"Joy of Life",
+         "tagline":"","overview":"","year":2019,"genres":[],"voteCount":0,"countries":[],"cast":[],
+         "crew":[],"networks":[],"seasons":[],"season":null,"otherNames":["庆余年","Qing Yu Nian"],
+         "link":"https://www.themoviedb.org/tv/1234"}
+        """#
+        let details = try JSONDecoder().decode(TMDBMatch.Details.self, from: Data(json.utf8))
+        let match = TMDBMatch.Match(mediaType: .tv, id: 1_234, season: 1, numbering: .season, offset: nil, confidence: 1, unmatched: "")
+        let answer = TMDBMatch.Answer(status: .matched, match: match, season: 1, numbering: .season, unmatched: "", candidates: [], details: details)
+        // The source calls it something else and gives no year.
+        let hint = SubtitleHint(title: "庆余年第一季", season: 1, episode: 3, languages: ["zh-Hans"]).matched(answer)
+        #expect(hint.tmdbID == 1_234 && hint.imdbID == "tt1234567" && hint.year == 2019)
+        #expect(hint.titles == ["庆余年", "Joy of Life", "Qing Yu Nian"])
+        // Sources are handed the names, for their by-name fallbacks.
+        #expect(SubtitleScriptProvider.json(hint).contains(#""titles":["庆余年","Joy of Life","Qing Yu Nian"]"#))
+        // Details of another work contribute nothing.
+        let other = TMDBMatch.Answer(status: .matched, match: match, season: 1, numbering: .season, unmatched: "",
+                                     candidates: [], details: try JSONDecoder().decode(TMDBMatch.Details.self, from: Data(json.replacingOccurrences(of: "\"id\":1234", with: "\"id\":99").utf8)))
+        let bare = SubtitleHint(title: "庆余年", languages: ["zh-Hans"]).matched(other)
+        #expect(bare.tmdbID == 1_234 && bare.imdbID == nil && bare.titles.isEmpty)
+        // A result naming the work as TMDB does ranks with the TMDB reason, Chinese spacing aside.
+        let named = SubtitleCandidate(provider: "a", key: "1", title: "Joy.of.Life.S01E03.chs.ass", language: "zh-Hans", episode: 3)
+        let scored = try #require(SubtitleSearch.score(named, hint: hint))
+        #expect(scored.reasons.contains(.tmdb))
+        let unrelated = SubtitleCandidate(provider: "a", key: "2", title: "Other.Show.S01E03.chs.ass", language: "zh-Hans", episode: 3)
+        #expect(SubtitleSearch.score(unrelated, hint: hint)?.reasons.contains(.tmdb) == false)
+    }
+
     @Test func aCloudFilesFolderOffersItsSubtitleFiles() throws {
         let files = [CloudFile(id: "f1", name: "Show.S01E01.mkv", isFolder: false), CloudFile(id: "f2", name: "Show.S01E02.mkv", isFolder: false),
                      CloudFile(id: "s1", name: "Show.S01E01.chs.srt", isFolder: false), CloudFile(id: "s2", name: "Show.S01E02.chs.ass", isFolder: false),

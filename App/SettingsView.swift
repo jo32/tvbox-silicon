@@ -549,6 +549,15 @@ private enum FormMetrics {
 /// Settings rows use. A symbol missing here keeps the SF Symbol. Made from build/sm/kubai/settings-map.py.
 enum KubaiSymbols {
     static let settings: [String: String] = [
+        // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
+        "speaker.slash.fill": "k-volume-off-orange",
+        "play.rectangle.on.rectangle.fill": "k-skip-forward-red",
+        "character.textbox": "k-file-code-blue",
+        "note.text": "k-sticky-note-gray",
+        "doc.fill": "k-file-plus-orange",
+        "music.note.list": "k-music-pink",
+        "power": "k-power-green",
+        "checklist": "k-list-checks-purple",
         "123.rectangle.fill": "k-hash-indigo",
         "4k.tv.fill": "k-tv-star-orange",
         "airplane": "k-plane-amber",
@@ -1228,16 +1237,7 @@ struct FormSettingsView: View {
             #if !os(iOS)
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
-                Section {
-                    Toggle(isOn: $syncsWithICloud) {
-                        FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
-                    }
-                    .settingsSwitch()
-                    .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
-                    .settingsAnchor(.iCloudSync)
-                } footer: {
-                    Text(SettingsNote.iCloud)
-                }
+                ICloudSyncSection(anchored: true)
                 // Next to the other sync: what's watched, checked in on Trakt (#2957). Builds without a Trakt app ID
                 // used to hide the entry entirely; it now shows greyed out with why, instead of vanishing (#3116).
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
@@ -2360,6 +2360,8 @@ private extension FormSettingsView {
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
             keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("startMuted"), title: L10n.text("Start Muted"), section: secPlayback,
+            keywords: ["mute", "muted", "silent", "sound", "volume", "静音", "无声", "声音", "音量"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
             subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."),
             keywords: ["controls", "style", "glass", "liquid glass", "classic", "theme", "控件", "样式", "玻璃", "液态玻璃", "经典", "主题"])
@@ -2373,6 +2375,8 @@ private extension FormSettingsView {
             keywords: ["quality", "resolution", "original", "proxy", "清晰度", "画质", "原画", "代理"])
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
+        add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
+            keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
@@ -2636,6 +2640,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
@@ -2656,6 +2661,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -2781,13 +2787,20 @@ struct PlaybackSettingsView: View {
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
-                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page.")) {
+                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                     Toggle(isOn: $autoPlays) {
                         FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
+                    Toggle(isOn: $autoPlaysSeries) {
+                        FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
+                    }
+                    .settingsSwitch()
+                    .disabled(!autoPlays)
+                    .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                    .settingsAnchor(.playbackRow("autoPlaySeries"))
                     Toggle(isOn: $startsFullScreen) {
                         FormLabel(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: L10n.text("Start in Full Screen"))
                     }
@@ -2798,13 +2811,20 @@ struct PlaybackSettingsView: View {
             }
             else if WatchPage.autoPlaysOnPad {
                 // iPad's page opens the player full screen, so only Play Automatically applies (#1168).
-                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.")) {
+                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                     Toggle(isOn: $autoPlays) {
                         FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
+                    Toggle(isOn: $autoPlaysSeries) {
+                        FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
+                    }
+                    .settingsSwitch()
+                    .disabled(!autoPlays)
+                    .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                    .settingsAnchor(.playbackRow("autoPlaySeries"))
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
@@ -2960,6 +2980,16 @@ struct PlaybackSettingsView: View {
                     SubtitleTranslationEnginePicker(showsNote: false)
                         .settingsAnchor(.playbackRow("translationEngine"))
                 }
+            }
+            // Start Muted (#6137): a video that begins with its sound off, for an office or a clip left playing.
+            SettingsGroup(title: L10n.text("Sound")) {
+                // Through @StoredSetting: a Binding over UserDefaults alone isn't observed, so the switch did not move.
+                Toggle(isOn: $startsMuted) {
+                    FormLabel(symbol: "speaker.slash.fill", tint: .orange, title: L10n.text("Start Muted"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.startMuted")
+                .settingsAnchor(.playbackRow("startMuted"))
             }
             if store.extrasUnlocked {
                 SettingsGroup(title: L10n.text("Danmaku"), footer: SettingsNote.danmaku) {
@@ -3271,9 +3301,12 @@ struct RatingSitesView: View {
 }
 #endif
 
-/// What Add from File offers: a subscription, an M3U / TXT live playlist, or one spider script.
+/// What Add from File offers: a subscription, an M3U / TXT live playlist, or one spider script. A private script
+/// (.yxjs / .yxpy) is named by extension as well: its type is declared in project.yml (#6840), and naming it here
+/// keeps a downloaded one selectable instead of greyed out as unknown data.
 enum SubscriptionFile {
     static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .data]
+        + ["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }
 }
 
 #if !os(tvOS)
@@ -3430,6 +3463,19 @@ struct SubscriptionDetailView: View {
                 else if let changeNotice { Text(changeNotice).foregroundStyle(.green) }
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
+            }
+            // A live subscription's playlists open their channels from here (#6580): after subscribing, watching meant
+            // a trip to the Live tab, which is not even on the tab bar when the viewer hid it.
+            if let lives = copy?.lives, !lives.isEmpty {
+                Section {
+                    ForEach(lives) { source in
+                        SettingsLinkRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name) {
+                            ChannelListView(source: source)
+                        }
+                    }
+                } header: {
+                    Text(L10n.text("Live Playlists"))
+                }
             }
             Section {
                 // Reload this list alone, keeping the others' copies (#2198).
@@ -4128,10 +4174,7 @@ struct TVSettingsView: View {
             AppLockSettingsSection()
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
-                TVSettingsSection(footer: L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")) {
-                    TVSettingsToggle(title: L10n.text("iCloud Sync"), isOn: $syncsWithICloud)
-                        .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
-                }
+                ICloudSyncSection()
                 // What's watched, checked in on Trakt (#2957). Only in builds with a Trakt app ID.
                 if Trakt.isAvailable {
                     TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
@@ -4562,6 +4605,14 @@ struct TVSubscriptionPage: View {
                 // Reload this list alone, keeping the others' copies (#2198).
                 TVSettingsAction(title: L10n.text("Refresh"), busy: store.importing) { Task { await store.refreshSubscription(current) } }
                     .disabled(store.importing || !current.enabled)
+            }
+            // A live subscription's playlists open their channels from here too (#6580).
+            if let lives = copy?.lives, !lives.isEmpty {
+                TVSettingsSection(title: L10n.text("Live Playlists")) {
+                    ForEach(lives) { source in
+                        TVSettingsLink(title: source.name) { ChannelListView(source: source) }
+                    }
+                }
             }
             // Apple TV has no Arrange Subscriptions (drag) and no source chips, so the order is set here (#1184).
             if store.subscriptions.count > 1 {
@@ -5193,3 +5244,101 @@ struct FollowAlertsSettingsGroup: View {
     }
 }
 #endif
+
+// MARK: iCloud Sync section
+
+/// The iCloud switch with Sync Now under it, alike on every platform: when this device last synced, a spinner while
+/// Sync Now runs, how much of iCloud's 1 MB the app uses, iCloud refusing, and imported files that don't go.
+struct ICloudSyncSection: View {
+    @Environment(Store.self) private var store
+    @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
+    /// Whether the switch is Settings search's iCloud target here (not on iPhone, where the dashboard tile is).
+    var anchored = false
+    @State private var used: Int?
+    @State private var unsynced: [String] = []
+
+    var body: some View {
+        SettingsGroup(footer: footer) {
+            #if os(tvOS)
+            switchRow
+            #else
+            if anchored { switchRow.settingsAnchor(.iCloudSync) } else { switchRow }
+            #endif
+            if syncsWithICloud, let sync = store.cloudSync {
+                syncNowRow(sync.status)
+            }
+        }
+        // Measured when shown, after each Sync Now and when the list changes, never on every redraw.
+        .task(id: "\(syncsWithICloud) \(store.cloudSync?.status.syncing == true) \(store.subscriptions.count)") { measure() }
+    }
+
+    @ViewBuilder private var switchRow: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("iCloud Sync"), isOn: $syncsWithICloud)
+            .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
+        #else
+        Toggle(isOn: $syncsWithICloud) {
+            FormLabel(symbol: "icloud.fill", tint: .blue, title: L10n.text("iCloud Sync"))
+        }
+        .settingsSwitch()
+        .onChange(of: syncsWithICloud) { _, on in store.cloudSync?.setEnabled(on) }
+        .accessibilityIdentifier("settings.iCloudSwitch")
+        #endif
+    }
+
+    @ViewBuilder private func syncNowRow(_ status: CloudSyncStatus) -> some View {
+        #if os(tvOS)
+        TVSettingsAction(title: L10n.text("Sync Now"), value: value(status), busy: status.syncing) { syncNow() }
+            .disabled(status.syncing)
+            .accessibilityIdentifier("settings.iCloudSyncNow")
+        #else
+        Button { syncNow() } label: {
+            BackupActionLabel(symbol: "arrow.triangle.2.circlepath", tint: .blue, title: L10n.text("Sync Now"),
+                              value: value(status), busy: status.syncing)
+        }
+        .formRowButton().tint(.primary).disabled(status.syncing)
+        .accessibilityIdentifier("settings.iCloudSyncNow")
+        #endif
+    }
+
+    private func value(_ status: CloudSyncStatus) -> String? {
+        status.syncing ? L10n.text("Syncing…") : status.lastSync.map(BackupNote.when)
+    }
+
+    private func syncNow() {
+        Task { await store.cloudSync?.syncNow() }
+    }
+
+    private func measure() {
+        guard syncsWithICloud, let sync = store.cloudSync else { used = nil; unsynced = []; return }
+        used = sync.usedBytes
+        unsynced = ImportedFiles.unsyncedNames(for: store.subscriptions.map(\.address), budget: store.importedFilesSyncBudget)
+    }
+
+    private var footer: String {
+        #if os(tvOS)
+        var lines = [L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")]
+        #else
+        var lines = [SettingsNote.iCloud]
+        #endif
+        if syncsWithICloud, let status = store.cloudSync?.status {
+            if status.unavailable {
+                lines.append(L10n.text("iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again."))
+            } else if status.full {
+                lines.append(L10n.text("The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it."))
+            }
+            if let used {
+                let formatter = ByteCountFormatter()
+                formatter.countStyle = .memory
+                formatter.allowsNonnumericFormatting = false  // "0 KB", not "Zero KB"
+                let size = { (bytes: Int) in formatter.string(fromByteCount: Int64(bytes)) }
+                lines.append(L10n.text("Using %@ of %@ in iCloud.", size(used), size(CloudSync.storeLimit)))
+            }
+            if !unsynced.isEmpty {
+                lines.append(L10n.text("Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.",
+                                       unsynced.joined(separator: ", ")))
+            }
+        }
+        return lines.joined(separator: "\n\n")
+    }
+}

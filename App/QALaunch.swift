@@ -278,7 +278,10 @@ enum QALaunch {
         let scrollDelay = UserDefaults.standard.double(forKey: "qaAutoScroll")
         if scrollDelay > 0 { Task { try? await Task.sleep(for: .seconds(scrollDelay)); QAScroller.shared.start() } }
         #endif
-        if let section { store.section = section }
+        // `-qaSection rss`: RSS lives on the Sources page, so Sources opens with RSS pushed, as its row there does.
+        if section == .rss {
+            Task { try? await AgentNavigator.push(Route { AnyView(FeedView()) }, in: .sites, store: store) }
+        } else if let section { store.section = section }
         if let page, page.hasPrefix("search:") {
             // Let the tab settle first: switching sections suspends a search that is already running.
             try? await Task.sleep(for: .seconds(2))

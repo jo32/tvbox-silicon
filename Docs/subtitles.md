@@ -133,7 +133,8 @@ const subtitleSource = {
 };
 ```
 
-- `hint` is `{ title, year, season, episode, imdbID, tmdbID, fileName, languages, movieHash, fileSize }`. The languages are BCP-47,
+- `hint` is `{ title, year, season, episode, imdbID, tmdbID, titles, fileName, languages, movieHash, fileSize }`.
+  `titles` is TMDB's other names for the work (localized, original, aliases) when matched (#6487). The languages are BCP-47,
   most wanted first.
 - `context` is `{ credentials, languages }`.
 - `candidate` is the result as the app keeps it. `key` is the source's `id`, and `token` is whatever the source
@@ -274,7 +275,11 @@ const subtitleSource = {
   its TMDB id, and for a series the season TMDB numbers it in (plus its episode offset). A film's hint drops season
   and episode. A series TMDB numbers across seasons (`absolute`) keeps the source's numbers. OpenSubtitles then
   searches by `tmdb_id` / `parent_tmdb_id`. A viewer's edit of the search is never overwritten.
-- **IMDb.** Not filled: the TMDB Worker's answer has no IMDb id. Adding `external_ids` to the Worker would.
+- **TMDB names and IMDb (#6487).** The hint also takes what the kept answer's details know: the IMDb id, the year
+  when the source gave none, and TMDB's names for the work (`titles`: localized, original, aliases). OpenSubtitles
+  falls back to searching by a TMDB name when its TMDB/IMDb id search finds nothing; Assrt, which searches by name
+  only, retries once under a TMDB name when the source's name finds nothing (only on empty, for its quota). A result
+  naming the work as TMDB does ranks higher (+25, tagged TMDB match).
 
 ### Support matrix additions
 

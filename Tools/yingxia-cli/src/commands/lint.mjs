@@ -53,7 +53,7 @@ export function lintScript(kind, text) {
 }
 
 export default async function lint(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json'] });
+    const { options, positional } = parse(argv, { boolean: ['json'], maxPositional: 1 });
     const sub = await openSubscription(positional[0]);
     const problems = [];
     const add = (level, where, message, extra = {}) => problems.push({ level, where, message, ...extra });

@@ -54,7 +54,7 @@ function episodeOf(name) {
 
 const subtitleSource = {
     manifest: {
-        schema: 1, id: 'assrt', name: '射手网 (Assrt)', version: '1', minimumHost: 1,
+        schema: 1, id: 'assrt', name: '射手网 (Assrt)', version: '2', minimumHost: 1,
         domains: ['assrt.net'],
         languages: ['zh-Hans', 'zh-Hant', 'en'],
         homepage: 'https://assrt.net/usercp.php',
@@ -67,10 +67,25 @@ const subtitleSource = {
         if (!byFile && hint.episode != null && /^[\x00-\x7f]+$/.test(q)) {
             q += ` S${String(hint.season ?? 1).padStart(2, '0')}E${String(hint.episode).padStart(2, '0')}`;
         }
-        // Assrt wants at least three characters.
-        if (q.trim().length < 3) q = q.trim().padEnd(3, ' ');
-        const response = await $http.get(api + '/sub/search', { query: { token: token(context), q, cnt: 15, pos: 0, is_file: byFile ? 1 : 0 } });
-        const answer = body(response, 'Assrt search');
+        const ask = async (text, isFile) => {
+            // Assrt wants at least three characters.
+            const query = text.trim().length < 3 ? text.trim().padEnd(3, ' ') : text;
+            const response = await $http.get(api + '/sub/search', { query: { token: token(context), q: query, cnt: 15, pos: 0, is_file: isFile ? 1 : 0 } });
+            return body(response, 'Assrt search');
+        };
+        let answer = await ask(q, byFile);
+        // Nothing under the source's name (#6487): one more try under a name TMDB knows the work by
+        // (its localized or original name), which uploads are often filed under. Only on empty, for the quota.
+        if (!(answer.sub?.subs || []).length) {
+            const alternate = (hint.titles || []).find(name => name && name.toLowerCase() !== String(hint.title || '').toLowerCase());
+            if (alternate) {
+                let retry = alternate;
+                if (hint.episode != null && /^[\x00-\x7f]+$/.test(retry)) {
+                    retry += ` S${String(hint.season ?? 1).padStart(2, '0')}E${String(hint.episode).padStart(2, '0')}`;
+                }
+                answer = await ask(retry, false);
+            }
+        }
         const wanted = hint.episode != null ? { season: hint.season ?? 1, episode: hint.episode } : null;
         return (answer.sub?.subs || []).map(sub => {
             const title = sub.videoname || sub.native_name || '';

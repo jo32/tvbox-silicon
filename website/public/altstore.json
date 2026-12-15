@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.52",
+          "buildVersion": "91",
+          "date": "2026-12-15",
+          "localizedDescription": "• 选择全局搜索要问哪些源\n• RSS 移入点播源\n• 菜单使用 Kubai 图标\n• 播放更顺畅\n• 直播与字幕\n• 点播源、选集与发现\n• 小说与音乐\n• 脚本与人机验证\n• 其他修复\n\n• Choose What Global Search Asks\n• RSS Moves into Sources\n• Kubai Icons in Menus\n• Smoother Playback\n• Live TV and Subtitles\n• Sources, Episodes and Discover\n• Novels and Music\n• Scripts and Human Checks\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.52/Yingxia-1.8.52-ios.ipa",
+          "size": 237041429,
+          "sha256": "111bb591985ac0ea4e4ff4e1f8d6cca5e921f361bf47a3898b2dce51f03f6f9e",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.51",
           "buildVersion": "90",
           "date": "2026-12-14",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-ios.ipa",
           "size": 216699123,
           "sha256": "01eb6f96cbe0420e5ca7551f5b4dfb5958c57caaf68be70ae2784a53dc2c8841",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.47",
-          "buildVersion": "86",
-          "date": "2026-12-11",
-          "localizedDescription": "• 看看谁看过\n• 推荐与分享\n• 图片徽章\n• 音乐细节改进\n• 按你的节奏更新订阅\n• 其他修复\n\n• See Who Watched\n• Recommend and Share\n• Picture Badges\n• Music Touches\n• Subscriptions on Your Schedule\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.47/Yingxia-1.8.47-ios.ipa",
-          "size": 216445024,
-          "sha256": "f0744e1fd58c067458530c626f6342a9a5455574f0f2f5ec0f00a63a48aae06a",
           "minOSVersion": "17.0"
         }
       ],
