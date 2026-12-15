@@ -325,6 +325,24 @@ public struct PlaybackSourceFallback: Equatable, Sendable {
         return true
     }
 
+    /// Keeps the budget across an automatic switch the viewer did not choose: the new source may
+    /// name the episode or spell the title differently, so `track` alone could read it as a fresh
+    /// episode and hand the budget back, bouncing playback between two dead sources.
+    public mutating func adopt(_ context: PlaybackHistoryContext) {
+        let wanted = SourceTitleMatch.Wanted(names: [context.videoName],
+                                             year: context.year.flatMap { Int($0.prefix(4)) })
+        names.formUnion(wanted.names)
+        if year == nil { year = wanted.year }
+        episode = PlaybackLineFallback.episodeKey(for: context)
+        tried.insert(context.sourceKey)
+    }
+
+    /// Spends the budget without trying another source, so a search that found nothing eligible
+    /// is not run again for the same failure.
+    public mutating func exhaust() {
+        attempts = Self.limit
+    }
+
     public mutating func reset() {
         self = PlaybackSourceFallback()
     }
