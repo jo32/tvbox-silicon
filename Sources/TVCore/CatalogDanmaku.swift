@@ -267,7 +267,7 @@ public enum CatalogDanmakuMatcher {
     /// Ranked rows are sorted best first, so the first row per entry is its best.
     private static func uniqueRanked(_ ranked: [(CatalogDanmakuAnime, Double)]) -> [(CatalogDanmakuAnime, Double)] {
         var seen = Set<String>()
-        return ranked.filter { entry in seen.insert(entry.0.source + "|" + entry.0.id).inserted }
+        return ranked.filter { entry in seen.insert(entry.0.source + "|" + entry.0.id + "|" + (entry.0.year ?? "")).inserted }
     }
 
     private static func titleSimilarity(_ left: String, _ right: String, _ mode: DanmakuTitleMatchingMode) -> Double {
