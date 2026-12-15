@@ -991,6 +991,8 @@ private struct DiscoverHeroTheme: ViewModifier {
 }
 
 private struct DiscoverHeroBackground: View {
+    /// Whether the hero plays its trailer by itself (#6905).
+    @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let state: DiscoverHeroState
     let items: [TMDBCatalog.Item]
     let width: CGFloat
@@ -1015,7 +1017,7 @@ private struct DiscoverHeroBackground: View {
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: state.trailer, playsTrailer: active && state.scrollY < height * 0.35,
+                                 trailer: state.trailer, playsTrailer: autoplaysTrailers && active && state.scrollY < height * 0.35,
                                  heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
