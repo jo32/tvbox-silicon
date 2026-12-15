@@ -146,11 +146,15 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
+    /// The Picture Aspect Ratio menu beside Picture Size (#6923).
+    public static let pictureAspectKey = "player.button.pictureAspect"
     public static let danmakuKey = "player.button.danmaku"
     /// Subtitles beside Danmaku instead of in the options menu (#3650).
     public static let subtitlesKey = "player.button.subtitles"
     public static let rotateKey = "player.button.rotate"
     public static let saveFrameKey = "player.button.saveFrame"
+    /// The heart on a live channel's picture, which keeps the channel (#6587). On unless turned off (#6916).
+    public static let favoriteKey = "player.button.favorite"
 }
 
 /// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a
