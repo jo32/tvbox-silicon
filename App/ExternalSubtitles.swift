@@ -83,6 +83,8 @@ import UniformTypeIdentifiers
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored private var headers: [String: String] = [:]
     @ObservationIgnored private var scope: String?
+    /// Which file of the title is playing: a folder's files and a show's episodes share `scope`, but not this.
+    @ObservationIgnored private var episode: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
     /// The first file that loads comes on by itself, unless the viewer chose (or the video has its own on).
@@ -113,6 +115,7 @@ import UniformTypeIdentifiers
         }
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
+        episode = channel.historyContext?.episodeID
         timing = SubtitleTimingStore.load(scope: scope)
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
@@ -196,6 +199,7 @@ import UniformTypeIdentifiers
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
         entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
+        episode = nil
         streamedSources = []; selectionRevisions = [:]
         searching?.cancel(); searching = nil
         hashing?.cancel(); hashing = nil; fileHash = nil; hashTarget = nil; video = nil
@@ -214,7 +218,7 @@ import UniformTypeIdentifiers
         choose(id, in: slot)
         // The pick kept for this episode follows what the viewer chooses (#6044): another file, one of the source's
         // own, or Off — the subtitle comes back next time only while it is the pick.
-        if slot == .primary { SubtitleFileChoiceStore.remember(entries.first { $0.id == id }?.candidate, for: scope) }
+        if slot == .primary { SubtitleFileChoiceStore.remember(entries.first { $0.id == id }?.candidate, for: scope, episode: episode) }
     }
 
     @discardableResult private func intendSelection(in slot: Slot) -> UUID {
@@ -381,7 +385,7 @@ import UniformTypeIdentifiers
     /// source said about the file is kept, not its address: those are often signed and short-lived, so the file is
     /// asked for through its source again, as a search would.
     private func restoreFileChoice() {
-        guard let candidate = SubtitleFileChoiceStore.choice(for: scope) else { return }
+        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else { return }
         let active = generation
         Task { [weak self] in
             let sources = await SubtitleSourceLibrary.shared.searchSources()
@@ -470,7 +474,7 @@ import UniformTypeIdentifiers
             // The viewer's own pick from a source's results, kept for this episode (#6044). A file that fails is not
             // kept: the next time the episode plays, the source's own files are offered as before.
             if let candidate = entries[index].candidate, selected(in: .primary) == id {
-                SubtitleFileChoiceStore.remember(candidate, for: scope)
+                SubtitleFileChoiceStore.remember(candidate, for: scope, episode: episode)
             }
         case .failure(let error):
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
