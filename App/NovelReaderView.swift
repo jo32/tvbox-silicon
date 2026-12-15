@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import ImageIO
+import CoreGraphics
 import TVCore
 #if os(iOS)
 import PhotosUI
@@ -7,6 +9,33 @@ import UIKit
 #elseif os(macOS)
 import AppKit
 #endif
+
+/// One imported illustration in the scroll reader. The bytes are already in the book's folder, so decoding is
+/// local and bounded; a missing or broken picture leaves a small caption instead of failing the chapter.
+struct NovelChapterImage: View {
+    let image: NovelContentImage
+    let book: NovelBook
+    @State private var cgImage: CGImage?
+
+    var body: some View {
+        Group {
+            if let cgImage {
+                Image(decorative: cgImage, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity)
+            } else if !image.alt.isEmpty {
+                Text(image.alt).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            }
+        }
+        .task(id: image.file) {
+            guard let data = NovelLibrary.imageData(book, file: image.file),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+            cgImage = decoded
+        }
+    }
+}
 
 // The reader follows Readest's page (github.com/readest/readest): pages that fit the screen exactly, justified text
 // with indented paragraphs, the chapter's title small in the top margin and how far the chapter goes at the foot,
@@ -22,6 +51,8 @@ struct NovelLine: Identifiable, Hashable {
     let heading: Bool
     /// The rest of a long paragraph cut into pieces: no indent, no gap above.
     let continued: Bool
+    /// An EPUB illustration this line stands for; `text` is the one-character marker. Nil for ordinary text.
+    var image: NovelContentImage? = nil
 }
 
 #if os(iOS)
@@ -268,7 +299,8 @@ struct NovelPageKey: Equatable {
         if key != pagedKey { paged = [:]; pagedKey = key }
         if let pages = paged[chapter] { return pages }
         guard let content = contents[chapter] else { return nil }
-        let pages = NovelPages(chapter: chapter, text: key.style.text(content), column: CGSize(width: key.width, height: key.height), columns: key.columns)
+        let text = key.style.text(content, imageData: { [book] file in NovelLibrary.imageData(book, file: file) })
+        let pages = NovelPages(chapter: chapter, text: text, column: CGSize(width: key.width, height: key.height), columns: key.columns)
         paged[chapter] = pages
         return pages
     }
@@ -529,7 +561,15 @@ struct NovelPageKey: Equatable {
     /// text inside one.
     static func lines(_ content: NovelContent, chapter: Int) -> [NovelLine] {
         var lines = [NovelLine(id: "\(chapter)-h", chapter: chapter, offset: 0, text: content.title, heading: true, continued: false)]
+        var imageIndex = 0
         for paragraph in NovelTypeStyle.paragraphs(content) {
+            if NovelContent.isImageMarker(paragraph) {
+                let image = content.images.flatMap { imageIndex < $0.count ? $0[imageIndex] : nil }
+                imageIndex += 1
+                lines.append(NovelLine(id: "\(chapter)-\(lines.count)", chapter: chapter, offset: lines.count,
+                                       text: paragraph, heading: false, continued: false, image: image))
+                continue
+            }
             for (piece, text) in pieces(paragraph).enumerated() {
                 lines.append(NovelLine(id: "\(chapter)-\(lines.count)", chapter: chapter, offset: lines.count, text: text, heading: false, continued: piece > 0))
             }
@@ -1349,7 +1389,12 @@ struct NovelReaderView: View {
     }
 
     @ViewBuilder private func lineView(_ line: NovelLine, font: Font) -> some View {
-        if line.heading {
+        if let image = line.image {
+            NovelChapterImage(image: image, book: model.book)
+                .padding(.vertical, store.fontSize * 0.8)
+                .frame(maxWidth: .infinity)
+                .id(line.id)
+        } else if line.heading {
             Text(marked(line.text, line: line, indent: 0))
                 .font(font)
                 .lineSpacing(store.fontSize * 0.3)
@@ -2435,6 +2480,23 @@ private struct NovelNativeColumn: UIViewRepresentable {
         }
 
         private func text(for line: NovelLine) -> NSAttributedString {
+            if let image = line.image {
+                let result = NSMutableAttributedString()
+                if let data = NovelLibrary.imageData(column.model.book, file: image.file),
+                   let source = CGImageSourceCreateWithData(data as CFData, nil),
+                   let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+                    let ui = UIImage(cgImage: cg)
+                    let attachment = NSTextAttachment()
+                    attachment.image = ui
+                    let room = max(1, column.width - 8)
+                    let scale = min(1, room / max(1, ui.size.width))
+                    attachment.bounds = CGRect(x: 0, y: 0, width: ui.size.width * scale, height: ui.size.height * scale)
+                    result.append(NSAttributedString(attachment: attachment))
+                } else if !image.alt.isEmpty {
+                    result.append(NSAttributedString(string: image.alt, attributes: [.font: bodyFont]))
+                }
+                return result
+            }
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineSpacing = line.heading ? column.style.fontSize * 0.3
                 : max(0, column.style.fontSize * (column.style.lineHeight - 1.3))

@@ -35,7 +35,9 @@ struct NovelTypeStyle: Hashable {
     /// A chapter as attributed text: a chapter opening set as books print it ("第一章" small and spaced above the
     /// title, centred, a short rule under it, with air above), then the paragraphs, justified, each first line
     /// indented two characters, on a fixed line pitch so every page has the same rhythm.
-    func text(_ content: NovelContent) -> NSAttributedString {
+    /// `imageData` resolves an imported illustration's file name to bytes. Source books have no images, so the
+    /// default nil keeps every existing caller unchanged and the chapter sets exactly as before.
+    func text(_ content: NovelContent, imageData: ((String) -> Data?)? = nil) -> NSAttributedString {
         let body = bodyFont()
         let color = NovelPlatformColor(text)
         let result = NSMutableAttributedString()
@@ -85,16 +87,62 @@ struct NovelTypeStyle: Hashable {
         paragraph.maximumLineHeight = line
         paragraph.paragraphSpacing = fontSize * paragraphSpacing
         paragraph.hyphenationFactor = 0.8
-        let bodyText = Self.paragraphs(content).joined(separator: "\n")
         let bodyStart = result.length
-        result.append(NSAttributedString(string: bodyText, attributes: [
+        let bodyAttributes: [NSAttributedString.Key: Any] = [
             .font: body, .foregroundColor: color, .paragraphStyle: paragraph,
             .baselineOffset: (line - body.lineHeightValue) / 2,
-        ]))
+        ]
+        // Build the body paragraph by paragraph. An illustration marker becomes an attachment with the same
+        // single-character length, so every offset used for bookmarks and read-aloud stays aligned with the
+        // scroll layout. Images are drawn centred, capped at the column width and capped in height to a screen.
+        var imageIndex = 0
+        let paragraphs = Self.paragraphs(content)
+        for (offset, item) in paragraphs.enumerated() {
+            if offset > 0 { result.append(NSAttributedString(string: "\n", attributes: bodyAttributes)) }
+            if NovelContent.isImageMarker(item), let images = content.images, imageIndex < images.count {
+                let image = images[imageIndex]
+                imageIndex += 1
+                if let data = imageData?(image.file), let attachment = Self.imageAttachment(data, width: fontSize * 24) {
+                    let centred = NSMutableParagraphStyle()
+                    centred.alignment = .center
+                    centred.lineBreakMode = .byWordWrapping
+                    let picture = NSMutableAttributedString(attachment: attachment)
+                    picture.addAttributes([.paragraphStyle: centred, .font: body], range: NSRange(location: 0, length: 1))
+                    result.append(picture)
+                    continue
+                }
+                // No bytes to draw: keep the single marker character so offsets still match the scroll layout.
+                let centred = NSMutableParagraphStyle()
+                centred.alignment = .center
+                result.append(NSAttributedString(string: item, attributes: [
+                    .font: body, .foregroundColor: color.withAlphaComponent(0.4), .paragraphStyle: centred,
+                ]))
+                continue
+            }
+            result.append(NSAttributedString(string: item, attributes: bodyAttributes))
+        }
         if dialogue.enabled {
             Self.highlightDialogue(in: result, from: bodyStart, style: dialogue)
         }
         return result
+    }
+
+    /// Decodes one imported illustration into a bounded TextKit attachment. Height is capped so a tall scan can't
+    /// swallow a whole chapter's layout; width is capped to a comfortable reading column.
+    static func imageAttachment(_ data: Data, width: CGFloat) -> NSTextAttachment? {
+        #if os(macOS)
+        guard let image = NSImage(data: data) else { return nil }
+        let size = image.size
+        #else
+        guard let image = UIImage(data: data) else { return nil }
+        let size = image.size
+        #endif
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1, width / size.width, (width * 1.6) / size.height)
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        attachment.bounds = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        return attachment
     }
 
     /// Colours quoted dialogue without touching the text or its paragraph layout: only `.foregroundColor` is set,

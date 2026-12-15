@@ -142,6 +142,102 @@ import Testing
         let lines = NovelLocalBook.plainText(fromHTML: "<p>A &amp; B&nbsp;C</p><div>下一行</div><style>x{}</style>")
         #expect(lines == ["A & B C", "下一行"])
     }
+    // MARK: EPUB images (#6931)
+
+    /// A one-pixel PNG header. Non-empty bytes are enough to exercise extraction; the reader decodes real images.
+    private var tinyPNG: Data {
+        Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52])
+    }
+
+    private func epubWithImage() -> Data {
+        let container = """
+        <?xml version="1.0"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>
+        """
+        let opf = """
+        <?xml version="1.0"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <metadata><dc:title>图画书</dc:title><dc:creator>作者</dc:creator>
+            <dc:language>zh</dc:language><dc:identifier>urn:uuid:1234</dc:identifier></metadata>
+          <manifest>
+            <item id="c1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/>
+            <item id="pic" href="Images/cover.png" media-type="image/png"/>
+          </manifest>
+          <spine><itemref idref="c1"/></spine>
+        </package>
+        """
+        // The chapter lives in Text/, so "Images/cover.png" means OEBPS/Text/Images/cover.png, not the OPF folder.
+        let chapter = """
+        <html><body><h1>第一章</h1>
+          <p>图片前的文字。</p>
+          <p><img src="Images/cover.png" alt="封面"/></p>
+          <p>图片后的文字。</p>
+        </body></html>
+        """
+        return ZipStored.make([
+            ("META-INF/container.xml", Data(container.utf8)),
+            ("OEBPS/content.opf", Data(opf.utf8)),
+            ("OEBPS/Text/ch1.xhtml", Data(chapter.utf8)),
+            ("OEBPS/Text/Images/cover.png", tinyPNG),
+        ])
+    }
+
+    @Test func epubExtractsImageAndKeepsItsPlace() throws {
+        let parsed = try NovelLocalBook.parse(name: "book.epub", data: epubWithImage())
+        #expect(parsed.title == "图画书")
+        #expect(parsed.language == "zh")
+        #expect(parsed.identifier == "urn:uuid:1234")
+        #expect(parsed.chapters.count == 1)
+        let chapter = try #require(parsed.chapters.first)
+        #expect(chapter.title == "第一章")
+        #expect(chapter.paragraphs.count == 3)
+        #expect(chapter.paragraphs[0] == "图片前的文字。")
+        #expect(NovelContent.isImageMarker(chapter.paragraphs[1]))
+        #expect(chapter.paragraphs[2] == "图片后的文字。")
+        #expect(chapter.images.count == 1)
+        let image = try #require(chapter.images.first)
+        #expect(image.source == "OEBPS/Text/Images/cover.png")
+        #expect(image.alt == "封面")
+        #expect(image.data == tinyPNG)
+        #expect(image.file.hasSuffix(".png"))
+    }
+
+    @Test func imageReferencesAcceptBothQuoteStylesAndSvg() {
+        let html = """
+        <p><img alt="一" src="a.jpg"/></p>
+        <svg><image xlink:href='b.png'/></svg>
+        <p>not a picture</p>
+        """
+        let refs = NovelLocalBook.imageReferences(in: html)
+        #expect(refs.count == 2)
+        #expect(refs[0].src == "a.jpg")
+        #expect(refs[0].alt == "一")
+        #expect(refs[1].src == "b.png")
+    }
+
+    @Test func imageHrefResolvesRelativeToChapter() {
+        #expect(NovelLocalBook.resolve("Images/a.jpg", relativeTo: "OEBPS/Text") == "OEBPS/Text/Images/a.jpg")
+        #expect(NovelLocalBook.resolve("../Images/a.jpg", relativeTo: "OEBPS/Text") == "OEBPS/Images/a.jpg")
+        #expect(NovelLocalBook.resolve("a.jpg", relativeTo: "") == "a.jpg")
+    }
+
+    @Test func markersKeepCharacterOffsetsAndSurviveJSON() throws {
+        let content = NovelContent(title: "第一章", paragraphs: ["前", NovelContent.imageMarker, "后"],
+                                   images: [NovelContentImage(file: "a.png", source: "a.png", alt: "图")])
+        #expect((NovelContent.imageMarker as NSString).length == 1)
+        let decoded = try JSONDecoder().decode(NovelContent.self, from: JSONEncoder().encode(content))
+        #expect(decoded.images?.count == 1)
+    }
+
+    @Test func contentWithoutImagesStillDecodes() throws {
+        let json = Data(#"{"title":"旧书","paragraphs":["正文"]}"#.utf8)
+        let content = try JSONDecoder().decode(NovelContent.self, from: json)
+        #expect(content.title == "旧书")
+        #expect(content.paragraphs == ["正文"])
+        #expect(content.images == nil)
+    }
 }
 
 /// Writes an uncompressed ZIP: method 0, correct CRC and sizes. Enough for EPUB fixtures.
