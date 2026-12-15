@@ -44,7 +44,8 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   one (`Vendor/FFmpeg`), which the engine's docs name as the classic source of strange failures.
 - So it lives in its own dynamic framework, **YXAether** (`Packages/AetherBridge`), built by
   `Scripts/build-apple-aether.sh` into `build/Aether/` (cached per recipe; run by verify.sh, package-mac-release.sh
-  and testflight-upload.sh). Next to it go FFmpegBuild's nine `AetherLib*` frameworks, unchanged. The app embeds
+  and testflight-upload.sh). Next to it go FFmpegBuild's nine `AetherLib*` frameworks, unchanged except that their
+  iOS / tvOS `MinimumOSVersion` says 17.0 (FFmpegBuild ships 26.0; App Store processing refuses ITMS-90208). The app embeds
   all ten and links none: `AetherEngineLoader` loads YXAether at run time on iOS / tvOS 17.4 or later and every Mac,
   and talks to it only through the Objective-C protocols in `App/AetherBridging.swift`. Below 17.4 the menu doesn't
   offer AetherEngine (a saved choice counts as Automatic there).
