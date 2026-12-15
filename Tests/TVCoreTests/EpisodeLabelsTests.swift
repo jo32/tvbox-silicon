@@ -165,7 +165,8 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     #expect(EpisodeLabels.pickerTitle("[6.6GB]2026.11.12-E05[1](1).mkv", label: nil) == "E5")
     #expect(EpisodeLabels.pickerTitle("[3.2GB]2026-11-12.华语[1](1).mp4", label: nil) == "2026.11.12")
     // A bare number label is localized like the other pickers.
-    #expect(EpisodeLabels.pickerTitle("[1G]anything.mkv", label: "7") == "第7集")
+    #expect(EpisodeLabels.pickerTitle("[1G]anything.mkv", label: "7", language: "zh-Hans") == "第7集")
+    #expect(EpisodeLabels.pickerTitle("[1G]anything.mkv", label: "7", language: "en") == "Episode 7")
     // No distinguishing part: nil, so the caller keeps the bare name (Apple TV truncates it as before).
     #expect(EpisodeLabels.pickerTitle("[4.7GB]2026….mkv", label: nil) == nil)
 }

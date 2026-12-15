@@ -276,8 +276,8 @@ extension EpisodeLabels {
     /// caller falls back to the bare name. Netdisk names such as "[4.7GB]2026.11.12-第5期下[1](1).mkv" all start
     /// with a date and end in a copy marker; Apple TV keeps a single line truncated in the middle, which left every
     /// row showing the same "2026…[1](1)" because the distinguishing part sat in the cut middle. Display only.
-    public static func pickerTitle(_ name: String, label: String?) -> String? {
-        if let label { return displayLabel(label) }
+    public static func pickerTitle(_ name: String, label: String?, language: String? = nil) -> String? {
+        if let label { return displayLabel(label, language: language) }
         return key(name)
     }
 
