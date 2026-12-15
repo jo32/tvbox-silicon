@@ -37,8 +37,7 @@ test('check rejects invalid worker counts without writing incomplete results', a
     }
 });
 
-test('check completes every source with default, serial and larger worker counts', async t => {
-    const keys = ['first', 'second', 'third'];
+async function subscription(t, keys) {
     let base;
     const server = createServer((request, response) => {
         const url = new URL(request.url, base);
@@ -59,9 +58,34 @@ test('check completes every source with default, serial and larger worker counts
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
+    return `${base}/tvbox.json`;
+}
+
+test('check rejects an unknown --site even when another key matches', async t => {
+    const input = await subscription(t, ['first', 'second']);
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-sites-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    const output = path.join(folder, 'output');
+    const result = await run([input, '--site', 'first', '--site', 'seocnd', '--json', '--output', output]);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /--site.*seocnd/);
+    assert.equal(result.stdout, '');
+    assert.equal(fs.existsSync(output), false);
+});
+
+test('check allows other filters to narrow known --site keys', async t => {
+    const input = await subscription(t, ['first', 'second']);
+    const result = await run([input, '--site', 'first', '--site', 'second', '--only', 'second', '--runtime', 'api', '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).map(record => record.key), ['second']);
+});
+
+test('check completes every source with default, serial and larger worker counts', async t => {
+    const keys = ['first', 'second', 'third'];
+    const input = await subscription(t, keys);
     for (const value of [undefined, '1', '2', '1000']) {
         await t.test(value ?? 'default', async () => {
-            const result = await run([`${base}/tvbox.json`, '--json', ...(value ? ['--workers', value] : [])]);
+            const result = await run([input, '--json', ...(value ? ['--workers', value] : [])]);
             assert.equal(result.code, 0, result.stderr);
             const records = JSON.parse(result.stdout);
             assert.deepEqual(records.map(record => record.key), keys);
