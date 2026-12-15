@@ -36,19 +36,19 @@ memo?.trim()
 func work(_ title: String) -> String? {
 if let known = memo?.works[title] { return known}
 let found = workKey(title)
-memo?.works[title] =.some(found)
+memo?.works[title] = .some(found)
 return found
 }
 func season(_ title: String) -> Int {
 if let known = memo?.seasons[title] { return known}
-let found = SeasonTitles.parse(title).season?? 1
+let found = SeasonTitles.parse(title).season ?? 1
 memo?.seasons[title] = found
 return found
 }
 func setOffYear(_ title: String) -> Int? {
 if let known = memo?.years[title] { return known}
 let found = titleYear(title)
-memo?.years[title] =.some(found)
+memo?.years[title] = .some(found)
 return found
 }
 func score(_ name: String, _ note: String) -> (quality: Int, episodes: Int) {
@@ -62,20 +62,20 @@ var groups: [Group<Item>] = []
 var buckets: [String: [Int]] = [:]
 for item in items {
 let title = name(item)
-let key = mergeable(item)? work(title): nil
+let key = mergeable(item) ? work(title): nil
 guard let key else {
 groups.append(Group(id: "item:" + id(item), items: [item], alone: true))
 continue
 }
-let found = firstYear(year(item))?? setOffYear(title)
-let candidates = buckets[key]?? []
+let found = firstYear(year(item)) ?? setOffYear(title)
+let candidates = buckets[key] ?? []
 let index = candidates.first { index in
 guard let have = groups[index].year, let found else { return true}
 return abs(have - found) <= 1
-}?? (season(title) > 1? candidates.min { a, b in
+} ?? (season(title) > 1 ? candidates.min { a, b in
 // A later season belongs to the remake whose years it is nearest to.
-let da = groups[a].year.flatMap { have in found.map { abs(have - $0)}}??.max
-let db = groups[b].year.flatMap { have in found.map { abs(have - $0)}}??.max
+let da = groups[a].year.flatMap { have in found.map { abs(have - $0)}} ?? Int.max
+let db = groups[b].year.flatMap { have in found.map { abs(have - $0)}} ?? Int.max
 return da < db
 }: nil)
 if let index {
@@ -84,7 +84,7 @@ groups[index].seasonSet.insert(season(title))
 if groups[index].year == nil { groups[index].year = found}
 } else {
 buckets[key, default: []].append(groups.count)
-groups.append(Group(id: "work:\(key)#\(found.map(String.init)?? "")", items: [item],
+groups.append(Group(id: "work:\(key)#\(found.map(String.init) ?? "")", items: [item],
 seasonSet: [season(title)], year: found))
 }
 }
@@ -102,9 +102,9 @@ groups[index].items = scored.sorted { $0.key < $1.key}.map(\.item)
 // only moves when a better answer actually arrives.
 let ranked = groups.enumerated().map { offset, group in
 let points = group.items.map { score(name($0), note($0))}
-return (group: group, key: (group.alone? 1: 0, -group.items.count,
--(points.map(\.quality).max()?? 0),
--(points.map(\.episodes).max()?? 0), offset))
+return (group: group, key: (group.alone ? 1: 0, -group.items.count,
+-(points.map(\.quality).max() ?? 0),
+-(points.map(\.episodes).max() ?? 0), offset))
 }
 return ranked.sorted { $0.key < $1.key}.map(\.group)
 }
@@ -148,10 +148,10 @@ static func workKey(_ title: String) -> String? {
 let whole = SeasonTitles.parse(title)
 // Cloud-drive and forum titles run on past the year ("X (2026)主演…导演…"): the work is what comes
 // before it. The season can sit on either side, so it's read from the whole title.
-let named = beforeYear(title).map(SeasonTitles.parse)?? whole
-let bare = (named.core.isEmpty? title: named.core).replacingOccurrences(of: tags, with: " ", options:.regularExpression)
+let named = beforeYear(title).map(SeasonTitles.parse) ?? whole
+let bare = (named.core.isEmpty ? title: named.core).replacingOccurrences(of: tags, with: " ", options:.regularExpression)
 let stripped = TitleMatch.normalize(bare)
-let core = stripped.isEmpty? TitleMatch.normalize(title): stripped
+let core = stripped.isEmpty ? TitleMatch.normalize(title): stripped
 guard!core.isEmpty else { return nil}
 return core
 }
@@ -164,7 +164,7 @@ private static let setOffYear = #"[\s._\-]*(?:[（(\[]|[\s._](?:19|20)[0-9]{2}(?
 static func beforeYear(_ title: String) -> String? {
 guard let match = title.range(of: setOffYear, options:.regularExpression), match.lowerBound > title.startIndex else { return nil}
 let name = title[..<match.lowerBound].trimmingCharacters(in:.whitespaces)
-return name.isEmpty? nil: name
+return name.isEmpty ? nil: name
 }
 
 /// The set-off year a title carries, for sources that leave the year field empty.
@@ -176,7 +176,7 @@ return firstYear(String(title[match]))
 /// How many episodes a note says the copy has ("更新至160集", "全 40 集", "第12集"); 0 when it doesn't say.
 static func episodes(_ note: String) -> Int {
 guard let match = note.range(of: #"[0-9]{1,5}(?=\s*[集話话期])"#, options:.regularExpression) else { return 0}
-return Int(note[match])?? 0
+return Int(note[match]) ?? 0
 }
 
 /// Notes a copy's title carries outside brackets ("X 4K", "X 国语 1080P"): the picture, the language, being
@@ -190,7 +190,7 @@ var run = 0, value = 0
 for character in text {
 if let digit = character.wholeNumberValue, character.isASCII {
 run += 1; value = value * 10 + digit
-if run == 4 { return (1900...2100).contains(value)? value: nil}
+if run == 4 { return (1900...2100).contains(value) ? value: nil}
 } else {
 run = 0; value = 0
 }
@@ -213,8 +213,8 @@ private static let hdr = try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(h
 /// Higher is sharper: 8 4K, 6 1080P, 4 720P, 2 SD, 0 unknown; HDR or Dolby Vision adds one.
 public static func rank(_ text: String) -> Int {
 let range = NSRange(text.startIndex..., in: text)
-let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range)!= nil}?.rank?? 0
-return tier + (hdr.firstMatch(in: text, range: range)!= nil? 1: 0)
+let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range)!= nil}?.rank ?? 0
+return tier + (hdr.firstMatch(in: text, range: range)!= nil ? 1: 0)
 }
 
 /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
@@ -222,7 +222,7 @@ public static func label(_ text: String) -> String? {
 let range = NSRange(text.startIndex..., in: text)
 let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range)!= nil}
 let isHDR = hdr.firstMatch(in: text, range: range)!= nil
-let words = [tier.flatMap { $0.rank > 2? $0.label: nil}, isHDR? "HDR": nil].compactMap { $0}
-return words.isEmpty? nil: words.joined(separator: " ")
+let words = [tier.flatMap { $0.rank > 2 ? $0.label: nil}, isHDR ? "HDR": nil].compactMap { $0}
+return words.isEmpty ? nil: words.joined(separator: " ")
 }
 }
