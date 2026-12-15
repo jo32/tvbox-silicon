@@ -333,6 +333,17 @@ struct RootView: View {
                     openInMore(section)
                 }
             }
+            // Search kept in More but opened from a tab's page (Search Sources on a Discover detail): More's
+            // stack holds only Search, so Back popped to the More list instead of the page it came from
+            // (#6852). When that stack empties while Search is still the section, return to the tab it was
+            // opened from, whose stack still holds that page. Opened from inside More, Search sits on top of
+            // its page and Back never empties the stack to reach it; leaving by the tab bar clears the origin
+            // (`Store.section`), so a later pop stays on the More list.
+            .onChange(of: moreStack.path.count) { previous, count in
+                guard phoneTabs, previous > 0, count == 0, store.section == .search,
+                      let origin = store.sectionBeforeSearch, origin != .more, tabs.contains(origin) else { return }
+                store.section = origin
+            }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
                 if phoneTabs && inMore.contains(store.section) { openInMore(store.section) }
