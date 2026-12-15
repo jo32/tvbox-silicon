@@ -1120,8 +1120,9 @@ struct PosterBanner<Actions: View>: View {
     }
 }
 
-/// An episode without a still: its number set large in italics on a soft plate (the name itself when it has no number),
-/// so the tile keeps its shape and the row still reads at a glance.
+/// An episode without a still: its number set large in italics on a soft plate (a short name, 正片, when it has no
+/// number), so the tile keeps its shape and the row still reads at a glance. A long name without a number (a drive's
+/// file name) is left off: the tile prints it under the picture, and set again on the plate it read as a broken image.
 struct EpisodeNumberArt: View {
     let name: String
     /// Over the show's backdrop: white, on a shade that keeps it readable, at the leading edge clear of the runtime.
@@ -1129,6 +1130,7 @@ struct EpisodeNumberArt: View {
     var body: some View {
         GeometryReader { proxy in
             let number = TMDBMatch.episodeNumber(name)
+            let label = number.map { String(format: "%02d", $0) } ?? (name.count <= 6 ? name : nil)
             let height = proxy.size.height
             ZStack(alignment: onImage ? .bottomLeading : .bottomTrailing) {
                 if onImage {
@@ -1136,12 +1138,14 @@ struct EpisodeNumberArt: View {
                 } else {
                     LinearGradient(colors: [Color.primary.opacity(0.05), Color.primary.opacity(0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
-                Text(number.map { String(format: "%02d", $0) } ?? name)
-                    .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
-                    .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
-                    .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
-                    .lineLimit(1).minimumScaleFactor(0.3)
-                    .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
+                if let label {
+                    Text(label)
+                        .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
+                        .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
+                        .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
+                        .lineLimit(1).minimumScaleFactor(0.3)
+                        .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
+                }
             }
         }
         .accessibilityHidden(true)
@@ -1182,7 +1186,10 @@ struct TMDBEpisodeTile: View {
                         PosterImage(url: still, symbol: "play.rectangle")
                     } else if let backdrop {
                         // Written first, so on Apple TV it's painted under the other overlays, into the lifted cover.
-                        PosterImage(url: backdrop, symbol: "play.rectangle").coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
+                        // Fitted to the tile: a backdrop fills it as before, and a portrait cover standing in for one
+                        // (the player's, for a video TMDB doesn't know) shows whole over a blur of itself, not cut
+                        // to its middle band.
+                        PosterImage(url: backdrop, symbol: "play.rectangle", shape: 16.0 / 9.0).coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
                     } else {
                         EpisodeNumberArt(name: shownName).overlay { CoverOverlayStack() }
                     }
