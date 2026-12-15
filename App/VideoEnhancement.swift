@@ -454,7 +454,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     private func apply() {
         guard !closed else { return }
         #if os(tvOS)
-        // The black stand-in while mpv plays (`MPVStandInItem`) says nothing about the video: the mode stays.
+        // The blank stand-in while mpv or AetherEngine plays (`MPVStandInItem`) says nothing about the video: the mode stays.
         if controller?.player?.currentItem is MPVStandInItem { return }
         #endif
         applying?.cancel()
