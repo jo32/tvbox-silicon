@@ -185,6 +185,7 @@ struct MobilePlayerView: View {
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
@@ -1241,7 +1242,8 @@ struct MobilePlayerView: View {
             && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { base += 1 }
         if session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) { base += 1 }
         let sizeExtra = showsPictureSizeButton ? 1 : 0
-        if base + sizeExtra + 1 <= maxButtons { return .both }
+        let aspectExtra = showsPictureAspectButton ? 1 : 0
+        if base + sizeExtra + aspectExtra <= maxButtons { return .both }
         if base + sizeExtra <= maxButtons { return .size }
         return .none
     }
@@ -1347,7 +1349,7 @@ struct MobilePlayerView: View {
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
                 }
-                if shortcuts == .both {
+                if shortcuts == .both && showsPictureAspectButton {
                     Menu {
                         pictureAspectPicker
                     } label: {
