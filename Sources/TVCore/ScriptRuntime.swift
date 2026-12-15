@@ -12,7 +12,9 @@ public actor ScriptRuntime {
     private var recent: [String] = []
     /// The script each session runs, by session key, so `forget` finds them.
     private var scripts: [String: String] = [:]
-    /// A local script's modification date and size when its sessions started, by address (#3118).
+    /// A script's fingerprint when its sessions started, by address: a local file's modification
+    /// date and size (#3118), a remote script's cached content hash. A changed fingerprint
+    /// closes the address's sessions, so they restart on the new code.
     private var fingerprints: [String: String] = [:]
     private static let maximumSessions = 10
     /// Calls using each session, by session key. A session in use is never closed to make room: closing it would
@@ -21,9 +23,11 @@ public actor ScriptRuntime {
     private var busy: [String: Int] = [:]
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
-    /// are kept by address, not content, except that a local file's session key also folds in its modification date
-    /// and size (#3118): the viewer's own file, edited in place (the assistant's `script_write`), kept
-    /// running its old code until the app restarted.
+    /// are kept by address and content: a local file's session key folds in its modification date
+    /// and size (#3118), a remote script's the hash of its cached copy, revalidated once that
+    /// copy is older than `ScriptModuleCache.fresh`. Without the remote half, a script updated
+    /// in place at the same address — the usual way a subscription ships a fix, and refreshing
+    /// the subscription forgets nothing — kept running its old code until the app restarted.
     public func forget(scriptURL: URL) {
         let address = scriptURL.absoluteString
         for (key, script) in scripts where script == address {
@@ -87,14 +91,16 @@ public actor ScriptRuntime {
            let values = try? scriptURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
            let modified = values.contentModificationDate {
             fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
+        } else if let scheme = scriptURL.scheme, scheme == "http" || scheme == "https" {
+            fingerprint = await remoteFingerprint(scriptURL, http: http)
         }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
+        let key = Self.sessionKey(address: scriptURL.absoluteString, siteKey: site.key, ext: ext, fingerprint: fingerprint)
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             busy[key, default: 0] += 1
             return (key, existing)
         }
-        // A local file whose fingerprint changed: every site's session for it runs the old code, so close them like
+        // A script whose fingerprint changed: every site's session for it runs the old code, so close them like
         // `forget` does. A miss for another site of the same script (one file shared by many sites, each with its
         // own ext) is not an edit, and keeps theirs running.
         if !fingerprint.isEmpty {
@@ -104,12 +110,63 @@ public actor ScriptRuntime {
         }
         let profile = ScriptAssets.profiles.appendingPathComponent(PluginChecksum.sha256(Data((site.key + "\n" + origin.absoluteString).utf8)), isDirectory: true)
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)
+        // Starting downloaded the script into the module cache, so a remote script with no
+        // cached copy a moment ago has a fingerprint now. Key the session by it, or the next
+        // request would miss, see a changed fingerprint, and restart the session it just made.
+        var key = key
+        if fingerprint.isEmpty, let scheme = scriptURL.scheme, scheme == "http" || scheme == "https",
+           let cached = try? Data(contentsOf: ScriptModuleCache.file(for: scriptURL.absoluteString)), !cached.isEmpty {
+            let settled = "\nremote:" + PluginChecksum.sha256(cached)
+            let settledKey = Self.sessionKey(address: scriptURL.absoluteString, siteKey: site.key, ext: ext, fingerprint: settled)
+            if settledKey != key {
+                if let existing = sessions[settledKey] {
+                    // Another request started the same session while this one was starting.
+                    session.close()
+                    recent.removeAll { $0 == settledKey }; recent.append(settledKey)
+                    busy[settledKey, default: 0] += 1
+                    return (settledKey, existing)
+                }
+                fingerprints[scriptURL.absoluteString] = settled
+                key = settledKey
+            }
+        }
         sessions[key] = session
         scripts[key] = scriptURL.absoluteString
         recent.append(key)
         busy[key, default: 0] += 1
         trim()
         return (key, session)
+    }
+
+    /// A session's key: its script's address, site and ext, and the script's fingerprint.
+    static func sessionKey(address: String, siteKey: String, ext: String, fingerprint: String) -> String {
+        PluginChecksum.sha256(Data((address + "\n" + siteKey + "\n" + ext + fingerprint).utf8))
+    }
+
+    /// A remote script's fingerprint: the hash of its cached copy (`ScriptModuleCache`), or
+    /// "" when there is no copy yet. A copy older than the cache's own freshness window is
+    /// revalidated first — a session that never restarts would otherwise never download the
+    /// script again, however long ago it changed at the same address. Unchanged or
+    /// unreachable, the copy is dated now (as `ScriptModuleCache.fallback` dates it), so the
+    /// next check is a window away and a running session keeps its state; changed, the new
+    /// copy replaces the cache and the new fingerprint closes the old sessions above.
+    /// Only the script at `scriptURL` is covered, not modules it imports.
+    private func remoteFingerprint(_ scriptURL: URL, http: HTTPClient) async -> String {
+        let address = scriptURL.absoluteString
+        let file = ScriptModuleCache.file(for: address)
+        guard let cached = try? Data(contentsOf: file), !cached.isEmpty else { return "" }
+        let saved = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let saved, Date().timeIntervalSince(saved) < ScriptModuleCache.fresh {
+            return "\nremote:" + PluginChecksum.sha256(cached)
+        }
+        if let (data, _) = try? await http.get(scriptURL, fresh: true), !data.isEmpty,
+           let source = String(data: data, encoding: .utf8) {
+            if data != cached { ScriptModuleCache.save(source, to: file) }
+            else { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path) }
+            return "\nremote:" + PluginChecksum.sha256(data)
+        }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+        return "\nremote:" + PluginChecksum.sha256(cached)
     }
 
     private func release(_ key: String) {
