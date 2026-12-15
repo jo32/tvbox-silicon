@@ -448,7 +448,7 @@ public struct CatalogClient: Sendable {
     /// `Proxy.proxy`, and to the spider's own `proxy` for `do=jar`; the plugin runtime does the same.
     func spiderProxy(_ query: String) async throws -> LoopbackPlaylist.Answer {
         // A JavaScript source's own proxy (`getProxy()`, SpiderProxy) is its script's `proxy(params)`.
-        if answersOwnProxy { return try LoopbackPlaylist.Answer(try await performCall(["proxy": query])) }
+        if answersOwnProxy { return try LoopbackPlaylist.Answer(try await perform(["proxy": query])) }
         guard site.runtime == .jar, EmbeddedJarHost.available, let archive = try site.pluginURL(origin: origin, fallback: jarURL) else {
             throw LoopbackPlaylist.needsPlugin
         }
