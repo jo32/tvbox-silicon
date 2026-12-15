@@ -285,3 +285,28 @@ struct PlaybackSourceFallbackTests {
         #expect(fallback.allows("a"))
     }
 }
+
+extension PlaybackSourceFallbackTests {
+    @Test func adoptingASwitchedSourceKeepsItsBudget() {
+        var fallback = PlaybackSourceFallback()
+        fallback.track(context(name: "HD", sourceKey: "a", year: "2024"))
+        #expect(fallback.claim("b"))
+        // A single-episode film is named differently on the new source; adopting it
+        // must not hand the budget back, or playback would ping-pong between sources.
+        fallback.adopt(context(name: "正片", sourceKey: "b", videoName: "Show 2024", year: "2024"))
+        #expect(!fallback.allows("a"))
+        #expect(!fallback.allows("b"))
+        #expect(fallback.claim("c"))
+        #expect(fallback.claim("d"))
+        #expect(!fallback.canAttempt)
+    }
+
+    @Test func exhaustingStopsFurtherAttempts() {
+        var fallback = PlaybackSourceFallback()
+        fallback.track(context(name: "第1集", sourceKey: "a", year: "2024"))
+        fallback.exhaust()
+        #expect(!fallback.canAttempt)
+        #expect(!fallback.allows("b"))
+        #expect(!fallback.claim("b"))
+    }
+}
