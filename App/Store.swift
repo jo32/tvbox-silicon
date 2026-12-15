@@ -82,7 +82,7 @@ import TVCore
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
             } else {
-                lineFallback.reset()
+                lineFallback.reset(); cancelSourceFallback()
             }
             if let playing { rememberLiveChannel(playing) }
         }
