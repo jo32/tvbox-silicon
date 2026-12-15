@@ -28,7 +28,7 @@ export function startStatic(root, { host = '127.0.0.1', port = 0, virtual = {}, 
             if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405).end(); return; }
             if (virtual[name] !== undefined) {
                 const body = typeof virtual[name] === 'function' ? virtual[name]() : virtual[name];
-                response.writeHead(200, { 'Content-Type': TYPES[path.extname(name)] ?? 'application/octet-stream' }).end(body);
+                response.writeHead(200, { 'Content-Type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream' }).end(body);
                 onRequest?.(request, 200, name);
                 return;
             }
