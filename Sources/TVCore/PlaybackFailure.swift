@@ -275,3 +275,58 @@ public struct PlaybackLineFallback: Sendable {
         return context.episodeName
     }
 }
+
+/// The other sources automatic playback may move to once the current source's lines have failed (#6967):
+/// never a source already tried for this episode, and at most `limit` of them, so two dead sources
+/// cannot bounce playback between each other for as long as the viewer leaves it running.
+public struct PlaybackSourceFallback: Equatable, Sendable {
+    public static let limit = 3
+
+    private var names: Set<String> = []
+    private var year: Int?
+    private var episode: String?
+    private var tried: Set<String> = []
+    private var attempts = 0
+
+    public init() {}
+
+    public var canAttempt: Bool { attempts < Self.limit }
+
+    public func allows(_ sourceKey: String) -> Bool {
+        canAttempt && !tried.contains(sourceKey)
+    }
+
+    /// Anchors the budget to the episode now playing. The same episode reached through another
+    /// source keeps it — its title may be spelled differently there, so the names the source
+    /// matcher treats as the same work are what carry over, not the source's own video id.
+    public mutating func track(_ context: PlaybackHistoryContext) {
+        let wanted = SourceTitleMatch.Wanted(names: [context.videoName],
+                                             year: context.year.flatMap { Int($0.prefix(4)) })
+        let episode = PlaybackLineFallback.episodeKey(for: context)
+        let sameYear = year == nil || wanted.year == nil || year == wanted.year
+        if self.episode == episode, sameYear, !names.isDisjoint(with: wanted.names) {
+            names.formUnion(wanted.names)
+            if year == nil { year = wanted.year }
+            tried.insert(context.sourceKey)
+            return
+        }
+        names = wanted.names
+        year = wanted.year
+        self.episode = episode
+        tried = [context.sourceKey]
+        attempts = 0
+    }
+
+    @discardableResult
+    public mutating func claim(_ sourceKey: String) -> Bool {
+        guard allows(sourceKey) else { return false }
+        tried.insert(sourceKey)
+        attempts += 1
+        return true
+    }
+
+    public mutating func reset() {
+        self = PlaybackSourceFallback()
+    }
+}
+

@@ -165,6 +165,10 @@ import TVCore
     var episodeError: String?
     /// Bounded automatic line switching for the playing catalog episode (#2560).
     @ObservationIgnored var lineFallback = PlaybackLineFallback()
+    // Bounded automatic source switching once those lines have all failed (#6967), and the search
+    // looking for the next source; cancelled when the viewer leaves the episode behind.
+    @ObservationIgnored var sourceFallback = PlaybackSourceFallback()
+    @ObservationIgnored var sourceFallbackTask: Task<Void, Never>?
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
     }
@@ -2003,7 +2007,9 @@ import TVCore
         let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         let candidates = alternateLines(for: channel)
         guard let next = lineFallback.nextAutomatic(for: context, candidates: candidates,
-                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else { return nil }
+                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else {
+            return switchToFallbackSource(from: channel, session: session, context: context)
+        }
         let label = next.flag.isEmpty ? L10n.text("another line") : next.flag
         selectEpisode(next, from: channel) { [weak self, weak session] message in
             guard let self, let session else { return }
@@ -2016,12 +2022,94 @@ import TVCore
         return label
     }
 
+    /// Every line of the current source has failed (#6967): search the other sources for the same
+    /// title and move this episode there, at the position playback had reached. Like a line switch
+    /// this returns the waiting-state label, or nil when this episode's bounded budget is spent.
+    func switchToFallbackSource(from channel: Channel, session: PlaybackSession,
+                                context: PlaybackHistoryContext) -> String? {
+        sourceFallback.track(context)
+        guard sourceFallback.canAttempt, subscription != nil else { return nil }
+        let position = session.position
+        sourceFallbackTask?.cancel()
+        sourceFallbackTask = Task { [weak self, weak session] in
+            guard let self else { return }
+            if let message = await self.runSourceFallback(from: channel, context: context, position: position),
+               self.playing == channel {
+                session?.lineSwitchFailed(message)
+            }
+        }
+        return L10n.text("another source")
+    }
+
+    /// Searches the other sources and tries the same episode on each in turn until one plays,
+    /// the budget runs out, or the viewer moves on. Returns the failure to show, if any.
+    private func runSourceFallback(from channel: Channel, context: PlaybackHistoryContext,
+                                   position: Double) async -> String? {
+        guard let config = subscription else { return nil }
+        let wanted = SourceTitleMatch.Wanted(names: [context.videoName],
+                                             year: context.year.flatMap { Int($0.prefix(4)) })
+        let order = Dictionary(recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
+        let search = SearchModel()
+        search.search(context.videoName, config: config) { [weak self] candidate in
+            guard let self else { return true }
+            return candidate.key == context.sourceKey
+                || self.leftOutOfSearch(candidate, origin: config.origin)
+                || AudioSources.isCandidate(candidate, origin: config.origin)
+        }
+        defer { search.stop() }
+        var message = L10n.text("Couldn't switch to another source.")
+        var found: [SourceTitleMatch.Candidate] = []
+        var seen = -1
+        // A decisive match cannot be beaten, so it is tried as soon as it turns up; anything
+        // weaker waits for the search to settle, but not for the minutes a full sweep can take.
+        let deadline = Date().addingTimeInterval(20)
+        while !Task.isCancelled, playing == channel, sourceFallback.canAttempt {
+            if search.completed != seen {
+                seen = search.completed
+                found = SourceTitleMatch.ranked(
+                    search.results.flatMap { result in
+                        SourceTitleMatch.candidates(result.page?.videos ?? [], site: result.site, wanted: wanted)
+                    }, sourceOrder: order)
+                    .filter { $0.laterSeason == nil && $0.year != .other && sourceFallback.allows($0.site.key) }
+            }
+            let settled = !search.busy || Date() >= deadline
+            guard let candidate = found.first(where: \.decisive) ?? (settled ? found.first : nil) else {
+                if settled { return message }
+                try? await Task.sleep(for: .milliseconds(250))
+                continue
+            }
+            guard sourceFallback.claim(candidate.site.key) else { seen = -1; continue }
+            if let failure = await switchToFallbackCandidate(candidate, from: channel, position: position) {
+                message = failure
+                seen = -1
+                continue
+            }
+            return nil
+        }
+        return Task.isCancelled || playing != channel ? nil : message
+    }
+
+    /// Tries one candidate source, resuming at `position`; returns the failure to show, or nil
+    /// once playback has moved there.
+    private func switchToFallbackCandidate(_ candidate: SourceTitleMatch.Candidate, from channel: Channel,
+                                           position: Double) async -> String? {
+        await withCheckedContinuation { continuation in
+            switchSource(to: candidate, from: channel,
+                         position: position.isFinite && position > 0 ? position : nil) { message in
+                continuation.resume(returning: message)
+            }
+        }
+    }
+
     /// Re-resolves the playing catalog episode from its source when the viewer taps Try Again, so expired links
     /// and dead plugin loopback ports get a fresh address instead of retrying the stale URL (#1642).
     /// Returns false when `channel` isn't a re-resolvable catalog episode, so the caller restarts it directly.
     @discardableResult
     func retryPlayback(for channel: Channel, session: PlaybackSession, fallback: @escaping @MainActor () -> Void) -> Bool {
         lineFallback.reset()
+        sourceFallback.reset()
+        sourceFallbackTask?.cancel()
+        sourceFallbackTask = nil
         guard playing == channel, let context = channel.historyContext, let catalog = catalog(for: channel),
               !LiveCatalog.isRoom(channel.url),
               let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
@@ -2162,15 +2250,29 @@ import TVCore
 
     /// Change Source in the player (#3981): the episode playing, from `candidate`'s copy of the title, in the same player,
     /// from `position`. Going back to the search results to pick another source was the only way before.
-    func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
+    func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?,
+                    completion: ((String?) -> Void)? = nil) {
+        // A source the viewer picked themselves starts the automatic budget over; the automatic
+        // switch passes a completion and keeps the budget it is spending.
+        if completion == nil {
+            sourceFallback.reset()
+            sourceFallbackTask?.cancel()
+            sourceFallbackTask = nil
+        }
         guard playing == channel, let config = subscription, let context = channel.historyContext,
-              let catalog = catalog(for: channel) else { return }
+              let catalog = catalog(for: channel) else {
+            completion?(L10n.text("Couldn't switch to another source."))
+            return
+        }
         sourceSwitchTask?.cancel()
         switchingSource = candidate.id; sourceSwitchError = nil
         let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
         sourceSwitchTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                completion?(L10n.text("Couldn't switch to another source."))
+                return
+            }
             defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
             do {
                 let video = try await client.detail(candidate.video.id)
@@ -2178,7 +2280,10 @@ import TVCore
                     throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
                 }
                 let resolved = try await client.playback(episode)
-                guard !Task.isCancelled, self.playing == channel else { return }
+                guard !Task.isCancelled, self.playing == channel else {
+                    completion?(L10n.text("Couldn't switch to another source."))
+                    return
+                }
                 // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
                 let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
                 PlaybackSession.current?.saveHistory()
@@ -2193,10 +2298,15 @@ import TVCore
                 }
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
                 self.playing = next
+                completion?(nil)
             } catch {
-                guard !Task.isCancelled, self.playing == channel else { return }
+                guard !Task.isCancelled, self.playing == channel else {
+                    completion?(L10n.text("Couldn't switch to another source."))
+                    return
+                }
                 Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
                 self.sourceSwitchError = ErrorPresentation.reason(for: error)
+                completion?(self.sourceSwitchError)
             }
         }
     }
