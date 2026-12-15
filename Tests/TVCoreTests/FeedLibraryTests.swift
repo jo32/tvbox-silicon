@@ -360,3 +360,33 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     let decoded = try JSONDecoder().decode([FeedSubscription].self, from: Data(legacy.utf8))
     #expect(decoded.first?.folder == nil)
 }
+
+/// A feed never fetched (an OPML import past the refresh limits) needs attention like a failed one,
+/// so the Couldn't refresh filter can find it; and the article list can be narrowed to named feeds,
+/// as the filter and the off state require.
+@Test func feedLibraryAttentionAndScopedArticles() throws {
+    let (library, root) = temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let on = URL(string: "https://feeds.example.com/on")!
+    let off = URL(string: "https://feeds.example.com/off")!
+    let waiting = URL(string: "https://feeds.example.com/waiting")!
+    library.add(on, document: FeedDocument(title: "On", items: [item("1", "One", day: 1)]))
+    library.add(off, document: FeedDocument(title: "Off", items: [item("2", "Two", day: 2)]))
+    library.setEnabled(off, false)
+    #expect(library.add(waiting, title: "Waiting"))
+
+    let feeds = Dictionary(uniqueKeysWithValues: library.subscriptions.map { ($0.address, $0) })
+    #expect(feeds[on]?.needsAttention == false)
+    #expect(feeds[waiting]?.isUnfetched == true)
+    #expect(feeds[waiting]?.isFailed == false)
+    #expect(feeds[waiting]?.needsAttention == true)
+
+    // All Feeds as the page scopes it (the feeds that are on) leaves the off feed's articles out;
+    // naming the off feed brings them back, as the Off filter does.
+    #expect(library.newestArticles(limit: 300, among: [on]).map(\.item.id) == ["1"])
+    #expect(library.newestArticles(limit: 300, among: [off]).map(\.item.id) == ["2"])
+    #expect(library.newestArticles(limit: 300, among: []).isEmpty)
+
+    library.add(waiting, document: FeedDocument(title: "Waiting", items: [item("3", "Three", day: 3)]))
+    #expect(library.subscription(waiting)?.needsAttention == false)
+}

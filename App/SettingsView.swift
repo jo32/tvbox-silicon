@@ -1133,7 +1133,11 @@ struct FormSettingsView: View {
 
             #if !os(iOS)
             // Who is signed in: their feedback points, and Pro.
-            Section { AccountSettingsRow().settingsAnchor(.account) }
+            Section {
+                AccountSettingsRow().settingsAnchor(.account)
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             #endif
 
             #if !os(iOS)
@@ -1736,6 +1740,8 @@ struct FormSettingsView: View {
         // version are the first row of About. A waiting release is a banner right under the account.
         Section {
             AccountHeaderRow().settingsAnchor(.account)
+            // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
         if let title = updates.availableTitle {
             Section {
@@ -2390,7 +2396,7 @@ private extension FormSettingsView {
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
-            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "按钮", "投屏", "画面尺寸", "旋转", "截图"])
+            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
@@ -2643,10 +2649,12 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -2916,6 +2924,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.pictureSize")
                 .settingsAnchor(.playbackRow("buttonPictureSize"))
+                Toggle(isOn: $showsPictureAspectButton) {
+                    FormLabel(symbol: "aspectratio", tint: .indigo, title: L10n.text("Picture Aspect Ratio"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.pictureAspect")
+                .settingsAnchor(.playbackRow("buttonPictureAspect"))
                 if store.extrasUnlocked {
                     Toggle(isOn: $showsDanmakuButton) {
                         FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Danmaku"))
@@ -2945,6 +2959,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
+                // The heart on a live channel's picture (#6587), on unless turned off (#6916).
+                Toggle(isOn: $showsFavoriteButton) {
+                    FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.favorite")
+                .settingsAnchor(.playbackRow("buttonFavorite"))
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
@@ -4150,7 +4171,11 @@ struct TVSettingsView: View {
             TVSettingsHero()
         } list: {
             if !updates.available.isEmpty { updateSection }
-            TVSettingsSection { AccountSettingsRow() }
+            TVSettingsSection {
+                AccountSettingsRow()
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
             // First in the list, beside the app: a problem or an idea is one press away.
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Send Feedback")) { FeedbackView() }
