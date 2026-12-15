@@ -95,6 +95,19 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(MusicLyrics.script(forAppLanguage: "zh-Hant") == .traditional && MusicLyrics.script(forAppLanguage: "ko") == .original)
 }
 
+// Word-timed lines whose words merge where they join ("\r" + "\n" is one character) were cut past their end and
+// crashed (report e0a422953db2). They keep their converted text and lose only the word timing.
+@Test func lyricsWithWordsThatMergeWhenJoinedStillConvert() {
+    let words = ["头发", "\r", "\n的芬芳"].enumerated().map {
+        MusicLyricWord(time: Double($0.offset), endTime: Double($0.offset + 1), text: $0.element)
+    }
+    let line = MusicLyricLine(time: 0, text: words.map(\.text).joined(), endTime: 3, words: words)
+    let lyrics = MusicLyrics(lines: [line], synced: true, platform: .qq)
+    let traditional = lyrics.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant"))
+    #expect(traditional.lines.map(\.text) == ["頭髮\r\n的芬芳"])
+    #expect(traditional.lines.first?.words == nil)
+}
+
 @Test func catalogLyricsAnswersParse() throws {
     let qq = try #require(QQMusicCatalog.parseLyrics(try json(#"{"retcode":0,"code":0,"lyric":"[00:01.00]Don&apos;t stop","trans":""}"#)))
     #expect(qq.lines.first?.text == "Don't stop" && qq.platform == .qq)
