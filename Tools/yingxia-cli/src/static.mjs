@@ -34,7 +34,13 @@ export function startStatic(root, { host = '127.0.0.1', port = 0, virtual = {}, 
             }
             const file = path.join(root, name);
             const relative = path.relative(root, file);
-            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+            // Resolve symlinks too: a link inside the root pointing outside it must not be served.
+            let real = null;
+            try { real = fs.realpathSync(file); } catch { }
+            const realRelative = real === null ? '..' : path.relative(fs.realpathSync(root), real);
+            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+                || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)
+                || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
                 response.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
                 onRequest?.(request, 404, name);
                 return;

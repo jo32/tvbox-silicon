@@ -4115,3 +4115,9 @@
 "No. %lld, %@, %@" = "%lld위, %@, %@";
 "Show Me on Leaderboards" = "순위에 나를 표시";
 "Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "내 이름, 사진, 포인트가 설정 › 포인트 순위에 표시되어 Yingxia를 쓰는 모든 사람이 볼 수 있어요.";
+"Sync Now" = "지금 동기화";
+"Syncing…" = "동기화 중…";
+"iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "이 기기에서 iCloud를 사용할 수 없습니다. 시스템 설정에서 iCloud에 로그인한 다음 '지금 동기화'를 다시 선택하세요.";
+"The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "iCloud의 이 앱 공간이 가득 차서 일부 변경 사항을 동기화할 수 없습니다. 가져온 파일이 차지하는 공간을 줄였습니다.";
+"Using %@ of %@ in iCloud." = "iCloud 사용량: %@ / %@.";
+"Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "다음 파일은 iCloud로 동기화되지 않습니다(남은 공간보다 크거나 텍스트 파일이 아님): %@. 다른 기기에서는 웹 주소로 추가하세요.";
