@@ -36,7 +36,13 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   subtitles to the host: the YXAether view draws text cues (with the Subtitle Style's size, place, colour,
   background, bold and italic) and picture cues (PGS, VobSub) where the file places them.
 - **Failure.** If the engine can't load, or fails before its first picture (or shows none in 45 s), the file plays
-  through AVPlayer as before, and the log says `aether failed, playing with avplayer: <why>`.
+  in **mpv**, and the log says `aether failed, playing with mpv: <why>`; only if mpv fails too does it play through
+  AVPlayer (`mpv failed, playing with avplayer: <why>`). The order is `PlayerEngine.engine(after:)`. A framework
+  that wouldn't load isn't offered again until the app restarts.
+- **Where it can't run** (below iOS / tvOS 17.4, an `AETHER=0` build, a framework that wouldn't load) the Player
+  Engine menu offers Automatic, AVPlayer and mpv, and a saved AetherEngine choice shows and plays as **mpv**, the
+  engine that takes the same files (`PlayerEngine.applying(aetherRuns:)`, `PlayerEngine.chosen`). The saved choice
+  stays, so a device or build that can run AetherEngine still plays it.
 
 ## Packaging and licence
 
@@ -48,17 +54,43 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   iOS / tvOS `MinimumOSVersion` says 17.0 (FFmpegBuild ships 26.0; App Store processing refuses ITMS-90208). The app embeds
   all ten and links none: `AetherEngineLoader` loads YXAether at run time on iOS / tvOS 17.4 or later and every Mac,
   and talks to it only through the Objective-C protocols in `App/AetherBridging.swift`. Below 17.4 the menu doesn't
-  offer AetherEngine (a saved choice counts as Automatic there).
+  offer AetherEngine (a saved choice plays in mpv there).
 - Licences: `Vendor/Aether/UPSTREAM.md` (exact tags and commits) and `Vendor/Aether/LICENSE`, `LICENSES/`, as mpv's
   are kept in `Vendor/MPV`. AetherEngine is unmodified and dynamically linked; none of its optional, possibly
   patent-encumbered traits (TrueHD / DTS:X objects, Dolby Vision FEL composer and curve fold, Dolby Vision stills)
   are on.
 
+## Building without AetherEngine (`AETHER=0`)
+
+`AETHER=0` in the environment (or as an Xcode build setting) builds an app without AetherEngine:
+
+    AETHER=0 Scripts/verify.sh
+    AETHER=0 Scripts/testflight-upload.sh <build>
+    AETHER=0 Scripts/package-mac-release.sh ...
+    AETHER=0 xcodebuild -project TVBox.xcodeproj -scheme TVBox-iOS ...
+
+- **How.** The `SharedApp` template in `project.yml` sets `EXCLUDED_SOURCE_FILE_NAMES` to `YXAether* AetherLib*` and
+  adds `NO_AETHER` to `SWIFT_ACTIVE_COMPILATION_CONDITIONS` when the `AETHER` setting is `0` (Xcode reads environment
+  variables as build settings). The checked-in project stays the one `xcodegen generate` writes; nothing is
+  generated again. Unset or `1` is today's app, with AetherEngine.
+- **What changes.** None of the ten frameworks is embedded, and `NO_AETHER` compiles the engine out of
+  `AetherEngineLoader` (no framework lookup or loading) and so out of the Player Engine choices: the menu offers
+  Automatic, AVPlayer and mpv, and a saved AetherEngine choice plays in mpv.
+- **Scripts.** `Scripts/build-apple-aether.sh` builds nothing with `AETHER=0`. Xcode still checks that the
+  xcframeworks exist, so frameworks built before are kept, and on a Mac that never built them it links empty
+  stand-ins (`build/AetherStandIns`); the next build without `AETHER=0` links the real ones back. verify.sh,
+  testflight-upload.sh and package-mac-release.sh build `AETHER=0` apps in their own DerivedData (`*-noaether`),
+  since Xcode leaves frameworks an earlier build embedded in the app.
+- **Check.** `Scripts/check-aether-frameworks.sh <app>` (run by all three on every app they build): with `AETHER=0`,
+  nothing named `Aether*` or `YXAether*` in the app; otherwise all ten frameworks with their binaries, and on iPhone,
+  iPad and Apple TV built for the app's platform with no `MinimumOSVersion` or binary minos newer than the app's
+  (TestFlight processing refuses that after the upload, ITMS-90208).
+
 ## QA
 
 - Debug flags: `-qaEngine aether` (the same as picking AetherEngine), with `-qaSection home -qaPlayURL <file URL>`.
   `-qaMPVSeeks` and `-qaMPVPick` work for AetherEngine too (they drive the slot). `-qaAetherFail load|read`
-  makes the framework fail to load, or every read fail, to check the fall back to AVPlayer.
+  makes the framework fail to load, or every read fail, to check the fall back to mpv.
 - Log tags: `aether` (load, first frame, tracks, failures, the engine's own warnings), `player` (`engine=aether`).
 
 ## Not done

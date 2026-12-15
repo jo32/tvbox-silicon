@@ -2075,7 +2075,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
-            let chooseEngine = chooseEngine, engine = PlayerEngine.current
+            let chooseEngine = chooseEngine, engine = PlayerEngine.chosen
             more.append(UIMenu(title: L10n.text("Player Engine") + " · " + engine.title, image: MenuIcon.uiImage("cpu"),
                                children: PlayerEngine.offered.map { option in
                 UIAction(title: option.title, state: option == engine ? .on : .off) { _ in chooseEngine(option) }

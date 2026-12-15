@@ -348,7 +348,7 @@ final class MPVPlayback {
                     if Date().timeIntervalSince(self.steered) > 1.5, self.paused != bridge.isPaused { self.paused = bridge.isPaused; self.onStateChange?() }
                     let waiting = !self.started || bridge.isBuffering || self.settling(at: bridge.position, paused: bridge.isPaused)
                     if self.buffering != waiting { self.buffering = waiting; self.onStateChange?() }
-                    // A file that neither shows a picture nor fails in 45 seconds plays through AVPlayer instead.
+                    // A file that neither shows a picture nor fails in 45 seconds plays in mpv instead (`fallBackFromMPV`).
                     if !self.started, Date().timeIntervalSince(self.opened) > 45 {
                         self.handleAether("failed", "no picture after 45 s")
                         return
@@ -706,10 +706,10 @@ struct MPVAudioPicker: View {
 }
 
 /// The player's Player Engine menu (Automatic, AVPlayer, mpv, AetherEngine where it runs) on iPhone, iPad and Mac; Apple TV has the same in its
-/// transport bar's More menu.
+/// transport bar's More menu. Where AetherEngine can't run, a saved AetherEngine choice shows (and plays) as mpv.
 struct PlayerEngineMenu: View {
     let session: PlaybackSession
-    @State private var engine = PlayerEngine.current
+    @State private var engine = PlayerEngine.chosen
 
     var body: some View {
         Menu {

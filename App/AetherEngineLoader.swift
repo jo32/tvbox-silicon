@@ -6,14 +6,53 @@ import UIKit
 
 /// AetherEngine, the third player engine (`Docs/aether-engine.md`, issue #6588): the YXAether framework, loaded the
 /// first time a video plays in it. The app ships the framework but never links it (`AetherBridging`), so a device
-/// below iOS / tvOS 17.4, or a build without the framework, simply doesn't offer the engine.
+/// below iOS / tvOS 17.4, a build without it (`AETHER=0`, which compiles this with `NO_AETHER`), or a framework that
+/// wouldn't load simply doesn't offer the engine, and mpv plays its files (`PlayerEngine.applying(aetherRuns:)`).
 @MainActor enum AetherEngineLoader {
-    /// The framework is in the app and the system is new enough for it.
+    /// The framework is in the app, the system is new enough for it, and it hasn't failed to load.
     static var isAvailable: Bool {
+        #if NO_AETHER
+        return false
+        #else
         guard #available(iOS 17.4, tvOS 17.4, macOS 15, *) else { return false }
-        return frameworkURL != nil
+        return !loadFailed && frameworkURL != nil
+        #endif
     }
 
+    /// YXAether couldn't be loaded (or `-qaAetherFail load`): it isn't offered again until the app starts again.
+    private static var loadFailed = false
+
+    /// A new player, or nil (logged) when the framework can't be loaded here.
+    static func make() -> AetherBridging? {
+        #if NO_AETHER
+        Diagnostics.shared.record(.warning, "aether", "not in this build (AETHER=0)")
+        return nil
+        #else
+        #if DEBUG
+        // `-qaAetherFail load`: as if the framework couldn't be loaded, to check the fall back to mpv.
+        if UserDefaults.standard.string(forKey: "qaAetherFail") == "load" {
+            Diagnostics.shared.record(.warning, "aether", "qa: not loading the framework")
+            loadFailed = true
+            return nil
+        }
+        #endif
+        if !attempted { attempted = true; bridgeType = load() as? NSObject.Type; loadFailed = bridgeType == nil }
+        guard let bridgeType else { return nil }
+        let object = bridgeType.init()
+        guard let bridge = object as? AetherBridging else {
+            Diagnostics.shared.record(.error, "aether", "YXAetherBridge is not an AetherBridging")
+            loadFailed = true
+            return nil
+        }
+        guard bridge.isReady else {
+            Diagnostics.shared.record(.error, "aether", "the engine could not be made")
+            return nil
+        }
+        return bridge
+        #endif
+    }
+
+    #if !NO_AETHER
     private static var frameworkURL: URL? {
         guard let folder = Bundle.main.privateFrameworksURL else { return nil }
         let url = folder.appendingPathComponent("YXAether.framework")
@@ -22,29 +61,6 @@ import UIKit
 
     private static var attempted = false
     private static var bridgeType: NSObject.Type?
-
-    /// A new player, or nil (logged) when the framework can't be loaded here.
-    static func make() -> AetherBridging? {
-        #if DEBUG
-        // `-qaAetherFail load`: as if the framework couldn't be loaded, to check the fall back to AVPlayer.
-        if UserDefaults.standard.string(forKey: "qaAetherFail") == "load" {
-            Diagnostics.shared.record(.warning, "aether", "qa: not loading the framework")
-            return nil
-        }
-        #endif
-        if !attempted { attempted = true; bridgeType = load() as? NSObject.Type }
-        guard let bridgeType else { return nil }
-        let object = bridgeType.init()
-        guard let bridge = object as? AetherBridging else {
-            Diagnostics.shared.record(.error, "aether", "YXAetherBridge is not an AetherBridging")
-            return nil
-        }
-        guard bridge.isReady else {
-            Diagnostics.shared.record(.error, "aether", "the engine could not be made")
-            return nil
-        }
-        return bridge
-    }
 
     private static func load() -> AnyClass? {
         guard isAvailable, let url = frameworkURL else {
@@ -64,22 +80,24 @@ import UIKit
         Diagnostics.shared.record(type == nil ? .error : .info, "aether", "framework loaded ms=\(Int(Date().timeIntervalSince(began) * 1000)) class=\(type != nil)")
         return type
     }
+    #endif
 }
 
 extension PlayerEngine {
     /// The engines the Player Engine menu offers here: AetherEngine only where it can run.
-    @MainActor static var offered: [PlayerEngine] {
-        allCases.filter { $0 != .aether || AetherEngineLoader.isAvailable }
-    }
+    @MainActor static var offered: [PlayerEngine] { offered(aetherRuns: AetherEngineLoader.isAvailable) }
 
-    /// The engine picked, as it applies here: AetherEngine picked on a device that can't run it counts as Automatic.
+    /// The engine picked, as the menu shows it and it plays here: AetherEngine picked where it can't run is mpv.
+    @MainActor static var chosen: PlayerEngine { current.applying(aetherRuns: AetherEngineLoader.isAvailable) }
+
+    /// `chosen`, with the QA override.
     @MainActor static var effective: PlayerEngine {
         var engine = current
         #if DEBUG
         // `-qaEngine aether`: as if AetherEngine were picked, for QA.
         if UserDefaults.standard.string(forKey: "qaEngine") == "aether" { engine = .aether }
         #endif
-        return engine == .aether && !AetherEngineLoader.isAvailable ? .automatic : engine
+        return engine.applying(aetherRuns: AetherEngineLoader.isAvailable)
     }
 }
 

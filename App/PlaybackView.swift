@@ -17,8 +17,9 @@ import CoreAudio
     @ObservationIgnored private var mpvStandIn: MPVStandInSync?
     #endif
     @ObservationIgnored private var mpvSoundObservations: [NSKeyValueObservation] = []
-    /// mpv failed on this episode: it plays converted, through AVPlayer, as before.
-    @ObservationIgnored private var mpvFailed = false
+    /// The engines that failed on this episode (`PlayerEngine.engine(after:)`): after AetherEngine it plays in mpv,
+    /// after mpv converted, through AVPlayer, as before.
+    @ObservationIgnored private var failedEngines: Set<PlayerEngine> = []
     /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
     @ObservationIgnored private var mpvByChoice = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
@@ -3623,7 +3624,7 @@ import CoreAudio
         return text
     }
     func stop() {
-        stopMPV(); mpvFailed = false
+        stopMPV(); failedEngines = []
         replaySeek?.cancel(); replaySeek = nil
         replaySeekTarget = nil; replaySeekID = nil
         replayOffset = 0
@@ -5074,13 +5075,14 @@ extension PlaybackSession {
     }
 
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard MPVPlayback.enabled, !mpvFailed, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        guard MPVPlayback.enabled, let engine = PlayerEngine.effective.engine(after: failedEngines),
+              Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
         let converts = Remux.convertsHDRPicture(url)
         guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
         mpvByChoice = !converts
         stopMPV()
-        // Player Engine set to AetherEngine: every file the repackager opens plays there; otherwise mpv.
-        let playback = MPVPlayback(engine: PlayerEngine.effective == .aether ? .aether : .mpv)
+        // Player Engine set to AetherEngine: every file the repackager opens plays there (mpv once it failed); otherwise mpv.
+        let playback = MPVPlayback(engine: engine)
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
@@ -5090,7 +5092,8 @@ extension PlaybackSession {
                                volume: player.volume, muted: player.isMuted)
         } catch {
             Diagnostics.shared.failure(playback.engine.rawValue, "start", error)
-            fallBackFromMPV(channel, reason: "\(error)", generation: active, engine: playback.engine)
+            fallBackFromMPV(channel, reason: (error as? LocalizedError)?.errorDescription ?? "\(error)", generation: active,
+                            engine: playback.engine)
             return true
         }
         mpv = playback
@@ -5151,7 +5154,7 @@ extension PlaybackSession {
         }
         playback.onFailure = { [weak self] message in
             guard let self, self.generation == active else { return }
-            // Before the first frame it plays converted instead; after it, the stream itself broke.
+            // Before the first frame it plays in the next engine instead (`fallBackFromMPV`); after it, the stream itself broke.
             if playback.started { self.error = message; self.loading = false }
             else { self.fallBackFromMPV(channel, reason: message, generation: active) }
         }
@@ -5261,7 +5264,7 @@ extension PlaybackSession {
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
         stopMPV()
-        mpvFailed = false
+        failedEngines = []
         detachItem()
         if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
         if resume.isFinite, resume > 1 { pendingResume = resume }
@@ -5298,18 +5301,20 @@ extension PlaybackSession {
         case .avPlayer: return false
         case .mpv: return true
         case .aether: return AetherEngineLoader.isAvailable
-        case .automatic: return !mpvFailed && Remux.convertsHDRPicture(url)
+        case .automatic: return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
         }
     }
 
-    /// mpv couldn't open the file: it plays converted through AVPlayer, as it did before the engine existed.
+    /// The second engine couldn't play the file: AetherEngine's file plays in mpv, and mpv's converted through AVPlayer,
+    /// as it did before the engines existed (`PlayerEngine.engine(after:)`).
     fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID, engine failed: PlayerEngine? = nil) {
         let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
         let engine = failed ?? mpv?.engine ?? .mpv
         stopMPV()
-        mpvFailed = true
-        retrying(via: engine == .aether ? "aether-av" : "mpv-av")
-        Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with avplayer: \(reason)")
+        failedEngines.insert(engine)
+        let next = MPVPlayback.enabled ? PlayerEngine.effective.engine(after: failedEngines) : nil
+        retrying(via: "\(engine.rawValue)-\(next?.rawValue ?? "av")")
+        Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with \(next?.rawValue ?? "avplayer"): \(reason)")
         if let resume { pendingResume = resume }
         sampler?.cancel(); sampler = nil
         preparation = Task { [weak self] in
