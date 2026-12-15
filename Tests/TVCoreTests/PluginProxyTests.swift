@@ -5,6 +5,12 @@ import Testing
     let wrapped = "http://127.0.0.1:-1/proxy?do=m3u8&url=https%3A%2F%2Fexample.com%2Fa%2Findex.m3u8%3Ftoken%3D1"
     #expect(CatalogClient.unwrapPluginProxy(wrapped) == "https://example.com/a/index.m3u8?token=1")
     #expect(CatalogClient.unwrapPluginProxy("http://127.0.0.1:9978/proxy?do=m3u8&url=https%3A%2F%2Fexample.com%2Fb.m3u8") == "https://example.com/b.m3u8")
+    // An unencoded wrapped address keeps its own query whole: `&exp=2` is the playlist's, not the proxy's.
+    #expect(CatalogClient.unwrapPluginProxy("http://127.0.0.1:9978/proxy?do=m3u8&url=https://example.com/a.m3u8?token=1&exp=2")
+            == "https://example.com/a.m3u8?token=1&exp=2")
+    // `url=` before `do=` is not the last host parameter, so it is still read parameter by parameter.
+    #expect(CatalogClient.unwrapPluginProxy("http://127.0.0.1:9978/proxy?url=https%3A%2F%2Fexample.com%2Fc.m3u8%3Ftoken%3D1&do=m3u8")
+            == "https://example.com/c.m3u8?token=1")
 }
 
 @Test func otherAddressesAreNotRewritten() {
