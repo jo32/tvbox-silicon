@@ -9,7 +9,7 @@ import { layout, dataDir } from '../paths.mjs';
 import { ScriptBridge } from './bridge.mjs';
 import { HostError } from './scripthttp.mjs';
 import { Failure, decode, track } from '../session.mjs';
-import { scriptURL, pluginExtension, stableJSON } from '../subscription.mjs';
+import { scriptURL, pluginExtension, stableJSON, extLooksLikePath } from '../subscription.mjs';
 
 export function helperPath() {
     const L = layout();
@@ -101,7 +101,7 @@ export class QuickJSCaller {
         // The app hands init the ext as text (JSON with sorted keys); a non-JSON ext is resolved against the subscription.
         const value = pluginExtension(this.site, this.origin);
         let ext = value === undefined || value === null ? '' : typeof value === 'string' ? value : stableJSON(value);
-        if (ext && !ext.startsWith('{')) { try { ext = new URL(ext, this.origin).href; } catch { } }
+        if (ext && extLooksLikePath(ext)) { try { ext = new URL(ext, this.origin).href; } catch { } }
         const profile = path.join(dataDir(), 'profiles-ios', crypto.createHash('sha256').update(`${this.site.key}\n${this.origin.href}`).digest('hex').slice(0, 24));
         this.bridge = new ScriptBridge({ assets: L.quickjs, profile, label: this.site.key, onLog: text => this.log(`[log] ${text}\n`) });
         this.helper = new Helper(file, HEAP[this.device] ?? HEAP.iphone, text => this.log(text));
