@@ -93,3 +93,16 @@ test('check completes every source with default, serial and larger worker counts
         });
     }
 });
+
+test('check accepts --jobs as an alias for --workers', async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-jobs-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    const input = path.join(folder, 'tvbox.json');
+    fs.writeFileSync(input, JSON.stringify({ sites: [{ key: 'fixture', type: 1, api: 'http://127.0.0.1:1/api' }] }));
+    const invalid = await run([input, '--jobs=0', '--json']);
+    assert.equal(invalid.code, 1);
+    assert.match(invalid.stderr, /--workers must be a positive safe integer/);
+    const valid = await run([input, '--jobs', '2', '--json']);
+    assert.doesNotMatch(valid.stderr, /unknown option/);
+    assert.equal(JSON.parse(valid.stdout).length, 1);
+});
