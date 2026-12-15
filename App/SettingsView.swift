@@ -2399,7 +2399,7 @@ private extension FormSettingsView {
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
-            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "按钮", "投屏", "画面尺寸", "旋转", "截图"])
+            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
@@ -2656,6 +2656,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -2954,6 +2955,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
+                // The heart on a live channel's picture (#6587), on unless turned off (#6916).
+                Toggle(isOn: $showsFavoriteButton) {
+                    FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.favorite")
+                .settingsAnchor(.playbackRow("buttonFavorite"))
             }
             SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
