@@ -92,12 +92,12 @@ class URLSearchParams {
         else if (Array.isArray(init)) this._list = init.map(([k, v]) => [String(k), String(v)]);
         else if (init) for (const key of Object.keys(init)) this._list.push([key, String(init[key])]);
     }
-    append(key, value) { this._list.push([String(key), String(value)]); }
-    delete(key) { this._list = this._list.filter(([k]) => k !== key); }
+    append(key, value) { this._list.push([String(key), String(value)]); this._onchange?.(); }
+    delete(key) { this._list = this._list.filter(([k]) => k !== key); this._onchange?.(); }
     get(key) { const found = this._list.find(([k]) => k === key); return found ? found[1] : null; }
     getAll(key) { return this._list.filter(([k]) => k === key).map(([, v]) => v); }
     has(key) { return this._list.some(([k]) => k === key); }
-    set(key, value) { const at = this._list.findIndex(([k]) => k === key); this.delete(key); this._list.splice(at < 0 ? this._list.length : at, 0, [String(key), String(value)]); }
+    set(key, value) { const at = this._list.findIndex(([k]) => k === key); this.delete(key); this._list.splice(at < 0 ? this._list.length : at, 0, [String(key), String(value)]); this._onchange?.(); }
     forEach(callback, self) { for (const [k, v] of this._list) callback.call(self, v, k, this); }
     keys() { return this._list.map(([k]) => k)[Symbol.iterator](); }
     values() { return this._list.map(([, v]) => v)[Symbol.iterator](); }
@@ -110,6 +110,16 @@ class URL {
         const parts = JSON.parse(host('url', JSON.stringify({ href: String(href), base: base == null ? null : String(base) })));
         Object.assign(this, parts);
         this.searchParams = new URLSearchParams(this.search);
+        // Like a real URL, editing searchParams rewrites search and href in place.
+        this.searchParams._onchange = () => {
+            const query = this.searchParams.toString();
+            let base = String(this.href ?? '');
+            if (this.hash && base.endsWith(this.hash)) base = base.slice(0, -this.hash.length);
+            if (this.search && base.endsWith(this.search)) base = base.slice(0, -this.search.length);
+            else { const at = base.indexOf('?'); if (at >= 0) base = base.slice(0, at); }
+            this.search = query ? '?' + query : '';
+            this.href = base + this.search + (this.hash || '');
+        };
     }
     toString() { return this.href; }
     toJSON() { return this.href; }
@@ -193,7 +203,7 @@ const ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
         // What the call brought first: allowed sign-ins and the viewer's own values (Source Variables).
-        if (typeof drives[key] === 'string' && drives[key]) return drives[key];
+        if (typeof drives[key] === 'string') return drives[key];
         if (!driveKeys.has(key)) return local.get('ENV', key) || fallback;
         driveRequests.add(key);
         return fallback;
