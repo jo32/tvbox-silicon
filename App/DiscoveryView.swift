@@ -155,6 +155,8 @@ struct GlobalSearchView: View {
     @AppStorage(SearchModel.bySourceKey) private var bySource = false
     /// Exact titles only (`SearchTitleGroups.isExact`): off (fuzzy, the default) shows every result, as before;
     /// on keeps only the titles that are exactly the keyword, the rest behind the same "Show Other Results".
+    /// Revealing those others is for that keyword only (`othersShownFor`): it must not turn this off, or the
+    /// next search is fuzzy again although the viewer left exact on (#7032).
     @AppStorage(SearchModel.exactKey) private var exactTitles = false
     #if os(tvOS)
     /// The source chip the remote is on (`chipItems`).
@@ -218,9 +220,10 @@ struct GlobalSearchView: View {
             keyword: keyword, title: { $0.video.name }, memo: memo)
         let later = batches.flatMap { batch in sites[batch.source].map { site in batch.videos.map { SearchPoster(site: site, video: $0) } } ?? [] }
         // Exact titles: only the titles that are exactly the keyword show; everything else counts as the other
-        // results, shown again by turning exact off. Unlike the loosely related fold below, this holds even when
-        // nothing is exact — the empty state says so instead of showing what was asked to be hidden.
-        if exactTitles {
+        // results, until the viewer reveals them for this keyword (`showsOthers`). Unlike the loosely related
+        // fold below, this holds even when nothing is exact — the empty state says so instead of showing what
+        // was asked to be hidden.
+        if exactTitles, !showsOthers {
             let exact = (first.matching + first.other + later).filter { SearchTitleGroups.isExact(title: $0.video.name, keyword: keyword) }
             let posters = exact.filter { seen.insert($0.id).inserted }
             let all = (first.matching + first.other + later).filter { seen.insert($0.id).inserted }.count
@@ -339,6 +342,8 @@ struct GlobalSearchView: View {
             .fullScreenCover(isPresented: $entering) { searchEntry }
             .sheet(isPresented: $showFailures) { failureDetails }
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
+            .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
             .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
@@ -396,6 +401,8 @@ struct GlobalSearchView: View {
             #endif
             .sheet(isPresented: $showFailures) { failureDetails }
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
+            // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
+            .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
             .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
@@ -538,7 +545,7 @@ struct GlobalSearchView: View {
                                              title: L10n.text("No Exact Matches"),
                                              message: L10n.text("No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.", model.keyword),
                                              hasActions: true) {
-                                    Button(L10n.text("Show All Results")) { exactTitles = false }
+                                    Button(L10n.text("Show All Results")) { othersShownFor = model.keyword }
                                         .controlButton(prominent: true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 420)
@@ -561,7 +568,7 @@ struct GlobalSearchView: View {
                                 // A focus section of its own: the results above are one, and without this the remote
                                 // has nowhere to move to when the results are folded (#2163).
                                 Group {
-                                    Button { if exactTitles { exactTitles = false } else { othersShownFor = model.keyword } } label: {
+                                    Button { othersShownFor = model.keyword } label: {
                                         searchActionLabel(L10n.text("Show %lld Other Results", display.others), symbol: "ellipsis")
                                     }
                                     .searchAction()
@@ -694,21 +701,6 @@ struct GlobalSearchView: View {
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
-                #if !os(tvOS)
-                // The TV's Sources to Search button beside the summary already shows it lit; this line repeated it.
-                if store.searchSources.isLimited {
-                    Button { editingSearchSources = true } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checklist")
-                            Text(L10n.text("Search is limited to the sources you chose.")).foregroundStyle(.secondary)
-                            Text(L10n.text("Change")).fontWeight(.semibold).foregroundStyle(Brand.accent)
-                        }
-                        .font(.footnote)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search.sources.limited")
-                }
-                #endif
                 if let aiError, aiError.keyword == model.keyword {
                     Text(aiError.message).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
                 }
@@ -849,10 +841,14 @@ struct GlobalSearchView: View {
     private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
     #endif
 
-    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
+    /// A source chip's menu: leave the source out of this and later searches (`SearchSources`). The words on screen
+    /// run again without it, so its cards leave the page with it (#6705).
     @ViewBuilder private func chipActions(_ site: Site?, _ config: Subscription, titles: (leave: String, choose: String)) -> some View {
         if let site {
-            Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
+            Button {
+                store.searchSources.set([site], origin: config.origin, included: false)
+                resubmitAfterScopeChange()
+            } label: {
                 Label(titles.leave, systemImage: "minus.circle")
             }
             Button { editingSearchSources = true } label: { Label(titles.choose, systemImage: "checklist") }
@@ -934,6 +930,7 @@ struct GlobalSearchView: View {
     /// toggles instead of the view options.
     @ViewBuilder private func searchSteadyActions(_ config: Subscription) -> some View {
         #if !os(tvOS)
+        limitedSourcesButton
         viewOptions
         #else
         // The TV has no list layout: its view choice is this one toggle.
@@ -965,6 +962,26 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// Lit while Sources to Search leaves sources out (a whitelist or a blacklist), as the TV's Sources to Search pill
+    /// is; it opens the same page. It took the place of a line under the summary that said so with a Change link
+    /// (owner, 12-14). With every source searched there's nothing to tell, so it isn't drawn: Sources to Search stays
+    /// in View Options and in a source chip's menu.
+    @ViewBuilder private var limitedSourcesButton: some View {
+        if store.searchSources.isLimited {
+            let title = L10n.text("Search is limited to the sources you chose.")
+            Button { editingSearchSources = true } label: {
+                MenuIcon.image("checklist")
+                    .font(.footnote.weight(.semibold))
+                    .frame(minWidth: 16)
+            }
+            .searchAction(selected: true)
+            .accessibilityLabel(L10n.text("Sources to Search"))
+            .accessibilityValue(title)
+            .help(title)
+            .accessibilityIdentifier("search.sources.limited")
+        }
+    }
+
     /// View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
     /// The symbol shows the layout in use.
     private var viewOptions: some View {
@@ -1093,6 +1110,22 @@ struct GlobalSearchView: View {
                     queryList(past.map { ($0, "clock.arrow.circlepath") } + titles.map { ($0, "magnifyingglass") }, removable: false)
                 }
             } else {
+                // Which sources a search asks could only be chosen once results were on the page, so with
+                // many sources the first search was always the slow one (#6589). Offer it here, before one.
+                Button { editingSearchSources = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "checklist").font(.body).foregroundStyle(.secondary).frame(width: 24)
+                        Text(L10n.text("Sources to Search")).font(.body)
+                        Spacer(minLength: 0)
+                        Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 18).frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 // Not while the chart is turned off: its "Show Trending Searches" row stands in its place, and the chart
                 // isn't fetched then, so after a relaunch this placeholder came up above that row while the same
                 // page right after hiding the chart showed the row alone (#4061).
@@ -1210,6 +1243,14 @@ struct GlobalSearchView: View {
                         Text(pauseNote(site)).font(.caption).foregroundStyle(Brand.rose)
                     }
                 }
+                // One tap takes the sources listed here out of Global Search, and asks the words on screen again
+                // without them, rather than leaving the viewer to untick them one by one (#6284).
+                Section {
+                    Button { leaveOutUnavailableSources() } label: {
+                        Label(L10n.text("Don't Search These Sources"), systemImage: "minus.circle")
+                    }
+                    .accessibilityIdentifier("search.failures.leaveOut")
+                }
             }
             .screenTitle(L10n.text("Unavailable Sources"))
             .screenBackdrop()
@@ -1241,6 +1282,15 @@ struct GlobalSearchView: View {
         #elseif os(tvOS)
         .frame(width: 1000, height: 650)
         #endif
+    }
+
+    /// Takes every source the sheet lists out of Global Search and asks the words on screen again: the fresh run
+    /// reads the new scope through `leftOutOfSearch`, so the excluded sources neither answer nor show (#6284).
+    private func leaveOutUnavailableSources() {
+        guard let config = store.subscription else { return }
+        store.searchSources.set(model.failures.map(\.site) + model.paused, origin: config.origin, included: false)
+        showFailures = false
+        resubmitAfterScopeChange()
     }
 
     private func useHistory(_ item: String) {
@@ -1289,11 +1339,16 @@ struct GlobalSearchView: View {
 
     /// Changing which sources Global Search asks must re-run the words already on screen with the new scope (#6399).
     /// Done in the sheet's `onDismiss` only when the scope actually changed, so opening and closing it with no edit
-    /// leaves the current results (and their scroll position) alone. `model.search` re-reads the scope through
-    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources. A run in flight is stopped first.
+    /// leaves the current results (and their scroll position) alone.
     private func resubmitIfScopeChanged() {
-        guard store.searchSources.revision != scopeRevisionAtOpen,
-              !model.keyword.isEmpty, let config = store.subscription else { return }
+        guard store.searchSources.revision != scopeRevisionAtOpen else { return }
+        resubmitAfterScopeChange()
+    }
+
+    /// Stops a run in flight and asks the words on screen again: `model.search` re-reads the scope through
+    /// `leftOutOfSearch`, so the fresh run asks exactly the newly ticked sources and drops the unticked ones.
+    private func resubmitAfterScopeChange() {
+        guard !model.keyword.isEmpty, let config = store.subscription else { return }
         let keyword = model.keyword
         model.stop()
         model.draft = keyword
@@ -1485,7 +1540,9 @@ struct RecommendationsView: View {
     var fixedSite: Site? = nil
     /// Apple TV's Watch Now: the picks as a row of covers, then a row for each of the source's first categories.
     var rails = false
-    @AppStorage("recommendationSource") private var sourceKey = ""
+    /// The open profile's pick, not one value shared by everyone (#6786). The main profile keeps the standard
+    /// defaults, so long-time users keep the source they chose; other profiles hold their own.
+    @AppStorage(RecommendationSource.key, store: Profiles.shared.currentDefaults) private var sourceKey = ""
     @State private var revision = 0
     @State private var forceRefresh = false
     @State private var choosingSource = false

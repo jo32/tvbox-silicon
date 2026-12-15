@@ -177,7 +177,8 @@ function request(address, options = {}) {
     const timeout = Math.max(1000, Math.min(30000, Number(options.timeout || 20000)));
     const method = String(options.method || 'GET').toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new Error('Invalid HTTP method');
-    let headers = withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
+    let headers = options.cookies === false ? { ...(options.headers || options.header || {}) }
+        : withSiteCookies(url.href, { ...(options.headers || options.header || {}) });
     if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = 'Mozilla/5.0';
     let body = options.body;
     if (options.data != null) {
@@ -428,7 +429,12 @@ async function call(spider, params) {
     else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
     else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }
     else { method = 'home'; args = [true]; }
-    if (typeof spider[method] !== 'function') throw new Error(`The script does not implement ${method}`);
+    if (typeof spider[method] !== 'function') {
+        // A spider without `search` has nothing to find there, as on FongMi and in CatVod's Spider, whose searchContent
+        // returns nothing by default. Thrown, it made every global search list the source as failed and report it.
+        if (method === 'search') return { result: JSON.stringify({ list: [] }) };
+        throw new Error(`The script does not implement ${method}`);
+    }
     let result = await spider[method](...args);
     if (result == null || result === '') {
         if (lastFailure) throw lastFailure;

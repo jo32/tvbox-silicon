@@ -75,6 +75,20 @@ export default {
             finally:
                 if process.poll() is None: process.kill(); process.wait()
 
+# A spider that exports no `search` finds nothing, as on FongMi; a missing method a page needs is still an error.
+with tempfile.TemporaryDirectory() as folder:
+    job = pathlib.Path(folder)
+    source = job / 'nosearch.js'
+    source.write_text("export default { home() { return {class: []}; } };\n")
+    def once(params):
+        request = job / 'request.json'
+        request.write_text(json.dumps(dict(script=str(source), cache=str(job), api='https://fixture.example/nosearch.js', key='nosearch', params=params)))
+        out = subprocess.run([str(host / 'node'), '--no-warnings', '--experimental-vm-modules', str(host / 'host.mjs'), str(request)], capture_output=True, text=True, timeout=20)
+        return json.loads(out.stdout.strip().splitlines()[-1])
+    found = once({'wd': 'test', 'pg': '1'})
+    assert 'error' not in found and json.loads(found['result']) == {'list': []}, found
+    assert 'does not implement detail' in once({'ids': '1'}).get('error', ''), 'detail'
+
 # A CatPawOpen bundle (猫源): a search that finds nothing may answer HTTP 404, which is no results rather than a failure.
 with tempfile.TemporaryDirectory() as folder:
     job = pathlib.Path(folder)

@@ -24,7 +24,7 @@ function run(file, args) {
 }
 
 export default async function doctor(argv) {
-    const { options } = parse(argv, { boolean: ['json'] });
+    const { options } = parse(argv, { boolean: ['json'], maxPositional: 0 });
     const L = layout(), info = manifest();
     const checks = {
         node: await run(L.node, ['--version']),

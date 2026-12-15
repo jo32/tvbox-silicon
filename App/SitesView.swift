@@ -43,6 +43,10 @@ struct SitesView: View {
     private var listed: Bool { sizeClass == .compact }
     /// Counts groups changed by a sideways swipe, for the haptic tick (#1052).
     @State private var swipes = 0
+    /// A phone's sources two across rather than one list (#5792): a subscription of a hundred sources is a long
+    /// scroll in one column, and the cards read well at half a width. Kept, like the fold.
+    /// `@StoredSetting`: a dotted `@AppStorage` key doesn't redraw on iOS 17.
+    @StoredSetting("sources.twoAcross") private var twoAcross = false
     #endif
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
@@ -271,6 +275,12 @@ struct SitesView: View {
                             .accessibilityIdentifier("sources.edit.searched")
                         Button { arranging = true } label: { Label(L10n.text("Custom Search Order"), menuIcon: "arrow.up.arrow.down") }
                             .accessibilityIdentifier("sources.edit.order")
+                        #if os(iOS)
+                        // A phone's sources two across (#5792), for a subscription of many; iPad and Mac are always
+                        // a grid.
+                        Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
+                            .accessibilityIdentifier("sources.edit.twoAcross")
+                        #endif
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
                         if !duplicateSources.isEmpty {
@@ -375,7 +385,15 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                if twoAcross {
+                    // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
+                    // column, which is the list this choice is for (#5792).
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(shown) { site in siteButton(site, group: group, config: config, sites: sites, compact: true) }
+                    }
+                } else {
+                    SiteList(sites: shown) { site in siteButton(site, group: group, config: config, sites: sites, inList: true) }
+                }
                 #endif
             } else {
                 siteGrid(group, shown, config: config, sites: sites)
@@ -405,14 +423,14 @@ struct SitesView: View {
 
     /// A source's button: picks it when picking, otherwise opens it, with its menu.
     @ViewBuilder
-    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false) -> some View {
+    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false, compact: Bool = false) -> some View {
         if let pick {
-            Button { pick(site); dismiss() } label: { SiteCard(site: site, chosen: site.key == picked, inList: inList) }.tileButton()
+            Button { pick(site); dismiss() } label: { SiteCard(site: site, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
         } else {
-            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList) }.tileButton()
+            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
                     // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
@@ -879,9 +897,11 @@ private extension Array where Element == SourceGroup {
 }
 
 extension Store {
-    /// The switched-on subscription a source came from; nil for the built-in ones. A source two subscriptions share is
-    /// the first one's, as on the Sources page.
+    /// The switched-on subscription a source came from; nil for the built-in ones. A Telegram channel's source reads
+    /// as built in but was added as a subscription of its own, so it names that one (#6652). A source two
+    /// subscriptions share is the first one's, as on the Sources page.
     func subscriptionEntry(of site: Site) -> SubscriptionEntry? {
+        if site.isTelegram { return SubscriptionFiling.entry(for: site, entries: subscriptions, documents: documents) }
         guard !site.isBuiltIn, let origin = site.provenance?.origin else { return nil }
         return subscriptions.first { $0.enabled && documents[$0.address]?.origin == origin }
     }
@@ -1175,12 +1195,15 @@ struct SiteCard: View {
     var chosen: Bool? = nil
     /// A row of a phone's grouped list (`SiteList`): smaller, without a card of its own.
     var inList = false
+    /// A card half a phone wide, in Two Columns (#5792): a smaller icon and no chevron, so the name has room.
+    var compact = false
     #if os(tvOS)
     private var focused: Bool { isFocused }
     private let icon: CGFloat = 88, padding: CGFloat = 20, radius: CGFloat = 28
     #else
-    private var icon: CGFloat { inList ? 42 : 48 }
-    private let padding: CGFloat = 12, radius: CGFloat = 16
+    private var icon: CGFloat { inList ? 42 : compact ? 36 : 48 }
+    private var padding: CGFloat { compact ? 10 : 12 }
+    private let radius: CGFloat = 16
     // Keyboard focus on the Mac must not turn the text black on a dark panel.
     private let focused = false
     #endif
@@ -1220,7 +1243,7 @@ struct SiteCard: View {
                     .accessibilityHidden(true)
             }
             #if !os(tvOS)
-            if chosen == nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if chosen == nil, !compact { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             #endif
         }
         .padding(.horizontal, inList ? 16 : padding).padding(.vertical, inList ? 11 : padding)
@@ -1793,11 +1816,20 @@ struct HiddenSourcesEditor: View {
         return groups.flatMap(\.sites).filter { seen.insert($0.id).inserted && !isHidden($0) }.count
     }
 
+    /// Every hidden source on its own, before the groups (#6603): the page's groups hold shown and hidden sources
+    /// together, so a subscription of a hundred sources buried the few that were hidden and finding one meant
+    /// folding groups and reading down each.
+    private func hiddenOnly(_ groups: [SourceGroup]) -> [Site] {
+        var seen = Set<Site.ID>()
+        return groups.flatMap(\.sites).filter { isHidden($0) && seen.insert($0.id).inserted }
+    }
+
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
         let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
         let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
+        let hiddenSites = hiddenOnly(groups)
         #if os(tvOS)
         NavigationStack {
             ScrollView {
@@ -1816,6 +1848,21 @@ struct HiddenSourcesEditor: View {
                     if !failing.isEmpty {
                         TVSettingsAction(title: L10n.text("Hide Sources That Aren't Working (%lld)", failing.count)) { setHidden(failing, true) }
                             .padding(.bottom, 16)
+                    }
+                    if !hiddenSites.isEmpty {
+                        Text(L10n.text("%lld hidden", hiddenSites.count)).font(.system(size: 31, weight: .semibold)).lineLimit(1)
+                            .padding(.top, 20).padding(.bottom, 6)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(hiddenSites) { site in
+                            let label = SourceLabel(site.name)
+                            Button { setHidden([site], false) } label: {
+                                TVSettingsRowLabel(title: label.parts[0], detail: label.parts.count > 1 ? label.parts.dropFirst().joined(separator: " · ") : nil, value: L10n.text("Hidden")) {
+                                    Image(systemName: "circle").font(.system(size: 30))
+                                }
+                            }
+                            .glassRow()
+                            .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
+                        }
                     }
                     ForEach(groups) { group in
                         let hidden = group.sites.filter(isHidden)
@@ -1871,6 +1918,20 @@ struct HiddenSourcesEditor: View {
                     }
                 } footer: {
                     Text(L10n.text("Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings."))
+                }
+                if !hiddenSites.isEmpty {
+                    Section {
+                        ForEach(hiddenSites) { site in
+                            Button { setHidden([site], false) } label: { HiddenSourceRow(site: site, shown: false) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
+                                #if os(iOS)
+                                .listRowBackground(Surface())
+                                #endif
+                        }
+                    } header: {
+                        Text(L10n.text("%lld hidden", hiddenSites.count)).textCase(nil)
+                    }
                 }
                 ForEach(groups) { group in
                     let hidden = group.sites.filter(isHidden)
@@ -3167,6 +3228,7 @@ struct VideoDetailView: View {
     /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
     /// Full Screen at once (#1065).
     @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
+    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
     @State private var autoPlayed = false
@@ -3325,15 +3387,17 @@ struct VideoDetailView: View {
             if detail == nil { await loadDetail(keptForPage: true) }
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
-            // several waits on its cover for the viewer to choose the line and episode (#260).
+            // several waits on its cover for the viewer to choose the line and episode (#260), unless Play Series
+            // Automatically is on too (#6535): then it starts at the episode stopped at, or the first.
             // With Play Automatically off it waits on its cover too, for Play (#885).
-            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil, activeEpisodes.count <= 1, autoPlays {
+            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil,
+               activeEpisodes.count <= 1 || autoPlaysSeries, autoPlays {
                 playWatchCover()
             }
             // iPad's page has no player of its own: Play Automatically opens a video of one episode in the player, as
-            // Play would, once per visit to the page (#1168).
+            // Play would, once per visit to the page (#1168); a series too, with Play Series Automatically (#6535).
             if WatchPage.autoPlaysOnPad, !watchLayout, autoPlays, !autoPlayed, store.resumingHistoryID == nil, store.playing == nil,
-               activeEpisodes.count <= 1, let detail,
+               activeEpisodes.count <= 1 || autoPlaysSeries, let detail,
                let first = watchHistory?.continuation(in: detail.episodes) ?? activeEpisodes.first ?? detail.episodes.first {
                 autoPlayed = true
                 startRequest { await play(first) }
@@ -3983,11 +4047,15 @@ struct VideoDetailView: View {
                     HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
-                #if os(tvOS)
-                // No episodes, so no Play: without a button here nothing on the page could take focus, and Back
-                // did nothing at all.
-                goBackButton(prominent: true).focused($playFocused)
-                #endif
+                // No episodes to play, but the title can still be saved and sought on another source (#5490, #2434).
+                HStack(spacing: 10) {
+                    #if os(tvOS)
+                    // Without a button here nothing on the page could take focus, and Back did nothing at all.
+                    goBackButton(prominent: true).focused($playFocused)
+                    #endif
+                    videoFavoriteButton
+                    searchOtherSourcesButton()
+                }
             }
         } else if error == nil {
             // On Apple TV the hero fills the screen and the skeleton below it is off-screen: the
@@ -4804,7 +4872,8 @@ struct VideoDetailView: View {
                     mediaBadgeRow()
                 }
                 sourceExtras
-                if detail?.episodes.isEmpty == false { watchPlates }
+                // Once the details are in, even with no episodes: the heart and Change Source need none (#5490).
+                if detail != nil { watchPlates }
                 playbackBanner
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
@@ -4868,8 +4937,11 @@ struct VideoDetailView: View {
         let saved = store.favorites.contains(videoFavorite())
         let title = saved ? L10n.text("Remove %@ from favorites", currentVideo().name) : L10n.text("Add %@ to favorites", currentVideo().name)
         return HStack(alignment: .top, spacing: 14) {
-            Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
-                .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
+            // Caching needs episodes; the heart and Change Source don't (#5490, #2434).
+            if detail?.episodes.isEmpty == false {
+                Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
+                    .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
+            }
             Button { store.favorites.toggle(videoFavorite()) } label: {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
@@ -5594,6 +5666,9 @@ struct FollowsEpisode: ViewModifier {
 enum WatchPage {
     /// A video of one episode plays as soon as its page opens (Settings › Playback); off, it waits for Play.
     static let autoPlayKey = "watchPage.autoPlay"
+    /// A series plays as its page opens too, not only a video of one episode (#6535). Off unless turned on, so
+    /// the page still waits for the line and episode to be chosen (#260) by default.
+    static let autoPlaySeriesKey = "watchPage.autoPlaySeries"
     /// A video started on its page fills the screen at once.
     static let fullScreenKey = "watchPage.startsFullScreen"
 
@@ -6111,17 +6186,18 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
-                        Group {
-                            tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
-                                choosingDownloads = true
-                            }
-                            let saved = store.favorites.contains(videoFavorite())
-                            tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
-                                    id: "detail.favorite", focus: .favorite) {
-                                store.favorites.toggle(videoFavorite())
-                            }
+                        tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
+                            choosingDownloads = true
                         }
                         .disabled(detail?.episodes.isEmpty ?? true)
+                        // The heart needs no episodes (#5490): a title whose source gave no lines can still be
+                        // saved, as Change Source beside it already could (#2434).
+                        let saved = store.favorites.contains(videoFavorite())
+                        tvPlate(saved ? "heart.fill" : "heart", tint: saved ? Brand.rose : nil, caption: L10n.text(saved ? "Saved" : "Favorite"),
+                                id: "detail.favorite", focus: .favorite) {
+                            store.favorites.toggle(videoFavorite())
+                        }
+                        .disabled(detail == nil)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
                             changeSource()
@@ -6470,14 +6546,15 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
-                    Group {
-                        MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
-                        let saved = store.favorites.contains(videoFavorite())
-                        MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
-                            store.favorites.toggle(videoFavorite())
-                        }
+                    MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
+                        .disabled(detail?.episodes.isEmpty ?? true)
+                    // The heart needs no episodes (#5490): a title whose source gave no lines can still be
+                    // saved, as Change Source beside it already could (#2434).
+                    let saved = store.favorites.contains(videoFavorite())
+                    MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
+                        store.favorites.toggle(videoFavorite())
                     }
-                    .disabled(detail?.episodes.isEmpty ?? true)
+                    .disabled(detail == nil)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
                     MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }

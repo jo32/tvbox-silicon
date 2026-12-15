@@ -95,6 +95,23 @@ export default {
     #expect(broken["error"]?.string?.hasPrefix("SyntaxError") == true)
 }
 
+/// A spider that exports no `search`, like 韩剧网.js and maiyoux_open, finds nothing instead of failing every global
+/// search; a missing method that a page needs is still an error.
+@Test func aSpiderWithoutSearchFindsNothing() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = "export default { async home() { return JSON.stringify({ class: [] }); } };"
+    let session = try await ScriptSession.start(api: "https://scripts.example/nosearch.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let found = try await session.call(["wd": "名字", "pg": "1"])
+    #expect(found["error"] == nil, "\(found)")
+    let result = try #require(found["result"]?.string, "\(found)")
+    #expect(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["list"] == .array([]))
+    let detail = try await session.call(["ids": "1"])
+    #expect(detail["error"]?.string?.contains("does not implement detail") == true, "\(detail)")
+}
+
 /// A module missing beside a config added as a file: QuickJS cut the message at 256 bytes, mid-character, after the long
 /// address, so the reason why ended in replacement marks (#4153). The whole message reaches the source's error now.
 @Test func aMissingModuleReportsItsWholeReason() async throws {
@@ -197,7 +214,7 @@ export default {
     #expect(plain["none"]?.string == "")
 }
 
-/// Answers every request with its Cookie header.
+/// Answers every request with its Cookie header. `/set` also sets the cookie `redirectModes=1`, `/clear` removes it.
 private final class CookieEchoServer: @unchecked Sendable {
     private let listener: NWListener
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
@@ -213,7 +230,10 @@ private final class CookieEchoServer: @unchecked Sendable {
                 let lines = String(decoding: request ?? Data(), as: UTF8.self).components(separatedBy: "\r\n")
                 let cookie = lines.first { $0.lowercased().hasPrefix("cookie:") }.map { String($0.dropFirst("cookie:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
                 let body = Data(cookie.utf8)
-                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                let path = lines.first?.split(separator: " ").dropFirst().first ?? ""
+                let setCookie = path.hasPrefix("/set") ? "Set-Cookie: redirectModes=1; Path=/\r\n"
+                    : path.hasPrefix("/clear") ? "Set-Cookie: redirectModes=; Max-Age=0; Path=/\r\n" : ""
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\(setCookie)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(header.utf8) + body, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
             }
         }
@@ -231,4 +251,108 @@ private final class CookieEchoServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+/// `cookies: false` sends only the request's own Cookie header: the viewer's site cookies stay out too.
+@Test func cookiesFalseSendsOnlyTheRequestsOwnCookie() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            return JSON.stringify({ class: [], list: [], checks: {
+                own: req(base + 'a', { headers: { cookie: 'b=source' }, cookies: false }).content,
+                none: req(base + 'b', { cookies: false }).content,
+                usual: req(base + 'c', { headers: { cookie: 'b=source' } }).content
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/cookies-off.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let cookies = #"[["127.0.0.1","b","viewer"]]"#
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString), SourceCookies.payloadKey: .string(cookies)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["own"]?.string == "b=source")
+    #expect(checks["none"]?.string == "")
+    #expect(checks["usual"]?.string == "b=viewer")
+}
+
+/// The prelude's URL follows edits to its searchParams, as a real URL does; a URLSearchParams of its own is unchanged.
+@Test func urlSearchParamsEditsRewriteTheAddress() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const url = new URL('https://example.com/list?a=1&b=2#top');
+            url.searchParams.set('page', '2');
+            url.searchParams.append('q', 'x');
+            url.searchParams.delete('a');
+            const empty = new URL('https://example.com/list?a=1');
+            empty.searchParams.delete('a');
+            const own = new URLSearchParams('k=v');
+            own.set('k', 'w');
+            return JSON.stringify({ class: [], list: [], checks: {
+                href: url.href, search: url.search, text: String(url), empty: empty.href, own: own.toString()
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/url.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:])
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["href"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["search"]?.string == "?b=2&page=2&q=x")
+    #expect(checks["text"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["empty"]?.string == "https://example.com/list")
+    #expect(checks["own"]?.string == "k=w")
+}
+
+@Test func defaultScriptSessionsShareOneCookieStore() {
+    // A cookie set through the redirect-following session must be there for the redirect-stopping one.
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage != nil)
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage === ScriptHTTP.stopping.configuration.httpCookieStorage)
+}
+
+/// A cookie an answer set reaches the next request whichever way either handles redirects: requests that stop at
+/// redirects and requests that follow them share the default cookie store, as a named jar's two sessions do.
+@Test func defaultRequestsShareCookiesAcrossRedirectModes() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            req(base + 'set', { redirect: 0 });
+            const followed = req(base + 'echo').content;
+            req(base + 'set');
+            const stopped = req(base + 'echo', { redirect: 0 }).content;
+            req(base + 'clear', { redirect: 0 });
+            req(base + 'clear');
+            return JSON.stringify({ class: [], list: [], checks: { followed, stopped } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/redirect-modes.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["followed"]?.string == "redirectModes=1")
+    #expect(checks["stopped"]?.string == "redirectModes=1")
 }

@@ -240,8 +240,11 @@ extension MusicLyrics {
                 result.lines[index].text = text
                 guard var words = lines[index].words else { continue }
                 // Convert the whole phrase first (头发 → 頭髮), then retain its syllable boundaries.
-                // A transform that changes the character count falls back to the readable whole line.
-                guard words.map(\.text).joined() == lines[index].text, text.count == lines[index].text.count else {
+                // A transform that changes the character count falls back to the readable whole line, and so do
+                // words that merge where they join ("\r" + "\n", a word starting with a combining mark): their
+                // counts add up to more than the line's, and cutting by them would run past its end.
+                guard words.map(\.text).joined() == lines[index].text, text.count == lines[index].text.count,
+                      words.reduce(0, { $0 + $1.text.count }) == text.count else {
                     result.lines[index].words = nil
                     continue
                 }
@@ -338,6 +341,17 @@ extension NeteaseMusicCatalog: MusicLyricsSource {
         }
         guard let lyric = json[path: "lrc", "lyric"]?.string else { return nil }
         return MusicLyrics.parse(lyric, translation: translation, platform: .netease)?.addingRomanization(romanization)
+    }
+}
+
+extension MusicTrack {
+    /// A spider may list only the title and artist. Use the stream length to identify the recording (#6744).
+    public func forLyrics(playbackDuration: Double?) -> MusicTrack {
+        guard ids[.spider] != nil, duration == nil, let playbackDuration,
+              playbackDuration.isFinite, playbackDuration > 0 else { return self }
+        var copy = self
+        copy.duration = playbackDuration
+        return copy
     }
 }
 

@@ -137,8 +137,10 @@ struct SourcesLibraryView: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
-        // the list rebuilt at the top (#3638).
-        .modifier(KeepsScrollPosition())
+        // the list rebuilt at the top (#3638). The filter is the identity of the list's content: switching it
+        // (a chip, or Music Sources arriving on the Music section) rebuilds a different, often shorter list, so
+        // the remembered offset must reset rather than blank the page (#6601).
+        .modifier(KeepsScrollPosition(resetKey: filterKey))
         #if os(iOS)
         // Refresh All, which the banner no longer carries.
         .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
@@ -158,7 +160,7 @@ struct SourcesLibraryView: View {
         }
         #endif
         #if DEBUG
-        // `-qaScrollTo drives|accounts|live|music|manga|novels|manage` opens the library at that section for screenshots.
+        // `-qaScrollTo drives|accounts|live|music|manga|novels|rss|manage` opens the library at that section for screenshots.
         .task {
             guard let target = UserDefaults.standard.string(forKey: "qaScrollTo") else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -185,6 +187,18 @@ struct SourcesLibraryView: View {
             sourceQuery = ""
             #endif
         }
+        // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
+        // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
+        // offset; past the end of the shorter content that shows a blank page. Bring the always-present top
+        // anchor back into view on the next frame, after the filtered sections have laid out — no fixed timer.
+        // iOS 18+ is handled by KeepsScrollPosition's resetKey below: calling proxy.scrollTo alongside its
+        // scrollPosition binding is exactly what scrolled the page out of view in the first place, so skip it there.
+        .onChange(of: filterKey) { _, _ in
+            if #available(iOS 18, macOS 15, tvOS 18, *) { return }
+            Task { @MainActor in
+                proxy.scrollTo("library.top", anchor: .top)
+            }
+        }
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
@@ -203,6 +217,7 @@ struct SourcesLibraryView: View {
         if shows(.music), showsMusic { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
+        if shows(.rss), hasFeeds { rssSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
@@ -341,12 +356,15 @@ struct SourcesLibraryView: View {
         if showsMusic { kinds.append(.music) }
         if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
+        if hasFeeds { kinds.append(.rss) }
         return kinds
     }
     /// Music's sources show while Music does, or while LX Music sources are added (they came with a subscription).
     private var showsMusic: Bool { !store.hiddenSections.contains(.music) || !store.lxSources.isEmpty }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
     private var hasNovels: Bool { !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty }
+    /// RSS shows with its first feed, added with Add a Source like any other subscription (#6035).
+    private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
 
     private var filterChips: some View {
         ChipRow {
@@ -399,6 +417,16 @@ struct SourcesLibraryView: View {
                                 .contextMenu {
                                     if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
                                         SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                    }
+                                    // A channel is removed from its own subscription, whose card sits far down the
+                                    // list; the Telegram card is where the channel shows, so its menu offers each
+                                    // channel's subscription here too (#6652).
+                                    if group.kind == .telegram {
+                                        ForEach(group.sites) { site in
+                                            if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
+                                                Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
+                                            }
+                                        }
                                     }
                                 }
                                 .accessibilityIdentifier("sources.collection." + group.id)
@@ -699,8 +727,11 @@ struct SourcesLibraryView: View {
         }
     }
 
-    /// Where Music's songs come from (they were in Music Settings): a page for each kind, LX Music sources first with
-    /// each source's own row after it, as Live Plugins lists its plugins.
+    /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
+    /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
+    /// In particular, listing every LX source here made this section grow one row per source added, so with many
+    /// sources it pushed every later section far down the page — even though each source is already on the LX
+    /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
         let _ = store.sourceKindsRevision
         let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
@@ -712,7 +743,6 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .accessibilityIdentifier("sources.music." + kind.rawValue)
-                    if kind == .lx { ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0) } }
                 }
             }
         }
@@ -758,6 +788,22 @@ struct SourcesLibraryView: View {
                                value: L10n.text("%lld on", novels.enabledKeys.count))
                 }
                 .tileButton()
+            }
+        }
+    }
+
+    /// RSS lives here rather than as a section of its own: one row opens the RSS page (feeds, articles, Add, OPML),
+    /// with the unread count. The feeds themselves stay on that page, so an OPML directory doesn't grow this one.
+    private var rssSection: some View {
+        let feeds = FeedStore.shared
+        return LibrarySection(id: "rss", title: L10n.text("RSS"), count: feeds.feeds.count) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                RouteLink { FeedView() } label: {
+                    LibraryRow(symbol: "k-rss-orange", tint: .orange, title: L10n.text("All Feeds"),
+                               value: feeds.unreadCount > 0 ? L10n.text("%lld unread", feeds.unreadCount) : nil)
+                }
+                .tileButton()
+                .accessibilityIdentifier("sources.rss")
             }
         }
     }
@@ -1012,7 +1058,7 @@ struct EncryptedDNSView: View {
 
 /// The kinds the library's chips choose between.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, subscriptions, drives, accounts, live, music, manga, novels, off
+    case all, subscriptions, drives, accounts, live, music, manga, novels, rss, off
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -1025,6 +1071,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: L10n.text("Music")
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
+        case .rss: L10n.text("RSS")
         }
     }
     var symbol: String {
@@ -1038,6 +1085,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "music.note"
         case .manga: "book"
         case .novels: "text.book.closed"
+        case .rss: "dot.radiowaves.up.forward"
         }
     }
     /// The chip's Kubai line glyph on iPhone, iPad and Mac.
@@ -1052,6 +1100,7 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case .music: "l-music"
         case .manga: "l-book-open"
         case .novels: "l-book"
+        case .rss: "l-rss"
         }
     }
 }
@@ -1816,12 +1865,28 @@ private struct CollectionCard: View {
     private let focused = false
     #endif
     private var style: (symbol: String, tint: Color, subtitle: String) {
-        switch group.kind {
-        case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
-        case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
-        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
-        case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
-        default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
+        let subtitle = switch group.kind {
+        case .pinned: L10n.text("Sources you pinned")
+        case .telegram: L10n.text("Your Telegram channels")
+        case .cloudFiles: L10n.text("Your drives and media servers")
+        case .folder: L10n.text("Your own group")
+        default: L10n.text("Included with Yingxia")
+        }
+        return (group.glyph.symbol, group.glyph.tint, subtitle)
+    }
+}
+
+extension SourceGroup {
+    /// The group's Kubai tile on the Sources page, also beside it in Sources to Search: a subscription's clapperboard
+    /// (as its card), and each of the app's own groups its own.
+    var glyph: (symbol: String, tint: Color) {
+        switch kind {
+        case .pinned: ("k-pin-amber", Brand.amber)
+        case .telegram: ("k-send-cyan", Brand.cyan)
+        case .cloudFiles: ("k-server-teal", .teal)
+        case .folder: ("k-folder-blue", .blue)
+        case .subscription: ("k-clapperboard-indigo", Brand.indigo)
+        case .builtIn, .hidden: ("k-sparkles-indigo", Brand.indigo)
         }
     }
 }
@@ -2789,6 +2854,14 @@ struct KeepsScrollPosition: ViewModifier {
     /// showed the list a few rows from where it was left (#5440). The offset moves with it instead.
     var lead: Lead?
 
+    /// The identity of the content the offset belongs to. This modifier remembers a raw offset, so when the content
+    /// is rebuilt into a different, shorter shape that offset no longer refers to the same place: opening the Sources
+    /// page on its Music section shrinks a long list to one section, and the remembered offset scrolled everything out
+    /// of view and left a blank page even after #6622 stopped the id-based scroll (#6601). When this key changes the
+    /// offset is meaningless, so the page returns to the top instead of reusing it. Returning without a change keeps
+    /// the position (#3638, #5440). Pages whose content never reshapes can leave this nil.
+    var resetKey: String?
+
     struct Lead: Equatable {
         /// What the height belongs to (the group shown): another one's is not a change to make up for.
         var id: String
@@ -2796,12 +2869,13 @@ struct KeepsScrollPosition: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead)) } else { content }
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead, resetKey: resetKey)) } else { content }
     }
 
     @available(iOS 18, macOS 15, tvOS 18, *)
     private struct Kept: ViewModifier {
         let lead: Lead?
+        let resetKey: String?
         @State private var position = ScrollPosition()
         /// Where the page is scrolled to, kept out of the view's state: it changes on every frame of a scroll.
         @State private var scrolled = Scrolled()
@@ -2816,6 +2890,13 @@ struct KeepsScrollPosition: ViewModifier {
                 .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) } action: { _, new in
                     scrolled.inset = new.x
                     scrolled.offset = new.y
+                }
+                .onChange(of: resetKey) { old, new in
+                    // The list was rebuilt into different content: the remembered offset pointed into the old shape.
+                    // Top is always valid, so land there rather than scroll the new, shorter content off screen.
+                    guard let old, let new, old != new else { return }
+                    scrolled.offset = 0
+                    position = ScrollPosition()
                 }
                 .onChange(of: lead) { old, new in
                     // Only once the summary is out of sight: at the top of the page it grows in view, as it should.

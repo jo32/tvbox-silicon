@@ -41,6 +41,10 @@ struct LiveView: View {
                                 .buttonStyle(.bordered)
                                 #endif
                             }
+                            // The page's full width, at its leading edge: with every playlist section folded and no
+                            // recent searches, nothing in the stack was wider than its headings, and the page centred
+                            // them (#6667).
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             LiveSearchResults(query: trimmed, sources: sources)
                         }
@@ -282,6 +286,8 @@ struct ChannelListView: View {
     @State private var playlistGuide: String?
     @State private var guide: LiveGuide?
     @State private var editingGuide = false
+    /// The channel the list opens on, when the channel playing now is in it (#6197).
+    @State private var scrollTarget: String?
     private var waiting: Bool { channels.isEmpty && error == nil && (loading || !loaded) }
     private var groups: [String] { Array(Set(channels.map(\.group))).sorted() }
     private var filtered: [Channel] {
@@ -334,11 +340,15 @@ struct ChannelListView: View {
                 }
                 if !filtered.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                        ForEach(filtered) { ChannelCard(channel: $0, play: watch) }
+                        ForEach(filtered) { ChannelCard(channel: $0, play: watch).id($0.id) }
                     }
+                    .scrollTargetLayout()
                 }
             }.pageContainer()
         }
+        // A long list opens on the channel playing now (#6197): coming back to it, the channel being watched was a
+        // long scroll away, and the list is the only place to pick another.
+        .scrollPosition(id: $scrollTarget, anchor: .center)
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Search channels")).screenTitle(source.name)
         .toolbar {
@@ -349,7 +359,20 @@ struct ChannelListView: View {
         .environment(guide)
         .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))
         .task(id: source.id) { if !loaded { await load() } }
+        // `initial`: a list whose channels are already there when it opens takes the playing one as well.
+        .onChange(of: channels.count, initial: true) { _, _ in openOnPlaying() }
         #endif
+    }
+    /// Opens the list on the channel playing now, once the list holds it (#6197), or, with the player closed, on the
+    /// one last watched from this playlist (kept by `Store.rememberLiveChannel`, not in incognito): the report's
+    /// case is coming back to the list after watching. Nothing when the channel is from another playlist, or a filter
+    /// leaves it out: a list that scrolled somewhere it had nothing to show would jump nowhere.
+    private func openOnPlaying() {
+        guard scrollTarget == nil else { return }
+        let shown = filtered
+        let target = store.playing.flatMap { playing in shown.first { $0.id == playing.id } }
+            ?? LastLiveChannel.load(from: Profiles.shared.currentDefaults).flatMap { $0.source == source.id ? $0.match(in: shown) : nil }
+        if let target { scrollTarget = target.id }
     }
     private var groupPinScope: String { PinnedTabs.scope(kind: "live", owner: source.id) }
     private var filterBar: some View {

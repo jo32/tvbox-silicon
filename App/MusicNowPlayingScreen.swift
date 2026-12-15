@@ -48,7 +48,7 @@ struct MusicNowPlayingScreen: View {
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
-                    .presentationBackground(.black)
+                    .nowPlayingSheetGround { Color.black }
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
                 MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
@@ -140,22 +140,18 @@ struct MusicNowPlayingScreen: View {
         .tint(.white)
         .overlay(alignment: .top) {
             if Self.coversScreen {
-                HStack {
-                    Button { music.presentsPlayer = false } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .background(.white.opacity(0.14), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Close"))
-                    Spacer(minLength: 0)
+                // The grabber closes, and it is the only thing that does (#6645): the chevron beside it closed the
+                // same screen, a finger's width apart, and the sheet form this layout replaces keeps its grabber
+                // alone. The tap is on the grabber's own row, wide enough for a thumb.
+                Button { music.presentsPlayer = false } label: {
                     grabber
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 40, height: 40)
+                        .frame(width: 120, height: 34)
+                        .contentShape(.rect)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Close"))
+                .accessibilityIdentifier("music.close")
+                .padding(.top, 4)
             }
         }
         // The cover, blurred and slowly turning, as in Music (#3664); the sheet's own backdrop is its colour alone.
@@ -253,9 +249,10 @@ struct MusicNowPlayingScreen: View {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 
-    /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it.
+    /// The sheet's drag indicator, drawn where the full-screen form has none: a swipe down still closes it, and a tap
+    /// on it closes too (#6645).
     private var grabber: some View {
-        Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 5).padding(.top, 8).accessibilityHidden(true)
+        Capsule().fill(.white.opacity(0.35)).frame(width: 36, height: 5).accessibilityHidden(true)
     }
 
     /// The cover, drawn once over the page at the place laid out for it: large above the title, or small beside it
@@ -281,6 +278,14 @@ struct MusicNowPlayingScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
                 Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
+                // What the channel is sending (#6644): the style's other looks print the codec and rate under the
+                // title, and this one said nothing about the quality being played.
+                if let format = MusicSkinParts.format(music) {
+                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: Capsule())
+                        .padding(.top, 2)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {
@@ -723,11 +728,12 @@ extension View {
         }
     }
 
-    /// The sheet's own ground under the standard layout, from iOS 18. On iOS 17 a presentation background of its own,
+    /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,
     /// gradient or plain colour, kept the sheet laying itself out without end as it came up: the app froze at full CPU
     /// with its memory climbing by over 100 MB a second until the system stopped it (#6432, #6375). There the page's
-    /// backdrop, which fills the whole sheet, is all that shows.
-    @ViewBuilder fileprivate func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
+    /// backdrop, which fills the whole sheet, is all that shows. Every style goes through here: the skins set
+    /// their own grounds on the same sheet, and the loop was the sheet's, not the standard layout's.
+    @ViewBuilder func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
         if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
     }
 

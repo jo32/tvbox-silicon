@@ -1,9 +1,9 @@
 import SwiftUI
 import TVCore
 
-/// The RSS section (#6035): every feed's articles together, newest first, with the feeds as
-/// chips to narrow to one. Feeds are added with Add a Source, which recognises a feed or OPML
-/// address like any other subscription; the section itself appears with the first feed.
+/// The RSS page (#6035), opened from Sources › RSS: every feed's articles together, newest first, with a picker
+/// at the top left to narrow to one feed. Feeds are added with Add a Source, which recognises a feed or OPML
+/// address like any other subscription; Sources lists RSS from the first feed.
 struct FeedView: View {
     @Environment(Store.self) private var appStore
     @Environment(\.openRoute) private var openRoute
@@ -48,32 +48,15 @@ struct FeedView: View {
     var body: some View {
         Group {
             if store.feeds.isEmpty {
-                // Reachable only after the last feed is removed here: with none subscribed the
-                // section is hidden, as Manga and Novels are with no source list.
+                // Reachable only after the last feed is removed here: with none subscribed Sources
+                // has no RSS row, as it has no Manga or Novels without a source list.
                 EmptyResults(symbol: "dot.radiowaves.up.forward", title: L10n.text("No RSS Feeds Yet"),
                              message: L10n.text("Paste an RSS or Atom feed address, or an OPML list, in Add a Source."),
                              action: L10n.text("Add a Source"), actionSymbol: "plus", fills: true) { openAdd() }
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.headerSpacing) {
-                        #if os(tvOS)
-                        // No toolbar on Apple TV: the section's actions lead the page, as in Novels.
-                        HStack(spacing: 16) {
-                            Button { Task { await store.refreshAll() } } label: {
-                                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
-                            }
-                            .controlButton(prominent: true)
-                            .disabled(!store.refreshing.isEmpty)
-                            RouteLink { TVAddSourcePage() } label: {
-                                Label(L10n.text("Add a Source"), systemImage: "plus")
-                            }
-                            .controlButton()
-                        }
-                        .tvFocusSection()
-                        #endif
-                        if hasFilters { feedFilterChips }
-                        feedChips
-                        if let feed = selectedFeed { feedActions(feed) }
+                        headerRow
                         if let failure = store.failure {
                             Label(failure, systemImage: "exclamationmark.triangle")
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -106,7 +89,7 @@ struct FeedView: View {
                     .pageContainer()
                 }
                 #if os(iOS)
-                .refreshable { await store.refreshAll() }
+                .refreshable { await refreshSelected() }
                 #endif
             }
         }
@@ -115,22 +98,24 @@ struct FeedView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
-                Button { Task { await store.refreshAll() } } label: {
-                    if store.refreshing.isEmpty {
+                Button { Task { await refreshSelected() } } label: {
+                    if !isRefreshing {
                         Image(systemName: "arrow.clockwise")
                     } else {
                         ProgressView().appControlSize(.small)
                     }
                 }
-                .disabled(!store.refreshing.isEmpty)
+                .disabled(isRefreshing)
                 .accessibilityLabel(L10n.text("Refresh"))
                 .accessibilityIdentifier("feed.refresh")
                 Button(action: openAdd) { Label(L10n.text("Add a Source"), systemImage: "plus") }
                     .accessibilityIdentifier("feed.add")
+                moreMenu
             }
         }
         .sheet(isPresented: $adding) { AddSourceSheet() }
-        #endif
+        // Apple TV asks in the More menu instead: this page is pushed from Sources, and a dialog on a pushed page
+        // hangs tvOS 27 (#272).
         .confirmationDialog(L10n.text("Remove “%@”", removing?.title ?? ""),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { feed in
@@ -142,6 +127,7 @@ struct FeedView: View {
         } message: { _ in
             Text(L10n.text("Its saved articles and read state are removed too."))
         }
+        #endif
         .task { await store.refreshStale() }
         // The list is read when the section first shows it or another feed is chosen; a feed chosen before it
         // was ever fetched (an OPML import's) is fetched then.
@@ -161,88 +147,167 @@ struct FeedView: View {
         }
     }
 
-    /// Every feed, then each feed with its unread count; a feed's menu refreshes or removes it.
-    private var feedChips: some View {
-        ChipRow {
-            HStack(spacing: 8) {
-                Chip(title: chipTitle(L10n.text("All Feeds"), unread: store.unreadCount),
-                     selected: selected == nil) { selected = nil }
-                    .accessibilityIdentifier("feed.all")
-                ForEach(store.feeds.filter(activeFilter.shows)) { feed in
-                    Chip(title: chipTitle(feed),
-                         selected: selected == feed.address) { selected = feed.address }
-                        .contextMenu { feedMenu(feed) }
-                        .accessibilityIdentifier("feed.chip." + feed.address.absoluteString)
-                }
+    /// The picker at the top left and, on Apple TV (no toolbar), Refresh / Add / More beside it.
+    /// On iPhone, iPad and Mac those three sit in the toolbar instead.
+    private var headerRow: some View {
+        HStack(spacing: 12) {
+            feedPicker
+            Spacer(minLength: 0)
+            #if os(tvOS)
+            Button { Task { await refreshSelected() } } label: {
+                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
             }
-            .padding(.vertical, 4)
+            .controlButton(prominent: true)
+            .disabled(isRefreshing)
+            RouteLink { TVAddSourcePage() } label: {
+                Label(L10n.text("Add a Source"), systemImage: "plus")
+            }
+            .controlButton()
+            moreMenu.controlButton()
+            #endif
         }
         .tvFocusSection()
     }
 
-    private func chipTitle(_ title: String, unread: Int) -> String {
+    /// All Feeds first, then each feed with its unread count, a warning mark while its last
+    /// refresh failed, and Off while turned off. While a filter is on (from More, on All Feeds)
+    /// only the feeds it keeps are listed, so a failed feed is one pick away from Turn Off or
+    /// Remove. Feeds with an OPML folder are listed in a section per folder.
+    private var feedPicker: some View {
+        Menu {
+            Button { selected = nil } label: {
+                if selected == nil {
+                    Label(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount), menuIcon: "checkmark")
+                } else {
+                    Text(pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount))
+                }
+            }
+            .accessibilityIdentifier("feed.all")
+            // Feeds imported from an OPML list sit under their folder's name (#6688), Ungrouped last.
+            ForEach(Array(feedGroups.enumerated()), id: \.offset) { _, group in
+                if let title = group.folder ?? (feedGroups.count > 1 ? L10n.text("Ungrouped") : nil) {
+                    Section(title) { ForEach(group.feeds) { feed in pickerRow(feed) } }
+                } else {
+                    ForEach(group.feeds) { feed in pickerRow(feed) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(selectedFeed.map(pickerTitle) ?? pickerTitle(L10n.text("All Feeds"), unread: store.unreadCount))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+        }
+        .controlButton()
+        .accessibilityIdentifier("feed.picker")
+    }
+
+    private func pickerRow(_ feed: FeedSubscription) -> some View {
+        Button { selected = feed.address } label: {
+            if selected == feed.address {
+                Label(pickerTitle(feed), menuIcon: "checkmark")
+            } else {
+                Text(pickerTitle(feed))
+            }
+        }
+        .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
+    }
+
+    /// The feeds the picker lists, grouped by their OPML folder in first-seen order, the
+    /// ungrouped last; one unlabelled group while no feed carries a folder.
+    private var feedGroups: [(folder: String?, feeds: [FeedSubscription])] {
+        let shown = store.feeds.filter(activeFilter.shows)
+        guard shown.contains(where: { $0.folder != nil }) else { return [(nil, shown)] }
+        var order: [String] = []
+        var grouped: [String: [FeedSubscription]] = [:]
+        var ungrouped: [FeedSubscription] = []
+        for feed in shown {
+            guard let folder = feed.folder else { ungrouped.append(feed); continue }
+            if grouped[folder] == nil { order.append(folder) }
+            grouped[folder, default: []].append(feed)
+        }
+        var groups = order.map { (folder: String?.some($0), feeds: grouped[$0] ?? []) }
+        if !ungrouped.isEmpty { groups.append((nil, ungrouped)) }
+        return groups
+    }
+
+    private func pickerTitle(_ title: String, unread: Int) -> String {
         unread > 0 ? "\(title) · \(unread)" : title
     }
 
-    /// A feed's chip: its unread count, a warning mark while its last refresh failed, and Off while turned off.
-    private func chipTitle(_ feed: FeedSubscription) -> String {
-        var title = chipTitle(feed.title, unread: feed.unread ?? 0)
+    private func pickerTitle(_ feed: FeedSubscription) -> String {
+        var title = pickerTitle(feed.title, unread: feed.unread ?? 0)
         if feed.isFailed { title += " ⚠" }
         if !feed.isEnabled { title += " · " + L10n.text("Off") }
         return title
     }
 
-    private var feedFilterChips: some View {
-        ChipRow {
-            HStack(spacing: 8) {
-                ForEach(FeedFilter.allCases) { kind in
-                    Chip(title: kind.title, selected: feedFilter == kind) { feedFilter = kind }
-                        .accessibilityIdentifier("feed.filter." + kind.rawValue)
+    /// Refresh acts on what is picked: every feed on All Feeds, the one feed otherwise.
+    private var isRefreshing: Bool {
+        if let feed = selectedFeed { store.refreshing.contains(feed.address) } else { !store.refreshing.isEmpty }
+    }
+
+    private func refreshSelected() async {
+        if let feed = selectedFeed { await store.refresh(feed) } else { await store.refreshAll() }
+    }
+
+    /// The picked feed's actions; on All Feeds, Mark All as Read and the All / Couldn't refresh /
+    /// Off filter, so failed feeds can be narrowed to in the picker and turned off or removed.
+    private var moreMenu: some View {
+        Menu {
+            if let feed = selectedFeed {
+                Button { store.markAllRead(in: feed.address) } label: {
+                    Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
+                }
+                .disabled((feed.unread ?? 0) == 0)
+                Button { store.setEnabled(feed, !feed.isEnabled) } label: {
+                    Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
+                          systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
+                }
+                #if os(tvOS)
+                // Asked again in a menu, not a dialog (see `body`).
+                Menu {
+                    Section(L10n.text("Its saved articles and read state are removed too.")) {
+                        Button(role: .destructive) {
+                            if selected == feed.address { selected = nil }
+                            store.remove(feed)
+                        } label: {
+                            Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                        }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    }
+                } label: {
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                }
+                #else
+                Button(role: .destructive) { removing = feed } label: {
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                }
+                #endif
+            } else {
+                Button { store.markAllRead(in: nil) } label: {
+                    Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
+                }
+                .disabled(store.unreadCount == 0)
+                if hasFilters {
+                    Section {
+                        ForEach(FeedFilter.allCases) { kind in
+                            Button { feedFilter = kind } label: {
+                                if feedFilter == kind {
+                                    Label(kind.title, menuIcon: "checkmark")
+                                } else {
+                                    Text(kind.title)
+                                }
+                            }
+                            .accessibilityIdentifier("feed.filter." + kind.rawValue)
+                        }
+                    }
                 }
             }
-            .padding(.vertical, 4)
+        } label: {
+            Label(L10n.text("More"), systemImage: "ellipsis.circle")
         }
-        .tvFocusSection()
-    }
-
-    /// The chosen feed's actions, in the open as well as in its chip's menu, so removing a feed
-    /// is findable without a long press (and reachable with the remote).
-    private func feedActions(_ feed: FeedSubscription) -> some View {
-        HStack(spacing: 12) {
-            Button { Task { await store.refresh(feed) } } label: {
-                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
-            }
-            .disabled(store.refreshing.contains(feed.address))
-            Button { store.markAllRead(in: feed.address) } label: {
-                Label(L10n.text("Mark All as Read"), systemImage: "checkmark.circle")
-            }
-            .disabled((feed.unread ?? 0) == 0)
-            Button { store.setEnabled(feed, !feed.isEnabled) } label: {
-                Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
-                      systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
-            }
-            Button(role: .destructive) { removing = feed } label: {
-                Label(L10n.text("Remove Feed"), systemImage: "trash")
-            }
-        }
-        .controlButton()
-        .tvFocusSection()
-    }
-
-    @ViewBuilder private func feedMenu(_ feed: FeedSubscription) -> some View {
-        Button { Task { await store.refresh(feed) } } label: {
-            Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
-        }
-        Button { store.markAllRead(in: feed.address) } label: {
-            Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
-        }
-        Button { store.setEnabled(feed, !feed.isEnabled) } label: {
-            Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
-                  systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
-        }
-        Button(role: .destructive) { removing = feed } label: {
-            Label(L10n.text("Remove Feed"), menuIcon: "trash")
-        }
+        .accessibilityIdentifier("feed.more")
     }
 
     private func openAdd() {

@@ -10,7 +10,7 @@ export const help = `yingxia sites <subscription> [--json]
 Lists every source with the runtime the app picks for it and whether it runs on Mac, iPhone/iPad and Apple TV.`;
 
 export default async function sites(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json'] });
+    const { options, positional } = parse(argv, { boolean: ['json'], maxPositional: 1 });
     const sub = await openSubscription(positional[0]);
     await sniffSites(sub.config.sites, sub.origin);
     const rows = sub.config.sites.map(site => ({ key: site.key, name: site.name, type: site.type, runtime: kindOf(site),

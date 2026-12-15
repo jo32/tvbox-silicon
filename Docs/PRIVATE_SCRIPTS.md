@@ -21,6 +21,12 @@ only Yingxia builds hold the private key that opens the scripts.
    (shown once a subscription is added), choose the `.py` or `.js` file, then Share it or save it (Save to Files on
    iPhone and iPad, Save… on the Mac). It makes the same file as `yingxia encrypt`, sealed to `k1`, and adds
    nothing to your library. Apple TV has no files to choose, so it has no such page.
+
+   For a whole subscription, `yingxia encrypt --subscription tvbox.json` does the work in one pass: it seals each
+   Python or JavaScript source (local files and remote script addresses), writes the encrypted files, and writes
+   `tvbox.private.json` with every source's `api` changed to the matching `.yxpy`/`.yxjs`. Native, JAR, CatPaw,
+   Venera and already-private sources are left as they are. Use `-o` and `--out-dir` to choose where the new
+   subscription and scripts go.
 3. Point the source's `api` at the new file. Nothing else changes: `ext`, `key`, `name` and the rest stay as they
    were. A short link with no file name works too: the app recognizes a private script by its content.
 

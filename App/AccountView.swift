@@ -17,6 +17,12 @@ struct AccountView: View {
     @State private var confirmsDeletion = false
     @State private var showsAllPullRequests = false
     @State private var appleRequest = AppleSignInRequest()
+    #if DEBUG
+    @MainActor private static var qaAppleWebStarted = false
+    #endif
+    #if !os(tvOS)
+    @State private var appleWebSheet = AppleWebSignInSheet()
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @StoredSetting(AudienceFaces.key) private var showFaces = true
     @StoredSetting(AudienceFaces.titlePageKey) private var showOnTitlePages = true
@@ -49,11 +55,12 @@ struct AccountView: View {
                 feedbackSection(account)
                 contributeSection(account)
                 if accounts.proAvailable, account.supporter?.paid == true { supporterSection(account) }
+                if accounts.proAvailable, let leaderboard = account.leaderboard { leaderboardSection(leaderboard) }
                 if let social = account.social { sharingSection(social) }
-                if accounts.telegramLogin != nil { telegramSection } else { methodsSection(account) }
+                if accounts.telegramLogin != nil { telegramSection } else if accounts.appleWebLogin != nil { appleWebSection } else { methodsSection(account) }
                 endSection
             } else {
-                if accounts.telegramLogin != nil { telegramSection } else { signedOutSection }
+                if accounts.telegramLogin != nil { telegramSection } else if accounts.appleWebLogin != nil { appleWebSection } else { signedOutSection }
                 SettingsGroup(title: L10n.text("Audience"), footer: L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
                     showFacesRow
                     titlePageFacesRow
@@ -69,11 +76,30 @@ struct AccountView: View {
         }
         .task { await accounts.checkAppTransaction() }
         .task {
+            await accounts.checkAppleWeb()
             #if DEBUG
             // `-qaAccountTelegram 1`: starts a Telegram sign-in without a tap (and without leaving for Telegram).
             if UserDefaults.standard.bool(forKey: "qaAccountTelegram"), !accounts.signedIn, accounts.telegramLogin == nil {
                 do { try await accounts.startTelegram() } catch { show(error) }
             }
+            // `-qaAccountAppleWeb 1` (with `-qaAppleWeb 1` where the system's sheet works): taps Sign in with Apple, which
+            // here opens Apple's web page (QR code on Apple TV).
+            if UserDefaults.standard.bool(forKey: "qaAccountAppleWeb"), !Self.qaAppleWebStarted, !accounts.signedIn, accounts.appleSignIn == .web {
+                Self.qaAppleWebStarted = true // once per launch: the page's task can run twice as it opens
+                #if os(macOS)
+                // The web sheet only opens in the active app; an isolated QA launch may start in the background.
+                for _ in 0..<60 where !NSApplication.shared.isActive { try? await Task.sleep(for: .milliseconds(500)) }
+                #endif
+                signInWithApple()
+            }
+            #endif
+        }
+        // Sign in with Apple on the web: wait for the person to finish on Apple's page, then close the web sheet.
+        .task(id: accounts.appleWebLogin?.code) {
+            guard accounts.appleWebLogin != nil else { return }
+            do { try await accounts.waitForAppleWeb() } catch is CancellationError {} catch { show(error) }
+            #if !os(tvOS)
+            if accounts.appleWebLogin == nil { appleWebSheet.close() }
             #endif
         }
         // Again when the app comes back (from Telegram, after tapping Start): check at once.
@@ -154,12 +180,12 @@ struct AccountView: View {
                       ? L10n.text("Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too.")
                       : L10n.text("Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too.")) {
             #if os(tvOS)
-            if AppleSignInSupport.available {
+            if accounts.offersApple {
                 TVSettingsAction(title: L10n.text("Sign in with Apple"), busy: accounts.busy) { signInWithApple() }
             }
             TVSettingsAction(title: L10n.text("Sign in with Telegram"), busy: accounts.busy) { startTelegram() }
             #else
-            signInButtons(apple: AppleSignInSupport.available, telegram: true)
+            signInButtons(apple: accounts.offersApple, telegram: true)
             #endif
         }
     }
@@ -176,9 +202,25 @@ struct AccountView: View {
     }
     #endif
 
+    /// The system's sheet where the build has the entitlement; else Apple's web page: in a web sheet on iPhone, iPad and
+    /// Mac, as a QR code on Apple TV (and on the others too, for signing in on another device).
     private func signInWithApple() {
+        guard accounts.appleSignIn == .web else {
+            Task {
+                do { await signIn(try await appleRequest.run()) } catch { if !AppleCredential.cancelled(error) { show(error) } }
+            }
+            return
+        }
+        error = nil
         Task {
-            do { await signIn(try await appleRequest.run()) } catch { if !AppleCredential.cancelled(error) { show(error) } }
+            do {
+                try await accounts.startAppleWeb()
+                #if !os(tvOS)
+                if let url = accounts.appleWebLogin?.url { appleWebSheet.open(url) }
+                #endif
+            } catch {
+                show(error)
+            }
         }
     }
 
@@ -213,39 +255,72 @@ struct AccountView: View {
 
     @ViewBuilder private var telegramSection: some View {
         if let login = accounts.telegramLogin {
-            SettingsGroup(title: L10n.text("Sign in with Telegram")) {
-                HStack(alignment: .center, spacing: 24) {
-                    if let image = QRCode.image(login.url.absoluteString) {
-                        Image(image, scale: 1, label: Text(L10n.text("Sign-in code"))).interpolation(.none).resizable().scaledToFit()
-                            .padding(codeSize / 12)
-                            .frame(width: codeSize, height: codeSize)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        #if os(tvOS)
-                        Text(L10n.text("Scan with your iPhone, then tap Start in Telegram.")).font(.system(size: 26))
-                        #else
-                        Text(L10n.text("Tap Start in Telegram to finish. On another device, scan the code instead.")).font(.callout)
-                        #endif
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(L10n.text("Waiting for Telegram…")).foregroundStyle(.secondary)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                #if os(tvOS)
-                .padding(.horizontal, 28).padding(.vertical, 12)
-                #else
-                .padding(.vertical, 8)
-                #endif
-                #if !os(tvOS)
-                Button { openURL(login.url) } label: { FormActionLabel(symbol: "paperplane.fill", title: L10n.text("Open Telegram")) }.formRowButton()
-                #endif
-                SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { accounts.cancelTelegram() }
-            }
+            #if os(tvOS)
+            let hint = L10n.text("Scan with your iPhone, then tap Start in Telegram.")
+            #else
+            let hint = L10n.text("Tap Start in Telegram to finish. On another device, scan the code instead.")
+            #endif
+            waitingSection(login, title: L10n.text("Sign in with Telegram"), hint: hint, waiting: L10n.text("Waiting for Telegram…"),
+                           open: (symbol: "paperplane.fill", title: L10n.text("Open Telegram"))) { accounts.cancelTelegram() }
         }
     }
+
+    // MARK: Sign in with Apple on the web, waiting
+
+    @ViewBuilder private var appleWebSection: some View {
+        if let login = accounts.appleWebLogin {
+            #if os(tvOS)
+            let hint = L10n.text("Scan with your iPhone, then sign in with Apple on the page that opens.")
+            #else
+            let hint = L10n.text("Sign in on Apple's page to finish. On another device, scan the code instead.")
+            #endif
+            waitingSection(login, title: L10n.text("Sign in with Apple"), hint: hint, waiting: L10n.text("Waiting for Apple…"),
+                           open: (symbol: "apple.logo", title: L10n.text("Open Sign-In Page"))) { accounts.cancelAppleWeb() }
+        }
+    }
+
+    /// A sign-in finished elsewhere: its QR code, what to do, and (not on Apple TV) a button that opens it here.
+    private func waitingSection(_ login: AccountService.PendingLogin, title: String, hint: String, waiting: String,
+                                open: (symbol: String, title: String), cancel: @escaping () -> Void) -> some View {
+        SettingsGroup(title: title) {
+            HStack(alignment: .center, spacing: 24) {
+                if let image = QRCode.image(login.url.absoluteString) {
+                    Image(image, scale: 1, label: Text(L10n.text("Sign-in code"))).interpolation(.none).resizable().scaledToFit()
+                        .padding(codeSize / 12)
+                        .frame(width: codeSize, height: codeSize)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    #if os(tvOS)
+                    Text(hint).font(.system(size: 26))
+                    #else
+                    Text(hint).font(.callout)
+                    #endif
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(waiting).foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            #if os(tvOS)
+            .padding(.horizontal, 28).padding(.vertical, 12)
+            #else
+            .padding(.vertical, 8)
+            #endif
+            #if !os(tvOS)
+            Button { openWaiting(login) } label: { FormActionLabel(symbol: open.symbol, title: open.title) }.formRowButton()
+            #endif
+            SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Cancel")) { cancel() }
+        }
+    }
+
+    #if !os(tvOS)
+    /// Telegram's link opens Telegram; Apple's web page opens in the web sign-in sheet again.
+    private func openWaiting(_ login: AccountService.PendingLogin) {
+        if login == accounts.appleWebLogin { appleWebSheet.open(login.url) } else { openURL(login.url) }
+    }
+    #endif
 
     private var codeSize: CGFloat {
         #if os(tvOS)
@@ -405,6 +480,24 @@ struct AccountView: View {
         }
     }
 
+    /// Ranked on Settings › Points Leaderboard (#6855) unless they turn it off; on by default, as Supporters is.
+    @ViewBuilder private func leaderboardSection(_ status: Account.LeaderboardStatus) -> some View {
+        let shown = Binding(get: { status.shown }, set: { on in setLeaderboardShown(on) })
+        SettingsGroup(title: L10n.text("Points Leaderboard"),
+                      footer: L10n.text("Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Show Me on Leaderboards"), isOn: shown)
+            #else
+            Toggle(isOn: shown) {
+                Label { Text(L10n.text("Show Me on Leaderboards")) } icon: { SettingsIcon(symbol: "trophy.fill", tint: Brand.amber) }
+            }
+            .disabled(accounts.busy)
+            .accessibilityIdentifier("account.leaderboard.shown")
+            .id("account.leaderboard") // `-qaScrollTo account.leaderboard`
+            #endif
+        }
+    }
+
     /// Whether the titles they watch show them in those titles' audiences (Discover's covers, the Audience page), and
     /// whether their profile lists them (only while sharing: off already hides everything).
     @ViewBuilder private func sharingSection(_ social: Account.Social) -> some View {
@@ -481,6 +574,14 @@ struct AccountView: View {
         notice = nil
         Task {
             do { try await accounts.setSharing(sharing) } catch { show(error) }
+        }
+    }
+
+    private func setLeaderboardShown(_ shown: Bool) {
+        error = nil
+        notice = nil
+        Task {
+            do { try await accounts.setLeaderboardShown(shown) } catch { show(error) }
         }
     }
 
@@ -749,7 +850,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func methodsSection(_ account: Account) -> some View {
-        let addsApple = !account.has("apple") && AppleSignInSupport.available
+        let addsApple = !account.has("apple") && accounts.offersApple
         let addsTelegram = !account.has("telegram")
         SettingsGroup(title: L10n.text("Sign-in Methods"),
                       footer: addsApple || addsTelegram ? L10n.text("Add another way to sign in, so the same account works on every device.") : nil) {

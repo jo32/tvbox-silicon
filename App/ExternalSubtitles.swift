@@ -108,8 +108,8 @@ import UniformTypeIdentifiers
             self.hasSources = any
             if any { self.startHashing() }
             // The catalog's TMDB match names the video for the sources better than its title (#576 M2).
-            guard let key, let match = await TMDBMatchStore.shared.kept(for: key)?.match, self.generation == current, self.hint == plain else { return }
-            self.hint = plain.matched(match)
+            guard let key, let answer = await TMDBMatchStore.shared.kept(for: key), self.generation == current, self.hint == plain else { return }
+            self.hint = plain.matched(answer)
         }
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
@@ -304,6 +304,12 @@ import UniformTypeIdentifiers
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             importFailure = L10n.text("Enter an address that starts with http:// or https://.")
+            return
+        }
+        // A subtitle source script is not a subtitle file: fetched here it is read as captions and fails as
+        // "No subtitles were found in the file." Point at the entry that does take scripts (#6258).
+        if url.pathExtension.lowercased() == "js" {
+            importFailure = L10n.text("This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source.")
             return
         }
         let id = url.absoluteString, active = generation, video = video
@@ -684,7 +690,7 @@ private extension View {
     }
 }
 
-/// The chosen file's timing: half a second at a time, earlier as well as later. Stepping usually
+/// The chosen file's timing: a tenth of a second at a time, earlier as well as later. Stepping usually
 /// takes several taps, so the menu stays open (#6243).
 struct ExternalSubtitleDelayMenu: View {
     let subtitles: ExternalSubtitles

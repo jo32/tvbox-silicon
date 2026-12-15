@@ -157,6 +157,8 @@ struct DiscoverView: View {
     #if !os(tvOS)
     /// Who watched the hero's title, for the toolbar's faces.
     @State private var heroAudience: Audience.Summary?
+    /// A refresh from the toolbar is under way (#6393): the button stays out of reach until it lands.
+    @State private var refreshingCovers = false
     #endif
     @Environment(\.openRoute) private var openRoute
     #if os(tvOS)
@@ -335,6 +337,14 @@ struct DiscoverView: View {
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
+            // The covers asked for again, as pulling the page down does (#6393): the hero kept the same covers for
+            // days, and a tap is easier to find than the pull.
+            ToolbarItem(placement: .primaryAction) {
+                Button { refreshCovers() } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(refreshingCovers)
+                    .accessibilityLabel(L10n.text("Refresh"))
+                    .accessibilityIdentifier("discover.refresh")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
@@ -401,6 +411,24 @@ struct DiscoverView: View {
     private static var audiencePlacement: ToolbarItemPlacement { .topBarLeading }
     #else
     private static var audiencePlacement: ToolbarItemPlacement { .navigation }
+    #endif
+
+    #if !os(tvOS)
+    /// Asks every feed for its covers again, the same as pulling the page down (#6393).
+    private func refreshCovers() {
+        guard !refreshingCovers else { return }
+        refreshingCovers = true
+        Task {
+            if doubanShown {
+                async let douban: Void = model.loadDouban(refresh: true)
+                await model.load(refresh: true)
+                await douban
+            } else {
+                await model.load(refresh: true)
+            }
+            refreshingCovers = false
+        }
+    }
     #endif
 
     private func visible(_ section: DiscoverSection) -> Bool {
@@ -1010,6 +1038,10 @@ private struct DiscoverHeroBackground: View {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
                             let candidates = [details?.backdrop, item.backdrop, item.poster]
+                            #elseif os(macOS)
+                            // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
+                            // whole picture shows instead of a portrait poster cropped to its middle (#6795).
+                            let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
                             #else
                             let candidates = [details?.heroPoster, item.poster]
                             #endif
@@ -1862,6 +1894,7 @@ private struct DiscoverRankingCard: View {
 private struct DiscoverListView: View {
     let feed: TMDBCatalog.Feed
     let initial: TMDBCatalog.Page?
+    @Environment(\.dismiss) private var dismiss
     #if !os(tvOS)
     @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
@@ -1882,7 +1915,12 @@ private struct DiscoverListView: View {
             EmptyView()
         } footer: {
             if failed { Button(L10n.text("Try Again")) { Task { await loadMore() } } }
-            else if loading { ProgressView() }
+            else if loading {
+                // Nothing else here can take focus while the first page loads (no chips, no cards yet):
+                // without this the Back press leaves the app instead of the page (#6511).
+                if items.isEmpty { ProgressView().loadingFocus(takeFocus: true) { dismiss() } }
+                else { ProgressView() }
+            }
         }
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
@@ -1974,7 +2012,7 @@ private extension TMDBCatalog.Feed {
 @MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false }
 #endif
 
-private enum DiscoverSection: String, CaseIterable, Identifiable {
+enum DiscoverSection: String, CaseIterable, Identifiable {
     case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
