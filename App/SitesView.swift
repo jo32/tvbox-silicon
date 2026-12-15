@@ -4359,6 +4359,17 @@ struct VideoDetailView: View {
         EpisodeLabels.displayLabel(episodeLabels[episode.id] ?? EpisodeRow.title(episode.name))
     }
 
+    /// The title for Apple TV's single-line middle-truncated rows (#6801). A date-led netdisk name with no parsed label
+    /// truncates to the same "2026…[1](1)" for every episode, hiding the only part that tells them apart. Fall back to
+    /// that part (第5期下, E12, the air date) via `pickerTitle`; other platforms keep their existing title.
+    private func episodeDistinguishableTitle(_ episode: Episode) -> String {
+        #if os(tvOS)
+        if let label = episodeLabels[episode.id] { return EpisodeLabels.displayLabel(label) }
+        if let key = EpisodeLabels.pickerTitle(episode.name, label: nil) { return key }
+        #endif
+        return episodeTitle(episode)
+    }
+
     /// The episodes in the order the lists show them. Only the lists: Play and the next episode still follow the source.
     private func shownOrder(_ items: [Episode]) -> [Episode] { reversesEpisodes ? items.reversed() : items }
 
@@ -4394,7 +4405,10 @@ struct VideoDetailView: View {
                         .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
                         .accessibilityLabel(episode.name)
                     } else if longNames {
-                        EpisodeRow(name: episode.name, label: episodeTitle(episode), file: episodeDetails[episode.id],
+                        // #6801: on Apple TV a date-led netdisk name has no short label, and middle truncation keeps
+                        // only the identical head/tail. Show the part that tells episodes apart (第5期下, E12, date).
+                        let rowTitle = episodeDistinguishableTitle(episode)
+                        EpisodeRow(name: episode.name, label: rowTitle, file: episodeDetails[episode.id],
                                    current: episode.id == currentID, loading: loadingEpisode == episode.id, download: saved) {
                             startRequest { await play(episode) }
                         }

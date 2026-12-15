@@ -2413,6 +2413,10 @@
 "This sign-in link has expired. Start again." = "このサインインリンクは期限切れです。もう一度お試しください。";
 "Too many tries. Wait a minute and try again." = "試行回数が多すぎます。1分待ってからもう一度お試しください。";
 "Waiting for Telegram…" = "Telegramを待っています…";
+"Scan with your iPhone, then sign in with Apple on the page that opens." = "iPhoneでスキャンし、開いたページでAppleでサインインしてください。";
+"Sign in on Apple's page to finish. On another device, scan the code instead." = "Appleのページでサインインすると完了します。別のデバイスではコードをスキャンしてください。";
+"Waiting for Apple…" = "Appleを待っています…";
+"Open Sign-In Page" = "サインインページを開く";
 "Yingxia Pro" = "映匣 Pro";
 "Your feedback points and Pro time are deleted with it, and can't be brought back." = "フィードバックポイントとProの期間も削除され、元に戻せません。";
 "You've already redeemed this code." = "このコードはすでに引き換え済みです。";
@@ -4102,9 +4106,31 @@
 "Clear the Last 3 Hours" = "過去3時間を消去";
 "Clear the Last 12 Hours" = "過去12時間を消去";
 "Clear the Last Day" = "過去1日を消去";
+
+/* Points Leaderboard (#6855) */
+"Points Leaderboard" = "ポイントランキング";
+"All time and the last 30 days" = "累計と直近 30 日";
+"All Time" = "累計";
+"Last 30 Days" = "直近 30 日";
+"No One Here Yet" = "まだ誰もいません";
+"No one has earned points in the last 30 days yet." = "直近 30 日でポイントを獲得した人はまだいません。";
+"No one has earned points yet." = "ポイントを獲得した人はまだいません。";
+"Couldn't Load the Leaderboard" = "ランキングを読み込めません";
+"Check your connection and try again." = "接続を確認して、もう一度お試しください。";
+"Points earned in the last 30 days, today included. People with the same points share a rank." = "今日を含む直近 30 日に獲得したポイントです。同じポイントの人は同じ順位です。";
+"Everyone's points so far. People with the same points share a rank." = "これまでに獲得したポイントの合計です。同じポイントの人は同じ順位です。";
+"You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back." = "ランキングから外れています。戻るには「設定 › アカウント」で「ランキングに自分を表示」をオンにしてください。";
+"You don't have points here yet." = "ここではまだポイントがありません。";
+"Sign in under Settings › Account to see your own rank." = "自分の順位を見るには「設定 › アカウント」でサインインしてください。";
+"You: No. %lld · %@" = "自分：%lld 位 · %@";
+"You" = "自分";
+"No. %lld, %@, %@" = "%lld 位、%@、%@";
+"Show Me on Leaderboards" = "ランキングに自分を表示";
+"Your name, picture and points appear on Settings › Points Leaderboard, for everyone who uses Yingxia." = "あなたの名前、写真、ポイントは「設定 › ポイントランキング」に表示され、Yingxia を使うすべての人に見えます。";
 "Sync Now" = "今すぐ同期";
 "Syncing…" = "同期中…";
 "iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again." = "このデバイスでは iCloud を利用できません。システム設定で iCloud にサインインしてから、もう一度「今すぐ同期」を選んでください。";
 "The app's room in iCloud is full, so some changes can't sync. Imported files now take less of it." = "iCloud のこのアプリ用の容量がいっぱいのため、一部の変更を同期できません。読み込んだファイルが使う容量を減らしました。";
 "Using %@ of %@ in iCloud." = "iCloud の使用量：%@ / %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "次のファイルは iCloud で同期されません（残りの容量を超えているか、テキストファイルではありません）：%@。ほかのデバイスでは Web アドレスで追加してください。";
+"Turn Off Sources That Sign In" = "ログインが必要なソースをオフにする";

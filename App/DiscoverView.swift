@@ -1040,6 +1040,10 @@ private struct DiscoverHeroBackground: View {
                             let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
                             #if os(tvOS)
                             let candidates = [details?.backdrop, item.backdrop, item.poster]
+                            #elseif os(macOS)
+                            // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
+                            // whole picture shows instead of a portrait poster cropped to its middle (#6795).
+                            let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
                             #else
                             let candidates = [details?.heroPoster, item.poster]
                             #endif
@@ -2010,7 +2014,7 @@ private extension TMDBCatalog.Feed {
 @MainActor private enum DiscoverQA { static var calendarOpened = false, followSeeded = false, pageOpened = false }
 #endif
 
-private enum DiscoverSection: String, CaseIterable, Identifiable {
+enum DiscoverSection: String, CaseIterable, Identifiable {
     case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
