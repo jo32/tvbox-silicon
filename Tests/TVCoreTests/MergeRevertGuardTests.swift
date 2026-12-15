@@ -85,3 +85,28 @@ private func source(_ path: String) throws -> String {
     // The top anchor must exist for that scrollTo to land.
     #expect(text.contains(".id(\"library.top\")"))
 }
+
+@Test func playerCanvasButtonsStayTapToBindAndProfileIsolated() throws {
+    // Custom buttons on the player's fixed canvas areas: the viewer taps a slot and picks a control (not drag/drop),
+    // the layout lives in the profile's defaults, and a tap reports the action back to the player to perform. A merge
+    // that switches it back to drag gestures, drops the profile store, or removes the action runner fails here.
+    let overlay = try source("App/PlayerCanvasOverlay.swift")
+    #expect(overlay.contains("struct PlayerCanvasOverlay: View"))
+    #expect(overlay.contains("@Binding var layout: PlayerCanvasLayout"))
+    // Tap to open the picker, then bind / clear — no DragGesture or dropDestination.
+    #expect(overlay.contains("Button { picking = CanvasSlotSelection(slot: slot.id) }"))
+    #expect(!overlay.contains("DragGesture"))
+    #expect(!overlay.contains("dropDestination"))
+    #expect(overlay.contains("layout.set(action, in: slot)"))
+    #expect(overlay.contains("layout.set(nil, in: slot)"))
+    // Every slot is a fixed area; the empty gaps pass taps through to the picture's own gestures.
+    #expect(overlay.contains("ForEach(PlayerCanvasSlots.all"))
+    #expect(overlay.contains(".buttonStyle(.plain)"))
+
+    let player = try source("App/MobilePlayer.swift")
+    #expect(player.contains("@StoredSetting(PlayerCanvasLayout.key, store: Profiles.shared.currentDefaults)"))
+    #expect(player.contains("private func perform(canvasAction: PlayerCanvasAction)"))
+    #expect(player.contains("onAction: perform(canvasAction:)"))
+    // Editing is entered from the player's own options menu.
+    #expect(player.contains("editingCanvas = true"))
+}

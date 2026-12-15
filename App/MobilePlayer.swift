@@ -132,6 +132,20 @@ struct MobilePlayerView: View {
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
 
+    // Viewer-placed buttons on the picture's fixed slotted areas. The layout is JSON in a profile-isolated setting;
+    // the two switches (editing, and whether the placed buttons show while playing) are settings too, so they survive
+    // leaving the player and are separate for each profile. Guarded to touch platforms at the point of use below.
+    @StoredSetting(PlayerCanvasLayout.key, store: Profiles.shared.currentDefaults) private var canvasLayoutData = Data()
+    @StoredSetting(PlayerCanvasLayout.editingKey, store: Profiles.shared.currentDefaults) private var editingCanvas = false
+    @StoredSetting(PlayerCanvasLayout.showsKey, store: Profiles.shared.currentDefaults) private var showsCanvasButtons = true
+
+    /// The layout decoded from the stored JSON, with edits written straight back. Unknown or stale values are dropped
+    /// by the model, so a bad stored value simply shows no custom buttons rather than breaking the player.
+    private var canvasLayout: Binding<PlayerCanvasLayout> {
+        Binding(get: { PlayerCanvasLayout.decode(canvasLayoutData) ?? .empty },
+                set: { canvasLayoutData = $0.encoded() ?? Data() })
+    }
+
     /// Stops the TV and carries on here from where it reached (#749).
     private func playHereFromTV() {
         Task {
@@ -360,6 +374,16 @@ struct MobilePlayerView: View {
             // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
+            // Viewer-placed buttons on the picture's slotted areas. Full screen only (a watch page is too small), and
+            // never over a cast/PiP placeholder. Its slot buttons report actions back to `perform(canvasAction:)`; the
+            // empty areas pass taps through to the picture gestures below. In edit mode a clear layer takes those taps.
+            #if !os(tvOS)
+            if !inline, !pip.active, playingOn == nil, showsCanvasButtons || editingCanvas {
+                PlayerCanvasOverlay(editing: editingCanvas, layout: canvasLayout,
+                                    onAction: perform(canvasAction:), onDone: { editingCanvas = false })
+                    .playerBleed(true)
+            }
+            #endif
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
         }
@@ -1533,6 +1557,17 @@ struct MobilePlayerView: View {
 
     private var menuPartC: AnyView {
         AnyView(Group {
+            // Custom buttons on the picture's fixed slotted areas: place them by tapping a slot and picking a control.
+            // Full screen only (a watch page is too small). Store switches per profile like the other player settings.
+            if !inline {
+                Section {
+                    Toggle(isOn: $showsCanvasButtons) { Label(L10n.text("Player Buttons"), systemImage: "rectangle.on.rectangle") }
+                    Button { editingCanvas = true; keepChrome() } label: {
+                        Label(L10n.text("Edit Layout"), systemImage: "square.grid.3x3")
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                }
+            }
             SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
             Menu {
                 ForEach(VideoFill.allCases, id: \.self) { size in
@@ -1833,6 +1868,48 @@ struct MobilePlayerView: View {
     private func sought() {
         keepChrome()
         nowPlaying.update(title: channel.name, session: session)
+    }
+
+    /// Runs a control the viewer placed on a canvas slot. Each call mirrors what the same button does in the normal
+    /// controls: the piece of state it changes is the one those buttons change, so there is one behaviour per action.
+    /// A control used here keeps the controls up, as tapping any control does.
+    private func perform(canvasAction: PlayerCanvasAction) {
+        keepChrome()
+        switch canvasAction {
+        case .playPause:
+            session.togglePlayback()
+        case .backward:
+            session.skip(-SkipInterval.seconds(skipInterval))
+            sought()
+        case .forward:
+            session.skip(SkipInterval.seconds(skipInterval))
+            sought()
+        case .previous:
+            store.step(back: true, from: channel, session: session)?.go()
+        case .next:
+            store.step(back: false, from: channel, session: session)?.go()
+        case .backToLive:
+            if let live = store.liveChannel(for: channel) { store.playing = live }
+        case .episodes:
+            if PlayerEpisodesSheet.offered(for: channel, in: store) { showsEpisodes = true }
+        case .channels:
+            if PlayerChannelsSheet.offered(for: channel, session: session, in: store) { showsChannels = true }
+        case .guide:
+            if PlayerGuideSheet.offered(for: channel, in: store) { showsGuide = true }
+        case .danmaku:
+            showsDanmaku.toggle()
+        case .pictureInPicture:
+            pip.toggle()
+        case .saveFrame:
+            frames.save(session.player, title: channel.name)
+        case .rotate:
+            if PlayerOrientation.available {
+                decidedCacheOrientation = true
+                PlayerOrientation.set(landscape: verticalSizeClass == .compact ? false : true)
+            }
+        case .refresh:
+            if session.isLive { session.refreshLive() }
+        }
     }
 
     private var pipPlaceholder: some View {
