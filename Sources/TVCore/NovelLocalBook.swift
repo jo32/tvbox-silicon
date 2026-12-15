@@ -74,7 +74,7 @@ public enum NovelLocalBook {
         var pictures: ArchivePictures?
         /// One picture's bytes, read from the book file now. Call it per picture and let each go before the next.
         public func imageData(_ image: ImageResource) -> Data? { pictures?.read(image.source) }
-        /// OPF metadata the shelf understands: language and identifier are kept in `intro`.
+        /// OPF metadata: language and identifier, kept as the book's variables `epub.language` and `epub.identifier`.
         public var language: String
         public var identifier: String
         public init(format: Format, title: String, author: String, chapters: [Chapter],
