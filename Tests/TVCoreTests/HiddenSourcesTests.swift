@@ -166,3 +166,33 @@ private let builtIns = [Site(key: "builtin.bilibili", name: "Bilibili", type: 3,
     #expect(make(api: "csp_Douban", ext: .string("")).duplicateKey(origin: one) == make(api: "csp_Douban", ext: nil).duplicateKey(origin: two))
     #expect(make(api: " ", ext: nil).duplicateKey(origin: one) == nil)
 }
+
+@Test @MainActor func duplicateCopiesKeepOneCopyVisible() throws {
+    func copy(_ key: String, origin: URL? = nil) -> Site {
+        var site = Site(key: key, name: key, type: 1, api: "https://api.example/vod", raw: ["key": .string(key)])
+        if let origin { site.provenance = SourceProvenance(origin: origin, spider: nil) }
+        return site
+    }
+    func group(_ kind: SourceGroup.Kind, _ sites: [Site]) -> SourceGroup {
+        SourceGroup(kind: kind, title: "Group", sites: sites)
+    }
+    // Same origin and source key share one hide identity: hiding the later copy hid both.
+    #expect(HiddenSources.duplicateCopies(in: [group(.subscription("a"), [copy("x"), copy("x")])], origin: origin).isEmpty)
+    // Different keys: only the later copy is offered, and hiding it leaves the first visible.
+    let first = copy("x"), later = copy("y")
+    let offered = HiddenSources.duplicateCopies(in: [group(.subscription("a"), [first, later])], origin: origin)
+    #expect(offered.map(\.key) == ["y"])
+    let suite = "hidden.duplicates." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let hidden = HiddenSources(defaults: defaults)
+    hidden.setHidden(offered, origin: origin, hidden: true)
+    #expect(!hidden.contains(first, origin: origin) && hidden.contains(later, origin: origin))
+    // Another subscription's copy under the same key has its own identity and can hide.
+    let other = URL(string: "https://other.example/a.json")!
+    #expect(HiddenSources.duplicateCopies(in: [group(.subscription("a"), [copy("x"), copy("x", origin: other)])], origin: origin).count == 1)
+    // Mixed identities: only the copy whose identity differs from the kept one is offered.
+    #expect(HiddenSources.duplicateCopies(in: [group(.subscription("a"), [copy("x"), copy("x"), copy("y")])], origin: origin).map(\.key) == ["y"])
+    // An already-hidden first copy neither counts nor makes the visible copy a duplicate.
+    #expect(HiddenSources.duplicateCopies(in: [group(.hidden, [copy("x")]), group(.subscription("a"), [copy("y")])], origin: origin).isEmpty)
+}

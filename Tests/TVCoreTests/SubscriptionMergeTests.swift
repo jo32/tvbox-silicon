@@ -144,3 +144,18 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
         try subscription(["code": 1, "msg": "ok"], origin: URL(string: "https://d.example/api")!)
     }
 }
+
+@Test func identicalRepeatInsideOneSubscriptionAppearsOnce() throws {
+    let a = try subscription(["sites": [
+        site("x", "First", type: 1, api: "https://api.example/vod"),
+        site("x", "Again", type: 1, api: "https://api.example/vod"),
+        site("y", "Other Key", type: 1, api: "https://api.example/vod"),
+    ]], origin: first)
+    let merged = try #require(Subscription.merge([a]))
+    #expect(merged.sites.map(\.name) == ["First", "Other Key"])
+    // Same key but a different ext runs differently, so both stay.
+    var one = site("x", "One", type: 3, api: "csp_Emby"); one["ext"] = ["server": "https://a.example"]
+    var two = site("x", "Two", type: 3, api: "csp_Emby"); two["ext"] = ["server": "https://b.example"]
+    let servers = try subscription(["sites": [one, two]], origin: first)
+    #expect(try #require(Subscription.merge([servers])).sites.count == 2)
+}

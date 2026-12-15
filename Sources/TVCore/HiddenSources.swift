@@ -31,12 +31,36 @@ import Observation
 
     public var isEmpty: Bool { lookup.isEmpty }
 
-    private func key(origin: URL, sourceKey: String) -> String {
+    private static func key(origin: URL, sourceKey: String) -> String {
         EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: "")
     }
 
-    private func key(_ site: Site, origin: URL) -> String {
+    private static func key(_ site: Site, origin: URL) -> String {
         key(origin: site.origin(or: origin), sourceKey: site.sourceKey)
+    }
+
+    private func key(origin: URL, sourceKey: String) -> String { Self.key(origin: origin, sourceKey: sourceKey) }
+    private func key(_ site: Site, origin: URL) -> String { Self.key(site, origin: origin) }
+
+    /// Later copies "hide duplicate sources" may hide: the first copy of each resolved source
+    /// stays, and a later copy is offered only when hiding it cannot hide that first copy too.
+    /// Hides are keyed by subscription origin and the source's own key, so repeats inside one
+    /// subscription under the same key share one hide identity; offering those hid every copy.
+    /// Already-hidden sources neither count nor become the copy that stays.
+    public static func duplicateCopies(in groups: [SourceGroup], origin: URL) -> [Site] {
+        var kept: [String: String] = [:]
+        var later: [Site] = []
+        for group in groups where group.kind != .hidden {
+            for site in group.sites {
+                guard let duplicate = site.duplicateKey(origin: site.origin(or: origin)) else { continue }
+                if let keptIdentity = kept[duplicate] {
+                    if key(site, origin: origin) != keptIdentity { later.append(site) }
+                } else {
+                    kept[duplicate] = key(site, origin: origin)
+                }
+            }
+        }
+        return later
     }
 
     /// The `source` a saved scope key hides: a scope is `[origin, source, video]` as JSON.

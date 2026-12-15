@@ -50,7 +50,8 @@ extension Subscription {
     ///
     /// Each source keeps its own subscription (`provenance`), so it resolves and runs as it did
     /// alone. A source an earlier subscription already offers, the same once resolved, appears
-    /// once; repeats inside one subscription stay, as they always have. Unrelated sources often
+    /// once; repeats inside one subscription stay, except a copy identical in key, runtime and
+    /// flags, which no per-source state can tell apart from the first. Unrelated sources often
     /// share a key across subscriptions, so a later one gets its subscription's tag on the key and
     /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats.
     public static func merge(_ parts: [Subscription]) -> Subscription? {
@@ -62,10 +63,14 @@ extension Subscription {
         var doh: [JSONValue]?
         for part in parts {
             let provenance = SourceProvenance(origin: part.origin, spider: part.spiderURL)
-            var own = Set<String>()
+            var own = Set<String>(), identical = Set<String>()
             for var site in part.sites {
                 let fingerprint = site.fingerprint(origin: part.origin, spider: part.spiderURL, spiderChecksum: part.spiderChecksum)
                 guard !offered.contains(fingerprint) else { continue }
+                // Same subscription, same key and same runtime: hides, pins and history key both
+                // copies alike, so keeping both makes "hide duplicates" hide the kept copy too.
+                let identity = [site.sourceKey, fingerprint, String(site.searchable), String(site.hidden)].joined(separator: "\n")
+                guard identical.insert(identity).inserted else { continue }
                 own.insert(fingerprint)
                 if !keys.insert(site.key).inserted {
                     let renamed = site.key + "@" + part.tag
