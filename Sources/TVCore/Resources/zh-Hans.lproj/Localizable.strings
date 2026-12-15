@@ -1316,6 +1316,8 @@
 "Talk" = "脱口秀";
 
 "Edit Layout" = "编辑布局";
+"Auto Search Sources" = "自动搜索片源";
+"When off, a title's page waits for Search Sources before searching your sources." = "关闭后，影片详情页会等你点按“搜索片源”后才搜索你的源。";
 "Featured Titles" = "精选影片";
 "Featured Collections" = "精选专题";
 "People" = "人物";
