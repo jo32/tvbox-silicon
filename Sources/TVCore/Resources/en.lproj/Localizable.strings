@@ -1316,6 +1316,8 @@
 "Talk" = "Talk";
 
 "Edit Layout" = "Edit Layout";
+"Auto Search Sources" = "Auto Search Sources";
+"When off, a title's page waits for Search Sources before searching your sources." = "When off, a title's page waits for Search Sources before searching your sources.";
 "Featured Titles" = "Featured Titles";
 "Featured Collections" = "Featured Collections";
 "People" = "People";

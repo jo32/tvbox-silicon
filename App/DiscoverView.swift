@@ -2388,11 +2388,22 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
+    @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
         List {
             Section { toggle(.hero) }
+            Section {
+                Toggle(L10n.text("Auto Search Sources"), isOn: $autoSearchesSources)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.autoSearchSources")
+            } footer: {
+                Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
+            }
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {

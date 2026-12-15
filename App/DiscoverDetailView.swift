@@ -35,6 +35,8 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    /// Whether the page searches the viewer's sources by itself when it opens (#6742).
+    @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     #if !os(tvOS)
     /// The Copy Title button hides until the title is tapped, then fades away by itself.
     @State private var copyShown = false
@@ -533,6 +535,8 @@ struct DiscoverDetailView: View {
         Button {
             episode = nil
             if store.subscription == nil { store.section = .settings }
+            // With automatic search off, the first tap starts the search on this page, where its results show (#6742).
+            else if !autoSearchesSources, sources == nil { startSources(manual: true) }
             else { store.searchVideos(searchName) }
         } label: {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
@@ -547,8 +551,11 @@ struct DiscoverDetailView: View {
     /// The title's sources start searching when the page shows, with a subscription to search, and pause when it goes
     /// or a video plays over it.
     /// A page opened with only the title's id (a link) has no name to search for until its details are in.
-    private func startSources() {
+    private func startSources(manual: Bool = false) {
         guard onScreen, store.playing == nil else { return }
+        // With automatic search off, the sources wait until Search Sources is tapped (#6742). A search already
+        // started on this page carries on as before.
+        guard autoSearchesSources || manual || sources != nil else { return }
         guard store.subscription != nil else {
             stopSources()
             sources = nil
@@ -580,8 +587,42 @@ struct DiscoverDetailView: View {
                 }
             }
         } else {
+            // With automatic search off, the search waits here behind Search Sources, where its results will show:
+            // the button at the top may be Continue Playing instead (#6742).
+            if !autoSearchesSources, store.subscription != nil, !followItem.name.isEmpty {
+                waitingForSearch
+            } else {
+                catalogEpisodes()
+            }
+        }
+    }
+
+    private var waitingForSearch: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
+                Button { startSources(manual: true) } label: {
+                    Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
+                }
+                #if os(tvOS)
+                .glassPill()
+                #else
+                .controlButton()
+                #endif
+                .accessibilityIdentifier("discover.sources.start")
+            }
+            .padding(.horizontal, episodesInset)
             catalogEpisodes()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var episodesInset: CGFloat {
+        #if os(tvOS)
+        DiscoverLayout.gutter
+        #else
+        20
+        #endif
     }
 
     @ViewBuilder private func catalogSeasonMenu(_ current: Int?) -> some View {
@@ -1636,7 +1677,10 @@ extension DiscoverDetailView {
 
     private func tvFindSources() {
         episode = nil
-        if store.subscription == nil { store.section = .settings } else { store.searchVideos(searchName) }
+        if store.subscription == nil { store.section = .settings }
+        // With automatic search off, the first press starts the search on this page, where its results show (#6742).
+        else if !autoSearchesSources, sources == nil { startSources(manual: true) }
+        else { store.searchVideos(searchName) }
     }
 
     func tvEpisodeScreen(_ value: TMDBMatch.EpisodeInfo) -> some View {
