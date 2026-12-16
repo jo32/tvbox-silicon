@@ -124,6 +124,68 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(favorites.contains(.live(renamed)))
 }
 
+/// A playlist that renews its signed addresses changes a channel's `id` with them: the favorite must still be
+/// the same channel, so it shows as saved in the list and hearting it there removes it instead of saving a
+/// second copy under the new address.
+@Test @MainActor func liveFavoritesSurviveARenewedAddress() {
+    let favorites = Favorites(defaults: UserDefaults(suiteName: "favorites." + UUID().uuidString)!)
+    var saved = channel("News", url: "https://example.com/news.m3u8?token=old")
+    saved.sourceID = "playlist"; saved.guideID = "news.example"
+    var renewed = channel("News", url: "https://example.com/news.m3u8?token=new")
+    renewed.sourceID = "playlist"; renewed.guideID = "news.example"
+    favorites.toggle(.live(saved))
+    #expect(favorites.contains(.live(renewed)))
+    favorites.toggle(.live(renewed))
+    #expect(favorites.liveChannels.isEmpty)
+
+    // Without a guide ID, group and name of the same source are the identity; another source's channel of the
+    // same name is a different favorite, and so is one whose guide ID differs.
+    var plain = channel("News", url: "https://example.com/news.m3u8?token=old"); plain.sourceID = "playlist"
+    var plainRenewed = channel("News", url: "https://example.com/news.m3u8?token=new"); plainRenewed.sourceID = "playlist"
+    var otherSource = plainRenewed; otherSource.sourceID = "other"
+    favorites.toggle(.live(plain))
+    #expect(favorites.contains(.live(plainRenewed)))
+    #expect(!favorites.contains(.live(otherSource)))
+    var hd = plainRenewed; hd.guideID = "news-hd.example"
+    var sd = plain; sd.guideID = "news-sd.example"
+    #expect(!FavoriteItem.live(sd).matches(.live(hd)))
+    // A renamed channel is still itself when the guide ID agrees.
+    var renamed = channel("News HD", url: "https://example.com/news.m3u8?token=new")
+    renamed.sourceID = "playlist"; renamed.guideID = "news.example"
+    #expect(FavoriteItem.live(saved).matches(.live(renamed)))
+}
+
+/// When a playlist loads, its favorites take the playlist's current copy in place, duplicates saved under
+/// renewed addresses collapse into one, and favorites from elsewhere are untouched.
+@Test @MainActor func refreshingLiveFavoritesTakesThePlaylistsCurrentAddress() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var stale = channel("News", url: "https://example.com/news.m3u8?token=old")
+    stale.sourceID = "playlist"; stale.guideID = "news.example"
+    var duplicate = channel("News", url: "https://example.com/news.m3u8?token=older")
+    duplicate.sourceID = "playlist"; duplicate.guideID = "news.example"
+    var elsewhere = channel("Sport", url: "https://example.com/sport.m3u8?token=old")
+    elsewhere.sourceID = "other"; elsewhere.guideID = "sport.example"
+    // Saved directly, as a list written before the identity match existed could hold both copies.
+    defaults.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.live(elsewhere), .live(stale), .live(duplicate)])),
+                 forKey: "favorites")
+    let reopened = Favorites(defaults: defaults)
+    var current = channel("News", url: "https://example.com/news.m3u8?token=new")
+    current.sourceID = "playlist"; current.guideID = "news.example"
+    current.alternates = [ChannelLine(url: URL(string: "https://example.com/news2.m3u8?token=new")!)]
+    reopened.refreshLiveChannels(from: [current])
+    #expect(reopened.liveChannels.map(\.name) == ["Sport", "News"])
+    #expect(reopened.liveChannels.last?.url == current.url)
+    #expect(reopened.liveChannels.last?.alternates == current.alternates)
+    #expect(reopened.liveChannels.first?.url == elsewhere.url)
+    #expect(Favorites(defaults: defaults).liveChannels.map(\.url) == reopened.liveChannels.map(\.url))
+    // Refreshing again with the same playlist changes nothing.
+    let before = reopened.items
+    reopened.refreshLiveChannels(from: [current])
+    #expect(reopened.items == before)
+}
+
 @Test func historyFavoriteIsTheVideoOrTheCloudFile() {
     var context = PlaybackHistoryContext(origin: origin, sourceKey: "src", sourceName: "Source", videoID: "show", videoName: "Show", poster: nil, episodeID: "0-0", episodeName: "第1集", episodeFlag: "m3u8")
     let entry = PlaybackHistoryEntry(context: context, position: 12, duration: 0, updatedAt: Date())

@@ -138,10 +138,34 @@ public enum FavoriteItem: Codable, Hashable, Sendable, Identifiable {
     public func matches(_ other: FavoriteItem) -> Bool {
         switch (self, other) {
         case (.live(let saved), .live(let channel)):
-            return saved.id == channel.id || (LiveCatalog.isRoomAddress(channel.url) && saved.url == channel.url)
+            return Self.isSameLiveChannel(saved, channel)
         default:
             return key == other.key
         }
+    }
+
+    /// Whether two live channels are the same channel, even when its address has been renewed since it was saved:
+    /// a playlist that rotates signed addresses changes `Channel.id` (which ends in the address) every time, so
+    /// matching on it alone left the favorite pointing at a dead address and let the channel be saved again as a
+    /// duplicate. The same address still matches, and so does a room address. Otherwise the channels must come
+    /// from the same live source (`sourceID`) and agree on the playlist's guide ID (`tvg-id`) when both carry
+    /// one, or on group and name when either has none. A favorite saved before channels carried their source has
+    /// no `sourceID`: it matches only when guide ID, group and name all agree, which no other playlist's channel
+    /// is likely to share. Two channels of one source that carry different guide IDs are different channels even
+    /// when group and name agree (an SD and an HD listing, say).
+    static func isSameLiveChannel(_ saved: Channel, _ channel: Channel) -> Bool {
+        if saved.id == channel.id { return true }
+        if LiveCatalog.isRoomAddress(channel.url) && saved.url == channel.url { return true }
+        guard saved.replay == nil, channel.replay == nil else { return false }
+        let savedGuide = saved.guideID.flatMap { $0.isEmpty ? nil : $0 }
+        let guide = channel.guideID.flatMap { $0.isEmpty ? nil : $0 }
+        let sameName = saved.group == channel.group && saved.name == channel.name
+        guard let savedSource = saved.sourceID, let source = channel.sourceID else {
+            return sameName && savedGuide != nil && savedGuide == guide
+        }
+        guard savedSource == source else { return false }
+        if let savedGuide, let guide { return savedGuide == guide }
+        return sameName
     }
 }
 
@@ -283,7 +307,9 @@ extension FavoriteItem {
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
-        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index); removed = true }
+        // Every match goes, not just the first: a live channel saved again after its address was renewed sits in
+        // the list twice, and unhearting it must not leave the older copy behind.
+        if items.contains(where: { $0.matches(item) }) { items.removeAll { $0.matches(item) }; removed = true }
         else { items.insert(item, at: 0); removed = false }
         persist()
         notifyChange()
@@ -302,6 +328,31 @@ extension FavoriteItem {
             return channelIDs.contains(channel.id)
         }
         guard items.count != before else { return }
+        persist()
+        notifyChange()
+    }
+
+    /// Brings saved live channels up to date with a playlist as it loaded now: a favorite whose channel is in
+    /// `channels` (see `FavoriteItem.isSameLiveChannel`) is replaced by the playlist's copy, in its place, so
+    /// playing it uses the current address, lines and headers instead of the ones saved before the playlist
+    /// renewed them. Copies of one channel saved more than once collapse into the first. Favorites the playlist
+    /// does not list, and every other kind, are left alone; nothing is saved or synced when nothing changed.
+    public func refreshLiveChannels(from channels: [Channel]) {
+        guard !channels.isEmpty, items.contains(where: { $0.kind == .live }) else { return }
+        var next: [FavoriteItem] = []
+        for item in items {
+            guard case .live(let saved) = item else { next.append(item); continue }
+            // The exact address first, then a guide-ID match, then group and name: a playlist may list several
+            // channels that share a name, and the strongest identity should win.
+            let current = channels.first { $0.id == saved.id }
+                ?? channels.first { FavoriteItem.isSameLiveChannel(saved, $0) && $0.guideID != nil && $0.guideID == saved.guideID }
+                ?? channels.first { FavoriteItem.isSameLiveChannel(saved, $0) }
+            let refreshed = FavoriteItem.live(current ?? saved)
+            if next.contains(where: { $0.matches(refreshed) }) { continue }
+            next.append(refreshed)
+        }
+        guard next != items else { return }
+        items = next
         persist()
         notifyChange()
     }

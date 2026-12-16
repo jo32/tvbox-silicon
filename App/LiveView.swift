@@ -114,6 +114,7 @@ extension LiveView {
         defer { resuming = false }
         var channel = last.channel, lineup = LiveLineup(title: source.name, channels: [last.channel]), guide: LiveGuide?
         if let playlist = try? await HTTPClient().playlist(source) {
+            store.favorites.refreshLiveChannels(from: playlist.channels)
             guard let found = last.match(in: playlist.channels) else { return }
             channel = found
             lineup = LiveLineup(title: source.name, channels: playlist.channels)
@@ -435,6 +436,9 @@ struct ChannelListView: View {
         do {
             let playlist = try await HTTPClient().playlist(source)
             channels = playlist.channels; playlistGuide = playlist.guide
+            // Favorites from this playlist take its current addresses, so one saved before they were renewed
+            // still plays from Favorites and Watch Now.
+            store.favorites.refreshLiveChannels(from: playlist.channels)
             if let group, !groups.contains(group) { self.group = nil }
             // With groups pinned the page opens the first pin, not All.
             if group == nil { group = store.pinnedTabs.firstPinned(shownGroups, scope: groupPinScope, id: \.self) }
