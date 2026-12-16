@@ -94,11 +94,11 @@ import TVCore
 /// "Use Even If Lossy" (owner 12-16), per source: under Lossless First, a complete lossy stream from a marked source
 /// plays at its place in the play order, before lossless ones from sources below it. Off for every source by default.
 @MainActor enum MusicLossyFirst {
-    static var title: String { L10n.text("Use Even If Lossy") }
-    static var footer: String {
+    nonisolated static var title: String { L10n.text("Use Even If Lossy") }
+    nonisolated static var footer: String {
         L10n.text("With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless.")
     }
-    static var skippedReason: String {
+    nonisolated static var skippedReason: String {
         L10n.text("Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”.")
     }
 
