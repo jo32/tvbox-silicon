@@ -377,6 +377,36 @@ import Testing
     #expect(ErrorReports.groupKey("app", found[0]) != ErrorReports.groupKey("app", found[1]))
 }
 
+@Test func backgroundExitCountsReportEachWayTheAppEndedInTheBackground() {
+    let found = CrashReports.exits([("watchdog", 1), ("memory pressure", 0), ("CPU limit", 3)], origin: "app=1.8.53 (92)", background: true)
+    #expect(found == ["Ended in the background: watchdog (MetricKit)\ncount=1 app=1.8.53 (92)",
+                      "Ended in the background: CPU limit (MetricKit)\ncount=3 app=1.8.53 (92)"])
+    // A background kill is its own group, apart from the same way on screen, and one group whatever the count or build.
+    let onScreen = CrashReports.exits([("watchdog", 1)], origin: "app=1.8.53 (92)")[0]
+    #expect(ErrorReports.groupKey("app", found[0]) != ErrorReports.groupKey("app", onScreen))
+    let later = CrashReports.exits([("watchdog", 7)], origin: "app=1.8.54 (93)", background: true)[0]
+    #expect(ErrorReports.groupKey("app", found[0]) == ErrorReports.groupKey("app", later))
+    // Only counts and the version: scrubbing for upload finds nothing to take out.
+    #expect(found.allSatisfy { ErrorReports.scrub($0) == $0 })
+}
+
+@Test func exitCountsOfOneDeliveryAreSummedPerBuild() {
+    let days = [
+        CrashReports.ExitCounts(origin: "app=1.8.53 (92)", onScreen: [("watchdog", 1), ("memory limit", 0)],
+                                background: [("memory limit", 2), ("CPU limit", 0)]),
+        CrashReports.ExitCounts(origin: "app=1.8.53 (92)", onScreen: [("watchdog", 2)], background: [("memory limit", 1), ("CPU limit", 1)]),
+        CrashReports.ExitCounts(origin: "app=1.8.52 (91)", onScreen: [], background: [("memory limit", 4)]),
+        CrashReports.ExitCounts(origin: "app=1.8.52 (91)", onScreen: [("watchdog", 0)], background: []),
+    ]
+    #expect(CrashReports.exits(days) == [
+        "Ended on screen: watchdog (MetricKit)\ncount=3 app=1.8.53 (92)",
+        "Ended in the background: memory limit (MetricKit)\ncount=3 app=1.8.53 (92)",
+        "Ended in the background: CPU limit (MetricKit)\ncount=1 app=1.8.53 (92)",
+        "Ended in the background: memory limit (MetricKit)\ncount=4 app=1.8.52 (91)",
+    ])
+    #expect(CrashReports.exits([]).isEmpty)
+}
+
 @Test func quitContextReadsThisDevice() {
     let now = Int(Date().timeIntervalSince1970)
     #expect(ErrorReports.bootTime > 0 && ErrorReports.bootTime < now)
