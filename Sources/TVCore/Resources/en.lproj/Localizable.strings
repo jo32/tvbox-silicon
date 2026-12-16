@@ -1,4 +1,9 @@
 // Shared UI and user-facing errors. English is the source language.
+"Select Single-Source Subscriptions" = "Select Single-Source Subscriptions";
+"Add Sources…" = "Add Sources…";
+"Add Sources to %@" = "Add Sources to %@";
+"No sources available" = "No sources available";
+"Sources in another group will be moved. Hidden sources stay hidden." = "Sources in another group will be moved. Hidden sources stay hidden.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ hasn't turned on search. Its administrator can build the search index in AList's settings.";
 "My %@" = "My %@";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";
@@ -4195,3 +4200,11 @@
 "More…" = "More…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";
+"Choose it when you add a source, or move sources into it from their menus." = "Choose it when you add a source, or move sources into it from their menus.";
+"No Sources in This Group" = "No Sources in This Group";
+"Choose this group when you add a source, or move a source in from its menu." = "Choose this group when you add a source, or move a source in from its menu.";
+"Add sources here, choose this group when you add a source, or move a source in from its menu." = "Add sources here, choose this group when you add a source, or move a source in from its menu.";
+"Your own group for sources" = "Your own group for sources";
+"%lld groups" = "%lld groups";
+"Every source the link brings goes into this group. Make groups here or with New Group on the Sources page." = "Every source the link brings goes into this group. Make groups here or with New Group on the Sources page.";
+"Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "Every source the link brings goes into this group. Make groups with New Group on the Sources page.";

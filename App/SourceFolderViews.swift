@@ -15,10 +15,12 @@ extension Store {
         withAnimation(.smooth) { sourceFolders.move(site, origin: config.origin, to: id) }
     }
 
+    /// A new group, with `site` in it, or empty for nil (made by name, to choose when adding a source). An empty one
+    /// needs no subscription yet: it has no source keys for an origin to qualify.
     @discardableResult
     func newSourceFolder(named name: String, with site: Site?) -> String? {
-        guard let config = subscription else { return nil }
-        return withAnimation(.smooth) { sourceFolders.create(named: name, with: site.map { [$0] } ?? [], origin: config.origin) }
+        guard let origin = subscription?.origin ?? (site == nil ? URL(string: "about:blank") : nil) else { return nil }
+        return withAnimation(.smooth) { sourceFolders.create(named: name, with: site.map { [$0] } ?? [], origin: origin) }
     }
 
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which
@@ -75,12 +77,20 @@ struct SourceFolderMenu: View {
     }
 }
 
-/// Rename and Delete for a group, in its card's or chip's menu.
+/// Add Sources, Rename and Delete for a group, in its card's or chip's menu. Add Sources opens a sheet, which never
+/// settles over a pushed Apple TV page (#272): there sources move in one at a time, from their own menus.
 struct SourceFolderActions: View {
     @Environment(Store.self) private var store
     let folder: SourceFolder
+    var add: ((SourceFolder) -> Void)? = nil
     let rename: (SourceFolder) -> Void
     var body: some View {
+        #if !os(tvOS)
+        if let add {
+            Button { add(folder) } label: { Label(L10n.text("Add Sources…"), menuIcon: "plus") }
+                .accessibilityIdentifier("sources.group.add")
+        }
+        #endif
         Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
         // Deleting a group loses nothing: its sources go back to their subscriptions, so it asks no question.
         Button(role: .destructive) { withAnimation(.smooth) { store.sourceFolders.delete(folder.id) } } label: {
@@ -89,10 +99,130 @@ struct SourceFolderActions: View {
     }
 }
 
-/// The alert that names a new group or renames one.
+#if !os(tvOS)
+/// Sources picked to go into a group at once: every source once, leaving out the ones already in it, with a search,
+/// Select All and the sources of one-source subscriptions (a .py or .js added on its own). Nothing moves until Add.
+struct SourceFolderPicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let folder: SourceFolder
+    @State private var selected = Set<String>()
+    @State private var query = ""
+
+    /// The sources that can go in, under their groups.
+    private var groups: [SourceGroup] {
+        guard let config = store.subscription, let target = store.sourceFolders.folder(id: folder.id) else { return [] }
+        let alreadyIn = Set(target.keys)
+        var seen = Set<String>()
+        return store.sourceGroups(includeHidden: false).compactMap { group in
+            var group = group
+            group.sites = group.sites.filter { site in
+                let key = SourceFolders.key(site, origin: config.origin)
+                return !alreadyIn.contains(key) && seen.insert(key).inserted
+            }
+            return group.sites.isEmpty ? nil : group
+        }
+    }
+
+    private func key(_ site: Site) -> String {
+        guard let origin = store.subscription?.origin else { return "" }
+        return SourceFolders.key(site, origin: origin)
+    }
+
+    private var shown: [SourceGroup] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return groups }
+        return groups.compactMap { group in
+            var group = group
+            group.sites = group.sites.filter { $0.name.localizedCaseInsensitiveContains(needle) }
+            return group.sites.isEmpty ? nil : group
+        }
+    }
+
+    var body: some View {
+        let visible = shown.flatMap(\.sites).map(key)
+        let allSelected = !visible.isEmpty && visible.allSatisfy { selected.contains($0) }
+        let singleSources = SubscriptionFiling.singleSourceKeys(entries: store.subscriptions, documents: store.documents)
+        let visibleSingles = visible.filter { singleSources.contains($0) }
+        NavigationStack {
+            List {
+                Section {
+                    Text(L10n.text("Sources in another group will be moved. Hidden sources stay hidden."))
+                        .foregroundStyle(.secondary)
+                    TextField(L10n.text("Find a source"), text: $query)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("sources.group.picker.search")
+                    HStack {
+                        Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
+                            if allSelected { selected.subtract(visible) } else { selected.formUnion(visible) }
+                        }
+                        .disabled(visible.isEmpty)
+                        .accessibilityIdentifier("sources.group.picker.selectAll")
+                        Button(L10n.text("Select Single-Source Subscriptions")) { selected.formUnion(visibleSingles) }
+                            .disabled(visibleSingles.isEmpty)
+                            .accessibilityIdentifier("sources.group.picker.selectSingles")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if shown.isEmpty {
+                    Text(L10n.text("No sources available")).foregroundStyle(.secondary)
+                }
+                ForEach(shown) { group in
+                    Section(L10n.text(group.title)) {
+                        ForEach(group.sites, id: \.id) { site in
+                            let id = key(site)
+                            let checked = selected.contains(id)
+                            Button {
+                                if checked { selected.remove(id) } else { selected.insert(id) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                                    Text(site.name).foregroundStyle(.primary)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(checked ? [.isSelected] : [])
+                            .accessibilityIdentifier("sources.group.picker." + site.key)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Add Sources to %@", folder.name))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Add")) { addSelected() }
+                        .disabled(selected.isEmpty || store.sourceFolders.folder(id: folder.id) == nil)
+                        .accessibilityIdentifier("sources.group.picker.add")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 450)
+        #endif
+    }
+
+    private func addSelected() {
+        guard let config = store.subscription else { return }
+        let sites = groups.flatMap(\.sites).filter { selected.contains(key($0)) }
+        withAnimation(.smooth) { store.sourceFolders.move(sites, origin: config.origin, to: folder.id) }
+        dismiss()
+    }
+}
+#endif
+
+/// The alert that names a new group or renames one. A new group made with no source (Sources › New Group, New Group…
+/// in Add a Source) is handed to `created`, so the page that asked can choose it.
 struct SourceFolderNamer: ViewModifier {
     @Environment(Store.self) private var store
     @Binding var naming: SourceFolderNaming?
+    var created: ((String) -> Void)? = nil
     @State private var name = ""
     func body(content: Content) -> some View {
         content
@@ -104,10 +234,16 @@ struct SourceFolderNamer: ViewModifier {
                 Button(L10n.text("Cancel"), role: .cancel) {}
                 Button(L10n.text(isNew ? "Create" : "Rename"), action: commit)
             } message: {
-                if isNew { Text(L10n.text("Sources you add one at a time can share a group instead of each having their own.")) }
+                if case .new(let site) = naming {
+                    Text(site == nil ? L10n.text("Choose it when you add a source, or move sources into it from their menus.")
+                         : L10n.text("Sources you add one at a time can share a group instead of each having their own."))
+                }
             }
             .onChange(of: naming?.id) {
                 if case .rename(let folder) = naming { name = folder.name } else { name = "" }
+                #if DEBUG
+                if case .new = naming, let typed = UserDefaults.standard.string(forKey: "qaNewGroupName") { name = typed }
+                #endif
             }
     }
 
@@ -116,15 +252,17 @@ struct SourceFolderNamer: ViewModifier {
 
     private func commit() {
         switch naming {
-        case .new(let site): store.newSourceFolder(named: name, with: site)
+        case .new(let site):
+            if let id = store.newSourceFolder(named: name, with: site) { created?(id) }
         case .rename(let folder): store.sourceFolders.rename(folder.id, to: name)
         case nil: break
         }
+        naming = nil
     }
 }
 
 extension View {
-    func sourceFolderNaming(_ naming: Binding<SourceFolderNaming?>) -> some View {
-        modifier(SourceFolderNamer(naming: naming))
+    func sourceFolderNaming(_ naming: Binding<SourceFolderNaming?>, created: ((String) -> Void)? = nil) -> some View {
+        modifier(SourceFolderNamer(naming: naming, created: created))
     }
 }

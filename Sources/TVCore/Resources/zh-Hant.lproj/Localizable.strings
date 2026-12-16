@@ -1,4 +1,9 @@
 // Shared UI and user-facing errors. English is the source language.
+"Select Single-Source Subscriptions" = "選取單一來源訂閱";
+"Add Sources…" = "加入來源⋯";
+"Add Sources to %@" = "加入來源至%@";
+"No sources available" = "沒有可加入的來源";
+"Sources in another group will be moved. Hidden sources stay hidden." = "其他分組中的來源會被移動；隱藏的來源仍會保持隱藏。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ 未開啟搜尋。管理員可在 AList 設定中建立搜尋索引。";
 "My %@" = "我的%@";
 "This folder has no videos Apple devices can play." = "此資料夾中沒有 Apple 裝置可以播放的影片。";
@@ -4195,3 +4200,11 @@
 "More…" = "更多…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。拖移語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。按住語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
+"Choose it when you add a source, or move sources into it from their menus." = "加入來源時可以選它，也可以從來源的選單把來源移進來。";
+"No Sources in This Group" = "這個群組裡還沒有來源";
+"Choose this group when you add a source, or move a source in from its menu." = "加入來源時選擇這個群組，或從來源的選單把它移進來。";
+"Add sources here, choose this group when you add a source, or move a source in from its menu." = "在這裡加入來源，或在加入來源時選擇這個群組，也可以從來源的選單把它移進來。";
+"Your own group for sources" = "為來源建立自己的群組";
+"%lld groups" = "%lld 個群組";
+"Every source the link brings goes into this group. Make groups here or with New Group on the Sources page." = "這個連結帶來的所有來源都會放進這個群組。可以在這裡新增群組，也可以用「來源」頁的「新增群組」。";
+"Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "這個連結帶來的所有來源都會放進這個群組。可以用「來源」頁的「新增群組」來新增群組。";

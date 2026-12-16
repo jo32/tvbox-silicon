@@ -287,15 +287,17 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(fresh.snapshot(Profile.main, subscriptions: []).sourceGroups == [singles, kids])
 
         // Merge: the same group (by id, or by name when made apart) gains the backup's sources after its own; a source
-        // already in a group here stays there; other groups are added.
+        // already in a group here stays there; other groups are added, even one left with no sources (a group is the
+        // viewer's own tag and stays until deleted).
         let used = library()
         let mine = SourceFolder(id: "local", name: "Singles", created: Date(timeIntervalSince1970: 50), keys: ["o|z", "o|c"])
         used.folders.adopt([mine])
         var synced = false
         used.folders.onChange = { synced = true }
         _ = used.restore(read.profiles[0], subscriptions: [], mode: .merge)
-        #expect(used.folders.folders.map(\.id) == ["local"])
+        #expect(used.folders.folders.map(\.id) == ["local", "g2"])
         #expect(used.folders.folders[0].keys == ["o|z", "o|c", "o|a", "o|b"])
+        #expect(used.folders.folders[1].name == "Kids" && used.folders.folders[1].keys.isEmpty)
         #expect(synced)
 
         // Replace leaves exactly the backup's.

@@ -3,7 +3,8 @@ import Observation
 
 /// A group the viewer made on the Sources page (#3670), for sources added one at a time (a single .py or .js file,
 /// a one-source subscription) that otherwise each became a group of their own. A source moved into one leaves its
-/// subscription's group, as a pinned source does; nothing else about it changes.
+/// subscription's group, as a pinned source does; nothing else about it changes. A group works as the viewer's own tag:
+/// it can be made by name before it has any source, chosen when adding a source, and it stays until it is deleted.
 public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
@@ -49,7 +50,8 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         return folders.first { $0.keys.contains(key) }
     }
 
-    /// A new group, with `sites` moved into it. A blank name makes nothing.
+    /// A new group, with `sites` moved into it (none makes an empty group, kept until it is deleted). A blank name
+    /// makes nothing.
     @discardableResult
     public func create(named name: String, with sites: [Site] = [], origin: URL, now: Date = Date()) -> String? {
         let name = Self.clean(name)
@@ -60,7 +62,7 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
             var folder = folder
             folder.keys.removeAll { moved.contains($0) }
             return folder
-        }.filter { !$0.keys.isEmpty }
+        }
         let folder = SourceFolder(name: name, created: now, keys: moved)
         next.append(folder)
         commit(next)
@@ -83,20 +85,27 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Moves a source into the group `id`, at its end, or out of every group for nil. A group left with no sources
-    /// goes, as an emptied folder on the Home Screen does.
+    /// stays: the viewer made it by name, as a tag to file sources under, and only Delete removes it.
     public func move(_ site: Site, origin: URL, to id: String?) {
-        let key = Self.key(site, origin: origin)
-        guard id == nil || folders.contains(where: { $0.id == id }) else { return }
-        var next = folders.map { folder in
+        move([site], origin: origin, to: id)
+    }
+
+    /// Several sources at once, in the order given, with one save and one sync.
+    public func move(_ sites: [Site], origin: URL, to id: String?) {
+        guard !sites.isEmpty, id == nil || folders.contains(where: { $0.id == id }) else { return }
+        var seen = Set<String>()
+        let keys = sites.map { Self.key($0, origin: origin) }.filter { seen.insert($0).inserted }
+        let moved = Set(keys)
+        let next = folders.map { folder in
             var folder = folder
             if folder.id == id {
-                if !folder.keys.contains(key) { folder.keys.append(key) }
+                let existing = Set(folder.keys)
+                folder.keys.append(contentsOf: keys.filter { !existing.contains($0) })
             } else {
-                folder.keys.removeAll { $0 == key }
+                folder.keys.removeAll { moved.contains($0) }
             }
             return folder
         }
-        next.removeAll { $0.keys.isEmpty }
         guard next != folders else { return }
         commit(next)
     }
@@ -127,8 +136,8 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// `local` with a backup's groups added (#3670): a group on both, by id or else by name, gains the backup's sources
-    /// after its own and keeps this device's name; any other backup group is added. A source already in a group here
-    /// stays there, and a backup group left with no sources is dropped.
+    /// after its own and keeps this device's name; any other backup group is added, even one with no sources (a group
+    /// is the viewer's own tag and stays until deleted). A source already in a group here stays there.
     public nonisolated static func merged(_ local: [SourceFolder], _ backup: [SourceFolder]) -> [SourceFolder] {
         var next = local
         var filed = Set(local.flatMap(\.keys))
@@ -136,7 +145,7 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
             let keys = group.keys.filter { filed.insert($0).inserted }
             if let index = next.firstIndex(where: { $0.id == group.id }) ?? next.firstIndex(where: { $0.name == group.name }) {
                 next[index].keys += keys
-            } else if !keys.isEmpty {
+            } else {
                 var added = group
                 added.keys = keys
                 next.append(added)

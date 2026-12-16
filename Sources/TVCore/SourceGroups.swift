@@ -29,6 +29,9 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
     public var kind: Kind
     public var title: String
     public var sites: [Site]
+    public init(kind: Kind, title: String, sites: [Site]) {
+        self.kind = kind; self.title = title; self.sites = sites
+    }
     public var id: String {
         switch kind {
         case .pinned: "pinned"
@@ -114,6 +117,16 @@ public enum SourceGroups {
 
 /// A subscription's card on the Sources page: which group it opens, and when it gives way to the viewer's own groups.
 public enum SubscriptionFiling {
+    /// The sources of enabled subscriptions that bring exactly one, keyed by their own subscription's address so two
+    /// sources of the same name from different subscriptions stay apart.
+    public static func singleSourceKeys(entries: [SubscriptionEntry], documents: [String: Subscription]) -> Set<String> {
+        Set(entries.compactMap { entry in
+            guard entry.enabled, let document = documents[entry.address], document.sites.count == 1,
+                  let site = document.sites.first else { return nil }
+            return SourceFolders.key(site, origin: document.origin)
+        })
+    }
+
     /// Whether the subscription brings the sources the app lists as Recommended. A Telegram channel's source and a drive's
     /// are built in too, but they go to the Telegram and Drives & Servers groups, so neither counts: a channel added as a
     /// subscription would otherwise take Recommended's card away and open it under its own name.
