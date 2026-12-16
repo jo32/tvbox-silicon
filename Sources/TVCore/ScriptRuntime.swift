@@ -403,7 +403,10 @@ final class ScriptThread: Thread, @unchecked Sendable {
             while work.isEmpty && !isCancelled { condition.wait() }
             let next = work.isEmpty ? nil : work.removeFirst()
             condition.unlock()
-            next?()
+            // A pool per job: this thread lives as long as its source's session, and the pool `Thread` gives `main` only
+            // drains when it returns. Everything Foundation autoreleased for a job stayed until then, the JSON of every
+            // answer `__host` gave the script among it: a JavaScript source's session grew by each page it loaded.
+            autoreleasepool { next?() }
         }
     }
 
@@ -657,12 +660,16 @@ final class ScriptRequestScope: @unchecked Sendable {
 private let scriptHost: TVScriptHost = { opaque, operation, argument in
     guard let opaque, let operation else { return nil }
     let bridge = Unmanaged<ScriptBridge>.fromOpaque(opaque).takeUnretainedValue()
-    let answer: String?
-    do { answer = try bridge.answer(String(cString: operation), argument.map { String(cString: $0) } ?? "") }
-    catch let error as ScriptHostError { answer = "\u{1}" + error.message }
-    catch { answer = "\u{1}" + error.localizedDescription }
-    guard let answer else { return nil }
-    return strdup(answer)
+    // Its own pool: one script call can ask the host hundreds of times (a page's requests), and each answer's
+    // autoreleased JSON would otherwise stay until the call ends.
+    return autoreleasepool {
+        let answer: String?
+        do { answer = try bridge.answer(String(cString: operation), argument.map { String(cString: $0) } ?? "") }
+        catch let error as ScriptHostError { answer = "\u{1}" + error.message }
+        catch { answer = "\u{1}" + error.localizedDescription }
+        guard let answer else { return nil }
+        return strdup(answer)
+    }
 }
 
 /// Synchronous HTTP for scripts, which call `req` without awaiting. Runs on a session thread.
