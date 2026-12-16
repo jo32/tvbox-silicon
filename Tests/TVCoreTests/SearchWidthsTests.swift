@@ -144,3 +144,60 @@ private final class ScriptServer: @unchecked Sendable {
     #expect(answered.count == 14)
     #expect(answered.allSatisfy { $0 == "answer" }, "\(answered)")
 }
+
+/// A spider that counts its calls and takes a while over each: the count says whether a session survived (it keeps
+/// counting) or started afresh (back to 1), and the wait leaves a call running while `forget` lands.
+private let countingSpider = #"""
+let calls = 0;
+export default {
+    async init(ext) {},
+    async home() {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        calls += 1;
+        return JSON.stringify({ class: [], list: [{ vod_id: '1', vod_name: String(calls) }] });
+    }
+};
+"""#
+
+/// Allowing a drive sign-in restarts the source that asked for it, by script address: every other site sharing that
+/// script file (a drpy engine serves dozens) had its session closed too, cancelling calls still running on it, such
+/// as a global search. The restart now closes only the asking site's sessions, and a session with a call running is
+/// retired instead of closed — the call finishes, and the next request starts afresh.
+@Test func forgettingOneSiteSparesTheOtherSitesOnItsScript() async throws {
+    let server = try await ScriptServer.start(countingSpider)
+    defer { server.stop() }
+    let script = server.url, origin = server.url.deletingLastPathComponent()
+    let runtime = ScriptRuntime()
+    func calls(_ key: String) async throws -> String? {
+        try await countingCalls(runtime, script: script, origin: origin, key: key)
+    }
+    #expect(try await calls("asking") == "1")
+    #expect(try await calls("asking") == "2")
+    #expect(try await calls("bystander") == "1")
+    // The bystander's call is running when the asking site restarts: it answers, and its session keeps counting.
+    let running = Task { try await countingCalls(runtime, script: script, origin: origin, key: "bystander") }
+    try await Task.sleep(for: .milliseconds(250))
+    await runtime.forget(siteKey: "asking", scriptURL: script)
+    #expect(try await running.value == "2")
+    #expect(try await calls("asking") == "1")
+    #expect(try await calls("bystander") == "3")
+    // The asking site's own call running at the restart finishes too, and the next call starts afresh rather than
+    // reusing the retired session.
+    let own = Task { try await countingCalls(runtime, script: script, origin: origin, key: "asking") }
+    try await Task.sleep(for: .milliseconds(250))
+    await runtime.forget(siteKey: "asking", scriptURL: script)
+    #expect(try await own.value == "2")
+    #expect(try await calls("asking") == "1")
+    // The script-wide forget (an edited local file, a development server) spares running calls the same way.
+    let wide = Task { try await countingCalls(runtime, script: script, origin: origin, key: "bystander") }
+    try await Task.sleep(for: .milliseconds(250))
+    await runtime.forget(scriptURL: script)
+    #expect(try await wide.value == "4")
+    #expect(try await calls("bystander") == "1")
+}
+
+private func countingCalls(_ runtime: ScriptRuntime, script: URL, origin: URL, key: String) async throws -> String? {
+    let site = Site(key: key, name: key, type: 3, api: script.absoluteString, raw: [:])
+    let page = try await runtime.request(site: site, scriptURL: script, params: [:], http: HTTPClient(), origin: origin)
+    return page["list"]?.array?.first?.object?["vod_name"]?.string
+}

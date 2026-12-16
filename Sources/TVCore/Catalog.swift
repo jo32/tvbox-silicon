@@ -500,14 +500,15 @@ public struct CatalogClient: Sendable {
     }
 
     /// Closes this Python or JavaScript source's running spider, so that the next call starts it afresh. CatPaw bundles
-    /// read `ENV` as they answer and keep running.
+    /// read `ENV` as they answer and keep running. Only this source's spider: other sources can share the same script
+    /// file, and their running calls are not this restart's to cancel.
     private func restartForDrives() async {
         guard site.raw["catPawOpen"] == nil, let script = try? site.scriptURL(origin: origin) else { return }
-        if site.runsInProcess { await ScriptRuntime.shared.forget(scriptURL: script); return }
+        if site.runsInProcess { await ScriptRuntime.shared.forget(siteKey: site.key, scriptURL: script); return }
         #if os(macOS)
         await LocalJarHost.shared.close(sourceKey: site.key)
         #else
-        if site.runtime == .javascript { await ScriptRuntime.shared.forget(scriptURL: script) }
+        if site.runtime == .javascript { await ScriptRuntime.shared.forget(siteKey: site.key, scriptURL: script) }
         #if os(iOS) || os(tvOS)
         if site.runtime == .python { _ = await EmbeddedPythonHost.shared.restart(site: site, scriptURL: script, origin: origin) }
         #endif

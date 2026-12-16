@@ -12,6 +12,13 @@ public actor ScriptRuntime {
     private var recent: [String] = []
     /// The script each session runs, by session key, so `forget` finds them.
     private var scripts: [String: String] = [:]
+    /// The site each session belongs to, by session key: one script file serves many sites (each with its own ext),
+    /// and restarting one of them must not close the others' sessions.
+    private var owners: [String: String] = [:]
+    /// Sessions `forget` retired while a call was still running on them, by session key. They are out of `sessions`,
+    /// so the next request starts afresh, but they close only when their last call ends: closing one sooner would
+    /// cancel that call. A key can retire more than once before it goes idle, hence the list.
+    private var retired: [String: [ScriptSession]] = [:]
     /// A local script's modification date and size when its sessions started, by address (#3118).
     private var fingerprints: [String: String] = [:]
     private static let maximumSessions = 10
@@ -26,20 +33,32 @@ public actor ScriptRuntime {
     /// running its old code until the app restarted.
     public func forget(scriptURL: URL) {
         let address = scriptURL.absoluteString
-        for (key, script) in scripts where script == address {
-            sessions.removeValue(forKey: key)?.close()
-            recent.removeAll { $0 == key }
-            scripts[key] = nil
-        }
+        for (key, script) in scripts where script == address { retire(key) }
+    }
+
+    /// Closes one site's sessions for the script at `scriptURL`, so its next request starts it afresh, and leaves
+    /// every other site sharing that script running. A drive sign-in being allowed restarts the source that asked
+    /// for it (`Catalog.restartForDrives`); the script-wide `forget` also closed the other sites on the same file —
+    /// a drpy engine serves dozens — cancelling any of their calls still running, such as a global search.
+    public func forget(siteKey: String, scriptURL: URL) {
+        let address = scriptURL.absoluteString
+        for (key, script) in scripts where script == address && owners[key] == siteKey { retire(key) }
     }
 
     /// Closes every session whose script comes from `root` (`http://host:port`): a development server's files changed.
     public func forget(under root: String) {
-        for (key, script) in scripts where script.hasPrefix(root + "/") {
-            sessions.removeValue(forKey: key)?.close()
-            recent.removeAll { $0 == key }
-            scripts[key] = nil
-        }
+        for (key, script) in scripts where script.hasPrefix(root + "/") { retire(key) }
+    }
+
+    /// Takes a session out of service: the next request for its key starts a new one. An idle session closes now; one
+    /// with a call still running closes when that call ends, as `trim` already spares busy sessions — `close()`
+    /// cancels the call, and a restart aimed at one site must not fail another site's search.
+    private func retire(_ key: String) {
+        recent.removeAll { $0 == key }
+        scripts[key] = nil
+        owners[key] = nil
+        guard let session = sessions.removeValue(forKey: key) else { return }
+        if busy[key] != nil { retired[key, default: []].append(session) } else { session.close() }
     }
 
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
@@ -106,6 +125,7 @@ public actor ScriptRuntime {
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)
         sessions[key] = session
         scripts[key] = scriptURL.absoluteString
+        owners[key] = site.key
         recent.append(key)
         busy[key, default: 0] += 1
         trim()
@@ -115,6 +135,9 @@ public actor ScriptRuntime {
     private func release(_ key: String) {
         let left = busy[key, default: 1] - 1
         busy[key] = left > 0 ? left : nil
+        if busy[key] == nil {
+            for session in retired.removeValue(forKey: key) ?? [] { session.close() }
+        }
         trim()
     }
 
@@ -127,6 +150,7 @@ public actor ScriptRuntime {
             recent.remove(at: index)
             sessions.removeValue(forKey: key)?.close()
             scripts[key] = nil
+            owners[key] = nil
         }
     }
 }
