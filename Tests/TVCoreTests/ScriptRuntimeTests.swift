@@ -356,3 +356,32 @@ private final class CookieEchoServer: @unchecked Sendable {
     #expect(checks["followed"]?.string == "redirectModes=1")
     #expect(checks["stopped"]?.string == "redirectModes=1")
 }
+
+/// Clearing the plugin cache closes the idle JavaScript sessions (`forgetAll`): the next request starts the
+/// source afresh instead of running the code its session started with, which is how an updated script at the
+/// same address kept serving its old version until the app was killed.
+@Test func forgetAllStartsJavaScriptSessionsAfresh() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let script = folder.appendingPathComponent("counter.js")
+    try Data("""
+    let calls = { n: 0 };
+    export default {
+        async init(ext) {},
+        async home() {
+            calls.n += 1;
+            return JSON.stringify({ class: [], list: [], calls: calls.n });
+        }
+    };
+    """.utf8).write(to: script)
+    let site = Site(key: "counter", name: "Counter", type: 3, api: script.absoluteString, raw: [:])
+    let runtime = ScriptRuntime()
+    func calls() async throws -> Int? {
+        try await runtime.request(site: site, scriptURL: script, params: [:], http: HTTPClient(), origin: folder)["calls"]?.int
+    }
+    #expect(try await calls() == 1)
+    #expect(try await calls() == 2)
+    await runtime.forgetAll()
+    #expect(try await calls() == 1)
+}
