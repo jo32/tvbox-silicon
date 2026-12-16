@@ -32,6 +32,12 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
             body = "#EXTM3U\n#EXTINF:-1,Channel\nhttps://example.com/live.m3u8"
         } else if path == "/missing-id" {
             status = 200; body = #"{"list":[{"vod_play_from":"自动","vod_play_url":"1$opaque-episode"}]}"#
+        } else if path == "/detail-recommendations" {
+            status = 200; body = #"{"list":[{"vod_id":"b","vod_name":"B"},{"vod_id":"c","vod_name":"C"}]}"#
+        } else if path == "/detail-match-second" {
+            status = 200; body = #"{"list":[{"vod_id":"b","vod_name":"B"},{"vod_id":"requested-id","vod_name":"Real"}]}"#
+        } else if path == "/detail-single-other" {
+            status = 200; body = #"{"list":[{"vod_id":"movie-id","vod_name":"Movie"}]}"#
         } else if path == "/x/player/playurl" {
             status = 200
             body = #"{"code":0,"data":{"format":"mp4","durl":[{"url":"https://cdn.example.com/video.mp4"}]}}"#
@@ -122,6 +128,20 @@ private func client() -> HTTPClient {
     #expect(detail.id == "requested-id")
     #expect(detail.episodes.first?.address == "opaque-episode")
     #expect(detail.episodes.first?.videoID == "requested-id")
+}
+
+@Test func detailAnswersTheAskedVideoNotTheFirstListed() async throws {
+    let base = URL(string: "https://example.com/config.json")!
+    func api(_ path: String) throws -> CatalogClient {
+        let sub = try Subscription.parse(Data("{\"sites\":[{\"key\":\"a\",\"type\":4,\"api\":\"\(path)\"}]}".utf8), origin: base)
+        return CatalogClient(site: sub.sites[0], origin: base, http: client())
+    }
+    // A dead id answered with recommendations: none of them is the detail.
+    await #expect(throws: (any Error).self) { try await api("/detail-recommendations").detail("requested-id") }
+    // The asked-for video listed after another entry is the detail.
+    #expect(try await api("/detail-match-second").detail("requested-id").id == "requested-id")
+    // A single entry under another id stays: a share's detail carries the movie's id (#6032).
+    #expect(try await api("/detail-single-other").detail("share-id").id == "movie-id")
 }
 
 @Test func playbackSurfacesProviderLoginReason() async throws {

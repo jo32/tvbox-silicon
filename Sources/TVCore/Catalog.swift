@@ -702,7 +702,14 @@ public struct CatalogClient: Sendable {
             })
         }
         let result = CatalogPage(json: json, origin: origin)
-        guard let video = result.videos.first else { throw TVError.unsupported(L10n.text("The API did not return video details.")) }
+        // The answer to `ac=detail&ids=…` is the asked-for video, not whatever a source lists
+        // first: a dead id answered with recommendations must not pass the first of them off as
+        // the detail. A single entry under another id is kept — a drive aggregator answers a
+        // share's detail with the movie's own `vod_id` (#6032, see `opened(as:)`).
+        if let video = result.videos.first(where: { $0.id == id }) { return video }
+        guard result.videos.count == 1, let video = result.videos.first else {
+            throw TVError.unsupported(L10n.text("The API did not return video details."))
+        }
         return video
     }
     /// Runs a listed plugin setting (`Video.action`) with the source's JAR spider, as TVBox does with
