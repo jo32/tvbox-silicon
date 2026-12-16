@@ -85,14 +85,22 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     /// Moves a source into the group `id`, at its end, or out of every group for nil. A group left with no sources
     /// goes, as an emptied folder on the Home Screen does.
     public func move(_ site: Site, origin: URL, to id: String?) {
-        let key = Self.key(site, origin: origin)
-        guard id == nil || folders.contains(where: { $0.id == id }) else { return }
+        move([site], origin: origin, to: id)
+    }
+
+    /// 一次移動多個來源，只儲存及同步一次，並保留選定來源的順序。
+    public func move(_ sites: [Site], origin: URL, to id: String?) {
+        guard !sites.isEmpty, id == nil || folders.contains(where: { $0.id == id }) else { return }
+        var seen = Set<String>()
+        let keys = sites.map { Self.key($0, origin: origin) }.filter { seen.insert($0).inserted }
+        let moved = Set(keys)
         var next = folders.map { folder in
             var folder = folder
             if folder.id == id {
-                if !folder.keys.contains(key) { folder.keys.append(key) }
+                let existing = Set(folder.keys)
+                folder.keys.append(contentsOf: keys.filter { !existing.contains($0) })
             } else {
-                folder.keys.removeAll { $0 == key }
+                folder.keys.removeAll { moved.contains($0) }
             }
             return folder
         }

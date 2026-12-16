@@ -1,4 +1,9 @@
 // Shared UI and user-facing errors. English is the source language.
+"Select Single-Source Subscriptions" = "소스가 하나인 구독 선택";
+"Add Sources…" = "소스 추가…";
+"Add Sources to %@" = "%@에 소스 추가";
+"No sources available" = "추가할 수 있는 소스가 없습니다";
+"Sources in another group will be moved. Hidden sources stay hidden." = "다른 그룹의 소스는 이동됩니다. 숨긴 소스는 계속 숨겨집니다.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@에서 검색이 켜져 있지 않습니다. 관리자가 AList 설정에서 검색 색인을 만들 수 있습니다.";
 "My %@" = "내 %@";
 "This folder has no videos Apple devices can play." = "이 폴더에 Apple 기기에서 재생할 수 있는 비디오가 없습니다.";

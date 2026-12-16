@@ -79,14 +79,131 @@ struct SourceFolderMenu: View {
 struct SourceFolderActions: View {
     @Environment(Store.self) private var store
     let folder: SourceFolder
+    let add: (SourceFolder) -> Void
     let rename: (SourceFolder) -> Void
     var body: some View {
+        Button { add(folder) } label: { Label(L10n.text("Add Sources…"), menuIcon: "plus") }
+            .accessibilityIdentifier("sources.group.add")
         Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
         // Deleting a group loses nothing: its sources go back to their subscriptions, so it asks no question.
         Button(role: .destructive) { withAnimation(.smooth) { store.sourceFolders.delete(folder.id) } } label: {
             Label(L10n.text("Delete Group"), menuIcon: "trash")
         }
     }
+}
+
+/// 批次選擇來源；只有按下加入才會移動，取消不會變更資料夾。
+struct SourceFolderPicker: View {
+  @Environment(Store.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  let folder: SourceFolder
+  @State private var selected = Set<String>()
+  @State private var query = ""
+
+  private var groups: [SourceGroup] {
+    guard let config = store.subscription, let target = store.sourceFolders.folder(id: folder.id) else { return [] }
+    let alreadyAdded = Set(target.keys)
+    var seen = Set<String>()
+    return store.sourceGroups(includeHidden: false).compactMap { group in
+      var group = group
+      group.sites = group.sites.filter { site in
+        let key = SourceFolders.key(site, origin: config.origin)
+        return !alreadyAdded.contains(key) && seen.insert(key).inserted
+      }
+      return group.sites.isEmpty ? nil : group
+    }
+  }
+
+  private func key(_ site: Site) -> String {
+    guard let origin = store.subscription?.origin else { return "" }
+    return SourceFolders.key(site, origin: origin)
+  }
+
+  private var shown: [SourceGroup] {
+    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !needle.isEmpty else { return groups }
+    return groups.compactMap { group in
+      var group = group
+      group.sites = group.sites.filter { $0.name.localizedCaseInsensitiveContains(needle) }
+      return group.sites.isEmpty ? nil : group
+    }
+  }
+
+  var body: some View {
+    let visible = shown.flatMap(\.sites).map(key)
+    let allSelected = !visible.isEmpty && visible.allSatisfy { selected.contains($0) }
+    let singleSources = SubscriptionFiling.singleSourceKeys(entries: store.subscriptions, documents: store.documents)
+    let visibleSingles = visible.filter { singleSources.contains($0) }
+    NavigationStack {
+      List {
+        Section {
+          Text(L10n.text("Sources in another group will be moved. Hidden sources stay hidden."))
+            .foregroundStyle(.secondary)
+          TextField(L10n.text("Find a source"), text: $query)
+            .accessibilityIdentifier("sources.group.picker.search")
+          HStack {
+            Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
+              if allSelected { selected.subtract(visible) } else { selected.formUnion(visible) }
+            }
+            .disabled(visible.isEmpty)
+            .accessibilityIdentifier("sources.group.picker.selectAll")
+            Button(L10n.text("Select Single-Source Subscriptions")) {
+              selected.formUnion(visibleSingles)
+            }
+            .disabled(visibleSingles.isEmpty)
+            .accessibilityIdentifier("sources.group.picker.selectSingles")
+          }
+          .buttonStyle(.bordered)
+        }
+        if shown.isEmpty {
+          Text(L10n.text("No sources available"))
+            .foregroundStyle(.secondary)
+        }
+        ForEach(shown) { group in
+          Section(L10n.text(group.title)) {
+            ForEach(group.sites, id: \.id) { site in
+              let id = key(site)
+              let checked = selected.contains(id)
+              Button {
+                if checked { selected.remove(id) } else { selected.insert(id) }
+              } label: {
+                HStack {
+                  Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                  Text(site.name)
+                  Spacer()
+                }
+                .contentShape(Rectangle())
+              }
+              .accessibilityAddTraits(checked ? [.isSelected] : [])
+              .accessibilityIdentifier("sources.group.picker." + site.key)
+            }
+          }
+        }
+      }
+      .navigationTitle(L10n.text("Add Sources to %@", folder.name))
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(L10n.text("Cancel")) { dismiss() }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(L10n.text("Add")) { addSelected() }
+            .disabled(selected.isEmpty || store.sourceFolders.folder(id: folder.id) == nil)
+            .accessibilityIdentifier("sources.group.picker.add")
+        }
+      }
+    }
+    #if os(macOS)
+    .frame(minWidth: 480, minHeight: 450)
+    #endif
+  }
+
+  private func addSelected() {
+    guard let config = store.subscription else { return }
+    let sites = groups.flatMap(\.sites).filter { selected.contains(key($0)) }
+    withAnimation(.smooth) { store.sourceFolders.move(sites, origin: config.origin, to: folder.id) }
+    dismiss()
+  }
 }
 
 /// The alert that names a new group or renames one.
@@ -120,6 +237,7 @@ struct SourceFolderNamer: ViewModifier {
         case .rename(let folder): store.sourceFolders.rename(folder.id, to: name)
         case nil: break
         }
+        naming = nil
     }
 }
 

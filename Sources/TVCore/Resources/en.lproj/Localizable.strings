@@ -1,4 +1,9 @@
 // Shared UI and user-facing errors. English is the source language.
+"Select Single-Source Subscriptions" = "Select Single-Source Subscriptions";
+"Add Sources…" = "Add Sources…";
+"Add Sources to %@" = "Add Sources to %@";
+"No sources available" = "No sources available";
+"Sources in another group will be moved. Hidden sources stay hidden." = "Sources in another group will be moved. Hidden sources stay hidden.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ hasn't turned on search. Its administrator can build the search index in AList's settings.";
 "My %@" = "My %@";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";

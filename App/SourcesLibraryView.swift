@@ -64,6 +64,7 @@ struct SourcesLibraryView: View {
     @State private var removing: SubscriptionEntry?
     /// A group of the viewer's own being renamed from its card (#3670).
     @State private var namingFolder: SourceFolderNaming?
+    @State private var addingToFolder: SourceFolder?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
 
@@ -303,6 +304,7 @@ struct SourcesLibraryView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
         .sourceFolderNaming($namingFolder)
+        .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
         .navigationDestination(item: $pushed) { $0.build() }
         .onAppear(perform: reload)
         .onChange(of: store.section) { _, section in if section == .sites { reload() } }
@@ -416,7 +418,7 @@ struct SourcesLibraryView: View {
                                 .tileButton()
                                 .contextMenu {
                                     if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                                        SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                        SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
                                     }
                                     // A channel is removed from its own subscription, whose card sits far down the
                                     // list; the Telegram card is where the channel shows, so its menu offers each

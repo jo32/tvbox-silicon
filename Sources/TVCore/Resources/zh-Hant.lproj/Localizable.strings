@@ -1,4 +1,9 @@
 // Shared UI and user-facing errors. English is the source language.
+"Select Single-Source Subscriptions" = "選取單一來源訂閱";
+"Add Sources…" = "加入來源⋯";
+"Add Sources to %@" = "加入來源至%@";
+"No sources available" = "沒有可加入的來源";
+"Sources in another group will be moved. Hidden sources stay hidden." = "其他分組中的來源會被移動；隱藏的來源仍會保持隱藏。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ 未開啟搜尋。管理員可在 AList 設定中建立搜尋索引。";
 "My %@" = "我的%@";
 "This folder has no videos Apple devices can play." = "此資料夾中沒有 Apple 裝置可以播放的影片。";

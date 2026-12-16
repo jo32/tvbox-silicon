@@ -114,6 +114,15 @@ public enum SourceGroups {
 
 /// A subscription's card on the Sources page: which group it opens, and when it gives way to the viewer's own groups.
 public enum SubscriptionFiling {
+    /// 找出已啟用且完整訂閱中只有一個來源的項目；使用來源原始訂閱位址區分同名來源。
+    public static func singleSourceKeys(entries: [SubscriptionEntry], documents: [String: Subscription]) -> Set<String> {
+        Set(entries.compactMap { entry in
+            guard entry.enabled, let document = documents[entry.address], document.sites.count == 1,
+                  let site = document.sites.first else { return nil }
+            return SourceFolders.key(site, origin: document.origin)
+        })
+    }
+
     /// Whether the subscription brings the sources the app lists as Recommended. A Telegram channel's source and a drive's
     /// are built in too, but they go to the Telegram and Drives & Servers groups, so neither counts: a channel added as a
     /// subscription would otherwise take Recommended's card away and open it under its own name.
