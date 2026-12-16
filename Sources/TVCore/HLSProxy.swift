@@ -13,6 +13,7 @@ import Network
 /// - asks once more after a dropped connection or a 502, 503 or 504, and otherwise passes the server's own status on;
 /// - renews a live playlist whose reload is refused (an expired signature) from a fresh address of the same stream, under
 ///   the names AVPlayer already knows (`renewsLive(with:)`), so the item plays on instead of opening again.
+/// - keeps a loopback live relay's segment names stable when it regenerates its paths on every playlist reload.
 ///
 /// Memory stays bounded: a playlist is read to at most 16 MB and given up on as soon as its first bytes are a stream
 /// (an `.m3u8` address that sends endless MPEG-TS), and segments are passed through as they come, not held whole.
@@ -163,6 +164,12 @@ public actor HLSProxy {
         url.scheme == "http" && url.host() == "127.0.0.1" && url.pathComponents.dropFirst().first == token
     }
 
+    /// Script-owned HTTP HLS servers, including Python relays, need the adapter even when ad filtering is off.
+    public nonisolated static func isLoopbackPlaylist(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "http" && url.pathExtension.lowercased() == "m3u8"
+            && ["127.0.0.1", "localhost", "::1", "[::1]"].contains(url.host()?.lowercased() ?? "")
+    }
+
     /// `url` (one of this proxy's addresses) on a new listener. iOS and tvOS take back a suspended app's listening
     /// sockets, and AVPlayer is then refused (-1004): the same stream, with the same names, listens again.
     public func relisten(_ url: URL) async throws -> URL {
@@ -232,13 +239,15 @@ public actor HLSProxy {
     enum Kind { case playlist, segment }
     /// Media names keep their extension, which AVPlayer may go by; anything else is called a transport stream.
     private static let mediaExtensions: Set<String> = ["ts", "m4s", "mp4", "m4a", "m4v", "aac", "mp3", "ac3", "ec3", "vtt", "webvtt", "key"]
-    private func register(_ url: URL, kind: Kind) -> URL {
-        if let key = keys[url] { return base!.appendingPathComponent(key) }
+    private func register(_ url: URL, kind: Kind, identity: String? = nil) -> URL {
+        if identity == nil, let key = keys[url] { return base!.appendingPathComponent(key) }
         let given = url.pathExtension.lowercased()
         let extensionName = kind == .playlist || given == "m3u8" ? "m3u8" : Self.mediaExtensions.contains(given) ? given : "ts"
-        let key = UUID().uuidString + "." + extensionName
+        let key = (identity ?? UUID().uuidString) + "." + extensionName
         routes[key] = url
-        keys[url] = key
+        // Relay identities belong to a playlist and media sequence, not a URL shared by other renditions.
+        // Their route is updated in place; no aliases for obsolete relay generations accumulate in `keys`.
+        if identity == nil { keys[url] = key }
         return base!.appendingPathComponent(key)
     }
 
@@ -562,7 +571,7 @@ public actor HLSProxy {
         if let playlistText = servedText(reply, quiet: false) {
             mime = "application/vnd.apple.mpegurl"
             if let key, renew != nil { noteWindow(key, playlistText, origin: reply.url) }
-            let rewritten = rewrite(playlistText, origin: reply.url)
+            let rewritten = rewrite(playlistText, origin: reply.url, playlist: key)
             data = Data(rewritten.text.utf8)
             if let key { note(rewritten.names, listedBy: key, live: !rewritten.master && !playlistText.contains("#EXT-X-ENDLIST")) }
         } else {
@@ -712,15 +721,29 @@ public actor HLSProxy {
     }
 
     /// The playlist with every http(s) address in it pointing here, and the names it gave them.
-    private func rewrite(_ text: String, origin: URL) -> (text: String, names: Set<String>, master: Bool) {
+    private func rewrite(_ text: String, origin: URL, playlist: String?) -> (text: String, names: Set<String>, master: Bool) {
         let master = text.contains("#EXT-X-STREAM-INF")
+        // A script can regenerate every segment path on each reload. AVPlayer rejects a changed URL for the same
+        // media sequence (-12312), while FFmpeg reads it. Use the playlist, discontinuity and sequence as identity;
+        // keep fetching its newest upstream URL. Masters, finished playlists and remote CDNs keep URL identity.
+        let sequenceTag = "#EXT-X-MEDIA-SEQUENCE:"
+        let first = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix(sequenceTag) }.flatMap { Int($0.dropFirst(sequenceTag.count).trimmingCharacters(in: .whitespaces)) }
+        let numbered = first.map { $0 >= 0 } ?? false
+        let window = numbered && Self.isLoopbackPlaylist(origin) ? LiveHLSRenewal.Window(text, origin: origin) : nil
+        var sequence = window?.first ?? 0
         var names = Set<String>(), lines: [String] = []
         for line in text.components(separatedBy: "\n") {
             let value = line.trimmingCharacters(in: .whitespaces)
             if value.isEmpty { lines.append(line); continue }
             if !value.hasPrefix("#") {
                 guard let url = Self.web(value, origin: origin) else { lines.append(line); continue }
-                let address = register(url, kind: master ? .playlist : .segment)
+                let identity: String?
+                if let playlist, let segment = window?.segments[sequence] {
+                    identity = "relay-\(playlist)-\(segment.discontinuity)-\(sequence)"
+                } else { identity = nil }
+                let address = register(url, kind: master ? .playlist : .segment, identity: identity)
+                sequence += 1
                 names.insert(address.lastPathComponent); lines.append(address.absoluteString); continue
             }
             guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { lines.append(line); continue }

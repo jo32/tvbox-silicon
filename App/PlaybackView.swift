@@ -3380,6 +3380,21 @@ extension PlaybackSession {
             prepared.url = master
             return prepared
         }
+        #if os(iOS) || os(tvOS)
+        // Script-owned live relays can regenerate segment paths on each reload. Keep their adapter even when
+        // ad filtering is off or this is a live channel; its stable media sequence names are needed by AVPlayer.
+        if prepared.url == address, HLSProxy.isLoopbackPlaylist(address), channel.url.scheme != DownloadLibrary.scheme {
+            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
+            do {
+                prepared.url = try await adapter.start(url: address)
+                prepared.adapter = adapter; prepared.adapterOrigin = address
+                return prepared
+            } catch {
+                try Task.checkCancellation()
+                Diagnostics.shared.record(.info, "player", "live relay adapter skipped host=\(address.host() ?? "-") \(Self.describe(error))")
+            }
+        }
+        #endif
         #if os(macOS)
         if address.pathExtension.lowercased() == "m3u8", ["http", "https"].contains(address.scheme), channel.url.scheme != DownloadLibrary.scheme {
             let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
