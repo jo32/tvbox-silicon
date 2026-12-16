@@ -100,6 +100,11 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var preferredLanguage: String?
     /// Which file of the title is playing: a folder's files and a show's episodes share `scope`, but not this.
     @ObservationIgnored private var episode: String?
+    /// The primary file's timing as the show had it when this episode began: "This Episode Only" in the Sync panel
+    /// puts it back (#6819).
+    @ObservationIgnored private var timingAtBegin = SubtitleTiming()
+    /// The primary file's timing is kept for the show's next episodes, unless the viewer keeps it to this one.
+    @ObservationIgnored private(set) var remembersTiming = true
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
     /// The first file that loads comes on by itself, unless the viewer chose (or the video has its own on).
@@ -134,6 +139,8 @@ import UniformTypeIdentifiers
         source = channel.historyContext?.trackChoiceSource
         preferredLanguage = SubtitleChoice.language(for: scope, source: source)?.language
         timing = SubtitleTimingStore.load(scope: scope)
+        timingAtBegin = timing
+        remembersTiming = true
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
         streamedSources = included
@@ -313,16 +320,26 @@ import UniformTypeIdentifiers
         }
     }
 
-    func setTiming(_ next: SubtitleTiming, in slot: Slot = .primary) {
+    /// `saves`: kept for the show now; the Sync panel's ruler saves once, when it is let go.
+    func setTiming(_ next: SubtitleTiming, in slot: Slot = .primary, saves: Bool = true) {
+        if slot == .primary, saves, remembersTiming, next == timing { SubtitleTimingStore.save(next, scope: scope) }
         guard next != timing(in: slot) else { return }
         if slot == .primary {
             timing = next
-            SubtitleTimingStore.save(next, scope: scope)
+            if saves, remembersTiming { SubtitleTimingStore.save(next, scope: scope) }
             cues?.timing = next
         } else {
             secondaryTiming = next
             secondaryCues?.timing = next
         }
+    }
+
+    /// Keeps the primary file's timing for the show's next episodes, or (off) to this episode only: the show's timing
+    /// goes back to what it was when the episode began.
+    func setRemembersTiming(_ on: Bool) {
+        guard on != remembersTiming else { return }
+        remembersTiming = on
+        SubtitleTimingStore.save(on ? timing : timingAtBegin, scope: scope)
     }
 
     /// A file picked on this device or dropped on the player; it comes on.
@@ -679,7 +696,8 @@ struct ExternalSubtitleMenu: View {
                     }
                     .pickerStyle(.inline)
                 }
-                ExternalSubtitleDelayMenu(subtitles: subtitles, slot: slot)
+                // The primary file's timing is in Subtitle & Sound Sync (`SyncPanel`); the second line keeps its steps.
+                if slot == .secondary { ExternalSubtitleDelayMenu(subtitles: subtitles, slot: slot) }
             }
         }
     }

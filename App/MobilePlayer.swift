@@ -78,6 +78,9 @@ struct MobilePlayerView: View {
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
+    /// Subtitle & Sound Sync (`SyncPanel`): over the picture at the top in full screen, a sheet under a watch page's player.
+    @State private var showsSync = false
+    @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
@@ -103,7 +106,8 @@ struct MobilePlayerView: View {
         var qualities: Bool
         var audioChoices: Bool
         var trackAudio: Bool
-        var subtitleDelay: Bool
+        var sync: Bool
+        var syncSubtitles: Bool
         var speed: Bool
         var skips: Bool
     }
@@ -113,7 +117,8 @@ struct MobilePlayerView: View {
             qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
             trackAudio: hasTrackAudio,
-            subtitleDelay: session.externalSubtitles.selected == nil && hasOwnSubtitles,
+            sync: SyncPanel.offered(session),
+            syncSubtitles: !session.isLive && session.syncSubtitles != .none,
             speed: !session.isLive && !session.hasTimeline,
             skips: session.canSkip && !session.isLive)
         frozenFontSize = session.catalogDanmaku.fontSize
@@ -367,6 +372,15 @@ struct MobilePlayerView: View {
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
+            // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
+            Group {
+                if showsSync && !inline {
+                    SyncPanel(session: session, start: syncStart) { showsSync = false }
+                        .syncPanelPlacement(top: chromeVisible && !locked ? topRowHeight + 8 : 10)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.3), value: showsSync)
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
         .playerControlsStyle())
@@ -477,6 +491,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { showsGuide = true }
         }
+        // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
+        .task {
+            let delay = SyncPanel.qaOpenAfter
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
+        }
         // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
         .task {
             let delay = UserDefaults.standard.double(forKey: "qaPlayerSkip")
@@ -494,6 +515,14 @@ struct MobilePlayerView: View {
         }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).playerSheet().environment(store) }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
+        // A watch page's player is too small to hold the panel: it sits in a sheet under the picture instead.
+        .sheet(isPresented: Binding(get: { showsSync && inline }, set: { if !$0 { showsSync = false } })) {
+            SyncPanel(session: session, start: syncStart) { showsSync = false }
+                .padding(12)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled)
+                .presentationBackground(.clear)
+        }
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
         .onChange(of: presentationOpen) { _, open in hold(open) }
     }
@@ -503,7 +532,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip
+            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).
@@ -1527,8 +1556,9 @@ struct MobilePlayerView: View {
             // While their own button is off (#3650), the subtitles are here as before.
             if !showsSubtitlesButton {
                 Menu { subtitleItems } label: { Label(L10n.text("Subtitles"), menuIcon: "captions.bubble") }
-                if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
             }
+            // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
+            if menuFreeze?.sync ?? SyncPanel.offered(session) { PlayerSyncButton { openSync(nil) } }
             // With a seek bar the speed has its own button beside it (`speedButton`).
             if !session.isLive { PlayerEngineMenu(session: session) }
             if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
@@ -1594,15 +1624,14 @@ struct MobilePlayerView: View {
                             asksAddress: $asksSubtitleAddress, searches: $searchesSubtitles, showsSettings: $showsSubtitleSettings)
     }
 
-    /// The delay applies to the item's own subtitles; a file's has its own (#599).
-    private var subtitleDelayOffered: Bool {
-        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && hasOwnSubtitles)
+    /// Subtitles showing that the Sync panel can move: a file, or the video's own (#599, #6030).
+    private var syncSubtitlesOffered: Bool {
+        menuFreeze?.syncSubtitles ?? (!session.isLive && session.syncSubtitles != .none)
     }
 
-    /// The file has subtitles of its own: AVPlayer's legible options, or mpv's tracks.
-    private var hasOwnSubtitles: Bool {
-        if let mpv = session.mpv { return !mpv.subtitleTracks.isEmpty }
-        return !(tracks.legible?.options.isEmpty ?? true)
+    private func openSync(_ kind: SyncKind?) {
+        syncStart = kind
+        showsSync = true
     }
 
     /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
@@ -1619,7 +1648,7 @@ struct MobilePlayerView: View {
         return Menu {
             Group {
                 subtitleItems
-                if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
+                if syncSubtitlesOffered { PlayerSyncButton { openSync(.subtitles) } }
             }
             .onAppear { freezeMenus() }
             .onDisappear { menuFreeze = nil }
@@ -1944,29 +1973,12 @@ private struct PlayerSubtitleItems: View {
     }
 }
 
-/// A subtitle track that runs ahead of its picture (#599): each step holds it back a tenth of a second.
-/// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
-private struct PlayerSubtitleDelayMenu: View {
-    let session: PlaybackSession
-
+/// Opens Subtitle & Sound Sync (`SyncPanel`, #6030, #6819, #6620), which took the place of the Subtitle Delay steps.
+private struct PlayerSyncButton: View {
+    let action: () -> Void
     var body: some View {
-        Menu {
-            Text(SubtitleDelay.title(session.subtitles.delay))
-            Button(String(format: "%+.1f s", -SubtitleDelay.step)) {
-                SubtitleDelay.save(session.subtitles.delay - SubtitleDelay.step)
-            }
-            .disabled(session.subtitles.delay <= SubtitleDelay.range.lowerBound)
-            .menuActionDismissBehavior(.disabled)
-            Button(String(format: "%+.1f s", SubtitleDelay.step)) {
-                SubtitleDelay.save(session.subtitles.delay + SubtitleDelay.step)
-            }
-            .disabled(session.subtitles.delay >= SubtitleDelay.range.upperBound)
-            .menuActionDismissBehavior(.disabled)
-            if session.subtitles.delay != 0 {
-                Button(L10n.text("Reset")) { SubtitleDelay.save(0) }
-                    .menuActionDismissBehavior(.disabled)
-            }
-        } label: { Label(L10n.text("Subtitle Delay"), menuIcon: "clock.arrow.2.circlepath") }
+        Button(action: action) { Label(L10n.text("Subtitle & Sound Sync"), menuIcon: "arrow.left.and.right") }
+            .accessibilityIdentifier("player.sync.open")
     }
 }
 

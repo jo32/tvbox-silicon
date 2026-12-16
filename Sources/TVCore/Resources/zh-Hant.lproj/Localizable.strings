@@ -1668,6 +1668,21 @@
 
 /* Subtitle Style (#547) */
 "Subtitle Delay" = "字幕延遲";
+"Subtitle & Sound Sync" = "字幕與聲音同步";
+"No subtitle offset" = "字幕未調整";
+"No sound offset" = "聲音未調整";
+"Subtitles %@ s earlier" = "字幕提前 %@ 秒";
+"Subtitles %@ s later" = "字幕延後 %@ 秒";
+"Sound %@ s earlier" = "聲音提前 %@ 秒";
+"Sound %@ s later" = "聲音延後 %@ 秒";
+"This Episode Only" = "僅本集";
+"All Episodes" = "所有集";
+"Applies to this video only." = "僅對這部影片生效。";
+"Applies to this episode only." = "僅對本集生效。";
+"Applies to all episodes of %@." = "對《%@》的所有集生效。";
+"Applies to all episodes of this show." = "對這部劇的所有集生效。";
+"Pick the line you just heard." = "點選剛聽到的那句台詞。";
+"Lines show up here as the video plays. Use the ruler meanwhile." = "台詞會隨播放出現在這裡，在此之前可用下方刻度尺微調。";
 "Timing" = "時間";
 "In sync" = "同步";
 "Positive values show subtitles later. Applies to the video playing now." = "正值會讓字幕顯示得更晚，正在播放的影片立即生效。";
@@ -1675,7 +1690,7 @@
 "Subtitle Settings" = "字幕設定";
 "Primary Subtitles" = "主要字幕";
 "Primary Subtitle Delay" = "主要字幕延遲";
-"Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu." = "正值會讓影片內建的主字幕延後顯示。請在播放選單中調整每個字幕檔案的時間。";
+"Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes." = "每部劇的起始值：正值讓影片內建的主字幕延後顯示，負值提前顯示。播放器裡的「字幕與聲音同步」可為一部劇的所有集單獨調整。";
 "Playback Adjustments" = "播放調整";
 "Vertical Offset" = "垂直偏移";
 "Use Source Position" = "使用來源位置";
