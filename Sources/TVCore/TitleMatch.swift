@@ -69,11 +69,25 @@ public enum TitleMatch {
             full = normalize(keyword)
             guard !full.isEmpty else { return nil }
             let range = NSRange(full.startIndex..., in: full)
-            if let found = season.firstMatch(in: full, range: range), let cut = Range(found.range, in: full), cut.lowerBound != full.startIndex {
+            if let found = season.firstMatch(in: full, range: range), let cut = Range(found.range, in: full), cut.lowerBound != full.startIndex,
+               Self.seasonIsSeparate(full[cut], in: keyword) {
                 core = withoutBareSeasonNumber(String(full[..<cut.lowerBound]))
             } else {
                 core = withoutBareSeasonNumber(full)
             }
+        }
+
+        /// A Latin `s2`/`season2` at the end is a season only when it stood apart in what was typed
+        /// ("Severance S2", "庆余年S2"): glued to a Latin word it is the word's own tail, and cutting it
+        /// turned "windows11" into "window" and matched the wrong titles. A Chinese season always counts.
+        private static func seasonIsSeparate(_ matched: Substring, in keyword: String) -> Bool {
+            guard matched.first == "s" else { return true }
+            let typed = (keyword.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? keyword)
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            guard let tail = typed.range(of: "(?i)(season|s)\\s*[0-9]+$", options: .regularExpression) else { return false }
+            guard tail.lowerBound > typed.startIndex else { return false }
+            let before = typed[typed.index(before: tail.lowerBound)]
+            return !(before.isASCII && before.isLetter)
         }
 
         func matches(_ title: String) -> Bool {
