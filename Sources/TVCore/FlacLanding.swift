@@ -173,8 +173,8 @@ public enum FlacLanding {
 
     /// The real time of the first of `samples` (channel 0 as the player decoded it, -1...1), which the player's clock
     /// called `clock`: nil when the stream isn't FLAC, the sound is too even to place (silence), or it isn't found in
-    /// `budget` bytes around where the player can have landed.
-    public static func heardTime(of samples: [Float], clock: Double, duration: Double?, budget: Int = 6 << 20,
+    /// `budget` bytes around where the player can have landed (by default `readBudget`, which grows with the clock).
+    public static func heardTime(of samples: [Float], clock: Double, duration: Double?, budget: Int? = nil,
                                  fetch: @escaping Fetch) async throws -> (seconds: Double, bytesRead: Int)? {
         let headLength = 1 << 16
         let first = try await fetch(0..<headLength)
@@ -198,13 +198,16 @@ public enum FlacLanding {
         // And the whole stream's. A seek after playing a while guesses with what it has read by then, which can be more
         // than either: the loud part of a song takes more bytes a second than its quiet start.
         let seconds = info.totalSamples > 0 ? Double(info.totalSamples) / rate : duration
+        var averageRate: Double?
         if let total = first.total, let seconds, seconds > 0 {
             let average = Double(total - info.audioStart) / seconds
+            averageRate = average
             centers.append(info.audioStart + Int(clock * average))
             low = min(low, info.audioStart + Int(clock * average * 0.7))
             high = max(high, info.audioStart + Int(clock * average * 1.4))
         }
         let window = max(384 << 10, info.maxFrameSize * 8), step = window - max(32 << 10, info.maxFrameSize * 2)
+        let budget = budget ?? readBudget(clock: clock, bytesPerSecond: averageRate, window: window)
         low = max(info.audioStart, low - window)
         high = min(first.total ?? .max, high + window)
         guard high > low else { return nil }
@@ -227,6 +230,18 @@ public enum FlacLanding {
             return (Double(firstFrame.firstSample + index) / rate, read)
         }
         return nil
+    }
+
+    /// How many bytes a search may read: enough to look ±25% of the clock either side of where the whole stream's
+    /// bitrate puts it, at least 6 MB and at most 16 MB. A fixed 6 MB covered a seek well into a hi-res song only
+    /// seconds either side: a 24-bit stream runs 300 KB a second, so 6 MB is ±10 s, while seeks land up to a quarter of
+    /// the clock away (29 s → 22.27 s in #6979's log). The seeks left unplaced in #7087's and #7114's logs were all 99 s
+    /// or more into a song, and the lyrics then ran seconds off the sound until the next seek (#7087).
+    static func readBudget(clock: Double, bytesPerSecond: Double?, window: Int) -> Int {
+        let least = 6 << 20, most = 16 << 20
+        guard let bytesPerSecond, bytesPerSecond > 0, clock.isFinite, clock > 0 else { return least }
+        let wanted = clock * 0.5 * bytesPerSecond + Double(2 * window)
+        return min(most, max(least, Int(wanted.rounded(.up))))
     }
 
     /// Reads ranges of `url` with `headers`. A server answering anything but 206 is not read on: that would be the
