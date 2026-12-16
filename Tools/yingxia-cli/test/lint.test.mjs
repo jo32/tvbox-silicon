@@ -31,3 +31,20 @@ test('comment lines that mention a rule do not count as hits', () => {
     const jsFound = lintScript('javascript', "// const x = require('x');\nconst y = require('y');\n");
     assert.deepEqual(jsFound.map(f => f.line), [2]);
 });
+
+test('Venera comic sources export their class with CommonJS, not ESM', () => {
+    // A comic source is eval'd as a script and exports its class via module.exports. The
+    // "use export default" advice is wrong here: COMIC_RULES already forbids `export` for comics,
+    // so firing both rules told the author to do the one thing that breaks the app. The old filter
+    // tried to drop that rule by matching its escaped regex source with a literal dot and failed.
+    const comic = 'class MyComic extends Comic {\n  async getChapters() { return []; }\n}\nmodule.exports = MyComic;\n';
+    assert.deepEqual(lintScript('comic', comic), []);
+    // The ESM-export rule for comics must still fire.
+    const esm = lintScript('comic', 'export default class MyComic {}\n');
+    assert.equal(esm.length, 1);
+    assert.match(esm[0].message, /export is not allowed in a Venera comic source/);
+    // Ordinary JavaScript spiders keep the CommonJS-exports advice.
+    const js = lintScript('javascript', 'module.exports = 1;\n');
+    assert.equal(js.length, 1);
+    assert.match(js[0].message, /CommonJS exports do not exist on iPhone/);
+});

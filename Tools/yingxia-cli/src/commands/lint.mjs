@@ -15,7 +15,7 @@ Mac but not on iPhone, iPad or Apple TV (QuickJS has no Node APIs; a comic sourc
 // Things a QuickJS spider cannot use. The prelude provides a small Buffer, timers, URL, TextEncoder/Decoder.
 const JS_RULES = [
     [/\brequire\s*\(/, 'require() does not exist on iPhone (QuickJS runs ES modules): use import'],
-    [/\bmodule\.exports\b|\bexports\.\w+\s*=/, 'CommonJS exports do not exist on iPhone: use export default'],
+    [/\bmodule\.exports\b|\bexports\.\w+\s*=/, 'CommonJS exports do not exist on iPhone: use export default', { comic: false }],
     [/\bprocess\.(env|argv|platform|nextTick|exit)\b/, 'process is Node only; iPhone has no process object'],
     [/from\s+['"]node:|import\(\s*['"]node:/, 'node: modules are Mac only'],
     [/\bcrypto\.(subtle|webcrypto|createHash|createCipheriv|randomBytes)\b/, 'the crypto global is Node only: use md5X(), nativeCrypto or CryptoJS (lib/crypto-js.js)'],
@@ -36,7 +36,11 @@ const PY_RULES = [
 ];
 
 export function lintScript(kind, text) {
-    const rules = kind === 'python' ? PY_RULES : kind === 'comic' ? [...JS_RULES.filter(([pattern]) => !/module\.exports|\bexports\./.test(pattern.source)), ...COMIC_RULES] : kind === 'javascript' ? JS_RULES : [];
+    // A comic source is eval'd as a script and exports its class with CommonJS (`module.exports`),
+    // so the "use export default" advice does not apply -- export is exactly what COMIC_RULES forbids.
+    // Rules tagged `comic: false` are skipped for comics. Match an explicit tag instead of the
+    // regex source: the source is escaped (\bmodule\.exports\b), so a literal-dot pattern never matched.
+    const rules = kind === 'python' ? PY_RULES : kind === 'comic' ? [...JS_RULES.filter(([, , opts]) => opts?.comic !== false), ...COMIC_RULES] : kind === 'javascript' ? JS_RULES : [];
     const findings = [];
     const lines = text.split(/\r?\n/);
     for (const [pattern, message] of rules) {
