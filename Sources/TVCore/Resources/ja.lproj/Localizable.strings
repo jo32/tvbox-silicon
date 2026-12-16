@@ -4195,3 +4195,8 @@
 "More…" = "その他…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。ドラッグで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。長押しで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
+"Top Songs" = "トップソング";
+"All Songs" = "すべての曲";
+"%@ · All Songs" = "%@ · すべての曲";
+"EPs & Singles" = "シングル & EP";
+"More by %@" = "%@ のその他の作品";

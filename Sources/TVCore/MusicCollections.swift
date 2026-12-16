@@ -132,6 +132,118 @@ public enum MusicAlbumLookup {
     }
 }
 
+/// An artist's own releases, for their page and an album's More by This Artist (#7269): what an album search for the
+/// name finds in the first catalog that answers, kept to releases the artist is credited on, one of each, newest first,
+/// albums apart from EPs and singles.
+public struct MusicDiscography: Hashable, Sendable {
+    public var albums: [MusicCollection]
+    /// Releases of `shortRelease` songs or fewer.
+    public var singles: [MusicCollection]
+    public var count: Int { albums.count + singles.count }
+    public var isEmpty: Bool { albums.isEmpty && singles.isEmpty }
+    /// Everything, albums first.
+    public var all: [MusicCollection] { albums + singles }
+
+    public static let empty = MusicDiscography(albums: [], singles: [])
+    /// Apple Music and Spotify call a release of up to six songs an EP or a single.
+    public static let shortRelease = 6
+    /// Search pages read; QQ Music lists 20 albums to a page.
+    public static let pages = 2
+
+    /// Release years by title (`MusicMatching.baseTitle`), for songs no catalog dated.
+    private let years: [String: Int]
+
+    public init(albums: [MusicCollection], singles: [MusicCollection]) {
+        self.albums = albums; self.singles = singles
+        var years: [String: Int] = [:]
+        for release in albums + singles {
+            guard let year = release.year.flatMap({ Int($0.prefix(4)) }) else { continue }
+            years[MusicMatching.baseTitle(release.title)] = years[MusicMatching.baseTitle(release.title)] ?? year
+        }
+        self.years = years
+    }
+
+    /// The year of the artist's release named `album`.
+    public func year(ofAlbum album: String?) -> Int? {
+        guard let album, !album.isEmpty else { return nil }
+        return years[MusicMatching.baseTitle(album)]
+    }
+
+    /// The artist's releases among `found`: one of the artists each credits is the artist (by name, whole), the same
+    /// title once for an album and once for a single (the album's "(Explicit)" copy, or a deluxe one, is left out), newest
+    /// first. A release with no year comes after the dated ones, in the order found.
+    public static func of(_ artist: String, in found: [MusicCollection]) -> MusicDiscography {
+        let name = MusicMatching.normalize(artist)
+        guard !name.isEmpty else { return .empty }
+        var seen = Set<String>(), kept: [MusicCollection] = []
+        for collection in found where collection.kind == .album {
+            let owners = (collection.subtitle ?? "").components(separatedBy: " / ").map(MusicMatching.normalize)
+            guard owners.contains(name), seen.insert("\(isShort(collection))|\(MusicMatching.baseTitle(collection.title))").inserted else { continue }
+            kept.append(collection)
+        }
+        let sorted = kept.indices.sorted { a, b in
+            let (x, y) = (kept[a].year ?? "", kept[b].year ?? "")
+            return x == y ? a < b : x > y
+        }.map { kept[$0] }
+        return MusicDiscography(albums: sorted.filter { !isShort($0) }, singles: sorted.filter(isShort))
+    }
+
+    static func isShort(_ collection: MusicCollection) -> Bool {
+        collection.trackCount.map { $0 <= shortRelease } ?? false
+    }
+
+    /// The releases from the first of `MusicAlbumLookup.platforms` that lists any: its album pages open.
+    public static func load(_ artist: String, from sources: [any MusicCollectionSource]) async -> MusicDiscography {
+        for platform in MusicAlbumLookup.platforms {
+            guard let source = sources.first(where: { $0.platform == platform }) else { continue }
+            var found: [MusicCollection] = []
+            for page in 1...pages {
+                guard let more = try? await source.searchCollections(artist, kind: .album, page: page), !more.isEmpty else { break }
+                found += more
+            }
+            if Task.isCancelled { return .empty }
+            let discography = of(artist, in: found)
+            if !discography.isEmpty { return discography }
+        }
+        return .empty
+    }
+}
+
+/// The order of an artist's All Songs (#7269).
+public enum MusicArtistSongOrder: String, CaseIterable, Sendable {
+    /// As the artist page ranks them: Apple Music's top songs first, then as the catalogs found them.
+    case popular
+    /// Newest release first; a song whose year no catalog gave comes last, in popular order.
+    case latest
+
+    public var name: String {
+        switch self {
+        case .popular: L10n.text("Popular")
+        case .latest: L10n.text("Latest")
+        }
+    }
+
+    /// A song's year is its catalog's, or else its album's among the artist's releases: QQ Music dates its songs, the
+    /// other catalogs don't.
+    public func sorted(_ tracks: [MusicTrack], releases: MusicDiscography? = nil) -> [MusicTrack] {
+        switch self {
+        case .popular: return tracks
+        case .latest:
+            let years = tracks.map { Self.year($0, releases) ?? .min }
+            return tracks.indices.sorted { a, b in years[a] == years[b] ? a < b : years[a] > years[b] }.map { tracks[$0] }
+        }
+    }
+
+    /// Whether Latest would order these at all: one of them has a year.
+    public static func canDate(_ tracks: [MusicTrack], releases: MusicDiscography?) -> Bool {
+        tracks.contains { year($0, releases) != nil }
+    }
+
+    static func year(_ track: MusicTrack, _ releases: MusicDiscography?) -> Int? {
+        track.year ?? releases?.year(ofAlbum: track.album)
+    }
+}
+
 /// Catalog text sometimes carries search highlighting (`<em>…</em>`) and HTML entities.
 enum MusicText {
     static func plain(_ text: String) -> String {

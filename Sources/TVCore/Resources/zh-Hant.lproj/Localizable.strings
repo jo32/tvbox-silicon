@@ -4195,3 +4195,8 @@
 "More…" = "更多…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。拖移語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。按住語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
+"Top Songs" = "熱門歌曲";
+"All Songs" = "全部歌曲";
+"%@ · All Songs" = "%@ · 全部歌曲";
+"EPs & Singles" = "EP 與單曲";
+"More by %@" = "%@ 的更多作品";
