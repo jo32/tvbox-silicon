@@ -138,12 +138,23 @@ public struct OfficialDanmakuCatalog: Sendable {
             guard !tracks.isEmpty else { return nil }
             let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
             let id = stableID ?? "iqiyi-result-\(index)"
-            guard seen.insert((stableID ?? "") + "|" + CatalogDanmakuMatcher.normalized(title) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "") + "|" + tracks.map { String($0.number) + ":" + ($0.page?.absoluteString ?? "") }.joined(separator: ",")).inserted else { return nil }
+            let normalizedTitle: String = CatalogDanmakuMatcher.normalized(title)
+            let parsedYear: String = CatalogDanmakuMatcher.parseYear(year ?? "") ?? ""
+            let trackKeys: [String] = tracks.map { track in
+                let page: String = track.page?.absoluteString ?? ""
+                return String(track.number) + ":" + page
+            }
+            let identityParts: [String] = [stableID ?? "", normalizedTitle, parsedYear, trackKeys.joined(separator: ",")]
+            let identity: String = identityParts.joined(separator: "|")
+            guard seen.insert(identity).inserted else { return nil }
             return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks)
         }
         let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode,
             in: candidates.map { $0.anime })
-        guard matches.count == 1, let match = candidates.filter { $0.anime == matches[0] }.max(by: { $0.tracks.count < $1.tracks.count }) else { return nil }
+        guard matches.count == 1, let matchedAnime = matches.first else { return nil }
+        let matchedCandidates: [(anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])] = candidates.filter { candidate in candidate.anime == matchedAnime }
+        let bestMatch: (anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])? = matchedCandidates.max { lhs, rhs in lhs.tracks.count < rhs.tracks.count }
+        guard let match = bestMatch else { return nil }
         let metadata = CatalogDanmakuMatcher.titleMetadata(match.anime.title)
         return DanmakuMapping(provider: "iqiyi", title: match.anime.title, year: match.anime.year ?? metadata.year, tracks: match.tracks)
     }
