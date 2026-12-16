@@ -452,7 +452,7 @@ struct PlaybackView: View {
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
-                ? false : (session.pictureLandscape ?? true)
+                ? false : FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
             PlayerOrientation.set(landscape: landscape)
         }
         .onAppear { watch?.opened(session) }
@@ -829,11 +829,13 @@ struct PlaybackView: View {
 
     /// Full Screen turns the phone for a picture wider than tall; a portrait video (a short drama) fills the screen
     /// upright (#3805, #3806). The size is the one shown, turned by the file's track: one stored on its side counts.
+    /// Settings' Full Screen Orientation can turn every video one way instead (#6813).
     private func toggleFullScreen() {
-        let landscape = session.pictureLandscape ?? true
+        let orientation = FullScreenOrientation.current()
+        let landscape = orientation.landscape(pictureLandscape: session.pictureLandscape)
         if watch?.fullScreen == false {
             let size = session.player.currentItem?.presentationSize ?? .zero
-            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) presented=\(Int(size.width))x\(Int(size.height))")
+            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) orientation=\(orientation.rawValue) presented=\(Int(size.width))x\(Int(size.height))")
         }
         watch?.toggleFullScreen(landscape)
         poke()

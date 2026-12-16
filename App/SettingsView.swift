@@ -1088,6 +1088,8 @@ struct FormSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
+    @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1352,6 +1354,22 @@ struct FormSettingsView: View {
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                     .settingsAnchor(.playbackRow("tagStyle"))
+                // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
+                Toggle(isOn: $autoPlays) {
+                    FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"),
+                              subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.watchAutoPlay")
+                .settingsAnchor(.playbackRow("autoPlay"))
+                Toggle(isOn: $autoPlaysSeries) {
+                    FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"),
+                              subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
+                }
+                .settingsSwitch()
+                .disabled(!autoPlays)
+                .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                .settingsAnchor(.playbackRow("autoPlaySeries"))
                 // Live TV opens on the channel watched last (#3985).
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
@@ -2360,6 +2378,8 @@ private extension FormSettingsView {
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
         if UIDevice.current.userInterfaceIdiom == .phone {
+            add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
+                keywords: ["full screen", "orientation", "portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏", "旋转"])
             add(.playbackRow("downloadsPortrait"), title: L10n.text("Portrait Playback for Offline Downloads"), section: secPlayback,
                 keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"])
         }
@@ -2482,6 +2502,11 @@ private extension FormSettingsView {
             keywords: ["play on", "handoff", "cast", "dlna", "接力", "投屏", "设备"])
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
+        add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
+            subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."),
+            keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
+        add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
+            keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
@@ -2673,10 +2698,11 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(AdSkip.key) private var skipsAds = true
-    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
-    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
+    @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
+    @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
+    @StoredSetting(FullScreenOrientation.key) private var fullScreenOrientation = FullScreenOrientation.standard.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
@@ -2708,7 +2734,17 @@ struct PlaybackSettingsView: View {
             }
             // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
             if UIDevice.current.userInterfaceIdiom == .phone {
-                SettingsGroup(footer: L10n.text("Downloaded videos open in portrait in the standalone player. Online videos and Live TV keep their current orientation.")) {
+                // Which way Full Screen turns (#6813), beside the downloads' own switch, which still opens every
+                // download upright whatever is chosen here.
+                SettingsGroup(footer: FullScreenOrientation.note + " " + L10n.text("With Portrait Playback for Offline Downloads on, downloaded videos always open upright.")) {
+                    Picker(selection: Binding(get: { FullScreenOrientation(rawValue: fullScreenOrientation) ?? .standard },
+                                              set: { fullScreenOrientation = $0.rawValue })) {
+                        ForEach(FullScreenOrientation.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "rectangle.landscape.rotate", tint: .orange, title: L10n.text("Full Screen Orientation"))
+                    }
+                    .accessibilityIdentifier("settings.fullScreenOrientation")
+                    .settingsAnchor(.playbackRow("fullScreenOrientation"))
                     Toggle(isOn: $portraitOfflinePlayback) {
                         FormLabel(symbol: "rectangle.portrait", tint: .purple,
                                   title: L10n.text("Portrait Playback for Offline Downloads"))
@@ -4151,6 +4187,8 @@ struct TVSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
+    @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
     @AppStorage(ErrorReports.key) private var sendsErrorReports = true
     @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
@@ -4253,6 +4291,17 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
+            }
+            // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here. The series switch
+            // shows only with Play Automatically on: a switch that can't be changed can't take focus either.
+            TVSettingsSection(footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.")
+                              + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
+                TVSettingsToggle(title: L10n.text("Play Automatically"), isOn: $autoPlays)
+                    .accessibilityIdentifier("settings.watchAutoPlay")
+                if autoPlays {
+                    TVSettingsToggle(title: L10n.text("Play Series Automatically"), isOn: $autoPlaysSeries)
+                        .accessibilityIdentifier("settings.watchAutoPlaySeries")
+                }
             }
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")) {
