@@ -63,6 +63,19 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
+    /// Finds a song's channel; nil asks as playing would (`resolve`). Tests set it.
+    @ObservationIgnored var resolver: ((MusicTrack) async throws -> Channel)?
+    /// How many times each song waited for the channels' request budgets (`budgetWait`).
+    @ObservationIgnored private var budgetWaits: [String: Int] = [:]
+    /// No song starts before this: the channels' request budgets are spent (`hold`).
+    @ObservationIgnored private(set) var heldUntil: Date?
+    @ObservationIgnored private var holdTask: Task<Void, Never>?
+
+    /// The channels allow so many requests in five minutes (`MusicHealth.budgets`), and an album or playlist asks for one
+    /// or more a song. Past them a song waits in the queue for the window to free up, up to all of it and a few times:
+    /// no one is listening for it.
+    static let budgetRetries = 4
+    static let longestBudgetWait: TimeInterval = 6 * 60
 
     public init(root: URL = MusicDownloadLibrary.defaultRoot) {
         self.root = root
@@ -191,9 +204,14 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     public func wake() { schedule() }
 
     private func schedule() {
-        for item in items where item.status == .queued {
-            guard running.count < Self.simultaneous else { break }
-            start(item.id)
+        if let heldUntil, heldUntil > Date() {
+            // Waiting for request budgets (`hold`): songs already running go on, no other starts.
+        } else {
+            heldUntil = nil
+            for item in items where item.status == .queued {
+                guard running.count < Self.simultaneous else { break }
+                start(item.id)
+            }
         }
         if running.isEmpty { ticker?.cancel(); ticker = nil }
         else if ticker == nil {
@@ -226,9 +244,19 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
                 }
                 await Self.saveArtwork(track.artwork)
                 let size = DownloadLibrary.allocatedSize(folder)
+                self?.budgetWaits[id] = nil
                 self?.finish(id, run: run) { $0.status = .completed; $0.media = media; $0.size = size; $0.finished = Date(); $0.received = size }
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
+                // Past the channels' request budgets the song waits in the queue, and no other starts meanwhile: each
+                // song after it failed the same way at once, a whole album in seconds, though the channels answer again
+                // within minutes.
+                if let self, let wait = self.budgetWait(id, after: error) {
+                    Diagnostics.shared.record(.info, "music", "download waiting \(Int(wait.rounded(.up)))s for request budgets")
+                    self.hold(for: wait)
+                    self.finish(id, run: run) { $0.status = .queued }
+                    return
+                }
                 Diagnostics.shared.failure("music", "download failed", error)
                 self?.finish(id, run: run) { $0.status = .failed; $0.failure = error.localizedDescription }
             }
@@ -237,10 +265,38 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         onStart?()
     }
 
+    /// How long the song waits for the channels' request budgets after `error`, or nil when it failed.
+    private func budgetWait(_ id: String, after error: Error) -> TimeInterval? {
+        let waited = budgetWaits[id] ?? 0
+        let wait = MusicQueue.budgetWait(after: MusicProviderError(error), retries: waited,
+                                         limit: Self.budgetRetries, longest: Self.longestBudgetWait)
+        budgetWaits[id] = wait == nil ? nil : waited + 1
+        return wait
+    }
+
+    /// Starts no song for `wait` seconds, or longer if already held longer.
+    private func hold(for wait: TimeInterval) {
+        let until = Date().addingTimeInterval(wait)
+        if let heldUntil, heldUntil >= until { return }
+        heldUntil = until
+        holdTask?.cancel()
+        holdTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.heldUntil = nil
+            self.schedule()
+        }
+    }
+
     /// Finds the song's channel now, as playing it would, and remembers which it was. The
     /// transfer asks again when the address expires.
     private func resolve(_ id: String, run: UUID) async throws -> Channel {
         guard let track = item(id: id)?.track else { throw CancellationError() }
+        if let resolver {
+            let channel = try await resolver(track)
+            guard running[id]?.run == run else { throw CancellationError() }
+            return channel
+        }
         let preferences = MusicPreferences.load()
         // A song of the listener's own server downloads the original file from there.
         let resolver = MusicResolver(preferences: preferences), selection: MusicPlaybackSelection

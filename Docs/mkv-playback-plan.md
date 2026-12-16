@@ -53,7 +53,9 @@ Cloud drive / HTTP / file ──bytes──▶ TVMedia (C, FFmpeg) ──fMP4─
   past a segment's end wait for the next one. The picture, the audio AVPlayer plays and the subtitles come out of
   the same pass; another audio track is made when AVPlayer asks for it. The thread makes one segment ahead of
   AVPlayer when idle. A segment nobody waits for (AVPlayer moved on after a seek) is abandoned. Segments are
-  kept within a memory budget (1/24 of RAM, 96–384 MB).
+  kept within a memory budget (1/24 of RAM, 96–384 MB, and at most a quarter of the memory the system still lets
+  the app use, at least 48 MB). A segment whose bytes find no memory fails, the segments no one reads are let go,
+  and it is made again when AVPlayer asks.
 - **Timing**: copied video gets decode times rebuilt from presentation times (Matroska stores only those),
   copied audio is retimed by sample count (Matroska rounds to milliseconds), and every time is offset by 10 s so
   none is negative. Each fragment's decode time is its own (`frag_discont`), and each packet's duration is the gap

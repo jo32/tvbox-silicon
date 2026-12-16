@@ -23,9 +23,12 @@ public struct MPVTrack: Decodable, Sendable, Equatable, Identifiable {
     public let selected: Bool
     /// A picture-based subtitle (PGS, VobSub).
     public let image: Bool
+    /// The container marks it for the deaf and hard of hearing (SDH).
+    public var hearingImpaired = false
 
     enum CodingKeys: String, CodingKey {
         case id, type, title, lang, codec, selected, forced, external, image
+        case hearingImpaired = "hearing-impaired"
         case profile = "codec-profile", channels = "demux-channel-count", isDefault = "default"
     }
 
@@ -43,6 +46,7 @@ public struct MPVTrack: Decodable, Sendable, Equatable, Identifiable {
         external = (try? container.decodeIfPresent(Bool.self, forKey: .external)) ?? false
         selected = (try? container.decodeIfPresent(Bool.self, forKey: .selected)) ?? false
         image = (try? container.decodeIfPresent(Bool.self, forKey: .image)) ?? false
+        hearingImpaired = (try? container.decodeIfPresent(Bool.self, forKey: .hearingImpaired)) ?? false
     }
 
     /// A track another engine lists (AetherEngine), in mpv's terms: `id` is the engine's id for it, `codec` FFmpeg's name.
@@ -78,7 +82,12 @@ public struct MPVTrack: Decodable, Sendable, Equatable, Identifiable {
         let languageName = language.flatMap { Locale.current.localizedString(forIdentifier: $0) }
         let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = languageName ?? (title?.isEmpty == false ? title! : format ?? "\(id)")
-        return TrackLabel.Option(displayName: displayName, language: language, title: title?.isEmpty == false ? title : nil, format: format)
+        // Forced and SDH as the container marks them, besides what the title names (#6818).
+        var kind = TrackKind.named(title)
+        if forced { kind.insert(.forced) }
+        if hearingImpaired { kind.insert(.sdh) }
+        return TrackLabel.Option(displayName: displayName, language: language, title: title?.isEmpty == false ? title : nil, format: format,
+                                 kind: kind)
     }
 
     /// The menus' names for `tracks`, in order: `TrackLabel.names`, so two alike get " (2)".

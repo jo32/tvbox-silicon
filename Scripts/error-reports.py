@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Summarize the app's error reports (Services/error-reports) for the last N days, worst first.
 
-Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]]
+Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]] [--exits]
 NEW marks groups first reported inside the window. --signature lists that group's recent reports;
 a crash's or hang's app frames get code lines from the release's saved dSYM (build/release-*/<v>/dSYMs, or the TestFlight
 archive build/testflight/<v>-<build>, here or in build/release-wt).
 --stats: the play success rate from the `player.stats` counters (PlayAttempt), by platform and build, then by
-the --by fields. --local <sqlite> reads a local copy of the table instead of D1 (QA).
+the --by fields. --exits: how often iOS ended the app on screen and in the background (watchdog, memory, CPU...), from
+MetricKit's daily counts, by platform, way and the build they were measured on. --local <sqlite> reads a local copy of the table instead of D1 (QA).
 One full scan of a table that keeps 30 days, well inside D1's free reads.
 """
 import argparse
@@ -29,6 +30,7 @@ parser.add_argument("--signature")
 parser.add_argument("--stats", action="store_true")
 parser.add_argument("--by", default="platform,build,live,via,format")
 parser.add_argument("--local")
+parser.add_argument("--exits", action="store_true")
 args = parser.parse_args()
 since = int(time.time() - args.days * 86400)
 
@@ -109,6 +111,27 @@ def play_stats(rows, by):
     return lines
 
 
+EXIT = re.compile(r"^Ended (on screen|in the background): (.+) \(MetricKit\)\ncount=(\d+) app=(\S+) \((\S+)\)")
+
+
+def exit_counts(rows):
+    """Sums MetricKit exit reports (CrashReports.exits) into one line per place, way and build. A report's message has the
+    count of its last delivery (a day, usually); a device that sent the same group again in one upload counts once."""
+    table = collections.defaultdict(lambda: {"exits": 0, "reports": 0, "installs": set()})
+    for row in rows:
+        match = EXIT.match(row["message"])
+        if not match:
+            continue
+        place, kind, count, version, build = match.groups()
+        line = table[(row["platform"], "background" if place.startswith("in") else "on screen", kind, f"{version} ({build})")]
+        line["exits"] += int(count)
+        line["reports"] += 1
+        line["installs"].add(row["install"])
+    return [{"platform": key[0], "place": key[1], "way": key[2], "build": key[3], "exits": value["exits"],
+             "reports": value["reports"], "installs": len(value["installs"])}
+            for key, value in sorted(table.items(), key=lambda item: (item[0][0], item[0][1], -item[1]["exits"]))]
+
+
 def print_stats(title, by, lines):
     print(f"\n{title}")
     header = "  ".join(f"{name:<12}" for name in by)
@@ -127,6 +150,9 @@ if args.stats:
         raise SystemExit(f"--by takes {','.join(STATS_FIELDS)}")
     sql = f"""SELECT platform, build, message, SUM(count) AS events, COUNT(DISTINCT install) AS installs FROM reports
         WHERE category = 'player.stats' AND received >= {since} GROUP BY platform, build, message"""
+elif args.exits:
+    sql = f"""SELECT platform, install, message FROM reports
+        WHERE category = 'app' AND message LIKE 'Ended %(MetricKit)%' AND received >= {since}"""
 elif args.signature:
     if not args.signature.isalnum():
         raise SystemExit("bad signature")
@@ -165,6 +191,17 @@ if args.stats:
               "left = closed while loading; ok/ended = started / (started + failed)")
         print_stats("By platform and build", ["platform", "build"], overall)
         print_stats("By " + ", ".join(by), by, detail)
+elif args.exits:
+    lines = exit_counts(rows)
+    if args.json:
+        print(json.dumps(lines, ensure_ascii=False, indent=1))
+    else:
+        print(f"How iOS ended the app in the last {args.days:g} day(s) (MetricKit; build = the one measured; "
+              "memory pressure in the background is often a suspended app reclaimed)")
+        print(f"{'platform':<9} {'place':<11} {'way':<27} {'build':<14} {'exits':>6} {'reports':>8} {'installs':>9}")
+        for line in lines:
+            print(f"{line['platform']:<9} {line['place']:<11} {line['way']:<27} {line['build']:<14} {line['exits']:>6} "
+                  f"{line['reports']:>8} {line['installs']:>9}")
 elif args.json:
     print(json.dumps(rows, ensure_ascii=False, indent=1))
 elif args.signature:

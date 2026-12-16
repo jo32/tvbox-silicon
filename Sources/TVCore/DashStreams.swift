@@ -53,7 +53,9 @@ public enum DashStreams {
         // Each index is a small range request; a quality whose files are unreachable is left out.
         let indexed = await withTaskGroup(of: (Int, SegmentIndex?).self) { group in
             for (position, item) in (videos + [audio].compactMap { $0 }).enumerated() {
-                group.addTask { (position, try? await index(item, headers: headers, session: session)) }
+                // A picture the result doesn't name a range for is read from its file (#7092).
+                let readsTransfer = position < videos.count && item.range == "SDR"
+                group.addTask { (position, try? await index(item, headers: headers, session: session, readsTransfer: readsTransfer)) }
             }
             var found: [Int: SegmentIndex] = [:]
             for await (position, index) in group { found[position] = index }
@@ -79,10 +81,15 @@ public enum DashStreams {
         for (position, (item, index)) in video.enumerated() {
             let name = "video-\(position).m3u8"
             files[name] = media(index)
+            // An HDR10 (PQ) picture declared SDR is refused outright: AVPlayer fails with -12927 before it plays
+            // (#7092; HDR-only episodes whose result or manifest names no range). HLG declared SDR plays, and
+            // stays SDR: an HLG label is what some devices refuse (the remuxers' `masterWithoutHLG`).
+            let range = item.range == "SDR" && index.transfer == 16 ? "PQ" : item.range
+            if range != item.range { Diagnostics.shared.record(.info, "dash", "range PQ from the file quality=\(item.quality) codec=\(item.codecs)") }
             let rates = [index.bitRates, sound?.1.bitRates].compactMap { $0 }
             var attributes = ["BANDWIDTH=\(rates.reduce(0) { $0 + $1.peak })", "AVERAGE-BANDWIDTH=\(rates.reduce(0) { $0 + $1.average })",
                               "CODECS=\"\([item.codecs, sound?.0.codecs].compactMap { $0 }.joined(separator: ","))\"",
-                              "RESOLUTION=\(item.width)x\(item.height)", "VIDEO-RANGE=\(item.range)"]
+                              "RESOLUTION=\(item.width)x\(item.height)", "VIDEO-RANGE=\(range)"]
             if let rate = item.frameRate { attributes.append(String(format: "FRAME-RATE=%.3f", rate)) }
             if sound != nil { attributes.append("AUDIO=\"audio\"") }
             streamInfo[item.quality] = attributes.joined(separator: ",")
@@ -145,22 +152,94 @@ public enum DashStreams {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// Reads a stream's fragment index, trying its addresses in order.
-    private static func index(_ item: Representation, headers: [String: String], session: URLSession) async throws -> SegmentIndex {
+    /// Reads a stream's fragment index, trying its addresses in order. `readsTransfer`: also the transfer function
+    /// its initialization section names, in the same request where the index follows it (as in Bilibili's files).
+    private static func index(_ item: Representation, headers: [String: String], session: URLSession, readsTransfer: Bool = false) async throws -> SegmentIndex {
         var failure: Error = TVError.invalidURL
+        func read(_ bytes: ClosedRange<Int>, from url: URL) async throws -> Data {
+            var request = URLRequest(url: url, timeoutInterval: 8)
+            headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+            request.setValue("bytes=\(bytes.lowerBound)-\(bytes.upperBound)", forHTTPHeaderField: "Range")
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 206, data.count == bytes.count else { throw TVError.http(status) }
+            return data
+        }
+        let joined = readsTransfer && item.initialization.upperBound + 1 == item.index.lowerBound
         for url in item.urls {
             do {
-                var request = URLRequest(url: url, timeoutInterval: 8)
-                headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-                request.setValue("bytes=\(item.index.lowerBound)-\(item.index.upperBound)", forHTTPHeaderField: "Range")
-                let (data, response) = try await session.data(for: request)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard status == 206, data.count == item.index.count else { throw TVError.http(status) }
-                return try SegmentIndex(sidx: data, at: item.index.lowerBound, initialization: item.initialization, url: url)
+                let data = try await read(joined ? item.initialization.lowerBound...item.index.upperBound : item.index, from: url)
+                var index = try SegmentIndex(sidx: Data(data.suffix(item.index.count)), at: item.index.lowerBound, initialization: item.initialization, url: url)
+                if readsTransfer {
+                    let head: Data?
+                    if joined { head = data.prefix(item.initialization.count) } else { head = try? await read(item.initialization, from: url) }
+                    index.transfer = head.flatMap { transfer(initialization: Data($0)) }
+                }
+                return index
             } catch { failure = error }
         }
         Diagnostics.shared.record(.warning, "dash", "index failed quality=\(item.quality) codec=\(item.codecs): \(failure.localizedDescription)")
         throw failure
+    }
+}
+
+extension DashStreams {
+    /// The transfer characteristics (ISO/IEC 23091-2: 1 BT.709, 16 PQ, 18 HLG) a fragmented MP4's initialization
+    /// section names for its picture: the sample entry's `colr` box, else what the HEVC parameter sets say.
+    /// Nil when it names none.
+    static func transfer(initialization data: Data) -> Int? {
+        let bytes = [UInt8](data)
+        func number(_ at: Int, _ count: Int) -> Int { (at..<at + count).reduce(0) { $0 << 8 | Int(bytes[$1]) } }
+        var named: Int?
+        var parameterSets: [[UInt8]] = []
+        func walk(_ start: Int, _ end: Int) {
+            var cursor = start
+            while cursor + 8 <= end {
+                var size = number(cursor, 4), header = 8
+                if size == 1, cursor + 16 <= end { size = number(cursor + 8, 8); header = 16 } else if size == 0 { size = end - cursor }
+                guard size >= header, size <= end - cursor else { return }
+                let body = cursor + header, next = cursor + size
+                switch String(decoding: bytes[cursor + 4..<cursor + 8], as: UTF8.self) {
+                case "moov", "trak", "mdia", "minf", "stbl": walk(body, next)
+                case "stsd": walk(body + 8, next)  // version/flags, entry count
+                case "hvc1", "hev1", "dvh1", "dvhe", "av01", "avc1", "avc3": walk(body + 78, next)  // the visual sample entry's fields
+                case "colr" where next - body >= 10 && String(decoding: bytes[body..<body + 4], as: UTF8.self) == "nclx":
+                    named = named ?? number(body + 6, 2)  // colour type, primaries, transfer, matrix
+                case "hvcC" where next - body >= 23:
+                    var at = body + 23  // the fixed fields, then the arrays of parameter sets
+                    for _ in 0..<Int(bytes[body + 22]) {
+                        guard at + 3 <= next else { break }
+                        let count = number(at + 1, 2); at += 3
+                        for _ in 0..<count {
+                            guard at + 2 <= next else { break }
+                            let length = number(at, 2); at += 2
+                            guard length > 0, at + length <= next else { break }
+                            parameterSets.append(Array(bytes[at..<at + length])); at += length
+                        }
+                    }
+                default: break
+                }
+                cursor = next
+            }
+        }
+        walk(0, bytes.count)
+        if let named, named != 2 { return named }  // 2: unspecified
+        guard !parameterSets.isEmpty else { return nil }
+        var description: CMFormatDescription?
+        let joined = parameterSets.flatMap { $0 }
+        let status = joined.withUnsafeBufferPointer { buffer -> OSStatus in
+            guard let base = buffer.baseAddress else { return -1 }
+            var offset = 0
+            let pointers = parameterSets.map { set -> UnsafePointer<UInt8> in defer { offset += set.count }; return base + offset }
+            return CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: nil, parameterSetCount: parameterSets.count, parameterSetPointers: pointers,
+                                                                      parameterSetSizes: parameterSets.map(\.count), nalUnitHeaderLength: 4,
+                                                                      extensions: nil, formatDescriptionOut: &description)
+        }
+        guard status == noErr, let description,
+              let function = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String else { return nil }
+        let functions = [(kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ, 16), (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG, 18),
+                         (kCMFormatDescriptionTransferFunction_ITU_R_709_2, 1)]
+        return functions.first { $0.0 as String == function }?.1
     }
 }
 
@@ -260,6 +339,8 @@ struct SegmentIndex: Sendable {
     let references: [Reference]
     let initialization: ClosedRange<Int>
     let url: URL
+    /// The transfer characteristics the file's initialization section names (`DashStreams.transfer`), when read.
+    var transfer: Int?
 
     /// `data` is the box itself, read from byte `start` of the file.
     init(sidx data: Data, at start: Int, initialization: ClosedRange<Int>, url: URL) throws {

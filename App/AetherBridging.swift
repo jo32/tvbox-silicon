@@ -73,4 +73,15 @@ public typealias AetherHostView = NSView
     func setSubtitleStyle(_ style: [String: Any])
     /// Seconds the file's subtitles wait; negative shows them early.
     func setSubtitleDelay(_ seconds: Double)
+
+    // Optional: a YXAether built before the Sync panel (#6620) has none of these, and the app hides what needs them.
+
+    /// The sound can be moved against the picture on the route this file plays (not where AVPlayer reads it directly).
+    @objc optional var canDelayAudio: Bool { get }
+    /// Seconds the sound comes later (negative: earlier), up to two either way. A change re-anchors playback where it
+    /// is, so set it once a change is settled rather than on every step.
+    @objc optional func setAudioDelay(_ seconds: Double)
+    /// The file's text subtitle lines that show between two times of its own clock (before any delay), each a
+    /// dictionary: "start", "end" (Double seconds), "text" (String). Picture subtitles are left out.
+    @objc optional func subtitleLines(from start: Double, to end: Double) -> [[String: Any]]
 }

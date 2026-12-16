@@ -12,15 +12,26 @@ import TVCore
     private(set) var pictureSize: CGSize = .zero
     private(set) var style: SubtitleStyle
     @ObservationIgnored let slot: SubtitleStyle.Slot
-    /// How late the lines show (#599). 0 keeps AVPlayer's own timing.
-    private(set) var delay = SubtitleDelay.load()
-    /// What AVPlayer handed over, waiting for its turn while `delay` is on.
+    /// How late (positive) or early (negative) the item's own lines show (#599, #6030), set by the session from the
+    /// show's sync (`PlaybackSync`). 0 keeps AVPlayer's own timing.
+    private(set) var delay = 0.0
+    /// How far ahead of their time AVPlayer hands the lines over: as far as they show early, and more while the Sync
+    /// panel lists what is coming (`setDelay`). 0 while neither, as before.
+    @ObservationIgnored private(set) var ahead = 0.0
+    /// The lines are held to the player's clock (`advance`) rather than shown as AVPlayer hands them over.
+    private var schedules: Bool { delay != 0 || ahead > 0 }
+    /// What AVPlayer handed over, waiting for its turn while `schedules`.
     @ObservationIgnored private var schedule = SubtitleSchedule()
+    /// The item's own lines as AVPlayer handed them over, by their own time, for the Sync panel's list ("pick the line
+    /// you just heard"): the video's own subtitles have no list the app can read.
+    @ObservationIgnored private(set) var heard = SyncLineHistory()
     /// The playback time `advance(to:)` saw last: what is due there when the delay is turned off.
     @ObservationIgnored private var lastAdvanced: Double?
     /// A subtitle file the app shows itself (`ExternalSubtitles`, #576), at the player's clock: while there is one,
     /// what AVPlayer hands over is ignored (its own subtitles are off then).
     private(set) var document: SubtitleDocument?
+    /// `document` for the translator, which reads the lines ahead from it: a generated track grows while it shows.
+    @ObservationIgnored private let live = LiveSubtitleDocument()
     /// A second independent renderer, advanced by the same player clock and drawn by every player surface.
     @ObservationIgnored var secondary: SubtitleCues?
     private(set) var secondaryTrackID: String?
@@ -69,15 +80,14 @@ import TVCore
         style = SubtitleStyle.load(for: slot)
         translates = AssistantSubtitles.isOn(slot)
         super.init()
-        schedule.delay = delay
         NotificationCenter.default.addObserver(self, selector: #selector(styleChanged), name: SubtitleStyle.changed, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(delayChanged), name: SubtitleDelay.changed, object: nil)
     }
 
     /// Gives a new item its output; every item the queue may play needs one.
     func attach(_ item: AVPlayerItem) {
         let output = AVPlayerItemLegibleOutput()
         output.suppressesPlayerRendering = !native
+        output.advanceIntervalForDelegateInvocation = ahead
         output.setDelegate(self, queue: .main)
         item.add(output)
         outputs.add(output)
@@ -96,6 +106,7 @@ import TVCore
         lookedForStyled = false
         if styled.trackName != nil { styled.show(nil); clockChanged() }
         schedule.reset()
+        heard.reset()
         lastAdvanced = nil
         sizeObservation = item?.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
             let size = item.presentationSize
@@ -131,7 +142,8 @@ import TVCore
             if styled.trackName != nil { if !self.lines.isEmpty { self.lines = [] }; return }
             // Converted here, once (#2725): what the schedule holds and the screen shows is already in the chosen script.
             let lines = style.script.convert(handed)
-            if delay > 0 {
+            heard.record(lines.joined(separator: "\n"), at: itemTime.seconds)
+            if schedules {
                 // Held until its turn. AVPlayer repeats a cue it is still showing; `schedule` keeps the last word.
                 schedule.enqueue(lines, at: itemTime.seconds)
             } else if self.lines != lines {
@@ -141,7 +153,7 @@ import TVCore
     }
 
     /// Shows the lines whose delay has passed, at the player's own clock: a paused video holds them, and so does
-    /// one still buffering. Call it while `delay` is on; at 0 the lines go up as AVPlayer hands them over.
+    /// one still buffering. Call it while `schedules`; otherwise the lines go up as AVPlayer hands them over.
     func advance(to time: Double) {
         secondary?.advance(to: time)
         if secondaryTrackID != nil, time.isFinite {
@@ -172,7 +184,7 @@ import TVCore
             styled.render(at: Int64(((time - delay) * 1_000_000).rounded()))
             return
         }
-        guard delay > 0, time.isFinite else { return }
+        guard schedules, time.isFinite else { return }
         // A seek is the schedule's to tell: it clears the line and what waited for the old place.
         lastAdvanced = time
         // No script conversion here: the schedule only holds what `legibleOutput` enqueued, already converted once
@@ -189,12 +201,22 @@ import TVCore
         self.timing = timing
         guard document != self.document || hadTrack else { return }
         self.document = document
+        live.document = document
         schedule.reset()
         lines = []
         updateTranslator()
         showStyled(document, at: time)
         clockChanged()
         if let time { advance(to: time) }
+    }
+
+    /// The document shown, with more lines (a generated track as it is heard): drawn from now on, and its translation
+    /// goes on where it was instead of starting over.
+    func grow(_ document: SubtitleDocument) {
+        guard secondaryTrackID == nil, self.document?.id == document.id, self.document != document else { return }
+        self.document = document
+        live.document = document
+        if let lastAdvanced { advance(to: lastAdvanced) }
     }
 
     /// Turns Translate on or off for this slot.
@@ -226,7 +248,7 @@ import TVCore
         translationState = nil
         guard translates, AssistantSubtitles.isAvailable else { return }
         let cues: ((Int64, Int64) -> [SubtitleDocument.Cue])?
-        if let document { cues = { document.cues(from: $0, to: $1) } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
+        if document != nil { cues = { [live] in live.document?.cues(from: $0, to: $1) ?? [] } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
         guard let cues, let translator = AssistantSubtitles.translator(title: videoTitle(), cues: cues) else { return }
         translator.stateChanged = { [weak self, weak translator] in self?.translationState = translator?.state }
         // A line translated while the picture is paused shows at once.
@@ -370,16 +392,47 @@ import TVCore
         if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced { advance(to: lastAdvanced) }
     }
 
-    @objc private func delayChanged() {
-        let next = SubtitleDelay.load()
-        guard next != delay else { return }
+    /// The item's own lines `delay` seconds later (negative: earlier), handed over `lookAhead` seconds sooner than
+    /// that needs, for the Sync panel's list of what is coming.
+    func setDelay(_ next: Double, lookAhead: Double = 0) {
+        // In whole 10 s steps: each change costs AVPlayer a new start on the track (`revive`), so dragging the ruler
+        // through the negatives changes it once in a while, not at every tick.
+        let needed = max(0, -next) + max(0, lookAhead)
+        let nextAhead = needed > 0 ? (needed / 10).rounded(.up) * 10 : 0
+        guard next != delay || nextAhead != ahead else { return }
+        let wasScheduling = schedules
+        let aheadChanged = nextAhead != ahead
         delay = next
+        ahead = nextAhead
         schedule.delay = next
-        guard next == 0 else { return }
+        schedule.ahead = nextAhead
+        if aheadChanged {
+            for output in outputs.allObjects { output.advanceIntervalForDelegateInvocation = nextAhead }
+            revive()
+        }
+        guard wasScheduling, !schedules else { return }
         // Off again: what is up now is whatever the player's clock has due, not what was queued last.
         if let lastAdvanced, let now = schedule.lines(at: lastAdvanced) { lines = now }
         schedule.reset()
     }
+    /// When `revive` chose the track again: the selection changes it causes are not the viewer's.
+    @ObservationIgnored private var revivedAt: Date?
+
+    /// AVPlayer hands an output nothing more once its interval changes during playback (a new output, or a seek, does
+    /// not help either), until the track is chosen again: off and straight back on, which also hands over the line up
+    /// now and those ahead.
+    private func revive() {
+        guard let item else { return }
+        Task { [weak self, weak item] in
+            guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+                  let self, self.item === item, document == nil,
+                  let option = item.currentMediaSelection.selectedMediaOption(in: group) else { return }
+            revivedAt = Date()
+            item.select(nil, in: group)
+            item.select(option, in: group)
+        }
+    }
+
     /// Clears the lines once no subtitle is chosen. A newly chosen one sends its own lines, sometimes before this.
     @objc private func selectionChanged() {
         mediaSelectionChanged()
@@ -387,8 +440,11 @@ import TVCore
         Task { [weak self, weak item] in
             guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
                   let self, self.item === item else { return }
+            // `revive` turning the track off and on: the same lines, still wanted.
+            if let revivedAt, Date().timeIntervalSince(revivedAt) < 2, item.currentMediaSelection.selectedMediaOption(in: group) != nil { return }
             // A track change too: the old track's lines must not wait behind the new one's.
             self.schedule.reset()
+            self.heard.reset()
             self.lookForStyledTrack()
             if let option = item.currentMediaSelection.selectedMediaOption(in: group) {
                 if self.document != nil, !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) { self.nativeChosen() }
@@ -574,8 +630,14 @@ extension View {
                 let detail = title.flatMap { details[$0] }
                 // A file that wasn't repackaged has no details: its audio codec comes from the option itself (#2204).
                 let format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
+                // Forced, SDH and commentary as the stream marks them, besides what the title names (#6818).
+                let shownTitle = detail?.title.isEmpty == false ? detail?.title : title
+                var kind = TrackKind.named(shownTitle ?? title)
+                if option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) { kind.insert(.forced) }
+                if option.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility) { kind.insert(.sdh) }
+                if option.hasMediaCharacteristic(.isAuxiliaryContent) { kind.insert(.commentary) }
                 let description = TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
-                                                    title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
+                                                    title: shownTitle, format: format, rendition: title, kind: kind)
                 // A repackaged track without a title of its own is NAMEd after its language or format ("AAC 2.0 (2)"):
                 // that isn't a title, and showing it as one printed the format twice, "AAC 2.0 (2) · AAC 2.0" (#3095).
                 // The description keeps it, so a remembered pick still matches.
@@ -664,4 +726,9 @@ struct EmbeddedSubtitlePicker: View {
             Button(L10n.text("Off")) { session.externalSubtitles.select(nil) }
         }
     }
+}
+
+/// The document a slot shows, read by its translator: swapped for a longer one as a generated track grows.
+final class LiveSubtitleDocument: @unchecked Sendable {
+    var document: SubtitleDocument?
 }

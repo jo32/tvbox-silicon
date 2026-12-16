@@ -75,4 +75,13 @@ for name in $names; do
   fi
   count=$((count + 1))
 done
+# AetherEngine's resource bundle, inside YXAether: its `Bundle.module` traps without it, and it plays the silent clip
+# in it for every E-AC-3 Atmos title (#7125).
+resources=$folder/YXAether.framework/AetherEngine_AetherEngine.bundle
+[ "$mac" = 1 ] && resources=$folder/YXAether.framework/Resources/AetherEngine_AetherEngine.bundle/Contents/Resources
+[ -s "$resources/silent-atmos.mp4" ] || fail "YXAether.framework has no AetherEngine_AetherEngine.bundle with silent-atmos.mp4 (Scripts/build-apple-aether.sh)"
+if [ "$mac" = 0 ]; then
+  declared=$(plutil -extract MinimumOSVersion raw "$resources/Info.plist" 2>/dev/null || echo "$appmin")
+  newer "$declared" "$appmin" && fail "AetherEngine_AetherEngine.bundle declares MinimumOSVersion $declared, newer than the app's $appmin (ITMS-90208)"
+fi
 echo "AetherEngine: $count frameworks in $(basename "$app")${appmin:+, none newer than $appmin}"

@@ -37,6 +37,8 @@ import UIKit
     var displayLayer: AVSampleBufferDisplayLayer { preconditionFailure("A feed has a layer") }
     /// The window is about to open on this feed (or the player's button is about to open it).
     func willStart() {}
+    /// The layer has a picture the window can open on.
+    var hasPicture: Bool { true }
     /// The window closed, or never opened.
     func didStop() {}
     /// Reads play, pause and the length again.
@@ -175,6 +177,8 @@ import UIKit
     }
 
     override var displayLayer: AVSampleBufferDisplayLayer { layer }
+    /// Empty and clear until `willStart`; the painter's first frame follows within a tick (33 ms).
+    override var hasPicture: Bool { painter.drewFrame }
 
     override func playbackChanged() {
         guard let player = session?.player else { return }
@@ -324,6 +328,8 @@ private final class OverlayPainter: @unchecked Sendable {
     private var changed = false
     private var rate = 1.0
     private var flushes = false
+    /// A frame went to the layer since `start`.
+    private var drew = false
     // On `queue` only.
     private var timer: DispatchSourceTimer?
     private var last: CVPixelBuffer?
@@ -359,6 +365,7 @@ private final class OverlayPainter: @unchecked Sendable {
     }
 
     func start() {
+        lock.withLock { drew = false }
         queue.async { [self] in
             guard timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -369,7 +376,11 @@ private final class OverlayPainter: @unchecked Sendable {
         }
     }
 
+    /// The layer has had a frame since `start`: a window can open on it.
+    var drewFrame: Bool { lock.withLock { drew } }
+
     func stop() {
+        lock.withLock { drew = false }
         queue.async { [self] in
             timer?.cancel(); timer = nil
             last = nil; pool = nil; poolSize = .zero; format = nil; text = nil
@@ -511,6 +522,7 @@ private final class OverlayPainter: @unchecked Sendable {
         }
         if renderer.status == .failed { renderer.flush() }
         renderer.enqueue(sample)
+        lock.withLock { drew = true }
     }
 }
 #endif

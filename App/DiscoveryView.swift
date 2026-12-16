@@ -2507,12 +2507,15 @@ struct SourceLabel {
 /// leading edge. iOS 17 keeps a `scrollPosition(id:)` in place, as results arrive or rows lay out, by moving the content
 /// so that the grid's leading edge meets the screen's: with the margins inside the content, every update slid the
 /// results sideways by the margin, and the next drag slid them back (#6433).
+/// The width is measured beside the page, not read in a `GeometryReader` around it: iOS 17 builds a GeometryReader's
+/// content late, and a tab switch that showed Search (Search Sources on a title, a Watch Now card) asked for the page's
+/// title before that, so SwiftUI stopped the app ("attempting to create attribute with no subgraph", #7041, #6970).
 private struct GridScrollMargins: ViewModifier {
+    @State private var width: CGFloat = 0
     func body(content: Content) -> some View {
-        GeometryReader { geometry in
-            content.contentMargins(.horizontal, Layout.gutter + max(0, (geometry.size.width - Layout.maxWidth) / 2),
-                                   for: .scrollContent)
-        }
+        content
+            .contentMargins(.horizontal, Layout.gutter + max(0, (width - Layout.maxWidth) / 2), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

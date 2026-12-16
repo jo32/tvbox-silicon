@@ -1671,6 +1671,21 @@
 
 /* Subtitle Style (#547) */
 "Subtitle Delay" = "字幕延迟";
+"Subtitle & Sound Sync" = "字幕与声音同步";
+"No subtitle offset" = "字幕未调整";
+"No sound offset" = "声音未调整";
+"Subtitles %@ s earlier" = "字幕提前 %@ 秒";
+"Subtitles %@ s later" = "字幕延后 %@ 秒";
+"Sound %@ s earlier" = "声音提前 %@ 秒";
+"Sound %@ s later" = "声音延后 %@ 秒";
+"This Episode Only" = "仅本集";
+"All Episodes" = "所有集";
+"Applies to this video only." = "仅对这个视频生效。";
+"Applies to this episode only." = "仅对本集生效。";
+"Applies to all episodes of %@." = "对《%@》的所有集生效。";
+"Applies to all episodes of this show." = "对这部剧的所有集生效。";
+"Pick the line you just heard." = "点选刚听到的那句台词。";
+"Lines show up here as the video plays. Use the ruler meanwhile." = "台词会随播放出现在这里，在此之前可用下方刻度尺微调。";
 "Timing" = "时间";
 "In sync" = "同步";
 "Positive values show subtitles later. Applies to the video playing now." = "正值会让字幕显示得更晚，正在播放的视频立即生效。";
@@ -1678,7 +1693,7 @@
 "Subtitle Settings" = "字幕设置";
 "Primary Subtitles" = "主字幕";
 "Primary Subtitle Delay" = "主字幕延迟";
-"Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu." = "正值会让视频自带的主字幕延后显示。请在播放菜单中调整每个字幕文件的时间。";
+"Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes." = "每部剧的起始值：正值让视频自带的主字幕延后显示，负值提前显示。播放器里的“字幕与声音同步”可为一部剧的所有集单独调整。";
 "Playback Adjustments" = "播放调整";
 "Vertical Offset" = "垂直偏移";
 "Use Source Position" = "使用源位置";
@@ -1867,6 +1882,38 @@
 "Forced" = "强制";
 "SDH" = "听障";
 "Search Online…" = "在线搜索…";
+
+/* Generate Subtitles (#6337, #6380) */
+"Generate Subtitles…" = "生成字幕…";
+"Generate Subtitles" = "生成字幕";
+"Stop Generating" = "停止生成";
+"Spoken Language" = "视频中的语言";
+"Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself." = "选择“自动”时会自行分辨普通话、粤语、英语、日语和韩语。";
+"Speech Model" = "语音模型";
+"SenseVoice Small, on this device" = "SenseVoice Small，已在本机";
+"Downloads once: %@" = "只需下载一次：%@";
+"Downloads once" = "只需下载一次";
+"Downloading… %@ of %@" = "正在下载… %1$@ / %2$@";
+"The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once." = "语音模型在本机运行，视频的声音不会发送到任何地方。字幕边识别边显示，下次播放这个视频时会立即出现。";
+"Translate into %@" = "翻译成%@";
+"Download and Generate" = "下载并生成";
+"Generate" = "生成";
+"Generated Subtitles" = "生成的字幕";
+"Generated (%@)" = "生成（%@）";
+"Loading the speech model…" = "正在载入语音模型…";
+"Listening — ready %@ ahead" = "正在识别，已提前准备 %@";
+"Done for the whole video." = "整个视频已完成。";
+"Ready %@ ahead" = "已提前准备 %@";
+"Paused while the app is in the background." = "应用在后台时暂停。";
+"The speech model isn't on this device yet." = "语音模型尚未下载到本机。";
+"The speech model couldn't be loaded." = "无法载入语音模型。";
+"The speech model isn't available for download yet." = "语音模型暂时还不能下载。";
+"This video has no sound to listen to." = "这个视频没有可识别的声音。";
+"Subtitles can't be generated for a live stream." = "直播无法生成字幕。";
+"There isn't enough free memory to listen while this video plays." = "剩余内存不足，无法在播放这个视频时识别语音。";
+"Delete Speech Model" = "删除语音模型";
+"Ready to the end of the video." = "已准备到视频结尾。";
+
 "Search Online" = "在线搜索";
 "Settings › Subtitle Sources" = "设置 › 字幕来源";
 "Search Again" = "重新搜索";
@@ -4136,3 +4183,15 @@
 "Using %@ of %@ in iCloud." = "iCloud 已用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下文件未通过 iCloud 同步（超出剩余空间，或不是文本文件）：%@。在其他设备上请改用网址添加。";
 "Turn Off Sources That Sign In" = "关闭需要登录的书源";
+"Full Screen Orientation" = "全屏方向";
+"Landscape" = "横屏";
+"Portrait" = "竖屏";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "视频全屏时的方向。“自动”会让横向视频横屏播放，竖向视频（如短剧）保持竖屏。播放器的旋转按钮仍可旋转正在播放的视频。";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "打开“离线缓存竖屏播放”后，已下载的视频总是以竖屏打开。";
+"Subtitle Languages" = "字幕语言";
+"Shown in Results" = "显示的语言";
+"Other Languages" = "其他语言";
+"Show All Languages (%@)" = "显示所有语言（%@）";
+"More…" = "更多…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。拖动语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。按住语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";

@@ -219,6 +219,7 @@ struct PlaybackView: View {
                                  lines: session.lines.indices.map { L10n.text("Line %@", "\($0 + 1)") }, line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
                                  replaySeekSession: session.canSeekReplay ? session : nil,
+                                 syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder,
                                  onReadyForDisplay: { session.setDisplayReady($0) },
@@ -452,7 +453,7 @@ struct PlaybackView: View {
             guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
-                ? false : (session.pictureLandscape ?? true)
+                ? false : FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
             PlayerOrientation.set(landscape: landscape)
         }
         .onAppear { watch?.opened(session) }
@@ -701,7 +702,10 @@ struct PlaybackView: View {
                                  addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
                                  searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
                 Divider()
-                Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+                // Size, place and opacity on the playing video (#6578); More… opens the whole editor.
+                PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+                    showsSubtitleSettings = true
+                }
             } label: {
                 Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill").font(.headline).frame(width: 22, height: 22)
             }
@@ -829,11 +833,13 @@ struct PlaybackView: View {
 
     /// Full Screen turns the phone for a picture wider than tall; a portrait video (a short drama) fills the screen
     /// upright (#3805, #3806). The size is the one shown, turned by the file's track: one stored on its side counts.
+    /// Settings' Full Screen Orientation can turn every video one way instead (#6813).
     private func toggleFullScreen() {
-        let landscape = session.pictureLandscape ?? true
+        let orientation = FullScreenOrientation.current()
+        let landscape = orientation.landscape(pictureLandscape: session.pictureLandscape)
         if watch?.fullScreen == false {
             let size = session.player.currentItem?.presentationSize ?? .zero
-            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) presented=\(Int(size.width))x\(Int(size.height))")
+            Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) orientation=\(orientation.rawValue) presented=\(Int(size.width))x\(Int(size.height))")
         }
         watch?.toggleFullScreen(landscape)
         poke()
@@ -1566,6 +1572,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// Told when AVKit shows or hides the transport bar, for `titleRow`.
     var transportBar: TransportBarVisibility? = nil
     var replaySeekSession: PlaybackSession? = nil
+    /// The session Subtitle & Sound Sync (`SyncPanel`) works on, and whether it has anything to sync now.
+    var syncSession: PlaybackSession? = nil
+    var syncOffered = false
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
@@ -1718,6 +1727,18 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// Subtitle & Sound Sync over the playing picture, the transport bar out of the way; Menu closes it.
+    static func presentSync(_ session: PlaybackSession, start: SyncKind? = nil, from controller: UIViewController) {
+        guard controller.presentedViewController == nil else { return }
+        let host = UIHostingController(rootView: AnyView(EmptyView()))
+        host.rootView = AnyView(SyncPanel(session: session, start: start) { [weak host] in host?.dismiss(animated: true) }
+            .syncPanelPlacement(top: 50))
+        host.modalPresentationStyle = .overFullScreen
+        host.view.backgroundColor = .clear
+        controller.present(host, animated: true)
+    }
+
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         #if os(tvOS)
         let parkedController = TVFloatingPlayback.shared.takeController(for: player) as? TitleSafePlayerController
@@ -1785,6 +1806,19 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         context.coordinator.host = host
         controller.view.addGestureRecognizer(context.coordinator.back)
+        #if DEBUG
+        // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
+        if let syncSession, SyncPanel.qaOpenAfter > 0 {
+            Task { @MainActor [weak controller] in
+                try? await Task.sleep(for: .seconds(SyncPanel.qaOpenAfter))
+                for _ in 0..<40 where !SyncPanel.offered(syncSession) || controller?.view.window == nil {
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                Diagnostics.shared.record(.info, "sync", "qa open offered=\(SyncPanel.offered(syncSession)) window=\(controller?.view.window != nil) presented=\(String(describing: controller?.presentedViewController))")
+                if let controller, SyncPanel.offered(syncSession) { Self.presentSync(syncSession, start: SyncPanel.qaKind, from: controller) }
+            }
+        }
+        #endif
         return controller
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
@@ -2073,6 +2107,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let enhances = VideoEnhancement.offered
             items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
+        // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620): first under More, where the
+        // subtitle files' Delay steps used to be a menu further in. The panel sits over the top of the playing picture.
+        if let syncSession, syncOffered, !live {
+            more.insert(UIAction(title: L10n.text("Subtitle & Sound Sync"), image: MenuIcon.uiImage("arrow.left.and.right")) { [weak controller] _ in
+                if let controller { Self.presentSync(syncSession, from: controller) }
+            }, at: 0)
+        }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
             let chooseEngine = chooseEngine, engine = PlayerEngine.chosen
@@ -2180,7 +2221,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: String(format: "%+.1f s", SubtitleTiming.step), attributes: timing.delay >= SubtitleTiming.delays.upperBound ? [.disabled] : []) { _ in shift(SubtitleTiming.step) },
             ]
             if !timing.isIdentity { delay.append(UIAction(title: L10n.text("Reset")) { _ in external.setTiming(SubtitleTiming(), in: slot) }) }
-            children.append(UIMenu(title: L10n.text("Subtitle Delay") + " · " + timing.title, image: MenuIcon.uiImage("clock.arrow.2.circlepath"), children: delay))
+            // The primary file's timing is in Subtitle & Sound Sync (More); the second line keeps its steps.
+            if slot == .secondary {
+                children.append(UIMenu(title: L10n.text("Subtitle Delay") + " · " + timing.title, image: MenuIcon.uiImage("clock.arrow.2.circlepath"), children: delay))
+            }
             let rates = [UIAction(title: L10n.text("As Made"), state: timing.rate == nil ? .on : .off) { _ in external.setTiming(SubtitleTiming(delay: external.timing(in: slot).delay), in: slot) }]
                 + SubtitleTiming.rates.map { rate in
                     UIAction(title: L10n.text("%@ fps", rate.title), state: timing.rate == rate ? .on : .off) { _ in
@@ -2254,9 +2298,17 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         case .noSources:
             items.append(UIAction(title: L10n.text("No subtitle sources are on."), subtitle: L10n.text("Settings › Subtitle Sources"), attributes: [.disabled]) { _ in })
         case .searching, .done:
-            for candidate in external.online.candidates.prefix(12) {
+            // In the viewer's Subtitle Languages, in their order; the rest behind Show All Languages (#6262).
+            let arranged = external.arrangedOnline
+            let listed = external.showsAllLanguages ? Array(arranged.shown.prefix(12)) + arranged.hidden.prefix(12) : Array(arranged.shown.prefix(12))
+            for candidate in listed {
                 let subtitle = ([candidate.detail] + candidate.tags).joined(separator: " · ")
                 items.append(UIAction(title: candidate.title, subtitle: subtitle, state: external.selected(in: slot) == candidate.id ? .on : .off) { _ in external.download(candidate, to: slot) })
+            }
+            if !arranged.hidden.isEmpty, !external.showsAllLanguages {
+                items.append(UIAction(title: L10n.text("Show All Languages (%@)", String(arranged.hidden.count)), image: MenuIcon.uiImage("globe")) { _ in
+                    external.showAllLanguages()
+                })
             }
             if external.onlineState == .searching {
                 items.append(UIAction(title: L10n.text("Searching…"), attributes: [.disabled]) { _ in })
@@ -3090,6 +3142,8 @@ private struct DesktopPlaybackView: View {
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     @State private var showsEpisodes = false
+    /// Subtitle & Sound Sync (`SyncPanel`), over the picture at the top.
+    @State private var showsSync = false
     @State private var showsChannels = false
     /// The live channel's program guide (#4170).
     @State private var showsGuide = false
@@ -3146,7 +3200,7 @@ private struct DesktopPlaybackView: View {
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                     .contextMenu { optionsContextMenu }
                 // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
-                if let mpv = session.mpv { MPVSurface(playback: mpv).allowsHitTesting(false) }
+                if let mpv = session.mpv { MPVSurface(playback: mpv, gravity: picture.gravity).pictureFrame(picture).allowsHitTesting(false) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {
@@ -3196,6 +3250,23 @@ private struct DesktopPlaybackView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
+                // Over the picture, clear of the subtitles at the bottom, which the viewer watches while syncing.
+                Group {
+                    if showsSync && session.error == nil && playingOn == nil {
+                        SyncPanel(session: session) { showsSync = false }
+                            .syncPanelPlacement(top: showsChrome ? 60 : 16)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.snappy(duration: 0.3), value: showsSync)
+                #if DEBUG
+                // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
+                .task {
+                    guard SyncPanel.qaOpenAfter > 0 else { return }
+                    try? await Task.sleep(for: .seconds(SyncPanel.qaOpenAfter))
+                    if !Task.isCancelled, SyncPanel.offered(session) { showsSync = true }
+                }
+                #endif
                 if let error = session.error {
                     ErrorState(title: L10n.text("Can't play this right now"), message: error, details: session.errorDetails ?? "", symbol: session.errorSymbol,
                                retry: { retryCatalogPlayback(session, channel: channel, store: store) },
@@ -3574,14 +3645,14 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
+                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings,
+                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot,
                            asContextMenu: true)
             .equatable()
@@ -3645,6 +3716,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var floats: Bool
     @Binding var showsSkip: Bool
     @Binding var showsSubtitleSettings: Bool
+    @Binding var showsSync: Bool
     @Binding var importsSubtitleFile: Bool
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
@@ -3718,12 +3790,18 @@ private struct DesktopOptionsMenu: View, Equatable {
         // Chinese tracks all read "中文" (#2204).
         MediaAudioMenus(session: session)
         if !session.isLive { PlayerEngineMenu(session: session) }
+        // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
+        if SyncPanel.offered(session) { Button { showsSync = true } label: { Label(L10n.text("Subtitle & Sound Sync"), menuIcon: "arrow.left.and.right") } }
         Menu(L10n.text("Subtitles")) {
             MacSubtitleFiles(session: session, addFile: { subtitleSlot = $0; importsSubtitleFile = true },
                              addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
                              searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
+            if !session.isLive && session.syncSubtitles != .none { Button { showsSync = true } label: { Label(L10n.text("Subtitle & Sound Sync"), menuIcon: "arrow.left.and.right") } }
             Divider()
-            Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+            // Size, place and opacity on the playing video (#6578); More… opens the whole editor.
+            PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+                showsSubtitleSettings = true
+            }
         }
         // The frame on screen, to the Pictures folder at the video's own size (#1342).
         Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }

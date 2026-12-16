@@ -43,7 +43,14 @@ public struct SubtitleDocument: Sendable, Identifiable, Equatable {
         }
         guard !cues.isEmpty else { throw SubtitleLoadError.empty }
         self.id = id; self.name = name; self.data = data; self.encoding = encoding; self.format = format
-        self.language = language.isEmpty ? SubtitleMatch.language(name) : language
+        let named = language.isEmpty ? SubtitleMatch.language(name) : language
+        // Chinese, or nothing said: the text tells Simplified from Traditional, which sources often leave out or get
+        // wrong (#6262).
+        if named.isEmpty || named.hasPrefix("zh"), let script = SubtitleLanguageGuess.script(inText: cues.prefix(400).map(\.text).joined()) {
+            self.language = script
+        } else {
+            self.language = named
+        }
         self.cues = cues
         var latest = Int64.min
         reach = cues.map { latest = max(latest, $0.end); return latest }

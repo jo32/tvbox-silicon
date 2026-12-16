@@ -330,6 +330,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             }
         }
         let first = try await firstSegment()
+        await waitForOpening()
         let output = first.output
         describe(output, duration: first.duration)
         Diagnostics.shared.record(.info, "remux", "\(kind) live open host=\(url.host() ?? "-") video=\(output.video)>\(output.picture) audio=\(output.audio ?? "-") size=\(output.width)x\(output.height) transfer=\(output.transfer) toneMapped=\(output.toneMapped) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
@@ -359,6 +360,21 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             if Date() > deadline { throw TVError.unsupported(L10n.text("The live stream sent no picture.")) }
             await wait(seconds: 1)
         }
+    }
+
+    /// Fewer segments than a live start wants (three, or ten seconds of them) while more are coming. Lock held.
+    private var openingShort: Bool {
+        segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && (!finished || processing != nil)
+    }
+
+    /// Waits here, before the master playlist goes to AVPlayer, for the segments it starts from, so its first media
+    /// playlist request is answered at once. `playlist` held that request instead: for a stream that arrives in real
+    /// time and sends no backlog (an IPTV relay's `/udp/` channel), that took about four seconds, AVPlayer on iOS asked
+    /// again and never loaded the picture's rendition: it waited for ever, sound or not (#6984). Bounded well inside
+    /// `PlaybackRescue.budget`; `playlist` still waits out what is left.
+    private func waitForOpening() async {
+        let deadline = Date().addingTimeInterval(8)
+        while lock.withLock({ openingShort }), Date() < deadline, !Task.isCancelled { await wait(seconds: 1) }
     }
 
     /// Returns when a segment is added or the stream ends, or after `seconds`.
@@ -650,8 +666,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     func playlist(_ track: Int) async -> String? {
         lock.withLock { asked = Date() }
         let deadline = Date().addingTimeInterval(12)
-        while lock.withLock({ segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && (!finished || processing != nil) }),
-              Date() < deadline { await wait(seconds: 1) }
+        while lock.withLock({ openingShort }), Date() < deadline { await wait(seconds: 1) }
         return lock.withLock { () -> String? in
             guard tracks.contains(track), !segments.isEmpty else { return nil }
             let shown = Array(segments.suffix(Self.listed))

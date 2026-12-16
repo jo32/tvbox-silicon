@@ -1671,6 +1671,21 @@
 
 /* Subtitle Style (#547) */
 "Subtitle Delay" = "Subtitle Delay";
+"Subtitle & Sound Sync" = "Subtitle & Sound Sync";
+"No subtitle offset" = "No subtitle offset";
+"No sound offset" = "No sound offset";
+"Subtitles %@ s earlier" = "Subtitles %@ s earlier";
+"Subtitles %@ s later" = "Subtitles %@ s later";
+"Sound %@ s earlier" = "Sound %@ s earlier";
+"Sound %@ s later" = "Sound %@ s later";
+"This Episode Only" = "This Episode Only";
+"All Episodes" = "All Episodes";
+"Applies to this video only." = "Applies to this video only.";
+"Applies to this episode only." = "Applies to this episode only.";
+"Applies to all episodes of %@." = "Applies to all episodes of %@.";
+"Applies to all episodes of this show." = "Applies to all episodes of this show.";
+"Pick the line you just heard." = "Pick the line you just heard.";
+"Lines show up here as the video plays. Use the ruler meanwhile." = "Lines show up here as the video plays. Use the ruler meanwhile.";
 "Timing" = "Timing";
 "In sync" = "In sync";
 "Positive values show subtitles later. Applies to the video playing now." = "Positive values show subtitles later. Applies to the video playing now.";
@@ -1678,7 +1693,7 @@
 "Subtitle Settings" = "Subtitle Settings";
 "Primary Subtitles" = "Primary Subtitles";
 "Primary Subtitle Delay" = "Primary Subtitle Delay";
-"Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu." = "Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu.";
+"Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes." = "Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes.";
 "Playback Adjustments" = "Playback Adjustments";
 "Vertical Offset" = "Vertical Offset";
 "Use Source Position" = "Use Source Position";
@@ -1867,6 +1882,38 @@
 "Forced" = "Forced";
 "SDH" = "SDH";
 "Search Online…" = "Search Online…";
+
+/* Generate Subtitles (#6337, #6380) */
+"Generate Subtitles…" = "Generate Subtitles…";
+"Generate Subtitles" = "Generate Subtitles";
+"Stop Generating" = "Stop Generating";
+"Spoken Language" = "Spoken Language";
+"Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself." = "Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself.";
+"Speech Model" = "Speech Model";
+"SenseVoice Small, on this device" = "SenseVoice Small, on this device";
+"Downloads once: %@" = "Downloads once: %@";
+"Downloads once" = "Downloads once";
+"Downloading… %@ of %@" = "Downloading… %@ of %@";
+"The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once." = "The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once.";
+"Translate into %@" = "Translate into %@";
+"Download and Generate" = "Download and Generate";
+"Generate" = "Generate";
+"Generated Subtitles" = "Generated Subtitles";
+"Generated (%@)" = "Generated (%@)";
+"Loading the speech model…" = "Loading the speech model…";
+"Listening — ready %@ ahead" = "Listening — ready %@ ahead";
+"Done for the whole video." = "Done for the whole video.";
+"Ready %@ ahead" = "Ready %@ ahead";
+"Paused while the app is in the background." = "Paused while the app is in the background.";
+"The speech model isn't on this device yet." = "The speech model isn't on this device yet.";
+"The speech model couldn't be loaded." = "The speech model couldn't be loaded.";
+"The speech model isn't available for download yet." = "The speech model isn't available for download yet.";
+"This video has no sound to listen to." = "This video has no sound to listen to.";
+"Subtitles can't be generated for a live stream." = "Subtitles can't be generated for a live stream.";
+"There isn't enough free memory to listen while this video plays." = "There isn't enough free memory to listen while this video plays.";
+"Delete Speech Model" = "Delete Speech Model";
+"Ready to the end of the video." = "Ready to the end of the video.";
+
 "Search Online" = "Search Online";
 "Settings › Subtitle Sources" = "Settings › Subtitle Sources";
 "Search Again" = "Search Again";
@@ -4136,3 +4183,15 @@
 "Using %@ of %@ in iCloud." = "Using %@ of %@ in iCloud.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.";
 "Turn Off Sources That Sign In" = "Turn Off Sources That Sign In";
+"Full Screen Orientation" = "Full Screen Orientation";
+"Landscape" = "Landscape";
+"Portrait" = "Portrait";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing.";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "With Portrait Playback for Offline Downloads on, downloaded videos always open upright.";
+"Subtitle Languages" = "Subtitle Languages";
+"Shown in Results" = "Shown in Results";
+"Other Languages" = "Other Languages";
+"Show All Languages (%@)" = "Show All Languages (%@)";
+"More…" = "More…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";

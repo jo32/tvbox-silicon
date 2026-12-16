@@ -885,7 +885,7 @@ import CoreAudio
         UngroupedAudio.play(id, in: item)
         audioChoice = UngroupedAudio.playing(item)
         if let id = audioChoice, let choice = audioChoices.first(where: { $0.id == id }) {
-            AudioChoice.remember(choice, for: subtitleScope)
+            AudioChoice.remember(choice, for: subtitleScope, source: trackSource)
         }
     }
 
@@ -1949,8 +1949,9 @@ import CoreAudio
                 for item in self.player.items() { item.textStyleRules = rules }
             }
         }
+        // Settings' Primary Subtitle Delay: the starting point of a show the Sync panel hasn't adjusted.
         delayObserver = NotificationCenter.default.addObserver(forName: SubtitleDelay.changed, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followSubtitleDelay() }
+            MainActor.assumeIsolated { self?.sync.defaultChanged() }
         }
         // The Sleep Timer (#1198): the sound fades and the video pauses; End of Episode holds the next episode back.
         sleepObservers = [
@@ -2050,10 +2051,18 @@ import CoreAudio
         subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
+        // Generate Subtitles listens ahead of wherever playback is, in whichever engine plays (#6337).
+        externalSubtitles.generated.position = { [weak self] in self?.currentSeconds }
+        externalSubtitles.generated.isLive = { [weak self] in self?.isLive ?? true }
         subtitles.mediaSelectionChanged = { [weak self] in self?.mediaTracks.selectionChanged() }
         subtitles.nativeChosen = { [weak self] in self?.externalSubtitles.nativeChosen() }
         subtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
         secondarySubtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
+        sync.external = externalSubtitles
+        sync.changed = { [weak self] commit in
+            self?.followSubtitleDelay()
+            if let self { self.mpv?.setSoundDelay(self.sync.sound, commit: commit) }
+        }
         followSubtitleDelay()
     }
     private var styleObserver: NSObjectProtocol?
@@ -2115,20 +2124,24 @@ import CoreAudio
     @ObservationIgnored private var delayObserver: NSObjectProtocol?
     /// Shows delayed subtitle lines at the player's clock (`SubtitleCues.advance`), only while a delay is set.
     @ObservationIgnored private var subtitleTimeObserver: Any?
-    /// Delayed subtitles (#599) reach the screen on a quarter-second clock rather than on the once-a-second sample.
-    /// A subtitle file the app shows itself (#576) has a twentieth-of-a-second one, so its lines are on time to a
-    /// frame or so. Otherwise the lines go up as AVPlayer hands them over, so no clock runs: it would only wake the
-    /// main thread.
+    /// Subtitles moved earlier or later (#599, #6030) reach the screen on a tenth-of-a-second clock rather than on the
+    /// once-a-second sample: the Sync panel moves them a tenth at a time. A subtitle file the app shows itself (#576)
+    /// has a twentieth-of-a-second one, so its lines are on time to a frame or so. Otherwise the lines go up as AVPlayer
+    /// hands them over, so no clock runs: it would only wake the main thread.
     private func followSubtitleDelay() {
+        let delay = sync.subtitles
         if let mpv {
             // mpv draws the file's own subtitles with their delay; lines the app draws (a file beside the video)
             // follow its clock, and the file's own are off while one of those shows.
-            mpv.setSubtitleDelay(SubtitleDelay.load())
+            mpv.setSubtitleDelay(delay)
             mpv.subtitleClock = subtitles.needsClock || secondarySubtitles.needsClock
                 ? { [weak self] time in self?.subtitles.advance(to: time) } : nil
             if externalSubtitles.selected != nil, mpv.selectedSubtitle != nil { mpv.selectSubtitle(nil) }
         }
-        let interval: Double? = subtitles.needsClock ? 0.05 : SubtitleDelay.load() > 0 ? 0.25 : nil
+        // AVPlayer's own lines: early ones are handed over ahead of their time, and while the Sync panel is open the
+        // lines to come are too, for its list.
+        subtitles.setDelay(mpv == nil ? delay : 0, lookAhead: mpv == nil && sync.panelOpen ? 10 : 0)
+        let interval: Double? = subtitles.needsClock ? 0.05 : subtitles.delay != 0 || subtitles.ahead > 0 ? 0.1 : nil
         guard interval != subtitleClockInterval else { return }
         if let observer = subtitleTimeObserver { player.removeTimeObserver(observer); subtitleTimeObserver = nil }
         subtitleClockInterval = interval
@@ -2140,6 +2153,8 @@ import CoreAudio
     @ObservationIgnored private var subtitleClockInterval: Double?
     let mediaTracks = MediaTracks()
     @ObservationIgnored private var subtitleScope: String?
+    /// The source the video plays from, as subtitle and audio picks are remembered for it (#6818).
+    @ObservationIgnored private(set) var trackSource: String?
 
     private static func subtitleScope(for channel: Channel) -> String? {
         if let scope = channel.historyContext?.id ?? channel.skipScope { return scope }
@@ -2157,7 +2172,7 @@ import CoreAudio
         guard item.currentMediaSelection.selectedMediaOption(in: group) != option else { return }
         let description = tracks.options.firstIndex(of: option).map { tracks.descriptions[$0] }
         mediaTracks.select(option, in: tracks)
-        AudioChoice.remember(description, for: subtitleScope)
+        AudioChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
     /// A menu action, including one from AVKit's tvOS delegate. Automatic selections never write a preference.
@@ -2165,7 +2180,7 @@ import CoreAudio
         if let audio = mediaTracks.audio, audio.group == group {
             // AVKit has already switched; only remember the viewer's pick (#2184).
             if let option, let index = audio.options.firstIndex(of: option) {
-                AudioChoice.remember(audio.descriptions[index], for: subtitleScope)
+                AudioChoice.remember(audio.descriptions[index], for: subtitleScope, source: trackSource)
             }
             mediaTracks.selectionChanged()
             return
@@ -2181,12 +2196,12 @@ import CoreAudio
         }
         if item.currentMediaSelection.selectedMediaOption(in: group) != option { mediaTracks.select(option, in: tracks) }
         externalSubtitles.nativeChosen()
-        SubtitleChoice.remember(description, for: subtitleScope)
+        SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
     /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
-    private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?) -> Bool {
-        guard let preference = SubtitleChoice.preference(for: scope) else { return false }
+    private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?, source: String?) -> Bool {
+        guard let preference = SubtitleChoice.preference(for: scope, source: source) else { return false }
         let option: AVMediaSelectionOption?
         switch preference {
         case .off:
@@ -2204,8 +2219,8 @@ import CoreAudio
     }
 
     /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
-    private func restoreAudioChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?) -> Bool {
-        guard let choice = AudioChoice.preference(for: scope) else { return false }
+    private func restoreAudioChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?, source: String?) -> Bool {
+        guard let choice = AudioChoice.preference(for: scope, source: source) else { return false }
         guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
         let option = tracks.options[index]
         // Not a dub nothing here decodes (TrueHD in an MP4): that one would play silence (`PlayableSound`).
@@ -2218,8 +2233,8 @@ import CoreAudio
 
     /// The remembered dub of a file whose tracks AVFoundation offers no choice between. Only the viewer can change
     /// the remembered choice; `audioChoice` follows only the item playing, not one queued for later.
-    private func restoreUngroupedAudioChoice(_ item: AVPlayerItem, choices: [UngroupedAudio.Choice], scope: String?) -> Bool {
-        guard let choice = AudioChoice.preference(for: scope), let id = choice.match(choices, in: scope) else { return false }
+    private func restoreUngroupedAudioChoice(_ item: AVPlayerItem, choices: [UngroupedAudio.Choice], scope: String?, source: String?) -> Bool {
+        guard let choice = AudioChoice.preference(for: scope, source: source), let id = choice.match(choices, in: scope) else { return false }
         guard UngroupedAudio.playing(item) != id else { return true }
         UngroupedAudio.play(id, in: item)
         if item === self.item { audioChoice = id }
@@ -2228,6 +2243,8 @@ import CoreAudio
 
     /// Subtitle files beside the video, or added while it plays, that the app shows itself (#576).
     let externalSubtitles = ExternalSubtitles()
+    /// The episode's subtitle and sound sync, kept per show (`PlaybackSync`, #6030, #6819, #6620).
+    let sync = PlaybackSync()
     /// The subtitle lines the player's overlay draws (`SubtitleOverlay`).
     let subtitles = SubtitleCues()
     /// Shares the player's clock while keeping the second subtitle's source and timing independent.
@@ -2252,13 +2269,13 @@ import CoreAudio
         guard let id else {
             externalSubtitles.select(nil, in: .secondary)
             // Off is a choice too, remembered for this title as the main subtitle's is (#4168).
-            SubtitleChoice.remember(nil, for: subtitleScope, key: SubtitleChoice.secondaryKey)
+            SubtitleChoice.remember(nil, for: subtitleScope, source: trackSource, key: SubtitleChoice.secondaryKey)
             return
         }
         guard let track = secondarySubtitleTracks.first(where: { $0.id == id }) else { return }
         externalSubtitles.select(nil, in: .secondary)
         secondarySubtitles.showSecondaryTrack(track, timing: externalSubtitles.secondaryTiming, at: player.currentTime().seconds)
-        SubtitleChoice.remember(secondaryDescription(track), for: subtitleScope, key: SubtitleChoice.secondaryKey)
+        SubtitleChoice.remember(secondaryDescription(track), for: subtitleScope, source: trackSource, key: SubtitleChoice.secondaryKey)
     }
 
     /// A secondary track as the remembered-choice record sees it: its own name, and the language the legible
@@ -2275,7 +2292,7 @@ import CoreAudio
     /// viewer's to pick again. Nothing is restored over a choice already made for this episode.
     private func restoreSecondarySubtitleChoice(scope: String?) {
         guard secondarySubtitleTrack == nil, externalSubtitles.secondarySelected == nil,
-              case .track(let choice) = SubtitleChoice.preference(for: scope, key: SubtitleChoice.secondaryKey)
+              case .track(let choice) = SubtitleChoice.preference(for: scope, source: trackSource, key: SubtitleChoice.secondaryKey)
         else { return }
         let tracks = secondarySubtitleTracks
         let picked = tracks.first { $0.name == choice.name || $0.title == choice.name }
@@ -3175,7 +3192,7 @@ import CoreAudio
                 Diagnostics.shared.record(.info, "player", "ungrouped audio tracks arrived late; playing one")
             }
             self.audioChoices = choices
-            if !choices.isEmpty { _ = self.restoreUngroupedAudioChoice(item, choices: choices, scope: self.subtitleScope) }
+            if !choices.isEmpty { _ = self.restoreUngroupedAudioChoice(item, choices: choices, scope: self.subtitleScope, source: self.trackSource) }
             // Tracks that came after the sound was checked: one that decodes, not a remembered dub that doesn't.
             if UngroupedAudio.playDecodable(item, avoiding: self.ungroupedUnplayable) {
                 Diagnostics.shared.record(.info, "player", "audio track that decodes chosen")
@@ -3187,7 +3204,7 @@ import CoreAudio
                 guard let self, self.item === item else { return }
                 await self.mediaTracks.load(item)
                 guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
-                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
+                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
                     self.externalSubtitles.nativeChosen()
                 }
                 self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
@@ -3280,12 +3297,12 @@ import CoreAudio
                         await self.mediaTracks.load(item)
                         guard self.generation == activeGeneration, self.item === item else { return }
                         if !self.externalSubtitles.manuallyChoseFile,
-                           self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope) {
+                           self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
                             self.externalSubtitles.nativeChosen()
                         }
                         self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
                         if self.audioChoices.isEmpty, UngroupedAudio.trackIDs(item).count <= (self.mediaTracks.audio?.options.count ?? 0) {
-                            _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope)
+                            _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope, source: self.trackSource)
                         }
                     }
                     self.checkingPicture = Self.repackagable(url)
@@ -3569,6 +3586,7 @@ import CoreAudio
                 "requestedResumePosition": requestedResumePosition ?? 0, "restoredPosition": restoredPosition ?? 0,
                 "audioTracks": mediaTracks.audio.map { group in group.options.map(group.name) } ?? [],
                 "audioSelected": mediaTracks.audio.flatMap { group in mediaTracks.selected(in: group).map(group.name) } ?? "",
+                "subtitleSelected": mediaTracks.legible.flatMap { group in mediaTracks.selected(in: group).map(group.name) } ?? "",
                 "ungroupedAudio": audioChoices.count]
             // `-qaAudioTrack <n>`: the nth option of the Audio menu, chosen once it is there, as the menu would but
             // without remembering it (that writes a preference the user's own copy of the app reads).
@@ -3659,9 +3677,10 @@ import CoreAudio
         externalSubtitles.stop()
         subtitles.follow(nil)
         mediaTracks.follow(nil)
-        subtitleScope = nil
+        subtitleScope = nil; trackSource = nil
         historyContext = nil; pendingResume = nil; restoringPosition = false; exactResume = false
         checkingSegmentsActive = false; repackagingSegments = false
+        sync.end()
         requestedResumePosition = nil; restoredPosition = nil
         skipScope = nil; skipSettings = EpisodeSkipSettings(); skipPass = EpisodeSkipPass()
         skipNotice = nil; introNoticeUntil = nil; introNoticeScope = nil
@@ -3815,7 +3834,9 @@ import CoreAudio
         pendingResume = channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
         subtitleScope = Self.subtitleScope(for: channel)
+        trackSource = channel.historyContext?.trackChoiceSource
         skipScope = channel.skipScope
+        sync.begin(scope: subtitleScope, showName: channel.historyContext?.videoName)
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
         #if DEBUG
         // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
@@ -4337,15 +4358,15 @@ extension PlaybackSession {
                         Task { [weak self] in
                             let tracks = await MediaTracks.subtitleGroup(queued)
                             guard let self, self.upcoming?.item === queued else { return }
-                            _ = self.restoreSubtitleChoice(queued, tracks: tracks, scope: Self.subtitleScope(for: next))
+                            _ = self.restoreSubtitleChoice(queued, tracks: tracks, scope: Self.subtitleScope(for: next), source: next.historyContext?.trackChoiceSource)
                             // Our own picker's tracks when the file has them, else its selection group's.
                             let choices = await UngroupedAudio.choices(queued)
                             if !choices.isEmpty {
                                 if self.upcoming?.item === queued {
-                                    _ = self.restoreUngroupedAudioChoice(queued, choices: choices, scope: Self.subtitleScope(for: next))
+                                    _ = self.restoreUngroupedAudioChoice(queued, choices: choices, scope: Self.subtitleScope(for: next), source: next.historyContext?.trackChoiceSource)
                                 }
                             } else if let audio = await MediaTracks.audioGroup(queued), self.upcoming?.item === queued {
-                                _ = self.restoreAudioChoice(queued, tracks: audio, scope: Self.subtitleScope(for: next))
+                                _ = self.restoreAudioChoice(queued, tracks: audio, scope: Self.subtitleScope(for: next), source: next.historyContext?.trackChoiceSource)
                             }
                             // A dub that decodes, before it plays; one with no such sound is repackaged once it plays.
                             if self.upcoming?.item === queued { _ = await PlayableSound.check(queued) }
@@ -5031,7 +5052,7 @@ extension PlaybackSession {
     func chooseMPVAudio(_ id: Int) {
         guard let mpv, let track = mpv.audioTracks.first(where: { $0.id == id }), mpv.selectedAudio != id else { return }
         mpv.selectAudio(id)
-        AudioChoice.remember(track.label, for: subtitleScope)
+        AudioChoice.remember(track.label, for: subtitleScope, source: trackSource)
     }
 
     /// Shows the file's subtitle track `id` in mpv (nil: Off), in place of any subtitle file, remembered.
@@ -5041,7 +5062,7 @@ extension PlaybackSession {
         guard id == nil || track != nil else { return }
         if mpv.selectedSubtitle != id { mpv.selectSubtitle(id) }
         externalSubtitles.nativeChosen()
-        SubtitleChoice.remember(track?.label, for: subtitleScope)
+        SubtitleChoice.remember(track?.label, for: subtitleScope, source: trackSource)
     }
 
     /// The remembered audio and subtitle picks, put back once the file's tracks are known; mpv's own choice (the
@@ -5050,7 +5071,7 @@ extension PlaybackSession {
         let scope = subtitleScope
         let audio = mpv.audioTracks
         var restored: [String] = []
-        if audio.count > 1, let choice = AudioChoice.preference(for: scope),
+        if audio.count > 1, let choice = AudioChoice.preference(for: scope, source: trackSource),
            let index = choice.match(audio.map(\.label), in: scope) {
             mpv.selectAudio(audio[index].id)
             restored.append("audio=\(audio[index].id)")
@@ -5059,7 +5080,7 @@ extension PlaybackSession {
         if externalSubtitles.selected != nil {
             mpv.selectSubtitle(nil)
             restored.append("subtitle=file")
-        } else if let preference = SubtitleChoice.preference(for: scope) {
+        } else if let preference = SubtitleChoice.preference(for: scope, source: trackSource) {
             switch preference {
             case .off:
                 mpv.selectSubtitle(nil)
@@ -5118,6 +5139,7 @@ extension PlaybackSession {
             #endif
         }
         followSubtitleDelay()
+        playback.setSoundDelay(sync.sound, commit: true)
         #if os(tvOS)
         standInForMPV(playback, generation: active)
         #endif

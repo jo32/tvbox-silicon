@@ -373,16 +373,21 @@ import TVCore
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
-        list.append(flag("watch_page_auto_play", WatchPage.autoPlayKey, "Play Automatically", page: videoPage, standard: true,
-                         anchor: "playback", available: { _ in phone }))
-        list.append(flag("watch_page_auto_play_series", WatchPage.autoPlaySeriesKey, "Play Series Automatically", page: videoPage, standard: false,
-                         anchor: "playback", available: { _ in phone }))
+        list.append(texts("full_screen_orientation", FullScreenOrientation.key, "Full Screen Orientation", page: playback,
+                          standard: FullScreenOrientation.standard.rawValue,
+                          choices: { FullScreenOrientation.allCases.map { ($0.rawValue, $0.title) } }, anchor: "playback",
+                          keywords: ["portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏"], available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone }))
         list.append(flag("downloads_portrait_playback", DownloadPortraitPlayback.key, "Portrait Playback for Offline Downloads",
                          page: playback, standard: false, anchor: "playback",
                          keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"], available: { _ in phone }))
         #endif
+        // Every platform's video page (#6671): on by default on iPhone and iPad, off on the Mac and Apple TV.
+        list.append(flag("watch_page_auto_play", PageAutoPlay.key, "Play Automatically", page: videoPage, standard: PageAutoPlay.standard,
+                         anchor: "playback"))
+        list.append(flag("watch_page_auto_play_series", PageAutoPlay.seriesKey, "Play Series Automatically", page: videoPage,
+                         standard: PageAutoPlay.seriesStandard, anchor: "playback"))
         #if os(macOS)
         list.append(texts("player_window_size", MacPlayerWindowSize.key, "Default Window Size", page: playback,
                           standard: MacPlayerWindowSize.keep.rawValue, choices: { MacPlayerWindowSize.allCases.map { ($0.rawValue, $0.title) } },
