@@ -103,6 +103,15 @@ import Testing
         #expect(SubtitleMatch.episode("EP03.chs.ass") == e(1, 3))
         #expect(SubtitleMatch.episode("05.mp4") == e(1, 5))
         #expect(SubtitleMatch.episode("Movie.2019.1080p.DDP5.1.H.264.mkv") == nil)
+        // A Chinese name's season counts: `第2季第3集` is S02E03, in digits or Chinese numerals.
+        #expect(SubtitleMatch.episode("第2季第3集") == e(2, 3))
+        #expect(SubtitleMatch.episode("庆余年 第2季 第12集.mp4") == e(2, 12))
+        #expect(SubtitleMatch.episode("第二季第三集") == e(2, 3))
+        #expect(SubtitleMatch.episode("第二十一季第5集") == e(21, 5))
+        #expect(SubtitleMatch.episode("第2季") == nil)
+        let subs = ["Show.S01E03.chs.srt", "Show.S02E03.chs.srt"]
+            .map { ExternalSubtitle(name: $0, url: URL(string: "https://drive.example/\($0)")!) }
+        #expect(SubtitleMatch.candidates(subs, video: "第2季第3集").map(\.name) == ["Show.S02E03.chs.srt"])
     }
 
     @Test func leavesOtherEpisodesOut() {

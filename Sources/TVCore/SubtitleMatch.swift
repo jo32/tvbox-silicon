@@ -24,20 +24,48 @@ public enum SubtitleMatch {
         }.map(\.offset)
     }
 
-    /// Season and episode a file or title names: `S01E02`, `1x02`, `EP02`, `第2集`, `[02]` or ` - 02 `.
+    /// Season and episode a file or title names: `S01E02`, `1x02`, `EP02`, `第2季第3集`, `[02]` or ` - 02 `.
     /// A season-less name counts as season 1.
     public static func episode(_ name: String) -> Episode? {
         let text = stripExtension(name)
         if let match = text.firstMatch(of: /(?i)s(\d{1,2})[ ._-]?e(\d{1,4})/) { return Episode(Int(match.1), Int(match.2)) }
         if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(\d{1,2})x(\d{2,3})(?![0-9])/) { return Episode(Int(match.1), Int(match.2)) }
         if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(?:ep|e)[ ._-]?(\d{1,4})(?![0-9])/) { return Episode(1, Int(match.1)) }
-        if let match = text.firstMatch(of: /第\s*(\d{1,4})\s*[集话話回]/) { return Episode(1, Int(match.1)) }
+        if let match = text.firstMatch(of: /第\s*(\d{1,4}|[零一二两三四五六七八九十百]{1,4})\s*[集话話回]/) {
+            // `第2季第3集` names its season too; without it the episode counted as season 1 and
+            // its `S02E03` subtitles were left out as another episode's.
+            let season = text.firstMatch(of: /第\s*(\d{1,2}|[零一二两三四五六七八九十百]{1,4})\s*季/)
+                .flatMap { number(String($0.1)) } ?? 1
+            return Episode(season, number(String(match.1)))
+        }
         if let match = text.wholeMatch(of: /\s*(\d{1,3})\s*/) { return Episode(1, Int(match.1)) }
         // A two- or three-digit number in brackets or between separators (anime releases), never a codec, a year or a
         // resolution; one digit alone is too often a sound format's (5.1).
         if let match = text.firstMatch(of: /(?:^|[\[\s._\-【])(\d{2,3})(?:v\d)?(?:[\]\s._\-】]|$)/), let number = Int(match.1),
            ![264, 265, 480, 576, 720].contains(number), !text.contains("\(number)p") { return Episode(1, number) }
         return nil
+    }
+
+    /// A season or episode number as a Chinese name writes it: digits, or Chinese numerals
+    /// (`第二十一季` is season 21).
+    private static func number(_ text: String) -> Int? {
+        if let value = Int(text) { return value }
+        let digits: [Character: Int] = ["零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+                                        "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
+        let units: [Character: Int] = ["十": 10, "百": 100]
+        var total = 0, pending: Int?
+        for character in text {
+            if let digit = digits[character] {
+                pending = digit
+            } else if let unit = units[character] {
+                total += (pending ?? 1) * unit
+                pending = nil
+            } else {
+                return nil
+            }
+        }
+        if let pending { total += pending }
+        return total > 0 ? total : nil
     }
 
     public struct Episode: Hashable, Sendable {
