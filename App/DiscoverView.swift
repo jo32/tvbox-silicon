@@ -98,7 +98,9 @@ import TVCore
         defer { popularLoading = false }
         await restore()
         let outcome = await answers.refresh(key(List.popular), freshFor: popular.isEmpty ? 0 : freshFor, force: force) {
-            let list = try await Audience.popular(reload: force)
+            // Past the device's HTTP cache every time: the accounts site's edge stretches these answers' max-age to
+            // 4 hours on a cache hit, and the list kept here already covers the time in between.
+            let list = try await Audience.popular(reload: true)
             return await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
         }
         if case .fetched(let found) = outcome, !Task.isCancelled { popular = found }
@@ -115,7 +117,8 @@ import TVCore
         defer { commentedLoading = false }
         await restore()
         let outcome = await answers.refresh(key(List.commented), freshFor: commented.isEmpty ? 0 : freshFor, force: force) {
-            let list = try await Audience.commented(reload: force)
+            // Past the device's HTTP cache, as Popular's (above).
+            let list = try await Audience.commented(reload: true)
             let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
             let found = await Self.items(entries.compactMap { $0.title })
             return zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } }
