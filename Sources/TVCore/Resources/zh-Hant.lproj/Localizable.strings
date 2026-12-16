@@ -4136,3 +4136,8 @@
 "Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";
 "Turn Off Sources That Sign In" = "關閉需要登入的書源";
+"Full Screen Orientation" = "全螢幕方向";
+"Landscape" = "橫向";
+"Portrait" = "直向";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "影片全螢幕時的方向。「自動」會讓橫向影片橫向播放，直向影片（如短劇）保持直向。播放器的旋轉按鈕仍可旋轉正在播放的影片。";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "開啟「離線快取直向播放」後，已下載的影片一律以直向開啟。";

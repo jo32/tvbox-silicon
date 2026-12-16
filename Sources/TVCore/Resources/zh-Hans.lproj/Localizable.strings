@@ -4136,3 +4136,8 @@
 "Using %@ of %@ in iCloud." = "iCloud 已用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下文件未通过 iCloud 同步（超出剩余空间，或不是文本文件）：%@。在其他设备上请改用网址添加。";
 "Turn Off Sources That Sign In" = "关闭需要登录的书源";
+"Full Screen Orientation" = "全屏方向";
+"Landscape" = "横屏";
+"Portrait" = "竖屏";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "视频全屏时的方向。“自动”会让横向视频横屏播放，竖向视频（如短剧）保持竖屏。播放器的旋转按钮仍可旋转正在播放的视频。";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "打开“离线缓存竖屏播放”后，已下载的视频总是以竖屏打开。";
