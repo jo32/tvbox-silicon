@@ -146,16 +146,25 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
 }
 
 @Test func identicalRepeatInsideOneSubscriptionAppearsOnce() throws {
-    let a = try subscription(["sites": [
-        site("x", "First", type: 1, api: "https://api.example/vod"),
-        site("x", "Again", type: 1, api: "https://api.example/vod"),
-        site("y", "Other Key", type: 1, api: "https://api.example/vod"),
-    ]], origin: first)
-    let merged = try #require(Subscription.merge([a]))
+    // Built directly: Subscription.parse already drops a repeated key, so only a
+    // subscription assembled another way can carry both copies into the merge.
+    func copy(_ key: String, _ name: String, type: Int = 1, api: String = "https://api.example/vod",
+              ext: JSONValue? = nil) -> Site {
+        var raw: [String: JSONValue] = ["key": .string(key)]
+        if let ext { raw["ext"] = ext }
+        return Site(key: key, name: name, type: type, api: api, raw: raw)
+    }
+    func part(_ sites: [Site]) -> Subscription {
+        Subscription(origin: first, importedAt: Date(), sites: sites, lives: [], raw: [:])
+    }
+    let merged = try #require(Subscription.merge([part([
+        copy("x", "First"), copy("x", "Again"), copy("y", "Other Key"),
+    ])]))
     #expect(merged.sites.map(\.name) == ["First", "Other Key"])
     // Same key but a different ext runs differently, so both stay.
-    var one = site("x", "One", type: 3, api: "csp_Emby"); one["ext"] = ["server": "https://a.example"]
-    var two = site("x", "Two", type: 3, api: "csp_Emby"); two["ext"] = ["server": "https://b.example"]
-    let servers = try subscription(["sites": [one, two]], origin: first)
+    let servers = part([
+        copy("x", "One", type: 3, api: "csp_Emby", ext: .object(["server": .string("https://a.example")])),
+        copy("x", "Two", type: 3, api: "csp_Emby", ext: .object(["server": .string("https://b.example")])),
+    ])
     #expect(try #require(Subscription.merge([servers])).sites.count == 2)
 }
