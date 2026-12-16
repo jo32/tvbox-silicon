@@ -6,7 +6,8 @@ import { perform } from './device/scripthttp.mjs';
 import { VeneraCaller } from './device/venera.mjs';
 
 const text = value => value == null ? '' : String(value);
-const first = value => Array.isArray(value) ? value[0] : value;
+// The app's desktop browser agent for comic requests (MangaHTTP.userAgent), when the source names none.
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 
 function comicsIn(value, seen = new Set()) {
     if (!value || typeof value !== 'object') return [];
@@ -22,14 +23,15 @@ function comicsIn(value, seen = new Set()) {
     return out;
 }
 
-function chapterIds(value) {
-    if (Array.isArray(value)) return value.map(chapter => text(chapter?.id ?? chapter)).filter(Boolean);
-    if (value && typeof value === 'object') {
-        const values = Object.values(value);
-        return values.flatMap(entry => Array.isArray(entry) ? entry.map(chapter => text(chapter?.id ?? chapter)) : [text(entry?.id ?? entry)]).filter(Boolean);
-    }
-    return [];
+// Chapter ids in the app's reading (MangaDetails.init): a chapter's id is its *key* and its title the value, either
+// flat ({id: title}) or grouped ({group: {id: title}}). Anything else has no chapters: a one-shot comic.
+export function chapterIds(value) {
+    if (!isMap(value)) return [];
+    const flat = [], grouped = [];
+    for (const [key, entry] of Object.entries(value)) isMap(entry) ? grouped.push(...Object.keys(entry)) : flat.push(key);
+    return flat.length ? flat : grouped;
 }
+const isMap = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 async function stage(record, name, work) {
     const started = Date.now();
@@ -104,16 +106,18 @@ export async function checkComicSource(site, context, { onStage } = {}) {
             const value = answer.result && typeof answer.result === 'object' ? answer.result : {};
             chapterList = chapterIds(value.chapters);
             if (!text(value.title)) throw new Error('loadInfo returned no title');
-            if (!chapterList.length) throw new Error('loadInfo returned no chapters');
-            onStage?.('info', `${value.title}: ${chapterList.length} chapters`);
+            onStage?.('info', `${value.title}: ${chapterList.length ? `${chapterList.length} chapters` : 'no chapters (a one-shot comic)'}`);
             return { title: text(value.title), chapters: chapterList.length };
         });
 
         await stage(record, 'ep', async () => {
-            const answer = await caller.callPath('comic.loadEp', [comic.id, chapterList[0]]);
-            const url = text(first(answer.result));
-            if (!url) throw new Error('loadEp returned no image');
-            const probe = await probeImage(url);
+            // As MangaRuntime.pages: the chapter's id, or null for a one-shot comic; the answer is { images: [address] }.
+            const chapter = chapterList[0] ?? null;
+            const answer = await caller.callPath('comic.loadEp', [comic.id, chapter]);
+            const images = answer.result?.images;
+            const url = Array.isArray(images) ? images.find(image => typeof image === 'string' && image) : undefined;
+            if (!url) throw new Error('loadEp returned no pages (the app reads { images: [address, ...] })');
+            const probe = await probeImage(url, caller, comic.id, chapter);
             onStage?.('ep', `${url.slice(0, 80)} · ${probe.media ?? probe.error}`);
             if (probe.error) throw new Error(probe.error);
             return { url: url.slice(0, 200), media: probe.media };
@@ -143,16 +147,35 @@ export async function checkComicSource(site, context, { onStage } = {}) {
     return record;
 }
 
-async function probeImage(url) {
-    if (!/^https?:\/\//i.test(url)) return { media: `non-HTTP image ${url.slice(0, 40)}` };
+// One page as MangaImages.download fetches it: the address, headers and body the source's onImageLoad asks for, its
+// onLoadFailed retry, and its onResponse (decryption) on the bytes. `modifyImage` needs the app's image decoder.
+async function probeImage(url, caller, comicId, chapter) {
+    let config = null;
     try {
-        const answer = JSON.parse(await perform(JSON.stringify({ url, binary: true, timeout: 15000 })));
-        if (answer.code < 200 || answer.code >= 300) return { error: `image HTTP ${answer.code}` };
-        const bytes = Buffer.from(answer.base64 ?? '', 'base64');
+        if (caller.describe()?.comic?.imageConfig) config = await caller.invoke(`__venera.imageConfig("image", ${JSON.stringify(url)}, ${JSON.stringify(comicId)}, ${JSON.stringify(chapter)})`);
+        const target = text(config?.url ?? url);
+        if (!/^https?:\/\//i.test(target)) return { media: `non-HTTP image ${target.slice(0, 40)}` };
+        let answer = await fetchImage({ url: target, method: config?.method, headers: config?.headers, bodyBase64: config?.body ?? undefined });
+        if (!succeeded(answer) && config?.onLoadFailed) {
+            const retry = await caller.invoke(`__venera.onLoadFailed(${config.id})`);
+            if (retry?.url) answer = await fetchImage({ url: text(retry.url), headers: retry.headers });
+        }
+        if (!succeeded(answer)) return { error: answer.failed || `image HTTP ${answer.code}` };
+        let base64 = answer.base64 ?? '';
+        if (config?.onResponse) base64 = text(await caller.invoke(`__venera.onResponse(${config.id}, ${JSON.stringify(base64)})`));
+        const bytes = Buffer.from(base64, 'base64');
         const type = text(answer.headers?.['content-type']);
         const magic = bytes.subarray(0, 12).toString('hex');
         const looksImage = /^image\//i.test(type) || /^(ffd8ff|89504e470d0a1a0a|47494638|52494646)/i.test(magic);
         if (!looksImage) return { error: `image is not image bytes (content-type ${type || 'none'}, first bytes ${magic.slice(0, 20)})` };
         return { media: `${type || 'image'} ${bytes.length} bytes · ${magic.slice(0, 12)}` };
     } catch (error) { return { error: `image probe failed: ${error.message}` }; }
+    finally { if (config) await caller.invoke(`__venera.release(${config.id})`, 5).catch(() => { }); }
+}
+
+const succeeded = answer => answer.code >= 200 && answer.code < 300;
+async function fetchImage(request) {
+    const headers = { ...request.headers };
+    if (!Object.keys(headers).some(name => name.toLowerCase() === 'user-agent')) headers['User-Agent'] = USER_AGENT;
+    return JSON.parse(await perform(JSON.stringify({ ...request, headers, binary: true, timeout: 15000 })));
 }
