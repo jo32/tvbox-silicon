@@ -100,8 +100,8 @@ scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
 ## Venera comic sources
 
 A source starting with `class X extends ComicSource` is detected before it is run as a TVBox spider. The CLI loads
-the app's `assets://venera/prelude.js`, evaluates `init.js` as a global script and eval's the source — the same path
-as MangaRuntime on iPhone — so ESM `export`, Node-only APIs and codecs that the app cannot answer fail before the
+the app's `assets://tvbox/prelude.js` and `assets://venera/prelude.js`, evaluates `init.js` as a global script and
+eval's the source — the same path as MangaRuntime on iPhone — so ESM `export`, Node-only APIs and codecs that the app cannot answer fail before the
 source is installed.
 
 ```sh
@@ -111,8 +111,9 @@ yingxia run my-comic.js call comic.loadEp <comic id> <ep id> --device iphone
 yingxia lint my-comic.js                        # flags ESM export/import and iPhone-only JS APIs
 ```
 
-`check` probes the first image URL: its HTTP status, content type and first bytes are reported, so a page that
-answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
+`check` opens the first chapter by its id (a comic without chapters as a one-shot, `loadEp(id, null)`) and requests the
+first of `loadEp`'s `images` the way the app does, with the source's `onImageLoad` and `onResponse`: its HTTP
+status, content type and first bytes are reported, so a page that answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
 sources: `init`, `explore [index]`, `category <name> [param]`, `info <id>`, `ep <comic id> <ep id>`, `settings`.
 
 ## Devices: what will happen on iPhone
