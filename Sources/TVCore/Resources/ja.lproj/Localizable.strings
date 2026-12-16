@@ -4136,6 +4136,11 @@
 "Using %@ of %@ in iCloud." = "iCloud の使用量：%@ / %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "次のファイルは iCloud で同期されません（残りの容量を超えているか、テキストファイルではありません）：%@。ほかのデバイスでは Web アドレスで追加してください。";
 "Turn Off Sources That Sign In" = "ログインが必要なソースをオフにする";
+"Full Screen Orientation" = "フルスクリーンの向き";
+"Landscape" = "横向き";
+"Portrait" = "縦向き";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "フルスクリーン時の動画の向きです。「自動」では横長の動画は横向きに、縦長の動画（ショートドラマなど）は縦向きのまま表示します。プレーヤーの回転ボタンで再生中の動画を回転することもできます。";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "「オフライン保存した動画を縦向きで再生」がオンのときは、ダウンロードした動画は常に縦向きで開きます。";
 "Subtitle Languages" = "字幕の言語";
 "Shown in Results" = "表示する言語";
 "Other Languages" = "その他の言語";

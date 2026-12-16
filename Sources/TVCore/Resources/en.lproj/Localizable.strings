@@ -4136,6 +4136,11 @@
 "Using %@ of %@ in iCloud." = "Using %@ of %@ in iCloud.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.";
 "Turn Off Sources That Sign In" = "Turn Off Sources That Sign In";
+"Full Screen Orientation" = "Full Screen Orientation";
+"Landscape" = "Landscape";
+"Portrait" = "Portrait";
+"Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing.";
+"With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "With Portrait Playback for Offline Downloads on, downloaded videos always open upright.";
 "Subtitle Languages" = "Subtitle Languages";
 "Shown in Results" = "Shown in Results";
 "Other Languages" = "Other Languages";

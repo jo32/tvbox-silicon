@@ -373,13 +373,21 @@ struct MobilePlayerView: View {
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil)
         .animation(waiting?.starting == true ? .easeInOut(duration: 0.4) : nil, value: waiting?.starting)
+        // A player of its own screen turns once, when its picture's size is known: a download to its picture's shape, as
+        // before, and with Settings' Full Screen Orientation on Landscape or Portrait (#6813) any video that way.
+        // Portrait Playback for Offline Downloads has turned a download upright already; the rotate button, once
+        // pressed, decides for the rest of the player.
         .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
-            guard !decidedCacheOrientation, layout == .screen, channel.url.scheme == DownloadLibrary.scheme,
+            let orientation = FullScreenOrientation.current()
+            let download = channel.url.scheme == DownloadLibrary.scheme
+            guard !decidedCacheOrientation, layout == .screen, download || orientation != .automatic,
                   !DownloadPortraitPlayback.startsPortrait(for: channel.url),
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact,
                   size.width > 0, size.height > 0 else { return }
             decidedCacheOrientation = true
-            if size.width != size.height { PlayerOrientation.set(landscape: size.width > size.height) }
+            if let landscape = orientation.screenPlayerLandscape(pictureSize: size, download: download) {
+                PlayerOrientation.set(landscape: landscape)
+            }
         }
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
