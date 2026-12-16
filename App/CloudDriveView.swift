@@ -690,6 +690,7 @@ struct DriveTVSignInGroup: View {
                     }
                     if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
                 }
+                .id("cloud.originalQuality") // `-qaScrollTo cloud.originalQuality`
             }
         }
         .driveTVSignIn($signIn) { revision += 1 }
