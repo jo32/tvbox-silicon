@@ -43,7 +43,7 @@ A ΔE ITP of 1 is about the smallest visible difference; the base layer alone is
 | AVPlayer, HDR screen | BL only (the repackager drops the EL) | converted to 8.1 (dovi_tool mode 2: FEL mapping made identity, residual dropped) | Dolby Vision 8.1 | `DV P7→P8.1` |
 | AVPlayer, SDR screen (most Macs with an external SDR monitor, every Simulator) | BL only | unused | BL tone-mapped to SDR and re-encoded as 1080p **H.264** | `H264` → the badge pack's **AVC** |
 | mpv (Automatic picks it for HDR on an SDR screen) | BL only (FFmpeg skips NAL 63: "Dolby Vision enhancement-layer playback is not supported") | unused (our libplacebo has no GPU backend, so no reshaping) | HDR10 | `HDR10 H265`, no Dolby Vision at all |
-| AetherEngine (no optional traits) | BL only | converted to 8.1 per packet (libdovi mode 2) | Dolby Vision 8.1 where the screen takes it, else the RPU-driven tone map | `DV P8` or `HDR10` |
+| AetherEngine (no optional traits) | BL only | converted to 8.1 per packet (libdovi mode 2) | Dolby Vision 8.1 where the screen takes it, else the RPU-driven tone map (software decoding without HEVC hardware: SDR) | at best `DV`; never profile 7 (`HEVC` alone on the Simulator) |
 
 So the tester's report holds: no engine used the FEL residual, and mpv's and AVPlayer's SDR path said nothing about
 Dolby Vision. The "AVC" badge is the AVPlayer SDR path's H.264 copy, not the source's codec.
