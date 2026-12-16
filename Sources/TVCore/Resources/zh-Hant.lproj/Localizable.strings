@@ -4136,3 +4136,5 @@
 "Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";
 "Turn Off Sources That Sign In" = "關閉需要登入的書源";
+"Set up the assistant in Settings › Assistant to translate subtitles." = "在「設定 › 助理」中設定好助理後即可翻譯字幕。";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitle Files menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕檔案」選單裡開啟「用助理翻譯」。";

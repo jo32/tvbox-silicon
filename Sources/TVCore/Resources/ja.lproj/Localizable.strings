@@ -4136,3 +4136,5 @@
 "Using %@ of %@ in iCloud." = "iCloud の使用量：%@ / %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "次のファイルは iCloud で同期されません（残りの容量を超えているか、テキストファイルではありません）：%@。ほかのデバイスでは Web アドレスで追加してください。";
 "Turn Off Sources That Sign In" = "ログインが必要なソースをオフにする";
+"Set up the assistant in Settings › Assistant to translate subtitles." = "字幕を翻訳するには、「設定 › アシスタント」でアシスタントを設定してください。";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitle Files menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕ファイル」メニューで「アシスタントで翻訳」をオンにしてください。";

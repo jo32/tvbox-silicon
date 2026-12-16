@@ -55,7 +55,7 @@ OpenAI-compatible endpoint ignores the strict tool schema setting, so its tool c
 ### Subtitle translation (`SubtitleAITranslation.swift`)
 
 The player's Subtitles menu › **Translate with Assistant** (per slot, remembered; offered only while the assistant is
-on and connected, iPhone, iPad and Mac) translates the subtitle the app draws itself, a subtitle file or a repackaged
+on and connected; on Apple TV it is in the player's Subtitle Files menu and its Secondary Subtitles submenu, #4659) translates the subtitle the app draws itself, a subtitle file or a repackaged
 embedded text track, into the app's language. `LiveSubtitleTranslator` runs off the player clock (`SubtitleCues.advance`):
 
 - **Batches at the playhead.** Up to 40 lines (2,400 characters) from the first untranslated line on screen or to
@@ -76,7 +76,13 @@ embedded text track, into the app's language. `LiveSubtitleTranslator` runs off 
   get the field. Requests are encoded with sorted keys. `assistant` logs `prompt cache hit=N of=M` when the server reports it.
 - Already in the target language (NaturalLanguage on the first lines): nothing is sent; the menu says so.
 - Not yet: AVPlayer-drawn subtitles (HLS WebVTT renditions, the primary slot's embedded tracks: pick the track under
-  Secondary Subtitles instead), and Apple TV. The on-device translated twin (`SubtitleTranslation`) stays as it was.
+  Secondary Subtitles instead). The on-device translated twin (`SubtitleTranslation`) stays as it was.
+- **Apple TV (#4659).** AVKit's own Subtitles menu takes no items, so the switch (with its status as the item's
+  subtitle) sits under each slot's files in Subtitle Files. The assistant is the only engine there (no Translation
+  framework): set up in Settings › Assistant with an API key, typed with the remote or a nearby iPhone's keyboard
+  (no ChatGPT sign-in: no browser). Until it is set up, a slot showing a subtitle says where to do that. The lines
+  are the app's overlay, so AVPlayer, mpv and AetherEngine all show them. One file can't sit in both slots, so
+  both languages at once need a second subtitle (another file, or an embedded text track) in the other slot.
 
 **On the device (#3616).** The same toggle can translate with Apple's Translation instead of a model: no account,
 no key, nothing leaves the device. Settings › Playback › **Translation Engine** (On-Device / Assistant;

@@ -4136,3 +4136,5 @@
 "Using %@ of %@ in iCloud." = "iCloud 사용량: %@ / %@.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "다음 파일은 iCloud로 동기화되지 않습니다(남은 공간보다 크거나 텍스트 파일이 아님): %@. 다른 기기에서는 웹 주소로 추가하세요.";
 "Turn Off Sources That Sign In" = "로그인이 필요한 소스 끄기";
+"Set up the assistant in Settings › Assistant to translate subtitles." = "자막을 번역하려면 '설정 › 어시스턴트'에서 어시스턴트를 설정하세요.";
+"It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitle Files menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 파일 메뉴에서 '어시스턴트로 번역'을 켜세요.";

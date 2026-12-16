@@ -2134,6 +2134,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             + subtitleFileChoices(external, slot: .primary)
         // The video's own subtitles are in AVKit's Subtitles menu; keep the explanation beside the primary files.
         var children: [UIMenuElement] = [UIMenu(title: ownSubtitles ? L10n.text(Self.ownSubtitlesNote) : "", options: .displayInline, children: files)]
+        children += translationItems(external, slot: .primary, embedded: ownSubtitles)
         children += subtitleFileActions(external, slot: .primary, presenter: presenter)
 
         var secondary: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: secondaryTrack == nil && external.secondarySelected == nil ? .on : .off) { _ in chooseSecondary(nil) }]
@@ -2142,6 +2143,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         secondary += subtitleFileChoices(external, slot: .secondary)
         var secondaryChildren: [UIMenuElement] = [UIMenu(options: .displayInline, children: secondary)]
+        secondaryChildren += translationItems(external, slot: .secondary, embedded: secondaryTrack != nil)
         secondaryChildren += subtitleFileActions(external, slot: .secondary, hasEmbeddedSelection: secondaryTrack != nil, presenter: presenter)
         children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren))
         // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
@@ -2160,6 +2162,35 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 return UIAction(title: L10n.text("%@: Try Again", entry.title), subtitle: reason, attributes: entry.canRetry ? [] : [.disabled]) { _ in external.retry(entry.id, in: slot) }
             }
         }
+    }
+
+    /// Translate with Assistant for what a slot draws (#4659), as the iPhone's Subtitles menu has it
+    /// (`AssistantSubtitleToggle`): a switch under the slot's files. With a file in one slot and a second subtitle
+    /// translated in the other, both languages show. Apple's Translation doesn't run on Apple TV, so the assistant is the
+    /// one engine here (Settings › Assistant, with an API key); until it is set up, a slot showing a subtitle says
+    /// where to do that instead of offering a switch that can't work. What the translation is doing, or what it needs,
+    /// is the group's title: a menu item's subtitle is cut to one short line on a TV.
+    private static func translationItems(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot, embedded: Bool) -> [UIMenuElement] {
+        let renderer = external.renderer(in: slot)
+        let canTranslate = renderer?.canTranslate == true
+        let engine = SubtitleTranslationEngine.current
+        let title = (engine ?? .assistant).toggleTitle, image = MenuIcon.uiImage("sparkles")
+        let item: UIAction, note: String?
+        if engine == nil {
+            guard canTranslate else { return [] }
+            note = L10n.text("Set up the assistant in Settings › Assistant to translate subtitles.")
+            item = UIAction(title: title, image: image, attributes: [.disabled]) { _ in }
+        } else if let renderer, canTranslate {
+            let on = renderer.translates
+            note = on ? AssistantSubtitles.status(renderer.translationState) : nil
+            item = UIAction(title: title, image: image, state: on ? .on : .off) { [weak renderer] _ in renderer?.setTranslates(!on) }
+        } else {
+            // Shown, off, with what it needs, so it can be found before a subtitle is on (#3945).
+            note = L10n.text(embedded ? "Subtitles the video draws itself can't be translated. Search online or add a subtitle file."
+                             : "Turn on a subtitle to translate it.")
+            item = UIAction(title: title, image: image, attributes: [.disabled]) { _ in }
+        }
+        return [UIMenu(title: note ?? "", options: .displayInline, children: [item])]
     }
 
     private static func subtitleFileActions(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot,

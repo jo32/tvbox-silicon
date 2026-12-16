@@ -219,7 +219,9 @@ struct AssistantSettingsView: View {
     #if os(tvOS)
     private var page: some View {
         @Bindable var model = model
-        return TVSettingsSubpage(symbol: "sparkles", title: L10n.text("Assistant"), subtitle: AssistantSettingsModel.howToOpen) {
+        // Subtitle translation is in the player's Subtitle Files menu here: AVKit's own Subtitles menu takes no items (#4659).
+        let note = AssistantSettingsModel.howToOpen + " " + L10n.text("It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitle Files menu.")
+        return TVSettingsSubpage(symbol: "sparkles", title: L10n.text("Assistant"), subtitle: note) {
             TVSettingsSection {
                 TVSettingsToggle(title: L10n.text("Assistant"), isOn: $enabled)
             }
