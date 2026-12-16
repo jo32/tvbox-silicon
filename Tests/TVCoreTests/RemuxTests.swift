@@ -1397,9 +1397,9 @@ import VideoToolbox
     }
 }
 
-/// The boxes of a fragmented MP4 that time its samples: the header's timescale and default sample duration, and the
-/// span of a media segment's fragments, from the first one's decode time to the end of the last one's samples.
-private struct MP4Boxes {
+/// The boxes of a fragmented MP4 that time its samples: the header's timescale and default sample duration, and when
+/// each of a media segment's samples starts, from its fragment's decode time, up to where the last one ends.
+struct MP4Boxes {
     let bytes: [UInt8]
     init(_ data: Data) { bytes = [UInt8](data) }
 
@@ -1430,12 +1430,18 @@ private struct MP4Boxes {
 
     var defaultDuration: Int64 { boxes(["moov", "mvex", "trex"]).first.map { integer($0.lowerBound + 12, 4) } ?? 0 }
 
+    /// From the first fragment's decode time to the end of the last one's samples.
     func span(defaultDuration: Int64) -> (start: Int64, end: Int64)? {
-        var start: Int64?, end: Int64 = 0
+        guard let times = sampleTimes(defaultDuration: defaultDuration), let start = times.first, let end = times.last else { return nil }
+        return (start, end)
+    }
+
+    /// Each fragment's sample start times and then where its last sample ends; nil when a fragment has no decode time.
+    func sampleTimes(defaultDuration: Int64) -> [Int64]? {
+        var times: [Int64] = []
         for traf in boxes(["moof", "traf"]) {
             guard let tfdt = boxes(["tfdt"], from: traf.lowerBound, to: traf.upperBound).first else { return nil }
             var time = integer(tfdt.lowerBound + 4, bytes[tfdt.lowerBound] == 1 ? 8 : 4)
-            if start == nil { start = time }
             var duration = defaultDuration
             if let tfhd = boxes(["tfhd"], from: traf.lowerBound, to: traf.upperBound).first {
                 let flags = integer(tfhd.lowerBound + 1, 3)
@@ -1447,13 +1453,14 @@ private struct MP4Boxes {
                 var at = trun.lowerBound + 8 + (flags & 0x1 != 0 ? 4 : 0) + (flags & 0x4 != 0 ? 4 : 0)
                 let fields = [0x100, 0x200, 0x400, 0x800].filter { flags & Int64($0) != 0 }.count
                 for _ in 0..<count {
+                    times.append(time)
                     time += flags & 0x100 != 0 ? integer(at, 4) : duration
                     at += fields * 4
                 }
             }
-            end = time
+            times.append(time)
         }
-        return start.map { ($0, end) }
+        return times
     }
 }
 
