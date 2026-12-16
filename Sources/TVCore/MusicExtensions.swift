@@ -111,8 +111,10 @@ public enum MusicExtensionItems {
         let artist = item[path: "artist", "name"]?.string ?? item["singer"]?.string ?? item["artist"]?.string ?? ""
         let artists = artist.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var seconds = item["duration"]?.double ?? item["interval"]?.double
-        // Some extensions give milliseconds.
-        if let value = seconds, value > 36_000 { seconds = value / 1000 }
+        // Some extensions give milliseconds. A value over an hour is read as such: the old 36,000 cut
+        // left a short track in milliseconds (a 20-second interlude as 20000) standing as 20,000
+        // seconds, so probing its real audio judged it a preview and refused it.
+        if let value = seconds, value > 3_600 { seconds = value / 1000 }
         let ext = item["ext"] ?? .object([:])
         let album = item[path: "album", "name"]?.string ?? ext["albumName"]?.string
         var track = MusicTrack(platform: .ext, songID: MusicExtensionReference.encode(extensionID: extensionID, ext: text(ext)),

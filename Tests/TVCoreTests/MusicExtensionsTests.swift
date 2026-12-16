@@ -97,6 +97,24 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(MusicExtensionItems.stream(#"{"urls":[]}"#) == nil && MusicExtensionItems.stream(#"{"urls":["file:///etc/passwd"]}"#) == nil)
 }
 
+/// A short track whose extension gives milliseconds is not a many-hour song: read as seconds, its
+/// real audio probed as a preview of the catalog length and the channel refused it.
+@Test func musicExtensionShortMillisecondDurationsAreNotPreviews() throws {
+    func track(_ json: String) throws -> MusicTrack {
+        let item = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+        return try #require(MusicExtensionItems.track(item, extensionID: "E1"))
+    }
+    let interlude = try track(#"{"id":"i1","name":"Interlude","duration":20000}"#)
+    #expect(interlude.duration == 20)
+    #expect(MusicProber.completeness(duration: 20, expected: interlude.duration) == .complete)
+    // The same reading for `interval`, and for a length just over the hour in milliseconds.
+    #expect(try track(#"{"id":"i2","name":"x","interval":15000}"#).duration == 15)
+    #expect(try track(#"{"id":"i3","name":"x","duration":3601000}"#).duration == 3601)
+    // Seconds stay seconds up to an hour, fractional lengths included.
+    #expect(try track(#"{"id":"i4","name":"x","duration":3600}"#).duration == 3600)
+    #expect(try track(#"{"id":"i5","name":"x","duration":269.5}"#).duration == 269.5)
+}
+
 /// Songs, history and favorites saved before extensions existed still load, and an extension's song round-trips.
 @Test func musicExtensionTracksKeepSavedDataReadable() throws {
     // Saved as before: the catalogs' tracks encode exactly as they did.
