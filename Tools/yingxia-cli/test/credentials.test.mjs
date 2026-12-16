@@ -104,3 +104,21 @@ test('a failed spider download never repeats the password', async t => {
     assert.ok(!failure.message.includes(PASS), failure.message);
     assert.ok(failure.message.includes('/missing.js'), failure.message);
 });
+
+test('a site header in any case replaces the default user agent, not joins it', async t => {
+    const agents = [];
+    const srv = http.createServer((req, res) => {
+        agents.push(req.rawHeaders.filter((_, i) => i % 2 === 0 && _.toLowerCase() === 'user-agent').length);
+        agents.push(req.headers['user-agent']);
+        res.end('ok');
+    });
+    srv.listen(0, '127.0.0.1');
+    await once(srv, 'listening');
+    t.after(() => { srv.closeAllConnections(); srv.close(); });
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    await fetchBytes(base + '/a', { headers: { 'user-agent': 'SiteAgent/1.0' } });
+    await fetchBytes(base + '/b', { headers: { 'USER-AGENT': 'SiteAgent/2.0' } });
+    await fetchBytes(base + '/c');
+    assert.deepEqual(agents.slice(0, 4), [1, 'SiteAgent/1.0', 1, 'SiteAgent/2.0']);
+    assert.match(agents[5], /Mozilla/);
+});
