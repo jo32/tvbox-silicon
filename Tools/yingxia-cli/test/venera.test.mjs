@@ -6,11 +6,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { helperPath } from '../src/device/quickjs.mjs';
+import { VeneraCaller } from '../src/device/venera.mjs';
 import { openSubscription } from '../src/local.mjs';
-import { checkComicSource } from '../src/comic.mjs';
+import { chapterIds, checkComicSource } from '../src/comic.mjs';
 import { lintScript } from '../src/commands/lint.mjs';
 import { kindOf } from '../src/subscription.mjs';
-import { VeneraCaller } from '../src/device/venera.mjs';
 
 const fixture = path.join(import.meta.dirname, 'fixtures', 'demo-comic.js');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
@@ -66,6 +66,96 @@ test('check reports a clear load failure when the source uses ESM export', { ski
         assert.equal(record.failed, 'load');
         assert.match(record.error, /\[load\]/);
     });
+});
+
+test('chapter ids are the keys, flat or grouped, as the app reads them', () => {
+    assert.deepEqual(chapterIds({ e1: 'Chapter 1', e2: 'Chapter 2' }), ['e1', 'e2']);
+    assert.deepEqual(chapterIds({ Volumes: { v1: 'Vol 1' }, Extras: { x1: 'Extra' } }), ['v1', 'x1']);
+    for (const none of [null, undefined, {}, [], 'text']) assert.deepEqual(chapterIds(none), []);
+});
+
+// A page server that, like many comic sites, only answers with the Referer the source's onImageLoad adds.
+async function withPages(work) {
+    const server = http.createServer((request, response) => {
+        if (request.headers.referer !== 'https://comic.example/') { response.writeHead(403).end('forbidden'); return; }
+        if (request.url === '/sealed') { response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(Buffer.from(png.map(byte => byte ^ 0x55))); return; }
+        if (request.url === '/page.png') { response.writeHead(200, { 'content-type': 'image/png' }).end(png); return; }
+        response.writeHead(404).end('gone');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try { return await work(`http://127.0.0.1:${server.address().port}`); } finally { server.close(); }
+}
+const comicSource = ({ chapters, episode, pages, config = '' }) => `class RealComic extends ComicSource {
+    name = "Real"
+    key = "realcomic"
+    version = "1.0.0"
+    minAppVersion = "1.0.0"
+    url = ""
+    explore = [{ title: "Latest", type: "multiPartPage", load: () => [{ title: "New", comics: [{ id: "c1", title: "Comic One", cover: "" }] }] }]
+    comic = {
+        loadInfo: id => ({ title: "Comic One", chapters: ${chapters} }),
+        loadEp: (comicId, epId) => { if (epId !== ${JSON.stringify(episode)}) throw new Error("no chapter " + epId); return ${pages} },
+        onImageLoad: (url, comicId, epId) => ({ headers: { Referer: "https://comic.example/" }, ${config} })
+    }
+}`;
+const checked = code => withSource(code, (sub, site) => checkComicSource(site, { origin: sub.origin, device: 'iphone' }));
+
+for (const [shape, chapters, episode] of [
+    ['an object', '{ "e1": "Chapter 1" }', 'e1'],
+    ['a Map', 'new Map([["e1", "Chapter 1"]])', 'e1'],
+    ['groups', '{ "Volumes": { "e1": "Vol 1" } }', 'e1'],
+    ['a one-shot comic without chapters', 'null', null],
+]) {
+    test(`check opens the first chapter by its id: ${shape}`, { skip }, async () => {
+        await withPages(async base => {
+            const record = await checked(comicSource({ chapters, episode, pages: `{ images: ["${base}/page.png"] }` }));
+            assert.equal(record.ok, true, JSON.stringify(record));
+            assert.match(record.media, /image\/png/);
+        });
+    });
+}
+
+test('check decrypts a page with the source\'s onResponse before judging its bytes', { skip }, async () => {
+    await withPages(async base => {
+        const config = 'onResponse: bytes => new Uint8Array(bytes).map(byte => byte ^ 0x55).buffer';
+        const record = await checked(comicSource({ chapters: '{ "e1": "1" }', episode: 'e1', pages: `{ images: ["${base}/sealed"] }`, config }));
+        assert.equal(record.ok, true, JSON.stringify(record));
+        assert.match(record.media, /89504e47/);
+    });
+});
+
+test('check fails a comic whose first page is gone, or whose loadEp has no images', { skip }, async () => {
+    await withPages(async base => {
+        const gone = await checked(comicSource({ chapters: '{ "e1": "1" }', episode: 'e1', pages: `{ images: ["${base}/gone.png"] }` }));
+        assert.equal(gone.ok, false);
+        assert.equal(gone.failed, 'ep');
+        assert.match(gone.error, /HTTP 404/);
+        for (const pages of ['{ images: [] }', `["${base}/page.png"]`]) {
+            const record = await checked(comicSource({ chapters: '{ "e1": "1" }', episode: 'e1', pages }));
+            assert.equal(record.failed, 'ep');
+            assert.match(record.error, /loadEp returned no pages/);
+        }
+    });
+});
+
+test('a comic source can make requests and use base64, as in the app', { skip }, async () => {
+    const server = http.createServer((request, response) => response.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"c1"}'));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+        const code = comicSource({ chapters: 'null', episode: null, pages: '{ images: [] }' }).replace(/load: \(\) => .*\}\]$/m,
+            `load: async () => {
+                const answer = await Network.get("http://127.0.0.1:${server.address().port}/")
+                return [{ title: "New", comics: [{ id: JSON.parse(answer.body).id, title: Convert.encodeBase64(Convert.encodeUtf8("ok")), cover: "" }] }]
+            } }]`);
+        await withSource(code, async (sub, site) => {
+            const caller = new VeneraCaller({ site, origin: sub.origin, device: 'iphone' });
+            try {
+                const { result } = await caller.callPath('explore.0.load', [null]);
+                assert.equal(result[0].comics[0].id, 'c1');
+                assert.equal(result[0].comics[0].title, 'b2s=');
+            } finally { caller.close(); }
+        });
+    } finally { server.close(); }
 });
 
 test('run call keeps its first argument', async () => {

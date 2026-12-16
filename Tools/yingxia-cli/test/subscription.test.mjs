@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime } from '../src/subscription.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime, loadSubscription, selectSites, findSite } from '../src/subscription.mjs';
 
 const origin = new URL('https://example.com/sub/tvbox.json');
 
@@ -24,7 +28,10 @@ test('addresses resolve against the subscription', () => {
 
 test('ext: sorted JSON, relative rule paths, legacy py_', () => {
     assert.equal(stableJSON({ b: 1, a: { d: 2, c: [3] } }), '{"a":{"c":[3],"d":2},"b":1}');
-    assert.equal(extString({ type: 3, api: './a.js', ext: './rule.js' }, origin, new URL('https://cdn.example/lib/a.js')), 'https://example.com/sub/rule.js');
+    assert.equal(extString({ type: 3, api: './a.js', ext: './rule.js' }, origin), 'https://example.com/sub/rule.js');
+    // A bare relative ext means the same as the "./" form, as in the app, wherever the script lives.
+    assert.equal(extString({ type: 3, api: './js/a.js', ext: 'rule.js' }, origin), 'https://example.com/sub/rule.js');
+    assert.equal(extString({ type: 3, api: 'https://cdn.example/lib/a.js', ext: 'rule.js' }, origin), 'https://example.com/sub/rule.js');
     assert.equal(extString({ type: 3, api: 'py_x', ext: './x.py' }, origin), '');
     assert.equal(extString({ type: 3, api: './a.py', ext: { z: 1, a: 2 } }, origin), '{"a":2,"z":1}');
 });
@@ -32,4 +39,33 @@ test('ext: sorted JSON, relative rule paths, legacy py_', () => {
 test('Python sniffing', () => {
     assert.equal(sniffRuntime(Buffer.from('import json\nfrom base.spider import Spider\n')), 'python');
     assert.equal(sniffRuntime(Buffer.from('PK\x03\x04')), null);
+});
+
+// The app reads subscription JSON tolerantly (Models.swift): a string type parses, bad sites
+// entries drop one by one, and a lives-only subscription imports. The CLI reads it the same way.
+test('subscription JSON tolerance matches the app', async () => {
+    assert.equal(runtimeOf({ type: '3', api: './a.py' }), 'python');
+    assert.equal(runtimeOf({ type: '1', api: 'https://x/api.php' }), 'api');
+    const mixed = { sites: [null, 'junk', { key: 'a', type: 3, api: './a.py' }, { key: 'b', type: 1, api: 'https://x/api.php' }] };
+    assert.deepEqual(selectSites(mixed, { runtimes: ['python'] }).map(site => site.key), ['a']);
+    assert.equal(findSite(mixed, 'b').key, 'b');
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yx-sub-'));
+    const write = (name, config) => {
+        const file = path.join(dir, name);
+        fs.writeFileSync(file, JSON.stringify(config));
+        return pathToFileURL(file).href;
+    };
+    const loaded = await loadSubscription(write('mixed.json', {
+        sites: [null, { key: 123, name: 'A', type: '3', api: './a.py' }],
+    }));
+    assert.deepEqual(loaded.config.sites.map(site => [site.key, site.type]), [['123', 3]]);
+    const livesOnly = await loadSubscription(write('lives.json', {
+        lives: [{ name: 'Live', url: 'https://example.com/live.m3u' }],
+        urls: [{ name: 'other', url: 'https://example.com/other.json' }],
+    }));
+    assert.deepEqual(livesOnly.config.sites, []);
+    await assert.rejects(
+        loadSubscription(write('directory.json', { urls: [{ name: 'other', url: 'https://example.com/other.json' }] })),
+        /lists subscriptions/);
 });

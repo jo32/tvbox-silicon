@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/yingxia.mjs', import.meta.url));
@@ -42,5 +42,24 @@ method = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDe
 print(json.dumps(ast.literal_eval(method.body[0].value)))
 `, path.join(folder, 'demo.py')], { encoding: 'utf8' });
         assert.equal(JSON.parse(result), name);
+    }
+});
+
+test('init writes nothing when any target already exists', t => {
+    for (const existing of ['tvbox.json', 'demo.js']) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-init-collision-'));
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+        const folder = path.join(root, 'site');
+        fs.mkdirSync(folder);
+        fs.writeFileSync(path.join(folder, existing), 'keep me');
+        const result = spawnSync(process.execPath, [cli, 'init', folder, '--type', 'js', '--key', 'demo'], { encoding: 'utf8' });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /already exists/);
+        assert.deepEqual(fs.readdirSync(folder), [existing]);
+        assert.equal(fs.readFileSync(path.join(folder, existing), 'utf8'), 'keep me');
+        // Removing the collision lets the same command succeed on retry.
+        fs.rmSync(path.join(folder, existing));
+        execFileSync(process.execPath, [cli, 'init', folder, '--type', 'js', '--key', 'demo']);
+        assert.deepEqual(fs.readdirSync(folder).sort(), ['demo.js', 'tvbox.json']);
     }
 });

@@ -18,12 +18,22 @@ export default async function init(argv) {
     const values = { key, name: name.replace(/[\r\n\u2028\u2029]/g, ' '), nameJSON: JSON.stringify(name) };
     fs.mkdirSync(folder, { recursive: true });
     const template = path.join(cliRoot, 'templates', type);
-    const written = [];
-    for (const file of fs.readdirSync(template)) {
-        const target = path.join(folder, file === 'site.js' ? `${key}.js` : file === 'site.py' ? `${key}.py` : file);
+    const files = fs.readdirSync(template).map(file => ({
+        file,
+        target: path.join(folder, file === 'site.js' ? `${key}.js` : file === 'site.py' ? `${key}.py` : file),
+    }));
+    // Check every target and render every file before writing any of them,
+    // so a collision cannot leave a half-written folder that blocks a retry.
+    for (const { target } of files) {
         if (fs.existsSync(target)) throw new Error(`${target} already exists`);
+    }
+    const rendered = files.map(({ file, target }) => ({
+        target,
         // JSON string literals also work in Python; keep the display name on one line in comments.
-        const source = fs.readFileSync(path.join(template, file), 'utf8').replace(/{{(key|name|nameJSON)}}/g, (_, field) => values[field]);
+        source: fs.readFileSync(path.join(template, file), 'utf8').replace(/{{(key|name|nameJSON)}}/g, (_, field) => values[field]),
+    }));
+    const written = [];
+    for (const { target, source } of rendered) {
         fs.writeFileSync(target, source);
         written.push(path.relative(process.cwd(), target) || target);
     }

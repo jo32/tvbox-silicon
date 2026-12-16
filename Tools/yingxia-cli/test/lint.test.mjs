@@ -14,6 +14,27 @@ test('clean spiders pass', () => {
     assert.deepEqual(lintScript('javascript', 'export default { home() { return req(HOST).content; } }'), []);
     assert.deepEqual(lintScript('python', 'from Crypto.Cipher import AES\n'), []);
 });
+const hits = (kind, text) => lintScript(kind, text).map(f => f.line);
+test('Python process calls are found behind an alias or a parenthesised import', () => {
+    assert.deepEqual(hits('python', 'import json, subprocess as sp\nsp.run(["ls"])\n'), [2]);
+    assert.deepEqual(hits('python', 'import os as o\no.path.join("a")\no.system("ls")\n'), [3]);
+    assert.deepEqual(hits('python', 'from os import (\n    path,\n    popen,\n)\n'), [1]);
+    assert.deepEqual(hits('python', 'from os import (path)\npopen = 1\n'), []);
+});
+test('a missing Python module is found anywhere in an import list, on its own line', () => {
+    assert.deepEqual(hits('python', 'import json, cffi\nimport re as r, execjs as js\n'), [1, 2]);
+    assert.deepEqual(hits('python', 'import json\n\n\nfrom cryptography.fernet import Fernet\n'), [4]);
+});
+test('comments and docstrings that mention a rule are not hits', () => {
+    assert.deepEqual(hits('javascript', "/*\n * Ported from Node: used require('crypto') and process.env.HOME.\n */\nlet a = 1; // was require('x')\n"), []);
+    assert.deepEqual(hits('python', '"""Used subprocess.run and\nimport cffi\n"""\nx = 1  # subprocess.run\nlog("subprocess.run failed")\n'), []);
+});
+test('code after something that only looks like a comment is still checked', () => {
+    for (const before of ["const u = 'https://a/';", 'const t = `a // b /*`;', 'const r = /[\'"]\\/\\//;', 'const d = b / c / e;', '/* note */']) {
+        assert.deepEqual(hits('javascript', `${before} require('x');\n`), [1], before);
+    }
+    assert.deepEqual(hits('python', "s = 'it # is'; subprocess.run([])\nt = f\"{os.popen('ls').read()}\"\n"), [1, 2]);
+});
 test('one rule with several hits reports every hit, in line order', () => {
     const found = lintScript('python', 'import json\nfrom cryptography.hazmat.primitives.ciphers import Cipher\nfrom cryptography.hazmat.primitives import hashes\nimport cryptography\n');
     assert.deepEqual(found.map(f => f.line), [2, 3, 4]);
