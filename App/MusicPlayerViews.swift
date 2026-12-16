@@ -137,7 +137,7 @@ struct MusicNowPlaying: View {
         .frame(maxWidth: Layout.maxWidth)
         .frame(maxWidth: .infinity)
         .tvFocusSection()
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
         .sheet(isPresented: $showsLyrics) { MusicLyricsView() }
         #if !os(tvOS)
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true) }
@@ -268,7 +268,7 @@ struct MusicNowPlaying: View {
                         .controlButton().accessibilityLabel(L10n.text("Open in Video Player"))
                 } else {
                     Button { showsChannels = true } label: { Image(systemName: "antenna.radiowaves.left.and.right") }
-                        .controlButton().accessibilityLabel(L10n.text("Channels"))
+                        .controlButton().accessibilityLabel(L10n.text("Audio Source"))
                 }
                 Button { music.stop() } label: { Image(systemName: "xmark") }
                     .controlButton().accessibilityLabel(L10n.text("Stop"))
@@ -292,7 +292,7 @@ struct MusicNowPlaying: View {
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             #if !os(tvOS)
             // A book's intro and outro, for all its chapters (#1486); never a song's.
@@ -496,72 +496,296 @@ struct MusicLyricLines: View {
     }
 }
 
-/// Every channel tried for the song, what each served, and a way to switch.
-struct MusicChannelsView: View {
+/// The song's audio source (owner 12-16): the source playing, with the quality read from its audio and the catalog it
+/// plays the song from, then the other sources to switch to. Picking one stays on the sheet and shows it being tried, so
+/// the listener sees whether the switch worked. The old "Channels" list named each row "Source · Catalog", which read
+/// as if the catalog were the source, and looked the same for the source playing and the others.
+struct MusicAudioSourceView: View {
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    /// The source picked here, while it is tried.
+    @State private var trying: MusicCandidate?
 
     var body: some View {
         let music = store.music
-        MusicSheet(title: L10n.text("Channels"), symbol: "antenna.radiowaves.left.and.right") {
-            List {
+        let sources = MusicAudioSources(music)
+        MusicSheet(title: L10n.text("Audio Source"), symbol: "antenna.radiowaves.left.and.right") {
+            Form {
                 Section {
-                    ForEach(Self.rows(music), id: \.candidate.id) { row in
-                        let current = row.candidate == music.selection?.candidate && music.failure == nil
-                        Button {
-                            music.choose(row.candidate); dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: current ? "speaker.wave.2.fill" : row.symbol)
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(current ? Brand.accent : row.tint)
-                                    .frame(width: 26)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(row.candidate.name).font(.body.weight(.medium))
-                                    Text(row.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
-                            }
-                            .padding(.vertical, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .glassRow()
-                        .disabled(current)
-                    }
+                    card(sources, music: music)
                 } footer: {
-                    Text(L10n.text("The quality shown is read from the audio itself, not taken from what a channel claims."))
+                    if sources.current != nil { Text(L10n.text("Quality is measured from the audio itself.")) }
+                }
+                Section {
+                    if sources.others.isEmpty {
+                        Text(L10n.text("No other sources for this song.")).foregroundStyle(.secondary)
+                    }
+                    ForEach(sources.others) { entry in row(entry, sources: sources, music: music) }
+                } header: {
+                    Text(sources.current == nil ? L10n.text("Audio Sources") : L10n.text("Other Sources"))
                 }
             }
+            .formStyle(.grouped)
+            .animation(.smooth(duration: 0.3), value: sources.revision)
+            .animation(.smooth(duration: 0.3), value: trying)
         }
+        .onChange(of: music.busy) { _, busy in if !busy { trying = nil } }
+        #if DEBUG
+        .task {
+            guard let name = MusicAudioSourceQA.pendingTry() else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if let entry = MusicAudioSources(store.music).others.first(where: { $0.candidate.provider.rawValue == name }) { pick(entry.candidate) }
+        }
+        #endif
     }
 
-    struct Row {
-        var candidate: MusicCandidate
-        var detail: String
-        var symbol: String
-        var tint: Color
+    private func pick(_ candidate: MusicCandidate) {
+        let music = store.music
+        guard !music.busy else { return }
+        trying = candidate
+        music.choose(candidate)
+        if !music.busy { trying = nil }
     }
 
-    static func rows(_ music: MusicPlaybackSession) -> [Row] {
-        var rows = music.attempts.map { attempt in
-            switch attempt.outcome {
-            case .playable(let probe):
-                var detail = probe.format.label
-                if probe.completeness == .unknown { detail += " · " + L10n.text("Length unconfirmed") }
-                return Row(candidate: attempt.candidate, detail: detail, symbol: probe.format.isLossless ? "waveform" : "waveform.badge.minus", tint: .secondary)
-            case .failed(let error):
-                return Row(candidate: attempt.candidate, detail: error.localizedDescription, symbol: "exclamationmark.triangle.fill", tint: Brand.amber)
-            case .skipped:
-                return Row(candidate: attempt.candidate, detail: L10n.text("Not tried yet"), symbol: "circle.dashed", tint: .secondary)
+    @ViewBuilder private func card(_ sources: MusicAudioSources, music: MusicPlaybackSession) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            if let current = sources.current {
+                IconTile(symbol: "waveform", tint: Brand.accent, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.text("Now Playing")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(sources.name(current.candidate)).font(.title3.weight(.semibold)).lineLimit(1)
+                        MusicQualityBadge(format: current.probe.format, degraded: current.degraded)
+                    }
+                    if let catalog = MusicAudioSources.catalog(current.candidate) {
+                        Text(catalog).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Text(MusicAudioSources.formatText(current.probe.format)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                }
+            } else if let failure = music.failure {
+                IconTile(symbol: "exclamationmark.triangle.fill", tint: Brand.amber, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.text("Couldn't play")).font(.title3.weight(.semibold))
+                    // Each source's own reason is in the list; the session's message only when there is no list to read.
+                    Text(sources.others.isEmpty ? failure
+                         : sources.others.allSatisfy(\.failed) ? L10n.text("None of the sources could play this song.")
+                         : L10n.text("Choose another source below."))
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
+                }
+            } else {
+                ProgressView().frame(width: 48, height: 48)
+                Text(L10n.text("Finding audio…")).font(.body.weight(.medium)).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
         }
-        for candidate in music.selection?.untried ?? [] where !rows.contains(where: { $0.candidate == candidate }) {
-            rows.append(Row(candidate: candidate, detail: L10n.text("Not tried yet"), symbol: "circle.dashed", tint: .secondary))
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ entry: MusicAudioSources.Entry, sources: MusicAudioSources, music: MusicPlaybackSession) -> some View {
+        let isTrying = trying == entry.candidate
+        return Button { pick(entry.candidate) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sources.name(entry.candidate)).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    detail(entry, sources: sources, trying: isTrying).font(.subheadline).lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                if isTrying {
+                    ProgressView()
+                        #if !os(tvOS)
+                        .controlSize(.small)
+                        #endif
+                } else if case .played(let probe) = entry.state {
+                    MusicQualityBadge(format: probe.format)
+                }
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
-        return rows
+        .glassRow()
+        .disabled(music.busy && !isTrying)
+    }
+
+    private func detail(_ entry: MusicAudioSources.Entry, sources: MusicAudioSources, trying: Bool) -> Text {
+        let lead = Text(sources.catalogLead(entry.candidate)).foregroundStyle(.secondary)
+        if trying { return lead + Text(L10n.text("Trying…")).foregroundStyle(.secondary) }
+        switch entry.state {
+        case .played(let probe): return lead + Text(MusicAudioSources.formatText(probe.format)).foregroundStyle(.secondary)
+        case .untried: return lead + Text(MusicAudioSources.tryHint).foregroundStyle(.secondary)
+        case .failed(let error):
+            let reason = MusicAudioSources.reason(error).map { Text(" · " + $0).foregroundStyle(.secondary) } ?? Text("")
+            return lead + Text(L10n.text("Couldn't play")).foregroundStyle(Brand.amber) + reason
+        }
     }
 }
+
+/// Hi-Res, Lossless or Lossy, read from the audio: a small capsule beside a source's name.
+struct MusicQualityBadge: View {
+    let format: MusicAudioFormat
+    /// Lossy while lossless was asked for: amber, as Now Playing marks it.
+    var degraded = false
+
+    var body: some View {
+        if let tier = MusicAudioSources.Tier(format) {
+            let tint = tier == .lossy ? (degraded ? Brand.amber : Color.secondary) : Brand.accent
+            Text(tier.title)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 7).padding(.vertical, 2.5)
+                .background(tint.opacity(0.14), in: Capsule())
+                .fixedSize()
+        }
+    }
+}
+
+/// The sources of the song playing, for the Audio Source sheet and Apple TV's menu: the one playing, and the others with
+/// what happened when each was tried. Played ones come first, then those not tried, then those that failed.
+@MainActor struct MusicAudioSources {
+    enum State: Hashable {
+        case played(MusicProbeResult)
+        case untried
+        case failed(MusicProviderError)
+        fileprivate var rank: Int { switch self { case .played: 0; case .untried: 1; case .failed: 2 } }
+    }
+    struct Entry: Identifiable, Hashable {
+        let candidate: MusicCandidate
+        let state: State
+        var id: String { candidate.id }
+        var failed: Bool { if case .failed = state { true } else { false } }
+    }
+    /// Hi-Res (lossless beyond CD: 24-bit, or above 48 kHz), Lossless or Lossy.
+    enum Tier {
+        case hiRes, lossless, lossy
+        init?(_ format: MusicAudioFormat) {
+            guard format.codec != .unknown else { return nil }
+            if !format.isLossless { self = .lossy }
+            else if (format.bitDepth ?? 0) >= 24 || (format.sampleRate ?? 0) > 48_000 { self = .hiRes }
+            else { self = .lossless }
+        }
+        var title: String {
+            switch self {
+            case .hiRes: L10n.text("Hi-Res")
+            case .lossless: L10n.text("Lossless")
+            case .lossy: L10n.text("Lossy")
+            }
+        }
+    }
+
+    /// What plays now; nil while nothing does (it failed, or a source is still being found).
+    let current: MusicPlaybackSelection?
+    let others: [Entry]
+    /// Names more than one source shares (one service for two catalogs): their rows add the catalog.
+    private let shared: Set<String>
+
+    init(_ music: MusicPlaybackSession) {
+        let current = music.failure == nil ? music.selection : nil
+        var others: [Entry] = music.attempts.compactMap { attempt in
+            guard attempt.candidate != current?.candidate else { return nil }
+            return switch attempt.outcome {
+            case .playable(let probe): Entry(candidate: attempt.candidate, state: .played(probe))
+            case .failed(let error): Entry(candidate: attempt.candidate, state: .failed(error))
+            case .skipped: Entry(candidate: attempt.candidate, state: .untried)
+            }
+        }
+        for candidate in music.selection?.untried ?? [] where candidate != current?.candidate && !others.contains(where: { $0.candidate == candidate }) {
+            others.append(Entry(candidate: candidate, state: .untried))
+        }
+        // Stable: within a kind, the order the sources were tried in.
+        others = others.enumerated().sorted { ($0.element.state.rank, $0.offset) < ($1.element.state.rank, $1.offset) }.map(\.element)
+        self.current = current
+        self.others = others
+        let names = ([current?.candidate].compactMap { $0 } + others.map(\.candidate)).map(Self.name)
+        shared = Set(names.filter { name in names.filter { $0 == name }.count > 1 })
+    }
+
+    /// Changes whenever what the sheet or the menu shows does.
+    var revision: String {
+        ([current?.candidate.id ?? "-"] + others.map { $0.id + "=" + String($0.state.rank) }).joined(separator: ",")
+    }
+
+    /// The source's own name: the service, or the TVBox source a spider song comes from. Never the catalog.
+    static func name(_ candidate: MusicCandidate) -> String {
+        if candidate.platform == .spider, let source = MusicSpiders.shared.name(ofSong: candidate.songID) { return source }
+        return candidate.provider.name
+    }
+    func name(_ candidate: MusicCandidate) -> String { Self.name(candidate) }
+
+    /// "From the QQ Music catalog": where the song's ID comes from, for the catalogs the app searches; nil for the
+    /// listener's own music, extensions and spider sources.
+    static func catalog(_ candidate: MusicCandidate) -> String? {
+        switch candidate.platform {
+        case .qq, .netease, .migu, .kuwo: L10n.text("From the %@ catalog", candidate.platform.name)
+        case .ext, .spider, .server, .local: nil
+        }
+    }
+    /// The catalog before a row's state, only when another source has the same name.
+    func catalogLead(_ candidate: MusicCandidate) -> String {
+        shared.contains(name(candidate)) && Self.catalog(candidate) != nil ? candidate.platform.name + " · " : ""
+    }
+
+    /// "FLAC 24-bit / 48 kHz", "MP3 320 kbps": only what was read from the audio.
+    static func formatText(_ format: MusicAudioFormat) -> String {
+        guard format.codec != .unknown else { return L10n.text("Quality to be confirmed") }
+        func khz(_ rate: Int) -> String {
+            let value = Double(rate) / 1000
+            return (value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.1f", value)) + " kHz"
+        }
+        var parts = [format.codec.name]
+        if format.isLossless {
+            let detail = [format.bitDepth.map { "\($0)-bit" }, format.sampleRate.map(khz)].compactMap { $0 }
+            if !detail.isEmpty { parts.append(detail.joined(separator: " / ")) }
+        } else if let bitrate = format.bitrate {
+            parts.append("\(bitrate) kbps")
+        } else if let rate = format.sampleRate {
+            parts.append(khz(rate))
+        }
+        return parts.joined(separator: " ")
+    }
+
+    static var tryHint: String {
+        #if os(iOS)
+        L10n.text("Tap to try")
+        #else
+        L10n.text("Click to try")
+        #endif
+    }
+
+    /// A few words on why a source failed, when they help the listener; nil when they wouldn't.
+    static func reason(_ error: MusicProviderError) -> String? {
+        switch error {
+        case .noMatch, .noResource: L10n.text("No audio for this song")
+        case .preview(let seconds): L10n.text("Only a %lld-second preview", Int(seconds.rounded()))
+        case .differentRecording: L10n.text("A different version of the song")
+        case .rateLimited: L10n.text("Busy, try again later")
+        case .upstreamRisk: L10n.text("Unavailable for now")
+        case .authRequired: L10n.text("Needs a key in Music Settings")
+        case .timeout: L10n.text("Took too long")
+        case .unsupportedFormat: L10n.text("Format not supported")
+        case .notLossless: L10n.text("No lossless audio")
+        case .network: L10n.text("No connection")
+        case .invalidResponse, .cancelled, .noChannels: nil
+        }
+    }
+}
+
+#if DEBUG
+/// `-qaAudioSource 1` opens the Audio Source sheet once, 2 s after iPhone's Now Playing or the Mac's music bar appears;
+/// `-qaAudioSourceTry <source>` then picks that source 3 s after the sheet opens (with `-qaMusicSources`, App/MusicQADemo.swift).
+@MainActor enum MusicAudioSourceQA {
+    private static var opened = false, tried = false
+    static func open(_ shows: Binding<Bool>) async {
+        guard !opened, UserDefaults.standard.bool(forKey: "qaAudioSource") else { return }
+        opened = true
+        try? await Task.sleep(for: .seconds(2))
+        shows.wrappedValue = true
+    }
+    static func pendingTry() -> String? {
+        guard !tried, let name = UserDefaults.standard.string(forKey: "qaAudioSourceTry") else { return nil }
+        tried = true
+        return name
+    }
+}
+#endif
 
 /// Quality preference and the channels to use.
 struct MusicSettingsView: View {
@@ -617,7 +841,7 @@ struct MusicSettingsView: View {
                 }
             }
             if !Self.channels.isEmpty {
-                TVSettingsSection(title: L10n.text("Channels"), footer: Self.channelNotes.joined(separator: "\n\n")) {
+                TVSettingsSection(title: L10n.text("Audio Sources"), footer: Self.channelNotes.joined(separator: "\n\n")) {
                     ForEach(Self.channels) { channel in
                         TVSettingsToggle(title: channel.name, detail: channel.detail, isOn: enabled(channel.id, music: music))
                     }
@@ -707,7 +931,7 @@ struct MusicSettingsView: View {
                                 #endif
                         }
                     } header: {
-                        Text(L10n.text("Channels"))
+                        Text(L10n.text("Audio Sources"))
                     } footer: {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(Self.channelNotes, id: \.self) { Text($0) }

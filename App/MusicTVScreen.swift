@@ -25,7 +25,7 @@ struct MusicPlayerScreen: View {
                         video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, music.lyricsScript.rawValue,
                         String(music.track.map { store.favorites.contains(.music($0)) } ?? false),
                         music.selection?.probe.format.label ?? "", String(music.changingQuality), music.preferences.quality.rawValue,
-                        MusicSoundController.shared.summary]
+                        MusicSoundController.shared.summary, MusicAudioSources(music).revision, music.failure ?? "", String(music.busy)]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
             .ignoresSafeArea()
@@ -136,14 +136,25 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             }
             items.append(UIMenu(title: L10n.text("Chinese Script"), image: UIImage(systemName: "character"), children: scripts))
         }
-        let channels = MusicChannelsView.rows(music).map { row in
-            let current = row.candidate == music.selection?.candidate && music.failure == nil
-            return UIAction(title: row.candidate.name, subtitle: row.detail, state: current ? .on : .off) { _ in
-                if !current { music.choose(row.candidate) }
-            } as UIMenuElement
+        // The song's audio source, as the sheet on iPhone and Mac shows it: the one playing (checked), then the others.
+        let sources = MusicAudioSources(music)
+        var sourceItems: [UIMenuElement] = []
+        if let current = sources.current {
+            let detail = [MusicAudioSources.catalog(current.candidate), MusicAudioSources.formatText(current.probe.format)].compactMap { $0 }
+            sourceItems.append(UIAction(title: sources.name(current.candidate), subtitle: detail.joined(separator: " · "), state: .on) { _ in })
         }
-        if !channels.isEmpty {
-            items.append(UIMenu(title: L10n.text("Channels"), image: UIImage(systemName: "antenna.radiowaves.left.and.right"), children: channels))
+        for entry in sources.others {
+            let state = switch entry.state {
+            case .played(let probe): MusicAudioSources.formatText(probe.format)
+            case .untried: MusicAudioSources.tryHint
+            case .failed(let error): ([L10n.text("Couldn't play")] + [MusicAudioSources.reason(error)].compactMap { $0 }).joined(separator: " · ")
+            }
+            sourceItems.append(UIAction(title: sources.name(entry.candidate), subtitle: sources.catalogLead(entry.candidate) + state,
+                                        attributes: music.busy ? .disabled : []) { _ in music.choose(entry.candidate) })
+        }
+        if !sourceItems.isEmpty {
+            items.append(UIMenu(title: L10n.text("Audio Source"), subtitle: sources.current.map { sources.name($0.candidate) },
+                                image: MenuIcon.uiImage("antenna.radiowaves.left.and.right"), children: sourceItems))
         }
         if let queue = music.queue, queue.tracks.count > 1 {
             let tracks = queue.tracks.enumerated().map { index, track in

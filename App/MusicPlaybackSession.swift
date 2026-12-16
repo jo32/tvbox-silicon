@@ -692,6 +692,25 @@ typealias MusicTrack = TVCore.MusicTrack
         let run = UUID(); generation = run
         task?.cancel(); startWatch?.cancel()
         phase = .resolving
+        #if DEBUG
+        // A `-qaMusicSources` demo song's made-up sources answer on this device (App/MusicQADemo.swift).
+        if let demo = MusicQADemo.choose(candidate, track: track) {
+            task = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard self.generation == run else { return }
+                switch demo {
+                case .success(var chosen):
+                    chosen.untried = self.alternatives.filter { $0 != candidate }
+                    self.record(chosen.attempts)
+                    self.start(chosen, at: at, run: run)
+                case .failure(let failure):
+                    self.record([MusicAttempt(candidate: candidate, outcome: .failed(failure), seconds: 0)])
+                    self.fail(failure)
+                }
+            }
+            return
+        }
+        #endif
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
         task = Task {
             do {
@@ -875,7 +894,7 @@ typealias MusicTrack = TVCore.MusicTrack
         let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
         #if DEBUG
         // `-qaMusicDemo <n>`'s made-up songs play their silence (App/MusicQADemo.swift).
-        if let demo = MusicQADemo.selection(for: track) { dropPrepared(); start(demo, at: resumeAt, run: run); return }
+        if let demo = MusicQADemo.selection(for: track) { dropPrepared(); attempts = demo.attempts; start(demo, at: resumeAt, run: run); return }
         #endif
         // A downloaded song plays from its file, with no channel to find.
         if let saved = MusicDownloadLibrary.shared.localSelection(for: track) {
