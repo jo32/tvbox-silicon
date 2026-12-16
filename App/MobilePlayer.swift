@@ -1085,8 +1085,9 @@ struct MobilePlayerView: View {
             guard boosts, !locked, SpeedBoost.isOn(holdSpeed) else { return }
             cancelPendingTap()
             keyboardBoost = false
-            // A new hold replaces a kept speed: it ends with the finger unless slid down again.
-            let started = SpeedBoost(rate: holdSpeed)
+            // A new hold replaces a kept speed: it ends with the finger, sliding down again lets it go at once
+            // (#7241), and stepping sideways first then sliding down keeps the new rate instead.
+            let started = SpeedBoost(rate: holdSpeed, replacingKept: boost?.locked == true)
             boost = started; holding = true
             session.setBoost(Float(started.rate))
             // The picture to itself, as in YouTube and Douyin.
@@ -1095,6 +1096,7 @@ struct MobilePlayerView: View {
             guard holding, var moved = boost else { return }
             moved.moved(x: offset.width, y: offset.height)
             guard moved != boost else { return }
+            if moved.released { endBoost(); return }
             if moved.rate != boost?.rate { session.setBoost(Float(moved.rate)) }
             boost = moved
         case .ended:
@@ -1140,7 +1142,8 @@ struct MobilePlayerView: View {
                         .font(.caption).shadow(color: .black.opacity(0.6), radius: 4)
                         .accessibilityHidden(true)
                 } else if holding && !boost.locked {
-                    Text(L10n.text("Slide sideways to change the speed, or down to keep it"))
+                    Text(L10n.text(boost.replacingKept ? "Slide sideways to change the speed, or down to go back to normal speed"
+                                                       : "Slide sideways to change the speed, or down to keep it"))
                         .font(.caption).shadow(color: .black.opacity(0.6), radius: 4)
                         .accessibilityHidden(true)
                 }

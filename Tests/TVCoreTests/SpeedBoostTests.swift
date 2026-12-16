@@ -33,6 +33,23 @@ import Testing
     #expect(boost.locked && boost.rate == 3)
 }
 
+@Test func slidingDownAgainLetsAKeptSpeedGo() {
+    // A later hold that slides straight down lets the kept speed go (#7241).
+    var again = SpeedBoost(rate: 2, replacingKept: true)
+    again.moved(x: 0, y: 79)
+    #expect(!again.released && !again.locked)
+    again.moved(x: 20, y: 80)
+    #expect(again.released && !again.locked)
+    // Stepping sideways to another rate first keeps that rate instead.
+    var changed = SpeedBoost(rate: 2, replacingKept: true)
+    changed.moved(x: 50, y: 80)
+    #expect(!changed.released && changed.locked && changed.rate == 2.5)
+    // A first hold still keeps its speed by sliding down.
+    var first = SpeedBoost(rate: 2)
+    first.moved(x: 0, y: 80)
+    #expect(!first.released && first.locked)
+}
+
 @Test func holdSpeedStartsAtTheNearestRate() {
     #expect(SpeedBoost(rate: 3).rate == 3)
     #expect(SpeedBoost(rate: 4).rate == 4)

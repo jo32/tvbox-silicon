@@ -2,7 +2,7 @@ import Foundation
 
 /// Touch and hold the picture to play faster, as in Douyin, YouTube, X and Telegram. The hold starts at the speed
 /// chosen in Settings; sliding sideways steps through `rates` (Telegram), down to half speed on the left, and sliding
-/// down keeps the speed after the finger lifts (X), until its label is tapped.
+/// down keeps the speed after the finger lifts (X), until its label is tapped or a later hold slides down again.
 public struct SpeedBoost: Equatable, Sendable {
     public static let key = "player.holdSpeed"
     public static let rates: [Double] = [0.5, 1, 1.5, 2, 2.5, 3, 4]
@@ -19,22 +19,30 @@ public struct SpeedBoost: Equatable, Sendable {
     public static let lockDistance = 80.0
 
     private let start: Int
+    /// This hold began while a speed was kept, so sliding down again lets that speed go (#7241) — unless the
+    /// finger first steps sideways to another rate, which sliding down then keeps instead.
+    public let replacingKept: Bool
     public private(set) var rate: Double
     public private(set) var locked = false
+    /// The kept speed has been let go: the player goes back to the chosen speed at once, finger still down.
+    public private(set) var released = false
 
     /// Starts at the rate in `rates` nearest to `rate`.
-    public init(rate: Double) {
+    public init(rate: Double, replacingKept: Bool = false) {
         let wanted = rate.isFinite ? rate : Self.standard
         start = Self.rates.indices.min { abs(Self.rates[$0] - wanted) < abs(Self.rates[$1] - wanted) } ?? 1
         self.rate = Self.rates[start]
+        self.replacingKept = replacingKept
     }
 
     /// The finger is `x` points right of and `y` points below where the hold began.
     public mutating func moved(x: Double, y: Double) {
-        guard x.isFinite, y.isFinite else { return }
-        if y >= Self.lockDistance { locked = true }
+        guard x.isFinite, y.isFinite, !released else { return }
         let steps = Int((x / Self.step).rounded(.towardZero))
         rate = Self.rates[min(max(0, start + steps), Self.rates.count - 1)]
+        if y >= Self.lockDistance {
+            if replacingKept && steps == 0 { released = true } else { locked = true }
+        }
     }
 }
 

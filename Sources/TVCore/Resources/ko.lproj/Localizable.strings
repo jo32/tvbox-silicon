@@ -1143,6 +1143,7 @@
 "Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go." = "비디오를 길게 터치하면 이 속도로 재생합니다. 옆으로 밀어 속도를 변경하거나, 아래로 밀면 손을 떼도 속도가 유지됩니다.";
 "Hold the right arrow key to play at this speed." = "오른쪽 화살표 키를 누르고 있으면 이 속도로 재생합니다.";
 "Slide sideways to change the speed, or down to keep it" = "옆으로 밀어 속도 변경, 아래로 밀어 유지";
+"Slide sideways to change the speed, or down to go back to normal speed" = "옆으로 밀어 속도 변경, 아래로 밀어 일반 속도로 돌아가기";
 "Slowed down to keep up with the connection" = "연결 속도에 맞춰 재생 속도를 낮췄습니다";
 "This video plays at up to %@" = "이 비디오는 최대 %@ 속도로 재생됩니다";
 "Back to Normal Speed" = "일반 속도로 돌아가기";
