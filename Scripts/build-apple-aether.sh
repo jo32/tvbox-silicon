@@ -84,6 +84,17 @@ for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 
   mkdir -p "$WORK/slices/$sdk"
   rm -rf "$WORK/slices/$sdk/YXAether.framework"
   cp -R "$framework" "$WORK/slices/$sdk/"
+  # AetherEngine's resources (the silent Atmos clip its Atmos/E-AC-3 JOC path plays, its privacy manifest) are a
+  # SwiftPM bundle next to the framework, not in it. Its `Bundle.module` looks in the main bundle's resources and in
+  # the resources of the binary it is compiled into, and traps when neither has it (#7125: every E-AC-3 Atmos title
+  # quit the app), so the bundle goes into YXAether.framework's resources.
+  resources="$products/AetherEngine_AetherEngine.bundle"
+  [ -d "$resources" ] || { echo "No AetherEngine_AetherEngine.bundle in $products" >&2; exit 1; }
+  if [ "$sdk" = macosx ]; then
+    cp -R "$resources" "$WORK/slices/$sdk/YXAether.framework/Versions/A/Resources/"
+  else
+    cp -R "$resources" "$WORK/slices/$sdk/YXAether.framework/"
+  fi
   # The app runs on iOS and tvOS 17.0 and loads YXAether only on 17.4 or later (`AetherEngineLoader`). An embedded
   # framework that claims a newer system than the app is refused by App Store validation, so it claims the app's.
   case "$sdk" in
@@ -96,6 +107,7 @@ for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 
     sdkversion=$(xcrun vtool -show-build "$binary" | awk '$1 == "sdk" { print $2; exit }')
     xcrun vtool -set-build-version "$vplatform" 17.0 "$sdkversion" -replace -output "$binary" "$binary"
     plutil -replace MinimumOSVersion -string 17.0 "$WORK/slices/$sdk/YXAether.framework/Info.plist"
+    plutil -replace MinimumOSVersion -string 17.0 "$WORK/slices/$sdk/YXAether.framework/AetherEngine_AetherEngine.bundle/Info.plist"
   fi
   frameworks+=(-framework "$WORK/slices/$sdk/YXAether.framework")
 done

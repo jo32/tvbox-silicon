@@ -262,7 +262,7 @@ struct MobilePlayerView: View {
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
             // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
             if let mpv = session.mpv {
-                MPVSurface(playback: mpv)
+                MPVSurface(playback: mpv, gravity: picture.gravity)
                     .pictureFrame(picture)
                     .pictureZoom(zoom).playerBleed(!inline)
                     .allowsHitTesting(false)
@@ -3000,6 +3000,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         set { avKit.wanted = newValue }
     }
     @ObservationIgnored private let avKit = AVKitParts()
+    /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
+    @ObservationIgnored private var primed = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
         didSet {
@@ -3016,6 +3018,28 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // The setting is read once more as the app is about to leave (#3554): however a stale flag got
         // here, a start decision must not float the window over another app with Picture in Picture off.
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(leaving), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    /// A window that opens on its own as the app goes opens at once, and fails on a layer with no picture yet
+    /// (PGPegasusErrorDomain -1003, #7127): the layer with the subtitles and danmaku drawn in starts its frames now.
+    @objc nonisolated private func leaving() {
+        MainActor.assumeIsolated {
+            guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
+                  let feed, !feed.hasPicture else { return }
+            primed = true
+            feed.willStart()
+        }
+    }
+
+    /// Back without a window (Control Center, a notification, the app switcher): the frames started for it stop.
+    @objc nonisolated private func back() {
+        MainActor.assumeIsolated {
+            guard primed else { return }
+            primed = false
+            if controller?.isPictureInPictureActive != true { feed?.didStop() }
+        }
     }
 
     deinit {
@@ -3131,7 +3155,14 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             state.beginManualStart()
             // Frames with the subtitles drawn in are on their way before the window asks for its first.
             feed?.willStart()
-            controller.startPictureInPicture()
+            guard let feed, !feed.hasPicture else { return controller.startPictureInPicture() }
+            // A window can't open on a layer with no picture in it yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
+            // #7127). The layer drawing subtitles and danmaku gets its first frame a moment after `willStart`.
+            Task { [weak self] in
+                for _ in 0..<20 where !feed.hasPicture { try? await Task.sleep(for: .milliseconds(25)) }
+                guard let self, self.feed === feed, let controller = self.controller, !controller.isPictureInPictureActive else { return }
+                controller.startPictureInPicture()
+            }
         }
     }
 

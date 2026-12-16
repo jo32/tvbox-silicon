@@ -454,7 +454,11 @@ extension MPVTrack {
 /// The picture of an `MPVPlayback`.
 struct MPVSurface: View {
     let playback: MPVPlayback
-    var body: some View { MPVLayerHost(layer: playback.layer, engineView: playback.engineView) }
+    /// Fit, Fill or Stretch (`PicturePresentation.gravity`) on iPhone, iPad and the Mac, as for AVPlayer's layer
+    /// (#7124): mpv's display layer takes it, and AetherEngine's picture follows the layer (`gravityObservation`).
+    /// Apple TV's player sets the layer itself (`fills`), so there it is nil.
+    var gravity: AVLayerVideoGravity? = nil
+    var body: some View { MPVLayerHost(layer: playback.layer, engineView: playback.engineView, gravity: gravity) }
 }
 
 extension MPVLayerView {
@@ -495,8 +499,15 @@ final class MPVLayerView: UIView {
 struct MPVLayerHost: UIViewRepresentable {
     let layer: AVSampleBufferDisplayLayer
     var engineView: AetherHostView? = nil
-    func makeUIView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
-    func updateUIView(_ view: MPVLayerView, context: Context) {}
+    var gravity: AVLayerVideoGravity? = nil
+    func makeUIView(context: Context) -> MPVLayerView {
+        applyGravity()
+        return MPVLayerView(layer: layer, engineView: engineView)
+    }
+    func updateUIView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    private func applyGravity() {
+        if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
+    }
 }
 #else
 final class MPVLayerView: NSView {
@@ -527,8 +538,15 @@ final class MPVLayerView: NSView {
 struct MPVLayerHost: NSViewRepresentable {
     let layer: AVSampleBufferDisplayLayer
     var engineView: AetherHostView? = nil
-    func makeNSView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
-    func updateNSView(_ view: MPVLayerView, context: Context) {}
+    var gravity: AVLayerVideoGravity? = nil
+    func makeNSView(context: Context) -> MPVLayerView {
+        applyGravity()
+        return MPVLayerView(layer: layer, engineView: engineView)
+    }
+    func updateNSView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    private func applyGravity() {
+        if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
+    }
 }
 #endif
 
