@@ -14,7 +14,8 @@ const jsonify = value => JSON.stringify(value ?? {});
 // Each request waits at most this long; the call around it has its own deadline.
 const requestTimeout = 10000;
 function send(method, url, body, options = {}) {
-    const headers = { ...(options.headers || {}) };
+    // The viewer's cookies for this site (Source Variables › Cookies), as `req` sends them.
+    const headers = globalThis.__tvbox.cookies(url, options.headers || {});
     let text;
     if (body != null) {
         if (typeof body === 'string') text = body;
@@ -73,19 +74,23 @@ Object.assign(globalThis, { argsify, jsonify, $fetch, $cache, $print, $utils, $l
 const functions = ['getConfig', 'getSongs', 'getPlaylists', 'getAlbums', 'getArtists', 'search', 'getSongInfo'];
 globalThis.__music = {
     // Runs the extension as a classic script, so its function declarations become globals.
-    load(config) {
+    load(config, given) {
+        globalThis.__tvbox.drives(given);
         globalThis.$config_str = typeof config === 'string' && config ? config : '{}';
         (0, eval)(host('module', 'music://extension'));
         return { functions: functions.filter(name => typeof globalThis[name] === 'function') };
     },
-    async call(name, argument) {
+    // `given`: the viewer's Source Variables and cookies for this call (`ENV`, `$fetch`), refreshed
+    // every call so a cookie entered since the extension started is the one sent.
+    async call(name, argument, given) {
+        globalThis.__tvbox.drives(given);
         lxPending = undefined;
         try {
             if (!functions.includes(name) || typeof globalThis[name] !== 'function') throw new Error(`The extension has no ${name}`);
             const result = await globalThis[name](argument);
-            return { result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending };
+            return globalThis.__tvbox.report({ result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending });
         } catch (error) {
-            return { error: String(error?.message || error), lx: lxPending };
+            return globalThis.__tvbox.report({ error: String(error?.message || error), lx: lxPending });
         }
     },
     answer(key, value, error) {
