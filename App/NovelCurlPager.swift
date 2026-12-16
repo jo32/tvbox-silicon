@@ -11,11 +11,14 @@ struct NovelCurlRequest: Equatable {
 /// The page layout turned with a curl, as in Books (仿真翻页, #1437/#1452): UIKit's own page curl over the same pages
 /// the slide turn draws. A finger drags the corner; taps stay the reader's (sides turn, the middle shows the controls)
 /// and come in as `request`, so UIKit's own tap-to-turn is off. Only the pages on screen and the one being turned to
-/// are made, as the slide turn does.
+/// are made, as the slide turn does. The leaf is double-sided, its back blank paper in the page colour: single-sided,
+/// UIKit shows the front mirrored through white paper, glaring against a dark page (#7268).
 struct NovelCurlPager: UIViewControllerRepresentable {
     let place: NovelPlace
     let key: NovelPageKey
     let request: NovelCurlRequest
+    /// The page colour, for the back of the leaf.
+    let paper: Color
     /// The place one screen on or back, nil at the book's ends or before the next chapter is fetched.
     let step: (NovelPlace, Bool) -> NovelPlace?
     let page: (NovelPlace) -> AnyView
@@ -28,11 +31,11 @@ struct NovelCurlPager: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIPageViewController {
         let controller = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal)
-        controller.isDoubleSided = false
+        controller.isDoubleSided = true
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
         for recognizer in controller.gestureRecognizers where recognizer is UITapGestureRecognizer { recognizer.isEnabled = false }
-        controller.view.backgroundColor = .clear
+        controller.view.backgroundColor = UIColor(paper)
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
@@ -43,31 +46,41 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIPageViewController, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        controller.view.backgroundColor = UIColor(paper)
         guard !coordinator.animating else { return }
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.
             coordinator.key = key
             controller.setViewControllers([coordinator.host(place)], direction: .forward, animated: false)
         } else {
-            // The page on screen keeps up with the reader (its controls hide the running head and the page count).
-            for case let host as Host in controller.viewControllers ?? [] { host.rootView = page(host.place) }
+            // The page on screen keeps up with the reader (its controls hide the running head and the page count),
+            // and a leaf's back still in the set takes the page colour again if the theme changed.
+            for case let host as Host in controller.viewControllers ?? [] {
+                host.rootView = host.isBack ? AnyView(paper) : page(host.place)
+                host.view.backgroundColor = UIColor(paper)
+            }
         }
         if request.id != coordinator.handled {
             coordinator.handled = request.id
             guard let target = step(place, request.forward) else { return }
             coordinator.animating = true
-            controller.setViewControllers([coordinator.host(target)], direction: request.forward ? .forward : .reverse, animated: true) { [weak coordinator] _ in
+            // The page turned to, with the back of the leaf being turned: this page's going on, the target's coming back.
+            let leaf = [coordinator.host(target), coordinator.back(request.forward ? place : target)]
+            controller.setViewControllers(leaf, direction: request.forward ? .forward : .reverse, animated: true) { [weak coordinator] _ in
                 coordinator?.animating = false
                 coordinator?.parent?.moved(target)
             }
         }
     }
 
-    /// One page, hosted for UIKit; it lays out edge to edge as the slide pages do.
+    /// One side of a page, hosted for UIKit; it lays out edge to edge as the slide pages do.
     final class Host: UIHostingController<AnyView> {
         let place: NovelPlace
-        init(place: NovelPlace, rootView: AnyView) {
+        /// The blank back of this place's leaf, not the page itself.
+        let isBack: Bool
+        init(place: NovelPlace, isBack: Bool = false, rootView: AnyView) {
             self.place = place
+            self.isBack = isBack
             super.init(rootView: rootView)
             safeAreaRegions = []
             view.backgroundColor = .clear
@@ -81,13 +94,36 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         var handled = 0
         var animating = false
 
-        func host(_ place: NovelPlace) -> Host { Host(place: place, rootView: parent?.page(place) ?? AnyView(EmptyView())) }
-        func shown(_ controller: UIPageViewController) -> NovelPlace? { (controller.viewControllers?.first as? Host)?.place }
+        func host(_ place: NovelPlace) -> Host {
+            let host = Host(place: place, rootView: parent?.page(place) ?? AnyView(EmptyView()))
+            if let parent { host.view.backgroundColor = UIColor(parent.paper) }
+            return host
+        }
+        /// The back of a leaf: blank paper in the page colour, as in Books.
+        func back(_ place: NovelPlace) -> Host {
+            let host = Host(place: place, isBack: true, rootView: AnyView(parent?.paper ?? Color.clear))
+            if let parent { host.view.backgroundColor = UIColor(parent.paper) }
+            return host
+        }
+        /// The page being read: the front in the set, never a leaf's back beside it.
+        func shown(_ controller: UIPageViewController) -> NovelPlace? {
+            (controller.viewControllers?.first { ($0 as? Host)?.isBack == false } as? Host)?.place
+        }
 
+        /// UIKit reads the sides in order — a page's front, its back, the next page's front — so each side's
+        /// neighbour is the next side in that sequence. A front only offers its back when there is a page to
+        /// turn to, and the page before only as its back, so the book's ends and an unfetched chapter still
+        /// stop the finger where they did single-sided.
         private func neighbour(of controller: UIViewController, forward: Bool) -> UIViewController? {
-            guard let parent, let place = (controller as? Host)?.place else { return nil }
+            guard let parent, let host = controller as? Host else { return nil }
+            let place = host.place
+            if host.isBack {
+                if !forward { return self.host(place) }
+                guard let target = parent.step(place, true) else { parent.blocked(place, true); return nil }
+                return self.host(target)
+            }
             guard let target = parent.step(place, forward) else { parent.blocked(place, forward); return nil }
-            return host(target)
+            return back(forward ? place : target)
         }
         func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
             neighbour(of: viewController, forward: false)
