@@ -108,7 +108,7 @@ public enum GlobalSearch {
                             onStart: @escaping @Sendable (Site) async -> Void,
                             onResult: @escaping @Sendable (SearchSourceResult) async -> Void) async {
         guard !eligible.isEmpty else { return }
-        await withTaskGroup(of: SearchSourceResult.self) { group in
+        await withTaskGroup(of: SearchSourceResult?.self) { group in
             var iterator = eligible.makeIterator()
             func enqueue(_ site: Site) {
                 group.addTask {
@@ -121,6 +121,13 @@ public enum GlobalSearch {
                         Diagnostics.shared.record(.debug, "search", "source=\(site.key) ok videos=\(page.videos.count) elapsed=\(started.duration(to: .now))")
                         return SearchSourceResult(site: site, page: page, error: nil)
                     } catch {
+                        // Stopping, suspending or replacing the search cancels the sources still
+                        // answering: that is not a source failure, so it is neither logged as one
+                        // nor published as an answer the search then counts as finished.
+                        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                            Diagnostics.shared.record(.debug, "search", "source=\(site.key) cancelled elapsed=\(started.duration(to: .now))")
+                            return nil
+                        }
                         // localizedDescription hides the error type; keep the full value for diagnosis.
                         Diagnostics.shared.record(.warning, "search", "source=\(site.key) native=\(site.native) failed elapsed=\(started.duration(to: .now)) error=\(String(reflecting: error))")
                         return SearchSourceResult(site: site, page: nil, error: error.localizedDescription)
@@ -132,7 +139,7 @@ public enum GlobalSearch {
             }
             for await result in group {
                 guard !Task.isCancelled else { group.cancelAll(); break }
-                await onResult(result)
+                if let result { await onResult(result) }
                 if let site = iterator.next() { enqueue(site) }
             }
         }
