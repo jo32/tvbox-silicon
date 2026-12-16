@@ -531,7 +531,7 @@ struct DiscoverView: View {
                 moreHeading(DiscoverSection.following.title, identifier: "discover.more.following") {
                     DiscoverFollowingView(initial: model.following)
                 }
-                DiscoverRail(arrowCenter: 87) {
+                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(entries) { entry in
                             DiscoverFollowingLink(show: entry.show) {
@@ -564,7 +564,7 @@ struct DiscoverView: View {
                     }
                 }
                 #else
-                DiscoverRail(arrowCenter: 87) {
+                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(titles) { title in
                             DiscoverFavoriteLink(title: title) {
@@ -591,7 +591,7 @@ struct DiscoverView: View {
                     if let item { openRoute?(Route { AnyView(DiscoverDetailView(item: item)) }) }
                 }.frame(height: 330 + DiscoverLayout.captionHeight + 48)
                 #else
-                DiscoverRail(arrowCenter: 87) {
+                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
@@ -654,7 +654,7 @@ struct DiscoverView: View {
                 moreHeading(kind.shelfTitle, identifier: "discover.more.calendar.\(kind.rawValue)") {
                     DiscoverCalendarView(initial: model.calendar, kind: kind)
                 }
-                DiscoverRail(arrowCenter: 87) {
+                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(DiscoverAiring.fromNow(today.items)) { item in
                             DiscoverAiringLink(item: item) {
@@ -724,7 +724,7 @@ struct DiscoverView: View {
                     }
                 }
                 #else
-                DiscoverRail(arrowCenter: 41.5) {
+                DiscoverRail(arrowCenter: DiscoverLayout.personMiddle) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(people) { person in
                             RouteLink {
@@ -871,7 +871,7 @@ struct DiscoverView: View {
                         moreHeading(feed.title, identifier: "discover.more.douban.\(feed.rawValue)") {
                             DoubanListView(feed: feed, initial: items)
                         }
-                        DiscoverRail(arrowCenter: 87) {
+                        DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
                             LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                                 ForEach(items) { item in
                                     RouteLink { DoubanTitleView(item: item) } label: {
@@ -910,7 +910,7 @@ struct DiscoverView: View {
                 #if os(tvOS)
                 DiscoverTVShelf(feed: feed, items: items, initial: model.pages[feed], landscape: landscape)
                 #else
-                DiscoverRail(arrowCenter: landscape ? 50 : 87) {
+                DiscoverRail(arrowCenter: landscape ? DiscoverLayout.landscapeMiddle : DiscoverLayout.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
@@ -1385,9 +1385,12 @@ struct DiscoverScrollKey: PreferenceKey {
 
 #if DEBUG
 /// `-qaDiscoverOffset 700`: Discover scrolls that many points down once its shelves are in, for screenshots of them.
+/// `-qaDiscoverScroll 9000`: then that many points further down and back up, 40 points every 50 ms, for measuring
+/// memory while the page scrolls (`footprint`).
 private struct DiscoverQAAnchor: ViewModifier {
     func body(content: Content) -> some View {
-        if let y = UserDefaults.standard.string(forKey: "qaDiscoverOffset").flatMap(Double.init) {
+        let scroll = UserDefaults.standard.double(forKey: "qaDiscoverScroll")
+        if let y = UserDefaults.standard.string(forKey: "qaDiscoverOffset").flatMap(Double.init) ?? (scroll > 0 ? 0 : nil) {
             if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Offset(y: y)) } else { content }
         } else { content }
     }
@@ -1401,6 +1404,13 @@ private struct DiscoverQAAnchor: ViewModifier {
             content.scrollPosition($position).task {
                 try? await Task.sleep(for: .seconds(6))
                 position.scrollTo(y: y)
+                let distance = UserDefaults.standard.double(forKey: "qaDiscoverScroll")
+                guard distance > 0 else { return }
+                try? await Task.sleep(for: .seconds(4))
+                for step in Array(stride(from: 40.0, through: distance, by: 40)) + Array(stride(from: distance - 40, through: 0, by: -40)) {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    position.scrollTo(y: y + step)
+                }
             }
         }
     }

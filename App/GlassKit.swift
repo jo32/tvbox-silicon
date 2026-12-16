@@ -1463,21 +1463,22 @@ private actor PosterLoader {
 
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
-    nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil) -> PosterBitmap? {
-        cache.object(forKey: Self.key(resource, pixels, shape: shape) as NSString)
+    nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil,
+                            frame: CGSize? = nil) -> PosterBitmap? {
+        cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame) as NSString)
     }
 
-    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?) -> String {
-        shape.map { key(resource, pixels) + "\n@\($0)" } ?? key(resource, pixels)
+    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?) -> String {
+        shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
     }
 
     /// The cover fitted to a frame of `shape` (width over height): itself when it is about as wide, else
     /// `PosterImage.whole`. Kept beside the plain one, so a card made again draws it in its first frame.
-    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?) async throws -> PosterBitmap {
-        guard let shape else { return try await load(resource, pixels: pixels) }
-        let key = Self.key(resource, pixels, shape: shape) as NSString
+    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?, frame: CGSize? = nil) async throws -> PosterBitmap {
+        guard let shape else { return try await load(resource, pixels: pixels, frame: frame) }
+        let key = Self.key(resource, pixels, shape: shape, frame: frame) as NSString
         if let image = cache.object(forKey: key) { return image }
-        let plain = try await load(resource, pixels: pixels)
+        let plain = try await load(resource, pixels: pixels, frame: frame)
         guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
         // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
         // wide one as wide, not as the poster frame it was fitted into.
@@ -1486,14 +1487,29 @@ private actor PosterLoader {
         return bitmap
     }
 
-    private static func key(_ resource: PosterResource, _ pixels: Int) -> String {
-        pixels == standardPixels ? resource.cacheKey : resource.cacheKey + "\n#\(pixels)"
+    private static func key(_ resource: PosterResource, _ pixels: Int, frame: CGSize? = nil) -> String {
+        let plain = pixels == standardPixels ? resource.cacheKey : resource.cacheKey + "\n#\(pixels)"
+        return frame.map { plain + "\n=\(Int($0.width))x\(Int($0.height))" } ?? plain
     }
 
-    func load(_ resource: PosterResource, pixels: Int = standardPixels) async throws -> PosterBitmap {
+    /// The longest side to decode a cover at so it just fills `frame` (pixels) as `scaledToFill` draws it, at most
+    /// `pixels`; `pixels` without a frame. The Mac's compositor shrinks a picture with a plain bilinear filter, so a
+    /// 720-pixel poster drawn four times smaller on a 1x display came out jagged; ImageIO's thumbnail shrinks it cleanly.
+    nonisolated static func side(_ source: CGImageSource, pixels: Int, frame: CGSize?) -> Int {
+        guard let frame, frame.width > 0, frame.height > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              var width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              var height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, width > 0, height > 0 else { return pixels }
+        // EXIF orientations 5 to 8 turn the picture a quarter: its sides swap once the transform is applied.
+        if let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue, orientation >= 5 { swap(&width, &height) }
+        let scale = max(frame.width / width, frame.height / height)
+        return min(pixels, max(1, Int((max(width, height) * scale).rounded(.up))))
+    }
+
+    func load(_ resource: PosterResource, pixels: Int = standardPixels, frame: CGSize? = nil) async throws -> PosterBitmap {
         let current = MediaCache.shared.revision
         if revision != current { cache.removeAllObjects(); revision = current }
-        let id = Self.key(resource, pixels), key = id as NSString
+        let id = Self.key(resource, pixels, frame: frame), key = id as NSString
         if let image = cache.object(forKey: key) { return image }
         if let task = pending[id] { return try await task.value }
         let task = Task {
@@ -1534,7 +1550,7 @@ private actor PosterLoader {
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: pixels,
+                    kCGImageSourceThumbnailMaxPixelSize: Self.side(source, pixels: pixels, frame: frame),
                     kCGImageSourceShouldCacheImmediately: true
                   ] as CFDictionary) else {
                 throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
@@ -1570,6 +1586,9 @@ struct PosterImage: View {
     /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
     @State private var bitmap: PosterBitmap?
+    #if os(macOS)
+    @Environment(\.displayScale) private var displayScale
+    #endif
     #if os(tvOS)
     @Environment(\.coverOverlays) private var overlays
     @Environment(\.displayScale) private var displayScale
@@ -1584,21 +1603,51 @@ struct PosterImage: View {
     /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
     /// again: Recent Plays and Discover rails lost covers after a detail page and back (#6213, #6233).
     @State private var kept = Kept()
-    /// The loaded image or, until it arrives, the one the loader already holds for this address (#857).
-    private var shown: PosterBitmap? {
-        bitmap ?? kept.bitmap(for: request) ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape) }
+    /// The loaded image or, until it arrives, the one the loader already holds for this address (#857). While a Mac
+    /// window is resized, the cover decoded for the frame's last size, until the one for its new size is in.
+    private func shown(_ request: Request) -> PosterBitmap? {
+        bitmap ?? kept.bitmap(for: request)
+            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size) }
+            ?? kept.resized(for: request)
     }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat? }
-    private var request: Request { Request(resource: resource, pixels: pixels, shape: shape) }
+    /// The frame in pixels, for a cover decoded to fill it.
+    private struct Fill: Hashable {
+        let width: Int, height: Int
+        var size: CGSize { CGSize(width: width, height: height) }
+    }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill? }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
         private var request: Request?
         private var bitmap: PosterBitmap?
         func keep(_ bitmap: PosterBitmap, for request: Request) { self.request = request; self.bitmap = bitmap }
         func bitmap(for request: Request) -> PosterBitmap? { self.request == request ? bitmap : nil }
+        /// The same cover decoded for another size of frame.
+        func resized(for request: Request) -> PosterBitmap? {
+            guard let kept = self.request, kept.fill != request.fill, kept.resource == request.resource,
+                  kept.pixels == request.pixels, kept.shape == request.shape else { return nil }
+            return bitmap
+        }
     }
     var body: some View {
-        artwork(shown)
+        #if os(macOS)
+        // On the Mac the cover is decoded at the size it is drawn, read here so even its first frame asks the loader for
+        // it: the compositor shrinks pictures with a plain bilinear filter, and a 720-pixel poster drawn on a 174-pixel
+        // card (a 1x display) came out jagged. Rounded up to 16 pixels, so resizing a window doesn't decode a grid's
+        // covers again for every point.
+        GeometryReader { proxy in
+            let side = { (points: CGFloat) in Int((points * displayScale / 16).rounded(.up)) * 16 }
+            cover(Request(resource: resource, pixels: pixels, shape: shape,
+                          fill: proxy.size.width >= 1 && proxy.size.height >= 1
+                            ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil))
+        }
+        #else
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil))
+        #endif
+    }
+
+    private func cover(_ request: Request) -> some View {
+        artwork(shown(request))
         .contentShape(.rect)
         .task(id: request) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
@@ -1606,11 +1655,19 @@ struct PosterImage: View {
             guard let resource else { return }
             // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set, only a
             // reference to keep, as the loader may let it go.
-            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape) {
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size) {
                 kept.keep(cached, for: request)
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
+            #if os(macOS)
+            // A window being resized: the cover for the frame's last size stays up, and the new size is decoded once
+            // the frame stops changing (each new size cancels this task), not for every step of the drag.
+            if kept.resized(for: request) != nil {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+            }
+            #endif
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
@@ -1619,8 +1676,10 @@ struct PosterImage: View {
                     try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                 }
-                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape), !Task.isCancelled else { continue }
+                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size),
+                      !Task.isCancelled else { continue }
                 bitmap = image
+                kept.keep(image, for: request)
                 aspect?.wrappedValue = image.aspect
                 return
             }
