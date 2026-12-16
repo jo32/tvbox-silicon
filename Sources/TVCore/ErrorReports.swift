@@ -81,7 +81,7 @@ public final class ErrorReports: @unchecked Sendable {
         let legacy = store === defaults ? nil : defaults.data(forKey: Self.contextKey)
         self.previousContext = (store.data(forKey: Self.contextKey) ?? legacy).flatMap { try? JSONDecoder().decode(QuitContext.self, from: $0) }
         let now = Int(Date().timeIntervalSince1970)
-        self.context = QuitContext(launch: Self.launch, started: now, saved: now)
+        self.context = QuitContext(launch: Self.launch, started: now, saved: now, install: Self.install)
         // Removed on the writer, not here: `shared` is first made on Diagnostics' queue while the main thread waits for it
         // in the scenePhase onChange, and a write to the app's settings waits on SwiftUI, so the first launch after an
         // update from build 78 or older hung until the watchdog ended it (740a3745efff, 25c6a3b683c8).
@@ -106,7 +106,10 @@ public final class ErrorReports: @unchecked Sendable {
         // Set by an earlier launch while it was on screen, and never cleared: it ended there.
         if let other = previousLaunch, other != Self.launch {
             if defaults.string(forKey: Self.onScreenKey) == other { defaults.removeObject(forKey: Self.onScreenKey) }
-            if let report = QuitContext.report(previousContext?.launch == other ? previousContext : nil, bootTime: Self.bootTime) {
+            let context = previousContext?.launch == other ? previousContext : nil
+            if QuitContext.replaced(context, install: Self.install) {
+                Diagnostics.shared.record(.info, "app", "The app was updated or installed again while the last launch was on screen")
+            } else if let report = QuitContext.report(context, bootTime: Self.bootTime) {
                 Diagnostics.shared.record(.error, "app", report)
             } else {
                 Diagnostics.shared.record(.info, "app", "The device restarted while the last launch was on screen")
@@ -198,6 +201,16 @@ public final class ErrorReports: @unchecked Sendable {
         return (footprint, nil)
         #endif
     }
+
+    /// This installed copy of the app: where it is installed (a new folder for each install and update) and when its
+    /// executable was written (a new one for each build).
+    static let install: String = {
+        let executable = Bundle.main.executablePath ?? ""
+        let written = (try? FileManager.default.attributesOfItem(atPath: executable)[.modificationDate] as? Date).map {
+            String(Int($0.timeIntervalSince1970))
+        } ?? "-"
+        return Bundle.main.bundlePath + " " + written
+    }()
 
     /// When the device last started up, in seconds since 1970.
     static var bootTime: Int {
