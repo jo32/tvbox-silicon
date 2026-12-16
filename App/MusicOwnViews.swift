@@ -224,6 +224,22 @@ struct TitledLabelStyle: LabelStyle {
     }
 }
 
+/// A page header's buttons with Play and Shuffle named where the row fits the page; on a narrower page Shuffle and
+/// then Play show their symbols alone. A fixed-size row wider than an iPhone's page pushed the last buttons past the
+/// edge, where they could be neither tapped nor scrolled to (a playlist's Select on an iPhone 15 Pro Max, as #5821
+/// was on Liked Songs).
+struct MusicHeaderButtonRow<Content: View>: View {
+    @ViewBuilder let content: (_ playTitled: Bool, _ shuffleTitled: Bool) -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content(true, true).fixedSize()
+            content(true, false).fixedSize()
+            content(false, false).fixedSize()
+        }
+    }
+}
+
 /// Play and Shuffle for a list of songs; a list longer than a queue takes the songs around the one started.
 struct MusicOwnPlayButtons: View {
     @Environment(Store.self) private var store

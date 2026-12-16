@@ -1082,23 +1082,26 @@ struct MusicArtistView: View {
             Text(name).font(.largeTitle.weight(.bold))
             #endif
             if let apple { MusicAppleArtistSummary(artist: apple) }
-            HStack(spacing: 10) {
-                Group {
-                    Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: name)) } label: {
-                        Label(L10n.text("Play"), systemImage: "play.fill")
+            MusicHeaderButtonRow { playTitled, shuffleTitled in
+                HStack(spacing: 10) {
+                    Group {
+                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: name)) } label: {
+                            Label(L10n.text("Play"), systemImage: "play.fill")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: playTitled))
+                        .controlButton(prominent: true)
+                        Button { store.music.play(MusicQueue.shuffled(tracks, source: name)) } label: {
+                            Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: shuffleTitled))
+                        .controlButton()
                     }
-                    .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, source: name)) } label: {
-                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                    }
-                    .controlButton()
+                    .disabled(tracks.isEmpty)
+                    // Liked Artists keeps them (#5389).
+                    MusicArtistLikeButton(name: name, artwork: AppleMusicCatalog.artwork(apple?.artwork, side: 300)).controlButton()
+                    if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
                 }
-                .disabled(tracks.isEmpty)
-                // Liked Artists keeps them (#5389).
-                MusicArtistLikeButton(name: name, artwork: AppleMusicCatalog.artwork(apple?.artwork, side: 300)).controlButton()
-                if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
             }
-            .fixedSize()
             .tvFocusSection()
         }
     }
@@ -1204,21 +1207,24 @@ struct MusicCollectionView: View {
                     Text(Self.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
                 }
             }
-            HStack(spacing: 10) {
+            MusicHeaderButtonRow { playTitled, shuffleTitled in
+                HStack(spacing: 10) {
                     Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
                         Label(L10n.text("Play"), systemImage: "play.fill")
                     }
+                    .labelStyle(TitledLabelStyle(titled: playTitled))
                     .controlButton(prominent: true)
                     Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
                         Label(L10n.text("Shuffle"), systemImage: "shuffle")
                     }
+                    .labelStyle(TitledLabelStyle(titled: shuffleTitled))
                     .controlButton()
                     // A local album is on this device already.
                     if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
                     MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
                     if !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                }
             }
-            .fixedSize()
             .disabled(tracks.isEmpty)
         }
         .tvFocusSection()
