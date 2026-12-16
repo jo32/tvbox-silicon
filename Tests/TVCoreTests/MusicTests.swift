@@ -1077,10 +1077,10 @@ private final class Counter: @unchecked Sendable {
     #expect(MusicRecovery.canContinue(at: 30, from: short, to: short))
 }
 
-@Test func theNextSongIsPreparedNearTheEndAndUsedOnlyWhileFresh() {
-    #expect(!MusicPreparedSelection.isDue(position: 100, duration: 240))
+@Test func theNextSongIsPreparedEarlyAndUsedOnlyWhileFresh() {
+    #expect(MusicPreparedSelection.isDue(position: 100, duration: 240))
     #expect(MusicPreparedSelection.isDue(position: 216, duration: 240))
-    #expect(!MusicPreparedSelection.isDue(position: 230, duration: nil))
+    #expect(MusicPreparedSelection.isDue(position: 230, duration: nil))
     #expect(!MusicPreparedSelection.isDue(position: .nan, duration: 240))
 
     let track = MusicTrack(platform: .qq, songID: "n", title: "晴天", artists: ["周杰伦"], duration: 269)

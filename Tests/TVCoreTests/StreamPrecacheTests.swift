@@ -7,6 +7,21 @@ import Testing
 /// Senplayer-style precaching: the beginning of the next episode's link is fetched while the current one
 /// plays, and the relay answers from the copies at once, passing the rest through from the source.
 @Suite struct StreamPrecacheTests {
+    @Test func cancellingAWarmKeepsTheExistingCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/first.mp3": .bytes(1 << 20), "/second.mp3": .bytes(1 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let first = source.url.appending(path: "first.mp3"), second = source.url.appending(path: "second.mp3")
+        await precache.warm(first, headers: [:], megabytes: 1)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            await precache.warm(second, headers: [:], megabytes: 1)
+        }
+        await cancelled.value
+        #expect(await precache.served(first) != nil)
+        #expect(await precache.served(second) == nil)
+    }
+
     @Test func aPlaylistLinkIsRecognized() {
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/index.m3u8")!))
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/playlist.m3u")!))

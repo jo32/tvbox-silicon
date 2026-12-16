@@ -85,10 +85,78 @@ public struct MusicProber: Sendable {
         if offset == 0, bytes.count >= 12, bytes[0..<4] == [0x52, 0x49, 0x46, 0x46], bytes[8..<12] == [0x57, 0x41, 0x56, 0x45] { return wav(bytes) }
         if offset == 0, bytes[0..<4] == [0x4F, 0x67, 0x67, 0x53] { return ogg(bytes) }
         if offset == 0, bytes.count >= 8, bytes[4..<8] == [0x66, 0x74, 0x79, 0x70] {
-            // MP4 holds AAC or ALAC; the decoder tells which.
-            return MusicProbeResult(format: MusicAudioFormat(codec: .unknown), duration: nil, evidence: [.header])
+            return mp4(bytes)
         }
         return mpeg(bytes, at: offset, totalLength: totalLength)
+    }
+
+    /// A fast-start M4A already holds its audio description and length in the prefix just read. Opening the same
+    /// remote asset again to learn them adds a second connection before sound (#7112). Only complete, ordinary
+    /// AAC/ALAC audio entries are read here; missing, encrypted or unfamiliar entries keep the decoder fallback.
+    static func mp4(_ bytes: [UInt8]) -> MusicProbeResult {
+        typealias Box = (name: String, body: Range<Int>)
+        func uint(_ at: Int, _ count: Int) -> UInt64 {
+            bytes[at..<at + count].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        }
+        func boxes(in range: Range<Int>) -> [Box] {
+            var result: [Box] = [], at = range.lowerBound
+            while range.upperBound - at >= 8 {
+                let name = String(bytes: bytes[at + 4..<at + 8], encoding: .isoLatin1) ?? ""
+                var size = uint(at, 4), header = 8
+                if size == 1 {
+                    guard range.upperBound - at >= 16 else { break }
+                    size = uint(at + 8, 8); header = 16
+                } else if size == 0 { size = UInt64(range.upperBound - at) }
+                // Compare before converting or adding: malformed 64-bit box sizes must never overflow.
+                guard size >= header, size <= UInt64(range.upperBound - at) else { break }
+                let end = at + Int(size)
+                result.append((name, at + header..<end))
+                at = end
+            }
+            return result
+        }
+        let unknown = MusicProbeResult(format: MusicAudioFormat(codec: .unknown), duration: nil, evidence: [.header])
+        guard let movie = boxes(in: bytes.indices).first(where: { $0.name == "moov" }) else { return unknown }
+        for track in boxes(in: movie.body) where track.name == "trak" {
+            guard let media = boxes(in: track.body).first(where: { $0.name == "mdia" }) else { continue }
+            let children = boxes(in: media.body)
+            guard let handler = children.first(where: { $0.name == "hdlr" }), handler.body.count >= 12,
+                  bytes[handler.body.lowerBound + 8..<handler.body.lowerBound + 12].elementsEqual("soun".utf8),
+                  let info = children.first(where: { $0.name == "minf" }),
+                  let table = boxes(in: info.body).first(where: { $0.name == "stbl" }),
+                  let descriptions = boxes(in: table.body).first(where: { $0.name == "stsd" }), descriptions.body.count >= 8,
+                  uint(descriptions.body.lowerBound + 4, 4) == 1,
+                  let entry = boxes(in: descriptions.body.lowerBound + 8..<descriptions.body.upperBound).first,
+                  entry.body.count >= 28, uint(entry.body.lowerBound + 8, 2) == 0 else { continue }
+            let codec: MusicCodec
+            switch entry.name {
+            case "mp4a": codec = .aac
+            case "alac": codec = .alac
+            default: continue
+            }
+            let rate = Int(uint(entry.body.lowerBound + 24, 4) >> 16)
+            var format = MusicAudioFormat(codec: codec, sampleRate: rate > 0 ? rate : nil)
+            if codec == .alac,
+               let config = boxes(in: entry.body.lowerBound + 28..<entry.body.upperBound).first(where: { $0.name == "alac" }),
+               config.body.count >= 28 {
+                let depth = Int(bytes[config.body.lowerBound + 9]), rate = Int(uint(config.body.lowerBound + 24, 4))
+                if (1...32).contains(depth) { format.bitDepth = depth }
+                if rate > 0 { format.sampleRate = rate }
+            }
+            var duration: Double?
+            // Use this audio track's length, never a video's mvhd or another track's mdhd.
+            if let header = children.first(where: { $0.name == "mdhd" }), header.body.count >= 20 {
+                let at = header.body.lowerBound, version = bytes[at]
+                if version == 0 || version == 1 && header.body.count >= 32 {
+                    let scale = uint(at + (version == 0 ? 12 : 20), 4)
+                    let units = uint(at + (version == 0 ? 16 : 24), version == 0 ? 4 : 8)
+                    let unknownLength = version == 0 ? UInt64(UInt32.max) : UInt64.max
+                    if scale > 0, units > 0, units != unknownLength { duration = Double(units) / Double(scale) }
+                }
+            }
+            return MusicProbeResult(format: format, duration: duration, evidence: [.header])
+        }
+        return unknown
     }
 
     /// FLAC's STREAMINFO block: sample rate (20 bits), channels (3), bits per sample (5), total samples (36).
@@ -261,7 +329,7 @@ public actor MusicStreamCache {
     public func invalidate(_ id: String) { entries[id] = nil }
 }
 
-/// The next song's channel, found during the last seconds of the song playing, so the next one starts as this one
+/// The next song's channel, found while the current song plays, so the next one starts as this one
 /// ends rather than after the channels are searched again (#834). Used only for a short while: addresses expire.
 public struct MusicPreparedSelection: Sendable {
     /// The queue's track it was found for; the selection's own track can be a wider match of it.
@@ -270,20 +338,18 @@ public struct MusicPreparedSelection: Sendable {
     /// The addresses found, which recovering and switching channels reuse.
     public let cache: MusicStreamCache
     public let preparedAt: Date
-    /// Seconds before a song's end when finding the next one starts: longer than most channel searches take.
-    public static let lead: Double = 25
     /// How long a found channel is used without asking again, as when playback was paused near the end.
-    public static let lifetime: TimeInterval = 120
+    public static let lifetime: TimeInterval = 15 * 60
 
     public init(trackID: String, selection: MusicPlaybackSelection, cache: MusicStreamCache, preparedAt: Date = Date()) {
         self.trackID = trackID; self.selection = selection; self.cache = cache; self.preparedAt = preparedAt
     }
 
-    /// Whether the song at `position` of `duration` seconds is close enough to its end: within `lead` seconds of it
-    /// (longer with crossfade on).
-    public static func isDue(position: Double, duration: Double?, lead: Double = MusicPreparedSelection.lead) -> Bool {
-        guard let duration, duration > 0, position.isFinite else { return false }
-        return duration - position <= lead
+    /// Let sound start before spending requests on one successor. Preparing early also helps manual Next and tracks
+    /// with no known duration; waiting until the last 25 seconds missed both (#7112).
+    public static func isDue(position: Double, duration: Double?) -> Bool {
+        guard position.isFinite, position >= 3 else { return false }
+        return duration.map { $0.isFinite && position < $0 } ?? true
     }
 
     /// Whether it may play `trackID` now: the same song, found recently, and its address not about to expire.
