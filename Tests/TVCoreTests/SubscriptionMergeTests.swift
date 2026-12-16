@@ -80,6 +80,29 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(merged.parseServices.map { $0.name } == ["p", "q"])
 }
 
+@Test func sameAddressWithDifferentSettingsIsNotARepeat() throws {
+    // One parse address serving two flags (and a third header set) is three services, not one;
+    // an entry identical but for its name is still a repeat.
+    let url = "https://p.example/?url="
+    let a = try subscription([
+        "lives": [["name": "L", "url": "https://live.example/a.m3u", "epg": "https://epg.example/1.xml", "ua": "UA1"]],
+        "parses": [["name": "p", "type": 1, "url": url, "ext": ["flag": ["f1"]]]],
+    ], origin: first)
+    let b = try subscription([
+        "lives": [["name": "L again", "url": "https://live.example/a.m3u", "epg": "https://epg.example/1.xml", "ua": "UA1"],
+                  ["name": "L guide", "url": "https://live.example/a.m3u", "epg": "https://epg.example/2.xml", "ua": "UA1"],
+                  ["name": "L ua", "url": "https://live.example/a.m3u", "epg": "https://epg.example/1.xml", "ua": "UA2"]],
+        "parses": [["name": "p renamed", "type": 1, "url": url, "ext": ["flag": ["f1"]]],
+                   ["name": "p flag", "type": 1, "url": url, "ext": ["flag": ["f2"]]],
+                   ["name": "p header", "type": 1, "url": url, "ext": ["flag": ["f1"], "header": ["Referer": "https://ref.example/"]]]],
+    ], origin: second)
+    let merged = try #require(Subscription.merge([a, b]))
+    #expect(merged.parseServices.map { $0.name } == ["p", "p flag", "p header"])
+    #expect(merged.lives.map { $0.name } == ["L", "L guide", "L ua"])
+    #expect(merged.lives.map { $0.guide } == ["https://epg.example/1.xml", "https://epg.example/2.xml", "https://epg.example/1.xml"])
+    #expect(merged.lives.map { $0.headers["User-Agent"] } == ["UA1", "UA1", "UA2"])
+}
+
 @Test func directoriesListTheirSubscriptions() throws {
     let urls = try JSONSerialization.data(withJSONObject: ["urls": [["name": "One", "url": "./one.json"], ["name": "Again", "url": "https://one.example/tv/one.json"]]])
     let entries = try #require(Subscription.directory(urls, origin: first))
