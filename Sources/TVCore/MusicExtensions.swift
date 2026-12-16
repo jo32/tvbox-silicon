@@ -330,15 +330,17 @@ public actor MusicExtensionRuntime {
     private let library: MusicExtensionLibrary
     private let lx: any MusicExtensionLXBridge
     private let python: any MusicPythonServing
+    private let driveAccess: DriveAccess
     private var pythonIDs = Set<String>()
     static let maximumSessions = 3
 
-    public init(library: MusicExtensionLibrary = .shared, lx: any MusicExtensionLXBridge = MusicExtensionLX()) {
-        self.library = library; self.lx = lx; self.python = MusicPythonHost.shared
+    public init(library: MusicExtensionLibrary = .shared, lx: any MusicExtensionLXBridge = MusicExtensionLX(),
+                driveAccess: DriveAccess = .shared) {
+        self.library = library; self.lx = lx; self.python = MusicPythonHost.shared; self.driveAccess = driveAccess
     }
 
     init(library: MusicExtensionLibrary, python: any MusicPythonServing) {
-        self.library = library; self.lx = MusicExtensionNoLX(); self.python = python
+        self.library = library; self.lx = MusicExtensionNoLX(); self.python = python; self.driveAccess = .shared
     }
 
     func describeMusicDL(_ item: MusicExtension, script: String) async throws -> String {
@@ -352,10 +354,11 @@ public actor MusicExtensionRuntime {
     }
 
     /// Runs `script` and answers the functions it defines.
-    func start(_ item: MusicExtension, script: String) async throws -> [String] {
+    func start(_ item: MusicExtension, script: String, drives: DriveCall? = nil) async throws -> [String] {
         await close(item.id)
         let profile = ScriptAssets.profiles.appendingPathComponent("music-" + item.id, isDirectory: true)
-        let (session, functions) = try await MusicExtensionSession.start(script: script, profile: profile, label: "music " + item.name)
+        let (session, functions) = try await MusicExtensionSession.start(script: script, profile: profile, label: "music " + item.name,
+                                                                          drives: drives?.payload ?? .object([:]))
         keep(session, for: item.id)
         return functions
     }
@@ -368,11 +371,28 @@ public actor MusicExtensionRuntime {
             pythonIDs.insert(item.id)
             return try await python.request(id: item.id, script: script, function: function, argument: argument, seconds: seconds)
         }
-        let session = try await session(for: item)
+        // An extension belongs to no subscription, so it gets the viewer's own Source Variables and
+        // cookies for every subscription (`ENV`, and `$fetch`'s Cookie header) and no drive sign-in.
+        // Without this a sign-in cookie entered in Source Variables never reached the extension.
+        let drives = await driveAccess.beginShared()
+        do {
+            let result = try await call(item, function, argument, seconds: seconds, drives: drives)
+            _ = await driveAccess.finish(drives, source: item.name, asking: false)
+            return result
+        } catch {
+            _ = await driveAccess.finish(drives, source: item.name, asking: false)
+            throw error
+        }
+    }
+
+    private func call(_ item: MusicExtension, _ function: String, _ argument: String, seconds: Double,
+                      drives: DriveCall) async throws -> String {
+        let session = try await session(for: item, drives: drives)
         var answered = 0
         var lxFailure: Error?
         while true {
-            let reply = await session.call(function, argument, seconds: seconds)
+            let reply = await session.call(function, argument, seconds: seconds, drives: drives.payload)
+            drives.absorb(reply)
             if let request = reply["lx"]?.object, let key = request["key"]?.string, answered < 2 {
                 answered += 1
                 do {
@@ -405,7 +425,7 @@ public actor MusicExtensionRuntime {
         recent.removeAll { $0 == id }
     }
 
-    private func session(for item: MusicExtension) async throws -> MusicExtensionSession {
+    private func session(for item: MusicExtension, drives: DriveCall) async throws -> MusicExtensionSession {
         if let running = sessions[item.id] {
             recent.removeAll { $0 == item.id }; recent.append(item.id)
             return running
@@ -413,7 +433,7 @@ public actor MusicExtensionRuntime {
         let script = try await library.script(for: item)
         // Another call may have started it meanwhile.
         if let running = sessions[item.id] { return running }
-        _ = try await start(item, script: script)
+        _ = try await start(item, script: script, drives: drives)
         guard let started = sessions[item.id] else { throw MusicProviderError.noResource }
         return started
     }
@@ -430,9 +450,11 @@ final class MusicExtensionSession: @unchecked Sendable {
     private let session: ScriptSession
     private init(_ session: ScriptSession) { self.session = session }
 
-    static func start(script source: String, profile: URL, label: String, config: String = "{}") async throws -> (MusicExtensionSession, [String]) {
+    static func start(script source: String, profile: URL, label: String, config: String = "{}",
+                      drives: JSONValue = .object([:])) async throws -> (MusicExtensionSession, [String]) {
         let session = try await ScriptSession.start(module: "assets://music/prelude.js", supplied: ["music://extension": source], profile: profile, label: label)
-        let envelope = await session.evaluate("__music.load(\(literal(config)))", within: 30)
+        let given = String(decoding: (try? JSONEncoder().encode(drives)) ?? Data("{}".utf8), as: UTF8.self)
+        let envelope = await session.evaluate("__music.load(\(literal(config)), \(given))", within: 30)
         guard let functions = envelope["value"]?["functions"]?.array else {
             session.close()
             let reason = envelope["error"]?.string ?? "The script did not start"
@@ -442,8 +464,9 @@ final class MusicExtensionSession: @unchecked Sendable {
     }
 
     /// `{"result": json, "lx": request?}` or `{"error": message, "lx": request?}`.
-    func call(_ function: String, _ argument: String, seconds: Double) async -> [String: JSONValue] {
-        let reply = await session.evaluate("__music.call(\(Self.literal(function)), \(Self.literal(argument)))", within: seconds)
+    func call(_ function: String, _ argument: String, seconds: Double, drives: JSONValue) async -> [String: JSONValue] {
+        let given = String(decoding: (try? JSONEncoder().encode(drives)) ?? Data("{}".utf8), as: UTF8.self)
+        let reply = await session.evaluate("__music.call(\(Self.literal(function)), \(Self.literal(argument)), \(given))", within: seconds)
         if let value = reply["value"]?.object { return value }
         return ["error": .string(reply["error"]?.string ?? "The script failed")]
     }
