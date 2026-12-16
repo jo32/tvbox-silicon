@@ -4277,3 +4277,12 @@
 "Play Original Quality…" = "播放原画…";
 "Quark TV Sign-In" = "夸克 TV 登录";
 "UC TV Sign-In" = "UC TV 登录";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "允许“%@”使用你的插件源变量和 Cookie 吗？";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "此音乐扩展请求使用你在插件源变量中为所有订阅保存的值或某个网站的 Cookie。允许后，它可以读取这些值，App 只会把你的 Cookie 发送给对应的网站。你可以在该扩展的页面中更改。";
+"Source Variables and Cookies" = "插件源变量和 Cookie";
+"Gets your values and cookies for all subscriptions" = "获得你为所有订阅保存的值和 Cookie";
+"Gets no values or cookies" = "不获得任何值或 Cookie";
+"Asks the first time it needs them" = "首次需要时询问";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "你在插件源变量中为“所有订阅”保存的值和 Cookie。App 只会把 Cookie 发送给对应的网站，扩展无法读取它们。";

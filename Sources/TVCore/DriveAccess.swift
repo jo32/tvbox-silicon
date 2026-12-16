@@ -177,6 +177,9 @@ public struct DriveAccessRequest: Identifiable, Equatable, Sendable {
     /// The source that asked.
     public let source: String
     public let drives: [DriveKind]
+    /// The question about a music extension (`MusicExtensionAccess`): `config` is its ID, `name` its name, and it asks
+    /// for the viewer's Source Variables and cookies for all subscriptions, not a drive.
+    public var isMusicExtension = false
     /// The question about the Yingxia account (`yingxia_*` keys), which is asked on its own.
     public var isAccount: Bool { drives == [.yingxia] }
 }
@@ -482,8 +485,9 @@ public actor DriveAccess {
 
     #if DEBUG
     /// Shows a made-up question, for QA screenshots.
-    public func showSample(name: String, source: String, drives: [DriveKind]) {
-        let sample = DriveAccessRequest(id: UUID().uuidString, config: "https://example.com/qa.json", name: name, source: source, drives: drives)
+    public func showSample(name: String, source: String, drives: [DriveKind], musicExtension: Bool = false) {
+        let sample = DriveAccessRequest(id: UUID().uuidString, config: "https://example.com/qa.json", name: name, source: source, drives: drives,
+                                        isMusicExtension: musicExtension)
         Task { _ = await enqueue(sample) }
     }
     #endif
