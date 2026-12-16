@@ -395,8 +395,12 @@ async function initialize() {
             const {$, node} = selectNodes(html, expression, false);
             return node.toArray().map(element => $.html(element));
         };
-        globalThis.pd = function(html, expression, base) {
-            const value = pdfh(html, expression);
+        // An address, as TVBox's pd: nothing found is an empty string, not the page's own address, and a style gives the
+        // picture in its url(...). Mirrored in prelude.js.
+        globalThis.pd = function (html, expression, base) {
+            let value = pdfh(html, expression);
+            if (/(^|&&)\\s*style$/i.test(expression)) value = /url\\(\\s*(["']?)(.*?)\\1\\s*\\)/is.exec(value)?.[2] ?? '';
+            if (!value) return '';
             try { return new URL(value, base).href; } catch { return value; }
         };
     `, context);
