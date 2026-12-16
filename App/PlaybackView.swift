@@ -22,6 +22,8 @@ import CoreAudio
     @ObservationIgnored private var failedEngines: Set<PlayerEngine> = []
     /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
     @ObservationIgnored private var mpvByChoice = false
+    /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
+    @ObservationIgnored private var aetherForFEL = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
@@ -5129,18 +5131,25 @@ extension PlaybackSession {
     }
 
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard MPVPlayback.enabled, let engine = PlayerEngine.effective.engine(after: failedEngines),
-              Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        guard MPVPlayback.enabled, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
+        let vision = Remux.dolbyVisionSource(url)
+        // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
+        let fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
+                                               aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+        guard let engine = fel ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
         let converts = Remux.convertsHDRPicture(url)
-        guard MPVPlayback.forced || converts, let source = Remux.handOff(url) else { return false }
-        mpvByChoice = !converts
+        guard MPVPlayback.forced || converts || fel, let source = Remux.handOff(url) else { return false }
+        mpvByChoice = !converts && !fel
+        aetherForFEL = fel
         stopMPV()
         // Player Engine set to AetherEngine: every file the repackager opens plays there (mpv once it failed); otherwise mpv.
         let playback = MPVPlayback(engine: engine)
+        playback.dolbyVision = vision
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(converts ? "hdr-to-sdr" : "chosen") resume=\(Int(start ?? 0))s")
+        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(fel ? "dv7-fel" : converts ? "hdr-to-sdr" : "chosen") resume=\(Int(start ?? 0))s")
         do {
             try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
                                volume: player.volume, muted: player.isMuted)
@@ -5348,7 +5357,7 @@ extension PlaybackSession {
             switch engine {
             case .avPlayer: return true
             // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
-            case .automatic: return mpvByChoice || mpv.engine != .mpv
+            case .automatic: return aetherForFEL ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
         }
@@ -5357,7 +5366,10 @@ extension PlaybackSession {
         case .avPlayer: return false
         case .mpv: return true
         case .aether: return AetherEngineLoader.isAvailable
-        case .automatic: return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
+        case .automatic:
+            return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
+                || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.isOn(),
+                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         }
     }
 

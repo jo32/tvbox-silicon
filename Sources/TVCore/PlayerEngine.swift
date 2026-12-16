@@ -55,3 +55,41 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
         }
     }
 }
+
+/// A video's Dolby Vision as its file has it (`Remux.dolbyVisionSource`): the profile, and for profile 7 its enhancement
+/// layer. Profile 7 (UHD Blu-ray) is an HDR10 base layer, an enhancement layer and an RPU per frame; a full enhancement
+/// layer (FEL) adds a residual the base layer lacks, a minimal one (MEL) adds nothing (Docs/dolby-vision-fel.md).
+public struct DolbyVisionSource: Equatable, Sendable {
+    public var profile: Int
+    /// "FEL" or "MEL" for profile 7; nil for other profiles, or when the RPU couldn't be read.
+    public var layer: String?
+    public var isFEL: Bool { layer == "FEL" }
+
+    /// `enhancement` as `TVMStream.doviEnhancement` has it: 2 full, 1 minimal, 0 unknown.
+    public init(profile: Int, enhancement: Int) {
+        self.profile = profile
+        layer = profile == 7 ? [1: "MEL", 2: "FEL"][enhancement] : nil
+    }
+}
+
+/// Settings › Playback › Full Dolby Vision (FEL): Dolby Vision 7 with a full enhancement layer plays in AetherEngine
+/// with both layers composed (its `DualLayerDolbyVision` component), also when the Player Engine is Automatic; where the
+/// device can't compose them in real time, AetherEngine plays 8.1 with the layer folded into its curves. Off, every
+/// engine plays the base layer as before (8.1 through AVPlayer or AetherEngine, HDR10 through mpv). On unless turned off.
+public enum DolbyVisionFEL {
+    public static let key = "player.dolbyVisionFEL"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    /// Under the switch in Settings.
+    public static var note: String {
+        L10n.text("Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.")
+    }
+
+    /// Whether Automatic plays this file in AetherEngine rather than where it would go (AVPlayer, or mpv when the
+    /// screen shows no HDR): only Dolby Vision 7 FEL, with the setting on, where AetherEngine runs and hasn't failed on it.
+    public static func playsInAether(_ source: DolbyVisionSource?, engine: PlayerEngine, isOn: Bool, aetherRuns: Bool,
+                                     failed: Set<PlayerEngine>) -> Bool {
+        engine == .automatic && isOn && aetherRuns && !failed.contains(.aether) && source?.isFEL == true
+    }
+}

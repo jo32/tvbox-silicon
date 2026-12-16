@@ -50,6 +50,8 @@ typedef struct {
     int interlaced;
     /// Dolby Vision profile and level from the stream's configuration record, -1 when it has none.
     int doviProfile, doviLevel, doviCompatibility;
+    /// Dolby Vision 7's enhancement layer, as its first RPU says: 2 full (FEL), 1 minimal (MEL), 0 unknown or none.
+    int doviEnhancement;
     int sampleRate, channels;
     int64_t bitRate;
     /// Microseconds, -1 when unknown.

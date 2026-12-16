@@ -20,6 +20,9 @@ struct RemuxPlan: Sendable, Equatable {
         /// FFmpeg's AVColorTransferCharacteristic: 16 is PQ, 18 is HLG.
         var colorTransfer = 2
         var doviProfile = -1, doviCompatibility = -1
+        /// Dolby Vision 7's enhancement layer, as its first RPU says (`TVMStream.doviEnhancement`): 2 full (FEL), 1
+        /// minimal (MEL), 0 unknown.
+        var doviEnhancement = 0
         /// x264's intra refresh: its keyframes are recovery points, where AVPlayer can't start a segment.
         var intraRefresh = false
         /// Two fields to each frame, a moment apart (broadcast 1080i).

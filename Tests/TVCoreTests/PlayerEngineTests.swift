@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TVCore
 
@@ -39,5 +40,28 @@ struct PlayerEngineTests {
         #expect(PlayerEngine.avPlayer.engine(after: []) == nil)
         // AetherEngine failed to load: the choice now applies as mpv, which still plays the file.
         #expect(PlayerEngine.aether.applying(aetherRuns: false).engine(after: [.aether]) == .mpv)
+    }
+
+    /// Dolby Vision 7 with a full enhancement layer plays in AetherEngine (both layers composed) when the engine is
+    /// Automatic and Full Dolby Vision (FEL) is on (by default); a minimal layer, other profiles, a chosen engine, the
+    /// switch off, or an AetherEngine that can't run or has failed keep the usual choice.
+    @Test func automaticPlaysFullDolbyVisionInAetherEngine() {
+        let fel = DolbyVisionSource(profile: 7, enhancement: 2), mel = DolbyVisionSource(profile: 7, enhancement: 1)
+        #expect(fel.layer == "FEL" && fel.isFEL && mel.layer == "MEL" && !mel.isFEL)
+        #expect(DolbyVisionSource(profile: 7, enhancement: 0).layer == nil && DolbyVisionSource(profile: 8, enhancement: 2).layer == nil)
+        #expect(DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
+        #expect(!DolbyVisionFEL.playsInAether(mel, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
+        #expect(!DolbyVisionFEL.playsInAether(nil, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
+        #expect(!DolbyVisionFEL.playsInAether(DolbyVisionSource(profile: 8, enhancement: 2), engine: .automatic, isOn: true, aetherRuns: true, failed: []))
+        for engine in [PlayerEngine.avPlayer, .mpv, .aether] {
+            #expect(!DolbyVisionFEL.playsInAether(fel, engine: engine, isOn: true, aetherRuns: true, failed: []))
+        }
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: false, aetherRuns: true, failed: []))
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: false, failed: []))
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [.aether]))
+        let defaults = UserDefaults(suiteName: "player-engine-\(UUID().uuidString)")!
+        #expect(DolbyVisionFEL.isOn(defaults))
+        defaults.set(false, forKey: DolbyVisionFEL.key)
+        #expect(!DolbyVisionFEL.isOn(defaults))
     }
 }

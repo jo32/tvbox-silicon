@@ -1098,6 +1098,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -1493,6 +1494,15 @@ struct FormSettingsView: View {
                     .settingsAnchor(.subtitleLanguages)
                 SubtitleTranslationEnginePicker()
                     .settingsAnchor(.translationEngine)
+                // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
+                if AetherEngineLoader.isAvailable {
+                    Toggle(isOn: $composesDolbyVisionFEL) {
+                        FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
+                                  subtitle: DolbyVisionFEL.note)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.dolbyVisionFEL")
+                }
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                     .settingsAnchor(.playURL)
@@ -2382,6 +2392,10 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        if AetherEngineLoader.isAvailable {
+            add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
+                keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
+        }
         if UIDevice.current.userInterfaceIdiom == .phone {
             add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
                 keywords: ["full screen", "orientation", "portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏", "旋转"])
@@ -2716,6 +2730,7 @@ struct PlaybackSettingsView: View {
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
@@ -2740,6 +2755,17 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.onlineSkipTimes")
                 .settingsAnchor(.playbackRow("lookUpTimes"))
+            }
+            // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
+            if AetherEngineLoader.isAvailable {
+                SettingsGroup(footer: DolbyVisionFEL.note) {
+                    Toggle(isOn: $composesDolbyVisionFEL) {
+                        FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.dolbyVisionFEL")
+                    .settingsAnchor(.playbackRow("dolbyVisionFEL"))
+                }
             }
             // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -4208,6 +4234,7 @@ struct TVSettingsView: View {
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -4351,6 +4378,13 @@ struct TVSettingsView: View {
             // Off unless chosen (#3835): it ends the black screens of a TV kept in HDR, but drops SDR's frame-rate matching.
             TVSettingsSection(footer: L10n.text("With Match Dynamic Range on in the Apple TV's settings: when this is on, SDR videos leave the TV's mode alone, so there is no black screen switching from HDR and back. SDR videos are then not matched for frame rate either.")) {
                 TVSettingsToggle(title: L10n.text("Match Dynamic Range for HDR Only"), isOn: $matchesHDROnly)
+            }
+            // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
+            if AetherEngineLoader.isAvailable {
+                TVSettingsSection(footer: DolbyVisionFEL.note) {
+                    TVSettingsToggle(title: L10n.text("Full Dolby Vision (FEL)"), isOn: $composesDolbyVisionFEL)
+                        .accessibilityIdentifier("settings.dolbyVisionFEL")
+                }
             }
             if VideoEnhancement.offered {
                 TVSettingsSection(title: L10n.text("Picture"), footer: VideoEnhancement.note) {

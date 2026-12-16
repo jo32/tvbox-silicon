@@ -537,6 +537,8 @@ import VideoToolbox
         let dovi = try #require(RemuxPlan.box("dvvC", in: initialization))   // FFmpeg names a profile 8 configuration dvvC
         #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && dovi[4] >> 4 == 1 && dovi[3] & 0b111 == 0b101)
         #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        // Its RPUs (a minimal layer's and a full one's by turns) carry a residual: a full enhancement layer.
+        #expect(Remux.dolbyVisionSource(url).map { [$0.profile, $0.isFEL ? 1 : 0] } == [7, 1])
         // The TV is asked for Dolby Vision, not HDR10, before AVPlayer opens it (#4390).
         #expect(Remux.hdrPicture(url)?.dolbyVision == true)
         let video = String(decoding: try await fetch(url.deletingLastPathComponent().appending(path: "0.m3u8")), as: UTF8.self)

@@ -92,6 +92,52 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(info.badges == ["480P"])
 }
 
+/// Dolby Vision 7 says which enhancement layer it has (FEL or MEL) and what became of it: both layers composed, made
+/// 8.1, or its HDR10 base alone; the badge packs' Dolby Vision 7 pictures match each of these tags.
+@Test func dolbyVision7TellsItsLayerAndWhatPlays() throws {
+    var info = PlaybackInfo()
+    info.videoCodec = code("hvc1"); info.width = 3840; info.height = 2160; info.frameRate = 23.976; info.hardwareDecoding = true
+    info.transferFunction = "SMPTE_ST_2084_PQ"
+    info.dolbyVisionLayer = "FEL"; info.droppedDolbyVisionProfile = 7
+    // The base layer alone (mpv; AVPlayer converting the picture).
+    #expect(info.badges == ["HW", "DV P7 FEL→HDR10", "H265", "4K", "24FPS"])
+    #expect(info.video?.hasPrefix("Dolby Vision 7 FEL→HDR10 (HEVC) · 3840×2160") == true)
+    // 8.1: the base layer and the converted RPU.
+    info.dolbyVisionProfile = 8
+    #expect(info.badges == ["HW", "DV P7 FEL→P8.1", "H265", "4K", "24FPS"])
+    #expect(info.video == "Dolby Vision 7 FEL→8.1 (HEVC) · 3840×2160 · 23.98 fps")
+    // Both layers composed (AetherEngine's dual-layer route).
+    info.dolbyVisionComposed = true
+    #expect(info.badges == ["HW", "DV P7 FEL", "H265", "4K", "24FPS"])
+    #expect(info.video == "Dolby Vision 7 FEL (HEVC) · 3840×2160 · 23.98 fps")
+    info.dolbyVisionComposed = false; info.dolbyVisionLayer = "MEL"
+    #expect(info.badges[1] == "DV P7 MEL→P8.1")
+    // A layer that isn't known yet says nothing of it.
+    info.dolbyVisionLayer = nil
+    #expect(info.badges[1] == "DV P7→P8.1")
+    // The default badge pack's patterns (streambridge badges-noframe.json): profile 7, never 8, HDR10 or AVC.
+    let pack = #"""
+    {"groups": [{"id": "video-tech", "name": "HDR"}, {"id": "video-codec", "name": "Codec"}], "filters": [
+     {"type": "filter", "id": "p7", "name": "DV P7", "groupId": "video-tech", "isEnabled": true, "imageURL": "https://example.com/p7.png",
+      "pattern": "(?i)(?:\\bdv\\b|\\bdovi\\b|\\bdolby(?:[\\s._-]|%20)?vision\\b)(?:[\\s._-]|%20)*(?:p(?:rofile)?(?:[.\\s_-]|%20)?0?7|0?7)(?![0-9])"},
+     {"type": "filter", "id": "p8", "name": "DV P8", "groupId": "video-tech", "isEnabled": true, "imageURL": "https://example.com/p8.png",
+      "pattern": "(?i)(?:\\bdv\\b|\\bdovi\\b|\\bdolby(?:[\\s._-]|%20)?vision\\b)(?:[\\s._-]|%20)*(?:p(?:rofile)?(?:[.\\s_-]|%20)?0?8|0?8)(?![0-9])"},
+     {"type": "filter", "id": "hdr10", "name": "HDR10", "groupId": "video-tech", "isEnabled": true, "imageURL": "https://example.com/hdr10.png",
+      "pattern": "(?:(?:[._\\[(-]|%5[Bb]|%28)|%20)(?:HDR|hdr)[._-]?10(?![A-Za-z0-9])"},
+     {"type": "filter", "id": "hevc", "name": "HEVC", "groupId": "video-codec", "isEnabled": true, "imageURL": "https://example.com/hevc.png",
+      "pattern": "(?i)\\b(hevc|h(?:[\\s._-]|%20)?265|x265)\\b"},
+     {"type": "filter", "id": "avc", "name": "AVC", "groupId": "video-codec", "isEnabled": true, "imageURL": "https://example.com/avc.png",
+      "pattern": "(?i)\\b(avc|h(?:[\\s._-]|%20)?264|x264)\\b"}]}
+    """#
+    let badges = try BadgePack(data: Data(pack.utf8))
+    for (composed, dropped, profile) in [(true, 7, Int?.none), (false, 7, 8), (false, 7, nil)] {
+        info.dolbyVisionLayer = "FEL"; info.dolbyVisionComposed = composed; info.droppedDolbyVisionProfile = dropped
+        info.dolbyVisionProfile = profile
+        let text = BadgePack.text(episode: "FEL_test_for_AVS.mkv", line: nil, address: nil, tags: info.badges, sound: nil)
+        #expect(badges.badges(for: text).map(\.id) == ["p7", "hevc"], "\(text)")
+    }
+}
+
 @Test func dolbyVisionProfileComesFromItsConfigBox() {
     // dvcC payload: version 1.0, then profile (7 bits) and level (6 bits): profile 8, level 6.
     #expect(PlaybackInfo.dolbyVisionProfile(config: Data([1, 0, 0x10, 0x35, 0x10])) == 8)

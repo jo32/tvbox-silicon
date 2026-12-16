@@ -64,7 +64,9 @@ trap 'rmdir "$CACHE/lock"' EXIT
 
 # RECIPE
 WORK="$CACHE/work"
-DERIVED="$WORK/DerivedData"
+# Xcode doesn't rebuild a package dependency when only the traits enabled on it change (Package.swift's
+# `traits:`), so a DerivedData built without them would be reused as it is: each Package.swift gets its own.
+DERIVED="$WORK/DerivedData-$(shasum -a 256 "$PACKAGE/Package.swift" | cut -c1-8)"
 rm -rf "$OUTPUT.partial"; mkdir -p "$OUTPUT.partial" "$WORK"
 frameworks=()
 # LibDovi has no x86_64 tvOS Simulator slice, so that one is arm64 only (Apple silicon Macs).

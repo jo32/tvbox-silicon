@@ -76,6 +76,8 @@ struct TVMInput {
     int intraRefresh;
     /// Tone-mapped video too slow for its frame rate is made at half the rate (every other frame) from then on.
     int halveVideo;
+    /// Dolby Vision 7's stream and what its first RPU says its enhancement layer is (`TVMStream.doviEnhancement`).
+    int doviLayerStream, doviLayer;
 };
 
 static int input_read(void *opaque, uint8_t *buffer, int size) {
@@ -145,6 +147,43 @@ static void restore_dolby_vision(AVStream *st, const AVFrame *frame) {
     record->dv_level = dolby_vision_level(par->width, par->height, st->avg_frame_rate.num ? st->avg_frame_rate : st->r_frame_rate);
     record->rpu_present_flag = 1; record->bl_present_flag = 1;
     if (!av_packet_side_data_add(&par->coded_side_data, &par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF, record, size, 0)) av_free(record);
+}
+
+/// Dolby Vision 7 has two kinds of enhancement layer, which only its RPUs tell apart: a full one (FEL) that adds a
+/// residual to the base layer, and a minimal one (MEL) that adds nothing. The stream's first RPUs say which: a FEL
+/// frame can carry a residual of nothing (a black one), so a full layer in any of the first eight makes it a FEL.
+static void probe_dovi_layer(TVMInput *input) {
+    AVFormatContext *format = input->format;
+    int index = -1;
+    for (unsigned i = 0; i < format->nb_streams && index < 0; i++) {
+        AVCodecParameters *par = format->streams[i]->codecpar;
+        const AVPacketSideData *conf = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
+        if (par->codec_id == AV_CODEC_ID_HEVC && conf && conf->size >= sizeof(AVDOVIDecoderConfigurationRecord)
+            && ((const AVDOVIDecoderConfigurationRecord *)conf->data)->dv_profile == 7) index = (int)i;
+    }
+    if (index < 0) return;
+    const AVCodecParameters *par = format->streams[index]->codecpar;
+    const int lengthSize = par->extradata_size > 22 && par->extradata[0] == 1 ? (par->extradata[21] & 3) + 1 : 0;
+    AVPacket *packet = av_packet_alloc();
+    TVMEnhancement *mapping = malloc(sizeof(TVMEnhancement));
+    int seen = 0;
+    for (int count = 0; packet && mapping && count < 64 && seen < 8 && av_read_frame(format, packet) >= 0; count++) {
+        if (packet->stream_index != index) { av_packet_unref(packet); continue; }
+        seen++;
+        uint8_t *layer = malloc(packet->size + 4);
+        const uint8_t *rpu = NULL;
+        size_t rpuSize = 0;
+        if (layer && tvm_dovi_layers(packet->data, packet->size, lengthSize, layer, packet->size + 4, &rpu, &rpuSize) >= 0 && rpu) {
+            const int kind = tvm_dovi_enhancement(rpu, rpuSize, mapping);
+            if (kind == 1) { input->doviLayerStream = index; input->doviLayer = 2; }
+            else if (kind == 0 && input->doviLayer == 0) { input->doviLayerStream = index; input->doviLayer = 1; }
+        }
+        free(layer);
+        av_packet_unref(packet);
+        if (input->doviLayer == 2) break;
+    }
+    free(mapping);
+    av_packet_free(&packet);
 }
 
 /// A picture whose container doesn't say how its colours are coded (an x265 encode in MKV, often) says it in
@@ -270,6 +309,7 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     input->context = context; input->read = read; input->interrupted = interrupted; input->size = size;
     input->descriptor = -1;
     input->intraRefresh = -1;
+    input->doviLayerStream = -1;
     const int bufferSize = 256 << 10;
     uint8_t *buffer = av_malloc(bufferSize);
     input->io = buffer ? avio_alloc_context(buffer, bufferSize, 0, input, input_read, NULL, size >= 0 ? input_seek : NULL) : NULL;
@@ -293,6 +333,8 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     if (status < 0) { tvm_close(input); fail(error, errorSize, status, "stream info"); return NULL; }
     if (!prepare) return input;
     if (size >= 0) probe_colors(format);
+    // Any of its packets tells (the first read, or one after those `probe_colors` decoded); the rewind below follows.
+    if (size >= 0) probe_dovi_layer(input);
     if (size >= 0) probe_end(input);
     // Matroska reads its Cues (the keyframe index) at the first seek; back to the start does it now.
     int64_t first = format->start_time == AV_NOPTS_VALUE ? 0 : format->start_time;
@@ -372,6 +414,7 @@ int tvm_stream(const TVMInput *input, int index, TVMStream *out) {
         out->doviProfile = record->dv_profile; out->doviLevel = record->dv_level;
         out->doviCompatibility = record->dv_bl_signal_compatibility_id;
     }
+    out->doviEnhancement = input->doviLayerStream == index ? input->doviLayer : 0;
     out->sampleRate = par->sample_rate;
     out->channels = par->ch_layout.nb_channels;
     out->bitRate = par->bit_rate;
