@@ -116,9 +116,12 @@ public struct MusicRoutes: Sendable {
 
     public init(order: [Route], primaries: Int) { self.order = order; self.primaries = primaries }
 
+    /// The recommended order, rearranged by source as the listener chose (`MusicSearchOrder`).
+    public static var current: MusicRoutes { recommended.arranged(MusicSearchOrder.saved()) }
+
     /// The subscription's order, then the LX Music sources the listener imported: third-party scripts, asked when
     /// the channels before them found nothing better.
-    public static var current: MusicRoutes {
+    public static var recommended: MusicRoutes {
         var routes = CloudMusic.current?.routes ?? MusicRoutes(order: [], primaries: 0)
         routes.order += [MusicPlatform.qq, .netease, .kuwo, .migu].map { Route($0, .lx) }
         // Then the sources marked music: their own songs, and songs found in them by title and artist.

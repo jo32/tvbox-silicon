@@ -136,21 +136,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             }
             items.append(UIMenu(title: L10n.text("Chinese Script"), image: UIImage(systemName: "character"), children: scripts))
         }
-        // The song's audio source, as the sheet on iPhone and Mac shows it: the one playing (checked), then the others.
+        // The song's audio source, as the sheet on iPhone and Mac shows it: every source in the order they are asked in,
+        // the one playing checked, each with its state and kind.
         let sources = MusicAudioSources(music)
-        var sourceItems: [UIMenuElement] = []
-        if let current = sources.current {
-            let detail = [MusicAudioSources.catalog(current.candidate), MusicAudioSources.formatText(current.probe.format)].compactMap { $0 }
-            sourceItems.append(UIAction(title: sources.name(current.candidate), subtitle: detail.joined(separator: " · "), state: .on) { _ in })
-        }
-        for entry in sources.others {
-            let state = switch entry.state {
-            case .played(let probe): MusicAudioSources.formatText(probe.format)
-            case .untried: MusicAudioSources.tryHint
-            case .failed(let error): ([L10n.text("Couldn't play")] + [MusicAudioSources.reason(error)].compactMap { $0 }).joined(separator: " · ")
-            }
-            sourceItems.append(UIAction(title: sources.name(entry.candidate), subtitle: sources.catalogLead(entry.candidate) + state,
-                                        attributes: music.busy ? .disabled : []) { _ in music.choose(entry.candidate) })
+        let sourceItems = sources.rows.map { row in
+            let detail = [MusicAudioSources.tag(row.state), sources.subtitle(row.candidate)].compactMap { $0 }.filter { !$0.isEmpty }
+            return UIAction(title: sources.name(row.candidate), subtitle: detail.joined(separator: " · "),
+                            attributes: music.busy && !row.isCurrent ? .disabled : [], state: row.isCurrent ? .on : .off) { _ in
+                if !row.isCurrent { music.choose(row.candidate) }
+            } as UIMenuElement
         }
         if !sourceItems.isEmpty {
             items.append(UIMenu(title: L10n.text("Audio Source"), subtitle: sources.current.map { sources.name($0.candidate) },
