@@ -59,6 +59,9 @@ public actor CloudflareRelay {
     private var port: UInt16?
     private var stored: [CloudflareClearance]?
     private var solving: [String: Task<CloudflareClearance?, Never>] = [:]
+    /// The requests waiting on each site's check. When the app stops all of them (the viewer left the page whose search
+    /// asked, #7105), the check ends with its window rather than coming forward for a page that is gone.
+    private var waiting: [String: Set<UUID>] = [:]
     /// Sites whose check didn't pass lately: the viewer closed it, or it never finished. Not asked again for 10 minutes.
     private var refused: [String: Date] = [:]
     private let session: URLSession = {
@@ -111,24 +114,48 @@ public actor CloudflareRelay {
         try? encoder.encode(stored ?? []).write(to: file, options: .atomic)
     }
 
-    private func solve(host: String, url: URL) async -> CloudflareClearance? {
-        if let task = solving[host] { return await task.value }
+    func solve(host: String, url: URL) async -> CloudflareClearance? {
+        if let task = solving[host] { return await wait(for: task, host: host) }
         if let last = refused[host], Date().timeIntervalSince(last) < 600 { return nil }
-        guard let solver = Self.solver else { return nil }
+        guard let solver = Self.solver, !Task.isCancelled else { return nil }
         forget(host)
         Diagnostics.shared.record(.info, "cloudflare", "check host=\(host) begin")
         let task = Task { await solver.solve(url: url, userAgent: Self.userAgent) }
         solving[host] = task
-        let result = await task.value
+        let result = await wait(for: task, host: host)
         solving[host] = nil
         if let result {
             remember(result)
             refused[host] = nil
-        } else {
+        } else if !task.isCancelled {
+            // Stopped because nothing waits for it any more: the viewer didn't refuse it, so the site may be asked again.
             refused[host] = Date()
         }
-        Diagnostics.shared.record(result == nil ? .error : .info, "cloudflare", "check host=\(host) \(result == nil ? "failed" : "passed")")
+        Diagnostics.shared.record(result == nil ? .error : .info, "cloudflare",
+                                  "check host=\(host) \(result != nil ? "passed" : task.isCancelled ? "stopped" : "failed")")
         return result
+    }
+
+    /// Waits for `host`'s check as one of the requests that need it; the last of them to be stopped stops the check.
+    private func wait(for task: Task<CloudflareClearance?, Never>, host: String) async -> CloudflareClearance? {
+        let id = UUID()
+        waiting[host, default: []].insert(id)
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { await self.leave(host, id) }
+        }
+        waiting[host]?.remove(id)
+        if waiting[host]?.isEmpty == true { waiting[host] = nil }
+        return result
+    }
+
+    private func leave(_ host: String, _ id: UUID) {
+        guard waiting[host]?.remove(id) != nil else { return }
+        if waiting[host]?.isEmpty == true {
+            waiting[host] = nil
+            solving[host]?.cancel()
+        }
     }
 
     // MARK: Fetching
@@ -269,13 +296,20 @@ public actor CloudflareRelay {
             if buffer.count > 48 << 20 || length > 48 << 20 { return Self.reply(connection, status: "413 Payload Too Large", body: Data()) }
             if let start = bodyStart, buffer.count - start >= length {
                 let body = buffer.subdata(in: start..<(start + length))
+                guard let relayed = try? JSONDecoder().decode(Relayed.self, from: body) else {
+                    return Self.reply(connection, status: "200 OK", body: Data(#"{"error":"bad request"}"#.utf8))
+                }
+                // Python closes its end when the app stops the call it belongs to (PythonHost/cancellation.py): the
+                // fetch stops too, and with it its share of the site's check (#7105).
+                let work = Task { try await self.fetch(relayed) }
+                let watch = Task { if await Self.closed(connection) { work.cancel() } }
                 let answer: Data
                 do {
-                    let relayed = try JSONDecoder().decode(Relayed.self, from: body)
-                    answer = try JSONEncoder().encode(await fetch(relayed))
+                    answer = try JSONEncoder().encode(await work.value)
                 } catch {
                     answer = (try? JSONEncoder().encode(["error": error.localizedDescription])) ?? Data()
                 }
+                watch.cancel()
                 return Self.reply(connection, status: "200 OK", body: answer)
             }
         }
@@ -285,6 +319,15 @@ public actor CloudflareRelay {
         await withCheckedContinuation { continuation in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, _, _ in
                 continuation.resume(returning: data.flatMap { $0.isEmpty ? nil : $0 })
+            }
+        }
+    }
+
+    /// True once the client closes the connection or it fails; it sends nothing after its request.
+    private static func closed(_ connection: NWConnection) async -> Bool {
+        await withCheckedContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { data, _, complete, error in
+                continuation.resume(returning: error != nil || (complete && (data?.isEmpty ?? true)))
             }
         }
     }
