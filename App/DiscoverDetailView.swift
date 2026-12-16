@@ -815,10 +815,10 @@ struct DiscoverDetailView: View {
     private func related(_ items: [TMDBMatch.Candidate]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             heading(L10n.text("You May Like"))
-            DiscoverRail(arrowCenter: 87) {
-                LazyHStack(alignment: .top, spacing: 13) {
+            DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                     ForEach(items, id: \.key) { candidate in
-                        RouteLink { DiscoverDetailView(item: candidate.catalogItem) } label: { DiscoverTile(item: candidate.catalogItem).frame(width: 116) }.tmdbCardButton()
+                        RouteLink { DiscoverDetailView(item: candidate.catalogItem) } label: { DiscoverTile(item: candidate.catalogItem).frame(width: DiscoverLayout.posterWidth) }.tmdbCardButton()
                     }
                 }.padding(.horizontal, 20)
             }

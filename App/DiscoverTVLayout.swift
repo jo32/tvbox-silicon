@@ -15,6 +15,20 @@ enum DiscoverLayout {
     static let secondary: CGFloat = 24
     static let captionHeight: CGFloat = 70
     static func heroHeight(_ width: CGFloat) -> CGFloat { width * 0.46875 }
+    #elseif os(macOS)
+    // A Mac is read from further away than a phone, in a wider window: its covers are as big as other Mac players'
+    // (about 155 pt), not the phone's 116 pt, with room to match between them and a caption to suit.
+    static let gutter: CGFloat = 17
+    static let spacing: CGFloat = 18
+    static let posterWidth: CGFloat = 156
+    static let landscapeWidth: CGFloat = 240
+    static let personWidth: CGFloat = 110
+    static let heading: CGFloat = 16
+    static let headingHeight: CGFloat = 32
+    static let caption: CGFloat = 14
+    static let secondary: CGFloat = 12
+    static let captionHeight: CGFloat = 50
+    static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #else
     static let gutter: CGFloat = 17
     static let spacing: CGFloat = 13
@@ -28,6 +42,10 @@ enum DiscoverLayout {
     static let captionHeight: CGFloat = 46
     static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #endif
+    /// Where a rail's arrows sit: the middle of its covers, a poster's, a wide card's or a face's.
+    static var posterMiddle: CGFloat { posterWidth * 0.75 }
+    static var landscapeMiddle: CGFloat { (landscapeWidth * 9 / 32).rounded() }
+    static var personMiddle: CGFloat { personWidth / 2 }
 }
 
 #if os(tvOS)
