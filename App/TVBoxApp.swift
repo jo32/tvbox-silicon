@@ -65,6 +65,8 @@ import TVCore
                 .background { MacWindowFrameAutosave() }
                 #endif
                 .task { await ErrorReports.shared.start() }
+                // Discover's kept lists, read in the background now so the page opens complete, not built up under the viewer.
+                .task { if !store.hiddenSections.contains(.discover) { DiscoverPreload.start() } }
                 #if os(iOS) || os(macOS)
                 // Home Screen and desktop widgets (Docs/widgets.md): their buttons and links, and the snapshots they show.
                 .task {
