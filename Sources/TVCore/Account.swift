@@ -13,6 +13,8 @@ public struct Account: Codable, Sendable, Equatable {
         /// An email address, @username or name.
         public var label: String
         public var created: Double
+        /// Telegram's numeric user ID (nil for Apple, whose ID stays on the server).
+        public var subject: String?
         public var id: String { provider }
     }
 
@@ -155,12 +157,22 @@ public struct Account: Codable, Sendable, Equatable {
     public var feedback: Feedback
     public var points: Points?
     public var pullRequests: [PullRequest]?
+    /// The SKU IDs of the Pro bought (yingxia-accounts src/skus.ts), e.g. `ifdian-pro-2`.
+    public var skus: [String]?
     public var telegramBot: String?
     /// Paid for Pro, and whether Settings › Supporters lists them; nil from a server from before the list.
     public var supporter: SupporterStatus?
 
     public struct SupporterStatus: Codable, Sendable, Equatable {
         public var paid: Bool
+        public var shown: Bool
+    }
+
+    /// Whether Settings › Points Leaderboard ranks them (yingxia-accounts src/leaderboard.ts); nil from a server from
+    /// before the leaderboards.
+    public var leaderboard: LeaderboardStatus?
+
+    public struct LeaderboardStatus: Codable, Sendable, Equatable {
         public var shown: Bool
     }
 
@@ -310,12 +322,16 @@ public enum AccountService {
         public let account: Account
     }
 
-    public struct TelegramLogin: Decodable, Sendable, Equatable {
+    /// A sign-in finished somewhere else: in the Telegram bot, or on Apple's web page (yingxia-accounts
+    /// src/appleweb.ts). The app asks with `code` until it is done.
+    public struct PendingLogin: Codable, Sendable, Equatable {
         public let code: String
-        /// t.me/<bot>?start=<code>: opens the bot, whose Start finishes the sign-in.
+        /// Telegram: t.me/<bot>?start=<code>, whose Start finishes the sign-in. Apple: the page that goes on to Apple's
+        /// sign-in (a web sheet, or a QR code on Apple TV); its ticket isn't `code`.
         public let url: URL
         public let expires: Double
     }
+    public typealias TelegramLogin = PendingLogin
 
     private struct SignInBody: Decodable { let token: String?; let account: Account }
     private struct RedeemBody: Decodable { let days: Int?; let account: Account }
@@ -348,6 +364,37 @@ public enum AccountService {
         case 503: throw Failure.unavailable
         default: throw Failure.failed
         }
+    }
+
+    private struct AvailableBody: Decodable { let available: Bool }
+
+    /// Whether the server offers Sign in with Apple on Apple's web page (yingxia-accounts src/appleweb.ts): for builds
+    /// that can't show the system's sheet. False from a server without it (404).
+    public static func appleWebAvailable() async throws -> Bool {
+        var request = URLRequest(url: base.appending(path: "v1/auth/apple/web"), timeoutInterval: 20)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: return (try? JSONDecoder().decode(AvailableBody.self, from: data))?.available ?? false
+        case 404, 405: return false
+        default: throw Failure.failed
+        }
+    }
+
+    /// Starts Sign in with Apple on Apple's web page; `token`: already signed in, so Apple joins that account.
+    public static func startAppleWeb(token: String?) async throws -> PendingLogin {
+        let (data, _) = try await call("v1/auth/apple/web", body: device, token: token)
+        return try JSONDecoder().decode(PendingLogin.self, from: data)
+    }
+
+    /// The sign-in once the person finished on Apple's page, nil while it is still waiting. 409: that Apple ID belongs
+    /// to another account (`identityTaken`).
+    public static func pollAppleWeb(code: String, token: String?) async throws -> SignIn? {
+        let (data, status) = try await call("v1/auth/apple/web/poll", body: ["code": code], token: token)
+        if status == 202 { return nil }
+        let decoded = try JSONDecoder().decode(SignInBody.self, from: data)
+        return SignIn(token: decoded.token, account: decoded.account)
     }
 
     /// The install (its error reports and feedback carry the same random ID) and platform, so the server can count
@@ -442,6 +489,12 @@ public enum AccountService {
     /// Lists the account under Settings › Supporters, or takes it off.
     public static func setSupporterShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/supporter", json: try JSONEncoder().encode(["shown": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Ranks the account on Settings › Points Leaderboard, or takes it off.
+    public static func setLeaderboardShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/leaderboard", json: try JSONEncoder().encode(["shown": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 
@@ -607,31 +660,49 @@ extension Data {
     }
 }
 
-/// The session token, in the keychain (this device only). QA runs with `-qaIsolatedData` keep their own.
+/// The session token, in the keychain (this device only). QA runs with `-qaIsolatedData` keep their own. A pending
+/// Telegram sign-in is kept beside it (#5918): its code can be exchanged for a session, so it gets the session's
+/// storage, not UserDefaults'.
 public enum AccountKeychain {
     static var service: String {
         "com.jo32.yingxia.account" + (UserDefaults.standard.bool(forKey: "qaIsolatedData") ? ".qa" : "")
     }
 
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "session"]
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    public static func token() -> String? {
-        var query = query
+    private static func data(_ account: String) -> Data? {
+        var query = query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard Keychain.copyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard Keychain.copyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    private static func save(_ data: Data?, account: String) {
+        Keychain.delete(query(account) as CFDictionary)
+        guard let data else { return }
+        var item = query(account)
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        Keychain.add(item as CFDictionary, nil)
+    }
+
+    public static func token() -> String? {
+        data("session").flatMap { String(data: $0, encoding: .utf8) }
     }
 
     public static func save(_ token: String?) {
-        Keychain.delete(query as CFDictionary)
-        guard let token else { return }
-        var item = query
-        item[kSecValueData as String] = Data(token.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        Keychain.add(item as CFDictionary, nil)
+        save(token.map { Data($0.utf8) }, account: "session")
+    }
+
+    public static func telegramLogin() -> AccountService.TelegramLogin? {
+        data("telegram-login").flatMap { try? JSONDecoder().decode(AccountService.TelegramLogin.self, from: $0) }
+    }
+
+    public static func saveTelegramLogin(_ login: AccountService.TelegramLogin?) {
+        save(login.flatMap { try? JSONEncoder().encode($0) }, account: "telegram-login")
     }
 }

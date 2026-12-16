@@ -21,6 +21,9 @@
 # which a Developer ID app may use without a profile (--no-profile builds have it too).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Inject the private-script key vault (Docs/PRIVATE_SCRIPTS.md) so this release can open .yxpy/.yxjs scripts.
+# No-op (keeps the stub) without the private material; the check further down then fails loudly.
+Scripts/generate-script-vault.sh
 
 IDENTITY="Developer ID Application"
 NOTARY=()
@@ -43,12 +46,17 @@ while [ $# -gt 0 ]; do
 done
 
 DERIVED=build/DerivedData-mac-release
+# AETHER=0: without AetherEngine (Docs/aether-engine.md), in its own DerivedData (Xcode keeps frameworks embedded before).
+[ "${AETHER:-1}" = 0 ] && DERIVED=build/DerivedData-mac-release-noaether
 APP_BUILT="$DERIVED/Build/Products/Release/TVBox-macOS.app"
 if [ "$BUILD" = 1 ]; then
   for h in JavaHost ScriptHost PythonHost; do test -d "build/$h" || { echo "missing build/$h; run Scripts/build-*-host.sh" >&2; exit 1; }; done
   Scripts/build-universal-hosts.sh
   Scripts/build-apple-ffmpeg.sh
   Scripts/build-apple-libass.sh
+  Scripts/build-apple-sherpa-onnx.sh
+  Scripts/build-apple-mpv.sh
+  Scripts/build-apple-aether.sh
   xcodegen generate >/dev/null
   # Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
   # (TRAKT_CLIENT_ID=...). Without it the app has no Trakt.
@@ -61,6 +69,10 @@ fi
 
 # Early macOS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52 on iOS).
 Scripts/check-weak-imports.sh "$APP_BUILT/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_BUILT/Contents/Info.plist")"
+# A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): the build-injected key vault was generated
+# (Scripts/generate-script-vault.sh, run before xcodebuild).
+Scripts/generate-script-vault.sh --check >/dev/null || { echo "error: no private-script key vault embedded; run Scripts/generate-script-vault.sh before building (needs yingxia-accounts + ~/.config/yingxia/script-keys); see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
+Scripts/check-aether-frameworks.sh "$APP_BUILT"
 WIDGETS_BUILT="$APP_BUILT/Contents/PlugIns/YingxiaWidgets.appex"
 test -d "$WIDGETS_BUILT" || { echo "missing the widget extension $WIDGETS_BUILT" >&2; exit 1; }
 Scripts/check-weak-imports.sh "$WIDGETS_BUILT/Contents/MacOS/YingxiaWidgets"

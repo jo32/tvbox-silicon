@@ -1,6 +1,40 @@
 import Foundation
+import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
+
+/// The direction mapping for taps in the paged novel reader.
+public enum NovelTapTurnMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case standard
+    case leftHanded = "left-handed"
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .standard: L10n.text("Standard")
+        case .leftHanded: L10n.text("Left-Handed")
+        }
+    }
+}
+
+public enum NovelTapTurnDirection: Equatable, Sendable {
+    case previous
+    case next
+}
+
+public enum NovelTapTurnHitTest {
+    /// Paged reading: the outer 30% on each side turns; the middle opens the chrome.
+    public static func pagedDirection(location: CGPoint, size: CGSize, mode: NovelTapTurnMode) -> NovelTapTurnDirection? {
+        guard size.width > 0 else { return nil }
+        if location.x < size.width * 0.3 {
+            return mode == .standard ? .previous : .next
+        }
+        if location.x > size.width * 0.7 {
+            return mode == .standard ? .next : .previous
+        }
+        return nil
+    }
+}
 
 /// Simplified and Traditional Chinese in the novel reader (#1007): a chapter is shown in the script the reader picks,
 /// converted once when it arrives, never while pages turn. ICU's transforms convert phrases (头发 → 頭髮, 乾杯 → 干杯),
@@ -35,7 +69,8 @@ public enum NovelScript: String, CaseIterable, Codable, Sendable {
     public func convert(_ content: NovelContent) -> NovelContent {
         guard transform != nil else { return content }
         let converted = convert([content.title] + content.paragraphs)
-        return NovelContent(title: converted[0], paragraphs: Array(converted.dropFirst()))
+        // An imported EPUB's pictures stay with their markers (#6931).
+        return NovelContent(title: converted[0], paragraphs: Array(converted.dropFirst()), images: content.images)
     }
 }
 

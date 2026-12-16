@@ -38,8 +38,50 @@ private func source(_ path: String) throws -> String {
     #expect(text.contains("!store.alternateLines(for: channel).isEmpty"))
 }
 
+@Test func privateScriptsAreDeclaredFileTypes() throws {
+    // #6840: a downloaded .yxjs was greyed out in the Add from File picker and Open With never offered Yingxia,
+    // because the private-script types were declared nowhere. Both app targets declare them in project.yml, the
+    // Subscription File document type claims them, and the picker names them by extension.
+    let project = try source("project.yml")
+    #expect(project.components(separatedBy: "UTTypeIdentifier: com.jo32.yingxia.yxjs").count - 1 == 2)
+    #expect(project.components(separatedBy: "UTTypeIdentifier: com.jo32.yingxia.yxpy").count - 1 == 2)
+    #expect(project.components(separatedBy: "com.jo32.yingxia.yxjs, com.jo32.yingxia.yxpy]").count - 1 == 2)
+    let settings = try source("App/SettingsView.swift")
+    #expect(settings.contains(#"["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }"#))
+}
+
 @Test func addSubscriptionFilePickerSaysWhyItFailed() throws {
     // #3786 (#3683): the sheet's picker goes through `Store.importSubscriptionFiles(_ result:)`, as the Sources page's does.
     let text = try source("App/SettingsView.swift")
     #expect(text.contains("await store.importSubscriptionFiles(result)"))
+}
+
+@Test func rememberedSourcesOffsetResetsWhenContentChanges() throws {
+    // #6601: KeepsScrollPosition holds a raw offset. #6622 stopped the id-based scroll on the Music Sources entry,
+    // but selecting the shorter Music section rebuilt the list under a stale offset and still left a blank page.
+    // The modifier must therefore reset the position when its content identity changes, while still keeping the
+    // offset on a plain return (#3638, #5440). The view can't run here, so guard the source.
+    let text = try source("App/SourcesLibraryView.swift")
+    // The modifier exposes the reset hook and clears both the offset bookkeeping and the ScrollPosition on change.
+    #expect(text.contains("var resetKey: String?"))
+    #expect(text.contains("Kept(lead: lead, resetKey: resetKey)"))
+    #expect(text.contains("let resetKey: String?"))
+    #expect(text.contains(".onChange(of: resetKey) { old, new in"))
+    #expect(text.contains("scrolled.offset = 0"))
+    #expect(text.contains("position = ScrollPosition()"))
+    // The Sources page passes its filter as that identity; other callers (SitesView) leave it nil and are unchanged.
+    #expect(text.contains(".modifier(KeepsScrollPosition(resetKey: filterKey))"))
+}
+
+@Test func sourcesPageReturnsToTopOnFilterChangeForIOS17() throws {
+    // #6897 (#6601): iOS 17 has no ScrollPosition, so KeepsScrollPosition is a no-op there. When the filter
+    // shortens the list (Music Sources entry), the page must still return to the top or it shows a blank view.
+    // Guard the source: an onChange of filterKey scrolls to the always-present top anchor, but only below iOS 18
+    // (where proxy.scrollTo would fight the scrollPosition binding that caused #6601).
+    let text = try source("App/SourcesLibraryView.swift")
+    #expect(text.contains(".onChange(of: filterKey) { _, _ in"))
+    #expect(text.contains("if #available(iOS 18, macOS 15, tvOS 18, *) { return }"))
+    #expect(text.contains("proxy.scrollTo(\"library.top\", anchor: .top)"))
+    // The top anchor must exist for that scrollTo to land.
+    #expect(text.contains(".id(\"library.top\")"))
 }

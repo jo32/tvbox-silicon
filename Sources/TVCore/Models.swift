@@ -242,6 +242,9 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
         }
         let path = api.lowercased()
         if path.hasSuffix(".js") || path.contains(".js?") { return .javascript }
+        // Yingxia private scripts (PrivateScript).
+        if path.hasSuffix(".yxjs") || path.contains(".yxjs?") { return .javascript }
+        if path.hasSuffix(".yxpy") || path.contains(".yxpy?") { return .python }
         if path.contains(".py") || (api.hasPrefix("py_") && raw["ext"]?.string?.lowercased().contains(".py") == true) { return .python }
         return detectedRuntime ?? .jar
     }
@@ -353,8 +356,30 @@ public struct Subscription: Codable, Sendable {
                 return live(v, address: address, name: item["name"]?.string)
             }
         }
-        guard !sites.isEmpty || !lives.isEmpty else { throw TVError.invalidConfiguration }
+        guard !sites.isEmpty || !lives.isEmpty else {
+            // A bare MacCMS API address (…/api.php/provide/vod) answers with its catalogue, not a
+            // configuration: no sites, no lives, just `class` and `list`. The runtime already speaks
+            // to such an endpoint as a type 1 source, so the address imports as one (#3441), as a
+            // bare playlist imports as its own subscription.
+            guard Self.isCMSResponse(raw) else { throw TVError.invalidConfiguration }
+            let name = origin.host() ?? origin.absoluteString
+            let site = Site(key: name, name: name, type: 1, api: origin.absoluteString,
+                            raw: ["key": .string(name), "name": .string(name), "type": .number(1),
+                                  "api": .string(origin.absoluteString)])
+            return Subscription(origin: origin, importedAt: Date(), sites: [site], lives: [], raw: [:])
+        }
         return Subscription(origin: origin, importedAt: Date(), sites: sites, lives: lives, raw: raw)
+    }
+
+    /// A MacCMS catalogue answer: a `class` list naming its categories (`type_id`/`type_name`) or a
+    /// `list` of titles (`vod_id`/`vod_name`). Both keys alone prove nothing — other JSON has them —
+    /// so an entry must carry the CMS fields.
+    static func isCMSResponse(_ raw: [String: JSONValue]) -> Bool {
+        func entries(_ key: String) -> [[String: JSONValue]] {
+            (raw[key]?.array ?? []).compactMap(\.object)
+        }
+        return entries("class").contains { $0["type_id"] != nil && $0["type_name"]?.string != nil }
+            || entries("list").contains { $0["vod_id"] != nil && $0["vod_name"]?.string != nil }
     }
     /// An M3U playlist, or a TXT one whose first channel line is a `group,#genre#` header or a `name,url`
     /// channel, with at least one channel. A malformed JSON configuration never qualifies. Decoded and

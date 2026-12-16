@@ -35,7 +35,8 @@ enum DiscoverFollowing {
     #if os(tvOS)
     @MainActor static func entry(_ entry: AirSchedule.Upcoming) -> DiscoverTVNativeShelf.Entry {
         DiscoverTVNativeShelf.Entry(key: String(entry.show.id), title: entry.show.name, detail: caption(entry), image: entry.show.poster,
-                                    highlight: entry.day?.date == today, ratingItem: entry.show.ratedItem)
+                                    highlight: entry.day?.date == today, ratingItem: entry.show.ratedItem,
+                                    faces: .work(entry.show.key))
     }
     #endif
 }
@@ -778,7 +779,7 @@ struct DiscoverFavoriteLink<Label: View>: View {
         #endif
         .contextMenu {
             Button(role: .destructive) { DiscoverFollowing.unfavorite(title.id, in: store) } label: {
-                SwiftUI.Label(L10n.text("Remove from Favorites"), systemImage: "star.slash")
+                SwiftUI.Label(L10n.text("Remove from Favorites"), menuIcon: "star.slash")
             }
         }
         .accessibilityIdentifier("discover.favorites.\(title.id)")
@@ -799,7 +800,7 @@ struct DiscoverFollowingLink<Label: View>: View {
         #endif
         .contextMenu {
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
-                SwiftUI.Label(L10n.text("Unfollow Show"), systemImage: "calendar.badge.minus")
+                SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
             }
         }
         .accessibilityIdentifier("discover.following.\(show.id)")
@@ -1044,7 +1045,7 @@ struct DiscoverFollowingView: View {
             ToolbarItem(placement: .automatic) {
                 Menu {
                     Toggle(isOn: $followAlerts) {
-                        Label(L10n.text("New Episode Alerts"), systemImage: "bell")
+                        Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")

@@ -206,6 +206,23 @@ import TVCore
             try await soundRender(input: args[2], output: args[3], settings: Array(args.dropFirst(4)))
             return
         }
+        if args[1] == "--tts-mlx-errors" {
+            // --tts-mlx-errors: an MLX error on the GPU and on the CPU is thrown, not fatal (Read Aloud, 12-12 crash).
+            Kokoro.checkMLXErrors()
+            exit(0)
+        }
+        if args[1] == "--tts-tokens", args.count >= 4 {
+            // --tts-tokens <model folder> <text file>: the GPU voice's token IDs for each line, to compare with sherpa-onnx's.
+            try Kokoro.printTokens(Array(args[2...]))
+            exit(0)
+        }
+        if args[1] == "--tts", args.count >= 5 {
+            // --tts <model folder> <out.wav> <text or text file> [speaker] [threads]: Read Aloud's Kokoro voice as the novel
+            // reader uses it, timed sentence by sentence.
+            setvbuf(stdout, nil, _IONBF, 0)
+            try Kokoro.benchmark(Array(args[2...]))
+            return
+        }
         if args[1] == "--upscale", args.count >= 5 {
             // --upscale <out.png> <picture> <model>...: a picture through Anime4K (.a4k) or Waifu2x (.mlpackage or
             // .mlmodelc) models as the app runs them, timed (the second run, after the models load).
@@ -354,6 +371,51 @@ import TVCore
             for event in item.errorLog()?.events ?? [] { print("errorlog \(event.errorStatusCode) \(event.errorComment ?? "-")") }
             // As the player does before it opens the room again: the next run reads this server through the loader.
             if (item.error as NSError?)?.code == -12312 { LiveRepair.noteContradiction(live.channel.url); print("noted contradiction") }
+            return
+        }
+        if args[1] == "--hls-convert", args.count > 2, let address = URL(string: args[2]) {
+            // --hls-convert <master url> [seconds]: a master of VP9 alone (YouTube's 1440p and 4K) played with its picture
+            // converted, as the player does after AVPlayer refuses it: how long to the picture, and whether it keeps up.
+            setvbuf(stdout, nil, _IONBF, 0)
+            let seconds = args.count > 3 ? Double(args[3]) ?? 60 : 60
+            let began = Date()
+            guard await HLSRemux.convertsPicture(address, headers: [:]) else { print("RESULT not a master of VP9 alone"); return }
+            let local: URL
+            do { local = try await HLSRemux.open(address, headers: [:]) } catch { print("RESULT not converted \(Diagnostics.describe(error))"); return }
+            print("opened after=\(String(format: "%.1f", Date().timeIntervalSince(began)))s \(local.absoluteString)")
+            if let count = ProcessInfo.processInfo.environment["CONVERT_ONLY"].flatMap(Int.init) {
+                // The segments read one after another, as AVPlayer would, with no player: the conversion's own cost.
+                for index in 0..<count {
+                    let start = Date()
+                    let (data, _) = try await URLSession.shared.data(from: local.deletingLastPathComponent().appending(path: "0-\(index).m4s"))
+                    print("segment \(index) bytes=\(data.count) ms=\(Int(Date().timeIntervalSince(start) * 1000))")
+                }
+                Remux.stop(local)
+                return
+            }
+            let item = AVPlayerItem(url: local)
+            item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]))
+            let player = AVPlayer(playerItem: item); player.isMuted = true; player.play()
+            var waits = 0, waiting = false, shown: Double?
+            let started = Date()
+            var next = 0.0
+            while Date().timeIntervalSince(started) < seconds, item.status != .failed {
+                try? await Task.sleep(for: .milliseconds(100))
+                let elapsed = Date().timeIntervalSince(started)
+                if shown == nil, item.presentationSize != .zero, player.currentTime().seconds > 0 { shown = elapsed }
+                let nowWaiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                if nowWaiting, !waiting, shown != nil { waits += 1 }
+                waiting = nowWaiting
+                if elapsed >= next {
+                    next += 5
+                    let buffered = item.loadedTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds } ?? 0
+                    let kinds = item.tracks.compactMap { $0.assetTrack?.mediaType.rawValue }.joined(separator: "+")
+                    print("t=\(Int(elapsed))s time=\(String(format: "%.1f", player.currentTime().seconds)) buffered=\(String(format: "%.1f", buffered)) size=\(Int(item.presentationSize.width))x\(Int(item.presentationSize.height)) tracks=\(kinds) stalls=\(waits) \(player.timeControlStatus.rawValue)")
+                }
+            }
+            for event in item.errorLog()?.events ?? [] { print("  log \(event.errorStatusCode) \(event.errorComment ?? "-") \(event.uri ?? "-")") }
+            print("RESULT status=\(item.status.rawValue) picture after=\(shown.map { String(format: "%.1f", $0) } ?? "-")s played=\(String(format: "%.1f", player.currentTime().seconds))s stalls=\(waits) error=\(item.error.map(Diagnostics.describe) ?? "-")")
+            player.pause(); player.replaceCurrentItem(with: nil); Remux.stop(local)
             return
         }
         if args[1] == "--hls-play" || args[1] == "--hls-proxy", args.count > 2, let address = URL(string: args[2]) {

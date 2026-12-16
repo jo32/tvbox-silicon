@@ -1,6 +1,822 @@
 {
   "releases": [
     {
+      "version": "1.8.53",
+      "build": 92,
+      "date": "2026-12-16",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.53/Yingxia-1.8.53-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.53/Yingxia-1.8.53-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "play.rectangle.on.rectangle",
+          "title": {
+            "en": "AetherEngine Joins the Player Engines",
+            "zh-Hans": "新增 AetherEngine 播放内核",
+            "zh-Hant": "新增 AetherEngine 播放核心",
+            "ja": "再生エンジンに AetherEngine を追加",
+            "ko": "재생 엔진에 AetherEngine 추가"
+          },
+          "detail": {
+            "en": "Player Engine now offers AetherEngine next to Automatic, AVPlayer and mpv, on iPhone, iPad and Apple TV with iOS or tvOS 17.4 or later, and on every Mac. When you pick it, it plays MKV and the other files that AVPlayer can't open itself, and hands HDR10, HLG, Dolby Vision and Atmos sound to the system as they are. Automatic never picks it, so nothing changes unless you choose it.",
+            "zh-Hans": "“播放内核”现在除了“自动”、AVPlayer 和 mpv 之外，还可以选择 AetherEngine：适用于 iOS 或 tvOS 17.4 及更高版本的 iPhone、iPad 和 Apple TV，以及所有 Mac。选择它后，MKV 等 AVPlayer 无法直接打开的文件由它播放，HDR10、HLG、杜比视界和全景声会原样交给系统处理。“自动”不会选择它，所以不主动选择就什么都不会变。",
+            "zh-Hant": "「播放核心」現在除了「自動」、AVPlayer 和 mpv 之外，還可以選擇 AetherEngine：適用於 iOS 或 tvOS 17.4 及以上版本的 iPhone、iPad 和 Apple TV，以及所有 Mac。選擇它後，MKV 等 AVPlayer 無法直接打開的檔案由它播放，HDR10、HLG、杜比視界和全景聲會原樣交給系統處理。「自動」不會選擇它，所以不主動選擇就什麼都不會變。",
+            "ja": "「再生エンジン」で、「自動」、AVPlayer、mpv に加えて AetherEngine を選べるようになりました。iOS または tvOS 17.4 以降の iPhone、iPad、Apple TV と、すべての Mac で使えます。選ぶと、MKV など AVPlayer が直接開けないファイルを再生し、HDR10、HLG、Dolby Vision、Atmos のサウンドをそのままシステムに渡します。「自動」が選ぶことはないので、自分で選ばない限り何も変わりません。",
+            "ko": "'재생 엔진'에서 '자동', AVPlayer, mpv 외에 AetherEngine도 고를 수 있습니다. iOS 또는 tvOS 17.4 이상의 iPhone, iPad, Apple TV와 모든 Mac에서 사용할 수 있습니다. 선택하면 MKV처럼 AVPlayer가 직접 열지 못하는 파일을 재생하고, HDR10, HLG, Dolby Vision, Atmos 사운드를 그대로 시스템에 넘깁니다. '자동'은 이 엔진을 고르지 않으므로 직접 선택하지 않으면 아무것도 바뀌지 않습니다."
+          }
+        },
+        {
+          "symbol": "tv",
+          "title": {
+            "en": "Apple TV Opens Again",
+            "zh-Hans": "Apple TV 版可以正常打开了",
+            "zh-Hant": "Apple TV 版可以正常打開了",
+            "ja": "Apple TV で再び起動できるように",
+            "ko": "Apple TV에서 다시 열림"
+          },
+          "detail": {
+            "en": "Version 1.8.52 quit as soon as it opened on Apple TV; this version opens normally. Also on Apple TV: profile pages no longer show a grey square, scrubbing with mpv or AetherEngine no longer shows an empty black box, and a jump in the video shows that it is loading. Movie episode cards show a picture, and episodes in the picker no longer share the same title.",
+            "zh-Hans": "1.8.52 版在 Apple TV 上一打开就退出；这个版本可以正常打开。Apple TV 上还有这些修复：个人主页不再出现灰色方块；使用 mpv 或 AetherEngine 时拖动进度不再出现空的黑框，跳转时会显示正在加载。电影的选集卡片会显示图片，选集里的各集也不再显示相同的标题。",
+            "zh-Hant": "1.8.52 版在 Apple TV 上一打開就退出；這個版本可以正常打開。Apple TV 上還有這些修正：個人頁面不再出現灰色方塊；使用 mpv 或 AetherEngine 時拖動進度不再出現空的黑框，跳轉時會顯示正在載入。電影的選集卡片會顯示圖片，選集裡的各集也不再顯示相同的標題。",
+            "ja": "バージョン 1.8.52 は Apple TV で開くとすぐに終了していましたが、このバージョンでは正常に開きます。Apple TV ではほかにも、プロフィールページに灰色の四角が出なくなり、mpv または AetherEngine でシークしても空の黒い枠が出なくなり、ジャンプ中は読み込み中であることが表示されます。映画のエピソードカードに画像が表示され、エピソード一覧で同じタイトルが並ぶこともなくなりました。",
+            "ko": "1.8.52 버전은 Apple TV에서 열자마자 종료되었지만, 이번 버전은 정상적으로 열립니다. Apple TV에서는 그 밖에도 프로필 페이지에 회색 사각형이 나타나지 않고, mpv나 AetherEngine으로 탐색할 때 빈 검은 상자가 나타나지 않으며, 이동하는 동안 로드 중임을 보여 줍니다. 영화의 회차 카드에 이미지가 표시되고, 회차 목록에 같은 제목이 반복되지 않습니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "trophy",
+          "title": {
+            "en": "Points Leaderboard",
+            "zh-Hans": "积分排行榜",
+            "zh-Hant": "積分排行榜",
+            "ja": "ポイントランキング",
+            "ko": "포인트 순위"
+          },
+          "detail": {
+            "en": "Settings › Points Leaderboard ranks Yingxia members by points, for all time and for the last 30 days. When you're signed in, your own row is marked You, and if you're further down the list, your place is shown below it. Tap someone with a public profile to open it. To leave the leaderboards, turn off Show Me on Leaderboards in Settings › Account.",
+            "zh-Hans": "“设置 › 积分排行榜”按积分为映匣成员排名，有总榜和近 30 天两种。登录后，你自己的那一行会标上“我”；如果你排得比较靠后，你的名次会显示在列表下方。点按公开了主页的人即可打开他的主页。想退出排行榜，可在“设置 › 账户”中关闭“在排行榜中显示我”。",
+            "zh-Hant": "「設定 › 積分排行榜」按積分為映匣成員排名，有總榜和近 30 天兩種。登入後，你自己的那一列會標上「我」；如果你排得比較後面，你的名次會顯示在列表下方。點按公開了個人頁面的人即可打開他的頁面。想退出排行榜，可在「設定 › 帳號」中關閉「在排行榜中顯示我」。",
+            "ja": "「設定」›「ポイントランキング」で、映匣のメンバーをポイント順に並べます。累計と直近 30 日の 2 種類です。サインインしていると自分の行に「自分」が付き、順位が下のほうならリストの下に自分の位置が表示されます。プロフィールを公開している人をタップすると、そのプロフィールが開きます。ランキングから外れるには、「設定」›「アカウント」で「ランキングに自分を表示」をオフにします。",
+            "ko": "'설정' › '포인트 순위'에서 Yingxia 회원을 포인트 순으로 보여 줍니다. 전체 기간과 최근 30일 순위가 있습니다. 로그인하면 내 행에 '나'가 표시되고, 순위가 낮으면 목록 아래에 내 순위가 표시됩니다. 프로필을 공개한 사람을 탭하면 그 프로필이 열립니다. 순위에서 빠지려면 '설정' › '계정'에서 '순위에 나를 표시'를 끄세요."
+          }
+        },
+        {
+          "symbol": "person.badge.key",
+          "title": {
+            "en": "Sign in with Apple Everywhere",
+            "zh-Hans": "所有版本都能通过 Apple 登录",
+            "zh-Hant": "所有版本都能使用 Apple 登入",
+            "ja": "どのバージョンでも Apple でサインイン",
+            "ko": "모든 버전에서 Apple로 로그인"
+          },
+          "detail": {
+            "en": "The Mac download and the iPhone, iPad and Apple TV apps installed from the website can now use Sign in with Apple too, not only Telegram. On iPhone, iPad and Mac, Apple's sign-in page opens; on Apple TV, scan the QR code with your iPhone and sign in there.",
+            "zh-Hans": "从官网下载的 Mac 版，以及从官网安装的 iPhone、iPad 和 Apple TV 版，现在除了 Telegram 也可以通过 Apple 登录。在 iPhone、iPad 和 Mac 上会打开 Apple 的登录网页；在 Apple TV 上，用 iPhone 扫描二维码后在 iPhone 上登录。",
+            "zh-Hant": "從官網下載的 Mac 版，以及從官網安裝的 iPhone、iPad 和 Apple TV 版，現在除了 Telegram 也可以使用 Apple 登入。在 iPhone、iPad 和 Mac 上會打開 Apple 的登入網頁；在 Apple TV 上，用 iPhone 掃描 QR 碼後在 iPhone 上登入。",
+            "ja": "Web サイトからダウンロードした Mac 版と、Web サイトからインストールした iPhone、iPad、Apple TV 版でも、Telegram だけでなく「Apple でサインイン」が使えるようになりました。iPhone、iPad、Mac では Apple のサインインページが開きます。Apple TV では iPhone で QR コードを読み取り、iPhone でサインインします。",
+            "ko": "웹사이트에서 받은 Mac 버전과 웹사이트에서 설치한 iPhone, iPad, Apple TV 버전에서도 이제 Telegram뿐 아니라 Apple로 로그인할 수 있습니다. iPhone, iPad, Mac에서는 Apple 로그인 페이지가 열리고, Apple TV에서는 iPhone으로 QR 코드를 스캔한 뒤 iPhone에서 로그인합니다."
+          }
+        },
+        {
+          "symbol": "pip",
+          "title": {
+            "en": "Picture in Picture Keeps Subtitles",
+            "zh-Hans": "画中画保留字幕和弹幕",
+            "zh-Hant": "子母畫面保留字幕和彈幕",
+            "ja": "ピクチャ・イン・ピクチャで字幕を表示",
+            "ko": "PIP에서도 자막 표시"
+          },
+          "detail": {
+            "en": "Picture in Picture now works with the mpv engine, and with AVPlayer it shows the subtitles Yingxia draws itself, such as online subtitles and the second subtitle line, and danmaku. Leaving the app now pauses the mpv engine too, unless Picture in Picture is on.",
+            "zh-Hans": "画中画现在支持 mpv 内核；使用 AVPlayer 时，画中画里也会显示映匣自己绘制的字幕（例如在线字幕和第二行字幕）以及弹幕。离开 App 时 mpv 内核现在也会暂停（画中画除外）。",
+            "zh-Hant": "子母畫面現在支援 mpv 核心；使用 AVPlayer 時，子母畫面裡也會顯示映匣自己繪製的字幕（例如線上字幕和第二行字幕）以及彈幕。離開 App 時 mpv 核心現在也會暫停（子母畫面除外）。",
+            "ja": "ピクチャ・イン・ピクチャが mpv エンジンでも使えるようになりました。AVPlayer では、映匣が自分で描く字幕（オンライン字幕や 2 行目の字幕など）と弾幕コメントもピクチャ・イン・ピクチャに表示されます。App を離れると mpv エンジンも一時停止します（ピクチャ・イン・ピクチャ中を除く）。",
+            "ko": "이제 mpv 엔진에서도 PIP를 사용할 수 있고, AVPlayer에서는 Yingxia가 직접 그리는 자막(온라인 자막, 두 번째 자막 줄 등)과 탄막도 PIP에 표시됩니다. 앱을 떠나면 이제 mpv 엔진도 일시 정지됩니다(PIP 사용 중 제외)."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "rectangle.3.group",
+          "title": {
+            "en": "Discover, Favorites and History",
+            "zh-Hans": "发现、收藏和观看记录",
+            "zh-Hant": "探索、收藏和觀看記錄",
+            "ja": "見つける、お気に入り、履歴",
+            "ko": "둘러보기, 즐겨찾기, 기록"
+          },
+          "detail": {
+            "en": "Edit Layout on Discover has new switches: Autoplay Trailers and Auto Search Sources, both on by default, and Show Favorite Movies in Favorites, off by default. With Auto Search Sources off, a title's page waits for you to tap Search Sources. Playback history can show All, Videos or Music, and Clear Recent History removes just the last hour, 3 hours, 12 hours or day. iCloud Sync has about three times more room for files you add as subscriptions, shows its status in Settings, and has Sync Now. Backups keep your Discover and Edit Layout settings.",
+            "zh-Hans": "“发现”页的“编辑布局”新增开关：“自动播放预告片”和“自动搜索片源”（都默认打开），以及“在收藏中显示收藏的电影”（默认关闭）。关闭“自动搜索片源”后，作品页面会等你点按“搜索片源”再搜索。观看记录可以按“全部”“视频”“音乐”查看，“清除最近的记录”可以只清除最近 1 小时、3 小时、12 小时或 1 天的记录。iCloud 同步给你作为订阅添加的文件留出了约三倍的空间，在设置中显示同步状态，并提供“立即同步”。备份会保留“发现”和“编辑布局”的设置。",
+            "zh-Hant": "「探索」頁的「編輯版面」新增開關：「自動播放預告片」和「自動搜尋片源」（都預設打開），以及「在收藏中顯示收藏的電影」（預設關閉）。關閉「自動搜尋片源」後，作品頁面會等你點按「搜尋片源」再搜尋。觀看記錄可以按「全部」「影片」「音樂」查看，「清除最近的記錄」可以只清除最近 1 小時、3 小時、12 小時或 1 天的記錄。iCloud 同步給你作為訂閱加入的檔案留出了約三倍的空間，在設定中顯示同步狀態，並提供「立即同步」。備份會保留「探索」和「編輯版面」的設定。",
+            "ja": "「見つける」の「レイアウトを編集」に新しいスイッチが加わりました。「予告編を自動再生」と「配信元を自動検索」（どちらも初期設定でオン）、「お気に入りの映画をお気に入りに表示」（初期設定でオフ）です。「配信元を自動検索」をオフにすると、作品のページは「配信元を検索」をタップするまで検索しません。再生履歴は「すべて」「ビデオ」「ミュージック」で絞り込めます。「最近の履歴を消去」では直近 1 時間、3 時間、12 時間、1 日の分だけを消せます。iCloud 同期では、サブスクリプションとして追加したファイルのための容量が約 3 倍になり、設定に同期の状態が表示され、「今すぐ同期」も使えます。バックアップに「見つける」と「レイアウトを編集」の設定も残ります。",
+            "ko": "둘러보기의 '레이아웃 편집'에 새 스위치가 생겼습니다. '예고편 자동 재생'과 '소스 자동 검색'(둘 다 기본값 켬), '즐겨찾는 영화를 즐겨찾기에 표시'(기본값 끔)입니다. '소스 자동 검색'을 끄면 작품 페이지는 '소스 검색'을 탭할 때까지 검색하지 않습니다. 재생 기록을 '전체', '동영상', '음악'으로 나누어 볼 수 있고, '최근 기록 지우기'로 최근 1시간, 3시간, 12시간, 1일 기록만 지울 수 있습니다. iCloud 동기화는 구독으로 추가한 파일에 약 3배 더 많은 공간을 쓰고, 설정에 동기화 상태를 보여 주며, '지금 동기화'도 제공합니다. 백업에 둘러보기와 '레이아웃 편집' 설정도 남습니다."
+          }
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "en": "Player, Live TV and Search",
+            "zh-Hans": "播放器、直播和搜索",
+            "zh-Hant": "播放器、直播和搜尋",
+            "ja": "プレーヤー、ライブ TV、検索",
+            "ko": "플레이어, 라이브 TV, 검색"
+          },
+          "detail": {
+            "en": "Subtitle picks are remembered for each episode, and Off stays off. Settings › Playback › Player Buttons can hide the Picture Aspect Ratio button and a live channel's Favorite heart. On iPhone and iPad, each danmaku time-offset button now takes its own tap. Live TV can hide channel groups you don't use. In Global Search, showing the other results no longer turns Exact Titles off for your next search.",
+            "zh-Hans": "字幕选择会按每一集记住，选择“关闭”后也会保持关闭。“设置 › 播放 › 播放器按钮”可以隐藏画面比例按钮和直播频道的收藏爱心。在 iPhone 和 iPad 上，弹幕时间偏移的每个按钮现在都能单独点按。直播可以隐藏用不到的频道分组。在全局搜索中，展开其他结果后，下次搜索不会再关闭“精确匹配”。",
+            "zh-Hant": "字幕選擇會按每一集記住，選擇「關閉」後也會保持關閉。「設定 › 播放 › 播放器按鈕」可以隱藏畫面比例按鈕和直播頻道的收藏愛心。在 iPhone 和 iPad 上，彈幕時間偏移的每個按鈕現在都能單獨點按。直播可以隱藏用不到的頻道分組。在全域搜尋中，展開其他結果後，下次搜尋不會再關閉「精確匹配」。",
+            "ja": "字幕の選択はエピソードごとに記憶され、「オフ」を選ぶとオフのままになります。「設定」›「再生」›「プレーヤーのボタン」で、画面の縦横比ボタンとライブチャンネルのお気に入りのハートを隠せます。iPhone と iPad では、弾幕コメントの時間オフセットのボタンをそれぞれ個別にタップできるようになりました。ライブ TV では使わないチャンネルグループを隠せます。横断検索でほかの結果を表示しても、次の検索で「完全一致」がオフになることはなくなりました。",
+            "ko": "자막 선택이 회차마다 기억되고, '끔'을 고르면 계속 꺼진 상태로 유지됩니다. '설정' › '재생' › '플레이어 버튼'에서 화면 비율 버튼과 라이브 채널의 즐겨찾기 하트를 숨길 수 있습니다. iPhone과 iPad에서는 탄막 시간 오프셋 버튼을 이제 각각 따로 탭할 수 있습니다. 라이브 TV에서 쓰지 않는 채널 그룹을 숨길 수 있습니다. 통합 검색에서 다른 결과를 펼쳐도 다음 검색에서 '정확히 일치'가 꺼지지 않습니다."
+          }
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Music and Novels",
+            "zh-Hans": "音乐和小说",
+            "zh-Hant": "音樂和小說",
+            "ja": "ミュージックと小説",
+            "ko": "음악과 소설"
+          },
+          "detail": {
+            "en": "Music: move a liked album or playlist to the top, jump back to the top of search results, and pick several music source files at once. Songs from slow LX sources start and switch faster, lyrics for songs from script sources match by length, and the floating lyrics window follows the Picture in Picture setting. Long-pressing the playing song no longer closes the app. Novels: EPUB books show their illustrations, the whole Change Source row takes the tap, and Turn Off Sources That Sign In turns them all off at once. Read Aloud no longer stops music playing in other apps.",
+            "zh-Hans": "音乐：可以把喜欢的专辑或歌单移到最前，搜索结果可以一键回到顶部，添加音乐源时可以一次选择多个文件。洛雪音源较慢时，点歌和切歌更快；脚本音源的歌曲按时长匹配歌词；悬浮歌词窗口遵循画中画设置。长按正在播放的歌曲不再导致 App 退出。小说：EPUB 书籍会显示插图，“换源”整行都可以点按，“关闭需要登录的书源”可以一次全部关闭。“朗读”不再打断其他 App 正在播放的音乐。",
+            "zh-Hant": "音樂：可以把喜歡的專輯或歌單移到最前，搜尋結果可以一鍵回到頂端，加入音樂源時可以一次選擇多個檔案。洛雪音源較慢時，點歌和切歌更快；腳本音源的歌曲按時長匹配歌詞；浮動歌詞視窗遵循子母畫面設定。長按正在播放的歌曲不再導致 App 退出。小說：EPUB 書籍會顯示插圖，「換源」整列都可以點按，「關閉需要登入的書源」可以一次全部關閉。「朗讀」不再打斷其他 App 正在播放的音樂。",
+            "ja": "ミュージック：お気に入りのアルバムやプレイリストを一番上に移動でき、検索結果ではトップへすぐ戻れ、ミュージックソースのファイルを一度に複数選べます。遅い LX ソースの曲も再生開始や曲の切り替えが速くなり、スクリプトソースの曲の歌詞は曲の長さで照合され、フローティング歌詞ウインドウはピクチャ・イン・ピクチャの設定に従います。再生中の曲を長押ししても App が終了しなくなりました。小説：EPUB の挿絵が表示され、「ソースを切り替え」は行全体をタップでき、「ログインが必要なソースをオフにする」でまとめてオフにできます。「読み上げ」がほかの App の音楽を止めることもなくなりました。",
+            "ko": "음악: 좋아하는 앨범이나 재생목록을 맨 위로 옮기고, 검색 결과에서 맨 위로 바로 돌아가고, 음악 소스 파일을 한 번에 여러 개 고를 수 있습니다. 느린 LX 소스의 곡도 더 빨리 시작하고 넘어가며, 스크립트 소스의 곡은 길이로 가사를 맞추고, 떠 있는 가사 윈도우는 PIP 설정을 따릅니다. 재생 중인 곡을 길게 눌러도 앱이 종료되지 않습니다. 소설: EPUB 책의 삽화가 표시되고, '소스 변경'은 행 전체를 탭할 수 있으며, '로그인이 필요한 소스 끄기'로 한 번에 모두 끌 수 있습니다. '소리 내어 읽기'가 더 이상 다른 앱의 음악을 멈추지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "そのほかの修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "On the Mac, swipe back works before you first scroll, Watch Now's large picture shows the title's own picture when there's no backdrop, wide backdrops on Discover fit by width, and the app no longer quits when the mpv engine can't start the sound. On iPad, tapping a recent search works again. Each profile keeps its own recommendation source. The music sources page is no longer blank after its list changes. New Settings rows and menu items get their Kubai icons. Plus many smaller fixes for sources and scripts.",
+            "zh-Hans": "在 Mac 上，首次滚动前也能滑动返回；“现在观看”的大图在没有横版背景图时会显示作品自己的图片；“发现”页的横版背景图按宽度适配；mpv 内核无法开启声音时 App 不再退出。在 iPad 上，点按搜索历史又能用了。每个用户都会保留自己的推荐来源。音乐源列表变化后页面不再空白。新增的设置行和菜单项也换上了 Kubai 图标。还有许多针对片源和脚本的小修复。",
+            "zh-Hant": "在 Mac 上，首次捲動前也能滑動返回；「立即觀看」的大圖在沒有橫版背景圖時會顯示作品自己的圖片；「探索」頁的橫版背景圖按寬度適配；mpv 核心無法開啟聲音時 App 不再退出。在 iPad 上，點按搜尋記錄又能用了。每個使用者都會保留自己的推薦來源。音樂源列表變化後頁面不再空白。新增的設定列和選單項目也換上了 Kubai 圖示。還有許多針對片源和腳本的小修正。",
+            "ja": "Mac では、最初にスクロールする前でもスワイプで戻れ、「今すぐ観る」の大きな画像は横長の背景がないときに作品自身の画像を表示し、「見つける」の横長の背景は幅に合わせて表示され、mpv エンジンがサウンドを開始できなくても App が終了しなくなりました。iPad では、検索履歴をタップしても反応しない問題を修正しました。プロフィールごとにおすすめの取得元が保たれます。ミュージックソースのページがリストの変更後に空白になることはなくなりました。新しい設定の行とメニュー項目にも Kubai アイコンが付きました。ほかにもソースとスクリプトの小さな修正が多数あります。",
+            "ko": "Mac에서는 처음 스크롤하기 전에도 쓸어서 뒤로 갈 수 있고, '지금 보기'의 큰 이미지는 가로 배경이 없을 때 작품 자체 이미지를 보여 주며, 둘러보기의 가로 배경은 너비에 맞게 표시되고, mpv 엔진이 소리를 시작하지 못해도 앱이 종료되지 않습니다. iPad에서 최근 검색을 탭해도 반응하지 않던 문제를 고쳤습니다. 프로필마다 추천 출처가 유지됩니다. 음악 소스 페이지가 목록이 바뀐 뒤 비어 보이지 않습니다. 새 설정 행과 메뉴 항목에도 Kubai 아이콘이 붙었습니다. 그 밖에 소스와 스크립트에 관한 작은 수정이 많이 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.52",
+      "build": 91,
+      "date": "2026-12-15",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.52/Yingxia-1.8.52-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.52/Yingxia-1.8.52-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Choose What Global Search Asks",
+            "zh-Hans": "选择全局搜索要问哪些源",
+            "zh-Hant": "選擇全域搜尋要問哪些來源",
+            "ja": "横断検索で検索するソースを選ぶ",
+            "ko": "통합 검색에서 검색할 소스 고르기"
+          },
+          "detail": {
+            "en": "Sources to Search is now a button in Global Search's button row on iPhone, iPad and Mac, lit while the search is limited, and its page is redesigned. You can also open it from the empty search page, before your first search. In the sheet of unavailable sources, Don't Search These Sources leaves them all out in one tap and searches again. Sources you left out no longer keep an empty chip, and the results grid no longer slides sideways while results come in.",
+            "zh-Hans": "在 iPhone、iPad 和 Mac 上，“搜索范围”现在是全局搜索按钮行里的一个按钮，限定范围时会高亮，它的页面也重新设计了。还没开始搜索时，也能从空白搜索页打开它。在“不可用的源”面板里，点按“不搜索这些源”即可一次排除它们并重新搜索。被排除的源不再留下空的标签，结果陆续出现时网格也不再左右跳动。",
+            "zh-Hant": "在 iPhone、iPad 和 Mac 上，「搜尋範圍」現在是全域搜尋按鈕列裡的一個按鈕，限定範圍時會亮起，它的頁面也重新設計了。還沒開始搜尋時，也能從空白搜尋頁打開它。在「無法使用的來源」面板裡，點按「不搜尋這些來源」即可一次排除它們並重新搜尋。被排除的來源不再留下空的標籤，結果陸續出現時網格也不再左右跳動。",
+            "ja": "iPhone、iPad、Mac では、「検索対象」が横断検索のボタン列のボタンになり、対象を絞っている間は点灯します。そのページも新しいデザインになりました。最初の検索の前でも、空の検索ページから開けます。使えないソースの一覧では、「これらのソースを検索しない」をタップするとまとめて対象から外し、もう一度検索します。外したソースの空のチップは残らなくなり、結果が届く間に結果のグリッドが横にずれることもなくなりました。",
+            "ko": "iPhone, iPad, Mac에서 '검색할 소스'가 통합 검색 버튼 줄의 버튼이 되었고, 검색 범위를 제한하는 동안 강조 표시됩니다. 해당 페이지도 새롭게 디자인되었습니다. 첫 검색 전에도 빈 검색 페이지에서 열 수 있습니다. 사용할 수 없는 소스 목록에서 '이 소스들 검색 안 함'을 탭하면 한 번에 모두 제외하고 다시 검색합니다. 제외한 소스의 빈 칩은 더 이상 남지 않으며, 결과가 들어오는 동안 결과 격자가 옆으로 밀리지 않습니다."
+          }
+        },
+        {
+          "symbol": "dot.radiowaves.up.forward",
+          "title": {
+            "en": "RSS Moves into Sources",
+            "zh-Hans": "RSS 移入点播源",
+            "zh-Hant": "RSS 移入隨選來源",
+            "ja": "RSS は配信ソースへ",
+            "ko": "RSS가 소스로 이동"
+          },
+          "detail": {
+            "en": "RSS is no longer a section of its own: once you add a feed, it appears on the Sources page with its own chip and an All Feeds row showing the unread count. The RSS page has one feed picker at the top, grouped by the folders of an imported OPML list, with Refresh, Add and More beside it. The article reader has a cleaner text size control.",
+            "zh-Hans": "RSS 不再是单独的分区：添加订阅后，它会出现在“点播源”页面，有自己的筛选标签和显示未读数的“全部订阅”行。RSS 页面顶部只有一个订阅选择器，按导入的 OPML 列表的文件夹分组，旁边是刷新、添加和“更多”。文章阅读页的字号控件也更简洁了。",
+            "zh-Hant": "RSS 不再是獨立的分區：加入訂閱後，它會出現在「隨選來源」頁面，有自己的篩選標籤和顯示未讀數的「全部訂閱」列。RSS 頁面頂部只有一個訂閱選擇器，依匯入的 OPML 清單的資料夾分組，旁邊是重新整理、加入和「更多」。文章閱讀頁的字號控制也更簡潔了。",
+            "ja": "RSS は独立したセクションではなくなりました。フィードを追加すると「配信ソース」ページに専用のチップと、未読数を表示する「すべてのフィード」の行が現れます。RSS ページの上部にはフィードの選択メニューがひとつだけあり、読み込んだ OPML リストのフォルダごとにまとまります。その横に更新、追加、「その他」があります。記事を読む画面の文字サイズの操作もすっきりしました。",
+            "ko": "RSS는 더 이상 별도 섹션이 아닙니다. 피드를 추가하면 '소스' 페이지에 전용 칩과 읽지 않은 개수를 보여 주는 '모든 피드' 행이 나타납니다. RSS 페이지 위쪽에는 피드 선택 메뉴가 하나만 있으며, 가져온 OPML 목록의 폴더별로 묶이고 옆에 새로 고침, 추가, '더 보기'가 있습니다. 기사 읽기 화면의 텍스트 크기 조절도 더 깔끔해졌습니다."
+          }
+        },
+        {
+          "symbol": "square.grid.2x2",
+          "title": {
+            "en": "Kubai Icons in Menus",
+            "zh-Hans": "菜单使用 Kubai 图标",
+            "zh-Hant": "選單使用 Kubai 圖示",
+            "ja": "メニューに Kubai アイコン",
+            "ko": "메뉴에 Kubai 아이콘"
+          },
+          "detail": {
+            "en": "Menus across the app, toolbar menus included, now use the Kubai line icons that the Sources page, More and Settings already use. Settings rows added lately, such as Start Muted, get their colorful Kubai icons too. On the Mac, the sidebar uses Kubai line icons that play a small motion when the pointer moves over them.",
+            "zh-Hans": "全应用的菜单（包括工具栏菜单）现在都使用 Kubai 线条图标，与“点播源”页面、“更多”和设置一致。最近新增的设置行（如“开始时静音”）也换上了彩色 Kubai 图标。在 Mac 上，侧边栏使用 Kubai 线条图标，鼠标移上去时会播放一小段动画。",
+            "zh-Hant": "全 App 的選單（包括工具列選單）現在都使用 Kubai 線條圖示，與「隨選來源」頁面、「更多」和設定一致。最近新增的設定列（如「開始時靜音」）也換上了彩色 Kubai 圖示。在 Mac 上，側邊欄使用 Kubai 線條圖示，指標移上去時會播放一小段動畫。",
+            "ja": "アプリ全体のメニュー（ツールバーのメニューを含む）が、「配信ソース」ページ、「その他」、設定と同じ Kubai の線画アイコンになりました。最近加わった設定の行（「開始時にミュート」など）もカラフルな Kubai アイコンになりました。Mac では、サイドバーが Kubai の線画アイコンになり、ポインタを重ねると小さなアニメーションが再生されます。",
+            "ko": "앱 전체의 메뉴(도구 막대 메뉴 포함)가 이제 '소스' 페이지, '더 보기', 설정과 같은 Kubai 선 아이콘을 사용합니다. 최근 추가된 설정 행('시작 시 음소거' 등)에도 컬러 Kubai 아이콘이 붙었습니다. Mac에서는 사이드바가 Kubai 선 아이콘을 사용하며, 포인터를 올리면 작은 애니메이션이 재생됩니다."
+          }
+        },
+        {
+          "symbol": "play.tv",
+          "title": {
+            "en": "Smoother Playback",
+            "zh-Hans": "播放更顺畅",
+            "zh-Hant": "播放更順暢",
+            "ja": "再生がより快適に",
+            "ko": "더 매끄러운 재생"
+          },
+          "detail": {
+            "en": "4K HEVC streams sent in TS segments start sooner, without a black wait. On iPhone, Full Screen turns the way you're holding the phone. Turn on Start Muted in Settings › Playback to start videos silent; it's off by default. On iPhone, iPad and Mac, the player's options menu can add what's playing to your favorites. On iPhone and iPad, Play Series Automatically (Settings › Playback › Video Page) starts a series as soon as its page opens, at the episode you stopped at.",
+            "zh-Hans": "以 TS 分片传送的 4K HEVC 视频起播更快，不再先黑屏等待。在 iPhone 上，全屏会按你拿手机的方向旋转。在“设置”›“播放”中打开“开始时静音”，视频开始播放时就是静音的；默认关闭。在 iPhone、iPad 和 Mac 上，播放器的选项菜单可以把正在播放的内容加入收藏。在 iPhone 和 iPad 上，“剧集自动播放”（“设置”›“播放”›“视频详情页”）会在打开剧集页面时直接从上次看到的那一集开始播放。",
+            "zh-Hant": "以 TS 分段傳送的 4K HEVC 影片起播更快，不再先黑畫面等待。在 iPhone 上，全螢幕會依你拿手機的方向旋轉。在「設定」›「播放」中打開「開始時靜音」，影片開始播放時就是靜音的；預設關閉。在 iPhone、iPad 和 Mac 上，播放器的選項選單可以把正在播放的內容加入收藏。在 iPhone 和 iPad 上，「劇集自動播放」（「設定」›「播放」›「影片詳情頁」）會在打開劇集頁面時直接從上次看到的那一集開始播放。",
+            "ja": "TS セグメントで届く 4K HEVC の動画が、黒い画面で待たずに早く始まるようになりました。iPhone では、フルスクリーンが iPhone の持ち方に合わせて回転します。「設定」›「再生」で「開始時にミュート」をオンにすると、動画が無音で始まります（初期設定はオフ）。iPhone、iPad、Mac では、プレーヤーのオプションメニューから再生中の作品をお気に入りに追加できます。iPhone と iPad では、「シリーズも自動再生」（「設定」›「再生」›「動画の詳細ページ」）をオンにすると、シリーズのページを開いたとき、前回止めたエピソードからすぐに再生が始まります。",
+            "ko": "TS 세그먼트로 전송되는 4K HEVC 비디오가 검은 화면 대기 없이 더 빨리 시작됩니다. iPhone에서는 전체 화면이 iPhone을 든 방향에 맞게 회전합니다. '설정' › '재생'에서 '시작 시 음소거'를 켜면 비디오가 소리 없이 시작됩니다(기본값은 꺼짐). iPhone, iPad, Mac에서는 플레이어의 옵션 메뉴에서 재생 중인 작품을 즐겨찾기에 추가할 수 있습니다. iPhone과 iPad에서 '시리즈도 자동 재생'('설정' › '재생' › '비디오 페이지')을 켜면 시리즈 페이지를 열 때 마지막으로 본 회차부터 바로 재생됩니다."
+          }
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": {
+            "en": "Live TV and Subtitles",
+            "zh-Hans": "直播与字幕",
+            "zh-Hant": "直播與字幕",
+            "ja": "ライブ TV と字幕",
+            "ko": "라이브 TV와 자막"
+          },
+          "detail": {
+            "en": "The live channel list opens at the channel playing. While a live channel plays on iPhone, iPad or Mac, a heart beside the controls keeps it in your favorites, and the options menu switches its lines. Subtitle timing now moves in 0.1-second steps. In the mpv engine, Subtitle Style now applies, and on the Mac subtitles stay centered after the window changes size. Online subtitle search also looks a title up by its TMDB names.",
+            "zh-Hans": "打开直播频道列表时，会直接定位到正在播放的频道。在 iPhone、iPad 和 Mac 上播放直播频道时，控件旁的爱心可以收藏这个频道，选项菜单可以切换它的线路。字幕时间调整改为每次 0.1 秒。在 mpv 内核中，“字幕样式”现在会生效；在 Mac 上，窗口大小改变后字幕仍保持居中。在线字幕搜索也会按 TMDB 上的片名查找。",
+            "zh-Hant": "打開直播頻道列表時，會直接定位到正在播放的頻道。在 iPhone、iPad 和 Mac 上播放直播頻道時，控制項旁的愛心可以收藏這個頻道，選項選單可以切換它的線路。字幕時間調整改為每次 0.1 秒。在 mpv 核心中，「字幕樣式」現在會生效；在 Mac 上，視窗大小改變後字幕仍保持置中。線上字幕搜尋也會依 TMDB 上的片名查找。",
+            "ja": "ライブのチャンネル一覧を開くと、再生中のチャンネルの位置から表示されます。iPhone、iPad、Mac でライブチャンネルを再生中は、操作ボタンの横のハートでお気に入りに追加でき、オプションメニューで再生ラインを切り替えられます。字幕のタイミングは 0.1 秒刻みで調整できるようになりました。mpv エンジンでも「字幕のスタイル」が反映されるようになり、Mac ではウインドウのサイズが変わっても字幕が中央に表示されます。オンラインの字幕検索では、TMDB の作品名でも探します。",
+            "ko": "라이브 채널 목록을 열면 재생 중인 채널 위치에서 열립니다. iPhone, iPad, Mac에서 라이브 채널을 재생하는 동안 컨트롤 옆의 하트로 즐겨찾기에 추가하고, 옵션 메뉴에서 회선을 바꿀 수 있습니다. 자막 타이밍은 이제 0.1초 단위로 조정됩니다. mpv 엔진에서도 '자막 스타일'이 적용되며, Mac에서는 윈도우 크기가 바뀌어도 자막이 가운데에 유지됩니다. 온라인 자막 검색은 TMDB의 작품 이름으로도 찾습니다."
+          }
+        },
+        {
+          "symbol": "square.grid.2x2.fill",
+          "title": {
+            "en": "Sources, Episodes and Discover",
+            "zh-Hans": "点播源、选集与发现",
+            "zh-Hant": "隨選來源、選集與探索",
+            "ja": "配信ソース、エピソード、見つける",
+            "ko": "소스, 회차, 둘러보기"
+          },
+          "detail": {
+            "en": "On iPhone, Edit › Two Columns on the Sources page shows sources two across. Hide or Show Sources lists every hidden source together at the top. Episodes show picture cards whenever any episode lines up with TMDB, and the expanded episode picker on iPhone uses picture cards of one height. Discover has a Refresh button in its toolbar on iPhone, iPad and Mac.",
+            "zh-Hans": "在 iPhone 上，“点播源”页面的“编辑”›“两列”可以每行显示两个源。“隐藏或显示源”会在顶部集中列出所有已隐藏的源。只要有一集能与 TMDB 对上，选集就会显示图片卡片；iPhone 上展开的选集改为统一高度的图片卡片。在 iPhone、iPad 和 Mac 上，“发现”页的工具栏新增了刷新按钮。",
+            "zh-Hant": "在 iPhone 上，「隨選來源」頁面的「編輯」›「兩欄」可以每列顯示兩個來源。「隱藏或顯示來源」會在頂部集中列出所有已隱藏的來源。只要有一集能與 TMDB 對上，選集就會顯示圖片卡片；iPhone 上展開的選集改為統一高度的圖片卡片。在 iPhone、iPad 和 Mac 上，「探索」頁的工具列新增了重新整理按鈕。",
+            "ja": "iPhone では、「配信ソース」ページの「編集」›「2列」で、ソースを横に2つずつ並べられます。「ソースの表示と非表示」では、隠したソースが上部にまとめて表示されます。どれかひとつのエピソードが TMDB と一致すれば、エピソードが画像付きのカードで表示されます。iPhone で広げたエピソード一覧は、高さのそろった画像付きカードになりました。iPhone、iPad、Mac では、「見つける」のツールバーに更新ボタンが加わりました。",
+            "ko": "iPhone에서 '소스' 페이지의 '편집' › '2열'을 켜면 소스를 한 줄에 두 개씩 보여 줍니다. '소스 표시 또는 숨기기'는 숨긴 소스를 모두 맨 위에 모아 보여 줍니다. 회차 중 하나라도 TMDB와 맞으면 회차가 이미지 카드로 표시되며, iPhone에서 펼친 회차 목록은 높이가 같은 이미지 카드로 바뀌었습니다. iPhone, iPad, Mac에서 '둘러보기' 도구 막대에 새로 고침 버튼이 생겼습니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels and Music",
+            "zh-Hans": "小说与音乐",
+            "zh-Hant": "小說與音樂",
+            "ja": "小説とミュージック",
+            "ko": "소설과 음악"
+          },
+          "detail": {
+            "en": "Novels: Import Books adds your own TXT, EPUB and PDF files to the shelf. Dialogue Highlight in the reader's Text panel colors quoted speech, and the first chapter heading is no longer hidden under the controls. Music: on iPhone, tap the grabber at the top to close the full-screen Now Playing; the standard layout shows the audio format under the artist, and the sheets for adding music sources and servers look right on iOS 17.",
+            "zh-Hans": "小说：“导入书籍”可以把你自己的 TXT、EPUB 和 PDF 文件加入书架。阅读页“文字”面板中的“对话高亮”会给引号里的对白上色，第一章标题也不再被控件遮住。音乐：在 iPhone 上，点按顶部的小横条即可收起全屏“正在播放”；标准布局在歌手下方显示音质，添加音乐源和服务器的面板在 iOS 17 上也显示正常了。",
+            "zh-Hant": "小說：「匯入書籍」可以把你自己的 TXT、EPUB 和 PDF 檔案加入書架。閱讀頁「文字」面板中的「對話高亮」會為引號裡的對白上色，第一章標題也不再被控制項遮住。音樂：在 iPhone 上，點按頂部的小橫條即可收起全螢幕「正在播放」；標準版面在歌手下方顯示音質，加入音樂來源和伺服器的面板在 iOS 17 上也顯示正常了。",
+            "ja": "小説：「書籍を読み込む」で、手持ちの TXT、EPUB、PDF ファイルを本棚に追加できます。読書画面の「テキスト」パネルの「対話ハイライト」で、かぎかっこ内のせりふに色が付きます。第1章の見出しが操作ボタンに隠れることもなくなりました。ミュージック：iPhone では、上部のつまみをタップするとフルスクリーンの「再生中」を閉じられます。標準のレイアウトではアーティスト名の下に音質を表示し、音楽ソースやサーバを追加するシートは iOS 17 でも正しく表示されます。",
+            "ko": "소설: '책 가져오기'로 가지고 있는 TXT, EPUB, PDF 파일을 서재에 추가할 수 있습니다. 읽기 화면 '텍스트' 패널의 '대사 강조'는 따옴표 안의 대사에 색을 입히며, 첫 장 제목이 더 이상 컨트롤에 가려지지 않습니다. 음악: iPhone에서 위쪽 손잡이를 탭하면 전체 화면 '지금 재생 중'이 닫힙니다. 기본 레이아웃은 아티스트 아래에 음질을 보여 주며, 음악 소스와 서버를 추가하는 시트가 iOS 17에서도 제대로 표시됩니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "puzzlepiece.extension",
+          "title": {
+            "en": "Scripts and Human Checks",
+            "zh-Hans": "脚本与人机验证",
+            "zh-Hant": "腳本與人機驗證",
+            "ja": "スクリプトと人間確認",
+            "ko": "스크립트와 사람 확인"
+          },
+          "detail": {
+            "en": "With your consent, scripts in a subscription can read your Yingxia account's membership tier, points, Telegram ID and purchases. Yingxia asks first and remembers your answer for each subscription. Private .yxjs and .yxpy scripts can now be picked in the file picker. The window that opens when a site asks for a Cloudflare human check now has a title, a hint and a help button explaining why it appears.",
+            "zh-Hans": "经你同意后，订阅中的脚本可以读取你的映匣账号的会员等级、积分、Telegram ID 和购买记录。映匣会先征求你的同意，并按订阅记住你的选择。现在可以在文件选择器中选取私有脚本 .yxjs 和 .yxpy 文件。网站要求 Cloudflare 人机验证时弹出的窗口，现在有标题、说明和帮助按钮，解释它为什么会出现。",
+            "zh-Hant": "經你同意後，訂閱中的腳本可以讀取你的映匣帳號的會員等級、積分、Telegram ID 和購買紀錄。映匣會先徵求你的同意，並依訂閱記住你的選擇。現在可以在檔案選擇器中選取私有腳本 .yxjs 和 .yxpy 檔案。網站要求 Cloudflare 人機驗證時彈出的視窗，現在有標題、說明和說明按鈕，解釋它為什麼會出現。",
+            "ja": "あなたが同意すると、サブスクリプションのスクリプトが Yingxia アカウントの会員ランク、ポイント、Telegram ID、購入内容を読み取れるようになります。Yingxia は先に確認し、サブスクリプションごとに答えを記憶します。非公開スクリプト .yxjs と .yxpy をファイルピッカーで選べるようになりました。サイトが Cloudflare の人間確認を求めたときに開くウインドウには、タイトル、説明、表示される理由を説明するヘルプボタンが付きました。",
+            "ko": "동의하면 구독의 스크립트가 Yingxia 계정의 회원 등급, 포인트, Telegram ID, 구매 내역을 읽을 수 있습니다. Yingxia는 먼저 묻고 구독마다 답을 기억합니다. 비공개 스크립트 .yxjs와 .yxpy 파일을 이제 파일 선택기에서 고를 수 있습니다. 사이트가 Cloudflare 사람 확인을 요구할 때 열리는 윈도우에 제목, 설명, 나타나는 이유를 알려 주는 도움말 버튼이 생겼습니다."
+          }
+        },
+        {
+          "symbol": "tv",
+          "title": {
+            "en": "Apple TV Fixes",
+            "zh-Hans": "Apple TV 修复",
+            "zh-Hant": "Apple TV 修正",
+            "ja": "Apple TV の修正",
+            "ko": "Apple TV 수정"
+          },
+          "detail": {
+            "en": "Picture in Picture no longer closes the video as it starts. Drive videos no longer go silent partway when the sound plays through AirPlay speakers. The video page is no longer blank after a search. Back on the Add from Another Device page now closes the page instead of leaving the app.",
+            "zh-Hans": "开启画中画时不再直接关闭视频。声音通过 AirPlay 扬声器播放时，网盘视频不再播到一半没声音。搜索后的视频页不再空白。在“从其他设备添加”页面按返回，现在会关闭页面而不是退出 App。",
+            "zh-Hant": "開啟子母畫面時不再直接關閉影片。聲音透過 AirPlay 揚聲器播放時，雲端硬碟影片不再播到一半沒聲音。搜尋後的影片頁不再空白。在「從其他裝置加入」頁面按返回，現在會關閉頁面而不是離開 App。",
+            "ja": "ピクチャ・イン・ピクチャを始めても動画が閉じなくなりました。AirPlay スピーカーで音を出しているとき、クラウドドライブの動画が途中で無音になることがなくなりました。検索後の動画ページが空白になる問題を修正しました。「ほかのデバイスから追加」ページで戻るを押すと、アプリを終了せずにページを閉じます。",
+            "ko": "PIP를 시작해도 더 이상 비디오가 닫히지 않습니다. AirPlay 스피커로 소리를 내보낼 때 드라이브 비디오가 중간에 무음이 되는 문제를 고쳤습니다. 검색 후 비디오 페이지가 비어 보이는 문제를 고쳤습니다. '다른 기기에서 추가' 페이지에서 뒤로를 누르면 앱을 나가지 않고 페이지를 닫습니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Live channels from some servers no longer fail with error 403 on the Mac. avc3 MP4 videos no longer play with a black picture. Fixed a Now Playing freeze on iOS 17. The Sources page no longer jumps back while you scroll. Script sources without search now return no results instead of an error. In landscape, the waiting screen's small print no longer covers the subtitles. The iPhone player's Picture Size button shows the size in use. Plus many smaller fixes.",
+            "zh-Hans": "Mac 上部分服务器的直播频道不再报 403 错误。avc3 编码的 MP4 视频不再黑屏。修复了 iOS 17 上“正在播放”卡住的问题。滚动时“点播源”页面不再跳回。不支持搜索的脚本源现在返回空结果，不再报错。横屏时，等待画面的小字不再遮住字幕。iPhone 播放器的“画面尺寸”按钮会显示当前使用的尺寸。还有许多小修复。",
+            "zh-Hant": "Mac 上部分伺服器的直播頻道不再出現 403 錯誤。avc3 編碼的 MP4 影片不再黑畫面。修正了 iOS 17 上「正在播放」卡住的問題。捲動時「隨選來源」頁面不再跳回。不支援搜尋的腳本來源現在回傳空結果，不再報錯。橫向時，等待畫面的小字不再遮住字幕。iPhone 播放器的「畫面尺寸」按鈕會顯示目前使用的尺寸。還有許多小修正。",
+            "ja": "Mac で一部のサーバのライブチャンネルが 403 エラーになる問題を修正しました。avc3 の MP4 動画で画面が黒くなる問題を修正しました。iOS 17 で「再生中」が固まる問題を修正しました。スクロール中に「配信ソース」ページが戻ってしまう問題を修正しました。検索に対応していないスクリプトソースは、エラーではなく結果なしを返すようになりました。横向きのとき、待機画面の小さな文字が字幕に重ならなくなりました。iPhone のプレーヤーの「画面サイズ」ボタンが、使用中のサイズを表示します。そのほか多くの細かな修正。",
+            "ko": "Mac에서 일부 서버의 라이브 채널이 403 오류로 실패하던 문제를 고쳤습니다. avc3 MP4 비디오가 검은 화면으로 재생되던 문제를 고쳤습니다. iOS 17에서 '지금 재생 중'이 멈추던 문제를 고쳤습니다. 스크롤하는 동안 '소스' 페이지가 되돌아가던 문제를 고쳤습니다. 검색을 지원하지 않는 스크립트 소스는 이제 오류 대신 빈 결과를 돌려줍니다. 가로 화면에서 대기 화면의 작은 글씨가 더 이상 자막을 가리지 않습니다. iPhone 플레이어의 '화면 크기' 버튼이 사용 중인 크기를 보여 줍니다. 그 밖에 여러 작은 수정이 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.51",
+      "build": 90,
+      "date": "2026-12-14",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "play.tv",
+          "title": {
+            "en": "mpv Player Engine",
+            "zh-Hans": "mpv 播放内核",
+            "zh-Hant": "mpv 播放核心",
+            "ja": "mpv 再生エンジン",
+            "ko": "mpv 재생 엔진"
+          },
+          "detail": {
+            "en": "4K HDR videos now play in full 4K on screens without HDR, including Apple TV in SDR mode, instead of being converted to 1080p first, so they start and seek faster. A new Player Engine menu in the player (on Apple TV, under More) picks Automatic, AVPlayer or mpv, and your choice is kept for the next video. Audio and subtitle tracks work in both engines.",
+            "zh-Hans": "在不支持 HDR 的屏幕上（包括 SDR 模式的 Apple TV），4K HDR 视频现在以完整 4K 播放，不必先转成 1080p，起播和跳转都更快。播放器新增“播放内核”菜单（Apple TV 在“更多”中），可选“自动”、AVPlayer 或 mpv，选择会保留到下一个视频。音轨和字幕在两种内核中都能使用。",
+            "zh-Hant": "在不支援 HDR 的螢幕上（包括 SDR 模式的 Apple TV），4K HDR 影片現在以完整 4K 播放，不必先轉成 1080p，起播和跳轉都更快。播放器新增「播放核心」選單（Apple TV 在「更多」中），可選「自動」、AVPlayer 或 mpv，選擇會保留到下一部影片。音軌和字幕在兩種核心中都能使用。",
+            "ja": "HDR に対応していない画面（SDR モードの Apple TV を含む）でも、4K HDR の動画を先に 1080p へ変換せず 4K のまま再生するようになり、再生開始とシークが速くなりました。プレーヤーに「再生エンジン」メニューが加わり（Apple TV では「その他」）、「自動」、AVPlayer、mpv から選べます。選んだエンジンは次の動画にも引き継がれます。音声トラックと字幕はどちらのエンジンでも使えます。",
+            "ko": "HDR을 지원하지 않는 화면(SDR 모드의 Apple TV 포함)에서도 4K HDR 비디오를 먼저 1080p로 변환하지 않고 4K 그대로 재생하므로 재생 시작과 탐색이 빨라졌습니다. 플레이어에 '재생 엔진' 메뉴가 생겨(Apple TV에서는 '더 보기') '자동', AVPlayer, mpv 중에서 고를 수 있으며, 선택은 다음 비디오에도 유지됩니다. 오디오 트랙과 자막은 두 엔진 모두에서 사용할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Music Sources on the Sources Page",
+            "zh-Hans": "音乐源移到点播源页面",
+            "zh-Hant": "音樂來源移到隨選來源頁面",
+            "ja": "ミュージックのソースは配信ソースのページへ",
+            "ko": "음악 소스가 소스 페이지로"
+          },
+          "detail": {
+            "en": "LX Music sources, music extensions, music servers and local music (not on Apple TV) are now set up under Music on the Sources page; Music Settings keeps a Music Sources row that takes you there. Choose Use As › Music Source in a source's menu to use a spider source for music: it shows up in music search and on the Music page. Music extensions also accept Python music sources in the musicdl format.",
+            "zh-Hans": "洛雪音乐自定义源、音乐扩展、音乐服务器和本地音乐（Apple TV 没有本地音乐）现在都在“点播源”页面的“音乐”分组中设置；“音乐设置”保留一个“音乐源”行，点按即可前往。在源的菜单中选择“用作”›“音乐源”，即可把爬虫源当作音乐源使用：它会出现在音乐搜索和“音乐”页面中。音乐扩展也支持 musicdl 格式的 Python 音乐源。",
+            "zh-Hant": "洛雪音樂自訂源、音樂擴充、音樂伺服器和本機音樂（Apple TV 沒有本機音樂）現在都在「隨選來源」頁面的「音樂」群組中設定；「音樂設定」保留一個「音樂來源」列，點按即可前往。在來源的選單中選擇「用作」›「音樂源」，即可把爬蟲源當作音樂源使用：它會出現在音樂搜尋和「音樂」頁面中。音樂擴充也支援 musicdl 格式的 Python 音樂源。",
+            "ja": "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージック（Apple TV を除く）は、「配信ソース」ページの「ミュージック」で設定するようになりました。「ミュージック設定」には、そこへ移動する「ミュージックのソース」の行が残ります。ソースのメニューで「用途」›「音楽ソース」を選ぶと、スパイダーソースを音楽に使えます。音楽の検索や「ミュージック」ページに表示されます。音楽拡張機能は musicdl 形式の Python 音楽ソースにも対応しました。",
+            "ko": "LX Music 소스, 음악 확장 프로그램, 음악 서버, 로컬 음악(Apple TV 제외)은 이제 '소스' 페이지의 '음악'에서 설정합니다. '음악 설정'에는 그곳으로 이동하는 '음악 소스' 행이 남아 있습니다. 소스 메뉴에서 '용도' › '음악 소스'를 고르면 스파이더 소스를 음악에 쓸 수 있으며, 음악 검색과 '음악' 페이지에 나타납니다. 음악 확장 프로그램은 musicdl 형식의 Python 음악 소스도 받습니다."
+          }
+        },
+        {
+          "symbol": "puzzlepiece.extension",
+          "title": {
+            "en": "Cookies for Sources",
+            "zh-Hans": "为插件源设置 Cookie",
+            "zh-Hant": "為外掛來源設定 Cookie",
+            "ja": "ソースの Cookie",
+            "ko": "소스 쿠키"
+          },
+          "detail": {
+            "en": "Source Variables has a new Cookies group, for all subscriptions or just one: paste one or many cookies for a site (name=value pairs, a Cookie header, a cookies.txt file or a browser extension's export), and Python and JavaScript sources send them with their requests to that site. JavaScript sources can now decrypt encrypted posters through their own proxy, spiders at addresses without a file name are recognized, a bare CMS API address can be added as a source, subscriptions can have a note beside the name, and switched-off subscriptions have their own Turned Off filter on the Sources page.",
+            "zh-Hans": "“插件源变量”新增 Cookie 分组，可对全部订阅或单个订阅设置：为某个网站粘贴一条或多条 Cookie（name=value、Cookie 请求头、cookies.txt 文件或浏览器扩展导出的内容），Python 和 JavaScript 源向该网站发出请求时会带上它们。JavaScript 源现在可以通过自己的代理解密加密的海报；不带文件名的地址上的爬虫也能被识别；可以直接添加 CMS API 地址作为源；订阅名称旁可以写备注；已关闭的订阅在“点播源”页面有单独的“已关闭”筛选。",
+            "zh-Hant": "「外掛來源變數」新增 Cookie 群組，可對全部訂閱或單一訂閱設定：為某個網站貼上一則或多則 Cookie（name=value、Cookie 標頭、cookies.txt 檔案或瀏覽器擴充功能匯出的內容），Python 和 JavaScript 來源向該網站發出請求時會帶上它們。JavaScript 來源現在可以透過自己的代理解密加密的海報；不帶檔名的位址上的爬蟲也能被辨識；可以直接加入 CMS API 位址作為來源；訂閱名稱旁可以寫備註；已關閉的訂閱在「隨選來源」頁面有單獨的「已關閉」篩選。",
+            "ja": "「ソース変数」に Cookie のグループが加わりました。すべての購読、または1つの購読に対して設定できます。サイトごとに Cookie を1つでも複数でも貼り付けると（name=value、Cookie ヘッダー、cookies.txt ファイル、ブラウザ拡張機能の書き出し）、Python と JavaScript のソースがそのサイトへのリクエストで送ります。JavaScript のソースは自身のプロキシで暗号化されたポスターを復号できるようになり、ファイル名のないアドレスのスパイダーも認識されます。CMS API のアドレスをそのままソースとして追加でき、購読名の横にメモを付けられ、オフにした購読は「配信ソース」ページの「オフにしたもの」にまとまります。",
+            "ko": "'소스 변수'에 쿠키 그룹이 생겼습니다. 모든 구독 또는 구독 하나에 설정할 수 있습니다. 사이트의 쿠키를 하나 또는 여러 개 붙여 넣으면(name=value, Cookie 헤더, cookies.txt 파일, 브라우저 확장 프로그램 내보내기) Python과 JavaScript 소스가 그 사이트로 보내는 요청에 함께 보냅니다. JavaScript 소스는 이제 자체 프록시로 암호화된 포스터를 복호화할 수 있고, 파일 이름이 없는 주소의 스파이더도 인식됩니다. CMS API 주소를 그대로 소스로 추가할 수 있고, 구독 이름 옆에 메모를 달 수 있으며, 꺼 둔 구독은 '소스' 페이지의 '꺼짐' 필터에 모입니다."
+          }
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Search and RSS",
+            "zh-Hans": "搜索与 RSS",
+            "zh-Hant": "搜尋與 RSS",
+            "ja": "検索と RSS",
+            "ko": "검색과 RSS"
+          },
+          "detail": {
+            "en": "Global Search can show only results titled exactly what you typed: turn on Exact Titles in View Options (on Apple TV, the button beside the search field). Fuzzy Match stays the default. After you change Sources to Search, the results update right away. On the RSS page, a feed can be turned off, feeds that couldn't refresh are marked, and filters show the failed or turned-off ones.",
+            "zh-Hans": "全局搜索可以只显示标题与输入完全一致的结果：在“显示选项”中开启“精确匹配”（Apple TV 上是搜索框旁的按钮），默认仍为“模糊匹配”。更改“搜索范围”后，结果会立即更新。RSS 页面中可以单独关闭某个订阅源，无法刷新的订阅源会被标出，并可筛选出无法刷新或已关闭的订阅源。",
+            "zh-Hant": "全域搜尋可以只顯示標題與輸入完全一致的結果：在「顯示選項」中開啟「精確匹配」（Apple TV 上是搜尋欄旁的按鈕），預設仍為「模糊匹配」。變更「搜尋範圍」後，結果會立即更新。RSS 頁面中可以單獨關閉某個訂閱源，無法重新整理的訂閱源會被標出，並可篩選出無法重新整理或已關閉的訂閱源。",
+            "ja": "横断検索で、入力したとおりのタイトルの結果だけを表示できます。「表示オプション」で「完全一致」をオンにします（Apple TV では検索欄の横のボタン）。初期設定は引き続き「あいまい一致」です。「検索対象」を変えると、結果がすぐに更新されます。RSS のページでは、フィードを個別にオフにでき、更新できなかったフィードには印が付き、更新できなかったフィードやオフのフィードで絞り込めます。",
+            "ko": "통합 검색에서 입력한 그대로의 제목인 결과만 볼 수 있습니다. '보기 옵션'에서 '정확히 일치'를 켜세요(Apple TV에서는 검색창 옆 버튼). 기본값은 계속 '유사 일치'입니다. '검색할 소스'를 바꾸면 결과가 바로 새로 고쳐집니다. RSS 페이지에서는 피드를 하나씩 끌 수 있고, 새로 고치지 못한 피드에는 표시가 붙으며, 새로 고치지 못한 피드나 꺼진 피드만 골라 볼 수 있습니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels and Comics",
+            "zh-Hans": "小说与漫画",
+            "zh-Hant": "小說與漫畫",
+            "ja": "小説とマンガ",
+            "ko": "소설과 만화"
+          },
+          "detail": {
+            "en": "Novel search has an Exact mode beside Fuzzy, and the bookshelf shows how many new chapters a book has (counted when you open its page). The reader can turn pages for left-handed taps (Tap Turn Direction), and on iPhone and iPad an Always Show Status Bar switch keeps the clock and battery on screen. In comics, Page Adjustments in the reader's settings sets brightness, warmth, double-tap zoom and preload pages, and page turns no longer flicker.",
+            "zh-Hans": "小说搜索新增“精确”模式（另有“模糊”），书架会显示一本书有多少章新内容（打开书的页面时统计）。阅读器可以设为左手点击翻页（点击翻页方向）；在 iPhone 和 iPad 上，“始终显示系统状态栏”开关可让时间和电量一直显示。漫画阅读器的设置中新增“页面调节”，可调整亮度、色温、双击缩放和预加载页数，翻页也不再闪烁。",
+            "zh-Hant": "小說搜尋新增「精確」模式（另有「模糊」），書架會顯示一本書有多少章新內容（開啟書的頁面時統計）。閱讀器可以設為左手點按翻頁（點按翻頁方向）；在 iPhone 和 iPad 上，「始終顯示系統狀態列」開關可讓時間和電量一直顯示。漫畫閱讀器的設定中新增「頁面調節」，可調整亮度、色溫、雙擊縮放和預載入頁數，翻頁也不再閃爍。",
+            "ja": "小説の検索に「あいまい」と並んで「厳密」モードが加わり、本棚には本ごとの新しい章の数が表示されます（本のページを開いたときに数えます）。リーダーは左利き向けのタップでページをめくれるようになり（タップ方向）、iPhone と iPad では「ステータスバーを常に表示」で時刻とバッテリーを表示したままにできます。マンガでは、リーダーの設定の「ページ調整」で明るさ、色温度、ダブルタップ拡大、先読みページ数を設定でき、ページめくりのちらつきもなくなりました。",
+            "ko": "소설 검색에 '유사'와 함께 '정확' 모드가 생겼고, 책장에는 책마다 새 챕터 수가 표시됩니다(책 페이지를 열 때 셉니다). 리더에서 왼손으로 탭해 페이지를 넘길 수 있고('탭 방향'), iPhone과 iPad에서는 '상태 막대 항상 표시'로 시계와 배터리를 계속 표시할 수 있습니다. 만화 리더 설정의 '페이지 조정'에서 밝기, 색온도, 더블 탭 확대, 미리 로드 페이지를 설정할 수 있으며, 페이지를 넘길 때 더 이상 깜박이지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "bell.slash",
+          "title": {
+            "en": "Mute a Site's Human Checks",
+            "zh-Hans": "静音网站的人机验证",
+            "zh-Hant": "靜音網站的人機驗證",
+            "ja": "サイトの確認をミュート",
+            "ko": "사이트 확인 창 음소거"
+          },
+          "detail": {
+            "en": "If you close the same site's Cloudflare check window twice within 5 minutes, you're asked whether to mute that site for 10 minutes or 1 hour. While it's muted, its check windows stay hidden (sources on that site may not load); other sites' checks still come up.",
+            "zh-Hans": "如果在 5 分钟内两次关闭同一网站的 Cloudflare 人机验证窗口，会询问是否将该网站静音 10 分钟或 1 小时。静音期间不再弹出它的验证窗口（该网站上的源可能无法加载），其他网站的验证仍会正常弹出。",
+            "zh-Hant": "如果在 5 分鐘內兩次關閉同一網站的 Cloudflare 人機驗證視窗，會詢問是否將該網站靜音 10 分鐘或 1 小時。靜音期間不再彈出它的驗證視窗（該網站上的來源可能無法載入），其他網站的驗證仍會正常彈出。",
+            "ja": "同じサイトの Cloudflare の確認ウインドウを 5 分以内に 2 回閉じると、そのサイトを 10 分間または 1 時間ミュートするか確認します。ミュート中はそのサイトの確認ウインドウが表示されず（そのサイトのソースは読み込めないことがあります）、ほかのサイトの確認はこれまでどおり表示されます。",
+            "ko": "같은 사이트의 Cloudflare 확인 창을 5분 안에 두 번 닫으면, 그 사이트를 10분 또는 1시간 동안 음소거할지 묻습니다. 음소거하는 동안에는 그 사이트의 확인 창이 나타나지 않으며(그 사이트의 소스가 로드되지 않을 수 있음), 다른 사이트의 확인 창은 그대로 나타납니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "gearshape",
+          "title": {
+            "en": "Settings and Backups",
+            "zh-Hans": "设置与备份",
+            "zh-Hant": "設定與備份",
+            "ja": "設定とバックアップ",
+            "ko": "설정과 백업"
+          },
+          "detail": {
+            "en": "Backups now carry your playback and appearance settings too, and restoring an older backup no longer resets them. Settings › Account › Audience has a separate Show Who Watched on Title Pages switch. Local Cache shows the plugin cache's size and can clear it, and the storage card counts as Cache only what clearing the local cache removes. Apple TV gets the Show Video Tags switch.",
+            "zh-Hans": "备份现在也包含播放与外观设置，恢复较早的备份也不会重置它们。“设置 › 账号 › 观众”中新增单独的“在详情页显示观看者”开关。“本地缓存”会显示插件缓存的大小并可清除，存储空间卡片中的“缓存”只统计清除本地缓存时会删除的内容。Apple TV 补上了“显示视频标签”开关。",
+            "zh-Hant": "備份現在也包含播放與外觀設定，還原較早的備份也不會重設它們。「設定 › 帳號 › 觀眾」中新增單獨的「在詳情頁顯示觀看者」開關。「本機快取」會顯示插件快取的大小並可清除，儲存空間卡片中的「快取」只統計清除本機快取時會刪除的內容。Apple TV 補上了「顯示影片標籤」開關。",
+            "ja": "バックアップに再生と外観の設定も含まれるようになり、古いバックアップを復元してもそれらがリセットされなくなりました。「設定 › アカウント › 視聴者」に、別の「作品ページに視聴者を表示」スイッチが加わりました。「ローカルキャッシュ」ではプラグインキャッシュのサイズを確認して消去でき、ストレージのカードの「キャッシュ」はローカルキャッシュの消去で削除されるものだけを数えます。Apple TV にも「ビデオタグを表示」スイッチが加わりました。",
+            "ko": "백업에 재생 및 모양 설정도 들어가며, 예전 백업을 복원해도 이 설정이 초기화되지 않습니다. '설정 › 계정 › 시청자'에 따로 '작품 페이지에 시청한 사람 표시' 스위치가 생겼습니다. '로컬 캐시'에서 플러그인 캐시 크기를 보고 지울 수 있으며, 저장 공간 카드의 '캐시'는 로컬 캐시를 지울 때 삭제되는 것만 셉니다. Apple TV에도 '비디오 태그 표시' 스위치가 생겼습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "The secondary subtitle is remembered like the main one. Files in a Cloud Files folder get an episode list. A Telegram sign-in survives leaving the page. On the Mac, unplugging USB headphones pauses playback, and a CatPaw bundle's sources search side by side. On iPhone and iPad, a video pauses when you leave the app with Picture in Picture and background sound both off. Also fixed: the cast panel on the watch page, the seek bar's handle, danmaku after a held speed boost, Watch Now's Refresh, lyric translations and some HLS streams.",
+            "zh-Hans": "副字幕会像主字幕一样被记住。“网盘文件”中同一文件夹的文件有了选集。Telegram 登录在离开页面后不再中断。在 Mac 上，拔出 USB 耳机会暂停播放，猫源包内的源会并行搜索。在 iPhone 和 iPad 上，画中画与后台声音都关闭时，离开应用会暂停视频。另外修复了详情页播放器中的投屏面板、进度条拖柄、松开长按倍速后的弹幕、“现在观看”的刷新、歌词翻译以及部分 HLS 视频的问题。",
+            "zh-Hant": "副字幕會像主字幕一樣被記住。「網盤檔案」中同一資料夾的檔案有了選集。Telegram 登入在離開頁面後不再中斷。在 Mac 上，拔出 USB 耳機會暫停播放，貓源包內的來源會並行搜尋。在 iPhone 和 iPad 上，子母畫面與背景聲音都關閉時，離開 App 會暫停影片。另外修正了詳情頁播放器中的投放面板、進度列拖柄、放開長按倍速後的彈幕、「立即觀看」的重新整理、歌詞翻譯以及部分 HLS 影片的問題。",
+            "ja": "サブ字幕もメイン字幕と同じように記憶されます。「クラウドファイル」のフォルダ内のファイルにエピソード一覧が付きました。Telegram でのサインインはページを離れても途切れません。Mac では、USB ヘッドフォンを抜くと再生が一時停止し、CatPaw バンドルのソースは並行して検索します。iPhone と iPad では、ピクチャ・イン・ピクチャとバックグラウンドのサウンドがどちらもオフのとき、アプリを離れると動画が一時停止します。そのほか、作品ページのプレーヤーのキャスト画面、シークバーのつまみ、長押しの倍速を離したあとの弾幕コメント、「今すぐ観る」の更新、歌詞の翻訳、一部の HLS ストリームの問題を修正しました。",
+            "ko": "보조 자막도 기본 자막처럼 기억됩니다. '클라우드 파일' 폴더의 파일에 회차 목록이 생겼습니다. Telegram 로그인은 페이지를 떠나도 끊기지 않습니다. Mac에서는 USB 헤드폰을 뽑으면 재생이 일시 정지되고, CatPaw 번들의 소스를 동시에 검색합니다. iPhone과 iPad에서는 PIP와 백그라운드 소리 재생이 모두 꺼져 있으면 앱을 떠날 때 비디오가 일시 정지됩니다. 그 밖에 작품 페이지 플레이어의 캐스트 패널, 탐색 막대 손잡이, 길게 눌러 배속한 뒤의 탄막, '지금 보기'의 새로 고침, 가사 번역, 일부 HLS 스트림 문제를 고쳤습니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.50",
+      "build": 89,
+      "date": "2026-12-13",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.50/Yingxia-1.8.50-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.50/Yingxia-1.8.50-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "headphones",
+          "title": {
+            "en": "Read Aloud",
+            "zh-Hans": "朗读",
+            "zh-Hant": "朗讀",
+            "ja": "読み上げ",
+            "ko": "소리 내어 읽기"
+          },
+          "detail": {
+            "en": "The novel reader can read to you: tap the headphones in the bottom bar to pick a voice, speed and sleep timer. The sentence being read is highlighted and the page follows it; press and hold a sentence to start there. The natural Kokoro voice downloads the first time you use it; on Apple TV and Intel Macs it uses the system voice.",
+            "zh-Hans": "小说阅读器可以为你朗读：点按底栏的耳机图标，可选择声音、倍速和定时关闭。正在朗读的句子会高亮显示，页面也会跟着走；按住某一句即可从那里开始朗读。自然的 Kokoro 声音会在首次使用时下载；Apple TV 和 Intel Mac 使用系统语音。",
+            "zh-Hant": "小說閱讀器可以為你朗讀：點按底列的耳機圖示，可選擇聲音、倍速和定時關閉。正在朗讀的句子會醒目顯示，頁面也會跟著走；按住某一句即可從那裡開始朗讀。自然的 Kokoro 聲音會在首次使用時下載；Apple TV 和 Intel Mac 使用系統語音。",
+            "ja": "小説リーダーが読み上げてくれます。下のバーのヘッドフォンをタップすると、声、速度、スリープタイマーを選べます。読んでいる文が強調され、ページもそれに合わせて進みます。文を長押しするとそこから読み上げます。自然な Kokoro の声は初めて使うときにダウンロードされます。Apple TV と Intel Mac ではシステムの声を使います。",
+            "ko": "소설 리더가 글을 읽어 줍니다. 아래 막대의 헤드폰을 탭하면 목소리, 배속, 잠자기 타이머를 고를 수 있습니다. 읽고 있는 문장이 강조되고 페이지도 따라갑니다. 문장을 길게 누르면 거기서부터 읽습니다. 자연스러운 Kokoro 목소리는 처음 쓸 때 내려받습니다. Apple TV와 Intel Mac에서는 시스템 음성을 사용합니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.49",
+      "build": 88,
+      "date": "2026-12-13",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.49/Yingxia-1.8.49-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.49/Yingxia-1.8.49-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "text.bubble",
+          "title": {
+            "en": "Most Commented on Yingxia",
+            "zh-Hans": "映匣热评",
+            "zh-Hant": "映匣熱評",
+            "ja": "映匣で話題のひとこと",
+            "ko": "영샤 화제의 한마디"
+          },
+          "detail": {
+            "en": "Discover has a new row of the titles people on Yingxia write about most, with what they wrote; a card turns to the next note every few seconds. It shows after Popular on Yingxia once you have a watch history, and Edit Layout can hide or move it. On Apple TV, Discover's posters also show the faces of people who watched.",
+            "zh-Hans": "“发现”新增一排映匣用户最近写得最多的作品，并附上他们写的短评；有多条短评时，卡片每隔几秒换到下一条。有观看记录后显示在“映匣热播”之后，可在“编辑布局”中隐藏或移动。在 Apple TV 上，“发现”的海报也会显示看过的人的头像。",
+            "zh-Hant": "「探索」新增一排映匣使用者最近寫得最多的作品，並附上他們寫的短評；有多則短評時，卡片每隔幾秒換到下一則。有觀看紀錄後顯示在「映匣熱播」之後，可在「編輯版面」中隱藏或移動。在 Apple TV 上，「探索」的海報也會顯示看過的人的頭像。",
+            "ja": "「見つける」に、映匣で最近いちばん多くひとことが書かれた作品の列が加わりました。書かれたひとことも表示され、複数あるとカードが数秒ごとに次へ切り替わります。視聴履歴があると「映匣で人気」の後に表示され、「レイアウトを編集」で隠したり移動したりできます。Apple TV では、「見つける」のポスターに観た人の顔も表示されます。",
+            "ko": "'둘러보기'에 영샤 사용자들이 최근 가장 많이 글을 남긴 작품 줄이 생겼습니다. 남긴 한마디도 함께 보이고, 여러 개면 카드가 몇 초마다 다음 글로 넘어갑니다. 시청 기록이 있으면 '영샤에서 인기' 다음에 표시되며, '레이아웃 편집'에서 숨기거나 옮길 수 있습니다. Apple TV에서는 '둘러보기' 포스터에 본 사람들의 얼굴도 표시됩니다."
+          }
+        },
+        {
+          "symbol": "dot.radiowaves.up.forward",
+          "title": {
+            "en": "RSS Feeds",
+            "zh-Hans": "RSS 订阅",
+            "zh-Hant": "RSS 訂閱",
+            "ja": "RSS フィード",
+            "ko": "RSS 피드"
+          },
+          "detail": {
+            "en": "Add an RSS or Atom feed, or an OPML list of feeds, in Add a Source, then read the articles in the new RSS section. It appears once you add a feed: every feed in one list, newest first, with unread marks and adjustable text size.",
+            "zh-Hans": "在“添加来源”中加入 RSS 或 Atom 订阅，或一整份 OPML 订阅列表，然后在新的“RSS”栏目阅读文章。加入订阅后栏目才会出现：所有订阅的文章合在一个列表里，最新的在前，标出未读，文字大小可调。",
+            "zh-Hant": "在「加入來源」中加入 RSS 或 Atom 訂閱，或一整份 OPML 訂閱列表，然後在新的「RSS」欄目閱讀文章。加入訂閱後欄目才會出現：所有訂閱的文章合在一個列表裡，最新的在前，標出未讀，文字大小可調。",
+            "ja": "「ソースを追加」で RSS・Atom フィードや OPML のフィード一覧を追加し、新しい「RSS」セクションで記事を読めます。フィードを追加すると表示され、すべてのフィードの記事が新しい順に1つのリストに並び、未読がわかり、文字の大きさも変えられます。",
+            "ko": "'소스 추가'에서 RSS·Atom 피드나 OPML 피드 목록을 추가하고, 새 'RSS' 섹션에서 글을 읽을 수 있습니다. 피드를 추가하면 나타나며, 모든 피드의 글이 최신순으로 한 목록에 모이고, 읽지 않은 글이 표시되며 글자 크기도 바꿀 수 있습니다."
+          }
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Faster Global Search",
+            "zh-Hans": "全局搜索更快",
+            "zh-Hant": "全域搜尋更快",
+            "ja": "横断検索がより速く",
+            "ko": "더 빨라진 통합 검색"
+          },
+          "detail": {
+            "en": "Global Search now asks up to 20 Python, JavaScript and CatPawOpen sources at once (5 for Java), so big subscriptions finish much sooner. Set each one in View Options › Simultaneous Searches, or on Apple TV in Sources to Search. Searching hundreds of sources no longer freezes the app.",
+            "zh-Hans": "全局搜索现在可同时询问最多 20 个 Python、JavaScript 和 CatPawOpen 片源（Java 为 5 个），大订阅搜索快得多。可在“显示选项”›“同时搜索数”中分别设置；Apple TV 在“搜索范围”中设置。搜索数百个片源时，App 也不会再卡住。",
+            "zh-Hant": "全域搜尋現在可同時詢問最多 20 個 Python、JavaScript 和 CatPawOpen 片源（Java 為 5 個），大型訂閱搜尋快得多。可在「顯示選項」›「同時搜尋數」中分別設定；Apple TV 在「搜尋範圍」中設定。搜尋數百個片源時，App 也不會再卡住。",
+            "ja": "横断検索は Python、JavaScript、CatPawOpen のソースに最大20件ずつ同時に問い合わせるようになり（Java は5件）、大きな配信設定でもずっと早く終わります。「表示オプション」›「同時検索数」でそれぞれ設定でき、Apple TV では「検索対象」で設定します。数百のソースを検索してもアプリが固まらなくなりました。",
+            "ko": "통합 검색이 Python, JavaScript, CatPawOpen 소스에 최대 20개씩 동시에 묻습니다(Java는 5개). 그래서 큰 구독도 훨씬 빨리 끝납니다. '보기 옵션' › '동시 검색 수'에서 각각 정할 수 있고, Apple TV에서는 '검색할 소스'에서 정합니다. 소스 수백 개를 검색해도 앱이 멈추지 않습니다."
+          }
+        },
+        {
+          "symbol": "lock.doc",
+          "title": {
+            "en": "Encrypt a Script",
+            "zh-Hans": "加密脚本",
+            "zh-Hant": "加密腳本",
+            "ja": "スクリプトを暗号化",
+            "ko": "스크립트 암호화"
+          },
+          "detail": {
+            "en": "Add a Source › Encrypt a Script turns a .js or .py source into a private script (.yxjs or .yxpy) to share, right on your iPhone, iPad or Mac. Add a Source's other options are now full-width rows, a private .yxjs added on its own becomes a source, and a subscription link you copied is added when you open Sources, and only there.",
+            "zh-Hans": "“添加来源”›“加密脚本”可直接在 iPhone、iPad 或 Mac 上把 .js 或 .py 片源加密成私有脚本（.yxjs 或 .yxpy）再分享。“添加来源”的其他方式改为整行显示；单独添加的私有 .yxjs 脚本可作为一个片源导入；复制的订阅链接只会在打开“点播源”页面时自动添加。",
+            "zh-Hant": "「加入來源」›「加密腳本」可直接在 iPhone、iPad 或 Mac 上把 .js 或 .py 片源加密成私有腳本（.yxjs 或 .yxpy）再分享。「加入來源」的其他方式改為整行顯示；單獨加入的私有 .yxjs 腳本可作為一個片源匯入；複製的訂閱連結只會在開啟「隨選來源」頁面時自動加入。",
+            "ja": "「ソースを追加」›「スクリプトを暗号化」で、.js や .py のソースを iPhone・iPad・Mac 上でそのまま非公開スクリプト（.yxjs / .yxpy）にして共有できます。「ソースを追加」のほかの方法は幅いっぱいの行になり、単独で追加した非公開 .yxjs もソースとして読み込めます。コピーした配信設定のリンクは「配信ソース」を開いたときだけ追加されます。",
+            "ko": "'소스 추가' › '스크립트 암호화'로 .js나 .py 소스를 iPhone, iPad, Mac에서 바로 비공개 스크립트(.yxjs, .yxpy)로 만들어 공유할 수 있습니다. '소스 추가'의 다른 방법은 전체 너비 행으로 바뀌었고, 따로 추가한 비공개 .yxjs도 소스로 가져옵니다. 복사한 구독 링크는 '소스' 페이지를 열 때만 추가됩니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Tidier Music Player",
+            "zh-Hans": "音乐播放器更简洁",
+            "zh-Hant": "音樂播放器更簡潔",
+            "ja": "ミュージックプレーヤーをすっきり",
+            "ko": "더 깔끔한 음악 플레이어"
+          },
+          "detail": {
+            "en": "On iPhone and iPad, the Standard player has no volume slider: Shuffle and Repeat sit in the bottom row and light up when on, and it opens without a wait. A playlist's ⋯ menu can sort it by Date Added or Custom Order. The Studio style follows dark mode, and clearing Recently Played leaves no rows behind.",
+            "zh-Hans": "在 iPhone 和 iPad 上，“标准”播放器去掉了音量条：“随机播放”和“重复播放”移到底部一行，开启时会亮起，进入时也不再等待。歌单的 ⋯ 菜单可按“添加日期”或“自定顺序”排序。“录音室”样式会跟随深色模式，清空“最近播放”也不会再留下残影。",
+            "zh-Hant": "在 iPhone 和 iPad 上，「標準」播放器去掉了音量條：「隨機播放」和「重複播放」移到底部一行，開啟時會亮起，進入時也不再等待。播放列表的 ⋯ 選單可依「加入日期」或「自訂順序」排序。「錄音室」樣式會跟隨深色模式，清除「最近播放」也不會再留下殘影。",
+            "ja": "iPhone と iPad の「標準」プレーヤーから音量スライダーがなくなり、「シャッフル」と「リピート」は下の列に移ってオンのときに光り、開くときの待ち時間もなくなりました。プレイリストの ⋯ メニューで「追加日」や「カスタム順」に並べ替えられます。「スタジオ」スタイルはダークモードに合わせ、「最近再生した曲」をクリアしても行が残らなくなりました。",
+            "ko": "iPhone과 iPad의 '표준' 플레이어에서 볼륨 막대가 빠지고, '셔플'과 '반복'은 아래 줄로 옮겨져 켜면 밝게 표시되며, 열 때 기다리지 않습니다. 재생목록의 ⋯ 메뉴에서 '추가한 날짜'나 '사용자 지정 순서'로 정렬할 수 있습니다. '스튜디오' 스타일은 다크 모드를 따르고, '최근 재생'을 지워도 행이 남지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "YouTube in 4K, and More",
+            "zh-Hans": "YouTube 4K 等播放改进",
+            "zh-Hant": "YouTube 4K 等播放改進",
+            "ja": "YouTube 4K などの再生改善",
+            "ko": "YouTube 4K 등 재생 개선"
+          },
+          "detail": {
+            "en": "YouTube videos at 1440p and 4K now play (the picture is converted as it plays). Change Source on a title's page opens the player's source list, which shows each copy's remarks on their own line. The Subtitle Delay menu stays open while you step, and on the Mac the intro and outro skip notices show too.",
+            "zh-Hans": "YouTube 的 1440p 和 4K 视频现在可以播放（播放时转换画面）。详情页的“换源”会打开与播放器相同的片源列表，每个片源的备注单独一行显示。连续调整“字幕延迟”时菜单不再关闭；在 Mac 上也会显示跳过片头、片尾的提示。",
+            "zh-Hant": "YouTube 的 1440p 和 4K 影片現在可以播放（播放時轉換畫面）。詳情頁的「換源」會開啟與播放器相同的片源列表，每個片源的備註單獨一行顯示。連續調整「字幕延遲」時選單不再關閉；在 Mac 上也會顯示跳過片頭、片尾的提示。",
+            "ja": "YouTube の 1440p・4K 動画が再生できるようになりました（再生しながら映像を変換します）。作品ページの「ソースを切り替え」はプレーヤーと同じソース一覧を開き、各ソースの備考が別の行に表示されます。「字幕の遅延」は続けて調整してもメニューが閉じず、Mac でもオープニング・エンディングのスキップ通知が出ます。",
+            "ko": "YouTube의 1440p·4K 동영상을 재생할 수 있습니다(재생하면서 화면을 변환합니다). 작품 페이지의 '소스 변경'은 플레이어와 같은 소스 목록을 열고, 소스마다 메모가 따로 한 줄에 표시됩니다. '자막 지연'을 연달아 조정해도 메뉴가 닫히지 않으며, Mac에서도 오프닝·엔딩 건너뛰기 알림이 나옵니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Apple TV no longer quits with long playlists, many liked songs, update checks or video enhancement on. Covers stay after Back and in recently played lists, live rooms refused soon after starting reconnect, and plugin titles resume after a relaunch. In full screen and on the Mac the seek bar is full width again, more ads are skipped, and Offline Cache on More counts songs and comic chapters.",
+            "zh-Hans": "Apple TV 不会再因为长歌单、大量喜欢的歌曲、检查更新或开启视频增强而退出。返回后和最近播放列表里的封面不再消失；直播间开播后很快被拒绝时会自动重连；插件片源的作品重启后也能继续播放。全屏和 Mac 上的进度条恢复为整行宽度；能跳过更多广告；“更多”页的“离线缓存”计数包含歌曲和漫画章节。",
+            "zh-Hant": "Apple TV 不會再因為長播放列表、大量喜歡的歌曲、檢查更新或開啟影片增強而退出。返回後和最近播放列表裡的封面不再消失；直播間開播後很快被拒絕時會自動重新連線；外掛片源的作品重新啟動後也能繼續播放。全螢幕和 Mac 上的進度條恢復為整行寬度；能跳過更多廣告；「更多」頁的「離線快取」計數包含歌曲和漫畫章節。",
+            "ja": "Apple TV で、長いプレイリスト、多くのお気に入りの曲、アップデートの確認、ビデオ補正のオンが原因でアプリが終了しなくなりました。戻ったときや最近再生した一覧でカバーが消えなくなり、開始直後に拒否されたライブ配信は自動で再接続し、プラグインのソースの作品も再起動後に続きから再生できます。フルスクリーンと Mac ではシークバーが再び横幅いっぱいになり、より多くの広告をスキップでき、「その他」の「オフラインキャッシュ」は曲とコミックの章も数えます。",
+            "ko": "Apple TV에서 긴 재생목록, 많은 좋아하는 노래, 업데이트 확인, 동영상 향상 때문에 앱이 종료되지 않습니다. 뒤로 가거나 최근 재생 목록에서 커버가 사라지지 않고, 시작 직후 거부된 라이브 방송은 자동으로 다시 연결되며, 플러그인 소스의 작품도 다시 실행한 뒤 이어서 재생됩니다. 전체 화면과 Mac에서 탐색 막대가 다시 전체 너비가 되고, 더 많은 광고를 건너뛰며, '더 보기'의 '오프라인 캐시'는 노래와 만화 회차도 셉니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.48",
+      "build": 87,
+      "date": "2026-12-12",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.48/Yingxia-1.8.48-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "flame.fill",
+          "title": {
+            "en": "Popular on Yingxia",
+            "zh-Hans": "映匣热播",
+            "zh-Hant": "映匣熱播",
+            "ja": "映匣で人気",
+            "ko": "영샤에서 인기"
+          },
+          "detail": {
+            "en": "Discover has a new row of the titles people on Yingxia watched most this week, the most watched first. It appears once you have a watch history, and only people who share what they watch are counted.",
+            "zh-Hans": "“发现”新增一排本周映匣用户看得最多的作品，按观看人数从多到少排列。有观看记录后才会显示，只统计选择分享观看记录的用户。",
+            "zh-Hant": "「探索」新增一排本週映匣使用者看得最多的作品，依觀看人數由多到少排列。有觀看紀錄後才會顯示，只統計選擇分享觀看紀錄的使用者。",
+            "ja": "「見つける」に、今週映匣でいちばん観られた作品の列が加わりました。観た人の多い順に並びます。視聴履歴があると表示され、視聴した作品をシェアしている人だけが数えられます。",
+            "ko": "'둘러보기'에 이번 주 영샤에서 가장 많이 본 작품 줄이 생겼습니다. 본 사람이 많은 순서로 나옵니다. 시청 기록이 있으면 표시되며, 본 작품을 공유하는 사람만 집계됩니다."
+          }
+        },
+        {
+          "symbol": "slider.horizontal.below.rectangle",
+          "title": {
+            "en": "Controls in One Row",
+            "zh-Hans": "控件排成一行",
+            "zh-Hant": "控制項排成一行",
+            "ja": "コントロールを1列に",
+            "ko": "컨트롤을 한 줄로"
+          },
+          "detail": {
+            "en": "On the Mac, and in full screen on iPhone (held sideways) and iPad, the time, the seek bar and the buttons share one row, so more of the picture stays clear. Video tags can also look like badges (Video Tag Style), and on iPhone full screen turns the screen while a link is still loading.",
+            "zh-Hans": "在 Mac 上，以及 iPhone（横握）和 iPad 全屏播放时，时间、进度条和按钮排成一行，画面露出更多。视频标签也可以显示为徽章（视频标签样式）；在 iPhone 上，链接仍在加载时全屏也会转动屏幕。",
+            "zh-Hant": "在 Mac 上，以及 iPhone（橫握）和 iPad 全螢幕播放時，時間、進度條和按鈕排成一行，畫面露出更多。影片標籤也可以顯示為徽章（影片標籤樣式）；在 iPhone 上，連結仍在載入時全螢幕也會轉動螢幕。",
+            "ja": "Mac と、iPhone（横向き）・iPad のフルスクリーンでは、時間、シークバー、ボタンが1列に並び、映像がより広く見えます。ビデオタグはバッジの見た目にもできます（ビデオタグのスタイル）。iPhone では、リンクの読み込み中でもフルスクリーンで画面が回転します。",
+            "ko": "Mac과, iPhone(가로)과 iPad의 전체 화면에서 시간, 탐색 막대, 버튼이 한 줄에 놓여 화면이 더 넓게 보입니다. 동영상 태그를 배지 모양으로도 쓸 수 있고(동영상 태그 스타일), iPhone에서는 링크를 불러오는 중에도 전체 화면이 화면을 돌립니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "square.stack.3d.up",
+          "title": {
+            "en": "Tidier Sources",
+            "zh-Hans": "片源更好管理",
+            "zh-Hant": "片源更好管理",
+            "ja": "ソースを整理しやすく",
+            "ko": "소스 정리가 쉬워짐"
+          },
+          "detail": {
+            "en": "Hide every source at once (Hide All Sources), then tick back the ones you keep. Drag subscriptions into the order you want. Discover opens a show again on the season and source you left it on, and a subtitle file you picked is kept for its episode.",
+            "zh-Hans": "可以一次隐藏所有片源（隐藏全部源），再勾选要保留的。拖动即可调整订阅顺序。“发现”再次打开剧集时，会回到上次的季和片源；选过的字幕文件也会为该集保留。",
+            "zh-Hant": "可以一次隱藏所有片源（隱藏全部源），再勾選要保留的。拖動即可調整訂閱順序。「探索」再次開啟劇集時，會回到上次的季和片源；選過的字幕檔也會為該集保留。",
+            "ja": "すべてのソースを一度に隠し（すべてのソースを非表示）、残したいものだけ選び直せます。配信設定はドラッグで並べ替えられます。「見つける」で番組を開き直すと、前回のシーズンとソースに戻り、選んだ字幕ファイルもそのエピソードに残ります。",
+            "ko": "모든 소스를 한 번에 숨기고(모든 소스 숨기기) 남길 것만 다시 고를 수 있습니다. 구독은 드래그해서 순서를 바꿀 수 있습니다. '둘러보기'에서 프로그램을 다시 열면 지난번 시즌과 소스로 돌아가고, 고른 자막 파일도 그 에피소드에 남습니다."
+          }
+        },
+        {
+          "symbol": "lock.shield",
+          "title": {
+            "en": "Your Drive Sign-ins Stay Yours",
+            "zh-Hans": "网盘登录由你掌控",
+            "zh-Hant": "網盤登入由你掌控",
+            "ja": "ドライブのサインインはあなたのもの",
+            "ko": "드라이브 로그인은 내 것"
+          },
+          "detail": {
+            "en": "Python and JavaScript sources in a subscription now ask before they read your cloud-drive sign-ins; allow or revoke it for each subscription. Source Variables let you give a source your own cookies.",
+            "zh-Hans": "订阅中的 Python 和 JavaScript 片源在读取你的网盘登录信息前会先询问；可以按订阅允许或撤销。“插件源变量”可以为片源提供你自己的 Cookie。",
+            "zh-Hant": "訂閱中的 Python 和 JavaScript 片源在讀取你的網盤登入資訊前會先詢問；可以依訂閱允許或撤銷。「外掛來源變數」可以為片源提供你自己的 Cookie。",
+            "ja": "配信設定に含まれる Python と JavaScript のソースは、クラウドドライブのサインイン情報を読む前に確認するようになりました。配信設定ごとに許可・取り消しができます。「ソース変数」でソースに自分の Cookie を渡せます。",
+            "ko": "구독에 있는 Python과 JavaScript 소스는 클라우드 드라이브 로그인 정보를 읽기 전에 먼저 묻습니다. 구독마다 허용하거나 취소할 수 있습니다. '소스 변수'로 소스에 내 쿠키를 줄 수 있습니다."
+          }
+        },
+        {
+          "symbol": "shuffle",
+          "title": {
+            "en": "Shuffle in Music",
+            "zh-Hans": "音乐随机播放",
+            "zh-Hant": "音樂隨機播放",
+            "ja": "ミュージックでシャッフル",
+            "ko": "음악 셔플"
+          },
+          "detail": {
+            "en": "Shuffle sits beside Repeat in Now Playing. Adding songs to a playlist says so, Liked Songs keeps its header in place, and on the Mac the music bar hides with a reader's controls.",
+            "zh-Hans": "“正在播放”里的“随机播放”就在“重复”旁边。加入歌单时会有提示，“我喜欢的歌曲”的标题栏不再错位；在 Mac 上，音乐条会随阅读器的控件一起隐藏。",
+            "zh-Hant": "「正在播放」裡的「隨機播放」就在「重複」旁邊。加入播放列表時會有提示，「我喜歡的歌曲」的標題列不再錯位；在 Mac 上，音樂列會隨閱讀器的控制項一起隱藏。",
+            "ja": "再生中画面の「シャッフル」はリピートの隣にあります。プレイリストに追加すると知らせが出て、「お気に入りの曲」の見出しもずれなくなりました。Mac では、ミュージックバーがリーダーのコントロールと一緒に隠れます。",
+            "ko": "재생 중 화면의 '셔플'이 반복 옆에 있습니다. 재생목록에 추가하면 알려 주고, '좋아하는 노래'의 머리글도 제자리에 있습니다. Mac에서는 음악 막대가 리더의 컨트롤과 함께 숨겨집니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "その他の修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "Titles from drives and shares resume from Recently Played again instead of saying the episode is gone. Settings › Account › Audience can hide who watched (Show Who Watched). Downloads: Cancel All in the queue, and Delete Cached Items After. Bigger subscription files open, live chats reconnect after a drop, tapping a title on Discover lets you copy it, and the Mac volume slider follows the pointer smoothly.",
+            "zh-Hans": "网盘和分享链接里的作品可以从“最近播放”继续播放，不再提示“此源已没有记录中的剧集”。可以在 设置 › 账户 › 观众 中隐藏看过的人（显示观看者）。离线缓存：队列里可以“全部取消”，还可以设置自动删除旧缓存。更大的订阅文件也能打开，直播弹幕断线后会重连，在“发现”中轻点标题即可拷贝，Mac 的音量滑块拖动更跟手。",
+            "zh-Hant": "網盤和分享連結裡的作品可以從「最近播放」繼續播放，不再顯示「此來源已沒有紀錄中的劇集」。可以在 設定 › 帳號 › 觀眾 中隱藏看過的人（顯示觀看者）。離線快取：佇列裡可以「全部取消」，還可以設定自動刪除舊快取。更大的訂閱檔也能開啟，直播彈幕斷線後會重新連線，在「探索」中輕點標題即可拷貝，Mac 的音量滑桿拖動更跟手。",
+            "ja": "ドライブや共有リンクの作品を、最近再生した一覧からまた続きを再生できるようになりました。設定 › アカウント › 視聴者で、観た人の表示をオフにできます（視聴者を表示）。ダウンロード：キューの「すべてキャンセル」と、古いキャッシュの自動削除。大きな配信設定ファイルも開け、ライブのコメントは切断後に再接続し、「見つける」でタイトルをタップするとコピーでき、Mac の音量スライダーがなめらかに動きます。",
+            "ko": "드라이브와 공유 링크의 작품을 '최근 재생'에서 다시 이어서 볼 수 있습니다. 설정 › 계정 › 시청자에서 본 사람 표시를 끌 수 있습니다(시청한 사람 표시). 다운로드: 대기열의 '모두 취소'와 오래된 캐시 자동 삭제. 더 큰 구독 파일도 열리고, 라이브 채팅은 끊겨도 다시 연결되며, '둘러보기'에서 제목을 탭해 복사할 수 있고, Mac의 음량 슬라이더가 부드럽게 움직입니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.47",
       "build": 86,
       "date": "2026-12-11",
@@ -8281,11 +9097,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 86,
+      "build": 92,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 86,
+      "build": 92,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

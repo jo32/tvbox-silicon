@@ -83,6 +83,8 @@ import UniformTypeIdentifiers
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored private var headers: [String: String] = [:]
     @ObservationIgnored private var scope: String?
+    /// Which file of the title is playing: a folder's files and a show's episodes share `scope`, but not this.
+    @ObservationIgnored private var episode: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
     /// The first file that loads comes on by itself, unless the viewer chose (or the video has its own on).
@@ -108,11 +110,12 @@ import UniformTypeIdentifiers
             self.hasSources = any
             if any { self.startHashing() }
             // The catalog's TMDB match names the video for the sources better than its title (#576 M2).
-            guard let key, let match = await TMDBMatchStore.shared.kept(for: key)?.match, self.generation == current, self.hint == plain else { return }
-            self.hint = plain.matched(match)
+            guard let key, let answer = await TMDBMatchStore.shared.kept(for: key), self.generation == current, self.hint == plain else { return }
+            self.hint = plain.matched(answer)
         }
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
+        episode = channel.historyContext?.episodeID
         timing = SubtitleTimingStore.load(scope: scope)
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
@@ -133,10 +136,16 @@ import UniformTypeIdentifiers
         // Files already tracks of the stream are AVPlayer's, and the secondary menu offers them as those tracks:
         // downloading them again would only list them twice.
         let wanted = SubtitleMatch.candidates(channel.subtitles, video: video).filter { !included.contains($0.url) }.prefix(Self.limit)
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else {
+            restoreFileChoice()
+            return
+        }
         entries = wanted.map { Entry(id: $0.url.absoluteString, name: $0.name, imported: false, state: .loading, subtitle: $0, sourceURL: $0.url) }
         Diagnostics.shared.record(.info, "subtitles", "external files=\(wanted.count) of=\(channel.subtitles.count) in-stream=\(included.count)")
         fetch(Array(wanted))
+        // The subtitle picked from a source's results for this episode last time comes back without another
+        // search (#6044): beside the source's own files, where the viewer's pick still wins.
+        restoreFileChoice()
     }
 
     /// Files the source names after the picture started (a Bilibili part's subtitles), joining those of `begin`.
@@ -190,6 +199,7 @@ import UniformTypeIdentifiers
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
         entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
+        episode = nil
         streamedSources = []; selectionRevisions = [:]
         searching?.cancel(); searching = nil
         hashing?.cancel(); hashing = nil; fileHash = nil; hashTarget = nil; video = nil
@@ -206,6 +216,9 @@ import UniformTypeIdentifiers
     func select(_ id: String?, in slot: Slot = .primary) {
         _ = intendSelection(in: slot)
         choose(id, in: slot)
+        // The pick kept for this episode follows what the viewer chooses (#6044): another file, one of the source's
+        // own, or Off — the subtitle comes back next time only while it is the pick.
+        if slot == .primary { SubtitleFileChoiceStore.remember(entries.first { $0.id == id }?.candidate, for: scope, episode: episode) }
     }
 
     @discardableResult private func intendSelection(in slot: Slot) -> UUID {
@@ -297,6 +310,12 @@ import UniformTypeIdentifiers
             importFailure = L10n.text("Enter an address that starts with http:// or https://.")
             return
         }
+        // A subtitle source script is not a subtitle file: fetched here it is read as captions and fails as
+        // "No subtitles were found in the file." Point at the entry that does take scripts (#6258).
+        if url.pathExtension.lowercased() == "js" {
+            importFailure = L10n.text("This is a subtitle source script. Add it in Settings › Subtitle Sources, under Add a Source.")
+            return
+        }
         let id = url.absoluteString, active = generation, video = video
         if entries.contains(where: { $0.id == id && $0.document != nil }) { select(id, in: slot); return }
         if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].state = .loading }
@@ -362,6 +381,38 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// The subtitle picked from a source's results for this episode last time, fetched again (#6044). What the
+    /// source said about the file is kept, not its address: those are often signed and short-lived, so the file is
+    /// asked for through its source again, as a search would.
+    private func restoreFileChoice() {
+        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else { return }
+        let active = generation
+        Task { [weak self] in
+            let sources = await SubtitleSourceLibrary.shared.searchSources()
+            guard let self, self.generation == active, !Task.isCancelled,
+                  let source = sources.first(where: { $0.provider.manifest.id == candidate.provider }) else { return }
+            // A file the source offers beside the video is already listed, and loading: choosing it is all that is left.
+            if self.entries.contains(where: { $0.id == candidate.id && $0.document != nil }) {
+                self.select(candidate.id)
+                return
+            }
+            if let index = self.entries.firstIndex(where: { $0.id == candidate.id }) {
+                self.entries[index].state = .loading
+            } else {
+                // The pick is one file more than a source's own offer, so it is added past the source's limit.
+                self.entries.append(Entry(id: candidate.id, name: candidate.title, imported: true, state: .loading, candidate: candidate))
+            }
+            Diagnostics.shared.record(.info, "subtitles", "kept file provider=\(candidate.provider) language=\(candidate.language)")
+            let revision = self.intendSelection(in: .primary)
+            self.retries[candidate.id] = Task { [weak self] in
+                let result = await Self.fetch(candidate, from: source)
+                guard let self, self.generation == active, !Task.isCancelled else { return }
+                self.retries[candidate.id] = nil
+                self.finish(candidate.id, result, selection: (.primary, revision))
+            }
+        }
+    }
+
     /// The playing video as a search: the catalog's names, and the file's when the address has one.
     static func hint(for channel: Channel) -> SubtitleHint {
         let context = channel.historyContext
@@ -420,6 +471,11 @@ import UniformTypeIdentifiers
             guard let document = documents.first else { return }
             entries[index].state = .ready(document)
             if let target { choose(id, in: target) }
+            // The viewer's own pick from a source's results, kept for this episode (#6044). A file that fails is not
+            // kept: the next time the episode plays, the source's own files are offered as before.
+            if let candidate = entries[index].candidate, selected(in: .primary) == id {
+                SubtitleFileChoiceStore.remember(candidate, for: scope, episode: episode)
+            }
         case .failure(let error):
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             Diagnostics.shared.record(.warning, "subtitles", "external host=\(entries[index].subtitle?.url.host() ?? "-") \(error.localizedDescription)")
@@ -626,7 +682,20 @@ struct AssistantSubtitleToggle: View {
     }
 }
 
-/// The chosen file's timing: half a second at a time, earlier as well as later.
+private extension View {
+    /// A step in a delay menu leaves the menu open, so several taps make one adjustment (#6243). The Mac has no such
+    /// behavior: its menus close on a click.
+    @ViewBuilder func keepsMenuOpen() -> some View {
+        #if os(macOS)
+        self
+        #else
+        menuActionDismissBehavior(.disabled)
+        #endif
+    }
+}
+
+/// The chosen file's timing: a tenth of a second at a time, earlier as well as later. Stepping usually
+/// takes several taps, so the menu stays open (#6243).
 struct ExternalSubtitleDelayMenu: View {
     let subtitles: ExternalSubtitles
     var slot: ExternalSubtitles.Slot = .primary
@@ -636,10 +705,13 @@ struct ExternalSubtitleDelayMenu: View {
             Text(timing.title)
             Button(String(format: "%+.1f s", -SubtitleTiming.step)) { shift(-SubtitleTiming.step) }
                 .disabled(timing.delay <= SubtitleTiming.delays.lowerBound)
+                .keepsMenuOpen()
             Button(String(format: "%+.1f s", SubtitleTiming.step)) { shift(SubtitleTiming.step) }
                 .disabled(timing.delay >= SubtitleTiming.delays.upperBound)
+                .keepsMenuOpen()
             if !timing.isIdentity {
                 Button(L10n.text("Reset")) { subtitles.setTiming(SubtitleTiming(), in: slot) }
+                    .keepsMenuOpen()
             }
         }
     }

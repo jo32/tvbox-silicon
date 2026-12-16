@@ -79,6 +79,32 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     #expect(!ImportedFiles.adopt(["../x.m3u": "x", ".hidden": "x", "": "x"]))
 }
 
+/// Imported files take what iCloud's room leaves, 160 KB to 512 KB compressed in 64 KB steps, so a file too large for
+/// the old fixed share now goes, and Settings names the ones that still don't.
+@Test @MainActor func importedFilesTakeTheRoomICloudLeaves() throws {
+    #expect(ImportedFiles.syncBudget(room: nil) == 160 * 1024)
+    #expect(ImportedFiles.syncBudget(room: 10_000) == 160 * 1024)
+    #expect(ImportedFiles.syncBudget(room: 300 * 1024 + 5) == 256 * 1024)
+    #expect(ImportedFiles.syncBudget(room: 2_000_000) == 512 * 1024)
+
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let tag = UUID().uuidString.prefix(8)
+    let large = folder.appending(path: "large-\(tag).js"), binary = folder.appending(path: "bin-\(tag).json")
+    // About 300 KB compressed: over the old 160 KB, within 512 KB.
+    try Data((0..<300_000).map { _ in UInt8.random(in: 0...255) }).base64EncodedData().write(to: large)
+    try Data([0xff, 0xfe, 0x00, 0xd8]).write(to: binary)
+    let addresses = try [large, binary].map { try ImportedFiles.add($0).absoluteString }
+    defer { addresses.forEach(ImportedFiles.remove) }
+    #expect(ImportedFiles.syncedTexts(for: addresses).isEmpty)
+    #expect(ImportedFiles.unsyncedNames(for: addresses) == [large.lastPathComponent, binary.lastPathComponent])
+    let texts = ImportedFiles.syncedTexts(for: addresses, budget: ImportedFiles.largestSyncBudget)
+    #expect(Array(texts.keys) == [large.lastPathComponent])
+    #expect(ImportedFiles.unsyncedNames(for: addresses + ["https://web.example/tv.m3u"], budget: ImportedFiles.largestSyncBudget)
+            == [binary.lastPathComponent])
+}
+
 /// A config picked with its supporting script (#2902): only the config is a subscription, but the
 /// script it names syncs with it, or the config arrives on another device without it (#4651).
 @Test @MainActor func aConfigsSupportingScriptSyncsWithIt() throws {
@@ -98,6 +124,17 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     #expect(texts[config.lastPathComponent] != nil)
     #expect(texts[script.lastPathComponent] == "export default {}")
     #expect(texts[stray.lastPathComponent] == nil)
+}
+
+/// The name search behind it is a plain byte search, Chinese names and all (13a901daef53).
+@Test func importedFileNamesAreFoundInConfigBytes() {
+    let config = Array("{\"sites\":[{\"api\":\"./影视-1.js\"},{\"api\":\"./a.py\"}]}".utf8)
+    #expect(ImportedFiles.mentions(config, "影视-1.js"))
+    #expect(ImportedFiles.mentions(config, "a.py"))
+    #expect(!ImportedFiles.mentions(config, "影视-2.js"))
+    #expect(!ImportedFiles.mentions(config, ""))
+    #expect(!ImportedFiles.mentions([], "a.py"))
+    #expect(!ImportedFiles.mentions(Array("a.p".utf8), "a.py"))
 }
 
 /// Play Last Channel (#3985): the channel is kept with its playlist and found again in the playlist as loaded later.

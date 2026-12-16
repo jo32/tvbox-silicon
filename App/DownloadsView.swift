@@ -242,6 +242,9 @@ private struct DownloadStorageSection: View {
 /// The active/queued downloads section, isolated so 1-second progress ticks don't invalidate the cached shows grid.
 private struct DownloadQueueSection: View {
     private var library: DownloadLibrary { .shared }
+    /// Cancel All asks once: the parts of a cancelled episode already fetched are thrown away with it, and a queue
+    /// of a whole season is easy to reach for by mistake (#5878).
+    @State private var confirmsCancelAll = false
 
     var body: some View {
         let pending = library.pendingItems
@@ -275,6 +278,9 @@ private struct DownloadQueueSection: View {
                 } else {
                     Button(L10n.text("Pause All")) { library.pauseAll() }.buttonStyle(.borderless)
                 }
+                Divider().frame(height: 12)
+                // #5878: a queue of a season's episodes came off one row at a time.
+                Button(L10n.text("Cancel All"), role: .destructive) { confirmsCancelAll = true }.buttonStyle(.borderless)
             }
             .font(.subheadline)
             .padding(.horizontal, 4)
@@ -286,6 +292,10 @@ private struct DownloadQueueSection: View {
             }
             .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.07)) }
+        }
+        .confirmationDialog(L10n.text("Cancel all %lld cached items?", pending.count), isPresented: $confirmsCancelAll,
+                            titleVisibility: .visible) {
+            Button(L10n.text("Cancel All"), role: .destructive) { library.remove(pending.map(\.id)) }
         }
     }
     #else
@@ -310,6 +320,10 @@ private struct DownloadQueueSection: View {
                 } else {
                     Button { library.pauseAll() } label: { FittingLabel(title: L10n.text("Pause All"), symbol: "pause.fill") }.controlButton()
                 }
+                // #5878: a queue of a season's episodes came off one row at a time.
+                Button { confirmsCancelAll = true } label: { FittingLabel(title: L10n.text("Cancel All"), symbol: "xmark") }
+                    .controlButton()
+                    .accessibilityIdentifier("downloads.cancelAll")
             }
             #if os(tvOS)
             VStack(spacing: DownloadMetrics.rowSpacing) {
@@ -328,6 +342,10 @@ private struct DownloadQueueSection: View {
         // Liquid Glass controls over the glass rows, as on the watch page.
         .environment(\.glassControls, true)
         .tvFocusSection()
+        .confirmationDialog(L10n.text("Cancel all %lld cached items?", pending.count), isPresented: $confirmsCancelAll,
+                            titleVisibility: .visible) {
+            Button(L10n.text("Cancel All"), role: .destructive) { library.remove(pending.map(\.id)) }
+        }
     }
     #endif
 
@@ -397,14 +415,14 @@ private struct DownloadedShowsSection: View {
         .accessibilityIdentifier((show.items.count == 1 ? "downloads.single." : "downloads.show.") + show.videoID)
         .contextMenu {
             if let first = show.items.first {
-                Button(L10n.text("Cache More"), systemImage: "arrow.down.circle") { action = .more(first) }
+                Button(L10n.text("Cache More"), menuIcon: "arrow.down.circle") { action = .more(first) }
             }
             #if !os(tvOS)
-            Button(L10n.text("Export"), systemImage: "square.and.arrow.up") {
+            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
                 export = CachedExportRequest(items: CachedExport.videos(show.items, in: library))
             }
             #endif
-            Button(L10n.text("Delete Cached Items"), systemImage: "trash", role: .destructive) { action = .remove(show) }
+            Button(L10n.text("Delete Cached Items"), menuIcon: "trash", role: .destructive) { action = .remove(show) }
         }
     }
 
@@ -723,15 +741,15 @@ private struct QueueRow: View {
 
     @ViewBuilder private var menu: some View {
         if item.playsWhileCaching {
-            Button(L10n.text("Play Now"), systemImage: "play.fill", action: play)
+            Button(L10n.text("Play Now"), menuIcon: "play.fill", action: play)
         } else if item.streams == false {
             // A file its server sends whole, or one in two halves: nothing of it plays until all of it is here.
             Button(L10n.text("Plays After Caching Finishes"), systemImage: "play.slash") {}.disabled(true)
         }
         if item.status == .queued, (position ?? 1) > 1 {
-            Button(L10n.text("Cache Next"), systemImage: "arrow.up.to.line") { library.prioritize(item.id) }
+            Button(L10n.text("Cache Next"), menuIcon: "arrow.up.to.line") { library.prioritize(item.id) }
         }
-        Button(L10n.text("Cancel Caching"), systemImage: "xmark", role: .destructive) { library.remove([item.id]) }
+        Button(L10n.text("Cancel Caching"), menuIcon: "xmark", role: .destructive) { library.remove([item.id]) }
     }
 
     #if os(macOS)
@@ -1272,11 +1290,11 @@ struct DownloadShowPage: View {
         .accessibilityIdentifier("downloads.play." + item.source.episodeID)
         .contextMenu {
             #if !os(tvOS)
-            Button(L10n.text("Export"), systemImage: "square.and.arrow.up") {
+            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
                 exportRequest = CachedExportRequest(items: CachedExport.videos([item], in: library))
             }
             #endif
-            Button(L10n.text("Delete from Cache"), systemImage: "trash", role: .destructive) { library.remove([item.id]) }
+            Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove([item.id]) }
         }
     }
 }
@@ -1317,7 +1335,9 @@ private enum CachedShowAction: Identifiable {
 private extension View {
     @ViewBuilder func cachedShowAction(_ action: Binding<CachedShowAction?>) -> some View {
         #if os(tvOS)
-        fullScreenCover(item: action) { $0.content }
+        // A tvOS fullScreenCover is transparent underneath, so the content brings its own
+        // backdrop; without one the delete page floats unreadably over the cache page (#5269).
+        fullScreenCover(item: action) { $0.content.screenBackdrop() }
         #else
         sheet(item: action) { $0.content }
         #endif
@@ -1740,7 +1760,10 @@ struct DownloadPicker: View {
             HStack(spacing: 10) {
                 Image(systemName: locked ? "checkmark.circle.fill" : selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(locked ? AnyShapeStyle(.tertiary) : selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
-                Text(episode.name).lineLimit(1)
+                // #6816: a netdisk name starts with its size and ends with the episode (… Item 1). Tail truncation
+                // kept the size but cut the episode off, so every row read the same "… Item n...". Truncate in the
+                // middle, as the Mac row does: the tail that tells episodes apart stays visible, and so does the size.
+                Text(episode.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if let existing, locked {
                     Text(existing.status == .completed ? L10n.text("Cached") : L10n.text("In Queue")).font(.caption).foregroundStyle(.secondary)

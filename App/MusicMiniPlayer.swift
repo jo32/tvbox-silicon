@@ -111,7 +111,7 @@ struct MusicMiniPlayer: View {
                 withAnimation(.spring(duration: 0.3)) { swipe = 0 }
             })
         .contextMenu {
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), systemImage: "xmark") }
+            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: L10n.text("Now Playing")) { music.presentsPlayer = true }
@@ -138,10 +138,26 @@ struct MusicMiniPlayer: View {
 /// there is no way to hide the slot, so pages show the strip themselves (`musicPlayerInset`).
 extension View {
     @ViewBuilder func musicAccessory(enabled: Bool) -> some View {
+        modifier(MusicAccessoryModifier(enabled: enabled))
+    }
+}
+
+/// Make the accessory content follow the app's resolved color scheme (#5883), captured where
+/// this modifier is applied rather than read inside the system-hosted accessory.
+private struct MusicAccessoryModifier: ViewModifier {
+    let enabled: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: enabled) { MusicAccessoryContent() }
+            content.tabViewBottomAccessory(isEnabled: enabled) {
+                MusicAccessoryContent()
+                    .environment(\.colorScheme, colorScheme)
+                    .foregroundStyle(.primary)
+            }
         } else {
-            self
+            content
         }
     }
 }

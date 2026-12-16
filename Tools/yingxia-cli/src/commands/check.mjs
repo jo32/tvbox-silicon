@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { selectSites, spiderURL, sniffSites } from '../subscription.mjs';
+import { selectSites, spiderURL, sniffSites, kindOf } from '../subscription.mjs';
 import { checkSite } from '../pipeline.mjs';
+import { checkComicSource } from '../comic.mjs';
 import { supportOn } from '../device/support.mjs';
 import { sandboxKind } from '../sandbox.mjs';
-import { device, sandboxMode, warnUnsandboxed } from './common.mjs';
+import { callTimeout, device, sandboxMode, warnUnsandboxed } from './common.mjs';
 import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia check [subscription|spider file] [options]
@@ -14,14 +15,16 @@ export const help = `yingxia check [subscription|spider file] [options]
 Runs each source the way a viewer uses it: home → category → search → detail → play → the first bytes of the
 media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
 line plays. When home or category already has videos it still searches once with the first keyword: a failed
-search is only a warning, never a failed source. Exit code 0 when every checked source passes.
+search is only a warning, never a failed source. A Venera comic source (class X extends ComicSource) instead runs
+load → explore → category → details → the first image's bytes → settings. Exit code 0 when every checked source passes.
 
 Options:
   --device mac|iphone|tv       which app's runtimes to check against (default mac)
-  --site <key>                 only this source (repeatable)
+  --site <key>                 only this source (repeatable; every key must exist in the subscription)
   --only <text>                only sources whose entry contains the text (repeatable)
-  --runtime js|python|jar|catpaw|api   only sources of this runtime (repeatable)
-  --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator)
+  --runtime js|python|jar|catpaw|api|comic  only sources of this runtime (repeatable)
+  --workers <n>                sources checked at once (default 4; 1 for the iPhone simulator; --jobs is an alias)
+  --timeout <seconds>          per call (default 60; the iPhone's Apple runtime gets 240)
   --keyword <text>             search keyword (repeatable; default 爱, 我的): search-only sources try each in turn,
                                the others search once with the first
   --output <dir>               write results.json and each call's log there
@@ -31,16 +34,24 @@ Options:
   --simulator <udid|name>      which booted simulator --exact uses
   --sandbox auto|on|off        run spiders in a sandbox (auto: when the OS has one)`;
 
-const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api' };
+const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api', comic: 'comic' };
 
 export default async function check(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], alias: { v: 'verbose' } });
+    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
+    const timeout = callTimeout(options);
     const sub = await openSubscription(positional[0], { api: options.api, ext: options.ext });
     const runtimes = (options.runtime ?? []).map(r => { if (!RUNTIME[r]) throw new Error(`unknown runtime ${r}`); return RUNTIME[r]; });
-    const sites = selectSites(sub.config, { only: options.only ?? [], keys: options.site ?? [], runtimes: [] });
+    const keys = options.site ?? [];
+    if (keys.length) {
+        const available = new Set(sub.config.sites.map(site => site.key));
+        for (const key of keys) {
+            if (!available.has(key)) throw new Error(`unknown --site key: ${JSON.stringify(key)}`);
+        }
+    }
+    const sites = selectSites(sub.config, { only: options.only ?? [], keys });
     await sniffSites(sites, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
@@ -49,7 +60,7 @@ export default async function check(argv) {
         warnUnsandboxed(sandboxKind(), sandbox);
     }
     const context = { origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox, keywords: options.keyword, exact: options.simulator ?? (options.exact ? true : undefined),
-        timeout: Number(options.timeout ?? 0) || undefined, probeSniffPage: true };
+        timeout, probeSniffPage: true };
     const results = new Array(chosen.length);
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(workers, chosen.length) }, async () => {
@@ -58,6 +69,7 @@ export default async function check(argv) {
             const support = supportOn(site, dev);
             let record;
             if (support !== true) record = { key: site.key, name: site.name, type: site.type, ok: false, failed: 'support', error: support, stages: {}, calls: [], seconds: 0 };
+            else if (kindOf(site) === 'comic') record = await checkComicSource(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             else record = await checkSite(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             results[index] = record;
             if (!options.json) report(record, options.verbose);
@@ -106,6 +118,7 @@ function writeEvidence(dir, sub, results) {
             fs.writeFileSync(prefix + '.params.json', JSON.stringify(c.params, null, 1));
             fs.writeFileSync(prefix + '.log', c.log ?? '');
             if (c.error) fs.writeFileSync(prefix + '.error.txt', c.error);
+            else fs.rmSync(prefix + '.error.txt', { force: true });
         });
     }
 }

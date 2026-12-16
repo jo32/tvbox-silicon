@@ -35,6 +35,9 @@ BUILD=${1:?usage: Scripts/testflight-upload.sh <build> [--no-upload]}
 UPLOAD=1
 [ "${2:-}" = "--no-upload" ] && UPLOAD=0
 [[ $BUILD =~ ^[0-9]+$ ]] || { echo "build must be a number: $BUILD" >&2; exit 1; }
+# Inject the private-script key vault (Docs/PRIVATE_SCRIPTS.md) so these builds can open .yxpy/.yxjs scripts.
+# No-op (keeps the stub) without the private material; the per-scheme check further down then fails loudly.
+Scripts/generate-script-vault.sh
 ICLOUD=${ICLOUD:-1}
 APPLE_SIGN_IN=${APPLE_SIGN_IN:-0}
 # Config/<file> for the Apple TV app; Config/iOS/<file> (the same plus the widgets' App Group) for iPhone and iPad.
@@ -76,9 +79,12 @@ if ! { Scripts/build-java-host.sh && Scripts/sync-apple-javahost.sh iphoneos app
   exit 1
 fi
 
-echo "== FFmpeg and libass"
+echo "== FFmpeg, libass and mpv"
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
+Scripts/build-apple-sherpa-onnx.sh
+Scripts/build-apple-mpv.sh
+Scripts/build-apple-aether.sh
 
 for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   scheme=TVBox-$platform
@@ -114,10 +120,10 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   destination=$([ "$platform" = tvOS ] && echo tvOS || echo iOS)
   archive=$OUT/TVBox-$platform.xcarchive
 
-  echo "== $platform: archive $TESTFLIGHT_VERSION ($BUILD)"
+  echo "== $platform: archive $TESTFLIGHT_VERSION ($BUILD)$([ "${AETHER:-1}" = 0 ] && echo ', without AetherEngine (AETHER=0)')"
   rm -rf "$archive"
   if ! xcodebuild archive -scheme "$scheme" -destination "generic/platform=$destination" \
-      -derivedDataPath "build/testflight/DerivedData-$destination" -archivePath "$archive" \
+      -derivedDataPath "build/testflight/DerivedData-$destination$([ "${AETHER:-1}" = 0 ] && echo -noaether)" -archivePath "$archive" \
       -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
       DEVELOPMENT_TEAM=$TEAM MARKETING_VERSION="$TESTFLIGHT_VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
       "${settings[@]}" \
@@ -164,6 +170,12 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     { echo "$scheme does not export JIMAGE_Open: its global symbols were stripped" >&2; exit 1; }
   # Early OS 27.2 betas crash at launch on back-deployed Foundation symbols (TestFlight 51/52).
   Scripts/check-weak-imports.sh "$archive/Products/Applications/$scheme.app/$scheme"
+  # AetherEngine's frameworks, or none with AETHER=0: all there, for the app's platform, none declaring a newer
+  # system than the app (processing refuses that after the upload, ITMS-90208).
+  Scripts/check-aether-frameworks.sh "$archive/Products/Applications/$scheme.app"
+  # A release opens private scripts (Docs/PRIVATE_SCRIPTS.md): the build-injected key vault was generated
+  # (Scripts/generate-script-vault.sh, run before xcodebuild).
+  Scripts/generate-script-vault.sh --check >/dev/null || { echo "error: no private-script key vault embedded in $scheme; run Scripts/generate-script-vault.sh before building; see Docs/PRIVATE_SCRIPTS.md" >&2; exit 1; }
   # tvOS 17 Apple TVs quit at launch when a required SwiftUI symbol is missing (#634).
   if [ "$platform" = tvOS ]; then Scripts/check-tvos17-symbols.sh "$archive/Products/Applications/$scheme.app/$scheme"; fi
 

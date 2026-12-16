@@ -3,7 +3,8 @@
 
 Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]]
 NEW marks groups first reported inside the window. --signature lists that group's recent reports;
-a crash's or hang's app frames get code lines from the release's saved dSYM (build/release-*/<v>/dSYMs).
+a crash's or hang's app frames get code lines from the release's saved dSYM (build/release-*/<v>/dSYMs, or the TestFlight
+archive build/testflight/<v>-<build>, here or in build/release-wt).
 --stats: the play success rate from the `player.stats` counters (PlayAttempt), by platform and build, then by
 the --by fields. --local <sqlite> reads a local copy of the table instead of D1 (QA).
 One full scan of a table that keeps 30 days, well inside D1's free reads.
@@ -32,16 +33,39 @@ args = parser.parse_args()
 since = int(time.time() - args.days * 86400)
 
 
+def dsym_folders(platform, version, build, binary):
+    """Where a release's dSYMs may be: the repo's own build folder, then the release worktree's (also from a worktree).
+    TestFlight builds are all "1.7.7": their archives are kept per build in testflight/<version>-<build>."""
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root, capture_output=True, text=True).stdout.strip()
+    bases = [root] + ([pathlib.Path(common).parent] if common and pathlib.Path(common).parent != root else [])
+    for base in bases:
+        for releases in (base / "build", base / "build/release-wt/build"):
+            if platform == "macos":
+                yield releases / "release-mac" / version / "dSYMs"
+            else:
+                yield releases / "release-apple" / version / "dSYMs"
+                if build:
+                    yield releases / "testflight" / f"{version}-{build}" / f"{binary}.xcarchive" / "dSYMs"
+
+
 def symbolicate(platform, message):
     """Appends file:line to each "TVBox-iOS+0x1a2b" frame of the version named by "app=1.6.5 (16)"."""
-    version = re.search(r"^app=(\S+) ", message, re.M) or re.search(r" app=(\S+) ", message)
+    version = re.search(r"^app=(\S+) (?:\((\d+)\))?", message, re.M) or re.search(r" app=(\S+) (?:\((\d+)\))?", message)
     if not version:
         return message
     folder = root / ("build/release-mac" if platform == "macos" else "build/release-apple") / version.group(1) / "dSYMs"
+    found_dwarf = {}
     lines = message.split("\n")
     for index, line in enumerate(lines):
         frame = re.fullmatch(r"(TVBox-(?:iOS|tvOS|macOS))\+0x([0-9a-f]+)", line)
-        dwarf = frame and folder / f"{frame.group(1)}.app.dSYM/Contents/Resources/DWARF/{frame.group(1)}"
+        dwarf = None
+        if frame:
+            binary = frame.group(1)
+            if binary not in found_dwarf:
+                candidates = (place / f"{binary}.app.dSYM/Contents/Resources/DWARF/{binary}"
+                              for place in dsym_folders(platform, version.group(1), version.group(2), binary))
+                found_dwarf[binary] = next((path for path in candidates if path.exists()), None)
+            dwarf = found_dwarf[binary] or folder / f"{binary}.app.dSYM/Contents/Resources/DWARF/{binary}"
         if dwarf and dwarf.exists():
             # Main executables load their text at 0x100000000; MetricKit's offset is from there.
             address = hex(0x100000000 + int(frame.group(2), 16))

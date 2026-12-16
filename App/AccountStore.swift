@@ -10,19 +10,29 @@ import TVCore
     static let shared = AccountStore()
 
     private(set) var account: Account?
-    /// A Telegram sign-in waiting for the person to tap Start in the bot.
+    /// A Telegram sign-in waiting for the person to tap Start in the bot. Kept in the keychain (#5918): leaving the
+    /// account page, or the app being reclaimed while the person is in Telegram, used to lose it — the bot said
+    /// signed in and the app never claimed it.
     private(set) var telegramLogin: AccountService.TelegramLogin?
+    private var waitingForTelegram = false
+    /// Sign in with Apple on Apple's web page (builds without the system's sheet, #6649), waiting for the person to
+    /// finish there: in the web sheet on iPhone, iPad and Mac, or on a phone that scanned the Apple TV's code.
+    private(set) var appleWebLogin: AccountService.PendingLogin?
+    /// Whether the server offers that web sign-in. The last answer is kept, so the button doesn't pop in.
+    private(set) var appleWebAvailable = UserDefaults.standard.bool(forKey: AccountStore.appleWebKey)
     private(set) var busy = false
     private var refreshed: Date?
     private var sandboxAppTransaction: Bool?
 
     private static let cacheKey = "account.cached"
     private static let ownsKeychainKey = "account.ownsKeychain"
+    private static let appleWebKey = "account.appleWeb"
 
     init() {
         // The keychain outlives the app on iPhone and Apple TV: an app installed again starts signed out.
         if !UserDefaults.standard.bool(forKey: Self.ownsKeychainKey) {
             AccountKeychain.save(nil)
+            AccountKeychain.saveTelegramLogin(nil)
             UserDefaults.standard.set(true, forKey: Self.ownsKeychainKey)
         }
         #if DEBUG
@@ -32,6 +42,27 @@ import TVCore
         if AccountKeychain.token() != nil, let data = UserDefaults.standard.data(forKey: Self.cacheKey) {
             account = try? JSONDecoder().decode(Account.self, from: data)
         }
+        // A sign-in started before the app went away, still within its expiry: `resumeTelegram` claims it.
+        if let login = AccountKeychain.telegramLogin() {
+            if Date().timeIntervalSince1970 <= login.expires { telegramLogin = login }
+            else { AccountKeychain.saveTelegramLogin(nil) }
+        }
+        publishMember()
+    }
+
+    /// What Python and JavaScript sources may read of the account once the viewer allows their subscription
+    /// (`yingxia_*` in `ENV`, `DriveAccess`). Pro and what was bought only where the app offers Pro.
+    private func publishMember() {
+        YingxiaMember.current = account.map { account in
+            YingxiaMember(tier: isPro ? .pro : isCore ? .core : .normal, points: account.points?.total ?? 0,
+                          telegramID: account.identities.first { $0.provider == "telegram" }?.subject,
+                          skus: proAvailable ? account.skus ?? [] : [])
+        }
+    }
+
+    private func setTelegramLogin(_ login: AccountService.TelegramLogin?) {
+        telegramLogin = login
+        AccountKeychain.saveTelegramLogin(login)
     }
 
     var signedIn: Bool { account != nil }
@@ -47,6 +78,7 @@ import TVCore
         guard !Distribution.isTestFlight, sandboxAppTransaction == nil,
               case .verified(let transaction)? = try? await AppTransaction.shared else { return }
         sandboxAppTransaction = transaction.environment == .sandbox
+        publishMember()
         #endif
     }
 
@@ -70,6 +102,7 @@ import TVCore
 
     private func keep(_ account: Account?) {
         self.account = account
+        publishMember()
         if let account, let data = try? JSONEncoder().encode(account) {
             UserDefaults.standard.set(data, forKey: Self.cacheKey)
         } else {
@@ -105,7 +138,8 @@ import TVCore
     private func signedOutLocally() {
         AccountKeychain.save(nil)
         keep(nil)
-        telegramLogin = nil
+        setTelegramLogin(nil)
+        appleWebLogin = nil
     }
 
     /// Reads the account again; `force` even when it was read in the last few minutes. Signs out locally when the
@@ -134,19 +168,86 @@ import TVCore
         refreshed = Date()
     }
 
+    // MARK: Sign in with Apple on the web (yingxia-accounts src/appleweb.ts)
+
+    /// How Settings signs in with Apple: the system's sheet where the build has the entitlement; else Apple's web page
+    /// when the server offers it (the Mac download, sideloaded and Debug builds: #6649, Telegram needs a VPN in
+    /// mainland China); else not at all.
+    var appleSignIn: AppleSignInPath {
+        if AppleSignInSupport.native { return .native }
+        return appleWebAvailable ? .web : .none
+    }
+    var offersApple: Bool { appleSignIn != .none }
+
+    /// Asks the server whether it offers the web sign-in (only builds without the system's sheet need to know).
+    func checkAppleWeb() async {
+        guard !AppleSignInSupport.native, let available = try? await AccountService.appleWebAvailable() else { return }
+        appleWebAvailable = available
+        UserDefaults.standard.set(available, forKey: Self.appleWebKey)
+    }
+
+    /// Starts Sign in with Apple on Apple's web page (or adds Apple to the account signed in); `appleWebLogin.url` is
+    /// the page to open or show as a QR code, then `waitForAppleWeb` waits for it.
+    func startAppleWeb() async throws {
+        busy = true
+        defer { busy = false }
+        appleWebLogin = try await AccountService.startAppleWeb(token: AccountKeychain.token())
+    }
+
+    func cancelAppleWeb() { appleWebLogin = nil }
+
+    /// Asks every two seconds until the person signed in on Apple's page, the code expires, or `cancelAppleWeb()`.
+    func waitForAppleWeb() async throws {
+        while let login = appleWebLogin, !Task.isCancelled {
+            if Date().timeIntervalSince1970 > login.expires { appleWebLogin = nil; throw AccountService.Failure.expired }
+            let signIn: AccountService.SignIn?
+            do {
+                signIn = try await AccountService.pollAppleWeb(code: login.code, token: AccountKeychain.token())
+            } catch AccountService.Failure.failed, AccountService.Failure.unavailable, AccountService.Failure.tooMany {
+                // No network for a moment: keep waiting until the code expires.
+                try await Task.sleep(for: .seconds(2))
+                continue
+            } catch {
+                // Expired, or the Apple ID belongs to another account: this sign-in is over.
+                if appleWebLogin?.code == login.code { appleWebLogin = nil }
+                throw error
+            }
+            if let signIn {
+                guard appleWebLogin?.code == login.code else { return }
+                appleWebLogin = nil
+                finish(signIn)
+                refreshed = Date()
+                return
+            }
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+
     /// Starts a Telegram sign-in (or adds Telegram to the account signed in), then waits for the bot to see it.
     func startTelegram() async throws {
         busy = true
         defer { busy = false }
-        telegramLogin = try await AccountService.startTelegram(token: AccountKeychain.token())
+        setTelegramLogin(try await AccountService.startTelegram(token: AccountKeychain.token()))
     }
 
-    func cancelTelegram() { telegramLogin = nil }
+    func cancelTelegram() { setTelegramLogin(nil) }
+
+    /// Claims a pending sign-in without the account page: TVBoxApp calls it whenever the app becomes active, so a
+    /// sign-in the bot confirmed while the app was away (or gone) still lands (#5918). The account page's own wait
+    /// runs alongside; whichever sees the sign-in first finishes it, the other finds it claimed.
+    func resumeTelegram() {
+        guard telegramLogin != nil, !waitingForTelegram else { return }
+        waitingForTelegram = true
+        Task {
+            defer { waitingForTelegram = false }
+            try? await waitForTelegram()
+        }
+    }
 
     /// Asks every two seconds until the bot has seen the sign-in, it expires, or `cancelTelegram()`.
     func waitForTelegram() async throws {
         while let login = telegramLogin, !Task.isCancelled {
-            if Date().timeIntervalSince1970 > login.expires { telegramLogin = nil; throw AccountService.Failure.expired }
+            if Date().timeIntervalSince1970 > login.expires { setTelegramLogin(nil); throw AccountService.Failure.expired }
             // A check that fails on the way (no network, or the app suspended while the person is in Telegram) isn't the
             // end: keep waiting until the code expires.
             let signIn: AccountService.SignIn?
@@ -158,7 +259,7 @@ import TVCore
             }
             if let signIn {
                 guard telegramLogin?.code == login.code else { return }
-                telegramLogin = nil
+                setTelegramLogin(nil)
                 finish(signIn)
                 refreshed = Date()
                 return
@@ -209,6 +310,11 @@ import TVCore
             throw AccountService.Failure.signedOut
         }
         SupporterList.shared.forget()
+    }
+
+    /// Settings › Account's switch for the points leaderboards.
+    func setLeaderboardShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setLeaderboardShown(shown, token: $0) })
     }
 
     // MARK: Audiences (yingxia-accounts src/social.ts)
@@ -311,11 +417,19 @@ struct AppleCredential: Sendable {
     }
 }
 
-/// Whether this build can sign in with Apple. It needs the entitlement, which builds get with APPLE_SIGN_IN=YES
-/// (Info.plist `YingxiaAppleSignIn`) once the App IDs and profiles have the capability. A build someone re-signed with
-/// their own profile (sideloaded) loses it, so the embedded profile must allow it too; Telegram works everywhere.
+/// How Settings › Account signs in with Apple (`AccountStore.appleSignIn`).
+enum AppleSignInPath { case native, web, none }
+
+/// Whether this build can show the system's Sign in with Apple sheet. It needs the entitlement, which builds get with
+/// APPLE_SIGN_IN=YES (Info.plist `YingxiaAppleSignIn`) once the App IDs and profiles have the capability. A build
+/// someone re-signed with their own profile (sideloaded) loses it, so the embedded profile must allow it too. Builds
+/// without it sign in on Apple's web page instead (`AppleWebSignInSheet`, or a QR code on Apple TV).
 enum AppleSignInSupport {
-    static let available: Bool = {
+    static let native: Bool = {
+        #if DEBUG
+        // `-qaAppleWeb 1`: Apple's web page even where the system's sheet works.
+        if UserDefaults.standard.bool(forKey: "qaAppleWeb") { return false }
+        #endif
         guard (Bundle.main.object(forInfoDictionaryKey: "YingxiaAppleSignIn") as? String)?.uppercased() == "YES" else { return false }
         #if os(macOS)
         let profile = Bundle.main.bundleURL.appending(path: "Contents/embedded.provisionprofile")
@@ -372,3 +486,56 @@ extension AppleSignInRequest: @preconcurrency ASAuthorizationControllerDelegate,
         #endif
     }
 }
+
+#if !os(tvOS)
+/// Sign in with Apple on Apple's web page (yingxia-accounts src/appleweb.ts) in the system's web sign-in sheet, for
+/// builds without the entitlement. The sheet never finishes by itself: Apple posts its answer to the server, not to the
+/// app (no URL scheme to lose when someone re-signs the app). Settings › Account asks the server meanwhile and closes
+/// the sheet once signed in. Closed by hand, the page keeps waiting, with its code to scan on another device.
+@MainActor final class AppleWebSignInSheet: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+    /// Counts the sheets shown, so an earlier one going away doesn't forget the one open now.
+    private var shown = 0
+
+    func open(_ url: URL) {
+        close()
+        shown += 1
+        let mine = shown
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "yingxia-apple") { [weak self] _, error in
+            #if DEBUG
+            NSLog("Apple web sign-in sheet closed: %@", String(describing: error))
+            #endif
+            Task { @MainActor in
+                guard let self, self.shown == mine else { return }
+                self.session = nil
+            }
+        }
+        // A private page: no "Wants to Use … to Sign In" alert naming the accounts server before Apple's page (it reads
+        // as if Yingxia, not Apple, asked for the Apple ID), and nothing left in Safari. Apple's page asks for the Apple ID.
+        session.prefersEphemeralWebBrowserSession = true
+        session.presentationContextProvider = self
+        self.session = session
+        // Refused (no window to show it on): the page still shows the code to scan and Open Sign-In Page.
+        let started = session.start()
+        #if DEBUG
+        NSLog("Apple web sign-in sheet started: %d", started ? 1 : 0)
+        #endif
+    }
+
+    func close() {
+        let open = session
+        session = nil
+        open?.cancel()
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            #if os(macOS)
+            NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? ASPresentationAnchor()
+            #else
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+            #endif
+        }
+    }
+}
+#endif

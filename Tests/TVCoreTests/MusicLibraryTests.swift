@@ -25,6 +25,17 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(lyrics.lines[1].translation == "The little yellow flowers")
     // "//" marks an untranslated line.
     #expect(lyrics.lines[2].translation == nil)
+    // A translation file carrying the same [offset:] as the original still matches: its stamps are in the
+    // original's stamp space, so the offset must not be applied to them a second time.
+    let sameOffset = try #require(MusicLyrics.parse(lrc, translation: "[offset:500]\n[00:29.50]The little yellow flowers", platform: .qq))
+    #expect(sameOffset.lines[1].translation == "The little yellow flowers")
+    // A line stamped before the offset clamps to 0; its translation still matches by the raw stamp.
+    let early = try #require(MusicLyrics.parse("[offset:500]\n[00:00.00]第一句\n[00:10.00]第二句",
+                                                translation: "[offset:500]\n[00:00.00]First line", platform: .qq))
+    #expect(early.lines.first?.translation == "First line")
+    // An offset no lyric sheet means leaves the stamps where they are.
+    let absurd = try #require(MusicLyrics.parse("[offset:1e400]\n[00:10.00]第一句", platform: .qq))
+    #expect(absurd.lines.first?.time == 10)
     #expect(lyrics.index(at: 10) == nil && lyrics.index(at: 28) == 0 && lyrics.index(at: 29.1) == 1 && lyrics.index(at: 39.6) == 3 && lyrics.index(at: 500) == 5)
     #expect(MusicLyrics.isCredit("作词 : Taylor Swift/Liz Rose") && !MusicLyrics.isCredit("故事的小黄花") && !MusicLyrics.isCredit("Love Story"))
 
@@ -82,6 +93,19 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     let latin = try #require(MusicLyrics.parse("[00:01.00]Love Story", platform: .qq))
     #expect(latin.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant")) == latin)
     #expect(MusicLyrics.script(forAppLanguage: "zh-Hant") == .traditional && MusicLyrics.script(forAppLanguage: "ko") == .original)
+}
+
+// Word-timed lines whose words merge where they join ("\r" + "\n" is one character) were cut past their end and
+// crashed (report e0a422953db2). They keep their converted text and lose only the word timing.
+@Test func lyricsWithWordsThatMergeWhenJoinedStillConvert() {
+    let words = ["头发", "\r", "\n的芬芳"].enumerated().map {
+        MusicLyricWord(time: Double($0.offset), endTime: Double($0.offset + 1), text: $0.element)
+    }
+    let line = MusicLyricLine(time: 0, text: words.map(\.text).joined(), endTime: 3, words: words)
+    let lyrics = MusicLyrics(lines: [line], synced: true, platform: .qq)
+    let traditional = lyrics.written(in: MusicLyrics.script(forAppLanguage: "zh-Hant"))
+    #expect(traditional.lines.map(\.text) == ["頭髮\r\n的芬芳"])
+    #expect(traditional.lines.first?.words == nil)
 }
 
 @Test func catalogLyricsAnswersParse() throws {

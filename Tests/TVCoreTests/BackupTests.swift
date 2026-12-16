@@ -93,6 +93,45 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(fresh.lists.map(\.name) == ["我的书源"] && fresh.sources(in: address).count == 1)
     }
 
+    @Test func subtitleSourcesComeBackFromTheBackup() async throws {
+        // #6073: subtitle sources weren't in the backup at all. The app's own travel by key with their switch,
+        // added ones with their script; their keys stay in the Keychain.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "backup-subtitles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = """
+        const subtitleSource = {
+            manifest: { schema: 1, id: 'fixture', name: 'Fixture', version: '1', minimumHost: 1,
+                        domains: ['fixture.invalid'], credentials: [{ key: 'apiKey', title: 'API Key' }] },
+            async search() { return []; },
+            async resolve() { throw new SubtitleError('downloadFailed', 'gone'); },
+        };
+        """
+        let old = SubtitleSourceLibrary(folder: folder.appending(path: "old"), credentials: MemorySubtitleCredentials())
+        _ = await old.items()
+        await old.setEnabled("assrt", true)
+        _ = try await old.add(script: script, origin: URL(string: "https://fixture.invalid/s.js"))
+        var document = BackupDocument(device: "test", appVersion: "1.9.0")
+        document.subtitleSources = await BackupSources.subtitleScripts(of: old)
+        #expect(document.subtitleSources?.map(\.key) == ["opensubtitles", "assrt", "fixture"])
+        #expect(document.subtitleSources?.map(\.script) == [nil, nil, script])
+        let read = try BackupDocument.decode(document.encoded())
+        #expect(read.subtitleSources == document.subtitleSources)
+
+        let fresh = SubtitleSourceLibrary(folder: folder.appending(path: "new"), credentials: MemorySubtitleCredentials())
+        var report = BackupReport()
+        await BackupSources.restoreSubtitleSources(read, mode: .merge, report: &report, library: fresh)
+        #expect(report.sources == 1 && report.failed.isEmpty)
+        let items = await fresh.items()
+        #expect(items.map(\.id) == ["opensubtitles", "assrt", "fixture"])
+        #expect(items.map(\.enabled) == [false, true, true])
+
+        // A backup from before subtitle sources were kept leaves this device's alone, even on Replace.
+        let older = try BackupDocument.decode(BackupDocument(device: "test", appVersion: "1.8.0").encoded())
+        #expect(older.subtitleSources == nil)
+        await BackupSources.restoreSubtitleSources(older, mode: .replace, report: &report, library: fresh)
+        #expect(await fresh.items().map(\.id) == ["opensubtitles", "assrt", "fixture"])
+    }
+
     @Test func roundTrip() throws {
         let document = sample()
         let read = try BackupDocument.decode(document.encoded())
@@ -390,5 +429,60 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         let history = BackupShelves.comics([syncProgress(1, chapter: 60, at: early), syncProgress(2, chapter: 3, at: early)], read.comicHistory, mode: .merge)
         #expect(history.map(\.chapterIndex) == [40, 3])
         #expect(BackupShelves.comics([MangaLibrary.Favorite](), read.comicFavorites, mode: .replace).count == 1)
+    }
+
+    /// A backup from before `settingsKeys` (#6342) held a shorter list: Replace clears only the keys it could have held
+    /// and leaves a key added since as this device has it. A backup with `settingsKeys` clears what it covered.
+    @Test func replaceLeavesKeysAnOlderBackupNeverHad() throws {
+        let keys: [String: BackupValue.Kind] = ["old.flag": .bool, "new.speed": .double, "new.style": .string]
+        let defaults = UserDefaults(suiteName: "backup." + UUID().uuidString)!
+        defaults.set(true, forKey: "old.flag"); defaults.set(1.5, forKey: "new.speed"); defaults.set("classic", forKey: "new.style")
+        // An older backup of a device where nothing was changed: no values, and no `settingsKeys`.
+        let older = try BackupDocument.decode(Data(#"{"format":"yingxia-backup","version":3,"settings":{}}"#.utf8))
+        #expect(older.settingsKeys == nil)
+        BackupSettings.write(older.settings, to: defaults, keys: keys, mode: .replace, covered: older.settingsKeys.map(Set.init) ?? ["old.flag"])
+        #expect(defaults.object(forKey: "old.flag") == nil)
+        #expect(defaults.double(forKey: "new.speed") == 1.5)
+        #expect(defaults.string(forKey: "new.style") == "classic")
+
+        // A newer backup covered every key: Replace takes exactly its values, through the file.
+        var newer = BackupDocument(device: "test", appVersion: "1.8.51")
+        newer.settings = ["new.speed": .double(2)]
+        newer.settingsKeys = keys.keys.sorted()
+        let read = try BackupDocument.decode(newer.encoded())
+        #expect(read.settingsKeys == ["new.speed", "new.style", "old.flag"])
+        BackupSettings.write(read.settings, to: defaults, keys: keys, mode: .replace, covered: read.settingsKeys.map(Set.init) ?? [])
+        #expect(defaults.double(forKey: "new.speed") == 2)
+        #expect(defaults.object(forKey: "new.style") == nil)
+
+        // A value of the wrong kind (a damaged file) is skipped: the device keeps its own.
+        defaults.set("classic", forKey: "new.style")
+        BackupSettings.write(["new.style": .bool(true)], to: defaults, keys: keys, mode: .replace, covered: Set(keys.keys))
+        #expect(defaults.string(forKey: "new.style") == "classic")
+    }
+
+    /// The next-episode precache settings joined each profile's list in #6342: an older profile backup leaves them as
+    /// this device has them on Replace; one made now carries them.
+    @Test func anOlderProfileBackupLeavesThePrecacheSettings() throws {
+        var older = try BackupDocument.decode(sample().encoded()).profiles[0]
+        older.settingsKeys = nil
+        older.settings = older.settings.filter { BackupSettings.legacyProfileKeys.contains($0.key) }
+        let used = library()
+        used.defaults.set(false, forKey: "precacheNextEpisode")
+        used.defaults.set(200, forKey: "precacheNextMegabytes")
+        _ = used.restore(older, subscriptions: [], mode: .replace)
+        #expect(used.defaults.object(forKey: "precacheNextEpisode") as? Bool == false)
+        #expect(used.defaults.integer(forKey: "precacheNextMegabytes") == 200)
+
+        let source = library()
+        source.defaults.set(false, forKey: "precacheNextEpisode")
+        let current = try BackupDocument.decode({ var d = BackupDocument(device: "test", appVersion: "1.8.51")
+            d.profiles = [source.snapshot(Profile.main, subscriptions: [])]; return d }().encoded()).profiles[0]
+        #expect(current.settingsKeys?.contains("precacheNextProgress") == true)
+        let other = library()
+        other.defaults.set(50, forKey: "precacheNextProgress")
+        _ = other.restore(current, subscriptions: [], mode: .replace)
+        #expect(other.defaults.object(forKey: "precacheNextEpisode") as? Bool == false)
+        #expect(other.defaults.object(forKey: "precacheNextProgress") == nil)
     }
 }

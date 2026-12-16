@@ -174,6 +174,10 @@ extension FavoriteItem {
     /// case would make an older build, or another device on one, fail to read the whole list.
     public private(set) var musicCollections: [MusicCollection] = []
     private static let collectionsKey = "favoriteMusicCollections"
+    /// The order the viewer gave Liked Albums & Playlists by moving some to the top (#6938), by id. Kept apart from
+    /// `musicCollections`, whose order is when each was liked: iCloud merges that list newest first.
+    private var collectionOrder: [String] = []
+    private static let collectionOrderKey = "favoriteMusicCollectionsOrder"
     /// Artists liked from their pages, newest first (#5389). Kept apart from `items` for the same reason as the albums.
     public private(set) var musicArtists: [MusicLikedArtist] = []
     private static let artistsKey = "favoriteMusicArtists"
@@ -194,20 +198,31 @@ extension FavoriteItem {
     @ObservationIgnored public var onArtistsChange: (@MainActor () -> Void)?
     /// Called after liked songs of the listener's own servers and folders change, for their own iCloud key.
     @ObservationIgnored public var onOwnSongsChange: (@MainActor () -> Void)?
+    /// How the favorites, own songs and fuller copies are saved: as JSON, or (Apple TV) compressed: see `Storage`.
+    private let compresses: Bool
 
-    public init(defaults: UserDefaults = .standard) {
+    #if os(tvOS)
+    nonisolated public static let compressesByDefault = true
+    #else
+    nonisolated public static let compressesByDefault = false
+    #endif
+
+    public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault) {
         self.defaults = defaults
+        self.compresses = compresses
         if let data = defaults.data(forKey: Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
         }
+        collectionOrder = defaults.stringArray(forKey: Self.collectionOrderKey) ?? []
         if let data = defaults.data(forKey: Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
             musicArtists = saved
         }
-        if let data = defaults.data(forKey: Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
+        if let data = Storage.data(defaults, Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
         }
-        var migrated = false
-        if let data = defaults.data(forKey: Self.storageKey) {
+        // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
+        var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey])
+        if let data = Storage.data(defaults, Self.storageKey) {
             if let document = try? JSONDecoder().decode(FavoriteDocument.self, from: data), document.version == 2 {
                 items = document.items
             } else if let channels = try? JSONDecoder().decode([Channel].self, from: data) {
@@ -217,11 +232,11 @@ extension FavoriteItem {
         }
         // Own songs saved in the favorites list itself (by a build before they were kept apart) move out of it.
         if items.contains(where: \.isOwnSong) { migrated = true }
-        if let data = defaults.data(forKey: Self.ownKey), let own = try? JSONDecoder().decode(FavoriteOwnDocument.self, from: data) {
+        if let data = Storage.data(defaults, Self.ownKey), let own = try? JSONDecoder().decode(FavoriteOwnDocument.self, from: data) {
             items = Self.interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
         }
         if adoptVideoFavorites() { migrated = true }
-        if migrated { persist() }
+        if migrated { persist(); if compresses { persistWidened() } }
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -423,10 +438,29 @@ extension FavoriteItem {
     }
 
     private func persistWidened() {
-        if let data = try? JSONEncoder().encode(widened) { defaults.set(data, forKey: Self.widenedKey) }
+        if let data = try? JSONEncoder().encode(widened) { Storage.save(data, defaults, Self.widenedKey, compressed: compresses) }
     }
 
     public func contains(_ collection: MusicCollection) -> Bool { musicCollections.contains { $0.id == collection.id } }
+
+    /// Liked Albums & Playlists as the page shows them: the ones moved to the top in that order, then the rest
+    /// newest first (#6938). An album liked since goes to the top, as it always has.
+    public var orderedMusicCollections: [MusicCollection] {
+        let liked = Set(musicCollections.map(\.id))
+        let placed = collectionOrder.filter { liked.contains($0) }
+        let rank = Dictionary(placed.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        let fresh = musicCollections.filter { rank[$0.id] == nil }
+        let moved = musicCollections.filter { rank[$0.id] != nil }.sorted { rank[$0.id]! < rank[$1.id]! }
+        return fresh + moved
+    }
+
+    /// Moves a liked album or playlist to the top of Liked Albums & Playlists (#6938).
+    public func moveMusicCollectionToTop(_ collection: MusicCollection) {
+        guard musicCollections.contains(where: { $0.id == collection.id }) else { return }
+        let ids = orderedMusicCollections.map(\.id).filter { $0 != collection.id }
+        collectionOrder = [collection.id] + ids
+        defaults.set(collectionOrder, forKey: Self.collectionOrderKey)
+    }
 
     /// Likes an album or playlist, to the top, or unlikes it.
     public func toggle(_ collection: MusicCollection) {
@@ -527,16 +561,62 @@ extension FavoriteItem {
     private func persist() {
         pruneWidened()
         do {
-            defaults.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })), forKey: Self.storageKey)
+            Storage.save(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })), defaults,
+                         Self.storageKey, compressed: compresses)
             let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
             if own.isEmpty {
-                defaults.removeObject(forKey: Self.ownKey)
+                Storage.remove(defaults, Self.ownKey)
             } else {
-                defaults.set(try JSONEncoder().encode(FavoriteOwnDocument(tracks: own, order: items.map(\.key))), forKey: Self.ownKey)
+                Storage.save(try JSONEncoder().encode(FavoriteOwnDocument(tracks: own, order: items.map(\.key))), defaults,
+                             Self.ownKey, compressed: compresses)
             }
             persistenceError = nil
         } catch {
             persistenceError = error.localizedDescription
+        }
+    }
+
+    /// Where the lists are kept. tvOS aborts an app whose user defaults pass about 1 MB in all, and liked songs grow
+    /// without bound: 5,000 synced songs come to about 1.8 MB of JSON, enough by themselves to stop the TV app at every
+    /// launch, as long playlists did (#6152). Apple TV keeps them LZFSE-compressed (songs compress about 5:1) under
+    /// `<key>.lzfse`, beside the compressed playlists, and keeps the last copy that fitted rather than save one that
+    /// would still be too big. Liked songs synced from other devices stay under the limit: iCloud carries the favorites
+    /// in one value of at most `CloudSync.valueLimit` (256 KB) compressed. iCloud sync works on the lists, not on these keys, and is unchanged; other platforms keep
+    /// the JSON keys.
+    enum Storage {
+        /// The most one compressed list may take in Apple TV's defaults.
+        static let compressedLimit = 384 * 1024
+
+        static func compressedKey(_ key: String) -> String { key + ".lzfse" }
+
+        /// The list's JSON: from the compressed key when there is one, else from the JSON key an earlier version saved.
+        static func data(_ defaults: UserDefaults, _ key: String) -> Data? {
+            if let packed = defaults.data(forKey: compressedKey(key)),
+               let data = try? (packed as NSData).decompressed(using: .lzfse) as Data {
+                return data
+            }
+            return defaults.data(forKey: key)
+        }
+
+        static func hasJSON(_ defaults: UserDefaults, _ keys: [String]) -> Bool {
+            keys.contains { defaults.object(forKey: $0) != nil }
+        }
+
+        static func save(_ data: Data, _ defaults: UserDefaults, _ key: String, compressed: Bool) {
+            guard compressed else { defaults.set(data, forKey: key); return }
+            guard let packed = try? (data as NSData).compressed(using: .lzfse) as Data else { return }
+            guard packed.count <= compressedLimit else {
+                Diagnostics.shared.record(.warning, "favorites", "\(key) is \(packed.count) bytes compressed, over the \(compressedLimit) byte limit; not saved")
+                return
+            }
+            defaults.set(packed, forKey: compressedKey(key))
+            // The JSON copy an earlier version saved goes, so the two never take room together.
+            defaults.removeObject(forKey: key)
+        }
+
+        static func remove(_ defaults: UserDefaults, _ key: String) {
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: compressedKey(key))
         }
     }
 }

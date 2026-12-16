@@ -39,6 +39,13 @@ public enum NovelLibrary {
     /// kilobytes, so this is thousands of chapters.
     static let textLimit: Int64 = 256 * 1024 * 1024
 
+    /// Books imported from a local file use this source key. It is never a real book-source address, so the normal
+    /// source path is skipped for them: their chapters and text are already stored on the device.
+    public static let localSourceKey = "local-import"
+
+    /// Whether a book was imported from a local file rather than a Legado source.
+    public static func isLocal(_ book: NovelBook) -> Bool { book.sourceKey == localSourceKey }
+
     /// A book on the shelf, and where reading stopped in it.
     public struct ShelfBook: Codable, Hashable, Sendable, Identifiable {
         public var book: NovelBook
@@ -53,12 +60,15 @@ public enum NovelLibrary {
         public var updated: Date
         /// Places the viewer marked (#1452), in reading order.
         public var bookmarks: [NovelBookmark]
+        /// Chapters added since the reader last saw this book; clears once they read up to the latest chapter.
+        public var newChapters: Int
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
-                    updated: Date = Date(), bookmarks: [NovelBookmark] = []) {
+                    updated: Date = Date(), bookmarks: [NovelBookmark] = [], newChapters: Int = 0) {
             self.book = book; self.added = added; self.chapterIndex = chapterIndex; self.chapterTitle = chapterTitle
             self.chapterCount = chapterCount; self.position = position; self.updated = updated; self.bookmarks = bookmarks
+            self.newChapters = newChapters
         }
         /// Shelves saved before bookmarks have none.
         public init(from decoder: any Decoder) throws {
@@ -72,8 +82,13 @@ public enum NovelLibrary {
             seconds = ((try? c.decodeIfPresent(Double.self, forKey: .seconds)) ?? nil)
             updated = ((try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? nil) ?? added
             bookmarks = ((try? c.decodeIfPresent([NovelBookmark].self, forKey: .bookmarks)) ?? nil) ?? []
+            newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
+        /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
+        public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
+            max(0, min(new, count - chapterIndex - 1))
+        }
 
         /// Adds a bookmark, keeping them in reading order.
         public mutating func mark(_ bookmark: NovelBookmark) {
@@ -215,6 +230,42 @@ public enum NovelSearchDimension: String, CaseIterable, Sendable {
     case title, author
 }
 
+/// How closely a novel search filters the answers a source returns.
+public enum NovelSearchMode: String, CaseIterable, Sendable {
+    case fuzzy, exact
+}
+
+/// Pure matching policy shared by novel search and its tests.
+public struct NovelSearchMatcher: Sendable {
+    private let keyword: String
+    private let normalizedKeyword: String
+    private let dimension: NovelSearchDimension
+    private let mode: NovelSearchMode
+
+    public init(keyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+        self.init(keyword: keyword, normalizedKeyword: NovelBook.normalized(keyword), dimension: dimension, mode: mode)
+    }
+
+    init(keyword: String, normalizedKeyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+        self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.normalizedKeyword = normalizedKeyword
+        self.dimension = dimension
+        self.mode = mode
+    }
+
+    public func matches(name: String, author: String) -> Bool {
+        switch mode {
+        case .fuzzy:
+            guard dimension == .author else { return true }
+            return NovelBook.normalizedAuthor(author).contains(normalizedKeyword)
+        case .exact:
+            guard !keyword.isEmpty else { return true }
+            let value = dimension == .title ? name : author
+            return value.localizedCaseInsensitiveContains(keyword)
+        }
+    }
+}
+
 /// Books from their sources, through NovelRuntime, with tables of contents and chapters kept on disk.
 public actor NovelBooks {
     public static let shared = NovelBooks()
@@ -263,14 +314,15 @@ public actor NovelBooks {
     /// dimension (#2974), only answers whose author matches are kept, and the rank is by author match instead: a
     /// source's search takes only one keyword, so the client can only filter what the sources return for it.
     public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String,
-                                         dimension: NovelSearchDimension = .title) {
+                                         dimension: NovelSearchDimension = .title, mode: NovelSearchMode = .fuzzy) {
         // This runs on the main thread after every source's answer. Each title is normalized once, not again for every
         // comparison: with a few thousand results from a few hundred sources that took seconds per answer, and the
         // watchdog ended the app (1b60dff9c5c8).
         let wanted = NovelBook.normalized(keyword)
+        let matcher = NovelSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
         var position = Dictionary(hits.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty {
-            if dimension == .author, !NovelBook.normalizedAuthor(book.author).contains(wanted) { continue }
+        for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty
+            && matcher.matches(name: book.name, author: book.author) {
             let hit = NovelSearchHit(books: [book])
             if let index = position[hit.id] {
                 if !hits[index].books.contains(where: { $0.sourceKey == book.sourceKey }) { hits[index].books.append(book) }
@@ -310,10 +362,66 @@ public actor NovelBooks {
         try await NovelRuntime.shared.explore(Self.source(sourceKey), url: url, page: page)
     }
 
+    // MARK: Local books
+
+    /// Writes a parsed local file into this book's own folder and returns the shelf book. The metadata hash is part
+    /// of `id`, so importing the same file twice updates the same copy; importing a changed file makes a new one.
+    /// Chapters and text are ordinary JSON, so every reader path (pages, scroll, read-aloud, bookmarks) just works.
+    @discardableResult
+    public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
+        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
+        let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
+        // OPF language/identifier are kept as book variables: the detail page already shows intro/cover, and
+        // overloading intro with metadata would push the book's own description aside.
+        var variables: [String: String] = [:]
+        if !parsed.language.isEmpty { variables["epub.language"] = parsed.language }
+        if !parsed.identifier.isEmpty { variables["epub.identifier"] = parsed.identifier }
+        let book = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: url, name: parsed.title, author: parsed.author,
+                             kind: parsed.format.rawValue.uppercased(), variables: variables)
+        let folder = Self.localFolder(book)
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let chapters: [NovelChapter] = parsed.chapters.enumerated().map { index, chapter in
+            NovelChapter(index: index, title: chapter.title, url: "local://chapter/\(index)")
+        }
+        guard let toc = try? JSONEncoder().encode(chapters) else {
+            throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
+        }
+        try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
+
+        // Illustrations live beside the chapter JSON so the reader can draw them offline, and so clearing the
+        // network cache never removes them. One folder per book, shared by all its chapters.
+        let imageFolder = folder.appendingPathComponent("Images", isDirectory: true)
+        if !parsed.images.isEmpty { try? manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
+        // One picture in memory at a time: read from the book file, written, let go (#6931).
+        var written = Set<String>()
+        for image in parsed.images where !written.contains(image.file) {
+            written.insert(image.file)
+            autoreleasepool {
+                guard let bytes = parsed.imageData(image) else { return }
+                try? bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
+            }
+        }
+
+        for (index, chapter) in parsed.chapters.enumerated() {
+            let refs = chapter.images.map {
+                NovelContentImage(file: $0.file, source: $0.source, alt: $0.alt)
+            }
+            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs, images: refs.isEmpty ? nil : refs)
+            if let data = try? JSONEncoder().encode(content) {
+                try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
+            }
+        }
+        return book
+    }
+
     // MARK: Books
 
     /// The book's page: intro, cover, the table of contents' address.
     public func details(_ book: NovelBook) async throws -> NovelBook {
+        // An imported book carries its own metadata: there is no source to ask.
+        guard !NovelLibrary.isLocal(book) else { return book }
         let source = try await Self.source(book.sourceKey)
         var filled = try await NovelRuntime.shared.details(source, book: book)
         // Keep what the search found when the page leaves a field out.
@@ -329,7 +437,13 @@ public actor NovelBooks {
     }
 
     private static func folder(_ book: NovelBook) -> URL {
-        NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+        if NovelLibrary.isLocal(book) { return Self.localFolder(book) }
+        return NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+    }
+
+    /// Imported books live outside the trimming cache: their text is the original copy, not a re-fetchable one.
+    public static func localFolder(_ book: NovelBook) -> URL {
+        NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
 
     /// The table of contents: the saved copy unless `refresh`, else from the source (and saved).
@@ -337,6 +451,11 @@ public actor NovelBooks {
         let file = Self.folder(book).appendingPathComponent("toc.json")
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty {
             return saved
+        }
+        // Imported books have no source: refresh still just reads the saved table of contents.
+        if NovelLibrary.isLocal(book) {
+            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty { return saved }
+            throw TVError.unsupported(L10n.text("This book's text is no longer on this device."))
         }
         let source = try await Self.source(book.sourceKey)
         do {
@@ -369,6 +488,10 @@ public actor NovelBooks {
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+        if NovelLibrary.isLocal(book) {
+            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+            throw TVError.unsupported(L10n.text("This chapter's text is no longer on this device."))
+        }
         let key = file.path
         if let running = reading[key] { return try await running.value }
         let next = chapters[(index + 1)...].first { !$0.isVolume }
@@ -495,5 +618,16 @@ public actor NovelBooks {
     private static func size(of folder: URL) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+}
+
+extension NovelLibrary {
+    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
+    /// are accepted, so a crafted content file can't point outside the local copy.
+    public static func imageData(_ book: NovelBook, file: String) -> Data? {
+        guard isLocal(book), !file.isEmpty,
+              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
+        let url = NovelBooks.localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
+        return try? Data(contentsOf: url)
     }
 }

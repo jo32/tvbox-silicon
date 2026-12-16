@@ -297,6 +297,13 @@ public struct MusicResolver: Sendable {
     /// Whether any channel (a listed one, an LX Music source or a music extension) can be asked at all.
     public var hasChannels: Bool { !providers.isEmpty }
 
+    /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
+    /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
+    /// extension or spider (#6643) no longer makes a failure claim that no subscription lists music channels.
+    static func listsChannels(besidesLX channels: [any MusicStreamProvider]) -> Bool {
+        channels.contains { $0.id != .lx }
+    }
+
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
                 companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5) {
         self.routes = routes
@@ -315,9 +322,12 @@ public struct MusicResolver: Sendable {
             }
         }
         if preferences.enabled(.lx), let lx = LXMusicProvider(sources: LXSourceLibrary.shared.enabled, health: health) { list.append(lx) }
+        let spiders = preferences.enabled(.spider) ? MusicSpiderProvider() : nil
+        if let spiders { list.append(spiders) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
-                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)))
-        channelsListed = CloudMusic.current != nil
+                  companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
+                                                   + (spiders == nil ? [] : [MusicSpiderCatalog()])))
+        channelsListed = Self.listsChannels(besidesLX: list)
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
@@ -349,7 +359,9 @@ public struct MusicResolver: Sendable {
     private static let parallelCatalogDelay: Duration = .milliseconds(1_250)
 
     public func select(_ track: MusicTrack, preference: MusicQualityPreference, excluding: Set<String> = [],
-                       cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false) async throws -> MusicPlaybackSelection {
+                       cache: MusicStreamCache = MusicStreamCache(), hedgeSlowLX: Bool = false,
+                       hedgeSlowCatalogs: Bool = true,
+                       onAttempts: (@Sendable ([MusicAttempt]) -> Void)? = nil) async throws -> MusicPlaybackSelection {
         let deadline = Date().addingTimeInterval(budget)
         let quality = preference.requested
         var (queue, cooling) = await pending(for: track, asked: excluding)
@@ -415,15 +427,20 @@ public struct MusicResolver: Sendable {
             // Lossless Only, started by the listener: a channel running alone (a cooling one too) that is slow to
             // answer gets one matched catalog's channel beside it after `parallelCatalogDelay`. Whether that one is
             // asked depends only on its own channel's health.
-            let parallelCatalog = hedgeSlowLX && preference.wantsLossless && parallel > 1 && wave.count == 1 && !armedParallel &&
-                (knownAlternate || mayFindAlternate)
+            let parallelCatalog = hedgeSlowLX && hedgeSlowCatalogs && preference.wantsLossless && parallel > 1 &&
+                wave.count == 1 && !armedParallel && (knownAlternate || mayFindAlternate)
             armedParallel = armedParallel || parallelCatalog
+            // Give a matching catalog first choice of the second lookup. If the search finds none,
+            // the waiting LX channel can use it for another source without a second delay.
+            let lxFallback = parallelCatalog && !knownAlternate && first.provider == .lx && preference == .losslessOnly
+                ? AsyncStream<Void>.makeStream() : nil
             let winner: (Found, MusicTrack?)? = await withTaskGroup(of: WaveEvent.self) { group in
                 for candidate in wave {
                     group.addTask {
                         defer { if parallelCatalog { looked.finishPrimary() } }
                         return .reply(await attempt(candidate, track: asking, quality: quality, timeout: remaining, cache: cache,
-                                                    hedgeSlowLX: hedgeSlowLX && wave.count == 1 && !parallelCatalog))
+                                                    hedgeSlowLX: hedgeSlowLX && wave.count == 1 && !parallelCatalog,
+                                                    lxFallback: lxFallback?.stream))
                     }
                 }
                 if parallelCatalog {
@@ -435,6 +452,9 @@ public struct MusicResolver: Sendable {
                 }
                 var startedAlternate = false
                 for await event in group {
+                    if case .unavailable = event, !startedAlternate, !Task.isCancelled {
+                        lxFallback?.continuation.finish()
+                    }
                     if case .ready(let pick) = event, !Task.isCancelled {
                         startedAlternate = true
                         group.addTask { await parallelAttempt(pick, alongside: first, deadline: deadline, cache: cache) }
@@ -483,6 +503,7 @@ public struct MusicResolver: Sendable {
         }
         let usable = Self.usable(found, for: preference)
         guard let best = usable.min(by: { Self.better($0, than: $1, preference: preference) }) else {
+            onAttempts?(attempts)
             if !found.isEmpty { throw MusicProviderError.notLossless }
             let failures = attempts.compactMap { attempt -> MusicProviderError? in
                 if case .failed(let error) = attempt.outcome { return error }
@@ -653,7 +674,8 @@ public struct MusicResolver: Sendable {
     }
 
     private func attempt(_ candidate: MusicCandidate, track: MusicTrack, quality: MusicAudioQuality, timeout: TimeInterval,
-                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, requireCompleteLossless: Bool = false) async -> Attempt {
+                         cache: MusicStreamCache, hedgeSlowLX: Bool = false, lxFallback: AsyncStream<Void>? = nil,
+                         requireCompleteLossless: Bool = false) async -> Attempt {
         let start = Date()
         // Each quality gets its own address: a lossless resolution is no stand-in for a 128 kbps request.
         let cacheKey = candidate.id + "|" + quality.rawValue
@@ -663,9 +685,9 @@ public struct MusicResolver: Sendable {
             guard let provider = providers[candidate.provider] else { throw MusicProviderError.authRequired }
             let deadline = start.addingTimeInterval(timeout)
             let checked: MusicStreamCache.Entry?
-            if hedgeSlowLX, quality == .lossless, let lx = provider as? LXMusicProvider {
+            if hedgeSlowLX || lxFallback != nil, let lx = provider as? LXMusicProvider {
                 checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
-                                                                    deadline: deadline) { stream in
+                                                                    deadline: deadline, quality: quality, fallbackSignal: lxFallback) { stream in
                     await health.record(key, error: nil)
                     return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                 }
@@ -764,8 +786,16 @@ public struct MusicCompanionFinder: Sendable {
         }
         var wider = track
         for (index, catalog) in missing.enumerated() {
-            guard let results = answers[index],
-                  let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
+            guard let results = answers[index] else { continue }
+            if catalog.platform == .spider {
+                // A source lists no lengths or albums to check: the title, artist and version have to do. The listener
+                // chose these sources, and they are asked last.
+                guard let match = results.first(where: { MusicMatching.sameSong(wider, $0) }), let id = match.ids[.spider] else { continue }
+                wider.ids[.spider] = id
+                Diagnostics.shared.record(.info, "music", "companion spider found by title and artist")
+                continue
+            }
+            guard let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
             wider = MusicMatching.merge([[wider], [match]]).first ?? wider
             Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found: \(wider.evidence.joined(separator: ","))")
         }

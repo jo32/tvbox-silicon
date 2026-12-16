@@ -11,6 +11,11 @@ struct DiscoverCalendarView: View {
     @State private var region = TMDBCalendar.Region.all
     /// The day picked, by date; today until the viewer picks another.
     @State private var picked: [String: String] = [:]
+    #if !os(tvOS)
+    /// How big the day's covers are drawn, the same choice every See All page of Discover keeps (#3915). Two across
+    /// was the only size this page had (#5484).
+    @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    #endif
 
     init(initial: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:], kind: TMDBCalendar.Kind = .anime) {
         var weeks: [String: TMDBCalendar.Week] = [:]
@@ -138,7 +143,7 @@ struct DiscoverCalendarView: View {
                     }.scrollIndicators(.hidden)
                 }
                 if let day, !day.items.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing)], alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
                                 DiscoverAiringTile(item: item, next: item.id == next, source: week?.source)
@@ -158,6 +163,8 @@ struct DiscoverCalendarView: View {
         }
         }
         .navigationTitle(L10n.text("Airing Schedule"))
+        // The size menu the other See All pages carry (#5484): the day's grid and its neighbours share one choice.
+        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
@@ -264,7 +271,8 @@ enum DiscoverAiring {
         let ratings = work == nil ? own.bangumi.flatMap(RatingValue.bangumi).map { [$0] } ?? [] : []
         let detail = work == nil && ratings.isEmpty ? caption(item) : facts(item).joined(separator: " · ")
         return DiscoverTVNativeShelf.Entry(key: item.id, title: item.title, detail: detail, image: item.cover,
-                                           highlight: next, ratingItem: work, ratings: ratings, bangumi: own.bangumi)
+                                           highlight: next, ratingItem: work, ratings: ratings, bangumi: own.bangumi,
+                                           faces: work.map { .work($0.key) })
     }
     #endif
 
@@ -382,6 +390,7 @@ struct DiscoverAiringLink<Label: View>: View {
 /// card, and Search Sources looks for it by name.
 struct DiscoverAiringTitleView: View {
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let item: TMDBCalendar.Item
     @State private var match: TMDBCatalog.Item?
     @State private var looked = false
@@ -389,7 +398,8 @@ struct DiscoverAiringTitleView: View {
         Group {
             if let match { DiscoverDetailView(item: match) }
             else if looked { card }
-            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            // Nothing focusable while the match is looked up: Back would leave the app (#6511).
+            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).loadingFocus(takeFocus: true) { dismiss() } }
         }
         .task(id: item.id) {
             guard !looked else { return }

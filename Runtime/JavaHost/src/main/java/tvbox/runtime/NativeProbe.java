@@ -205,7 +205,7 @@ public class NativeProbe extends AbstractJni {
         if (fty == null) return initializeStandard(input, jar, cache, bridge, accounts);
         File library = fty.toFile();
         File root = new File(session, "guest"); root.mkdirs();
-        AndroidEmulator emulator = new HeadlessAndroidEmulator(root);
+        AndroidEmulator emulator = HeadlessAndroidEmulator.start(root);
         {
             emulator.setTimeout(10_000_000L);
             emulator.getMemory().setLibraryResolver(new AndroidResolver(23));

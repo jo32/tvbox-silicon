@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TVCore
 
 /// The Novels section: the bookshelf, then a book source's explore lists. Search looks through every source at once,
@@ -6,6 +7,10 @@ import TVCore
 struct NovelView: View {
     @State private var store = NovelStore.shared
     @Environment(\.openRoute) private var openRoute
+    #if !os(tvOS)
+    @State private var importing = false
+    @State private var importMessage: String?
+    #endif
 
     var body: some View {
         Group {
@@ -27,13 +32,13 @@ struct NovelView: View {
                         .tvFocusSection()
                         #endif
                         if !store.shelf.isEmpty {
-                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(store.shelf.prefix(20)),
+                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(novelOrderedShelf(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
-                                NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry))
+                                NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                                     // The same removal the full Bookshelf offers: long press on iOS/tvOS, right click
                                     // on the Mac. Without it this shelf could only open a book, never remove one.
                                     .contextMenu {
-                                        Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) {
+                                        Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) {
                                             store.remove(entry)
                                         }
                                     }
@@ -59,6 +64,9 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
+                Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                    .accessibilityLabel(L10n.text("Import Books"))
+                    .accessibilityIdentifier("novel.import")
                 if !store.searchable.isEmpty {
                     RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
@@ -66,12 +74,54 @@ struct NovelView: View {
                 }
             }
         }
+        .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                Task { await runImport(urls) }
+            case .failure:
+                importMessage = L10n.text("Couldn't open the selected files.")
+            }
+        }
+        .alert(L10n.text("Import Books"), isPresented: Binding(
+            get: { importMessage != nil },
+            set: { if !$0 { importMessage = nil } }
+        )) {
+            Button(L10n.text("OK"), role: .cancel) { importMessage = nil }
+        } message: {
+            Text(importMessage ?? "")
+        }
         #endif
         #if DEBUG
         .task { await NovelQA.start(openRoute: openRoute) }
         #endif
     }
+
+    #if !os(tvOS)
+    private func runImport(_ urls: [URL]) async {
+        let results = await store.importLocalBooks(urls: urls)
+        let imported = results.filter { $0.book != nil }.count
+        let failed = results.filter { $0.error != nil }
+        if failed.isEmpty {
+            importMessage = L10n.text("Imported %lld book(s).", imported)
+        } else {
+            let lines = failed.map { "\($0.fileName): \($0.error ?? "")" }
+            let summary = imported > 0 ? L10n.text("Imported %lld book(s).", imported) : ""
+            importMessage = summary.isEmpty ? lines.joined(separator: "\n") : summary + "\n" + lines.joined(separator: "\n")
+        }
+    }
+    #endif
 }
+
+#if !os(tvOS)
+/// File types the local-book importer accepts. EPUB's type is not in `UTType`'s standard set on all SDKs.
+private enum NovelImportTypes {
+    static let all: [UTType] = {
+        var types: [UTType] = [.plainText, .pdf]
+        if let epub = UTType("org.idpf.epub-container") { types.append(epub) }
+        return types
+    }()
+}
+#endif
 
 /// Nothing to read yet: sources come from a Legado list added as a subscription.
 private struct NovelWelcome: View {
@@ -419,6 +469,15 @@ struct NovelSearchView: View {
                 .frame(maxWidth: 320)
                 .padding(.horizontal, Layout.gutter)
                 .accessibilityIdentifier("novel.search.dimension")
+                Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
+                    Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
+                    Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+                .padding(.horizontal, Layout.gutter)
+                .accessibilityIdentifier("novel.search.mode")
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                  message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
@@ -465,6 +524,7 @@ struct NovelSearchView: View {
         .onChange(of: store.searchGroup) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .onChange(of: store.searchSourceKey) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .onChange(of: store.searchDimension) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchMode) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .task(id: "\(submitted)#\(round)#\(stopping)") { await search() }
         .onAppear {
             if submitted.isEmpty, !store.lastSearch.keyword.isEmpty {
@@ -541,7 +601,7 @@ struct NovelSearchView: View {
                 Button {
                     store.searchSourceKey = current.key; store.searchGroup = nil
                 } label: {
-                    Label(ContentText.display(current.name), systemImage: store.searchSourceKey == current.key ? "checkmark" : "book")
+                    Label(ContentText.display(current.name), menuIcon: store.searchSourceKey == current.key ? "checkmark" : "book")
                 }
                 .accessibilityLabel(L10n.text("Current Source"))
             }
@@ -588,7 +648,8 @@ struct NovelSearchView: View {
             searched += 1
             searchedKey = key
             switch answer.result {
-            case .success(let books): NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension)
+            case .success(let books):
+                NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension, mode: store.searchMode)
             case .failure: failed += 1
             }
             store.lastSearch = (keyword, hits)
@@ -615,12 +676,12 @@ struct NovelShelfView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(store.shelf) { entry in
+                ForEach(novelOrderedShelf(store.shelf)) { entry in
                     if editing {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                         } label: {
-                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry))
+                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                                 .overlay(alignment: .topTrailing) {
                                     Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
                                         .font(.title3)
@@ -632,9 +693,9 @@ struct NovelShelfView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("novel.shelf.select." + entry.id)
                     } else {
-                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry))
+                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
                             .contextMenu {
-                                Button(L10n.text("Remove from Bookshelf"), systemImage: "trash", role: .destructive) { store.remove(entry) }
+                                Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
                             }
                     }
                 }
@@ -671,3 +732,14 @@ struct NovelShelfView: View {
     }
 }
 
+
+/// Books with new chapters first, keeping the recent-reading order inside each group. The shelf array itself stays
+/// in its saved order; only the display is reordered, so nothing here touches sync or backup.
+private func novelOrderedShelf(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] {
+    shelf.enumerated()
+        .sorted { a, b in
+            if (a.element.newChapters > 0) != (b.element.newChapters > 0) { return a.element.newChapters > 0 }
+            return a.offset < b.offset
+        }
+        .map(\.element)
+}

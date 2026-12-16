@@ -134,13 +134,13 @@ private struct WatchNowLayoutRow: View {
 
     @ViewBuilder private var menu: some View {
         let index = rows.firstIndex(of: id) ?? 0
-        Button { save(RowOrder.step(rows, id, by: -1)) } label: { Label(L10n.text("Move Up"), systemImage: "arrow.up") }
+        Button { save(RowOrder.step(rows, id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
             .disabled(index == 0)
-        Button { save(RowOrder.step(rows, id, by: 1)) } label: { Label(L10n.text("Move Down"), systemImage: "arrow.down") }
+        Button { save(RowOrder.step(rows, id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
             .disabled(index == rows.count - 1)
         if site != nil {
             Button(role: .destructive) { save(rows.filter { $0 != id }) } label: {
-                Label(L10n.text("Remove from Watch Now"), systemImage: "rectangle.stack.badge.minus")
+                Label(L10n.text("Remove from Watch Now"), menuIcon: "rectangle.stack.badge.minus")
             }
         }
     }

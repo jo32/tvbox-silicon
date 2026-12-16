@@ -31,6 +31,9 @@ struct MusicView: View {
     /// something else clears it.
     @State private var autoPlayQuery: String?
     @State private var showsSettings = false
+    /// Whether the page is scrolled down far enough for the Back to Top button (#6937).
+    @State private var scrolled = false
+    private static let pageTop = "music.top"
     /// Several songs found at once (#4486): added to a playlist, queued or liked together. Not on Apple TV, whose
     /// results sit under the keyboard; a song's long press adds it there.
     @State private var picker = MusicSongPicker(.list)
@@ -73,8 +76,10 @@ struct MusicView: View {
 
     var body: some View {
         let search = store.musicSearch
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                Color.clear.frame(height: 0).id(Self.pageTop)
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty, typed != search.query {
@@ -97,6 +102,7 @@ struct MusicView: View {
             .glassRowInsets()
             .pageContainer()
         }
+        .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
         #if os(macOS)
@@ -171,6 +177,13 @@ struct MusicView: View {
         }
         // `-qaMusicDemoList <n>` opens a long list of demo songs (App/MusicQADemo.swift).
         .onAppear { if let list = MusicQADemo.list, qaOpened == nil { qaOpened = list } }
+        // `-qaMusicOpenShelf <shelf id prefix>` opens the first list on that Music page shelf (`spider:` for a source
+        // marked music, `ext:` for an extension) once the shelves are in.
+        .onChange(of: store.musicBrowse.sections.map(\.id)) { _, ids in
+            guard qaOpened == nil, let prefix = UserDefaults.standard.string(forKey: "qaMusicOpenShelf"),
+                  let shelf = store.musicBrowse.sections.first(where: { $0.id.hasPrefix(prefix) }) else { return }
+            qaOpened = shelf.collections.first
+        }
         // `-qaImportDemo <state>` or `-qaImportText <text>` opens Import Playlist; `-qaImportDemo playlists` My Playlists.
         .onAppear {
             let demo = UserDefaults.standard.string(forKey: "qaImportDemo")
@@ -193,6 +206,26 @@ struct MusicView: View {
         .musicPlayerInset()
         // What a lock in the Player Style menu means, once a locked style is picked there (#5373).
         .modifier(MusicSkinRefusalToast(picks: true))
+        #if !os(tvOS)
+        // A floating Back to Top button on the search results once scrolled down, as a source's video list has
+        // (#3156, #6937): a long song list is then one tap from the search field again. Not on tvOS, where a button
+        // appearing in the corner would take the remote's focus while scrolling.
+        .overlay(alignment: .bottomTrailing) {
+            if scrolled, !search.query.isEmpty {
+                Button { withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
+                    Image(systemName: "arrow.up").font(.headline.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(16)
+                .accessibilityLabel(L10n.text("Back to Top"))
+                .accessibilityIdentifier("music.search.backToTop")
+                .transition(.opacity)
+            }
+        }
+        #endif
+        }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         #endif
@@ -233,8 +266,11 @@ struct MusicView: View {
                 query = text
                 search.search(text, kind: UserDefaults.standard.string(forKey: "qaMusicKind").flatMap(MusicSearchKind.init(rawValue:)), immediately: true)
             }
-            // `-qaMusicSettings 1` opens Music Settings.
-            if UserDefaults.standard.bool(forKey: "qaMusicSettings") { showsSettings = true }
+            // `-qaMusicSettings 1` opens Music Settings, once the page is on screen: at launch the sheet was dropped.
+            if UserDefaults.standard.bool(forKey: "qaMusicSettings") {
+                try? await Task.sleep(for: .seconds(1.5))
+                showsSettings = true
+            }
             #endif
         }
     }
@@ -411,7 +447,7 @@ private struct MusicFilterMenus: View {
     }
 
     @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
-        if on { Label(text, systemImage: "checkmark") } else { Text(text) }
+        if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
 
@@ -487,36 +523,45 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
         if !library.history.isEmpty {
-            HStack {
-                SectionHeader(title: L10n.text("Recently Played"))
-                Spacer()
-                Button(L10n.text("Clear")) { library.clearHistory() }.controlButton()
-            }
-            .padding(.bottom, 8)
-            .tvFocusSection()
-            ForEach(library.history.prefix(20)) { entry in
-                // One entry can go on its own, from its menu, besides Clear for all of them (#1742).
-                if let collection = entry.collection {
-                    MusicCollectionRow(collection: collection) { library.remove(entry) }
-                } else if let track = entry.track {
-                    MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
-                }
-            }
-            if library.history.count > 20 {
-                // The rest of a long history waits on its own page, as the liked songs have (#2004).
-                RouteLink { MusicRecentlyPlayedView() } label: {
-                    HStack(spacing: MusicLayout.gap) {
-                        Text(L10n.text("See All")).font(.headline).foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+            // One stack, so clearing removes a single lazy item instead of the header, twenty rows and See All at
+            // once, which could leave overlapping rows behind. Identity transition: no fade left over the shelves
+            // moving up.
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                HStack {
+                    SectionHeader(title: L10n.text("Recently Played"))
+                    Spacer()
+                    Button(L10n.text("Clear")) {
+                        withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
                     }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                    .controlButton()
                 }
-                .glassRow()
+                .padding(.bottom, 8)
                 .tvFocusSection()
-                .accessibilityIdentifier("music.recentlyPlayed.all")
+                ForEach(library.history.prefix(20)) { entry in
+                    // One entry can go on its own, from its menu, besides Clear for all of them (#1742).
+                    if let collection = entry.collection {
+                        MusicCollectionRow(collection: collection) { library.remove(entry) }
+                    } else if let track = entry.track {
+                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                    }
+                }
+                if library.history.count > 20 {
+                    // The rest of a long history waits on its own page, as the liked songs have (#2004).
+                    RouteLink { MusicRecentlyPlayedView() } label: {
+                        HStack(spacing: MusicLayout.gap) {
+                            Text(L10n.text("See All")).font(.headline).foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .glassRow()
+                    .tvFocusSection()
+                    .accessibilityIdentifier("music.recentlyPlayed.all")
+                }
             }
+            .transition(.identity)
         } else if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
                       message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
@@ -590,61 +635,85 @@ struct MusicTrackRow: View {
         return Button {
             if picking, let picker { picker.toggle(track) } else { action() }
         } label: {
-            HStack(spacing: MusicLayout.gap) {
-                if picking { MusicPickMark(on: picker?.contains(track) == true) }
-                if let number {
-                    Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
-                } else {
-                    MusicArtwork(url: track.artwork, size: MusicLayout.art)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(track.displayTitle).font(.headline).lineLimit(1)
-                        .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                    Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
-                if current { MusicActivityMark() }
-                // A slot for the download state on every row, saved or not, and lengths at least as wide
-                // as "00:00", trailing: the marks and the lengths each stay in a column.
-                Group {
-                    if let saved = MusicDownloadLibrary.shared.item(for: track) { DownloadState(status: saved.status, fraction: saved.fraction) }
-                }
-                .frame(width: DownloadState.size * 1.2)
-                #if os(tvOS)
-                if showsFavoriteMark, store.favorites.contains(.music(track)) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: DownloadState.size, weight: .semibold))
-                        .foregroundStyle(Brand.rose)
-                        .accessibilityHidden(true)
-                }
-                #endif
-                if let duration = track.duration {
-                    ZStack(alignment: .trailing) {
-                        Text(verbatim: "00:00").hidden()
-                        Text(MusicTime.text(duration))
-                    }
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, number == nil ? 6 : 10)
-            .contentShape(Rectangle())
+            label(picking: picking, current: current)
         }
         .glassRow()
         // On Apple TV, a long press. In edit mode it acts on every picked song there; elsewhere edit mode has the bar.
+        #if os(iOS)
+        // The row itself has no background on iOS, so the system's own preview let the rows under it show through
+        // and their titles overlapped the lifted row's (#6203); the preview draws the same row on an opaque surface.
         .contextMenu {
-            if picking {
-                #if os(tvOS)
-                if let picker { MusicPickerActions(picker: picker, tracks: pickable) }
-                #endif
-            } else {
-                menu
-            }
+            menuContent(picking: picking)
+        } preview: {
+            // The preview is drawn in a host of its own that inherits none of the page's environment: the playing
+            // song's bars (MusicActivityMark) read the Store there, and a long press on that row stopped the app (#6792).
+            label(picking: picking, current: current)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
+                .background { Surface() }
+                .environment(store)
         }
+        #else
+        .contextMenu {
+            menuContent(picking: picking)
+        }
+        #endif
         .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
         .accessibilityAddTraits(picking && picker?.contains(track) == true ? .isSelected : [])
+    }
+
+    @ViewBuilder private func menuContent(picking: Bool) -> some View {
+        if picking {
+            #if os(tvOS)
+            if let picker { MusicPickerActions(picker: picker, tracks: pickable) }
+            #endif
+        } else {
+            menu
+        }
+    }
+
+    private func label(picking: Bool, current: Bool) -> some View {
+        HStack(spacing: MusicLayout.gap) {
+            if picking { MusicPickMark(on: picker?.contains(track) == true) }
+            if let number {
+                Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
+            } else {
+                MusicArtwork(url: track.artwork, size: MusicLayout.art)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.displayTitle).font(.headline).lineLimit(1)
+                    .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
+                Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
+            if current { MusicActivityMark() }
+            // A slot for the download state on every row, saved or not, and lengths at least as wide
+            // as "00:00", trailing: the marks and the lengths each stay in a column.
+            Group {
+                if let saved = MusicDownloadLibrary.shared.item(for: track) { DownloadState(status: saved.status, fraction: saved.fraction) }
+            }
+            .frame(width: DownloadState.size * 1.2)
+            #if os(tvOS)
+            if showsFavoriteMark, store.favorites.contains(.music(track)) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: DownloadState.size, weight: .semibold))
+                    .foregroundStyle(Brand.rose)
+                    .accessibilityHidden(true)
+            }
+            #endif
+            if let duration = track.duration {
+                ZStack(alignment: .trailing) {
+                    Text(verbatim: "00:00").hidden()
+                    Text(MusicTime.text(duration))
+                }
+                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, number == nil ? 6 : 10)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private var menu: some View {
@@ -658,12 +727,12 @@ struct MusicTrackRow: View {
         Divider()
         MusicDownloadMenuItems(tracks: [track])
         if let export {
-            Button(L10n.text("Export"), systemImage: "square.and.arrow.up", action: export)
+            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up", action: export)
         }
         if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
         if let removeFromPlaylist {
             Divider()
-            Button(role: .destructive, action: removeFromPlaylist) { Label(L10n.text("Remove from Playlist"), systemImage: "minus.circle") }
+            Button(role: .destructive, action: removeFromPlaylist) { Label(L10n.text("Remove from Playlist"), menuIcon: "minus.circle") }
         }
     }
 }
@@ -713,7 +782,7 @@ private struct MusicRemoveFromHistoryButton: View {
     let action: () -> Void
     var body: some View {
         Divider()
-        Button(role: .destructive, action: action) { Label(L10n.text("Remove from Recently Played"), systemImage: "minus.circle") }
+        Button(role: .destructive, action: action) { Label(L10n.text("Remove from Recently Played"), menuIcon: "minus.circle") }
     }
 }
 
@@ -732,7 +801,7 @@ struct MusicArtistMenu: View {
                 Menu {
                     ForEach(artists, id: \.self) { button($0, label: $0, openRoute) }
                 } label: {
-                    Label(L10n.text("Go to Artist"), systemImage: "music.mic")
+                    Label(L10n.text("Go to Artist"), menuIcon: "music.mic")
                 }
             }
         }
@@ -741,7 +810,7 @@ struct MusicArtistMenu: View {
     private func button(_ artist: String, label: String, _ openRoute: RouteOpener) -> some View {
         // A song of the listener's own server or folder goes to the artist there.
         let own = MusicOwnArtistPage.view(for: track, artist: artist)
-        return Button { openRoute(Route { own ?? AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, systemImage: "music.mic") }
+        return Button { openRoute(Route { own ?? AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, menuIcon: "music.mic") }
     }
 }
 
@@ -757,7 +826,7 @@ struct MusicAlbumMenu: View {
             Button {
                 let track = track
                 openRoute(Route { AnyView(MusicTrackAlbumView(track: track)) })
-            } label: { Label(L10n.text("Go to Album"), systemImage: "square.stack") }
+            } label: { Label(L10n.text("Go to Album"), menuIcon: "square.stack") }
         }
     }
 }
@@ -837,7 +906,10 @@ struct MusicCollectionLikeButton: View {
 
 struct MusicCollectionRow: View {
     let collection: MusicCollection
-    /// In Recently Played: takes this album or playlist out of it, from the row's menu.
+    /// In Liked Albums & Playlists: moves it to the top, from the row's menu (#6938).
+    var moveToTop: (() -> Void)?
+    /// In Recently Played: takes this album or playlist out of it, from the row's menu. Last, so its callers can
+    /// pass it as a trailing closure.
     var removeFromHistory: (() -> Void)?
 
     var body: some View {
@@ -860,6 +932,9 @@ struct MusicCollectionRow: View {
         // On Apple TV, a long press.
         .contextMenu {
             MusicCollectionLikeButton(collection: collection)
+            if let moveToTop {
+                Button(action: moveToTop) { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
+            }
             if let removeFromHistory { MusicRemoveFromHistoryButton(action: removeFromHistory) }
         }
     }
@@ -898,7 +973,7 @@ struct MusicLikedCollectionsView: View {
     static var title: String { L10n.text("Liked Albums & Playlists") }
 
     var body: some View {
-        let collections = store.favorites.musicCollections
+        let collections = store.favorites.orderedMusicCollections
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
@@ -911,7 +986,11 @@ struct MusicLikedCollectionsView: View {
                     EmptyResults(symbol: "heart", title: L10n.text("No Liked Albums or Playlists"),
                                  message: L10n.text("Like an album or playlist on its page, and it waits here."))
                 }
-                ForEach(collections) { MusicCollectionRow(collection: $0) }
+                ForEach(collections) { collection in
+                    // The one at the top has nowhere to move.
+                    MusicCollectionRow(collection: collection,
+                                       moveToTop: collection.id == collections.first?.id ? nil : { withAnimation(.smooth) { store.favorites.moveMusicCollectionToTop(collection) } })
+                }
             }
             .glassRowInsets()
             .pageContainer()
@@ -987,7 +1066,7 @@ struct MusicArtistView: View {
         #endif
         .task {
             guard search == nil else { return }
-            let model = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog()], kind: .artists)
+            let model = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()], kind: .artists)
             search = model
             model.search(name, kind: .artists, immediately: true)
             apple = await AppleMusicCatalog.shared.artist(named: name)
@@ -1304,30 +1383,46 @@ struct MusicLikedView: View {
             #endif
             Text(MusicCount.songs(tracks.count))
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                Group {
-                    Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
-                        Label(L10n.text("Play"), systemImage: "play.fill")
-                    }
-                    .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
-                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                    }
-                    .controlButton()
-                    Button { store.music.addToUpNext(tracks) } label: {
-                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
-                    }
-                    .controlButton()
-                }
-                .disabled(tracks.isEmpty)
+            // Three labelled buttons are wider than a phone's page (添加到待播清单 alone is seven
+            // characters), and fixedSize pushed the last one off the edge, where it couldn't be
+            // tapped (#5821); where they don't fit, Add to Up Next is its icon alone, as on the Mac.
+            ViewThatFits(in: .horizontal) {
+                headerButtons(tracks, upNextLabel: true)
+                headerButtons(tracks, upNextLabel: false)
             }
-            .fixedSize()
             .tvFocusSection()
             if !liked.isEmpty {
                 MusicLikedOptions(liked: liked, order: Binding(get: { order }, set: { orderKey = $0.rawValue }), artist: $artist,
                                   picker: tracks.isEmpty || picker.active ? nil : picker)
             }
         }
+    }
+
+    private func headerButtons(_ tracks: [MusicTrack], upNextLabel: Bool) -> some View {
+        HStack(spacing: 10) {
+            Group {
+                Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
+                    Label(L10n.text("Play"), systemImage: "play.fill")
+                }
+                .controlButton(prominent: true)
+                Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
+                    Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                }
+                .controlButton()
+                Button { store.music.addToUpNext(tracks) } label: {
+                    if upNextLabel {
+                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+                    } else {
+                        Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+                            .labelStyle(.iconOnly)
+                    }
+                }
+                .controlButton()
+                .accessibilityLabel(L10n.text("Add to Up Next"))
+            }
+            .disabled(tracks.isEmpty)
+        }
+        .fixedSize()
     }
 }
 
@@ -1346,7 +1441,7 @@ private struct MusicLikedOptions: View {
             HStack(spacing: 8) {
                 Menu {
                     Picker(L10n.text("Sort By"), selection: $order) {
-                        ForEach(MusicLikedOrder.allCases, id: \.self) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                        ForEach(MusicLikedOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
                     }
                     .pickerStyle(.inline)
                 } label: {
@@ -1399,7 +1494,7 @@ private struct MusicLikedOptions: View {
     }
 
     @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
-        if on { Label(text, systemImage: "checkmark") } else { Text(text) }
+        if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
 
@@ -1513,15 +1608,20 @@ struct MusicRecentlyPlayedView: View {
                 HStack {
                     SectionHeader(title: L10n.text("Recently Played"))
                     Spacer()
-                    Button(L10n.text("Clear")) { library.clearHistory() }.controlButton()
+                    Button(L10n.text("Clear")) {
+                        withAnimation(.snappy(duration: 0.25)) { library.clearHistory() }
+                    }
+                    .controlButton()
                 }
                 .padding(.bottom, 8)
                 .tvFocusSection()
                 ForEach(library.history) { entry in
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
+                            .transition(.identity)
                     } else if let track = entry.track {
                         MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                            .transition(.identity)
                     }
                 }
             }

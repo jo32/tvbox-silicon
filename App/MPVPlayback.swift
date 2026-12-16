@@ -1,0 +1,722 @@
+import AVFoundation
+#if os(tvOS)
+import AVKit
+#endif
+import SwiftUI
+import TVCore
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// The second player engine (`Docs/mpv-player-plan.md`): a file whose picture the repackager would convert from HDR
+/// to SDR (a screen AVPlayer shows no HDR on) plays in libmpv instead. Its AVFoundation output hands the system the
+/// HDR frames with their colour tags, and the system maps them to SDR at full size, with nothing encoded again.
+///
+/// `PlaybackSession` owns one while such a file plays (`mpv`) and routes play, pause, seeks, speed and volume to it;
+/// the views show `MPVSurface` in place of the AVPlayer picture.
+///
+/// The same slot plays AetherEngine (`engine == .aether`, Player Engine set to AetherEngine, `Docs/aether-engine.md`):
+/// the YXAether framework (`AetherBridging`) reads the same source and shows its picture in `engineView`, and
+/// everything the session and the views use here (position, tracks, the Apple TV stand-in) works the same.
+@MainActor @Observable
+final class MPVPlayback {
+    let layer = AVSampleBufferDisplayLayer()
+    /// The engine that plays: `.mpv` or `.aether`.
+    let engine: PlayerEngine
+    /// AetherEngine's picture, with the file's subtitles over it, shown over `layer`; nil while mpv plays.
+    var engineView: AetherHostView? { aether?.view }
+    private(set) var position = 0.0
+    private(set) var duration = 0.0
+    private(set) var paused = false
+    /// Waiting for data (`paused-for-cache`), or for the first frame.
+    private(set) var buffering = true
+    /// The first frame is on its way to the screen.
+    private(set) var started = false
+    /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
+    private(set) var summary = ""
+    /// What the player's tags show while mpv plays (`PlaybackInfoSampler`), read once the first frame is out.
+    struct Media: Equatable {
+        var width = 0, height = 0
+        var frameRate: Double?
+        /// FFmpeg's names: "hevc", "eac3".
+        var videoCodec: String?, audioCodec: String?
+        /// mpv's: "pq", "hlg", "bt.1886".
+        var gamma: String?
+        var hardware = false
+        var channels: Int?
+        var sampleRate: Double?
+        var fileSize: Int64?
+    }
+    private(set) var media = Media()
+    /// The file's tracks (`track-list`), with mpv's current picks marked `selected`.
+    private(set) var tracks: [MPVTrack] = []
+    var audioTracks: [MPVTrack] { tracks.filter { $0.kind == .audio } }
+    var subtitleTracks: [MPVTrack] { tracks.filter { $0.kind == .sub } }
+    var selectedAudio: Int? { audioTracks.first(where: \.selected)?.id }
+    var selectedSubtitle: Int? { subtitleTracks.first(where: \.selected)?.id }
+    /// Called once, when the file's tracks are first known: the session puts back the remembered picks.
+    @ObservationIgnored var onTracks: (() -> Void)?
+    /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
+    /// second with the position while set, as AVPlayer's periodic observer does.
+    @ObservationIgnored var subtitleClock: ((Double) -> Void)?
+    /// Told of every seek, with its target (the Apple TV stand-in follows: `MPVStandInSync`).
+    @ObservationIgnored var onSeek: ((Double) -> Void)?
+    @ObservationIgnored var onFirstFrame: (() -> Void)?
+    /// Told when it plays, pauses, waits, seeks or learns its length: Picture in Picture's controls and clock follow
+    /// (`MPVPictureInPictureFeed`).
+    @ObservationIgnored var onStateChange: (() -> Void)?
+    /// The speed it plays at, for Picture in Picture's clock.
+    @ObservationIgnored private(set) var speed: Float = 1
+    @ObservationIgnored var onEnd: (() -> Void)?
+    @ObservationIgnored var onFailure: ((String) -> Void)?
+    @ObservationIgnored private var player: MPVPlayer?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private let opened = Date()
+    @ObservationIgnored private var ended = false
+    @ObservationIgnored private var seekStarted: Date?
+    /// Settings › Subtitle Style changing while the file plays (`applySubtitleStyle`).
+    @ObservationIgnored private var styleObserver: NSObjectProtocol?
+    @ObservationIgnored private var aether: AetherBridging?
+    @ObservationIgnored private var aetherSource: AetherRemuxSource?
+    /// The views fill or fit the picture through `layer.videoGravity` (Apple TV): AetherEngine's picture follows it.
+    @ObservationIgnored private var gravityObservation: NSKeyValueObservation?
+    /// When play or pause was last asked for: until AetherEngine has acted on it, its own state is older.
+    @ObservationIgnored private var steered = Date.distantPast
+    /// A seek AetherEngine was asked for while playing, until its picture moves on from where it landed (`settling`).
+    @ObservationIgnored private var landing: (since: Date, at: Double?)?
+
+    init(engine: PlayerEngine = .mpv) { self.engine = engine == .aether ? .aether : .mpv }
+
+    /// Whether files the repackager would convert to SDR play in mpv. `-qaEngine av` keeps them on AVPlayer, to compare.
+    static var enabled: Bool {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "qaEngine") == "av" { return false }
+        #endif
+        return PlayerEngine.effective != .avPlayer
+    }
+
+    /// `-qaEngine mpv`: every file the repackager opens plays in mpv, whatever its picture, for QA.
+    static var forced: Bool {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "qaEngine") == "mpv" { return true }
+        #endif
+        return [.mpv, .aether].contains(PlayerEngine.effective)
+    }
+
+    /// Starts playing `source` (closed by the player when it stops) from `start` seconds.
+    func start(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+        layer.videoGravity = .resizeAspect
+        layer.backgroundColor = CGColor(gray: 0, alpha: 1)
+        if engine == .aether { return try startAether(source, name: name, start: start, speed: speed, volume: volume, muted: muted) }
+        let player = MPVPlayer(layer: layer)
+        player.onEvent = { [weak self] event in Task { @MainActor in self?.handle(event) } }
+        do { try player.start(logLevel: MPVPlayer.traces ? "v" : "info") } catch {
+            Task { await source.close() }
+            throw error
+        }
+        self.player = player
+        self.speed = speed
+        player.setProperty("speed", String(speed))
+        player.setProperty("volume", String(Int((volume * 100).rounded())))
+        player.setProperty("mute", muted ? "yes" : "no")
+        applySubtitleStyle()
+        styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applySubtitleStyle() }
+        }
+        for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
+        player.observe("duration")
+        player.observeText("track-list")
+        Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
+        player.load(source, name: name, start: start)
+        // The position, four times a second: observing `time-pos` would wake every view on each frame.
+        clock = Task { [weak self] in
+            var ticks = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                // Twenty times a second while subtitles follow it; the views' position only every quarter second.
+                let fast = self.subtitleClock != nil
+                ticks += 1
+                // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
+                if self.started, let time = self.player?.double("time-pos"), time.isFinite {
+                    if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                    self.subtitleClock?(max(0, time))
+                }
+                if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
+                try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
+            }
+        }
+    }
+
+    func stop() {
+        clock?.cancel(); clock = nil
+        if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
+        gravityObservation = nil
+        if let aether {
+            Diagnostics.shared.record(.info, "aether", "stop at=\(Int(position))s")
+            aether.stop()
+            self.aether = nil
+            aetherSource?.close(); aetherSource = nil
+        }
+        if let player {
+            Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
+            player.stop()
+            self.player = nil
+        }
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
+    }
+
+    var isPlaying: Bool { (player != nil || aether != nil) && !paused }
+
+    func play() { player?.paused = false; aether?.play(); paused = false; steered = Date(); onStateChange?() }
+    func pause() { player?.paused = true; aether?.pause(); paused = true; steered = Date(); onStateChange?() }
+    func toggle() { paused ? play() : pause() }
+
+    func seek(to seconds: Double) {
+        guard player != nil || aether != nil else { return }
+        let target = duration > 0 ? min(max(0, seconds), duration) : max(0, seconds)
+        seekStarted = Date()
+        position = target
+        ended = false
+        player?.seek(target, relative: false)
+        aether?.seek(to: target)
+        // Waiting until the picture plays on from the new place: mpv says so with `playback-restart`, AetherEngine
+        // by its position moving on (`settling`). Either may need seconds to read there from a slow drive.
+        if !paused { buffering = true }
+        landing = aether != nil && !paused ? (Date(), nil) : nil
+        onSeek?(target)
+        onStateChange?()
+    }
+
+    func skip(by seconds: Double) { seek(to: position + seconds) }
+
+    func setSpeed(_ speed: Float) {
+        player?.setProperty("speed", String(speed))
+        aether?.setRate(speed)
+        self.speed = speed
+        onStateChange?()
+    }
+    func setVolume(_ volume: Float) { player?.setProperty("volume", String(Int((volume * 100).rounded()))); aether?.setVolume(volume) }
+    func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no"); aether?.setMuted(muted) }
+
+    func selectAudio(_ id: Int) { player?.setProperty("aid", String(id)); aether?.selectAudio(id) }
+    /// nil turns the file's subtitles off.
+    func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no"); aether?.selectSubtitle(id ?? -1) }
+    /// Seconds the file's subtitles wait (`SubtitleDelay`); negative shows them early.
+    func setSubtitleDelay(_ seconds: Double) { player?.setProperty("sub-delay", String(seconds)); aether?.setSubtitleDelay(seconds) }
+    /// The file's own subtitles in the saved Subtitle Style (#6691): mpv draws them, so the size, colour, edge and place
+    /// chosen there reach it only as its properties. Written without waiting, so safe before the first frame.
+    /// AetherEngine's view draws them from the same style (`SubtitleStyle.aetherStyle`).
+    private func applySubtitleStyle() {
+        if let aether { return aether.setSubtitleStyle(SubtitleStyle.load().aetherStyle) }
+        guard let player else { return }
+        for property in SubtitleStyle.load().mpvProperties { player.setProperty(property.name, property.value) }
+    }
+
+    private func handle(_ event: MPVPlayer.Event) {
+        guard let player else { return }
+        switch event {
+        case .fileLoaded:
+            Diagnostics.shared.record(.info, "mpv", "file loaded ms=\(Self.ms(since: opened))")
+        case .playbackRestart:
+            buffering = false
+            if !started {
+                started = true
+                let colours = [player.string("video-params/primaries"), player.string("video-params/gamma")].compactMap { $0 }.joined(separator: " ")
+                summary = [player.string("hwdec-current") ?? "software", colours].filter { !$0.isEmpty }.joined(separator: " · ")
+                readMedia(player)
+                Diagnostics.shared.record(.info, "mpv", "first frame ms=\(Self.ms(since: opened)) codec=\(player.string("video-codec") ?? "-") "
+                    + "size=\(player.string("video-params/w") ?? "-")x\(player.string("video-params/h") ?? "-") \(summary) ao=\(player.string("current-ao") ?? "-")")
+                onFirstFrame?()
+            } else if let since = seekStarted {
+                seekStarted = nil
+                Diagnostics.shared.record(.info, "mpv", "seek done ms=\(Self.ms(since: since)) at=\(Int(position))")
+            }
+        case .property(let name, let value):
+            switch name {
+            case "pause": paused = value == 1
+            case "paused-for-cache": buffering = value == 1
+            case "duration": duration = value.map { max(0, $0) } ?? 0
+            default: break
+            }
+            if name == "pause" || name == "paused-for-cache" || name == "duration" { onStateChange?() }
+            switch name {
+            case "eof-reached":
+                // `keep-open` holds the last frame at the end instead of unloading the file.
+                if value == 1, started, !ended {
+                    ended = true
+                    Diagnostics.shared.record(.info, "mpv", "end of file at=\(Int(position))s dropped=\(player.int("frame-drop-count") ?? -1)")
+                    onEnd?()
+                }
+            default: break
+            }
+        case .text("track-list", let json):
+            let list = MPVTrack.list(json)
+            guard list != tracks else { return }
+            let first = tracks.isEmpty && !list.isEmpty
+            tracks = list
+            if started { readMedia(player) }
+            if first {
+                let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
+                Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
+                onTracks?()
+            }
+        case .text:
+            break
+        case .endFile(let reason, let error):
+            Diagnostics.shared.record(error == nil ? .info : .error, "mpv", "end reason=\(reason) error=\(error ?? "-")")
+            if let error { onFailure?(error) }
+        case .log(let level, let prefix, let text):
+            let important = level == "error" || level == "fatal" || level == "warn"
+            guard important || MPVPlayer.traces else { return }
+            Diagnostics.shared.record(important ? .warning : .debug, "mpv", "[\(prefix)] \(text)")
+        case .shutdown:
+            break
+        }
+    }
+
+    /// Reads `media` from mpv: only after the first frame, when a read can't wait on the main thread (`MPVPlayer.command`).
+    private func readMedia(_ player: MPVPlayer) {
+        var next = Media()
+        next.width = Int(player.int("video-params/w") ?? 0); next.height = Int(player.int("video-params/h") ?? 0)
+        next.frameRate = player.double("container-fps")
+        next.videoCodec = player.string("video-format")
+        next.gamma = player.string("video-params/gamma")
+        next.hardware = (player.string("hwdec-current") ?? "no") != "no"
+        next.audioCodec = player.string("audio-codec-name")
+        next.channels = player.int("audio-params/channel-count").map(Int.init)
+        next.sampleRate = player.double("audio-params/samplerate")
+        next.fileSize = player.int("file-size")
+        media = next
+    }
+
+    private static func ms(since date: Date) -> Int { Int(Date().timeIntervalSince(date) * 1000) }
+
+    // MARK: AetherEngine
+
+    private struct AetherUnavailable: LocalizedError {
+        var errorDescription: String? { "AetherEngine is not available" }
+    }
+
+    /// `start` for AetherEngine: the YXAether framework reads `source` through `AetherRemuxSource` and reports back
+    /// through `handleAether`; nothing waits on the main thread.
+    private func startAether(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+        guard let bridge = AetherEngineLoader.make() else {
+            Task { await source.close() }
+            throw AetherUnavailable()
+        }
+        let bytes = AetherRemuxSource(source)
+        aether = bridge; aetherSource = bytes
+        bridge.onEvent = { [weak self] event, detail in self?.handleAether(event, detail) }
+        bridge.setRate(speed); bridge.setVolume(volume); bridge.setMuted(muted)
+        self.speed = speed
+        bridge.setSubtitleDelay(0)
+        applySubtitleStyle()
+        styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applySubtitleStyle() }
+        }
+        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] layer, _ in
+            let fills = layer.videoGravity == .resizeAspectFill
+            Task { @MainActor in self?.aether?.setFills(fills) }
+        }
+        var options: [String: Any] = [:]
+        #if os(tvOS)
+        // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        options["matchContent"] = (windows.first(where: \.isKeyWindow) ?? windows.first)?.avDisplayManager.isDisplayCriteriaMatchingEnabled ?? false
+        #endif
+        Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s length=\(source.length)")
+        bridge.start(bytes, name: name, start: start ?? 0, options: options)
+        clock = Task { [weak self] in
+            var ticks = 0
+            while !Task.isCancelled {
+                guard let self, let bridge = self.aether else { return }
+                let fast = self.subtitleClock != nil
+                ticks += 1
+                if self.started {
+                    let time = bridge.position
+                    if time.isFinite {
+                        if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                        self.subtitleClock?(max(0, time))
+                    }
+                }
+                if !fast || ticks % 5 == 0 {
+                    let length = bridge.duration
+                    if length > 0, abs(length - self.duration) > 0.5 { self.duration = length; self.onStateChange?() }
+                    // The engine's own pauses (the end, an interruption), once it has acted on the last ask.
+                    if Date().timeIntervalSince(self.steered) > 1.5, self.paused != bridge.isPaused { self.paused = bridge.isPaused; self.onStateChange?() }
+                    let waiting = !self.started || bridge.isBuffering || self.settling(at: bridge.position, paused: bridge.isPaused)
+                    if self.buffering != waiting { self.buffering = waiting; self.onStateChange?() }
+                    // A file that neither shows a picture nor fails in 45 seconds plays in mpv instead (`fallBackFromMPV`).
+                    if !self.started, Date().timeIntervalSince(self.opened) > 45 {
+                        self.handleAether("failed", "no picture after 45 s")
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
+            }
+        }
+    }
+
+    /// Whether AetherEngine is still landing a seek: its position, read at `position`, hasn't moved on since the first
+    /// reading after the seek. The engine's own wait (`isBuffering`) spans the landing where AVPlayer shows its picture;
+    /// where it decodes the picture itself, the position stands still while the new place is read and nothing says so.
+    /// Not while paused, and never longer than 30 seconds.
+    private func settling(at position: Double, paused: Bool) -> Bool {
+        guard let landing else { return false }
+        if paused || Date().timeIntervalSince(landing.since) > 30 || !position.isFinite { self.landing = nil; return false }
+        guard let at = landing.at else { self.landing = (landing.since, position); return true }
+        if position > at + 0.3 { self.landing = nil; return false }
+        return true
+    }
+
+    private func handleAether(_ event: String, _ detail: String) {
+        guard let bridge = aether else { return }
+        switch event {
+        case "firstFrame":
+            buffering = false
+            guard !started else { return }
+            started = true
+            readMedia(bridge)
+            Diagnostics.shared.record(.info, "aether", "first frame ms=\(Self.ms(since: opened)) codec=\(media.videoCodec ?? "-") size=\(media.width)x\(media.height) \(summary)")
+            onFirstFrame?()
+            // The load's own reading of the file (codec, frame rate) can come a moment after the picture.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, let bridge = self.aether else { return }
+                self.readMedia(bridge)
+            }
+        case "tracks":
+            let list = bridge.tracks.compactMap(MPVTrack.init(aether:))
+            guard list != tracks else { return }
+            let first = tracks.isEmpty && !list.isEmpty
+            tracks = list
+            if started { readMedia(bridge) }
+            if first {
+                let described = list.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
+                Diagnostics.shared.record(.info, "aether", "tracks \(described.joined(separator: " "))")
+                onTracks?()
+            }
+        case "ended":
+            guard started, !ended else { return }
+            ended = true
+            paused = true
+            Diagnostics.shared.record(.info, "aether", "end of file at=\(Int(position))s")
+            onEnd?()
+        case "failed":
+            Diagnostics.shared.record(.error, "aether", "failed started=\(started): \(detail)")
+            onFailure?(detail)
+        case "log":
+            Diagnostics.shared.record(.warning, "aether", detail)
+        default:
+            break
+        }
+    }
+
+    /// `media` and `summary` from what AetherEngine reports.
+    private func readMedia(_ bridge: AetherBridging) {
+        let info = bridge.media
+        var next = Media()
+        next.width = info["width"] as? Int ?? 0; next.height = info["height"] as? Int ?? 0
+        next.frameRate = info["frameRate"] as? Double
+        next.videoCodec = info["videoCodec"] as? String
+        let format = info["format"] as? String ?? "sdr"
+        next.gamma = ["hdr10": "pq", "hdr10Plus": "pq", "dolbyVision": "pq", "hlg": "hlg"][format]
+        let decoder = info["decoder"] as? String
+        next.hardware = info["route"] as? String == "native" || (decoder ?? "").localizedCaseInsensitiveContains("videotoolbox")
+        next.audioCodec = info["audioCodec"] as? String
+        next.channels = (info["channels"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+        next.fileSize = aetherSource.map(\.length).flatMap { $0 > 0 ? $0 : nil }
+        media = next
+        summary = [decoder ?? (info["route"] as? String ?? ""), format].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+extension MPVTrack {
+    /// One of AetherEngine's tracks (`AetherBridging.tracks`); nil for anything but audio and subtitles.
+    init?(aether entry: [String: Any]) {
+        guard let id = entry["id"] as? Int else { return nil }
+        let kind: Kind
+        switch entry["kind"] as? String {
+        case "audio": kind = .audio
+        case "sub": kind = .sub
+        default: return nil
+        }
+        self.init(id: id, kind: kind, title: entry["title"] as? String, lang: entry["lang"] as? String,
+                  codec: entry["codec"] as? String, profile: entry["profile"] as? String, channels: entry["channels"] as? Int,
+                  isDefault: entry["default"] as? Bool ?? false, forced: entry["forced"] as? Bool ?? false,
+                  external: entry["external"] as? Bool ?? false, selected: entry["selected"] as? Bool ?? false,
+                  image: entry["image"] as? Bool ?? false)
+    }
+}
+
+/// The picture of an `MPVPlayback`.
+struct MPVSurface: View {
+    let playback: MPVPlayback
+    var body: some View { MPVLayerHost(layer: playback.layer, engineView: playback.engineView) }
+}
+
+extension MPVLayerView {
+    /// mpv's subtitle layer on the Mac and Apple TV (`vo_avfoundation`'s "mpv-osd", over the picture) takes the display
+    /// layer's size only when the video starts, but mpv draws every subtitle for the size the display layer has now.
+    /// After the view changed size (the window fitted to the picture, full screen, a drag), the new drawing was squeezed
+    /// into the old rectangle at the old corner, so a centred subtitle showed off centre and too small or too large.
+    static func fitSubtitleLayer(of displayLayer: CALayer) {
+        for layer in displayLayer.sublayers ?? [] where layer.name == "mpv-osd" { layer.frame = displayLayer.bounds }
+    }
+}
+
+#if canImport(UIKit)
+final class MPVLayerView: UIView {
+    let displayLayer: AVSampleBufferDisplayLayer
+    /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
+    let engineView: AetherHostView?
+    init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
+        displayLayer = layer
+        self.engineView = engineView
+        super.init(frame: .zero)
+        backgroundColor = .black
+        self.layer.addSublayer(layer)
+        if let engineView { addSubview(engineView) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        displayLayer.frame = bounds
+        engineView?.frame = bounds
+        MPVLayerView.fitSubtitleLayer(of: displayLayer)
+        CATransaction.commit()
+    }
+}
+
+struct MPVLayerHost: UIViewRepresentable {
+    let layer: AVSampleBufferDisplayLayer
+    var engineView: AetherHostView? = nil
+    func makeUIView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
+    func updateUIView(_ view: MPVLayerView, context: Context) {}
+}
+#else
+final class MPVLayerView: NSView {
+    let displayLayer: AVSampleBufferDisplayLayer
+    /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
+    let engineView: AetherHostView?
+    init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
+        displayLayer = layer
+        self.engineView = engineView
+        super.init(frame: .zero)
+        wantsLayer = true
+        self.layer?.backgroundColor = .black
+        self.layer?.addSublayer(layer)
+        if let engineView { addSubview(engineView) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        displayLayer.frame = bounds
+        engineView?.frame = bounds
+        MPVLayerView.fitSubtitleLayer(of: displayLayer)
+        CATransaction.commit()
+    }
+}
+
+struct MPVLayerHost: NSViewRepresentable {
+    let layer: AVSampleBufferDisplayLayer
+    var engineView: AetherHostView? = nil
+    func makeNSView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
+    func updateNSView(_ view: MPVLayerView, context: Context) {}
+}
+#endif
+
+#if os(tvOS)
+/// The item AVKit's player shows while mpv or AetherEngine plays the file on Apple TV: a clip as long as the file with
+/// neither picture nor sound, one timed-metadata entry spanning it (the engine's picture covers the player). With it,
+/// AVPlayerViewController keeps everything it does for an AVPlayer video (the transport bar, scrubbing, the info tabs
+/// and the app's menus) and `MPVStandInSync` passes what the viewer does there on to the engine.
+///
+/// No picture track, on purpose: AVKit makes the frame above the scrub bar's handle from a local file's own picture,
+/// and the black stand-in it replaced drew an empty black box there. Without one, scrubbing shows the time alone, as
+/// it does for the repackaged streams AVPlayer plays.
+final class MPVStandInItem: AVPlayerItem {
+    /// A stand-in `duration` seconds long, written to Caches.
+    static func make(duration: Double) async throws -> MPVStandInItem {
+        let clip = try await blankClip(seconds: max(1, duration))
+        return MPVStandInItem(asset: AVURLAsset(url: clip), automaticallyLoadedAssetKeys: nil)
+    }
+
+    /// The identifier of the stand-in's one metadata entry.
+    static let identifier = AVMetadataIdentifier(rawValue: "mdta/com.tvbox.yingxia.stand-in")
+
+    /// A clip `seconds` long holding one timed-metadata entry from start to end, and nothing else: a few hundred
+    /// bytes. (A one-second clip stretched in an `AVMutableComposition` plays on the Mac, but tvOS refuses the
+    /// insert, -12780.)
+    static func blankClip(seconds: Double) async throws -> URL {
+        let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("mpv-stand-in", isDirectory: true)
+        let length = CMTime(seconds: seconds, preferredTimescale: 600)
+        let url = folder.appendingPathComponent("blank-\(length.value).mov")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        // One clip at a time: the last film's goes (and the black ones made before).
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let partial = folder.appendingPathComponent("partial-\(UUID().uuidString).mov")
+        let writer = try AVAssetWriter(outputURL: partial, fileType: .mov)
+        let specification: [String: Any] = [kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier as String: identifier.rawValue,
+                                            kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType as String: kCMMetadataBaseDataType_UTF8 as String]
+        var format: CMMetadataFormatDescription?
+        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
+                                                                    metadataSpecifications: [specification] as CFArray, formatDescriptionOut: &format)
+        guard let format else { throw CocoaError(.fileWriteUnknown) }
+        let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
+        let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: input)
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        let entry = AVMutableMetadataItem()
+        entry.identifier = identifier
+        entry.dataType = kCMMetadataBaseDataType_UTF8 as String
+        entry.value = "stand-in" as NSString
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        guard adaptor.append(AVTimedMetadataGroup(items: [entry], timeRange: CMTimeRange(start: .zero, duration: length))) else {
+            throw writer.error ?? CocoaError(.fileWriteUnknown)
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: length)
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        try FileManager.default.moveItem(at: partial, to: url)
+        return url
+    }
+}
+
+/// Keeps AVKit's player and mpv together while a `MPVStandInItem` stands in for the file. mpv plays; the AVPlayer
+/// follows its position and its pauses (the transport bar shows mpv's time). What the viewer does in AVKit's player
+/// goes the other way: play, pause and speed (the player's rate), and seeks: scrubbing, the remote's skips, chapters
+/// (a jump of the stand-in's time further than the two clocks ever drift apart).
+@MainActor final class MPVStandInSync {
+    let item: MPVStandInItem
+    private weak var player: AVPlayer?
+    private let playback: MPVPlayback
+    private var rateObservation: NSKeyValueObservation?
+    private var jumpObserver: NSObjectProtocol?
+    private var clock: Task<Void, Never>?
+    /// Set while this class changes the player's rate or time itself, so its own changes don't go back to mpv.
+    private var steering = false
+    private var seeking = false
+    /// mpv's position after a seek it was told to make, until it gets there (or ten seconds pass).
+    private var awaited: (seconds: Double, since: Date)?
+
+    init(item: MPVStandInItem, player: AVPlayer, playback: MPVPlayback) {
+        self.item = item; self.player = player; self.playback = playback
+        playback.onSeek = { [weak self] seconds in self?.moved(to: seconds) }
+        rateObservation = player.observe(\.rate, options: [.new]) { [weak self] player, _ in
+            let rate = player.rate
+            MainActor.assumeIsolated { self?.rateChanged(to: rate) }
+        }
+        jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.jumped() }
+        }
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.follow()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
+    func stop() {
+        clock?.cancel(); clock = nil
+        rateObservation = nil
+        playback.onSeek = nil
+        if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
+        jumpObserver = nil
+    }
+
+    /// mpv moved by the app's own controls (Skip Intro, a resume): the stand-in goes there at once.
+    func moved(to seconds: Double) {
+        if let awaited, abs(awaited.seconds - seconds) < 0.5 { return }
+        awaited = (seconds, Date())
+        seek(to: seconds)
+    }
+
+    private func rateChanged(to rate: Float) {
+        guard !steering, playback.started else { return }
+        if rate == 0 {
+            // A pause for mpv's own waiting is the clock's, not the viewer's.
+            if !playback.paused, !playback.buffering { playback.pause() }
+        } else {
+            playback.setSpeed(rate)
+            if playback.paused { playback.play() }
+        }
+    }
+
+    private func jumped() {
+        guard !seeking, let player else { return }
+        let target = player.currentTime().seconds
+        guard target.isFinite, abs(target - playback.position) > 1.5 else { return }
+        Diagnostics.shared.record(.info, "mpv", "stand-in seek to=\(Int(target)) from=\(Int(playback.position))")
+        awaited = (target, Date())
+        playback.seek(to: target)
+    }
+
+    private func follow() {
+        guard let player, player.currentItem === item, playback.started else { return }
+        if let awaited {
+            // Until mpv has reached a seek the viewer made, the stand-in stays where it was sent.
+            if abs(playback.position - awaited.seconds) > 1.5, Date().timeIntervalSince(awaited.since) < 10 { return }
+            self.awaited = nil
+        }
+        let holds = playback.paused || playback.buffering
+        let rate: Float = holds ? 0 : max(0.1, player.defaultRate)
+        if player.rate != rate {
+            steering = true
+            player.rate = rate
+            steering = false
+        }
+        let drift = player.currentTime().seconds - playback.position
+        if !seeking, !drift.isFinite || abs(drift) > (holds ? 0.3 : 0.75) { seek(to: playback.position) }
+    }
+
+    private func seek(to seconds: Double) {
+        guard let player, seconds.isFinite else { return }
+        seeking = true
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.seeking = false }
+        }
+    }
+}
+#endif
+
+/// The Audio picker of the options menus while mpv plays: the file's tracks, named as the AVPlayer menus name them.
+struct MPVAudioPicker: View {
+    let session: PlaybackSession
+    let playback: MPVPlayback
+
+    var body: some View {
+        let tracks = playback.audioTracks, names = MPVTrack.names(tracks)
+        Picker(L10n.text("Audio"), selection: Binding(get: { playback.selectedAudio }, set: { if let id = $0 { session.chooseMPVAudio(id) } })) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in Text(names[index]).tag(Optional(track.id)) }
+        }
+        .pickerStyle(.inline)
+    }
+}
+
+/// The player's Player Engine menu (Automatic, AVPlayer, mpv, AetherEngine where it runs) on iPhone, iPad and Mac; Apple TV has the same in its
+/// transport bar's More menu. Where AetherEngine can't run, a saved AetherEngine choice shows (and plays) as mpv.
+struct PlayerEngineMenu: View {
+    let session: PlaybackSession
+    @State private var engine = PlayerEngine.chosen
+
+    var body: some View {
+        Menu {
+            Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
+                ForEach(PlayerEngine.offered, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
+    }
+}

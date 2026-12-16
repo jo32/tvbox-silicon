@@ -14,6 +14,20 @@ public enum TitleMatch {
     /// A season at the end of what was typed ("第二季", "s2", "season 2") doesn't have to be in the title.
     private static let season = try! NSRegularExpression(pattern: "(第[一二三四五六七八九十百零0-9]+[季部期]|s[0-9]+|season[0-9]+)$")
 
+    /// A bare season number at the end of a Chinese title ("喜人奇妙夜3" for the third season, #6510), dropped
+    /// the way a written-out season is. Only one or two digits after at least three characters ending in a
+    /// Chinese one: "2046" is a name, "机动搜查队404" keeps its 404, and a Latin title keeps its number
+    /// ("Frozen 2" is how the sequel is named, not a season to set aside). Takes a normalized string.
+    static func withoutBareSeasonNumber(_ normalized: String) -> String {
+        let digits = normalized.reversed().prefix { $0.isASCII && $0.isNumber }.count
+        guard (1...2).contains(digits) else { return normalized }
+        let core = normalized.dropLast(digits)
+        guard core.count >= 3, let last = core.last,
+              last.unicodeScalars.allSatisfy({ (0x3400...0x9FFF).contains($0.value) || (0xF900...0xFAFF).contains($0.value) })
+        else { return normalized }
+        return String(core)
+    }
+
     /// The title holds the keyword, or, for a keyword of three characters or more, all of its characters in order
     /// (so "机动搜查队" finds "机动搜查队404" and "机动搜查队 劇場版"). An empty keyword matches everything.
     public static func matches(title: String, keyword: String) -> Bool {
@@ -56,9 +70,9 @@ public enum TitleMatch {
             guard !full.isEmpty else { return nil }
             let range = NSRange(full.startIndex..., in: full)
             if let found = season.firstMatch(in: full, range: range), let cut = Range(found.range, in: full), cut.lowerBound != full.startIndex {
-                core = String(full[..<cut.lowerBound])
+                core = withoutBareSeasonNumber(String(full[..<cut.lowerBound]))
             } else {
-                core = full
+                core = withoutBareSeasonNumber(full)
             }
         }
 

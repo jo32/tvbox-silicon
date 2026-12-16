@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.47'
-    CURRENT_PROJECT_VERSION: '86'
+    MARKETING_VERSION: '1.8.53'
+    CURRENT_PROJECT_VERSION: '92'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -28,7 +28,8 @@ settings:
     ICLOUD_ENTITLEMENTS: ''
     # YES once the App IDs and profiles have Sign in with Apple, with an entitlements file that has it
     # (Config/AppleSignIn.entitlements or Config/iCloud-AppleSignIn.entitlements as ICLOUD_ENTITLEMENTS). Info.plist's
-    # YingxiaAppleSignIn tells the app (App/AccountStore.swift); Telegram sign-in works without it.
+    # YingxiaAppleSignIn tells the app (App/AccountStore.swift). Without it the app signs in with Apple on Apple's web page
+    # (yingxia-accounts src/appleweb.ts), and with Telegram.
     APPLE_SIGN_IN: 'NO'
     # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
@@ -59,6 +60,48 @@ targetTemplates:
         buildPhase: resources
     dependencies:
       - package: TVCore
+      # AetherEngine, the third player engine (Docs/aether-engine.md): embedded, never linked. The app loads YXAether
+      # at run time (App/AetherEngineLoader.swift); the AetherLib frameworks are its own FFmpeg.
+      # Scripts/build-apple-aether.sh makes them. AETHER=0 leaves them out (the settings below).
+      - framework: Vendor/Aether/Frameworks/YXAether.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavcodec.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavfilter.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavformat.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavutil.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibdav1d.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswresample.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswscale.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzimg.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzvbi.xcframework
+        embed: true
+        link: false
+    settings:
+      # AETHER=0, in the environment or as a build setting: an app without AetherEngine (Docs/aether-engine.md). Its
+      # frameworks stay out of the app, and NO_AETHER compiles it out of the Player Engine choices and the loader.
+      # Xcode still checks that the xcframeworks exist: with AETHER=0, Scripts/build-apple-aether.sh puts empty
+      # stand-ins there when they were never built. Unset or 1: AetherEngine is in, as always.
+      AETHER_LEFT_OUT_0: YXAether* AetherLib*
+      AETHER_CONDITION_0: NO_AETHER
+      EXCLUDED_SOURCE_FILE_NAMES: $(inherited) $(AETHER_LEFT_OUT_$(AETHER))
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(AETHER_CONDITION_$(AETHER))
     info:
       path: Config/Info-${target_name}.plist
       properties:
@@ -125,6 +168,11 @@ targets:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
         basedOnDependencyAnalysis: false
+      # Fail a release build that has no private-script key vault, so a release can never silently ship without the
+      # key (Docs/PRIVATE_SCRIPTS.md). Debug builds are unaffected; run Scripts/generate-script-vault.sh first.
+      - name: Require the private-script key vault (release builds)
+        script: 'if [ "$CONFIGURATION" = Release ]; then "$SRCROOT/Scripts/generate-script-vault.sh" --check >/dev/null || { echo "error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)" >&2; exit 1; }; fi'
+        basedOnDependencyAnalysis: false
       - name: Check the bundled Java host
         script: '"$SRCROOT/Scripts/check-java-host.sh" "$SRCROOT/build/JavaHost/host.jar" && touch "$DERIVED_FILE_DIR/java-host-checked"'
         # Declared, so the script sandbox lets it read them and it runs again only when one changes.
@@ -147,13 +195,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.tvbox.yingxia.handoff
             CFBundleURLSchemes: [yingxia]
-        # Open With: a .json, .m3u, .txt, .py or .js file opens as a subscription (#983, App/TVBoxApp.swift).
+        # Open With: a .json, .m3u, .txt, .py, .js, .yxjs or .yxpy file opens as a subscription (#983, #6840).
         # Alternate, so Yingxia is offered but never becomes the default app for these types.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Subscription File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+            LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source, com.jo32.yingxia.yxjs, com.jo32.yingxia.yxpy]
           # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM and .vob
           # are declared below for systems that don't know them.
           - CFBundleTypeName: Video or Audio File
@@ -200,6 +248,19 @@ targets:
             UTTypeConformsTo: [public.movie]
             UTTypeTagSpecification:
               public.filename-extension: [vob]
+          # A private script (.yxjs/.yxpy, Docs/PRIVATE_SCRIPTS.md) is one line of sealed text: declaring its type
+          # keeps the file pickers, Files and Finder from treating a downloaded one as unknown data and greying
+          # it out (#6840), and lets Open With offer Yingxia for it.
+          - UTTypeIdentifier: com.jo32.yingxia.yxjs
+            UTTypeDescription: Yingxia Private JavaScript Script
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [yxjs]
+          - UTTypeIdentifier: com.jo32.yingxia.yxpy
+            UTTypeDescription: Yingxia Private Python Script
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [yxpy]
         # Sparkle (App/MacUpdater.swift) picks the appcast for the package in code. Every update must be signed
         # with this key (private half: ~/.sparkle/yingxia_ed25519.key on the release Mac), and so must the appcast.
         SUPublicEDKey: GH90e0snzIFHgk1wn+91KyrD6jbOnOu7sC7GJPWdG6c=
@@ -222,6 +283,11 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
+        basedOnDependencyAnalysis: false
+      # Fail a release build that has no private-script key vault, so a release can never silently ship without the
+      # key (Docs/PRIVATE_SCRIPTS.md). Debug builds are unaffected; run Scripts/generate-script-vault.sh first.
+      - name: Require the private-script key vault (release builds)
+        script: 'if [ "$CONFIGURATION" = Release ]; then "$SRCROOT/Scripts/generate-script-vault.sh" --check >/dev/null || { echo "error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)" >&2; exit 1; }; fi'
         basedOnDependencyAnalysis: false
     platform: iOS
     sources:
@@ -315,14 +381,14 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.tvbox.yingxia.handoff
             CFBundleURLSchemes: [yingxia]
-        # The share sheet and Open In: a .json, .m3u, .txt, .py or .js file opens as a subscription (#983,
+        # The share sheet and Open In: a .json, .m3u, .txt, .py, .js, .yxjs or .yxpy file opens as a subscription (#983, #6840,
         # App/TVBoxApp.swift). Alternate, so Yingxia is offered but never becomes the default app for these types;
         # in place, so the app copies the file itself and Open In leaves no copy in Documents/Inbox.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Subscription File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source]
+            LSItemContentTypes: [public.json, public.m3u-playlist, public.plain-text, public.python-script, com.netscape.javascript-source, com.jo32.yingxia.yxjs, com.jo32.yingxia.yxpy]
           # A video or song opened with the app plays where it is (#2755, App/TVBoxApp.swift); MKV, WebM, AVCHD's
           # .m2ts/.mts (#3847), .iso and .vob are declared below, as iOS doesn't know them.
           - CFBundleTypeName: Video or Audio File
@@ -383,6 +449,19 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [iso]
               public.mime-type: [application/x-iso9660-image]
+          # A private script (.yxjs/.yxpy, Docs/PRIVATE_SCRIPTS.md) is one line of sealed text: declaring its type
+          # keeps the file pickers, Files and Finder from treating a downloaded one as unknown data and greying
+          # it out (#6840), and lets Open With offer Yingxia for it.
+          - UTTypeIdentifier: com.jo32.yingxia.yxjs
+            UTTypeDescription: Yingxia Private JavaScript Script
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [yxjs]
+          - UTTypeIdentifier: com.jo32.yingxia.yxpy
+            UTTypeDescription: Yingxia Private Python Script
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [yxpy]
         LSSupportsOpeningDocumentsInPlace: true
         # The App Group shared with the widgets (Sources/WidgetData/WidgetStorage.swift).
         YingxiaAppGroup: $(YINGXIA_APP_GROUP)
@@ -394,6 +473,11 @@ targets:
     preBuildScripts:
       - name: Embed Dandanplay API configuration
         script: '"$SRCROOT/Scripts/embed-dandanplay-config.py"'
+        basedOnDependencyAnalysis: false
+      # Fail a release build that has no private-script key vault, so a release can never silently ship without the
+      # key (Docs/PRIVATE_SCRIPTS.md). Debug builds are unaffected; run Scripts/generate-script-vault.sh first.
+      - name: Require the private-script key vault (release builds)
+        script: 'if [ "$CONFIGURATION" = Release ]; then "$SRCROOT/Scripts/generate-script-vault.sh" --check >/dev/null || { echo "error: this Release build has no private-script key vault; run Scripts/generate-script-vault.sh before xcodebuild (see Docs/PRIVATE_SCRIPTS.md)" >&2; exit 1; }; fi'
         basedOnDependencyAnalysis: false
     platform: tvOS
     sources:

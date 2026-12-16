@@ -606,6 +606,14 @@ struct WatchNowTVCategoryRail: View {
                     } else if let poster = entry.context.poster {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
                     } else { nil }
+                    #elseif os(macOS)
+                    // The Mac's Watch Now hero is wide like Apple TV's: TMDB's landscape backdrop when there is one, so
+                    // the carousel shows the whole picture (#6795); else the title's own cover (`macCover`).
+                    let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
+                        await DiscoverPainter.shared.paint(backdrop)
+                    } else {
+                        await Self.macCover(details: details, context: entry.context)
+                    }
                     #else
                     // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
                     // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.
@@ -627,6 +635,20 @@ struct WatchNowTVCategoryRail: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// The Mac hero without a TMDB backdrop: the title's own cover when it is landscape (a Bilibili video's, a source's
+    /// thumbnail, what Continue Watching shows), else TMDB's poster, else the own cover whatever its shape, all sharp
+    /// as before #6799. The soft poster that change used blurred a landscape cover into a bare gradient.
+    private nonisolated static func macCover(details: TMDBMatch.Details?, context: PlaybackHistoryContext) async -> DiscoverPaint? {
+        let own: DiscoverPaint? = if let poster = context.poster {
+            await DiscoverPainter.shared.paint(poster, headers: context.posterHeaders ?? [:])
+        } else { nil }
+        if let own, own.image.width > own.image.height { return own }
+        if let poster = details?.heroPoster ?? details?.poster, let paint = await DiscoverPainter.shared.paint(poster) { return paint }
+        return own
+    }
+    #endif
 
     #if os(iOS)
     private nonisolated static let portraitHero = true
@@ -658,9 +680,9 @@ struct WatchNowTVCategoryRail: View {
 
     static func key(category: String, client: CatalogClient) -> String { "\(client.origin)|\(client.site.key)|\(category)" }
 
-    func load(category: String, client: CatalogClient) {
+    func load(category: String, client: CatalogClient, force: Bool = false) {
         let key = Self.key(category: category, client: client)
-        if let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
+        if !force, let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
         guard loading.insert(key).inserted else { return }
         Task {
             defer { loading.remove(key) }

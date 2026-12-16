@@ -1,8 +1,13 @@
 import SwiftUI
 import TVCore
+#if os(macOS)
+import ImageIO
+#endif
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
+    /// `rss` is no longer a section of its own: RSS lives on the Sources page (Sources › RSS). The case stays so saved tab
+    /// orders, launch pages, the assistant's "rss" page and QA's `-qaSection rss` still read; each leads to Sources › RSS.
+    case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
@@ -26,6 +31,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .music: "music.note"
         case .manga: "book.fill"
         case .novels: "text.book.closed.fill"
+        case .rss: "dot.radiowaves.up.forward"
         case .sites: "square.grid.2x2.fill"
         case .files: "folder.fill"
         case .favorites: "heart.fill"
@@ -82,15 +88,14 @@ struct RootView: View {
     @Namespace private var nowPlayingZoom
     #endif
     #if os(macOS)
-    /// Pushed pages in the detail column, one stack per section, so going back to a section keeps its place.
-    private var detailPath: Binding<NavigationPath> {
-        Binding(get: { sectionPaths.path(for: store.section).path },
-                set: { sectionPaths.path(for: store.section).path = $0 })
-    }
+    /// The detail column's stack is State SwiftUI owns: a Binding over a plain class doesn't invalidate
+    /// the view when the path changes from outside, which left the old page on screen after a swipe
+    /// until a section switch (#1132). `sectionPaths` archives each section's path when the viewer leaves.
+    @State private var detailPath = NavigationPath()
     /// One page back in the section on screen, for `MacSwipeBack`.
     private func swipeBack() {
-        let stack = sectionPaths.path(for: store.section)
-        if !stack.path.isEmpty { stack.path.removeLast() }
+        guard !detailPath.isEmpty else { return }
+        detailPath.removeLast()
     }
     @State private var nowPlayingShown = false
     @State private var hidesToolbar = false
@@ -138,6 +143,7 @@ struct RootView: View {
     /// A message from the website waits while a video plays or another alert or sheet is up.
     private var messageWaits: Bool {
         var busy = store.playing != nil || store.error != nil || updates.sheet != nil || updates.message != nil || PluginSignIn.shared.prompt != nil
+            || DriveAccessPrompt.shared.request != nil
         #if os(tvOS)
         busy = busy || store.music.presentsPlayer
         #endif
@@ -149,34 +155,36 @@ struct RootView: View {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
-                MacSidebar(reselect: { sectionPaths.path(for: store.section).path = NavigationPath() })
+                MacSidebar(reselect: { detailPath = NavigationPath() })
                     .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
                 // The stack stays put across sections. Rebuilding it resets the sidebar column, so a
                 // section change collapsed the sidebar while the new page was still a placeholder.
-                NavigationStack(path: detailPath) { content(store.section).musicBar().routeDestinations() }
-                    .environment(\.openRoute, RouteOpener { sectionPaths.path(for: store.section).path.append($0) })
+                NavigationStack(path: $detailPath) { content(store.section).musicBar().routeDestinations() }
+                    .environment(\.openRoute, RouteOpener { detailPath.append($0) })
                     // A page the assistant opened, for the section on screen.
-                    .agentPages(accepts: { $0 == store.section }) { sectionPaths.path(for: store.section).path.append($0) }
+                    .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
                     .overlay { ThemedTitleBand() }
                     // A two-finger swipe right goes back a page, as in Safari (#1132): the stack has no
                     // such gesture of its own on the Mac. Not while a video or Now Playing is up, where
                     // a sideways swipe scrubs instead.
                     .background {
-                        MacSwipeBack(enabled: !detailPath.wrappedValue.isEmpty && store.playing == nil
-                                        && !(store.music.presentsPlayer && store.music.track != nil),
+                        MacSwipeBack(isEnabled: { !detailPath.isEmpty && store.playing == nil
+                                                    && !(store.music.presentsPlayer && store.music.track != nil) },
                                      goBack: swipeBack)
                     }
             }
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
             // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
             .assistantHost()
-            .onChange(of: store.section) {
+            .onChange(of: store.section) { oldSection, newSection in
+                // Each section keeps its own stack: archive the one on screen and restore the new one.
+                sectionPaths.path(for: oldSection).path = detailPath
+                detailPath = sectionPaths.path(for: newSection).path
                 // Editing ends first. Send Feedback puts the cursor in its message, and on macOS 15 its page stayed over the
                 // section picked in the sidebar, which showed only after Back (#3692; macOS 26 pops it either way).
                 NSApp.keyWindow?.makeFirstResponder(nil)
-                // Each section keeps its own stack now, so switching sections no longer clears it.
             }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
@@ -230,11 +238,13 @@ struct RootView: View {
         .alert(L10n.text("Unable to Complete"), isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button(L10n.text("OK"), role: .cancel) { store.error = nil }
         } message: { Text(store.error ?? "") }
+        // A source's first read of a drive sign-in: may its subscription use it?
+        .driveAccessDialog()
         #if os(iOS)
         // Now Playing covers this on iPhone and iPad, so it asks while it is open.
-        .musicPlaylistPrompts(active: !store.music.presentsPlayer)
+        .musicPlaylistPrompts(active: !store.music.presentsPlayer).modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer, bottomPadding: 96))
         #else
-        .musicPlaylistPrompts()
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer))
         #endif
     }
 
@@ -570,6 +580,7 @@ struct SectionPage: View {
         case .music: MusicView()
         case .manga: MangaView()
         case .novels: NovelView()
+        case .rss: FeedView()
         case .sites: SourcesLibraryView()
         case .files: CloudFilesView()
         case .favorites: FavoritesView()
@@ -668,6 +679,10 @@ private struct MacSidebar: View {
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
+        #if DEBUG
+        // QA: `-qaAllSections 1` lists every section the sidebar can show (Cloud Files is never listed), for screenshots.
+        if UserDefaults.standard.bool(forKey: "qaAllSections") { return groups.map { (title: $0.title, items: $0.items.filter { $0 != .files }) } }
+        #endif
         return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
     }
 
@@ -725,8 +740,7 @@ private struct SidebarRow: View {
         let themed = ColorThemes.shared.tintsChrome
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: section.icon)
-                    .font(.system(size: 13, weight: .semibold))
+                SidebarIcon(section: section, hovering: hovering)
                     .foregroundStyle(decor.map { AnyShapeStyle($0) } ?? (themed ? AnyShapeStyle(Brand.accent.opacity(selected ? 1 : 0.8))
                                      : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
                     .frame(width: 20)
@@ -761,6 +775,152 @@ private struct SidebarRow: View {
         .accessibilityValue(switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
     }
 }
+
+extension AppSection {
+    /// The Mac sidebar's Kubai line icon (owner, 12-14), `s-<name>` in Config/macOS/Assets.xcassets/SidebarMotion. Only
+    /// the Mac sidebar uses these; the tabs on the other platforms keep `icon`.
+    fileprivate var sidebarKubai: String? {
+        switch self {
+        case .home: "rectangle-horizontal-play"
+        case .discover: "compass"
+        case .search: "search"
+        case .live: "live"
+        case .music: "music"
+        case .manga: "book-open"
+        case .novels: "book-text"
+        case .rss: "rss"
+        case .sites: "layout-grid"
+        case .files: "folder"
+        case .favorites: "heart"
+        case .downloads: "circle-arrow-down"
+        case .history: "history"
+        case .settings: "sliders"
+        case .incognito: "eye-off"
+        case .messages, .more, .nowPlaying: nil
+        }
+    }
+}
+
+/// A sidebar row's icon: a Kubai line icon that plays its own Kubai motion (the one icons.kubai.design plays on hover)
+/// when the pointer comes onto the row, selected or not, in a key window or not. Most motions play once and settle back
+/// to rest; Live TV's and RSS's light up in a loop while the pointer stays and finish the round they are in when it
+/// leaves. With Reduce Motion on, the icon stays still.
+///
+/// The icons are pictures rendered from the `kubai-icons` line set (stroke 1.5, as the menus' `m-` symbols) at 1x and
+/// 2x, drawn as templates so they take the row's tint. At rest the row draws the still `s-<name>` (frame 0); while the
+/// motion plays, a `TimelineView` on the display's refresh draws the frames of `s-<name>-motion1x`/`2x`
+/// (60 fps, side by side in one grey + alpha strip) in the same 28-point square, so nothing jumps or moves, and nothing
+/// ticks once it has stopped. A custom symbol at rest was tried: on a 1x display it is snapped to whole pixels and the
+/// first frame landed half a pixel off it.
+private struct SidebarIcon: View {
+    let section: AppSection
+    let hovering: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    /// When the motion started; nil at rest.
+    @State private var start: Date?
+    /// The pointer is on the row: a looping motion keeps going while it is.
+    @State private var held = false
+
+    var body: some View {
+        Group {
+            if let name = section.sidebarKubai {
+                if let qa = Self.qaFrame, let motion = SidebarMotion.named(name, scale: displayScale) {
+                    frame(motion.frames[min(qa, motion.frames.count - 1)])
+                } else {
+                    Image("s-" + name).renderingMode(.template)
+                        .frame(width: SidebarMotion.side, height: SidebarMotion.side)
+                        .opacity(start == nil ? 1 : 0)
+                        .overlay {
+                            if let start, let motion = SidebarMotion.named(name, scale: displayScale) {
+                                // The frames are 60 fps: a faster display (120 Hz, 144 Hz) would draw each one again.
+                                TimelineView(.animation(minimumInterval: 1 / SidebarMotion.fps)) { context in
+                                    frame(motion.frame(at: context.date.timeIntervalSince(start)))
+                                }
+                            }
+                        }
+                }
+            } else {
+                Image(systemName: section.icon).font(.system(size: 13, weight: .semibold))
+            }
+        }
+        // Laid out as a 13-point symbol was; the 28-point square spills over it so a motion has room to move.
+        .frame(width: 18, height: 18)
+        // The row's hover fade must not cross-fade the still and the frames.
+        .transaction { $0.animation = nil }
+        .accessibilityHidden(true)
+        .onChange(of: hovering) { _, on in
+            held = on
+            guard on, !reduceMotion, let name = section.sidebarKubai, let motion = SidebarMotion.named(name, scale: displayScale)
+            else { return }
+            // A loop already going carries on; a one-shot motion starts again from the top, as on the website.
+            if start == nil || !motion.loops { start = .now }
+        }
+        .onChange(of: reduceMotion) { _, on in if on { start = nil } }
+        .task(id: start) {
+            guard let start, let name = section.sidebarKubai, let motion = SidebarMotion.named(name, scale: displayScale) else { return }
+            // Back to the still when the motion ends: once, or at the end of the round the pointer left in.
+            repeat {
+                let elapsed = Date.now.timeIntervalSince(start)
+                let end = (elapsed / motion.duration).rounded(.down) * motion.duration + motion.duration
+                try? await Task.sleep(for: .seconds(end - elapsed))
+                if Task.isCancelled { return }
+            } while motion.loops && held
+            self.start = nil
+        }
+    }
+
+    private func frame(_ image: CGImage) -> some View {
+        Image(decorative: image, scale: displayScale >= 2 ? 2 : 1).renderingMode(.template)
+            .frame(width: SidebarMotion.side, height: SidebarMotion.side)
+            .allowsHitTesting(false)
+    }
+
+    /// QA (Debug): `-qaSidebarIconFrame N` holds every icon on frame N of its motion, for screenshots of the frames.
+    private static let qaFrame: Int? = {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "qaSidebarIconFrame").flatMap(Int.init)
+        #else
+        return nil
+        #endif
+    }()
+}
+
+/// One icon's motion frames at one scale, cut from its strip on the first hover and kept for the session (about
+/// 0.3 MB for a 2x strip).
+@MainActor
+private final class SidebarMotion {
+    static let fps = 60.0
+    /// The square the icon and its frames are drawn in, in points: the 17.5-point icon and room to move past it.
+    static let side: CGFloat = 28
+    private static var cache: [String: SidebarMotion] = [:]
+    let frames: [CGImage]
+    let loops: Bool
+    var duration: Double { Double(frames.count) / Self.fps }
+
+    private init?(asset: String, loops: Bool) {
+        guard let data = NSDataAsset(name: asset)?.data,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let strip = CGImageSourceCreateImageAtIndex(source, 0, nil), strip.height > 0 else { return nil }
+        let side = strip.height
+        frames = (0..<strip.width / side).compactMap { strip.cropping(to: CGRect(x: $0 * side, y: 0, width: side, height: side)) }
+        guard !frames.isEmpty else { return nil }
+        self.loops = loops
+    }
+
+    static func named(_ name: String, scale: CGFloat) -> SidebarMotion? {
+        let asset = "s-\(name)-motion\(scale >= 2 ? 2 : 1)x"
+        if let known = cache[asset] { return known }
+        let motion = SidebarMotion(asset: asset, loops: name == "live" || name == "rss")
+        cache[asset] = motion
+        return motion
+    }
+
+    func frame(at elapsed: TimeInterval) -> CGImage {
+        let index = max(0, Int(elapsed * Self.fps))
+        return frames[loops ? index % frames.count : min(index, frames.count - 1)]
+    }
+}
 #endif
 
 struct SidebarStatus: View {
@@ -792,7 +952,8 @@ struct SidebarStatus: View {
 /// recorded in a stack's path, so they survive clearing it; inside NavigationSplitView that left a
 /// detail page covering the newly selected sidebar section.
 struct Route: Hashable, @unchecked Sendable {
-    private let id = UUID()
+    /// The page's place on its stack: the same while it stays pushed, however often SwiftUI builds it (`routePage`).
+    let id = UUID()
     let build: @MainActor () -> AnyView
     static func == (lhs: Route, rhs: Route) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -830,6 +991,8 @@ extension EnvironmentValues {
     /// Pushes a page onto the enclosing stack's path. A page opened with `navigationDestination(item:)` is not on the
     /// path, so a `RouteLink` on it pushed underneath it: the new page only showed after Back.
     @Entry var openRoute: RouteOpener? = nil
+    /// The pushed page's route (`Route.id`), for a page to find again what it had loaded when it is built anew.
+    @Entry var routePage: UUID? = nil
 }
 
 /// A tab's stack. Its path is owned by RootView's `SectionPaths`, not by this view's `@State`: `TabView`
@@ -888,7 +1051,7 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build().assistantPushedPage().blendingTabBar() }
+        navigationDestination(for: Route.self) { $0.build().environment(\.routePage, $0.id).assistantPushedPage().blendingTabBar() }
         #endif
     }
 }
@@ -900,9 +1063,11 @@ private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.navigationDestination(for: Route.self) { $0.build().musicBar().environment(\.openRoute, openRoute).assistantPushedPage() }
+        content.navigationDestination(for: Route.self) {
+            $0.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage()
+        }
         #else
-        content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute) }
+        content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute).environment(\.routePage, $0.id) }
         #endif
     }
 }
@@ -915,76 +1080,111 @@ private struct MacRouteDestinations: ViewModifier {
 /// are watched, not taken from the page: a gesture that starts up and down still scrolls, and one over
 /// a sideways strip or a text field is still theirs. `SwipeBackTracker` decides when a swipe counts.
 private struct MacSwipeBack: NSViewRepresentable {
-    var enabled: Bool
+    var isEnabled: () -> Bool
     var goBack: () -> Void
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.enabled = enabled
-        view.goBack = goBack
+    // The monitor belongs to the app, not to this view: when SwiftUI took the background view out of its window
+    // during navigation, the monitor went with it. The view still marks the area a swipe counts in (the detail
+    // column, not the sidebar) and the window it belongs to; it only hands the controller the current page's
+    // closures.
+    func makeNSView(context: Context) -> AreaView {
+        let view = AreaView()
+        MacSwipeBackController.shared.update(area: view, isEnabled: isEnabled, goBack: goBack)
         return view
     }
 
-    func updateNSView(_ view: MonitorView, context: Context) {
-        view.enabled = enabled
-        view.goBack = goBack
+    func updateNSView(_ view: AreaView, context: Context) {
+        MacSwipeBackController.shared.update(area: view, isEnabled: isEnabled, goBack: goBack)
     }
 
-    final class MonitorView: NSView {
-        var enabled = false
-        var goBack: () -> Void = {}
-        private var monitor: Any?
-        private var tracker = SwipeBackTracker()
-
+    final class AreaView: NSView {
         // The page above takes every click; this view only sizes the area a swipe counts in.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if window == nil {
-                if let monitor { NSEvent.removeMonitor(monitor) }
-                monitor = nil
-            } else if monitor == nil {
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                    self?.handle(event) ?? event
-                }
-            }
+            MacSwipeBackController.shared.remember(self)
         }
-
-        private func handle(_ event: NSEvent) -> NSEvent? {
-            // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
-            // a modifier makes it a zoom or the like, which stays the page's.
-            guard enabled, event.window === window, event.hasPreciseScrollingDeltas,
-                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
-                  bounds.contains(convert(event.locationInWindow, from: nil)),
-                  !belongsToPage(event)
-            else { return event }
-            switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                                 directionInverted: event.isDirectionInvertedFromDevice,
-                                 starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                                 momentum: !event.momentumPhase.isEmpty) {
-            case .ignore:
-                return event
-            case .sideways:
-                return nil
-            case .back:
-                goBack()
-                return nil
-            }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            MacSwipeBackController.shared.remember(self)
         }
+    }
+}
 
-        /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.
-        /// The page's own scroll view only scrolls up and down, so it does not count.
-        private func belongsToPage(_ event: NSEvent) -> Bool {
-            var view = window?.contentView?.hitTest(event.locationInWindow)
-            while let current = view {
-                if current is NSTextField || current is NSTextView { return true }
-                if let scroll = current as? NSScrollView, let document = scroll.documentView,
-                   document.frame.width > scroll.contentView.bounds.width + 1 { return true }
-                view = current.superview
-            }
+@MainActor private final class MacSwipeBackController {
+    static let shared = MacSwipeBackController()
+
+    private var area: NSView?
+    /// The window and the detail column's frame in it, as last seen while the area was in its window. SwiftUI takes
+    /// the area out of its window while navigating (#6075); a swipe then still counts only in that window's detail
+    /// column, not over the sidebar or in another window that became main (a sign-in page, a plugin window).
+    private weak var window: NSWindow?
+    private var frame: NSRect = .zero
+    private var isEnabled: () -> Bool = { false }
+    private var goBack: () -> Void = {}
+    private var monitor: Any?
+    private var tracker = SwipeBackTracker()
+
+    func update(area: NSView, isEnabled: @escaping () -> Bool, goBack: @escaping () -> Void) {
+        self.area = area
+        self.isEnabled = isEnabled
+        self.goBack = goBack
+        guard monitor == nil else { return }
+        // Local monitors run on the main thread; the event only passes through, so it need not be Sendable.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            nonisolated(unsafe) let event = event
+            let passes = MainActor.assumeIsolated { MacSwipeBackController.shared.passes(event) }
+            return passes ? event : nil
+        }
+    }
+
+    /// Whether the event goes on to the page; a swipe this takes (back, or sideways while it decides) does not.
+    private func passes(_ event: NSEvent) -> Bool {
+        // SwiftUI takes the background view out of its window while navigating. It is held strongly, and its window
+        // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
+        // swipe pass through.
+        if let area { remember(area) }
+        // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
+        // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
+        guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              frame.contains(event.locationInWindow),
+              !belongsToPage(event, in: window)
+        else { return true }
+        switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                             directionInverted: event.isDirectionInvertedFromDevice,
+                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
+                             momentum: !event.momentumPhase.isEmpty) {
+        case .ignore:
+            return true
+        case .sideways:
+            return false
+        case .back:
+            goBack()
             return false
         }
+    }
+
+    /// The area's window and frame, while it is in one. Also when it joins a window or changes size, not only on a
+    /// scroll event: a folder opened before any scroll took the area out of its window with nothing remembered, so
+    /// every swipe on the page it opened passed through (#6075, from 1.8.52).
+    func remember(_ view: NSView) {
+        guard view === area, let attached = view.window else { return }
+        window = attached
+        frame = view.convert(view.bounds, to: nil)
+    }
+
+    /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.
+    /// The page's own scroll view only scrolls up and down, so it does not count.
+    private func belongsToPage(_ event: NSEvent, in window: NSWindow) -> Bool {
+        var view = window.contentView?.hitTest(event.locationInWindow)
+        while let current = view {
+            if current is NSTextField || current is NSTextView { return true }
+            if let scroll = current as? NSScrollView, let document = scroll.documentView,
+               document.frame.width > scroll.contentView.bounds.width + 1 { return true }
+            view = current.superview
+        }
+        return false
     }
 }
 #endif
@@ -1032,7 +1232,9 @@ enum IPadTopBar {
 
     @available(iOS 18, *)
     static func customization(_ stored: String, order: [String]) -> TabViewCustomization {
-        guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)), saved.order == order else { return TabViewCustomization() }
+        // An order saved while RSS was a section of its own still matches without it: RSS moved into Sources.
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)),
+              saved.order.filter({ $0 != AppSection.rss.rawValue }) == order else { return TabViewCustomization() }
         return saved.customization
     }
 

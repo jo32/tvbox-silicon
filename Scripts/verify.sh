@@ -44,9 +44,16 @@ if [[ -n "${VERIFY_STARTED:-}" ]]; then : > "$VERIFY_STARTED"; fi
 mkdir -p build
 Scripts/build-apple-ffmpeg.sh
 Scripts/build-apple-libass.sh
+Scripts/build-apple-sherpa-onnx.sh
+Scripts/build-apple-mpv.sh
+Scripts/build-apple-aether.sh
 
 # The three app builds run side by side, each with its own DerivedData. Run deadline-sensitive tests afterward
 # so compilation does not starve their local servers and trigger retries or timeouts.
+# AETHER=0 builds the apps without AetherEngine (Docs/aether-engine.md), in their own DerivedData: Xcode leaves
+# frameworks an earlier build embedded in the app.
+verify=build/Verify
+[ "${AETHER:-1}" = 0 ] && verify=build/Verify-noaether
 builds=()
 stop_builds() {
   for build in "${builds[@]+"${builds[@]}"}"; do kill "${build%%|*}" 2>/dev/null || true; done
@@ -55,7 +62,7 @@ trap stop_builds EXIT
 for entry in 'macOS|platform=macOS|mac' 'iOS|generic/platform=iOS|ios' 'tvOS|generic/platform=tvOS|tv'; do
   IFS='|' read -r platform destination folder <<< "$entry"
   xcodebuild -project TVBox.xcodeproj -scheme "TVBox-$platform" \
-    -destination "$destination" -derivedDataPath "build/Verify-$folder" \
+    -destination "$destination" -derivedDataPath "$verify-$folder" \
     CODE_SIGNING_ALLOWED=NO build > "build/verify-$folder.log" 2>&1 &
   builds+=("$!|$platform|$folder")
 done
@@ -73,6 +80,10 @@ for build in "${builds[@]}"; do
 done
 builds=()
 if (( failed )); then exit "$failed"; fi
+# AetherEngine's frameworks in each app (none with AETHER=0), as the App Store will want them.
+Scripts/check-aether-frameworks.sh "$verify-mac/Build/Products/Debug/TVBox-macOS.app"
+Scripts/check-aether-frameworks.sh "$verify-ios/Build/Products/Debug-iphoneos/TVBox-iOS.app"
+Scripts/check-aether-frameworks.sh "$verify-tv/Build/Products/Debug-appletvos/TVBox-tvOS.app"
 
 swift test --no-parallel
 Scripts/test-apple-runtime-bridge.sh

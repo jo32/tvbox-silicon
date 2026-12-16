@@ -24,6 +24,8 @@ struct NovelTypeStyle: Hashable {
     var paragraphSpacing: Double = Self.standardParagraphSpacing
     /// The script the chapters were converted to (#1007): not used in setting the text, but a change sets the pages again.
     var script: NovelScript = .original
+    /// Quoted dialogue highlighting: carried in the style so a change rebuilds every chapter's pages.
+    var dialogue: NovelDialogueHighlight.Style = .current
 
     static let standardParagraphSpacing = 0.4
 
@@ -33,7 +35,10 @@ struct NovelTypeStyle: Hashable {
     /// A chapter as attributed text: a chapter opening set as books print it ("第一章" small and spaced above the
     /// title, centred, a short rule under it, with air above), then the paragraphs, justified, each first line
     /// indented two characters, on a fixed line pitch so every page has the same rhythm.
-    func text(_ content: NovelContent) -> NSAttributedString {
+    /// `decoded` gives an imported illustration, already decoded, by its file name, and `fit` the room one picture may
+    /// take: a page's column, so a tall picture is scaled down to fit one page (#6931). Source books have no
+    /// pictures, so the defaults keep every other caller unchanged.
+    func text(_ content: NovelContent, decoded: ((String) -> CGImage?)? = nil, fit: CGSize? = nil) -> NSAttributedString {
         let body = bodyFont()
         let color = NovelPlatformColor(text)
         let result = NSMutableAttributedString()
@@ -83,11 +88,93 @@ struct NovelTypeStyle: Hashable {
         paragraph.maximumLineHeight = line
         paragraph.paragraphSpacing = fontSize * paragraphSpacing
         paragraph.hyphenationFactor = 0.8
-        result.append(NSAttributedString(string: Self.paragraphs(content).joined(separator: "\n"), attributes: [
+        let bodyStart = result.length
+        let bodyAttributes: [NSAttributedString.Key: Any] = [
             .font: body, .foregroundColor: color, .paragraphStyle: paragraph,
             .baselineOffset: (line - body.lineHeightValue) / 2,
-        ]))
+        ]
+        // Build the body paragraph by paragraph. An illustration marker becomes an attachment with the same
+        // single-character length, so every offset used for bookmarks and read-aloud stays aligned with the
+        // scroll layout. Images are drawn centred, capped at the column width and capped in height to a screen.
+        var imageIndex = 0
+        let paragraphs = Self.paragraphs(content)
+        for (offset, item) in paragraphs.enumerated() {
+            if offset > 0 { result.append(NSAttributedString(string: "\n", attributes: bodyAttributes)) }
+            if NovelContent.isImageMarker(item), let images = content.images, imageIndex < images.count {
+                let image = images[imageIndex]
+                imageIndex += 1
+                // Inside the column with a line's room to spare, so the picture always fits one page.
+                let room = fit.map { CGSize(width: max(1, $0.width - 2), height: max(fontSize * 2, $0.height * 0.92 - fontSize * 2)) }
+                    ?? CGSize(width: fontSize * 24, height: fontSize * 24 * 1.6)
+                if let picture = decoded?(image.file), let attachment = Self.imageAttachment(picture, fit: room) {
+                    let centred = NSMutableParagraphStyle()
+                    centred.alignment = .center
+                    centred.lineBreakMode = .byWordWrapping
+                    let drawn = NSMutableAttributedString(attachment: attachment)
+                    drawn.addAttributes([.paragraphStyle: centred, .font: body], range: NSRange(location: 0, length: 1))
+                    result.append(drawn)
+                    continue
+                }
+                // No bytes to draw: keep the single marker character so offsets still match the scroll layout.
+                let centred = NSMutableParagraphStyle()
+                centred.alignment = .center
+                result.append(NSAttributedString(string: item, attributes: [
+                    .font: body, .foregroundColor: color.withAlphaComponent(0.4), .paragraphStyle: centred,
+                ]))
+                continue
+            }
+            result.append(NSAttributedString(string: item, attributes: bodyAttributes))
+        }
+        if dialogue.enabled {
+            Self.highlightDialogue(in: result, from: bodyStart, style: dialogue)
+        }
         return result
+    }
+
+    /// One imported illustration, already decoded, as a TextKit attachment scaled down to fit `fit`.
+    static func imageAttachment(_ picture: CGImage, fit: CGSize) -> NSTextAttachment? {
+        let size = CGSize(width: picture.width, height: picture.height)
+        guard size.width > 0, size.height > 0 else { return nil }
+        #if os(macOS)
+        let image = NSImage(cgImage: picture, size: size)
+        #else
+        let image = UIImage(cgImage: picture)
+        #endif
+        let scale = min(1, fit.width / size.width, fit.height / size.height)
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        attachment.bounds = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        return attachment
+    }
+
+    /// Colours quoted dialogue without touching the text or its paragraph layout: only `.foregroundColor` is set,
+    /// over the exact character ranges the detector returns. Both paged and scroll readers share the rule and palette.
+    static func highlightDialogue(in text: NSMutableAttributedString, from start: Int,
+                                  style: NovelDialogueHighlight.Style) {
+        // Ranges are found in the text after `start` (the body, not the heading before it) and shifted back by it.
+        let whole = text.string as NSString
+        guard start >= 0, start < whole.length else { return }
+        let body = whole.substring(from: start) as NSString
+        for range in NovelDialogueHighlight.ranges(in: body) {
+            let local = NSRange(location: start + range.location, length: range.length)
+            switch style.mode {
+            case .single:
+                if let c = NovelDialogueHighlight.color(at: 0, palette: style.colors) {
+                    text.addAttribute(.foregroundColor, value: NovelPlatformColor(red: c.r, green: c.g, blue: c.b, alpha: 1), range: local)
+                }
+            case .gradient:
+                // One colour per character keeps the gradient tight to the dialogue without touching its glyphs.
+                let count = max(1, range.length)
+                for k in 0..<count {
+                    let fraction = count == 1 ? 0 : Double(k) / Double(count - 1)
+                    if let c = NovelDialogueHighlight.color(at: fraction, palette: style.colors) {
+                        text.addAttribute(.foregroundColor,
+                                          value: NovelPlatformColor(red: c.r, green: c.g, blue: c.b, alpha: 1),
+                                          range: NSRange(location: local.location + k, length: 1))
+                    }
+                }
+            }
+        }
     }
 
     private static let rule = "\u{2014}\u{2014}"
@@ -339,12 +426,56 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
     }
     func hasColumn(_ index: Int) -> Bool { containers.indices.contains(index) }
 
-    /// Draws one column with its top-left corner at `origin`, in a flipped context.
-    func draw(column index: Int, at origin: CGPoint) {
+    /// Draws one column with its top-left corner at `origin`, in a flipped context, with the sentence being read
+    /// aloud (`highlight`, characters of the chapter's set text) marked behind the type.
+    func draw(column index: Int, at origin: CGPoint, highlight: NSRange? = nil, color: NovelPlatformColor? = nil) {
         guard containers.indices.contains(index) else { return }
         let range = manager.glyphRange(for: containers[index])
         manager.drawBackground(forGlyphRange: range, at: origin)
+        if let highlight, let color { drawHighlight(highlight, column: index, at: origin, color: color) }
         manager.drawGlyphs(forGlyphRange: range, at: origin)
+    }
+
+    /// One rounded band per line behind `characters` where they fall in the column, as tall as the type (not the whole
+    /// line pitch, which would run the bands of two lines together).
+    private func drawHighlight(_ characters: NSRange, column index: Int, at origin: CGPoint, color: NovelPlatformColor) {
+        let container = containers[index]
+        let glyphs = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        let shown = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
+        guard shown.length > 0 else { return }
+        color.setFill()
+        manager.enumerateLineFragments(forGlyphRange: shown) { rect, _, lineContainer, lineGlyphs, _ in
+            guard lineContainer === container else { return }
+            let part = NSIntersectionRange(lineGlyphs, shown)
+            guard part.length > 0 else { return }
+            let box = self.manager.boundingRect(forGlyphRange: part, in: container)
+            let character = self.manager.characterIndexForGlyph(at: part.location)
+            let size = (self.storage.attribute(.font, at: character, effectiveRange: nil) as? NovelPlatformFont)?.pointSize ?? 17
+            let style = self.storage.attribute(.paragraphStyle, at: character, effectiveRange: nil) as? NSParagraphStyle
+            // Lines have a fixed pitch with the type centred in it (`NovelTypeStyle.text`); the last line of a
+            // paragraph is taller by the paragraph's spacing, below the type.
+            let pitch = (style?.maximumLineHeight ?? 0) > 0 ? style!.maximumLineHeight : rect.height
+            let band = min(pitch, size * 1.34)
+            let pad = size * 0.1
+            let frame = CGRect(x: origin.x + box.minX - pad, y: origin.y + rect.minY + (pitch - band) / 2,
+                               width: box.width + pad * 2, height: band)
+            #if os(macOS)
+            NSBezierPath(roundedRect: frame, xRadius: size * 0.16, yRadius: size * 0.16).fill()
+            #else
+            UIBezierPath(roundedRect: frame, cornerRadius: size * 0.16).fill()
+            #endif
+        }
+    }
+
+    /// The character at `point` (in the column's own coordinates) of column `index`: where a press starts Read Aloud.
+    func characterIndex(column index: Int, at point: CGPoint) -> Int? {
+        guard containers.indices.contains(index) else { return nil }
+        let container = containers[index]
+        let range = manager.glyphRange(for: container)
+        guard range.length > 0 else { return nil }
+        var fraction: CGFloat = 0
+        let glyph = manager.glyphIndex(for: point, in: container, fractionOfDistanceThroughGlyph: &fraction)
+        return manager.characterIndexForGlyph(at: min(max(glyph, range.location), NSMaxRange(range) - 1))
     }
 }
 
@@ -352,29 +483,42 @@ enum NovelFontChoice: String, CaseIterable, Identifiable {
 struct NovelColumn: View {
     let pages: NovelPages
     let index: Int
-    var body: some View { NovelColumnCanvas(pages: pages, index: index) }
+    /// The sentence being read aloud, in the chapter's set text, and its colour.
+    var highlight: NSRange?
+    var highlightColor: Color = .clear
+    var body: some View { NovelColumnCanvas(pages: pages, index: index, highlight: highlight, color: NovelPlatformColor(highlightColor)) }
 }
 
 #if os(macOS)
 private struct NovelColumnCanvas: NSViewRepresentable {
     let pages: NovelPages
     let index: Int
+    let highlight: NSRange?
+    let color: NSColor
     func makeNSView(context: Context) -> ColumnView { ColumnView() }
     func updateNSView(_ view: ColumnView, context: Context) {
-        if view.pages !== pages || view.index != index { view.pages = pages; view.index = index; view.needsDisplay = true }
+        if view.pages !== pages || view.index != index || view.highlight != highlight || view.color != color {
+            view.pages = pages; view.index = index; view.highlight = highlight; view.color = color; view.needsDisplay = true
+        }
     }
     final class ColumnView: NSView {
         var pages: NovelPages?
         var index = 0
+        var highlight: NSRange?
+        var color: NSColor = .clear
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func draw(_ dirtyRect: NSRect) { MainActor.assumeIsolated { pages?.draw(column: index, at: .zero) } }
+        override func draw(_ dirtyRect: NSRect) {
+            MainActor.assumeIsolated { pages?.draw(column: index, at: .zero, highlight: highlight, color: color) }
+        }
     }
 }
 #else
 private struct NovelColumnCanvas: UIViewRepresentable {
     let pages: NovelPages
     let index: Int
+    let highlight: NSRange?
+    let color: UIColor
     func makeUIView(context: Context) -> ColumnView {
         let view = ColumnView()
         view.isOpaque = false
@@ -384,12 +528,66 @@ private struct NovelColumnCanvas: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: ColumnView, context: Context) {
-        if view.pages !== pages || view.index != index { view.pages = pages; view.index = index; view.setNeedsDisplay() }
+        if view.pages !== pages || view.index != index || view.highlight != highlight || view.color != color {
+            view.pages = pages; view.index = index; view.highlight = highlight; view.color = color; view.setNeedsDisplay()
+        }
     }
     final class ColumnView: UIView {
         var pages: NovelPages?
         var index = 0
-        override func draw(_ rect: CGRect) { MainActor.assumeIsolated { pages?.draw(column: index, at: .zero) } }
+        var highlight: NSRange?
+        var color: UIColor = .clear
+        override func draw(_ rect: CGRect) {
+            MainActor.assumeIsolated { pages?.draw(column: index, at: .zero, highlight: highlight, color: color) }
+        }
     }
 }
 #endif
+
+
+/// Imported EPUB pictures (#6931), decoded off the main thread and kept downsampled in a bounded cache, so the
+/// readers only look them up: the paged layout, the iPhone's rows and the scroll view never decode on the main thread.
+enum NovelIllustrations {
+    private final class Box: @unchecked Sendable {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+    /// About a screenful of pictures at most; NSCache lets them go under memory pressure.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+    /// The longest side a picture is decoded at: sharp on a phone's or a TV's width, small beside a full scan.
+    static let maxPixels = 1_400
+
+    private static func key(_ book: NovelBook, _ file: String) -> NSString { (book.url + "|" + file) as NSString }
+
+    static func cached(_ book: NovelBook, file: String) -> CGImage? { cache.object(forKey: key(book, file))?.image }
+
+    /// Reads and decodes one picture, downsampled, on the calling thread: call it off the main thread.
+    static func decode(_ book: NovelBook, file: String) -> CGImage? {
+        if let hit = cached(book, file: file) { return hit }
+        return autoreleasepool {
+            guard let data = NovelLibrary.imageData(book, file: file),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            cache.setObject(Box(image), forKey: key(book, file), cost: image.bytesPerRow * image.height)
+            return image
+        }
+    }
+
+    /// Decodes a chapter's pictures off the main thread before it is laid out.
+    static func prepare(_ book: NovelBook, _ content: NovelContent) async {
+        guard NovelLibrary.isLocal(book), let images = content.images, !images.isEmpty else { return }
+        await Task.detached(priority: .userInitiated) {
+            for image in images { _ = decode(book, file: image.file) }
+        }.value
+    }
+}

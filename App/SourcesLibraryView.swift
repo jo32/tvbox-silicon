@@ -1,6 +1,22 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
+
+/// Drag payload for reordering subscription cards (#5911), kept distinct
+/// from the plain-text address site cards drag. It travels as JSON so no
+/// exported type has to be declared in the Info plists.
+private struct SubscriptionDragPayload: Codable, Transferable {
+    let address: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
+}
 
 // MARK: The Sources tab
 
@@ -16,6 +32,7 @@ struct SourcesLibraryView: View {
     @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = SubscriptionAutoUpdate.current().rawValue
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
+    @State private var subscriptionDropTarget: String?
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
     @State private var signingIn: CloudProvider?
@@ -25,6 +42,8 @@ struct SourcesLibraryView: View {
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
+    /// The music extensions, read again with the page (their library isn't observed) for the Music section's row.
+    @State private var musicExtensions: [MusicExtension] = []
     #if !os(tvOS)
     /// Folders on this device (#2755), the one being removed, and what the system's picker is choosing: a folder to
     /// add, or a file to play.
@@ -118,8 +137,10 @@ struct SourcesLibraryView: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
-        // the list rebuilt at the top (#3638).
-        .modifier(KeepsScrollPosition())
+        // the list rebuilt at the top (#3638). The filter is the identity of the list's content: switching it
+        // (a chip, or Music Sources arriving on the Music section) rebuilds a different, often shorter list, so
+        // the remembered offset must reset rather than blank the page (#6601).
+        .modifier(KeepsScrollPosition(resetKey: filterKey))
         #if os(iOS)
         // Refresh All, which the banner no longer carries.
         .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
@@ -139,13 +160,45 @@ struct SourcesLibraryView: View {
         }
         #endif
         #if DEBUG
-        // `-qaScrollTo drives|accounts|live|music|manga|novels|manage` opens the library at that section for screenshots.
+        // `-qaScrollTo drives|accounts|live|music|manga|novels|rss|manage` opens the library at that section for screenshots.
         .task {
             guard let target = UserDefaults.standard.string(forKey: "qaScrollTo") else { return }
             try? await Task.sleep(for: .seconds(1.5))
             proxy.scrollTo("library." + target, anchor: .top)
         }
         #endif
+        // Another page sent the viewer to a section here (Music Settings' Music Sources row): show that section.
+        .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
+            guard let anchor else { return }
+            store.sourcesAnchor = nil
+            // Select the section's chip instead of scrolling to it. This page is often pushed fresh (Music Settings
+            // dismisses, then opens Sources on the More stack); an id-based scrollTo runs before its lazy content has
+            // laid out, and against KeepsScrollPosition's scrollPosition binding it scrolled everything out of view —
+            // a blank Sources page (#6601). Picking the chip needs no scroll and lands on the section on every platform.
+            if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
+                filterKey = kind.rawValue
+                #if !os(tvOS)
+                sourceQuery = ""
+                #endif
+                return
+            }
+            filterKey = LibraryFilter.all.rawValue
+            #if !os(tvOS)
+            sourceQuery = ""
+            #endif
+        }
+        // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
+        // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
+        // offset; past the end of the shorter content that shows a blank page. Bring the always-present top
+        // anchor back into view on the next frame, after the filtered sections have laid out — no fixed timer.
+        // iOS 18+ is handled by KeepsScrollPosition's resetKey below: calling proxy.scrollTo alongside its
+        // scrollPosition binding is exactly what scrolled the page out of view in the first place, so skip it there.
+        .onChange(of: filterKey) { _, _ in
+            if #available(iOS 18, macOS 15, tvOS 18, *) { return }
+            Task { @MainActor in
+                proxy.scrollTo("library.top", anchor: .top)
+            }
+        }
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
@@ -154,22 +207,25 @@ struct SourcesLibraryView: View {
     /// The library's sections, under the chips that pick them.
     @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
         if filters.count > 2 { filterChips }
-        if shows(.subscriptions) { subscriptionSection(groups: groups, collections: collections) }
+        if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
         if shows(.drives) { driveSection }
         #if !os(tvOS)
         if shows(.drives) { localSection }
         #endif
         if shows(.accounts), !platformAccounts.isEmpty { accountSection }
         if shows(.live), hasLive { liveSection }
-        if shows(.music), !store.lxSources.isEmpty { musicSection }
+        if shows(.music), showsMusic { musicSection }
         if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
+        if shows(.rss), hasFeeds { rssSection }
+        // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
 
     var body: some View {
         library
         #if !os(tvOS)
+        .modifier(ClipboardSubscriptions())
         .toolbar {
             #if os(macOS)
             if !store.subscriptions.isEmpty {
@@ -293,15 +349,22 @@ struct SourcesLibraryView: View {
     /// The kinds this library has, in the chips' order; a kind with nothing in it has no chip.
     private var filters: [LibraryFilter] {
         var kinds: [LibraryFilter] = [.all, .subscriptions, .drives]
+        // A chip for the subscriptions the viewer switched off, so they can be gathered and turned back on (#6443).
+        if store.subscriptions.contains(where: { !$0.enabled }) { kinds.append(.off) }
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
-        if !store.lxSources.isEmpty { kinds.append(.music) }
+        if showsMusic { kinds.append(.music) }
         if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
+        if hasFeeds { kinds.append(.rss) }
         return kinds
     }
+    /// Music's sources show while Music does, or while LX Music sources are added (they came with a subscription).
+    private var showsMusic: Bool { !store.hiddenSections.contains(.music) || !store.lxSources.isEmpty }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
     private var hasNovels: Bool { !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty }
+    /// RSS shows with its first feed, added with Add a Source like any other subscription (#6035).
+    private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
 
     private var filterChips: some View {
         ChipRow {
@@ -332,7 +395,11 @@ struct SourcesLibraryView: View {
 
     @ViewBuilder
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
-        LibrarySection(id: "subscriptions", title: L10n.text("Subscriptions"), count: store.subscriptions.count,
+        // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
+        let off = filter == .off
+        let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
+                       count: subscriptions.count,
                        refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
                        refreshDisabled: store.importing,
                        action: (L10n.text("Add"), openAdd)) {
@@ -342,19 +409,33 @@ struct SourcesLibraryView: View {
                                  message: L10n.text("Paste the address of a TVBox subscription or an M3U playlist, or pick a file."),
                                  action: L10n.text("Add a Source"), perform: openAdd)
             } else {
-                LazyVGrid(columns: LibraryMetrics.cardColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
-                    ForEach(collections) { group in
-                        RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
-                            .tileButton()
-                            .contextMenu {
-                                if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                                    SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                LibraryGrid(minimum: LibraryMetrics.cardMin) {
+                    if !off {
+                        ForEach(collections) { group in
+                            RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
+                                .tileButton()
+                                .contextMenu {
+                                    if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                                        SourceFolderActions(folder: folder) { namingFolder = .rename($0) }
+                                    }
+                                    // A channel is removed from its own subscription, whose card sits far down the
+                                    // list; the Telegram card is where the channel shows, so its menu offers each
+                                    // channel's subscription here too (#6652).
+                                    if group.kind == .telegram {
+                                        ForEach(group.sites) { site in
+                                            if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
+                                                Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                            .accessibilityIdentifier("sources.collection." + group.id)
+                                .accessibilityIdentifier("sources.collection." + group.id)
+                        }
                     }
                     // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
-                    ForEach(store.subscriptions.filter { !store.isFiledAway($0, groups: groups) }) { entry in
+                    // In the off view every switched-off subscription shows, even one filed into a group, so the chip
+                    // lists all of them and its menu can turn them back on.
+                    ForEach(subscriptions.filter { off || !store.isFiledAway($0, groups: groups) }) { entry in
                         // A Telegram channel's card opens the group its channel is in (#4559).
                         subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                     }
@@ -375,13 +456,36 @@ struct SourcesLibraryView: View {
         }
         .tileButton()
         .contextMenu { subscriptionMenu(entry) }
+        #if !os(tvOS)
+        .draggable(SubscriptionDragPayload(address: entry.address))
+        .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
+            subscriptionDropTarget = nil
+            guard items.count == 1, let dragged = items.first?.address,
+                  dragged != entry.address else { return false }
+            withAnimation { store.moveSubscription(address: dragged, toAddress: entry.address) }
+            return true
+        } isTargeted: { targeted in
+            if targeted {
+                subscriptionDropTarget = entry.address
+            } else if subscriptionDropTarget == entry.address {
+                subscriptionDropTarget = nil
+            }
+        }
+        .overlay {
+            if subscriptionDropTarget == entry.address {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        #endif
         .accessibilityIdentifier("sources.subscription." + entry.title)
     }
 
     /// Refresh, on or off, its settings page and Remove: a subscription's menu wherever it shows.
     @ViewBuilder func subscriptionMenu(_ entry: SubscriptionEntry) -> some View {
             Button { Task { await store.refreshSubscription(entry) } } label: {
-                Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                Label(L10n.text("Refresh"), menuIcon: "arrow.clockwise")
             }
             .disabled(store.importing || !entry.enabled)
             Button { Task { await store.setSubscription(entry, enabled: !entry.enabled) } } label: {
@@ -389,7 +493,7 @@ struct SourcesLibraryView: View {
             }
             .disabled(store.importing)
             Button { open { Self.settingsPage(entry) } } label: {
-                Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
+                Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
             // tvOS has no pasteboard.
             #if !os(tvOS)
@@ -402,23 +506,23 @@ struct SourcesLibraryView: View {
                 UIPasteboard.general.string = entry.address
                 #endif
             } label: {
-                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                Label(L10n.text("Copy"), menuIcon: "doc.on.doc")
             }
             #endif
             #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
             if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
                 Button { store.moveSubscription(entry, by: -1) } label: {
-                    Label(L10n.text("Move Up"), systemImage: "arrow.up")
+                    Label(L10n.text("Move Up"), menuIcon: "arrow.up")
                 }
                 .disabled(index == 0)
                 Button { store.moveSubscription(entry, by: 1) } label: {
-                    Label(L10n.text("Move Down"), systemImage: "arrow.down")
+                    Label(L10n.text("Move Down"), menuIcon: "arrow.down")
                 }
                 .disabled(index == store.subscriptions.count - 1)
             }
             #endif
-            Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
 
@@ -442,7 +546,7 @@ struct SourcesLibraryView: View {
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(shownDrives) { provider in
                     let signedIn = provider.isSignedIn(accounts)
                     Group {
@@ -460,12 +564,12 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .contextMenu {
                         if signedIn {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), systemImage: "arrow.clockwise") }
+                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
                             Button(role: .destructive) { signOut(provider) } label: {
-                                Label(L10n.text("Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
+                                Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
                             }
                         } else {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), systemImage: "person.crop.circle.badge.plus") }
+                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
                         }
                     }
                     .accessibilityIdentifier("sources.drive." + provider.rawValue)
@@ -479,8 +583,8 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .contextMenu {
-                        Button(L10n.text("Edit Server"), systemImage: "pencil") { editingServer = server }
-                        Button(L10n.text("Remove Server"), systemImage: "trash", role: .destructive) { removingServer = server }
+                        Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
+                        Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
                     }
                     .accessibilityIdentifier("sources.server." + server.name)
                 }
@@ -511,7 +615,7 @@ struct SourcesLibraryView: View {
     /// app's own folder in Files. Their files play where they are, as a WebDAV share's do. Apple TV has no files to pick.
     private var localSection: some View {
         LibrarySection(id: "local", title: L10n.text("Local Files"), footer: localError ?? Self.localFooter) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(localFolders) { folder in
                     let drive = CloudFilesDrive.local(folder)
                     RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: folder.name) } label: {
@@ -522,7 +626,7 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .contextMenu {
                         if folder.bookmark != nil {
-                            Button(L10n.text("Remove Folder"), systemImage: "trash", role: .destructive) { removingFolder = folder }
+                            Button(L10n.text("Remove Folder"), menuIcon: "trash", role: .destructive) { removingFolder = folder }
                         }
                     }
                     .accessibilityIdentifier("sources.local." + folder.name)
@@ -584,7 +688,7 @@ struct SourcesLibraryView: View {
         LibrarySection(id: "accounts", title: L10n.text("Accounts"), count: platformAccounts.filter(\.signedIn).count,
                        countLabel: L10n.text("%lld signed in", platformAccounts.filter(\.signedIn).count),
                        footer: L10n.text("Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality.")) {
-            LazyVGrid(columns: LibraryMetrics.tileColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(platformAccounts) { account in
                     RouteLink { account.page } label: { AccountTile(account: account) }
                         .tileButton()
@@ -601,7 +705,7 @@ struct SourcesLibraryView: View {
         let platforms = store.livePluginPlatforms.count
         return LibrarySection(id: "live", title: L10n.text("Live TV"), count: store.allLiveSources.count,
                               footer: store.extrasUnlocked ? L10n.text("Live platforms added as AngelLive plugins show in Live TV.") : nil) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 if store.extrasUnlocked || !store.livePlugins.isEmpty {
                     RouteLink { LivePluginsView() } label: {
                         LibraryRow(symbol: "k-radio-tower-red", tint: .red, title: L10n.text("Live Plugins"),
@@ -623,11 +727,38 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
+    /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
+    /// In particular, listing every LX source here made this section grow one row per source added, so with many
+    /// sources it pushed every later section far down the page — even though each source is already on the LX
+    /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
-        LibrarySection(id: "music", title: L10n.text("Music"), count: store.lxSources.count) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
-                ForEach(store.lxSources.map(SubscriptionExtra.lxSource)) { extraRow($0) }
+        let _ = store.sourceKindsRevision
+        let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
+        return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                ForEach(MusicSourceKind.shown) { kind in
+                    RouteLink { MusicSourcesPage(kind: kind) } label: {
+                        LibraryRow(symbol: kind.icon, tint: kind.tint, title: kind.title, value: musicValue(kind))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.music." + kind.rawValue)
+                }
             }
+        }
+    }
+
+    /// How many of a kind there are (and on), or nothing while there are none.
+    private func musicValue(_ kind: MusicSourceKind) -> String? {
+        let own = MusicOwnModel.shared
+        switch kind {
+        case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
+        case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
+        case .spiders:
+            let count = MusicSpiders.shared.all.count
+            return count == 0 ? nil : L10n.text("%lld on", count)
+        case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
+        case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
     }
 
@@ -635,7 +766,7 @@ struct SourcesLibraryView: View {
         let sources = MangaStore.shared.sources
         return LibrarySection(id: "manga", title: L10n.text("Manga"), count: MangaStore.shared.repositories.count,
                               footer: L10n.text("Manga shows while a Venera comic source list is among your subscriptions.")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MangaStore.shared.repositories.map(SubscriptionExtra.manga)) { extraRow($0) }
                 RouteLink { MangaSourcesView() } label: {
                     LibraryRow(symbol: "k-book-open-orange", tint: .orange, title: L10n.text("Comic Sources"),
@@ -650,13 +781,29 @@ struct SourcesLibraryView: View {
         let novels = NovelStore.shared
         return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.lists.count,
                               footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(novels.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0) }
                 RouteLink { NovelSourcesView() } label: {
                     LibraryRow(symbol: "k-book-green", tint: .green, title: L10n.text("Book Sources"),
                                value: L10n.text("%lld on", novels.enabledKeys.count))
                 }
                 .tileButton()
+            }
+        }
+    }
+
+    /// RSS lives here rather than as a section of its own: one row opens the RSS page (feeds, articles, Add, OPML),
+    /// with the unread count. The feeds themselves stay on that page, so an OPML directory doesn't grow this one.
+    private var rssSection: some View {
+        let feeds = FeedStore.shared
+        return LibrarySection(id: "rss", title: L10n.text("RSS"), count: feeds.feeds.count) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                RouteLink { FeedView() } label: {
+                    LibraryRow(symbol: "k-rss-orange", tint: .orange, title: L10n.text("All Feeds"),
+                               value: feeds.unreadCount > 0 ? L10n.text("%lld unread", feeds.unreadCount) : nil)
+                }
+                .tileButton()
+                .accessibilityIdentifier("sources.rss")
             }
         }
     }
@@ -689,10 +836,10 @@ struct SourcesLibraryView: View {
                 UIPasteboard.general.string = extra.id
                 #endif
             } label: {
-                Label(L10n.text("Copy"), systemImage: "doc.on.doc")
+                Label(L10n.text("Copy"), menuIcon: "doc.on.doc")
             }
             #endif
-            Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), systemImage: "trash") }
+            Button(role: .destructive) { extra.remove() } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
 
@@ -702,7 +849,7 @@ struct SourcesLibraryView: View {
         let hidden = store.sourceGroups(includeHidden: false).first { $0.kind == .hidden }?.sites.count ?? 0
         let removable = store.subscriptions.count + SubscriptionExtra.all(store).count
         return LibrarySection(id: "manage", title: L10n.text("Manage")) {
-            LazyVGrid(columns: LibraryMetrics.rowColumns, alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+            LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 if store.subscription != nil {
                     Button { hidingSources = true } label: {
                         LibraryRow(symbol: "k-eye-off-teal", tint: .teal, title: L10n.text("Hide or Show Sources"),
@@ -735,6 +882,15 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.arrangeSubscriptions")
                 }
                 #endif
+                // What Python and JavaScript sources read through ENV: drive sign-ins and the viewer's own cookies.
+                if sites.contains(where: DriveAccess.applies(to:)) {
+                    RouteLink { SourceVariablesView() } label: {
+                        LibraryRow(symbol: "k-key-round-orange", tint: .orange, title: L10n.text("Source Variables"),
+                                   value: L10n.text("Cookies and sign-ins for sources"))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.variables")
+                }
                 // Only when the subscription lists DoH servers to choose from (#3661).
                 if !EncryptedDNS.shared.providers.isEmpty {
                     RouteLink { EncryptedDNSView() } label: {
@@ -813,6 +969,7 @@ struct SourcesLibraryView: View {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
+        musicExtensions = MusicExtensionLibrary.shared.extensions
         #if !os(tvOS)
         localFolders = LocalFolders.folders()
         #endif
@@ -901,30 +1058,34 @@ struct EncryptedDNSView: View {
 
 /// The kinds the library's chips choose between.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, subscriptions, drives, accounts, live, music, manga, novels
+    case all, subscriptions, drives, accounts, live, music, manga, novels, rss, off
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: L10n.text("All")
         case .subscriptions: L10n.text("Subscriptions")
+        case .off: L10n.text("Turned Off")
         case .drives: L10n.text("Cloud Drives")
         case .accounts: L10n.text("Accounts")
         case .live: L10n.text("Live TV")
         case .music: L10n.text("Music")
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
+        case .rss: L10n.text("RSS")
         }
     }
     var symbol: String {
         switch self {
         case .all: "square.grid.2x2"
         case .subscriptions: "list.bullet.rectangle"
+        case .off: "pause.circle"
         case .drives: "externaldrive"
         case .accounts: "person.crop.circle"
         case .live: "dot.radiowaves.left.and.right"
         case .music: "music.note"
         case .manga: "book"
         case .novels: "text.book.closed"
+        case .rss: "dot.radiowaves.up.forward"
         }
     }
     /// The chip's Kubai line glyph on iPhone, iPad and Mac.
@@ -932,12 +1093,14 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: "l-grid"
         case .subscriptions: "l-rss"
+        case .off: "l-rss"
         case .drives: "l-cloud"
         case .accounts: "l-user-round"
         case .live: "l-radio-tower"
         case .music: "l-music"
         case .manga: "l-book-open"
         case .novels: "l-book"
+        case .rss: "l-rss"
         }
     }
 }
@@ -1043,9 +1206,51 @@ enum LibraryMetrics {
     #endif
     static let heroNumber: CGFloat = 54, heroIcon: CGFloat = 46
     #endif
-    static var cardColumns: [GridItem] { [GridItem(.adaptive(minimum: cardMin), spacing: gridSpacing, alignment: .top)] }
-    static var tileColumns: [GridItem] { [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] }
-    static var rowColumns: [GridItem] { [GridItem(.adaptive(minimum: rowMin), spacing: gridSpacing, alignment: .top)] }
+}
+
+/// The library's grids: as many columns of at least `minimum` as fit, each item at the top of its row, as an adaptive
+/// `LazyVGrid` lays them out, but every item is measured. The page is one scroll view with a grid in each section, and
+/// lazy grids there only guessed the height of the rows off screen: as rows came into view, or were measured again when
+/// the app came back from the background, the guesses changed under the scrolled offset, so the page jumped back to
+/// Cloud Drives or partway up (#6300, #6599), and a fast scroll to the end could keep re-measuring until the app froze
+/// (#6617, #6465). These grids hold a few dozen rows at most, so laying them all out costs little.
+struct LibraryGrid: SwiftUI.Layout {
+    let minimum: CGFloat
+    var spacing: CGFloat = LibraryMetrics.gridSpacing
+
+    private func columns(_ width: CGFloat) -> (count: Int, width: CGFloat) {
+        let count = max(1, Int(((width + spacing) / (minimum + spacing)).rounded(.down)))
+        return (count, max(0, (width - CGFloat(count - 1) * spacing) / CGFloat(count)))
+    }
+
+    /// Each row's height: its tallest item at the column's width.
+    private func rows(_ subviews: LayoutSubviews, count: Int, column: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: count).map { start in
+            subviews[start..<min(start + count, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minimum
+        let (count, column) = columns(width)
+        let heights = rows(subviews, count: count, column: column)
+        return CGSize(width: width, height: heights.reduce(0, +) + CGFloat(max(0, heights.count - 1)) * spacing)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let (count, column) = columns(bounds.width)
+        let proposed = ProposedViewSize(width: column, height: nil)
+        var y = bounds.minY
+        for (row, height) in rows(subviews, count: count, column: column).enumerated() {
+            for index in row * count..<min(row * count + count, subviews.count) {
+                // Top of the row, centred in its column, as `GridItem(alignment: .top)` places an item.
+                let x = bounds.minX + CGFloat(index - row * count) * (column + spacing) + column / 2
+                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .top, proposal: proposed)
+            }
+            y += height + spacing
+        }
+    }
 }
 
 // MARK: Hero
@@ -1373,6 +1578,15 @@ private struct LibraryChip: View {
     let selected: Bool
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
+    private var glass: GlassStyle {
+        let style: GlassStyle = selected ? .regular.tint(.primary.opacity(0.1)) : .regular
+        #if os(iOS)
+        // Interactive glass grows into adjacent filters when pressed (#6193).
+        return style
+        #else
+        return style.interactive()
+        #endif
+    }
     var body: some View {
         Button { if drag?.active != true { action() } } label: {
             Label { Text(title) } icon: { LineIcon(name: symbol, size: 16) }
@@ -1380,7 +1594,7 @@ private struct LibraryChip: View {
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .padding(.horizontal, 14).frame(height: 36)
-                .glassSurface(selected ? .regular.tint(.primary.opacity(0.1)).interactive() : .regular.interactive(), in: Capsule())
+                .glassSurface(glass, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -1549,8 +1763,10 @@ private struct SubscriptionCard: View {
 
     /// What kind of list it is, and its file (or, for a named one, where it lives).
     private func detail(live: Bool, loaded: Bool) -> String {
-        if ImportedFiles.isImported(entry.address) { return L10n.text("Added from a file") }
-        var parts: [String] = []
+        var parts: [String] = entry.note.isEmpty ? [] : [entry.note]
+        if ImportedFiles.isImported(entry.address) {
+            return (parts + [L10n.text("Added from a file")]).joined(separator: " · ")
+        }
         if loaded {
             parts.append(live ? L10n.text("Live playlist")
                 : SubscriptionFiling.isTelegramChannel(store.documents[entry.address]) ? L10n.text("Telegram channel") : L10n.text("TVBox subscription"))
@@ -1649,12 +1865,28 @@ private struct CollectionCard: View {
     private let focused = false
     #endif
     private var style: (symbol: String, tint: Color, subtitle: String) {
-        switch group.kind {
-        case .pinned: ("k-pin-amber", Brand.amber, L10n.text("Sources you pinned"))
-        case .telegram: ("k-send-cyan", Brand.cyan, L10n.text("Your Telegram channels"))
-        case .cloudFiles: ("k-server-teal", .teal, L10n.text("Your drives and media servers"))
-        case .folder: ("k-folder-blue", .blue, L10n.text("Your own group"))
-        default: ("k-sparkles-indigo", Brand.indigo, L10n.text("Included with Yingxia"))
+        let subtitle = switch group.kind {
+        case .pinned: L10n.text("Sources you pinned")
+        case .telegram: L10n.text("Your Telegram channels")
+        case .cloudFiles: L10n.text("Your drives and media servers")
+        case .folder: L10n.text("Your own group")
+        default: L10n.text("Included with Yingxia")
+        }
+        return (group.glyph.symbol, group.glyph.tint, subtitle)
+    }
+}
+
+extension SourceGroup {
+    /// The group's Kubai tile on the Sources page, also beside it in Sources to Search: a subscription's clapperboard
+    /// (as its card), and each of the app's own groups its own.
+    var glyph: (symbol: String, tint: Color) {
+        switch kind {
+        case .pinned: ("k-pin-amber", Brand.amber)
+        case .telegram: ("k-send-cyan", Brand.cyan)
+        case .cloudFiles: ("k-server-teal", .teal)
+        case .folder: ("k-folder-blue", .blue)
+        case .subscription: ("k-clapperboard-indigo", Brand.indigo)
+        case .builtIn, .hidden: ("k-sparkles-indigo", Brand.indigo)
         }
     }
 }
@@ -2108,6 +2340,9 @@ struct AddSourceSheet: View {
     @State private var failure: String?
     @State private var adding = false
     @State private var customName = ""
+    #if os(iOS)
+    @State private var detent = PresentationDetent.medium
+    #endif
 
     private var links: [String] { PastedLinks.find(in: text) }
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
@@ -2137,8 +2372,7 @@ struct AddSourceSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addButton
-                    Divider().padding(.vertical, 4)
-                    otherWays
+                    otherWays.padding(.top, 6)
                 }
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
@@ -2155,9 +2389,10 @@ struct AddSourceSheet: View {
             }
         }
         #if os(iOS)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         #else
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 440, idealHeight: 480)
+        // Tall enough for the ways-to-add card and the Encrypt a Script row below the Add button without scrolling.
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 440, idealHeight: 630)
         #endif
         .onAppear {
             store.importError = nil
@@ -2166,7 +2401,12 @@ struct AddSourceSheet: View {
             // `-qaAddText "…"` fills the box, to see what it picks out.
             if let sample = UserDefaults.standard.string(forKey: "qaAddText") { text = sample }
             #endif
-            focused = text.isEmpty
+            var autofocus = text.isEmpty
+            #if DEBUG && os(iOS)
+            // `-qaAddSheetFull 1`: the sheet at full height without the keyboard, to see all of it in one screenshot.
+            if UserDefaults.standard.bool(forKey: "qaAddSheetFull") { detent = .large; autofocus = false }
+            #endif
+            focused = autofocus
         }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task {
@@ -2221,7 +2461,7 @@ struct AddSourceSheet: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.text("Paste any of these links; Yingxia works out what it is."))
-            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive")
+            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS")
         }
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }
@@ -2263,28 +2503,52 @@ struct AddSourceSheet: View {
         .accessibilityIdentifier("sources.add.confirm")
     }
 
+    /// The other ways to add, as rows of one card under the Add button (owner, 12-12: the row of small grey links read
+    /// poorly and cut its titles short), then Encrypt a Script, a tool rather than a way to add, in a card of its own.
     private var otherWays: some View {
-        FlowLayout(spacing: 18) {
-            Button { choosesFile = true } label: { Label(L10n.text("Add from File…"), systemImage: "doc.badge.plus") }
+        VStack(alignment: .leading, spacing: 10) {
+            AddSheetCard {
+                Button { choosesFile = true } label: {
+                    AddSheetRow(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"), opensPage: false)
+                }
                 .disabled(adding || store.importing)
                 .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
                 .accessibilityIdentifier("sources.add.file")
-            // A phone on the same network pastes the address into a page this device serves (#3719).
-            NavigationLink { LANAddView() } label: { Label(L10n.text("From Another Device"), systemImage: "qrcode") }
+                AddSheetDivider()
+                // A phone on the same network pastes the address into a page this device serves (#3719).
+                NavigationLink { LANAddView() } label: {
+                    AddSheetRow(symbol: "qrcode", tint: .blue, title: L10n.text("From Another Device"), opensPage: true)
+                }
                 .disabled(adding || store.importing)
                 .accessibilityIdentifier("sources.add.lan")
-            Button { server = AListServer(name: "", address: "") } label: { Label(L10n.text("Media Server"), systemImage: "server.rack") }
+                AddSheetDivider()
+                Button { server = AListServer(name: "", address: "") } label: {
+                    AddSheetRow(symbol: "server.rack", tint: .blue, title: L10n.text("Media Server"), opensPage: false)
+                }
                 .help(L10n.text("AList, WebDAV, Emby, Plex or fnOS, shown in Cloud Files"))
-            if store.extrasUnlocked {
-                NavigationLink { LivePluginsView() } label: {
-                    Label(L10n.text("Live Plugins"), systemImage: "dot.radiowaves.left.and.right")
+                if store.extrasUnlocked {
+                    AddSheetDivider()
+                    NavigationLink { LivePluginsView() } label: {
+                        AddSheetRow(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Plugins"), opensPage: true)
+                    }
                 }
             }
+            // A spider made into a private script to share, without the CLI (#6264).
+            if store.extrasUnlocked {
+                AddSheetCard {
+                    NavigationLink { PrivateScriptMakerView() } label: {
+                        AddSheetRow(symbol: "lock.fill", tint: .blue, title: L10n.text("Encrypt a Script"), opensPage: true)
+                    }
+                    .accessibilityIdentifier("sources.add.encrypt")
+                }
+                .padding(.top, 10)
+                Text(L10n.text("Make a private script (.yxpy, .yxjs) from a Python or JavaScript spider, to share."))
+                    .font(LibraryFont.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+            }
         }
-        .font(LibraryFont.subheadline.weight(.semibold))
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        .buttonStyle(AddSheetRowStyle())
     }
 
     /// Adds every link found, one after another. The ones that fail stay in the box with the reason; when all go in,
@@ -2348,6 +2612,66 @@ enum PastedLinks {
         if path.hasSuffix(".js") || path.hasSuffix(".py") { return "chevron.left.forwardslash.chevron.right" }
         if path.hasSuffix(".json") { return "list.bullet.rectangle" }
         return "link"
+    }
+}
+
+/// A card of rows in Add a Source, drawn as the paste box above it is.
+private struct AddSheetCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1) }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// One way to add: its icon on a small tile (as Settings rows have), its title in full, and a chevron when it opens a
+/// page of its own.
+private struct AddSheetRow: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let opensPage: Bool
+    var body: some View {
+        HStack(spacing: 12) {
+            SettingsIcon(symbol: symbol, tint: tint)
+            Text(title).font(LibraryFont.body).foregroundStyle(.primary)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if opensPage {
+                Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, AddSheetRow.verticalPadding)
+        .frame(maxWidth: .infinity, minHeight: AddSheetRow.minHeight, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    #if os(macOS)
+    static let minHeight: CGFloat = 40, verticalPadding: CGFloat = 6
+    #else
+    static let minHeight: CGFloat = 50, verticalPadding: CGFloat = 8
+    #endif
+}
+
+/// The line between two rows, starting under the titles as in a grouped list.
+private struct AddSheetDivider: View {
+    var body: some View { Divider().padding(.leading, 14 + AddSheetDivider.icon + 12) }
+    #if os(macOS)
+    static let icon: CGFloat = 22
+    #else
+    static let icon: CGFloat = 30
+    #endif
+}
+
+/// A row lights up while pressed, as a list row does; a disabled row fades.
+private struct AddSheetRowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.primary.opacity(configuration.isPressed ? 0.08 : 0))
+            .opacity(enabled ? 1 : 0.45)
     }
 }
 
@@ -2530,6 +2854,14 @@ struct KeepsScrollPosition: ViewModifier {
     /// showed the list a few rows from where it was left (#5440). The offset moves with it instead.
     var lead: Lead?
 
+    /// The identity of the content the offset belongs to. This modifier remembers a raw offset, so when the content
+    /// is rebuilt into a different, shorter shape that offset no longer refers to the same place: opening the Sources
+    /// page on its Music section shrinks a long list to one section, and the remembered offset scrolled everything out
+    /// of view and left a blank page even after #6622 stopped the id-based scroll (#6601). When this key changes the
+    /// offset is meaningless, so the page returns to the top instead of reusing it. Returning without a change keeps
+    /// the position (#3638, #5440). Pages whose content never reshapes can leave this nil.
+    var resetKey: String?
+
     struct Lead: Equatable {
         /// What the height belongs to (the group shown): another one's is not a change to make up for.
         var id: String
@@ -2537,12 +2869,13 @@ struct KeepsScrollPosition: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead)) } else { content }
+        if #available(iOS 18, macOS 15, tvOS 18, *) { content.modifier(Kept(lead: lead, resetKey: resetKey)) } else { content }
     }
 
     @available(iOS 18, macOS 15, tvOS 18, *)
     private struct Kept: ViewModifier {
         let lead: Lead?
+        let resetKey: String?
         @State private var position = ScrollPosition()
         /// Where the page is scrolled to, kept out of the view's state: it changes on every frame of a scroll.
         @State private var scrolled = Scrolled()
@@ -2558,6 +2891,13 @@ struct KeepsScrollPosition: ViewModifier {
                     scrolled.inset = new.x
                     scrolled.offset = new.y
                 }
+                .onChange(of: resetKey) { old, new in
+                    // The list was rebuilt into different content: the remembered offset pointed into the old shape.
+                    // Top is always valid, so land there rather than scroll the new, shorter content off screen.
+                    guard let old, let new, old != new else { return }
+                    scrolled.offset = 0
+                    position = ScrollPosition()
+                }
                 .onChange(of: lead) { old, new in
                     // Only once the summary is out of sight: at the top of the page it grows in view, as it should.
                     guard let old, let new, old.id == new.id, old.height > 0, new.height > 0, new.height != old.height,
@@ -2568,3 +2908,110 @@ struct KeepsScrollPosition: ViewModifier {
         }
     }
 }
+
+#if os(iOS) || os(macOS)
+/// A subscription link copied in another app is added when the Sources page shows it (#6070): as the page
+/// appears, or as the app comes back while the page is on screen, never on other screens. Only a link that
+/// loads as something Add a Source accepts is added; one already added, or tried before, is left alone, and
+/// one copied item is looked at once. Asking whether the clipboard holds a link shows no paste prompt; the
+/// link is read only when there is one.
+private struct ClipboardSubscriptions: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    /// The page is on screen, not under a pushed page or in another tab.
+    @State private var showing = false
+
+    /// The clipboard's change count last looked at.
+    @MainActor private static var seenChange: Int?
+    /// Links already tried, kept across launches so the same copied link is never added twice.
+    private static let triedKey = "sources.clipboardLinksTried"
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { showing = true; Task { await check() } }
+            .onDisappear { showing = false }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, showing { Task { await check() } }
+            }
+    }
+
+    private func check() async {
+        guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link),
+              // A copied Telegram link is a chat being shared; a channel is added on purpose, in Add a Source (#6652).
+              !TelegramSource.isTelegramAddress(url) else { return }
+        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+        guard !tried.contains(link),
+              !store.subscriptions.contains(where: { $0.address == link }),
+              !MangaStore.shared.repositories.contains(url),
+              !NovelStore.shared.lists.contains(where: { $0.address == url }) else { return }
+        UserDefaults.standard.set(Array((tried + [link]).suffix(50)), forKey: Self.triedKey)
+        await store.importSubscription(address: link, name: nil)
+        // A link that loads as nothing Add a Source accepts (a web page, say) is passed over without a word.
+        store.importError = nil
+    }
+
+    /// The http(s) link the clipboard holds, once per copied item; nil when it holds none.
+    @MainActor private static func copiedLink() async -> String? {
+        #if DEBUG
+        // QA: `-qaClipboardLink <text>` stands in for the clipboard once per launch, since a simulator's clipboard
+        // follows the Mac's.
+        if let text = UserDefaults.standard.string(forKey: "qaClipboardLink") {
+            guard seenChange == nil else { return nil }
+            seenChange = 0
+            return firstLink(text)
+        }
+        #endif
+        #if os(iOS)
+        // Read away from the main thread: reading the clipboard waits on the system, and on the viewer's answer to the
+        // paste prompt, which MetricKit reported as main-thread hangs here (b2865baab665).
+        let seen = seenChange
+        guard let board = await Task.detached(priority: .userInitiated, operation: { readBoard(after: seen) }).value,
+              board.change != seenChange else { return nil }
+        seenChange = board.change
+        if board.hasURLs { return board.url.flatMap(firstLink) }
+        guard board.hasStrings, await hasWebLink() else { return nil }
+        return await Task.detached(priority: .userInitiated, operation: { UIPasteboard.general.string }).value.flatMap(firstLink)
+        #else
+        let board = NSPasteboard.general
+        guard board.changeCount != seenChange else { return nil }
+        seenChange = board.changeCount
+        guard await hasWebLink() else { return nil }
+        return (board.string(forType: .URL) ?? board.string(forType: .string)).flatMap(firstLink)
+        #endif
+    }
+
+    #if os(iOS)
+    /// The clipboard's change count and, when it holds a link, that link (read, so the paste prompt may show); nil when it
+    /// hasn't changed since `seen`.
+    nonisolated private static func readBoard(after seen: Int?) -> (change: Int, hasURLs: Bool, url: String?, hasStrings: Bool)? {
+        let board = UIPasteboard.general
+        let change = board.changeCount
+        guard change != seen else { return nil }
+        if board.hasURLs { return (change, true, board.url?.absoluteString, false) }
+        return (change, false, nil, board.hasStrings)
+    }
+    #endif
+
+    /// Whether the clipboard's text looks like a web link, asked without reading it (so without a prompt).
+    nonisolated private static func hasWebLink() async -> Bool {
+        #if os(iOS)
+        await withCheckedContinuation { continuation in
+            UIPasteboard.general.detectPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) { @Sendable result in
+                let found = (try? result.get())?.contains(\UIPasteboard.DetectedValues.probableWebURL) ?? false
+                continuation.resume(returning: found)
+            }
+        }
+        #else
+        // Macs before 15.4 never prompt, and can't ask.
+        guard #available(macOS 15.4, *) else { return true }
+        let link = \NSPasteboard.DetectedValues.probableWebURL
+        return (try? await NSPasteboard.general.detectedPatterns(for: [link]))?.contains(link) ?? false
+        #endif
+    }
+
+    nonisolated private static func firstLink(_ text: String) -> String? {
+        text.split(whereSeparator: \.isWhitespace).map(String.init)
+            .first { $0.hasPrefix("http://") || $0.hasPrefix("https://") }
+    }
+}
+#endif

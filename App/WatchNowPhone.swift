@@ -91,7 +91,7 @@ struct WatchNowPhonePage: View {
             if !store.visibleHistory.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button(L10n.text("Clear history"), systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                        Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
                     } label: {
                         Label(L10n.text("More"), systemImage: "ellipsis")
                     }
@@ -161,6 +161,9 @@ struct WatchNowPhonePage: View {
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowPhoneHeading(title: L10n.text("Pinned Sources"), action: { openSection(.sites) })
+                        // The cards below have their own pin menu (#5899); put the section jump on the
+                        // heading instead, so a long press on a card shows only that card's menu.
+                        .contextMenu { jumpMenu(in: section, jump: jump) }
                     LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
                         ForEach(pinned) { site in
                             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
@@ -171,7 +174,6 @@ struct WatchNowPhonePage: View {
                     .padding(.horizontal, DiscoverLayout.gutter)
                 }
                 .accessibilityIdentifier("home.pinnedSources")
-                .contextMenu { jumpMenu(in: section, jump: jump) }
             }
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
@@ -359,7 +361,7 @@ private struct WatchNowPhoneHero: View {
         .onTapGesture { resume(entry) }
         // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
         .contextMenu {
-            Button(L10n.text("Remove from history"), systemImage: "trash", role: .destructive) {
+            Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.playbackHistory.remove(entry.id)
             }
         }

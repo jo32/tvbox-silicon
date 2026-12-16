@@ -3,6 +3,16 @@ import Testing
 @testable import TVCore
 
 struct TMDBMatchTests {
+    // A drive line whose file names only partly parse still gets picture tiles, as on Discover's page (#6537);
+    // a single episode, nothing lined up, or no picture keeps the small chips.
+    @Test func episodeTilesNeedOnlyOneLinedUpEpisode() {
+        #expect(TMDBMatch.showsEpisodeTiles(itemCount: 12, mappedCount: 3, hasPicture: true))
+        #expect(TMDBMatch.showsEpisodeTiles(itemCount: 2, mappedCount: 2, hasPicture: true))
+        #expect(!TMDBMatch.showsEpisodeTiles(itemCount: 1, mappedCount: 1, hasPicture: true))
+        #expect(!TMDBMatch.showsEpisodeTiles(itemCount: 12, mappedCount: 0, hasPicture: true))
+        #expect(!TMDBMatch.showsEpisodeTiles(itemCount: 12, mappedCount: 3, hasPicture: false))
+    }
+
     @Test func episodeNumbersFromSourceNames() {
         #expect(TMDBMatch.episodeNumber("第05集") == 5)
         #expect(TMDBMatch.episodeNumber("EP12") == 12)
@@ -20,6 +30,9 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("2160p 60fps") == nil)
         #expect(TMDBMatch.episodeNumber("H264 03.mp4") == 3)
         #expect(TMDBMatch.episodeNumber("05.mp4") == 5)
+        // Nor is a size after the name.
+        #expect(TMDBMatch.episodeNumber("2026.1080p中英字幕.mp4 [40G]") == nil)
+        #expect(TMDBMatch.episodeNumber("第3集 700MB.mp4") == 3)
     }
 
     // A title with a quality note in brackets reads as a different work than the same title bare, so the poster wall

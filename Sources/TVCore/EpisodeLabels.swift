@@ -257,3 +257,58 @@ public enum EpisodeLabels {
         return Set(shown).count == shown.count ? shown : nil
     }
 }
+
+/// The expanded episode picker's cards on iPhone and iPad (#6279): a long name gets two lines under the episode's
+/// cover, and what tells it from the next episode stands on the cover, so cutting the name never hides it.
+extension EpisodeLabels {
+    /// What tells one episode from the next in a long name: 第5期下, 第12集, S1E5, E12, else the air date a variety show is
+    /// named by (2026.11.12). Nil when the name gives none. Cached: every card asks on every redraw.
+    public static func key(_ name: String) -> String? {
+        let cacheKey = name as NSString
+        if let cached = keys.object(forKey: cacheKey) { return cached.key }
+        let found = findKey(cardName(name))
+        keys.setObject(KeyBox(found), forKey: cacheKey)
+        return found
+    }
+
+    /// The title a narrow picker shows for one episode (#6801): the line's own label when it has one, else the part
+    /// of a long name that tells it from the next (第5期下, E12, an air date). Nil when the name gives none, so the
+    /// caller falls back to the bare name. Netdisk names such as "[4.7GB]2026.11.12-第5期下[1](1).mkv" all start
+    /// with a date and end in a copy marker; Apple TV keeps a single line truncated in the middle, which left every
+    /// row showing the same "2026…[1](1)" because the distinguishing part sat in the cut middle. Display only.
+    public static func pickerTitle(_ name: String, label: String?, language: String? = nil) -> String? {
+        if let label { return displayLabel(label, language: language) }
+        return key(name)
+    }
+
+    /// The name as the card shows it: without the size tag, the share's tag (【太阳鱼】, 「HHYQ」) and the extension.
+    public static func cardName(_ name: String) -> String {
+        let text = replacing(cornerTag, in: replacing(sizeTag, in: name))
+        let cleaned = clean(text)
+        return cleaned.isEmpty ? name : cleaned
+    }
+
+    private static func findKey(_ text: String) -> String? {
+        if let parts = groups(seasonEpisode, in: text), let season = Int(parts[0]), let episode = Int(parts[1]) {
+            return "S\(season)E\(episode)"
+        }
+        if let parts = groups(chineseKey, in: text), let number = chineseNumber(parts[0]) {
+            return "第\(number)\(parts[1])\(parts[2])"
+        }
+        if let parts = groups(episodeMark, in: text), let episode = Int(parts[0]) { return "E\(episode)" }
+        if let parts = groups(airDate, in: text) { return parts.joined(separator: ".") }
+        return nil
+    }
+
+    private final class KeyBox { let key: String?; init(_ key: String?) { self.key = key } }
+    // NSCache is thread-safe.
+    nonisolated(unsafe) private static let keys: NSCache<NSString, KeyBox> = {
+        let cache = NSCache<NSString, KeyBox>(); cache.countLimit = 1000; return cache
+    }()
+    /// 第5期下, 第08期（上）, 第12集: the number, its word and the half of a two-part episode.
+    private static let chineseKey = regex(#"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*([集话話回期])(?:\s*[（(\[【]?\s*([上中下])(?:[篇集部])?\s*[）)\]】]?)?"#)
+    /// A date a variety show names its episodes by: 2026.11.12, 2026-11-12, 20261112.
+    private static let airDate = regex(#"(?<!\d)((?:19|20)\d{2})[._-]?(0[1-9]|1[0-2])[._-]?(0[1-9]|[12]\d|3[01])(?!\d)"#)
+    /// The share's tag in corner brackets at the end: "第5期下.mp4「HHYQ」".
+    private static let cornerTag = regex(#"\s*「[^「」]*」\s*$"#)
+}

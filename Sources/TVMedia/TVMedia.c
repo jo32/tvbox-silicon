@@ -1044,6 +1044,9 @@ static int open_decoder(Track *track) {
     const AVPacketSideData *dovi = av_packet_side_data_get(track->in->codecpar->coded_side_data, track->in->codecpar->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
     track->profile5 = dovi && dovi->size >= sizeof(AVDOVIDecoderConfigurationRecord) && ((const AVDOVIDecoderConfigurationRecord *)dovi->data)->dv_profile == 5;
     decoder->thread_count = 0;
+    // VP9 is decoded on the CPU, to be converted: each frame thread holds 4K frames of its own, and the encoder sets the
+    // pace anyway. A 4K60 YouTube segment took 312 MB at 19 threads and 135 MB at 4, both faster than the encoder.
+    if (track->in->codecpar->codec_id == AV_CODEC_ID_VP9) decoder->thread_count = 4;
     decoder->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     // A picture tone mapped on the media engine is decoded there too; FFmpeg decodes it itself when it can't.
     if (track->spec.toneMap && hardware_device(track)) {

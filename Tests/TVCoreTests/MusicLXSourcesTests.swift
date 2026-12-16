@@ -59,7 +59,7 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
 @Test func lxKeysMapToCatalogsAndInfoMatchesLXFormat() throws {
     #expect(LXSourceKey.platform("tx") == .qq && LXSourceKey.platform("wy") == .netease)
     #expect(LXSourceKey.platform("kw") == .kuwo && LXSourceKey.platform("mg") == .migu && LXSourceKey.platform("kg") == nil)
-    for platform in MusicPlatform.allCases where platform != .ext && !platform.isOwn { #expect(LXSourceKey.platform(LXSourceKey.key(platform)) == platform) }
+    for platform in MusicPlatform.allCases where ![.ext, .spider].contains(platform) && !platform.isOwn { #expect(LXSourceKey.platform(LXSourceKey.key(platform)) == platform) }
     #expect(LXSourceKey.quality(from: ["128k", "320k", "flac", "flac24bit"], for: .lossless) == "flac")
     #expect(LXSourceKey.quality(from: ["128k", "320k", "flac", "flac24bit"], for: .high) == "320k")
     #expect(LXSourceKey.quality(from: ["128k", "320k", "flac", "flac24bit"], for: .standard) == "128k")
@@ -160,8 +160,9 @@ private func temporaryLibrary() throws -> (LXSourceLibrary, URL, UserDefaults) {
     #expect(resolver.candidates(for: track).map { "\($0.provider.rawValue):\($0.platform.rawValue)" } == ["nianxin:kuwo", "vkeys:qq", "lx:qq", "lx:kuwo"])
 }
 
-private func foregroundLXScript(name: String, wait: Int, catalogs: [String] = ["tx"]) -> String {
-    let sources = catalogs.map { "\($0): { type: 'music', actions: ['musicUrl'], qualitys: ['flac'] }" }.joined(separator: ", ")
+private func foregroundLXScript(name: String, wait: Int, catalogs: [String] = ["tx"], tiers: [String] = ["flac"]) -> String {
+    let qualities = tiers.map { "'\($0)'" }.joined(separator: ", ")
+    let sources = catalogs.map { "\($0): { type: 'music', actions: ['musicUrl'], qualitys: [\(qualities)] }" }.joined(separator: ", ")
     return """
     /*! @name \(name)
      */
@@ -172,6 +173,89 @@ private func foregroundLXScript(name: String, wait: Int, catalogs: [String] = ["
     });
     send('inited', { sources: { \(sources) } });
     """
+}
+
+private struct OtherCatalog: MusicCatalogSource {
+    let platform = MusicPlatform.qq
+    let matched: Bool
+
+    func search(_ query: String, page: Int) async throws -> [MusicTrack] {
+        matched ? [MusicTrack(platform: .qq, songID: "q", title: "Song", artists: ["Artist"], duration: 120)] : []
+    }
+}
+
+@Test(arguments: ["missing", "matched", "preview", "matchedPreview", "fast"])
+func lxForegroundFallbackSharesTheSecondLookupWithOtherCatalogs(_ scenario: String) async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let first = foregroundLXScript(name: "first", wait: scenario == "fast" ? 0 : 3_500, catalogs: ["wy"])
+    let second = foregroundLXScript(name: "second", wait: 0, catalogs: ["wy", "tx"])
+    try await library.add(script: first, origin: nil, runtime: runtime)
+    try await library.add(script: second, origin: nil, runtime: runtime)
+    let provider = try #require(LXMusicProvider(sources: library.enabled, library: library, runtime: runtime, health: health))
+    let prober = MusicProber(transport: ScriptTransport(script: "")) { stream in
+        let preview = (scenario == "preview" || scenario == "matchedPreview") && stream.upstream == "lx:second"
+        return MusicProbeResult(format: MusicAudioFormat(codec: .flac), duration: preview ? 30 : 120, completeness: .unknown, evidence: [.header])
+    }
+    let matched = scenario == "matched" || scenario == "matchedPreview"
+    let finder = MusicCompanionFinder(catalogs: [OtherCatalog(matched: matched)])
+    let resolver = MusicResolver(routes: .test, providers: [provider], prober: prober, health: health, companions: finder)
+    let track = MusicTrack(platform: .netease, songID: "n", title: "Song", artists: ["Artist"], duration: 120)
+    let choice = try await resolver.select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.platform == (scenario == "matched" ? .qq : .netease))
+    #expect(choice.stream.upstream == (scenario == "missing" || scenario == "matched" ? "lx:second" : "lx:first"))
+    #expect(choice.probe.completeness == .complete)
+    #expect(await health.remaining("lx") == (scenario == "fast" ? 59 : 58))
+}
+
+@Test(arguments: MusicQualityPreference.allCases, ["matchedTier", "wrongTier", "unknown", "background"])
+func lxOnlyACompleteRequestedTierCanPreemptTheFirstSource(_ preference: MusicQualityPreference, _ scenario: String) async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    for name in ["first", "second"] {
+        let script = foregroundLXScript(name: name, wait: name == "first" ? 3_500 : 0, tiers: ["flac", "320k", "128k"])
+        try await library.add(script: script, origin: nil, runtime: runtime)
+    }
+    let provider = try #require(LXMusicProvider(sources: library.enabled, library: library, runtime: runtime, health: health))
+    let tier = preference.wantsLossless ? "flac" : preference == .high ? "320k" : "128k"
+    let prober = MusicProber(transport: ScriptTransport(script: "")) { stream in
+        #expect(stream.claimedQuality == tier)
+        let backup = stream.upstream == "lx:second"
+        let wrong = backup && scenario == "wrongTier"
+        let unknown = backup && scenario == "unknown"
+        let lossless = preference.wantsLossless && !wrong
+        let bitrate = preference == .high ? (wrong ? 128 : 320) : (wrong ? 320 : 128)
+        let format = MusicAudioFormat(codec: lossless ? .flac : .mp3, bitrate: lossless || unknown ? nil : bitrate)
+        return MusicProbeResult(format: format, duration: unknown && lossless ? nil : 120, completeness: .unknown, evidence: [.header])
+    }
+    let resolver = MusicResolver(routes: .test, providers: [provider], prober: prober, health: health)
+    let track = MusicTrack(platform: .qq, songID: "q", title: "Song", artists: ["Artist"], duration: 120)
+    let choice = try await resolver.select(track, preference: preference, hedgeSlowLX: scenario != "background",
+                                            hedgeSlowCatalogs: preference == .losslessOnly)
+    #expect(choice.stream.upstream == (scenario == "matchedTier" ? "lx:second" : "lx:first"))
+    #expect(choice.probe.completeness == .complete && !choice.degraded)
+    #expect(await health.remaining("lx") == (scenario == "background" ? 59 : 58))
+}
+
+@Test func lxForegroundDeadlineStillCountsAgainstAStalledSource() async throws {
+    let (library, folder, _) = try temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = LXSourceRuntime(), health = MusicHealth(file: nil)
+    let first = try await library.add(script: foregroundLXScript(name: "first", wait: 7_200), origin: nil, runtime: runtime)
+    let fallback = try await library.add(script: foregroundLXScript(name: "fallback", wait: 0), origin: nil, runtime: runtime)
+    let key = LXMusicProvider.healthKey(first, .qq)
+    await health.record(key, error: .timeout)
+    let provider = try #require(LXMusicProvider(sources: [first, fallback], library: library, runtime: runtime, health: health))
+    let track = MusicTrack(platform: .qq, songID: "q", title: "Song", artists: ["Artist"], duration: 120)
+    let deadline = Date().addingTimeInterval(LXMusicProvider.slowAnswer + 0.5)
+    await #expect(throws: MusicProviderError.self) {
+        try await provider.resolveForForegroundPlayback("q", platform: .qq, track: track, deadline: deadline) { _ in
+            throw MusicProviderError.preview(30)
+        }
+    }
+    #expect(await health.failing(key))
 }
 
 @Test(arguments: [true, false]) func lxForegroundFallbackMustVerifyLossless(fallbackIsLossless: Bool) async throws {

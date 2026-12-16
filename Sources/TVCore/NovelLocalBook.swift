@@ -1,0 +1,550 @@
+import Foundation
+import CoreFoundation
+// The tvOS SDK has a PDFKit stub, so canImport is true there, but Apple TVs don't have the framework: linking it
+// made 1.8.52 (91) quit at launch on every Apple TV (dyld "Library not loaded: PDFKit").
+#if canImport(PDFKit) && !os(tvOS)
+import PDFKit
+#endif
+
+/// Importing a book the viewer already owns, from a local TXT, EPUB or PDF file. Parsing lives here so the rules
+/// (encoding, chapter cuts, metadata, size limits) stay in one place and can be tested without the UI.
+///
+/// The parsed result is written into `NovelBooks`' local store as ordinary chapters, so an imported book reads
+/// through the exact same path as one from a Legado source — no network, no source, no new reader code.
+public enum NovelLocalBook {
+    /// A format we can turn into chapters.
+    public enum Format: String, Sendable, Codable, CaseIterable {
+        case txt, epub, pdf
+
+        /// The file name's extension, without the dot.
+        public static func from(name: String) -> Format? {
+            let ext = (name as NSString).pathExtension.lowercased()
+            return Format(rawValue: ext)
+        }
+    }
+
+    /// One chapter ready to be written to the books' store.
+    public struct Chapter: Sendable {
+        public var title: String
+        public var paragraphs: [String]
+        /// Illustrations in the same order as the markers in `paragraphs`.
+        public var images: [ImageResource]
+        public init(title: String, paragraphs: [String], images: [ImageResource] = []) {
+            self.title = title; self.paragraphs = paragraphs; self.images = images
+        }
+    }
+
+    /// An image found in an EPUB chapter. Only where it is: its bytes are read from the archive at import, one
+    /// picture at a time, and written straight to the book's folder (`ParsedBook.imageData`).
+    public struct ImageResource: Sendable {
+        /// Safe file name inside the book's `Images` folder.
+        public var file: String
+        /// The archive path the chapter referred to, after normalisation.
+        public var source: String
+        public var alt: String
+        public init(file: String, source: String, alt: String) {
+            self.file = file; self.source = source; self.alt = alt
+        }
+    }
+
+    /// Reads one picture out of the EPUB when asked, so a book's pictures never sit in memory together.
+    final class ArchivePictures: @unchecked Sendable {
+        private let data: Data
+        private let entries: [SubtitleArchive.Entry]
+        private let limits: SubtitleArchive.Limits
+        init(data: Data, entries: [SubtitleArchive.Entry], limits: SubtitleArchive.Limits) {
+            self.data = data; self.entries = entries; self.limits = limits
+        }
+        func read(_ path: String) -> Data? {
+            guard let entry = entries.first(where: { $0.path == path }), entry.size <= Limits.epubImage else { return nil }
+            return try? SubtitleArchive.extract(entry, from: data, limits: limits)
+        }
+    }
+
+    /// What a file yielded: the metadata for the shelf and the chapters for the reader.
+    public struct ParsedBook: Sendable {
+        public var format: Format
+        /// Display title, from metadata or the file name.
+        public var title: String
+        public var author: String
+        public var chapters: [Chapter]
+        /// Illustrations collected across all chapters, written to the book's folder at import.
+        public var images: [ImageResource]
+        /// Where their bytes are read from, one picture at a time; nil for formats without pictures.
+        var pictures: ArchivePictures?
+        /// One picture's bytes, read from the book file now. Call it per picture and let each go before the next.
+        public func imageData(_ image: ImageResource) -> Data? { pictures?.read(image.source) }
+        /// OPF metadata: language and identifier, kept as the book's variables `epub.language` and `epub.identifier`.
+        public var language: String
+        public var identifier: String
+        public init(format: Format, title: String, author: String, chapters: [Chapter],
+                    images: [ImageResource] = [], language: String = "", identifier: String = "") {
+            self.format = format; self.title = title; self.author = author; self.chapters = chapters
+            self.images = images; self.language = language; self.identifier = identifier
+        }
+    }
+
+    /// Why an import failed, each with a message that says what to do rather than a generic error.
+    public enum Failure: Error, Equatable, LocalizedError {
+        case unsupportedFormat(String)
+        case emptyFile
+        case tooLarge
+        case damaged
+        case encrypted
+        case unreadableEncoding
+        case noText
+        case pdfUnavailable
+
+        public var errorDescription: String? {
+            switch self {
+            case .unsupportedFormat(let ext):
+                let name = ext.isEmpty ? L10n.text("unknown format") : ext.uppercased()
+                return L10n.text("Unsupported format %@. Choose a TXT, EPUB or PDF file.", name)
+            case .emptyFile:
+                return L10n.text("This file is empty.")
+            case .tooLarge:
+                return L10n.text("This file is too large to import.")
+            case .damaged:
+                return L10n.text("This file is damaged and couldn't be read.")
+            case .encrypted:
+                return L10n.text("This file is password-protected and can't be read.")
+            case .unreadableEncoding:
+                return L10n.text("The text in this file couldn't be read.")
+            case .noText:
+                return L10n.text("No readable text was found in this file.")
+            case .pdfUnavailable:
+                return L10n.text("PDF import isn't available on this device.")
+            }
+        }
+    }
+
+    /// Guardrails: a single imported text stays modest, and an EPUB's inflated members are bounded.
+    public enum Limits {
+        public static let file = 200 * 1024 * 1024
+        public static let txtCharacters = 40_000_000
+        public static let epubEntries = 2_000
+        public static let epubMember = 32 * 1024 * 1024
+        public static let epubTotal = 128 * 1024 * 1024
+        /// A single illustration and the total bytes extracted for pictures. Books ship huge scanned covers;
+        /// these bounds keep an imported book from filling the device while still allowing normal illustrations.
+        public static let epubImage = 16 * 1024 * 1024
+        public static let epubImageTotal = 96 * 1024 * 1024
+        /// Below this a chapter cut isn't worth making; the whole book becomes one chapter.
+        public static let minimumChapterLength = 200
+    }
+
+    // MARK: Format
+
+    /// Recognises a file by name and, when that is missing or misleading, by its first bytes.
+    public static func detect(name: String, data: Data) -> Format? {
+        if let format = Format.from(name: name) { return format }
+        if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) { return .epub } // ZIP (an EPUB without an extension)
+        if data.starts(with: [0x25, 0x50, 0x44, 0x46]) { return .pdf }   // %PDF
+        return nil
+    }
+
+    /// Parses one file into chapters. The caller supplies the display name so metadata can fall back to it.
+    public static func parse(name: String, data: Data) throws -> ParsedBook {
+        guard !data.isEmpty else { throw Failure.emptyFile }
+        guard data.count <= Limits.file else { throw Failure.tooLarge }
+        let displayName = (name as NSString).deletingPathExtension
+        switch detect(name: name, data: data) {
+        case .txt: return try parseTxt(name: displayName, data: data)
+        case .epub: return try parseEpub(name: displayName, data: data)
+        case .pdf: return try parsePdf(name: displayName, data: data)
+        case nil:  throw Failure.unsupportedFormat((name as NSString).pathExtension)
+        }
+    }
+
+    // MARK: TXT
+
+    /// Decodes TXT in the encodings Chinese web novels actually ship in: UTF-8 (with or without BOM), UTF-16
+    /// and the GB18030 family. A BOM wins; otherwise UTF-8 first, then GB18030, so UTF-8 text never mojibakes.
+    static func decodeTxt(_ data: Data) throws -> String {
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+            return String(data: data.dropFirst(3), encoding: .utf8) ?? String(decoding: data.dropFirst(3), as: UTF8.self)
+        }
+        if data.starts(with: [0xFF, 0xFE]) {
+            guard let text = String(data: data.dropFirst(2), encoding: .utf16LittleEndian) else { throw Failure.unreadableEncoding }
+            return text
+        }
+        if data.starts(with: [0xFE, 0xFF]) {
+            guard let text = String(data: data.dropFirst(2), encoding: .utf16BigEndian) else { throw Failure.unreadableEncoding }
+            return text
+        }
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        if let gbText = String(data: data, encoding: gb) { return gbText }
+        throw Failure.unreadableEncoding
+    }
+
+    /// A line that opens a chapter: 第一章 / 第 1 章 / 卷一 / Chapter 3 and similar. Kept deliberately broad;
+    /// a source-specific rule would need a plugin, which a plain text file doesn't have.
+    static let chapterPattern: String = #"^\s*(?:第\s*[0-9零一二三四五六七八九十百千万两]+\s*[章节回卷部篇集]|卷\s*[0-9零一二三四五六七八九十百千万两]+|Chapter\s+[0-9]+|CHAPTER\s+[0-9]+)[^\n]{0,80}$"#
+
+    static func parseTxt(name: String, data: Data) throws -> ParsedBook {
+        // No encoding takes more than 4 bytes a character: refuse before decoding a file that can't fit the limit.
+        guard data.count <= Limits.txtCharacters * 4 else { throw Failure.tooLarge }
+        let text = try decodeTxt(data)
+        guard text.utf16.count <= Limits.txtCharacters else { throw Failure.tooLarge }
+        let lines = text.components(separatedBy: .newlines)
+        var chapters: [Chapter] = []
+        var currentTitle: String?
+        var current: [String] = []
+        let regex = try? NSRegularExpression(pattern: chapterPattern, options: [])
+        func flush() {
+            let paragraphs = current.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if let title = currentTitle {
+                if !paragraphs.isEmpty { chapters.append(Chapter(title: title, paragraphs: paragraphs)) }
+            } else if !paragraphs.isEmpty {
+                chapters.append(Chapter(title: L10n.text("Beginning"), paragraphs: paragraphs))
+            }
+            current = []
+        }
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let isHeading = !trimmed.isEmpty && (trimmed.count <= 80) && regex.map {
+                $0.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+            } ?? false
+            if isHeading {
+                flush()
+                currentTitle = trimmed
+            } else if currentTitle == nil, chapters.isEmpty, metadataPrefixes.contains(where: trimmed.hasPrefix) {
+                // The 书名/作者 header is the book's metadata (read below), not a chapter of its own.
+                continue
+            } else {
+                current.append(line)
+            }
+        }
+        flush()
+        guard !chapters.isEmpty else { throw Failure.noText }
+        let meta = metadata(from: text, fallbackTitle: name)
+        // Titles from the book's own heading beat the file name; the author line is kept as metadata only.
+        return ParsedBook(format: .txt, title: meta.title, author: meta.author, chapters: chapters)
+    }
+
+    static let metadataPrefixes = ["书名：", "书名:", "作者：", "作者:"]
+
+    /// Picks up a leading "书名：…" / "作者：…" pair when the file starts with one.
+    static func metadata(from text: String, fallbackTitle: String) -> (title: String, author: String) {
+        let head = text.prefix(4_000)
+        var title = fallbackTitle, author = ""
+        for line in head.components(separatedBy: .newlines).prefix(12) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("书名：") || trimmed.hasPrefix("书名:") {
+                let candidate = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                if !candidate.isEmpty { title = candidate }
+            }
+            if trimmed.hasPrefix("作者：") || trimmed.hasPrefix("作者:") {
+                let candidate = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                if !candidate.isEmpty { author = candidate }
+            }
+        }
+        return (title, author)
+    }
+
+    // MARK: EPUB
+
+    /// EPUB is a ZIP of XHTML plus an OPF manifest. `SubtitleArchive` already does safe, bounded ZIP reading,
+    /// so it is reused with limits widened for a book rather than a subtitle file.
+    static func parseEpub(name: String, data: Data) throws -> ParsedBook {
+        guard SubtitleArchive.isArchive(data) else { throw Failure.damaged }
+        var limits = SubtitleArchive.Limits()
+        limits.anyFile = true
+        limits.entries = Limits.epubEntries
+        limits.entry = Limits.epubMember
+        // Pictures and fonts are listed but never read, so the archive-wide total isn't the guard here; the text
+        // actually inflated is counted against `Limits.epubTotal` below.
+        limits.total = Int.max
+        limits.archive = Limits.file
+        limits.ratio = 200
+        let entries: [SubtitleArchive.Entry]
+        do { entries = try SubtitleArchive.entries(data, limits: limits) }
+        catch let failure as SubtitleArchive.Failure {
+            switch failure {
+            case .encrypted: throw Failure.encrypted
+            case .tooLarge, .tooManyEntries: throw Failure.tooLarge
+            default: throw Failure.damaged
+            }
+        }
+
+        var inflated = 0
+        func read(_ path: String) -> Data? {
+            guard let entry = entries.first(where: { $0.path == path }), inflated + entry.size <= Limits.epubTotal else { return nil }
+            inflated += entry.size
+            return try? SubtitleArchive.extract(entry, from: data, limits: limits)
+        }
+        func text(_ path: String) -> String? {
+            guard let bytes = read(path) else { return nil }
+            return String(data: bytes, encoding: .utf8)
+                ?? String(data: bytes, encoding: .unicode)
+                ?? String(decoding: bytes, as: UTF8.self)
+        }
+
+        // The container file points at the OPF; some books put it at a fixed path instead.
+        // XMLDocument exists only on macOS, so the container and the OPF are read with XMLParser (EpubXML).
+        var opfPath: String?
+        if let container = text("META-INF/container.xml"), let parsed = EpubXML.elements(container) {
+            opfPath = parsed.first { $0.name == "rootfile" && $0.attributes["full-path"] != nil }?.attributes["full-path"]
+        }
+        opfPath = opfPath ?? entries.first(where: { $0.path.hasSuffix(".opf") })?.path
+        guard let opfPath, let opf = text(opfPath), let document = EpubXML.elements(opf) else { throw Failure.damaged }
+        func firstText(_ name: String) -> String? {
+            document.first { $0.name == name && $0.ancestors.contains("metadata") }?.text
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var title = firstText("title") ?? name
+        let author = firstText("creator") ?? ""
+        let language = firstText("language") ?? ""
+        let identifier = firstText("identifier") ?? ""
+
+        // Manifest id → href, then spine order. Books with no spine fall back to manifest HTML order.
+        var hrefById: [String: String] = [:]
+        for element in document where element.name == "item" && element.ancestors.contains("manifest") {
+            guard let id = element.attributes["id"], let href = element.attributes["href"] else { continue }
+            hrefById[id] = href
+        }
+        let base = (opfPath as NSString).deletingLastPathComponent
+        func resolve(_ href: String) -> String {
+            let cleaned = (href.removingPercentEncoding ?? href).components(separatedBy: "#")[0]
+            if cleaned.contains("://") { return cleaned }
+            // Folders as the archive names them: "OEBPS/Text/../Images" is "OEBPS/Images".
+            var parts: [Substring] = []
+            for part in ((base.isEmpty ? "" : base + "/") + cleaned).split(separator: "/") {
+                if part == ".." { _ = parts.popLast() } else if part != "." { parts.append(part) }
+            }
+            return parts.joined(separator: "/")
+        }
+        var ordered: [String] = []
+        for element in document where element.name == "itemref" && element.ancestors.contains("spine") {
+            guard let idref = element.attributes["idref"], let href = hrefById[idref],
+                  element.attributes["linear"] != "no" else { continue }
+            ordered.append(resolve(href))
+        }
+        if ordered.isEmpty {
+            ordered = entries.filter { ["xhtml", "html", "htm"].contains(($0.path as NSString).pathExtension.lowercased()) }
+                .map(\.path)
+        }
+        guard !ordered.isEmpty else { throw Failure.damaged }
+
+        var chapters: [Chapter] = []
+        var images: [ImageResource] = []
+        var imageBytes = 0
+        var counted = Set<String>()
+        func safeFileName(for path: String) -> String {
+            let ext = (path as NSString).pathExtension.lowercased()
+            let allowed = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "avif"]
+            let suffix = allowed.contains(ext) ? ext : "png"
+            let digest = PluginChecksum.sha256(Data(path.utf8)).prefix(12)
+            return "\(digest).\(suffix)"
+        }
+
+        for path in ordered {
+            // Each chapter's markup and the strings stripped from it are let go before the next one is read.
+            let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource])? in
+                guard let html = text(path) else { return nil }
+                let chapterBase = (path as NSString).deletingLastPathComponent
+                let found = imageReferences(in: html)
+                var chapterImages: [ImageResource] = []
+                var keep: [Bool] = []
+                // Resolve against the XHTML's own folder: "Images/a.jpg" in Text/ch1.xhtml is Text/Images/a.jpg,
+                // not OEBPS/Images/a.jpg. Fall back to the OPF base for loose books. Only tags whose bytes were
+                // actually extracted get a marker, so marker order always matches the `images` array.
+                for reference in found {
+                    // Sized from the archive's directory: nothing is inflated here, the pictures are read at import.
+                    let candidates = [Self.resolve(reference.src, relativeTo: chapterBase), resolve(reference.src)]
+                    guard let resolved = candidates.first(where: { path in entries.contains { $0.path == path } }),
+                          let entry = entries.first(where: { $0.path == resolved }), entry.size > 0,
+                          entry.size <= Limits.epubImage,
+                          counted.contains(resolved) || imageBytes + entry.size <= Limits.epubImageTotal
+                    else { keep.append(false); continue }
+                    if counted.insert(resolved).inserted { imageBytes += entry.size }
+                    chapterImages.append(ImageResource(file: safeFileName(for: resolved), source: resolved, alt: reference.alt))
+                    keep.append(true)
+                }
+                // Put one marker paragraph where each extracted image was, then strip tags as before.
+                let marked = replacingImages(in: html, keep: keep)
+                var paragraphs = plainText(fromHTML: marked)
+                guard !paragraphs.isEmpty else { return nil }
+                let chapterTitle: String
+                // An image marker is one character and must never be taken for the chapter's title.
+                if let first = paragraphs.first, !NovelContent.isImageMarker(first),
+                   let heading = firstParagraphTitle(in: paragraphs) {
+                    chapterTitle = heading
+                    paragraphs.removeFirst()
+                } else {
+                    chapterTitle = (path as NSString).lastPathComponent
+                }
+                guard !paragraphs.isEmpty else { return nil }
+                return (Chapter(title: chapterTitle, paragraphs: paragraphs, images: chapterImages), chapterImages)
+            }
+            guard let result else { continue }
+            if let chapter = result.chapter { chapters.append(chapter) }
+            images.append(contentsOf: result.images)
+        }
+        guard !chapters.isEmpty else { throw Failure.noText }
+        if title.isEmpty { title = name }
+        var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
+                                images: images, language: language, identifier: identifier)
+        if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
+        return parsed
+    }
+
+    /// An `<img>` / `<image>` reference, with the raw `src` and its `alt` text.
+    struct ImageReference {
+        var src: String
+        var alt: String
+    }
+
+    /// Finds image tags in XHTML text. EPUBs use `src` on `<img>` and `xlink:href` on SVG `<image>`; both are
+    /// accepted, with either quote style and either attribute order. Simple markup never needs a full HTML parser.
+    static func imageReferences(in html: String) -> [ImageReference] {
+        guard let tag = try? NSRegularExpression(pattern: #"<(?:img|image)\b[^>]*>"#, options: .caseInsensitive),
+              let source = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*"([^"]*)""#, options: .caseInsensitive),
+              let single = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*'([^']*)'"#, options: .caseInsensitive),
+              let alt = try? NSRegularExpression(pattern: #"alt\s*=\s*"([^"]*)""#, options: .caseInsensitive) else { return [] }
+        var result: [ImageReference] = []
+        let whole = NSRange(html.startIndex..., in: html)
+        for match in tag.matches(in: html, options: [], range: whole) {
+            guard let tagRange = Range(match.range, in: html) else { continue }
+            let text = String(html[tagRange])
+            let tagNS = NSRange(text.startIndex..., in: text)
+            let src = source.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+                ?? single.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+            guard let src, !src.isEmpty else { continue }
+            let description = alt.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+            result.append(ImageReference(src: String(text[src]), alt: description.map { String(text[$0]) } ?? ""))
+        }
+        return result
+    }
+
+    /// Resolves an image href against the chapter's folder. Kept separate from the OPF `resolve` because an
+    /// XHTML page's relative URLs are relative to that page, not to the package document.
+    static func resolve(_ href: String, relativeTo base: String) -> String {
+        let cleaned = (href.removingPercentEncoding ?? href).components(separatedBy: "#")[0]
+        if cleaned.contains("://") { return cleaned }
+        var parts: [Substring] = []
+        for part in ((base.isEmpty ? "" : base + "/") + cleaned).split(separator: "/") {
+            if part == ".." { _ = parts.popLast() } else if part != "." && !part.isEmpty { parts.append(part) }
+        }
+        return parts.joined(separator: "/")
+    }
+
+    /// Replaces each image tag with a marker paragraph when its bytes were extracted, and drops the tag otherwise.
+    static func replacingImages(in html: String, keep: [Bool]) -> String {
+        var result = html
+        let pattern = #"<(?:img|image)\b[^>]*>"#
+        var index = 0
+        while let range = result.range(of: pattern, options: .regularExpression) {
+            let replacement = index < keep.count && keep[index] ? "\n\(NovelContent.imageMarker)\n" : ""
+            result.replaceSubrange(range, with: replacement)
+            index += 1
+        }
+        return result
+    }
+
+    /// Strips tags, scripts and entities from one XHTML document into readable paragraphs. A small, dependency-free
+    /// scanner is enough here: EPUB text is simple markup, and never let a malformed tag abort the whole import.
+    static func plainText(fromHTML html: String) -> [String] {
+        var source = html
+        // Drop head/script/style content, including their bodies.
+        for tag in ["script", "style", "head"] {
+            source = source.replacingOccurrences(of: #"<\#(tag)\b[^>]*>[\s\S]*?</\#(tag)\s*>"#, with: "", options: .regularExpression)
+        }
+        // Block tags become line breaks so paragraphs survive.
+        source = source.replacingOccurrences(of: #"</?(?:p|div|h[1-6]|li|br|tr|section|article)\b[^>]*>"#, with: "\n", options: .regularExpression)
+        source = source.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        var text = source
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+        text = text.replacingOccurrences(of: "&#[0-9]+;", with: "", options: .regularExpression)
+        return text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Uses a chapter's first short line as its title when it looks like one, then drops it from the body.
+    static func firstParagraphTitle(in paragraphs: [String]) -> String? {
+        guard let first = paragraphs.first, first.count <= 60 else { return nil }
+        return first
+    }
+
+    // MARK: PDF
+
+    /// PDFKit is available on iOS and macOS but not tvOS, so the format is only imported where it exists.
+    static func parsePdf(name: String, data: Data) throws -> ParsedBook {
+        #if canImport(PDFKit) && !os(tvOS)
+        guard let document = PDFDocument(data: data) else { throw Failure.damaged }
+        if document.isEncrypted { throw Failure.encrypted }
+        let count = document.pageCount
+        guard count > 0 else { throw Failure.noText }
+        var chapters: [Chapter] = []
+        for index in 0..<count {
+            // Each page's text and glyph caches are autoreleased: drain them per page, not after the whole book.
+            let raw: String = autoreleasepool { document.page(at: index)?.string ?? "" }
+            let paragraphs = raw.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            guard !paragraphs.isEmpty else { continue }
+            chapters.append(Chapter(title: L10n.text("Page %lld", index + 1), paragraphs: paragraphs))
+        }
+        guard !chapters.isEmpty else { throw Failure.noText }
+        let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
+        let author = document.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String
+        return ParsedBook(format: .pdf,
+                          title: title?.trimmingCharacters(in: .whitespaces).isEmpty == true ? name : (title ?? name),
+                          author: author ?? "", chapters: chapters)
+        #else
+        throw Failure.pdfUnavailable
+        #endif
+    }
+}
+
+/// The few things an EPUB's container.xml and OPF are read for: every element's local name (prefix dropped),
+/// its attributes, its own text and the local names of the elements around it. `XMLDocument` isn't on iOS/tvOS.
+private final class EpubXML: NSObject, XMLParserDelegate {
+    struct Element {
+        var name: String
+        var attributes: [String: String]
+        var text = ""
+        var ancestors: [String]
+    }
+    private var found: [Element] = []
+    private var open: [Int] = []
+
+    /// The elements in document order; nil when nothing could be read. A parse error after some elements keeps
+    /// what was read, the way a lenient reader would.
+    static func elements(_ text: String) -> [Element]? {
+        let reader = EpubXML()
+        let parser = XMLParser(data: Data(text.utf8))
+        parser.delegate = reader
+        parser.shouldResolveExternalEntities = false
+        _ = parser.parse()
+        return reader.found.isEmpty ? nil : reader.found
+    }
+
+    private static func local(_ name: String) -> String {
+        name.split(separator: ":").last.map(String.init) ?? name
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        var attributes: [String: String] = [:]
+        for (key, value) in attributeDict { attributes[Self.local(key)] = attributes[Self.local(key)] ?? value }
+        found.append(Element(name: Self.local(elementName), attributes: attributes,
+                             ancestors: open.map { found[$0].name }))
+        open.append(found.count - 1)
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        _ = open.popLast()
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if let last = open.last { found[last].text += string }
+    }
+}

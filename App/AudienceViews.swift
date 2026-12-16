@@ -101,6 +101,31 @@ struct AudienceStack: View {
     }
 }
 
+/// Settings › Account › Audience › Show Who Watched (#5976): on by default. Off, Discover's covers and
+/// lists, search, browse, person and Upcoming pages and the cover's toolbar faces show no line-up and ask
+/// for none; a title's own page still has its Audience row (its own switch: `titlePageKey`). Separate from the sharing switch, which is
+/// about what this person shares. Read in a view's body, it redraws when the switch moves (StoredSetting's signal).
+enum AudienceFaces {
+    static let key = "audience.showFaces"
+    /// Settings › Account › Audience › Show Who Watched on Title Pages (#6311, #6312): on by default, so a title's
+    /// own page keeps its Audience row until someone turns this off. Off, that row isn't shown or asked for.
+    /// Apart from Show Who Watched, which stays about covers and lists.
+    static let titlePageKey = "audience.showOnTitlePages"
+}
+
+@MainActor var audienceLineupsVisible: Bool {
+    let store = UserDefaults.standard
+    StoredSettingSignal.signal(for: AudienceFaces.key, in: store).track()
+    return store.object(forKey: AudienceFaces.key) == nil ? true : store.bool(forKey: AudienceFaces.key)
+}
+
+/// Whether a title's own page shows its Audience row (`AudienceFaces.titlePageKey`, on unless turned off).
+@MainActor var audienceTitlePageVisible: Bool {
+    let store = UserDefaults.standard
+    StoredSettingSignal.signal(for: AudienceFaces.titlePageKey, in: store).track()
+    return store.object(forKey: AudienceFaces.titlePageKey) == nil ? true : store.bool(forKey: AudienceFaces.titlePageKey)
+}
+
 /// A cover's line-up, asked for when the cover appears and faded in when it comes; nothing when nobody watched.
 struct AudienceCoverBadge: View {
     let work: String
@@ -115,14 +140,15 @@ struct AudienceCoverBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let summary = entry.summary, !summary.people.isEmpty {
+            if audienceLineupsVisible, let summary = entry.summary, !summary.people.isEmpty {
                 AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                     .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottomLeading)))
             }
         }
         .animation(.spring(duration: 0.4, bounce: 0.25), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(work) }
+        .onAppear { if audienceLineupsVisible { AudienceStore.shared.want(work) } }
+        .onChange(of: audienceLineupsVisible) { _, visible in if visible { AudienceStore.shared.want(work) } }
         .allowsHitTesting(false)
     }
 }
@@ -159,7 +185,7 @@ struct AudienceRow: View {
 
     var body: some View {
         ZStack {
-            if let summary = entry.summary, summary.count > 0 {
+            if audienceTitlePageVisible, let summary = entry.summary, summary.count > 0 {
                 RouteLink { AudienceView(item: item) } label: {
                     HStack(spacing: 10) {
                         AudienceStack(summary: summary, size: Self.size, ring: .white.opacity(0.9))
@@ -182,7 +208,9 @@ struct AudienceRow: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: entry.summary)
-        .onAppear { AudienceStore.shared.want(item.key) }
+        // Off, the row asks for nothing; turned back on while the page is open, it asks then (#6494, Kieux).
+        .onAppear { if audienceTitlePageVisible { AudienceStore.shared.want(item.key) } }
+        .onChange(of: audienceTitlePageVisible) { _, visible in if visible { AudienceStore.shared.want(item.key) } }
     }
 
     #if os(tvOS)
@@ -333,7 +361,9 @@ struct AudienceBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: url)
+            // No placeholder symbol: blurred over the whole page it was a grey square in the middle of the screen, over
+            // the profile's points on Apple TV, until the picture came, and for good when there is none.
+            PosterImage(url: url, symbol: nil)
                 .scaleEffect(1.3)
                 .blur(radius: 60, opaque: true)
                 .opacity(0.85)

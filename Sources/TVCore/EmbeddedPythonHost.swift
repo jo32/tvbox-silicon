@@ -18,7 +18,7 @@ public actor EmbeddedPythonHost {
               Bundle.main.url(forResource: "host", withExtension: "py", subdirectory: "PythonHost") != nil else { return false }
         return FileManager.default.fileExists(atPath: frameworks.appendingPathComponent("Python.framework/Python").path)
     }()
-    private let worker = SerializedPluginWorker(timeout: 150, width: EmbeddedJarHost.searchWidth, abandon: { resources, id in
+    private let worker = SerializedPluginWorker(timeout: 150, width: SearchWidths.width(.python), abandon: { resources, id in
         let json = "{\"command\":\"cancel\",\"request\":\"\(id)\"}"
         resources.withCString { resources in
             json.withCString { json in
@@ -43,6 +43,8 @@ public actor EmbeddedPythonHost {
         }
         let data = try await PluginDownloads.shared.data(at: scriptURL, http: http)
         try PluginDownloads.refuseWebPageScript(data)
+        // A private script's source goes to the host in the request, never to a file (PrivateScript).
+        let opened = PrivateScript.header(of: data) == nil ? nil : try PrivateScript.open(String(decoding: data, as: UTF8.self))
         try Task.checkCancellation()
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let profileKey = try Self.profileKey(site: site, scriptURL: scriptURL, origin: origin)
@@ -54,22 +56,23 @@ public actor EmbeddedPythonHost {
         let job = root.appendingPathComponent("Sessions/" + session, isDirectory: true)
         try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: script.path) { try data.write(to: script, options: .atomic) }
+        if opened == nil, !FileManager.default.fileExists(atPath: script.path) { try data.write(to: script, options: .atomic) }
         var ext = ""
         if let value = try site.pluginExtension(origin: origin) { ext = try value.string ?? String(decoding: encoder.encode(value), as: UTF8.self) }
         // A legacy `py_` source's ext is the script itself; the host then reads `?extend=` from it.
         if site.api.hasPrefix("py_") { ext = "" }
         // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
         let cloudflare = await CloudflareRelay.shared.settings()
-        let input: [String: JSONValue] = [
+        var input: [String: JSONValue] = [
             "session": .string(session), "script": .string(script.path), "cache": .string(job.path),
             "profile": .string(root.appendingPathComponent("Profiles/" + profileKey).path),
-            // Saved Quark/UC/Baidu sign-ins, which Python spiders read through `self.cloudDrive`.
-            "cloudAccounts": .string(CloudDriveAccounts.pluginFileURL.path),
+            // The drive sign-ins this source's subscription may read (`self.env`, `self.cloudDrive`), never the accounts file.
+            "drives": DriveAccess.call?.payload ?? .object([:]),
             "api": .string(scriptURL.absoluteString), "key": .string(site.sourceKey), "ext": .string(ext),
             "params": .object(params.mapValues(JSONValue.string)), "proxy": EmbeddedNodeHost.systemProxy(),
             "timeoutSeconds": .number(140), "cloudflare": cloudflare,
         ]
+        if let opened { input["source"] = .string(opened) }
         let json = String(decoding: try encoder.encode(input), as: UTF8.self)
         let kind = EmbeddedJarHost.kind(params)
         let started = ContinuousClock.now
@@ -77,6 +80,7 @@ public actor EmbeddedPythonHost {
         let response = try await worker.request(resources: resources, json: json, search: params["wd"] != nil)
         try Task.checkCancellation()
         let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+        DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
             Diagnostics.shared.record(.error, "jar.request", "source=\(site.key) python \(kind) failed duration=\(started.duration(to: .now)) error=\(message)")
             throw TVError.unsupported(message)
@@ -86,6 +90,21 @@ public actor EmbeddedPythonHost {
         }
         Diagnostics.shared.record(.info, "jar.request", "source=\(site.key) python \(kind) complete duration=\(started.duration(to: .now)) bytes=\(text.utf8.count)")
         return try JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
+    }
+
+    /// Music uses the same bounded worker, request IDs and cooperative cancellation as spiders.
+    func requestMusic(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        guard Self.available, let resources = Bundle.main.resourcePath else {
+            throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
+        }
+        var input = input
+        input["proxy"] = EmbeddedNodeHost.systemProxy()
+        input["cloudflare"] = await CloudflareRelay.shared.settings()
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let json = String(decoding: try encoder.encode(input), as: UTF8.self)
+        let response = try await worker.request(resources: resources, json: json, search: search)
+        try Task.checkCancellation()
+        return try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
     }
 
     /// What names a source's profile, and begins the name of its session in the host.
@@ -100,8 +119,12 @@ public actor EmbeddedPythonHost {
     /// listening sockets, and the script goes on answering with the dead server's address (#5538). The profile (what the
     /// spider cached, its sign-ins) stays. True when a spider was closed.
     public func restart(site: Site, scriptURL: URL, origin: URL) async -> Bool {
+        guard let profile = try? Self.profileKey(site: site, scriptURL: scriptURL, origin: origin) else { return false }
+        return await restart(profile: profile)
+    }
+
+    func restart(profile: String) async -> Bool {
         guard Self.available, let resources = Bundle.main.resourcePath,
-              let profile = try? Self.profileKey(site: site, scriptURL: scriptURL, origin: origin),
               let input = try? JSONEncoder().encode(["command": "restart", "profile": profile]),
               let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
               let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)) else { return false }

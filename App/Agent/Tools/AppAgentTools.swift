@@ -41,7 +41,7 @@ import TVCore
     /// TMDB titles the last Discover searches found, by title id.
     var titles: [String: TMDBCatalog.Item] = [:]
     /// The assistant's own music search, so Music's search page keeps the viewer's.
-    lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog()])
+    lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     init(store: Store) {
         self.store = store
         search.order = store.sourceOrder

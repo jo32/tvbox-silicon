@@ -6,6 +6,8 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
     case qq, netease, migu, kuwo
     /// Songs, albums and playlists from the music extensions the listener imported (MusicExtensions.swift).
     case ext
+    /// Songs from the TVBox sources the listener marked music (MusicSpiders.swift).
+    case spider
     /// The listener's own music: songs on their Subsonic-API servers, and files in their folders (MusicOwnLibraries.swift).
     case server, local
     public var name: String {
@@ -15,6 +17,7 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
         case .migu: L10n.text("Migu Music")
         case .kuwo: L10n.text("Kuwo Music")
         case .ext: L10n.text("Music Extensions")
+        case .spider: L10n.text("Spider Sources")
         case .server: L10n.text("Music Server")
         case .local: L10n.text("Local Music")
         }
@@ -186,11 +189,14 @@ public struct MusicProviderID: RawRepresentable, Codable, Sendable, Hashable {
     public static let `extension` = MusicProviderID(rawValue: "extension")
     /// The LX Music sources the listener imported (MusicLXSources.swift).
     public static let lx = MusicProviderID(rawValue: "lx")
+    /// The TVBox sources the listener marked music (MusicSpiders.swift).
+    public static let spider = MusicProviderID(rawValue: "spider")
 
     public var name: String {
         switch self {
         case .extension: L10n.text("Extension")
         case .lx: L10n.text("LX Music Sources")
+        case .spider: L10n.text("Spider Sources")
         default: ownName ?? CloudMusic.current?.channel(self)?.name ?? rawValue
         }
     }
@@ -206,7 +212,11 @@ public struct MusicCandidate: Identifiable, Hashable, Codable, Sendable {
     }
     public var id: String { provider.rawValue + "|" + platform.rawValue + "|" + songID }
     /// The channel and the catalog: "Channel · QQ Music".
-    public var name: String { platform.isOwn ? provider.name : provider.name + " · " + platform.name }
+    public var name: String {
+        // A music source's song is named by the source ("Mingming"), not "Spider Sources · Spider Sources".
+        if platform == .spider, let source = MusicSpiders.shared.name(ofSong: songID) { return source }
+        return platform.isOwn ? provider.name : provider.name + " · " + platform.name
+    }
 }
 
 /// A temporary address from a provider. Its URL and headers stay in resolution and playback: they
@@ -278,6 +288,21 @@ public struct MusicAttempt: Identifiable, Hashable, Sendable {
     public var id: String { candidate.id }
     public init(candidate: MusicCandidate, outcome: Outcome, seconds: Double) {
         self.candidate = candidate; self.outcome = outcome; self.seconds = seconds
+    }
+
+    /// One line naming the channel and why it failed (#6969), so a failure says which channel
+    /// broke and whether it was the network, a key, or an answer the app could not read.
+    public var failureLine: String? {
+        switch outcome {
+        case .failed(let error), .skipped(let error): candidate.name + ": " + error.localizedDescription
+        case .playable: nil
+        }
+    }
+
+    /// Every failed channel, one per line; nil when none failed.
+    public static func failureSummary(_ attempts: [MusicAttempt]) -> String? {
+        let lines = attempts.compactMap(\.failureLine)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
 

@@ -34,6 +34,7 @@ struct PhoneTabs: Equatable {
     }
     static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
     /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
+    /// RSS (#6035) is not among them: it lives on the Sources page.
     static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     var bar: [AppSection]
     var more: [AppSection]
@@ -56,7 +57,8 @@ struct PhoneTabs: Equatable {
 
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
-            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more }
+            // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
+            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && $0 != .rss }
         }
         guard halves.count == 2, !halves[0].isEmpty else { self = .standard; return }
         let trimmed = stored.split(separator: "|").first?.split(separator: ",").last.map(String.init) == AppSection.more.rawValue
@@ -69,6 +71,10 @@ struct PhoneTabs: Equatable {
         for section in halves[0] + halves[1] + Self.standard.more + Self.standard.bar where !bar.contains(section) && !more.contains(section) {
             more.append(section)
         }
+        // A bar that held RSS keeps its number of tabs: the first section in More takes RSS's place, rather than the
+        // bar reading as one the viewer trimmed.
+        let barHeldRSS = stored.split(separator: "|").first?.split(separator: ",").contains(Substring(AppSection.rss.rawValue)) == true
+        if barHeldRSS, bar.count < Self.wideBarSlots, !more.isEmpty { bar.append(more.removeFirst()) }
         self.init(bar: bar, more: more, trimmed: trimmed)
     }
 
@@ -98,6 +104,7 @@ extension AppSection {
         case .music, .nowPlaying: Color(red: 1.0, green: 0.34, blue: 0.56)
         case .manga: Color(red: 1.0, green: 0.58, blue: 0.0)
         case .novels: Color(red: 0.20, green: 0.70, blue: 0.48)
+        case .rss: Color(red: 0.95, green: 0.45, blue: 0.10)
         case .search: Color(red: 0.36, green: 0.60, blue: 1.0)
         case .sites: Color(red: 0.60, green: 0.46, blue: 1.0)
         case .history: Brand.amber
@@ -121,6 +128,7 @@ extension AppSection {
         case .music, .nowPlaying: "k-music-pink"
         case .manga: "k-book-open-orange"
         case .novels: "k-book-green"
+        case .rss: "k-rss-orange"
         case .search: "k-search-blue"
         case .sites: "k-grid-violet"
         case .history: "k-history-amber"
@@ -187,6 +195,8 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
+    @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
     static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -307,10 +317,22 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
-        case .favorites: store.visibleFavorites.count
-        case .downloads: DownloadLibrary.shared.items.count
+        // The starred Discover movies count too while they show on the Favorites page (#6854).
+        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
+        case .downloads:
+            // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
+            // show only videos, so a cache holding just one downloaded song read as 0 (#6195).
+            DownloadLibrary.shared.items.count + MusicDownloadLibrary.shared.items.count + Self.cachedComics
         default: nil
         }
+    }
+
+    private static var cachedComics: Int {
+        #if os(tvOS)
+        0
+        #else
+        ComicDownloadLibrary.shared.items.count
+        #endif
     }
 }
 
@@ -363,7 +385,8 @@ private struct MoreTile: View {
                     Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)
                 } else if let count {
-                    Text(count, format: .number)
+                    // Five figures don't fit beside the icon, and RSS unread counts reach them: "10K", not "10,0…".
+                    Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
                         .font(.system(size: 26, weight: .bold, design: .rounded))
                         .monospacedDigit().lineLimit(1)
                         .foregroundStyle(.primary)
