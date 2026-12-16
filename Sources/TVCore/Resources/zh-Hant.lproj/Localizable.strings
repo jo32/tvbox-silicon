@@ -4136,3 +4136,10 @@
 "Using %@ of %@ in iCloud." = "iCloud 已使用 %@，共 %@。";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";
 "Turn Off Sources That Sign In" = "關閉需要登入的書源";
+"Subtitle Languages" = "字幕語言";
+"Shown in Results" = "顯示的語言";
+"Other Languages" = "其他語言";
+"Show All Languages (%@)" = "顯示所有語言（%@）";
+"More…" = "更多…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。拖移語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。按住語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";

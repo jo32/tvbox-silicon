@@ -4136,3 +4136,10 @@
 "Using %@ of %@ in iCloud." = "Using %@ of %@ in iCloud.";
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead.";
 "Turn Off Sources That Sign In" = "Turn Off Sources That Sign In";
+"Subtitle Languages" = "Subtitle Languages";
+"Shown in Results" = "Shown in Results";
+"Other Languages" = "Other Languages";
+"Show All Languages (%@)" = "Show All Languages (%@)";
+"More…" = "More…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";
