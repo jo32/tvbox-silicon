@@ -621,6 +621,9 @@ struct MusicTrackRow: View {
     var removeFromPlaylist: (() -> Void)?
     /// In Cached Songs: exports the saved copy from the row's menu.
     var export: (() -> Void)?
+    /// On an artist's page (#7269): that artist, left out of the line under a song only they sing, which then names
+    /// just its album, as every row would otherwise start with the page's own name.
+    var pageArtist: String?
     let action: () -> Void
 
     var body: some View {
@@ -689,7 +692,7 @@ struct MusicTrackRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.displayTitle).font(.headline).lineLimit(1)
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([soloOnPage ? nil : track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -719,6 +722,12 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+    }
+
+    /// The song is the page's artist's alone and names an album to show instead.
+    private var soloOnPage: Bool {
+        guard let pageArtist, number == nil, track.displayAlbum?.isEmpty == false, track.artists.count == 1 else { return false }
+        return MusicMatching.normalize(track.artists[0]) == MusicMatching.normalize(pageArtist)
     }
 
     @ViewBuilder private var menu: some View {
@@ -1146,7 +1155,7 @@ struct MusicArtistView: View {
                 MusicSongTable(tracks: top, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
                 #else
                 ForEach(Array(top.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: top) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+                    MusicTrackRow(track: track, picker: picker, pickable: top, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
                 }
                 #endif
                 if let releases { MusicDiscographyShelves(discography: releases) }
@@ -1196,7 +1205,7 @@ struct MusicArtistView: View {
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text("Artist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    // The name in the page itself (#7269): the bar above shows it only once the page scrolls.
+                    // The name in the page itself (#7269), beside the photo.
                     Text(name).font(Self.nameFont).lineLimit(2)
                     if let counts = counts(tracks) {
                         Text(counts).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
@@ -1224,10 +1233,11 @@ struct MusicArtistView: View {
         }
     }
 
-    /// "401 songs · 70 albums": the songs once every catalog has answered, the releases once found.
+    /// "401 songs · 70 albums": the songs once every catalog has answered, the albums once found. Albums only, as the
+    /// shelf below is titled: the EPs and singles are counted apart there, not as albums.
     private func counts(_ tracks: [MusicTrack]) -> String? {
         let songs: String? = search?.busy == false && !tracks.isEmpty ? MusicCount.songs(tracks.count) : nil
-        let albums = releases.flatMap { $0.isEmpty ? nil : MusicCount.albums($0.count) }
+        let albums = releases.flatMap { $0.albums.isEmpty ? nil : MusicCount.albums($0.albums.count) }
         let parts = [songs, albums].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -1300,7 +1310,7 @@ struct MusicArtistSongsView: View {
                 MusicSongTable(tracks: tracks, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
                 #else
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+                    MusicTrackRow(track: track, picker: picker, pickable: tracks, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
                 }
                 #endif
             }
