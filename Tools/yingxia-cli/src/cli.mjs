@@ -9,9 +9,12 @@ const COMMANDS = {
     run: ['Call one spider method and print the answer', () => import('./commands/run.mjs')],
     check: ['Test every source: home → category → detail → play → media', () => import('./commands/check.mjs')],
     sites: ['List the sources of a subscription and how the app runs them', () => import('./commands/sites.mjs')],
+    ext: ['Show or edit the ext settings of a subscription\'s sources', () => import('./commands/ext.mjs')],
+    bundle: ['Turn a folder of local spiders into one subscription', () => import('./commands/bundle.mjs')],
     serve: ['Serve a folder to Yingxia on your phone or TV, with live logs', () => import('./commands/serve.mjs')],
     init: ['Start a new source from a template', () => import('./commands/init.mjs')],
     lint: ['Check a subscription for mistakes the app rejects', () => import('./commands/lint.mjs')],
+    encrypt: ['Encrypt sources into private scripts only Yingxia runs', () => import('./commands/encrypt.mjs')],
     doctor: ['Show the bundled runtimes and check that they start', () => import('./commands/doctor.mjs')],
     update: ['Update the CLI to the latest GitHub release', () => import('./commands/update.mjs')],
 };
