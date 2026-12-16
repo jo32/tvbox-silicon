@@ -1125,6 +1125,22 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Generate Subtitles (speech recognition, downloaded on first use)
+
+sherpa-onnx
+https://github.com/k2-fsa/sherpa-onnx
+Apache License 2.0. Copyright (c) Xiaomi Corporation and the k2-fsa contributors.
+
+SenseVoice-Small (model "SenseVoiceSmall", as converted to sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17)
+https://github.com/FunAudioLLM/SenseVoice
+Model by Alibaba Tongyi Lab (FunAudioLLM), used under the FunASR Model Open Source
+License Agreement, version 1.1: https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+The model is downloaded unchanged; its name and source are kept.
+
+Silero VAD
+https://github.com/snakers4/silero-vad
+MIT License. Copyright (c) 2020-present Silero Team.
+
 Exact source revisions, source URLs, build inputs and platform modifications
 are recorded in Scripts/build-apple-*.sh and Runtime/AppleRuntime/patches.
 These notices do not replace the accompanying upstream licence texts.

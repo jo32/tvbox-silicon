@@ -2051,6 +2051,9 @@ import CoreAudio
         subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
+        // Generate Subtitles listens ahead of wherever playback is, in whichever engine plays (#6337).
+        externalSubtitles.generated.position = { [weak self] in self?.currentSeconds }
+        externalSubtitles.generated.isLive = { [weak self] in self?.isLive ?? true }
         subtitles.mediaSelectionChanged = { [weak self] in self?.mediaTracks.selectionChanged() }
         subtitles.nativeChosen = { [weak self] in self?.externalSubtitles.nativeChosen() }
         subtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }

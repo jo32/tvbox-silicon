@@ -2624,3 +2624,196 @@ void tvm_bitmap_close(TVMBitmapDecoder *decoder) {
     av_packet_free(&decoder->packet);
     av_free(decoder);
 }
+
+// MARK: Speech audio (generated subtitles, Docs/speech-subtitles.md)
+
+/// One audio stream of an input decoded and resampled to 16 kHz mono float, the sound a speech model listens to. Every
+/// other stream is discarded, so a film's picture is read past but never decoded.
+struct TVMSpeechAudio {
+    TVMInput *input;
+    int stream;
+    AVCodecContext *decoder;
+    SwrContext *resampler;
+    AVPacket *packet;
+    AVFrame *frame;
+    /// What the resampler was set up for: a frame in another layout, rate or format sets it up again.
+    AVChannelLayout layout;
+    int rate, format;
+    /// Decoded samples not handed out yet, and the time of the first (microseconds of the file's clock).
+    float *pending;
+    int count, capacity;
+    int64_t pendingStart;
+    /// After a seek: samples before this time are dropped (the demuxer lands on a keyframe before it).
+    int64_t notBefore;
+    int ended;
+};
+
+int tvm_speech_stream(const TVMInput *input, int preferred) {
+    if (!input) return -1;
+    int found = av_find_best_stream(input->format, AVMEDIA_TYPE_AUDIO, preferred, -1, NULL, 0);
+    return found < 0 ? -1 : found;
+}
+
+TVMSpeechAudio *tvm_speech_open(TVMInput *input, int stream, char *error, int errorSize) {
+    if (!input || stream < 0 || stream >= (int)input->format->nb_streams) { fail(error, errorSize, AVERROR(EINVAL), "stream"); return NULL; }
+    const AVCodecParameters *parameters = input->format->streams[stream]->codecpar;
+    if (parameters->codec_type != AVMEDIA_TYPE_AUDIO) { fail(error, errorSize, AVERROR(EINVAL), "not audio"); return NULL; }
+    const AVCodec *codec = avcodec_find_decoder(parameters->codec_id);
+    if (!codec) { fail(error, errorSize, AVERROR_DECODER_NOT_FOUND, avcodec_get_name(parameters->codec_id)); return NULL; }
+    TVMSpeechAudio *audio = av_mallocz(sizeof *audio);
+    if (!audio) { fail(error, errorSize, AVERROR(ENOMEM), "speech"); return NULL; }
+    audio->input = input;
+    audio->stream = stream;
+    audio->notBefore = AV_NOPTS_VALUE;
+    audio->pendingStart = AV_NOPTS_VALUE;
+    audio->format = -1;
+    audio->decoder = avcodec_alloc_context3(codec);
+    audio->packet = av_packet_alloc();
+    audio->frame = av_frame_alloc();
+    int status = audio->decoder && audio->packet && audio->frame ? avcodec_parameters_to_context(audio->decoder, parameters) : AVERROR(ENOMEM);
+    if (status >= 0) {
+        audio->decoder->pkt_timebase = input->format->streams[stream]->time_base;
+        // One thread: the sound is a small part of the work, and the speech model wants the cores.
+        audio->decoder->thread_count = 1;
+        status = avcodec_open2(audio->decoder, codec, NULL);
+    }
+    if (status < 0) { fail(error, errorSize, status, "decoder"); tvm_speech_close(audio); return NULL; }
+    for (unsigned i = 0; i < input->format->nb_streams; i++) input->format->streams[i]->discard = (int)i == stream ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+    return audio;
+}
+
+void tvm_speech_close(TVMSpeechAudio *audio) {
+    if (!audio) return;
+    avcodec_free_context(&audio->decoder);
+    swr_free(&audio->resampler);
+    av_channel_layout_uninit(&audio->layout);
+    av_packet_free(&audio->packet);
+    av_frame_free(&audio->frame);
+    av_freep(&audio->pending);
+    av_free(audio);
+}
+
+int tvm_speech_seek(TVMSpeechAudio *audio, int64_t time) {
+    if (!audio) return AVERROR(EINVAL);
+    int status = avformat_seek_file(audio->input->format, -1, INT64_MIN, time, time, 0);
+    if (status < 0) status = av_seek_frame(audio->input->format, -1, time, AVSEEK_FLAG_BACKWARD);
+    avcodec_flush_buffers(audio->decoder);
+    swr_free(&audio->resampler);
+    audio->format = -1;
+    audio->count = 0;
+    audio->pendingStart = AV_NOPTS_VALUE;
+    audio->notBefore = time;
+    audio->ended = 0;
+    return status < 0 ? status : 0;
+}
+
+static int speech_reserve(TVMSpeechAudio *audio, int more) {
+    if (audio->count + more <= audio->capacity) return 0;
+    int capacity = FFMAX(audio->capacity * 2, audio->count + more);
+    float *grown = av_realloc_array(audio->pending, capacity, sizeof(float));
+    if (!grown) return AVERROR(ENOMEM);
+    audio->pending = grown;
+    audio->capacity = capacity;
+    return 0;
+}
+
+/// The resampler for this frame's sound: mono, 16 kHz, float.
+static int speech_resampler(TVMSpeechAudio *audio, const AVFrame *frame) {
+    if (audio->resampler && audio->rate == frame->sample_rate && audio->format == frame->format &&
+        !av_channel_layout_compare(&audio->layout, &frame->ch_layout)) return 0;
+    swr_free(&audio->resampler);
+    av_channel_layout_uninit(&audio->layout);
+    int status = av_channel_layout_copy(&audio->layout, &frame->ch_layout);
+    if (status < 0) return status;
+    if (audio->layout.order == AV_CHANNEL_ORDER_UNSPEC) av_channel_layout_default(&audio->layout, audio->layout.nb_channels);
+    AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
+    status = swr_alloc_set_opts2(&audio->resampler, &mono, AV_SAMPLE_FMT_FLT, TVM_SPEECH_RATE, &audio->layout, frame->format,
+                                 frame->sample_rate, 0, NULL);
+    if (status < 0 || (status = swr_init(audio->resampler)) < 0) { swr_free(&audio->resampler); return status; }
+    audio->rate = frame->sample_rate;
+    audio->format = frame->format;
+    return 0;
+}
+
+/// Adds one decoded frame to `pending`, at its own time: a gap in the sound (a missing stretch) becomes silence, so the
+/// samples keep the file's clock.
+static int speech_add(TVMSpeechAudio *audio, AVFrame *frame) {
+    int status = speech_resampler(audio, frame);
+    if (status < 0) return status;
+    const AVStream *stream = audio->input->format->streams[audio->stream];
+    int64_t time = frame->best_effort_timestamp == AV_NOPTS_VALUE ? AV_NOPTS_VALUE
+        : av_rescale_q(frame->best_effort_timestamp, stream->time_base, AV_TIME_BASE_Q);
+    if (audio->count > 0 && time != AV_NOPTS_VALUE) {
+        int64_t expected = audio->pendingStart + (int64_t)audio->count * 1000000 / TVM_SPEECH_RATE;
+        int64_t gap = time - expected;
+        // Up to 10 s of missing sound is filled with silence; a jump back, or a longer gap, keeps the samples together.
+        if (gap > 250000 && gap < 10000000) {
+            int silence = (int)(gap * TVM_SPEECH_RATE / 1000000);
+            if ((status = speech_reserve(audio, silence)) < 0) return status;
+            memset(audio->pending + audio->count, 0, (size_t)silence * sizeof(float));
+            audio->count += silence;
+        }
+    }
+    int room = swr_get_out_samples(audio->resampler, frame->nb_samples);
+    if (room <= 0) return 0;
+    if ((status = speech_reserve(audio, room)) < 0) return status;
+    uint8_t *target = (uint8_t *)(audio->pending + audio->count);
+    int made = swr_convert(audio->resampler, &target, room, (const uint8_t **)frame->extended_data, frame->nb_samples);
+    if (made <= 0) return made;
+    if (audio->count == 0) {
+        audio->pendingStart = time != AV_NOPTS_VALUE ? time : audio->pendingStart != AV_NOPTS_VALUE ? audio->pendingStart
+            : (audio->notBefore != AV_NOPTS_VALUE ? audio->notBefore : 0);
+        if (audio->notBefore != AV_NOPTS_VALUE) {
+            int64_t early = audio->notBefore - audio->pendingStart;
+            int drop = early > 0 ? (int)FFMIN((int64_t)made, early * TVM_SPEECH_RATE / 1000000) : 0;
+            if (drop >= made) { audio->pendingStart += (int64_t)made * 1000000 / TVM_SPEECH_RATE; return 0; }
+            if (drop > 0) {
+                memmove(audio->pending, audio->pending + drop, (size_t)(made - drop) * sizeof(float));
+                made -= drop;
+                audio->pendingStart += (int64_t)drop * 1000000 / TVM_SPEECH_RATE;
+            }
+            audio->notBefore = AV_NOPTS_VALUE;
+        }
+    }
+    audio->count += made;
+    return 0;
+}
+
+/// Reads and decodes until `pending` holds `wanted` samples or the sound ends.
+static int speech_fill(TVMSpeechAudio *audio, int wanted) {
+    while (audio->count < wanted && !audio->ended) {
+        int status = avcodec_receive_frame(audio->decoder, audio->frame);
+        if (status >= 0) {
+            status = speech_add(audio, audio->frame);
+            av_frame_unref(audio->frame);
+            if (status < 0) return status;
+            continue;
+        }
+        if (status == AVERROR_EOF) { audio->ended = 1; break; }
+        if (status != AVERROR(EAGAIN)) return status;
+        status = av_read_frame(audio->input->format, audio->packet);
+        if (status == AVERROR_EOF) { avcodec_send_packet(audio->decoder, NULL); continue; }
+        if (status < 0) return status;
+        if (audio->packet->stream_index == audio->stream) {
+            status = avcodec_send_packet(audio->decoder, audio->packet);
+            // A damaged packet is skipped, as a player would.
+            if (status < 0 && status != AVERROR(EAGAIN) && status != AVERROR_INVALIDDATA) { av_packet_unref(audio->packet); return status; }
+        }
+        av_packet_unref(audio->packet);
+    }
+    return 0;
+}
+
+int tvm_speech_read(TVMSpeechAudio *audio, float *out, int capacity, int64_t *start) {
+    if (!audio || !out || capacity <= 0) return AVERROR(EINVAL);
+    int status = speech_fill(audio, capacity);
+    if (status < 0 && audio->count == 0) return status;
+    int count = FFMIN(capacity, audio->count);
+    if (count == 0) return 0;
+    memcpy(out, audio->pending, (size_t)count * sizeof(float));
+    if (start) *start = audio->pendingStart;
+    memmove(audio->pending, audio->pending + count, (size_t)(audio->count - count) * sizeof(float));
+    audio->count -= count;
+    audio->pendingStart += (int64_t)count * 1000000 / TVM_SPEECH_RATE;
+    return count;
+}

@@ -1882,6 +1882,38 @@
 "Forced" = "Forced";
 "SDH" = "SDH";
 "Search Online…" = "Search Online…";
+
+/* Generate Subtitles (#6337, #6380) */
+"Generate Subtitles…" = "Generate Subtitles…";
+"Generate Subtitles" = "Generate Subtitles";
+"Stop Generating" = "Stop Generating";
+"Spoken Language" = "Spoken Language";
+"Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself." = "Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself.";
+"Speech Model" = "Speech Model";
+"SenseVoice Small, on this device" = "SenseVoice Small, on this device";
+"Downloads once: %@" = "Downloads once: %@";
+"Downloads once" = "Downloads once";
+"Downloading… %@ of %@" = "Downloading… %@ of %@";
+"The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once." = "The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once.";
+"Translate into %@" = "Translate into %@";
+"Download and Generate" = "Download and Generate";
+"Generate" = "Generate";
+"Generated Subtitles" = "Generated Subtitles";
+"Generated (%@)" = "Generated (%@)";
+"Loading the speech model…" = "Loading the speech model…";
+"Listening — ready %@ ahead" = "Listening — ready %@ ahead";
+"Done for the whole video." = "Done for the whole video.";
+"Ready %@ ahead" = "Ready %@ ahead";
+"Paused while the app is in the background." = "Paused while the app is in the background.";
+"The speech model isn't on this device yet." = "The speech model isn't on this device yet.";
+"The speech model couldn't be loaded." = "The speech model couldn't be loaded.";
+"The speech model isn't available for download yet." = "The speech model isn't available for download yet.";
+"This video has no sound to listen to." = "This video has no sound to listen to.";
+"Subtitles can't be generated for a live stream." = "Subtitles can't be generated for a live stream.";
+"There isn't enough free memory to listen while this video plays." = "There isn't enough free memory to listen while this video plays.";
+"Delete Speech Model" = "Delete Speech Model";
+"Ready to the end of the video." = "Ready to the end of the video.";
+
 "Search Online" = "Search Online";
 "Settings › Subtitle Sources" = "Settings › Subtitle Sources";
 "Search Again" = "Search Again";

@@ -377,7 +377,7 @@ public enum KokoroError: LocalizedError, Sendable {
     }
 
     /// Joins the parts of a file in order, then removes them.
-    private nonisolated static func join(_ parts: [URL], into destination: URL) throws {
+    nonisolated static func join(_ parts: [URL], into destination: URL) throws {
         let manager = FileManager.default
         let joined = destination.appendingPathExtension("joining")
         try? manager.removeItem(at: joined)
@@ -409,8 +409,9 @@ public enum KokoroError: LocalizedError, Sendable {
     }
 }
 
-/// One file downloaded to a temporary file, with its progress: the model's network file is over 100 MB.
-private final class FileDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+/// One file downloaded to a temporary file, with its progress: the model's network file is over 100 MB (Kokoro, and the
+/// speech model of Generate Subtitles).
+final class FileDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let progress: @Sendable (Int64) -> Void
     private var continuation: CheckedContinuation<URL, Error>?
     private var moved: URL?

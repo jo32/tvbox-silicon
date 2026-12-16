@@ -117,9 +117,15 @@ import UniformTypeIdentifiers
     /// At most this many of a source's files, three at a time.
     static let limit = 8, concurrent = 3
 
+    /// Generate Subtitles (#6337, #6380): the track made from the video's speech, one of the files here.
+    let generated = GeneratedSubtitles()
+
+    init() { generated.subtitles = self }
+
     /// A new episode: its source's files, after the picture.
     func begin(_ channel: Channel, playing url: URL) {
         stop()
+        generated.begin(channel, address: url)
         let plain = Self.hint(for: channel)
         hint = plain
         hashTarget = (url, channel.headers)
@@ -220,6 +226,7 @@ import UniformTypeIdentifiers
     /// Puts everything away: the episode ended or another began.
     func stop() {
         generation = UUID()
+        generated.end()
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
         entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
@@ -563,6 +570,21 @@ import UniformTypeIdentifiers
         return streamedSources.contains(source)
     }
 
+    /// The generated track came or grew (`GeneratedSubtitles`): listed under its name, chosen when `select`. A slot that
+    /// shows it draws the new lines from now on, and its translation goes on rather than starting over.
+    func generated(_ id: String, name: String, document: SubtitleDocument?, select: Bool) {
+        let entry = Entry(id: id, name: name, imported: true, state: document.map { .ready($0) } ?? .loading)
+        if let index = entries.firstIndex(where: { $0.id == id }) { entries[index] = entry } else { entries.append(entry) }
+        if select {
+            _ = intendSelection(in: .primary)
+            choose(id, in: .primary)
+            return
+        }
+        for slot in [Slot.primary, .secondary] where selected(in: slot) == id {
+            if let document, let renderer = renderer(in: slot), renderer.document?.id == id { renderer.grow(document) } else { show(in: slot) }
+        }
+    }
+
     /// The overlay that draws a slot's subtitles.
     func renderer(in slot: Slot) -> SubtitleCues? { slot == .primary ? cues : secondaryCues }
 
@@ -667,6 +689,9 @@ struct ExternalSubtitleMenu: View {
                                    : "Turn on a subtitle to translate it."))
                 }
             }
+        }
+        if slot == .primary, subtitles.generated.isOffered {
+            GeneratedSubtitleItems(generated: subtitles.generated)
         }
         Section {
             Button(L10n.text("Search Online…"), action: searchOnline)
@@ -809,6 +834,9 @@ extension View {
         }
         .modifier(SubtitleAddressPrompt(isPresented: address, subtitles: subtitles, slot: slot))
         .sheet(isPresented: search) { SubtitleSearchSheet(subtitles: subtitles, slot: slot) }
+        .sheet(isPresented: Binding(get: { subtitles.generated.showsSheet }, set: { subtitles.generated.showsSheet = $0 })) {
+            GenerateSubtitlesSheet(subtitles: subtitles)
+        }
     }
 }
 #endif
