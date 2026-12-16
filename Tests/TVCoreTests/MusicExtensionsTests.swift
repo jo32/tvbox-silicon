@@ -284,3 +284,29 @@ private actor TestMusicPython: MusicPythonServing {
     let newer = try await library.add(script: fakeExtension + "\n// v2\n", origin: address, runtime: runtime)
     #expect(newer.id == other.id && library.extensions.map(\.id) == [first.id, other.id])
 }
+
+/// A music extension reads the viewer's Source Variables through `ENV` and gets their cookies on
+/// `$fetch`, like a source does: a sign-in cookie entered for every subscription reaches it.
+@Test func musicExtensionGetsSourceVariablesAndCookies() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let access = DriveAccess(
+        defaults: try #require(UserDefaults(suiteName: "music-ext-\(UUID().uuidString)")),
+        loadVariables: { [SourceVariable(key: "netease", value: "MUSIC_U=shared", config: nil),
+                          SourceVariable(key: "scoped", value: "subscription only", config: "https://example.com/tvbox.json")] },
+        loadCookies: { [SourceCookie(domain: "music.163.com", name: "MUSIC_U", value: "cookie-value", config: nil)] })
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), driveAccess: access)
+    let script = """
+    async function getConfig() { return jsonify({}) }
+    async function getSongs() {
+      const headers = __tvbox.cookies('https://interface3.music.163.com/api/song', {});
+      return jsonify({ env: ENV.get('netease'), scoped: ENV.get('scoped'), cookie: headers.Cookie || '' });
+    }
+    """
+    let item = try await library.add(script: script, origin: nil, runtime: runtime)
+    let answer = MusicExtensionItems.json(try await runtime.call(item, "getSongs", "{}", seconds: 10))
+    #expect(answer?["env"]?.string == "MUSIC_U=shared")
+    // A value for one subscription is not an extension's: it belongs to no subscription.
+    #expect(answer?["scoped"]?.string == "")
+    #expect(answer?["cookie"]?.string == "MUSIC_U=cookie-value")
+}
