@@ -2,6 +2,10 @@ import SwiftUI
 import TVCore
 
 /// Catalog browsing is independent of the subscription; opening a title can search the viewer's sources.
+///
+/// Every list here is kept on disk once it has loaded (`AnswerCache`, keyed by the app's language and the server): the
+/// page opens on the kept lists at once and asks for new ones in the background, which replace them as they arrive. A
+/// list that fails to load keeps the copy on screen. Pulling the page down or ↻ always asks again.
 @MainActor @Observable private final class DiscoverModel {
     private(set) var pages: [TMDBCatalog.Feed: TMDBCatalog.Page] = [:]
     private(set) var failures = Set<TMDBCatalog.Feed>()
@@ -10,6 +14,8 @@ import TVCore
     private(set) var loading = false
     /// The first load finished. Before it the page is still loading, not empty: its first frame comes before `load` starts.
     private(set) var loaded = false
+    /// The kept lists were read (or there were none): before then the page shows neither a spinner nor an empty state.
+    private(set) var restored = false
     /// The featured charts answered once, with titles or not: until then the carousel doesn't fall back to trending.
     private(set) var featuredAnswered = false
     /// Douban's hot lists, only fetched while their section is shown. A list that fails is just left out.
@@ -22,43 +28,110 @@ import TVCore
     static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .warner, .universal, .paramount, .sony]
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { pages[feed]?.items ?? [] }
 
+    /// A kept list younger than this isn't asked for again when the page opens (the Worker builds its answers every
+    /// 30 minutes; a list this young is what it would answer anyway).
+    static let freshFor: TimeInterval = 5 * 60
+    /// Back in the app after a while: lists this old are asked for again.
+    static let foregroundFreshFor: TimeInterval = 30 * 60
+    private let answers = AnswerCache.shared
+    /// The language the lists are in: a change asks for every list again.
+    private var language = TMDBMatch.language
+
     /// What people watch on Yingxia lately, hottest first (the Popular on Yingxia shelf). Empty until it loads, and when
     /// the server or TMDB doesn't answer: the shelf is just left out.
     private(set) var popular: [TMDBCatalog.Item] = []
     private var popularLoading = false
     static let popularShown = 20
 
-    func loadPopular() async {
-        guard !popularLoading, popular.isEmpty else { return }
-        popularLoading = true
-        defer { popularLoading = false }
-        guard let list = try? await Audience.popular() else { return }
-        let found = await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown))
-        if !Task.isCancelled { popular = found.compactMap { $0 } }
+    private enum List {
+        static func feed(_ feed: TMDBCatalog.Feed) -> String { "catalog.\(feed.rawValue)" }
+        static let collections = "collections"
+        static func calendar(_ kind: TMDBCalendar.Kind) -> String { kind == .tv ? "calendar.tv.all" : "calendar.anime" }
+        static func douban(_ feed: DoubanCatalog.Feed) -> String { "douban.\(feed.rawValue)" }
+        static let popular = "popular"
+        static let commented = "commented"
+    }
+    private func key(_ list: String) -> String { AnswerCache.discoverKey(list, language: language) }
+
+    /// The kept lists, read off the main thread and shown together, before anything is asked for.
+    func restore() async {
+        guard !restored else { return }
+        let language = language
+        let feeds = Self.feeds
+        let kept = await Task.detached(priority: .userInitiated) { Kept.read(language, feeds: feeds) }.value
+        defer { restored = true }
+        for (feed, page) in kept.pages where pages[feed] == nil { pages[feed] = page }
+        if kept.pages[.featured] != nil { featuredAnswered = true }
+        if collections == nil { collections = kept.collections }
+        for (kind, week) in kept.calendar where calendar[kind] == nil && week.current() { calendar[kind] = week }
+        for (feed, items) in kept.douban where douban[feed] == nil { douban[feed] = items }
+        if popular.isEmpty { popular = kept.popular }
+        if commented.isEmpty { commented = kept.commented }
     }
 
-    /// The titles people write about most on Yingxia, with their newest notes (the Most Commented on Yingxia shelf).
+    /// Everything kept for one language, as `restore` shows it.
+    private struct Kept: Sendable {
+        var pages: [TMDBCatalog.Feed: TMDBCatalog.Page] = [:]
+        var collections: TMDBCatalog.Collections?
+        var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
+        var douban: [DoubanCatalog.Feed: [DoubanCatalog.Item]] = [:]
+        var popular: [TMDBCatalog.Item] = []
+        var commented: [CommentedTitle] = []
+
+        static func read(_ language: String, feeds: [TMDBCatalog.Feed]) -> Kept {
+            let answers = AnswerCache.shared
+            func key(_ list: String) -> String { AnswerCache.discoverKey(list, language: language) }
+            var kept = Kept()
+            for feed in feeds { kept.pages[feed] = answers.kept(TMDBCatalog.Page.self, for: key(List.feed(feed)))?.value }
+            kept.collections = answers.kept(TMDBCatalog.Collections.self, for: key(List.collections))?.value
+            for kind in TMDBCalendar.Kind.allCases { kept.calendar[kind] = answers.kept(TMDBCalendar.Week.self, for: key(List.calendar(kind)))?.value }
+            for feed in DoubanCatalog.Feed.allCases { kept.douban[feed] = answers.kept([DoubanCatalog.Item].self, for: key(List.douban(feed)))?.value }
+            kept.popular = answers.kept([TMDBCatalog.Item].self, for: key(List.popular))?.value ?? []
+            kept.commented = answers.kept([CommentedTitle].self, for: key(List.commented))?.value ?? []
+            return kept
+        }
+    }
+
+    func loadPopular(force: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        guard !popularLoading else { return }
+        popularLoading = true
+        defer { popularLoading = false }
+        await restore()
+        let outcome = await answers.refresh(key(List.popular), freshFor: popular.isEmpty ? 0 : freshFor, force: force) {
+            let list = try await Audience.popular(reload: force)
+            return await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
+        }
+        if case .fetched(let found) = outcome, !Task.isCancelled { popular = found }
+    }
+
+    /// The titles people write about most on Yingxia lately, with their newest notes (the Most Commented on Yingxia shelf).
     /// Empty until it loads, and when the server or TMDB doesn't answer: the shelf is just left out.
     private(set) var commented: [CommentedTitle] = []
     private var commentedLoading = false
 
-    func loadCommented() async {
-        guard !commentedLoading, commented.isEmpty else { return }
+    func loadCommented(force: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        guard !commentedLoading else { return }
         commentedLoading = true
         defer { commentedLoading = false }
-        guard let list = try? await Audience.commented() else { return }
-        let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
-        let found = await Self.items(entries.compactMap { $0.title })
-        if !Task.isCancelled { commented = zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } } }
+        await restore()
+        let outcome = await answers.refresh(key(List.commented), freshFor: commented.isEmpty ? 0 : freshFor, force: force) {
+            let list = try await Audience.commented(reload: force)
+            let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
+            let found = await Self.items(entries.compactMap { $0.title })
+            return zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } }
+        }
+        if case .fetched(let found) = outcome, !Task.isCancelled { commented = found }
     }
 
-    /// A note was reported or deleted: it leaves its card at once (and the card, with its last note).
+    /// A note was reported or deleted: it leaves its card at once (and the card, with its last note). The kept copy loses
+    /// it too, and is asked for again on the next visit.
     func dropNote(_ id: String) {
         commented = commented.compactMap { title in
             var title = title
             title.entry.notes.removeAll { $0.id == id }
             return title.entry.notes.isEmpty ? nil : title
         }
+        answers.store(commented, for: key(List.commented), fetched: .distantPast)
     }
 
     /// TMDB's details for each title, looked up together (they are kept on the device), in the order asked; nil for
@@ -80,35 +153,63 @@ import TVCore
         return found
     }
 
-    func load(refresh: Bool = false) async {
+    /// Shows what is kept, then asks for each list not asked for within `freshFor` (all of them when `refresh`). A list
+    /// that doesn't answer keeps its copy; only one with nothing to show counts as failed.
+    func load(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
         guard !loading else { return }
+        if language != TMDBMatch.language {
+            // The app's language changed: the lists on show are in the old one.
+            language = TMDBMatch.language
+            pages = [:]; collections = nil; calendar = [:]; douban = [:]; popular = []; commented = []
+            featuredAnswered = false; restored = false
+        }
         loading = true
         defer { loading = false; loaded = true }
-        let pending = Self.feeds.filter { refresh || pages[$0] == nil }
-        async let metadata = try? TMDBCatalog.collections()
-        async let anime = try? TMDBCalendar.week(.anime)
-        async let series = try? TMDBCalendar.week(.tv, region: .all)
-        await withTaskGroup(of: (TMDBCatalog.Feed, TMDBCatalog.Page?).self) { group in
-            for feed in pending {
-                group.addTask { (feed, try? await TMDBCatalog.page(feed)) }
+        await restore()
+        let language = language
+        let answers = answers
+        func fresh(_ shown: Bool) -> TimeInterval { shown ? freshFor : 0 }
+        let pending = Self.feeds.map { feed in (feed, key(List.feed(feed)), fresh(pages[feed] != nil)) }
+        async let metadata = answers.refresh(key(List.collections), freshFor: fresh(collections != nil), force: refresh) {
+            try await TMDBCatalog.collections(language: language, reload: refresh)
+        }
+        async let anime = answers.refresh(key(List.calendar(.anime)), freshFor: fresh(calendar[.anime] != nil), force: refresh) {
+            try await TMDBCalendar.week(.anime, language: language, reload: refresh)
+        }
+        async let series = answers.refresh(key(List.calendar(.tv)), freshFor: fresh(calendar[.tv] != nil), force: refresh) {
+            try await TMDBCalendar.week(.tv, region: .all, language: language, reload: refresh)
+        }
+        await withTaskGroup(of: (TMDBCatalog.Feed, AnswerCache.Outcome<TMDBCatalog.Page>).self) { group in
+            for (feed, key, freshFor) in pending {
+                group.addTask {
+                    (feed, await answers.refresh(key, freshFor: freshFor, force: refresh) {
+                        try await TMDBCatalog.page(feed, language: language, reload: refresh)
+                    })
+                }
             }
-            for await (feed, page) in group {
+            for await (feed, outcome) in group {
                 guard !Task.isCancelled else { continue }
-                if feed == .featured { featuredAnswered = true }
-                if let page { pages[feed] = page; failures.remove(feed) }
-                // The carousel falls back to Trending This Week instead (and before the Worker serves `featured`).
-                else if feed != .featured { failures.insert(feed) }
+                switch outcome {
+                case .fetched(let page):
+                    if feed == .featured { featuredAnswered = true }
+                    pages[feed] = page; failures.remove(feed)
+                case .fresh:
+                    if feed == .featured { featuredAnswered = true }
+                case .failed:
+                    if feed == .featured { featuredAnswered = true }
+                    // The carousel falls back to Trending This Week instead (and before the Worker serves `featured`).
+                    else if pages[feed] == nil { failures.insert(feed) }
+                }
             }
         }
-        let fresh = await metadata
-        let weeks = (anime: await anime, series: await series)
-        if !Task.isCancelled {
-            if let week = weeks.anime { calendar[.anime] = week }
-            if let week = weeks.series { calendar[.tv] = week }
-        }
-        if !Task.isCancelled {
-            if let fresh { collections = fresh; collectionsFailed = false }
-            else { collectionsFailed = true }
+        let outcomes = (metadata: await metadata, anime: await anime, series: await series)
+        guard !Task.isCancelled else { return }
+        if case .fetched(let week) = outcomes.anime { calendar[.anime] = week }
+        if case .fetched(let week) = outcomes.series { calendar[.tv] = week }
+        switch outcomes.metadata {
+        case .fetched(let fresh): collections = fresh; collectionsFailed = false
+        case .fresh: collectionsFailed = false
+        case .failed: collectionsFailed = collections == nil
         }
     }
 
@@ -120,22 +221,31 @@ import TVCore
         if !Task.isCancelled { following = kept.merging(fresh) { _, new in new } }
     }
 
-    func loadDouban(refresh: Bool = false) async {
+    func loadDouban(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
         guard !doubanLoading else { return }
         doubanLoading = true
         defer { doubanLoading = false }
-        let pending = DoubanCatalog.Feed.allCases.filter { refresh || douban[$0] == nil }
-        await withTaskGroup(of: (DoubanCatalog.Feed, [DoubanCatalog.Item]?).self) { group in
-            for feed in pending {
+        await restore()
+        let answers = answers
+        let pending = DoubanCatalog.Feed.allCases.map { feed in (feed, key(List.douban(feed)), douban[feed] == nil ? 0 : freshFor) }
+        await withTaskGroup(of: (DoubanCatalog.Feed, AnswerCache.Outcome<[DoubanCatalog.Item]>).self) { group in
+            for (feed, key, freshFor) in pending {
                 group.addTask {
-                    do { return (feed, try await DoubanCatalog.items(feed)) } catch {
-                        if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
-                        return (feed, nil)
-                    }
+                    (feed, await answers.refresh(key, freshFor: freshFor, force: refresh) {
+                        do {
+                            let items = try await DoubanCatalog.items(feed, reload: refresh)
+                            // An empty list is no answer: the shelf keeps what it had.
+                            guard !items.isEmpty else { throw URLError(.zeroByteResource) }
+                            return items
+                        } catch {
+                            if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
+                            throw error
+                        }
+                    })
                 }
             }
-            for await (feed, items) in group where !Task.isCancelled {
-                if let items, !items.isEmpty { douban[feed] = items }
+            for await (feed, outcome) in group where !Task.isCancelled {
+                if case .fetched(let items) = outcome { douban[feed] = items }
             }
         }
     }
@@ -176,17 +286,37 @@ struct DiscoverView: View {
         guard charts.isEmpty, model.featuredAnswered else { return Array(charts.prefix(10)) }
         return Array(model.items(.trending).filter { $0.poster != nil }.prefix(8))
     }
+    /// The carousel's titles as shown. A newer list (a background refresh) comes in only once its first cover is painted,
+    /// and the title on show stays where the new list still has it: the hero doesn't go blank or jump under the viewer.
+    @State private var heroItems: [TMDBCatalog.Item] = []
+    private var hero: [TMDBCatalog.Item] { heroItems.isEmpty ? featured : heroItems }
+
+    private func adopt(_ next: [TMDBCatalog.Item]) async {
+        let shown = heroItems
+        guard !shown.isEmpty, !next.isEmpty, next.map(\.key) != shown.map(\.key) else { heroItems = next; return }
+        let current = heroState.id ?? shown.first?.key
+        let stays = next.contains { $0.key == current }
+        if !stays, let first = next.first, heroState.paints[first.key] == nil {
+            let (details, paint) = await DiscoverHeroBackground.warm(first)
+            guard !Task.isCancelled else { return }
+            if let details { heroState.details[first.key] = details }
+            if let paint { heroState.paints[first.key] = paint } else { heroState.failed.insert(first.key) }
+        }
+        heroItems = next
+        if !stays { heroState.id = nil }
+    }
+
     var body: some View {
         // Turning Featured Titles off in Edit Layout also drops its backdrop, trailer and colours (#447).
         let heroShown = visible(.hero)
         // Edit Layout and the TMDB note sit at the foot of the page: under the spinner they showed for a moment on every
         // first visit, then the shelves pushed them away (#2036).
-        let waiting = featured.isEmpty && (model.loading || !model.loaded)
+        let waiting = hero.isEmpty && (!model.restored || model.loading || !model.loaded)
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             ZStack(alignment: .top) {
                 if heroShown {
-                    DiscoverHeroBackground(state: heroState, items: featured, width: proxy.size.width, height: heroHeight,
+                    DiscoverHeroBackground(state: heroState, items: hero, width: proxy.size.width, height: heroHeight,
                                            // The search's cover is see-through (#2610): the trailer stops under it.
                                            active: onScreen && scenePhase == .active && !searchShown)
                 } else {
@@ -196,7 +326,8 @@ struct DiscoverView: View {
                     let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
                     let heroFirst = sections.first == .hero
                     VStack(alignment: .leading, spacing: 30) {
-                        if waiting {
+                        // Not before the kept lists were read (a moment): the spinner would flash over them.
+                        if waiting, model.restored {
                             ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                         }
                         // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
@@ -306,8 +437,8 @@ struct DiscoverView: View {
                 }.tileButton()
                     .focused($tvFocus, equals: .search)
                     .onMoveCommand { direction in
-                        if direction == .down, heroShown, !featured.isEmpty {
-                            tvFocus = .page(featured.firstIndex { $0.key == heroState.id } ?? 0)
+                        if direction == .down, heroShown, !hero.isEmpty {
+                            tvFocus = .page(hero.firstIndex { $0.key == heroState.id } ?? 0)
                         }
                     }
                     .accessibilityLabel(L10n.text("Search Catalog"))
@@ -374,6 +505,15 @@ struct DiscoverView: View {
         .onAppear { QAFramePacing.startIfAsked() }
         #endif
         .task { await model.load() }
+        .task(id: featured.map(\.key)) { await adopt(featured) }
+        // Back in the app after a while: lists that have aged are asked for again, in the background.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, onScreen else { return }
+            Task {
+                await model.load(freshFor: DiscoverModel.foregroundFreshFor)
+                if doubanShown { await model.loadDouban(freshFor: DiscoverModel.foregroundFreshFor) }
+            }
+        }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
         .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
@@ -403,8 +543,8 @@ struct DiscoverView: View {
 
     /// The title the hero shows.
     private var heroItem: TMDBCatalog.Item? {
-        let key = heroState.id ?? featured.first?.key
-        return featured.first { $0.key == key }
+        let key = heroState.id ?? hero.first?.key
+        return hero.first { $0.key == key }
     }
 
     #if os(iOS)
@@ -448,11 +588,11 @@ struct DiscoverView: View {
     @ViewBuilder private func sectionView(_ section: DiscoverSection, width: CGFloat) -> some View {
         switch section {
         case .hero:
-            if !featured.isEmpty {
+            if !hero.isEmpty {
                 #if os(tvOS)
-                DiscoverHeroCarousel(items: featured, state: heroState, width: width, tvFocus: $tvFocus).padding(.bottom, -15)
+                DiscoverHeroCarousel(items: hero, state: heroState, width: width, tvFocus: $tvFocus).padding(.bottom, -15)
                 #else
-                DiscoverHeroCarousel(items: featured, state: heroState, width: width).padding(.bottom, -15)
+                DiscoverHeroCarousel(items: hero, state: heroState, width: width).padding(.bottom, -15)
                 #endif
             }
         case .douban: doubanShelves
@@ -1042,25 +1182,7 @@ private struct DiscoverHeroBackground: View {
                     var remaining = items.makeIterator()
                     func enqueue(_ item: TMDBCatalog.Item) {
                         group.addTask {
-                            let details = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
-                            #if os(tvOS)
-                            let candidates = [details?.backdrop, item.backdrop, item.poster]
-                            #elseif os(macOS)
-                            // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
-                            // whole picture shows instead of a portrait poster cropped to its middle (#6795).
-                            let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
-                            #else
-                            let candidates = [details?.heroPoster, item.poster]
-                            #endif
-                            // A missing or failed first choice must not leave the hero on a flat colour (#4564):
-                            // try each cover in order, skipping repeats so a failed URL isn't fetched twice.
-                            var seen = Set<URL>()
-                            var paint: DiscoverPaint?
-                            for url in candidates.compactMap({ $0 }) {
-                                guard seen.insert(url).inserted else { continue }
-                                paint = await DiscoverPainter.shared.paint(url)
-                                if paint != nil { break }
-                            }
+                            let (details, paint) = await Self.warm(item)
                             return (item.key, details, paint)
                         }
                     }
@@ -1073,6 +1195,44 @@ private struct DiscoverHeroBackground: View {
                     }
                 }
             }
+    }
+}
+
+extension DiscoverHeroBackground {
+    /// One title's details and painted cover, as the hero shows them: each platform's choice of picture.
+    /// The details are kept on disk (a day before they are asked for again, three at most), so the next launch shows the
+    /// title's logo and picture at once.
+    nonisolated static func warm(_ item: TMDBCatalog.Item) async -> (TMDBMatch.Details?, DiscoverPaint?) {
+        let key = AnswerCache.discoverKey("details.\(item.key)")
+        let kept = AnswerCache.shared.kept(TMDBMatch.Details.self, for: key)
+        var details = kept.flatMap { $0.age() < 86400 && $0.age() >= 0 ? $0.value : nil }
+        if details == nil {
+            if let fetched = try? await TMDBMatch.details(item.mediaType, id: item.id, season: nil) {
+                details = fetched
+                AnswerCache.shared.store(fetched, for: key, keep: 3 * 86400)
+            } else {
+                details = kept?.value
+            }
+        }
+        #if os(tvOS)
+        let candidates = [details?.backdrop, item.backdrop, item.poster]
+        #elseif os(macOS)
+        // The Mac hero is as wide as Apple TV's: prefer the landscape backdrop there too, so the
+        // whole picture shows instead of a portrait poster cropped to its middle (#6795).
+        let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
+        #else
+        let candidates = [details?.heroPoster, item.poster]
+        #endif
+        // A missing or failed first choice must not leave the hero on a flat colour (#4564):
+        // try each cover in order, skipping repeats so a failed URL isn't fetched twice.
+        var seen = Set<URL>()
+        var paint: DiscoverPaint?
+        for url in candidates.compactMap({ $0 }) {
+            guard seen.insert(url).inserted else { continue }
+            paint = await DiscoverPainter.shared.paint(url)
+            if paint != nil { break }
+        }
+        return (details, paint)
     }
 }
 
