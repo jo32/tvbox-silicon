@@ -82,6 +82,25 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels[1].headers["User-Agent"] == "TV App")
     #expect(channels[1].headers["Referer"] == nil)
 }
+@Test func m3uExtgrpBeforeTheEntryGroupsIt() throws {
+    // `#EXTGRP:` ahead of `#EXTINF:` (and between it and the address) names the group; an entry
+    // without `group-title` must not clear it, and `group-title` still wins for its own entry only.
+    let text = """
+    #EXTM3U
+    #EXTGRP:News
+    #EXTINF:-1,News One
+    https://example.com/1.m3u8
+    #EXTINF:-1 group-title="Sports",Sports Two
+    https://example.com/2.m3u8
+    #EXTINF:-1,News Three
+    #EXTGRP:Weather
+    https://example.com/3.m3u8
+    #EXTINF:-1,Weather Four
+    https://example.com/4.m3u8
+    """
+    let channels = try Playlist.parse(text, origin: base)
+    #expect(channels.map(\.group) == ["News", "Sports", "Weather", "Weather"])
+}
 /// #995: "我的电视" (APTV-style) sets `http-user-agent` on the #EXTINF line; its CCTV1 server answers 404 to any other agent.
 @Test func m3uHeadersOnTheEntryLine() throws {
     let text = """

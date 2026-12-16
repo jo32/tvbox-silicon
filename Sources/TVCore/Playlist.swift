@@ -13,7 +13,7 @@ public enum Playlist {
         var unresolved = 0
         // Where each named channel is in `result`, by group and name: the same channel again is another line of it.
         var named: [String: Int] = [:]
-        var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers
+        var name: String?, logo: URL?, guideID: String?, group = "", entryGroup: String?, entryHeaders = headers
         var defaults: [String: String] = [:], catchup: ChannelCatchup?
         let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
         let m3u = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXTINF:") }
@@ -30,7 +30,9 @@ public enum Playlist {
                     return line[i] == "," && !quoted
                 }
                 name = separator.map { String(line[line.index(after: $0)...]) } ?? L10n.text("Unnamed channel")
-                group = attribute("group-title", in: line) ?? ""
+                // No `group-title` keeps the group in force (`#EXTGRP:` before the entry, or a TXT `#genre#`);
+                // clearing it here left every such channel ungrouped.
+                entryGroup = attribute("group-title", in: line).flatMap { $0.isEmpty ? nil : $0 }
                 logo = attribute("tvg-logo", in: line).flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
                 guideID = [attribute("tvg-id", in: line), attribute("tvg-name", in: line)]
                     .compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
@@ -44,7 +46,9 @@ public enum Playlist {
                     entryHeaders["Referer"] = referrer
                 }
             } else if line.hasPrefix("#EXTGRP:") {
-                group = String(line.dropFirst(8))
+                group = String(line.dropFirst(8)).trimmingCharacters(in: .whitespaces)
+                // Between an entry and its address, it names that entry's group.
+                if name != nil { entryGroup = group }
             } else if line.hasPrefix("#EXTVLCOPT:") {
                 let option = line.dropFirst(11).split(separator: "=", maxSplits: 1).map(String.init)
                 if option.count == 2 {
@@ -64,26 +68,27 @@ public enum Playlist {
                     if let scheme = address.firstMatch(of: /^\s*([A-Za-z][A-Za-z0-9+.-]*):\/\//)?.1.lowercased(), !["http", "https"].contains(scheme) {
                         otherSchemes.insert(scheme)
                     } else if origin == nil, !address.contains("://") { unresolved += 1 }
-                    name = nil; catchup = nil; continue
+                    name = nil; catchup = nil; entryGroup = nil; continue
                 }
-                if let name, let at = named[group + "|" + name] {
+                let channelGroup = entryGroup ?? group
+                if let name, let at = named[channelGroup + "|" + name] {
                     // The same channel again in its group: another line of it, as TVBox players treat it (#679).
                     for line in lines where line.url != result[at].url && !result[at].alternates.contains(where: { $0.url == line.url }) {
                         result[at].alternates.append(line)
                     }
                 } else {
-                    var channel = Channel(name: name ?? first.url.lastPathComponent, group: group, url: first.url, logo: logo, headers: first.headers)
+                    var channel = Channel(name: name ?? first.url.lastPathComponent, group: channelGroup, url: first.url, logo: logo, headers: first.headers)
                     channel.guideID = guideID
                     channel.catchup = first.catchup
                     for line in lines.dropFirst() where line.url != channel.url && !channel.alternates.contains(where: { $0.url == line.url }) {
                         channel.alternates.append(line)
                     }
                     if seen.insert(channel.id).inserted {
-                        if let name { named[group + "|" + name] = result.count }
+                        if let name { named[channelGroup + "|" + name] = result.count }
                         result.append(channel)
                     }
                 }
-                name = nil; logo = nil; guideID = nil; catchup = nil; entryHeaders = headers
+                name = nil; logo = nil; guideID = nil; catchup = nil; entryGroup = nil; entryHeaders = headers
             }
         }
         guard result.isEmpty else { return result }
