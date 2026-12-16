@@ -84,7 +84,7 @@ export class HostSession {
             if (python && /^\s*<(!doctype|html)/i.test(data.subarray(0, 512).toString())) throw new Failure(`${redact(url)} is a web page, not a Python spider`);
             const script = path.join(this.job, python ? 'plugin.py' : 'plugin.js');
             fs.writeFileSync(script, data);
-            request = { script, cache: this.job, profile, api: url.href, key: site.key, ext: extString(site, this.origin, url),
+            request = { script, cache: this.job, profile, api: url.href, key: site.key, ext: extString(site, this.origin),
                 subscription: this.subscription, catPawOpen: this.kind === 'catpaw' };
             if (python) {
                 if (!L.python) throw new Failure('the Python runtime is missing (run `yingxia doctor`)');

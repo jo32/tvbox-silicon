@@ -24,7 +24,10 @@ test('addresses resolve against the subscription', () => {
 
 test('ext: sorted JSON, relative rule paths, legacy py_', () => {
     assert.equal(stableJSON({ b: 1, a: { d: 2, c: [3] } }), '{"a":{"c":[3],"d":2},"b":1}');
-    assert.equal(extString({ type: 3, api: './a.js', ext: './rule.js' }, origin, new URL('https://cdn.example/lib/a.js')), 'https://example.com/sub/rule.js');
+    assert.equal(extString({ type: 3, api: './a.js', ext: './rule.js' }, origin), 'https://example.com/sub/rule.js');
+    // A bare relative ext means the same as the "./" form, as in the app, wherever the script lives.
+    assert.equal(extString({ type: 3, api: './js/a.js', ext: 'rule.js' }, origin), 'https://example.com/sub/rule.js');
+    assert.equal(extString({ type: 3, api: 'https://cdn.example/lib/a.js', ext: 'rule.js' }, origin), 'https://example.com/sub/rule.js');
     assert.equal(extString({ type: 3, api: 'py_x', ext: './x.py' }, origin), '');
     assert.equal(extString({ type: 3, api: './a.py', ext: { z: 1, a: 2 } }, origin), '{"a":2,"z":1}');
 });
