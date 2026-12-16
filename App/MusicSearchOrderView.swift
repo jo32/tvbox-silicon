@@ -122,6 +122,11 @@ import TVCore
         let source: MusicProviderID
         @Environment(Store.self) private var store
         var body: some View {
+            #if os(tvOS)
+            TVSettingsSection(footer: MusicLossyFirst.footer) {
+                TVSettingsToggle(title: MusicLossyFirst.title, isOn: MusicLossyFirst.binding(source, music: store.music))
+            }
+            #else
             SettingsGroup(footer: MusicLossyFirst.footer) {
                 Toggle(isOn: MusicLossyFirst.binding(source, music: store.music)) {
                     FormLabel(symbol: "pin.fill", tint: .purple, title: MusicLossyFirst.title)
@@ -129,6 +134,7 @@ import TVCore
                 .settingsSwitch()
                 .accessibilityIdentifier("music.source.lossyFirst")
             }
+            #endif
         }
     }
 
