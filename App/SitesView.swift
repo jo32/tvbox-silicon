@@ -3616,6 +3616,17 @@ struct VideoDetailView: View {
                             .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
                             .focused($playFocused)
                             .accessibilityIdentifier("detail.retry")
+                        // Neither needs the details that failed: the title can still be saved from the list's
+                        // own facts, and another source is what a failed one calls for (#5490, #2434).
+                        let saved = store.favorites.contains(videoFavorite())
+                        Button { store.favorites.toggle(videoFavorite()) } label: {
+                            Label(L10n.text(saved ? "Saved" : "Favorite"), systemImage: saved ? "heart.fill" : "heart")
+                        }
+                        .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
+                        .accessibilityIdentifier("detail.favorite")
+                        Button { changeSource() } label: { Label(L10n.text("Change Source"), systemImage: "magnifyingglass") }
+                            .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
+                            .accessibilityIdentifier("detail.searchOtherSources")
                         Button { dismiss() } label: { Label(L10n.text("Go back"), systemImage: "chevron.backward") }
                             .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
                             .accessibilityIdentifier("detail.goBack")
@@ -4138,8 +4149,11 @@ struct VideoDetailView: View {
             // Play button's placeholder holds focus, so Back leaves the page instead of the app.
             SkeletonBlock(cornerRadius: 10).frame(width: 150, height: 40).loadingFocus(takeFocus: true) { dismiss() }
         } else {
+            // The details failed: the title can still be saved and sought on another source, as a Bilibili
+            // page already allows — neither needs the details, and a failed source is when another is wanted
+            // (#5490, #2434). Cache alone stays bound to episodes.
             #if os(tvOS)
-            // The details failed. The error card's buttons are below the full-screen hero, out of the remote's reach,
+            // The error card's buttons are below the full-screen hero, out of the remote's reach,
             // so the hero offers them too; they hold focus, and Back leaves the page again.
             HStack(spacing: 10) {
                 Button { startRequest { await loadDetail() } } label: { Label(L10n.text("Retry"), systemImage: "arrow.clockwise") }
@@ -4148,6 +4162,11 @@ struct VideoDetailView: View {
                     .focused($playFocused)
                     .accessibilityIdentifier("detail.retry")
                 goBackButton(prominent: false)
+            }
+            #else
+            HStack(spacing: 10) {
+                videoFavoriteButton
+                searchOtherSourcesButton()
             }
             #endif
         }
@@ -4949,8 +4968,9 @@ struct VideoDetailView: View {
                     mediaBadgeRow()
                 }
                 sourceExtras
-                // Once the details are in, even with no episodes: the heart and Change Source need none (#5490).
-                if detail != nil { watchPlates }
+                // Once the details are in, even with no episodes — and once they have failed, too: the heart
+                // and Change Source need none, as a Bilibili page already allows (#5490).
+                if detail != nil || error != nil { watchPlates }
                 playbackBanner
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
@@ -6273,7 +6293,9 @@ extension VideoDetailView {
                                 id: "detail.favorite", focus: .favorite) {
                             store.favorites.toggle(videoFavorite())
                         }
-                        .disabled(detail == nil)
+                        // Held only while the details load: once they have failed, the title can still be
+                        // saved from the list's own facts, as on a Bilibili page (#5490).
+                        .disabled(detail == nil && error == nil)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
                             changeSource()
@@ -6630,7 +6652,9 @@ extension VideoDetailView {
                     MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
                         store.favorites.toggle(videoFavorite())
                     }
-                    .disabled(detail == nil)
+                    // Held only while the details load: once they have failed, the title can still be
+                    // saved from the list's own facts, as on a Bilibili page (#5490).
+                    .disabled(detail == nil && error == nil)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
                     MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }
