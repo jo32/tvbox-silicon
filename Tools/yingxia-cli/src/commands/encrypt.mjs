@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '../args.mjs';
 import { DEFAULT_KEY, PUBLIC_KEYS, header, languageOf, seal } from '../private-script.mjs';
-import { parseConfig, sniffRuntime } from '../subscription.mjs';
+import { normalizeSites, parseConfig, sniffRuntime } from '../subscription.mjs';
 import { download } from '../download.mjs';
 import { redact, toURL } from '../fetch.mjs';
 import { bold, dim, yellow, out, err } from '../log.mjs';
@@ -105,6 +105,7 @@ async function encryptSubscription(options, keyId) {
     if (!fs.existsSync(input)) throw new Error(`no such subscription: ${options.subscription}`);
     const config = parseConfig(fs.readFileSync(input, 'utf8'));
     if (!Array.isArray(config.sites)) throw new Error('the subscription has no "sites" list');
+    config.sites = normalizeSites(config.sites);
     const output = options.output ? path.resolve(options.output)
         : path.join(path.dirname(input), path.basename(input, path.extname(input)) + '.private.json');
     if (output === input) throw new Error('the output would replace the subscription');
