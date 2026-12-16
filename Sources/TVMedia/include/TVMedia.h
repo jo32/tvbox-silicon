@@ -220,6 +220,23 @@ typedef int (*TVMProgressFunction)(void *context, int64_t position);
 int tvm_rewrap(TVMInput *input, const int *streams, int count, int dolbyVision, const char *path, void *context,
                TVMTextFunction text, TVMProgressFunction progress, char *error, int errorSize);
 
+// MARK: Speech audio (generated subtitles, Docs/speech-subtitles.md)
+
+/// The sample rate speech audio comes out at: mono float, what speech models listen to.
+#define TVM_SPEECH_RATE 16000
+typedef struct TVMSpeechAudio TVMSpeechAudio;
+/// The input's main audio stream (FFmpeg's pick, `preferred` first when it is one), -1 when it has none.
+int tvm_speech_stream(const TVMInput *input, int preferred);
+/// A decoder of `stream` that hands out 16 kHz mono float samples. Every other stream of the input is discarded from
+/// then on. NULL on failure, with FFmpeg's reason in `error`.
+TVMSpeechAudio *tvm_speech_open(TVMInput *input, int stream, char *error, int errorSize);
+/// Goes to `time` (microseconds of the file's clock): the next samples start there. Returns 0 or FFmpeg's error.
+int tvm_speech_seek(TVMSpeechAudio *audio, int64_t time);
+/// Up to `capacity` samples into `out` and when the first one plays in `start`; 0 once the sound ended, or FFmpeg's
+/// negative error. A gap in the sound comes out as silence.
+int tvm_speech_read(TVMSpeechAudio *audio, float *out, int capacity, int64_t *start);
+void tvm_speech_close(TVMSpeechAudio *audio);
+
 #ifdef __cplusplus
 }
 #endif

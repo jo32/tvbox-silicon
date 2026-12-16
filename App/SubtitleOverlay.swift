@@ -21,6 +21,8 @@ import TVCore
     /// A subtitle file the app shows itself (`ExternalSubtitles`, #576), at the player's clock: while there is one,
     /// what AVPlayer hands over is ignored (its own subtitles are off then).
     private(set) var document: SubtitleDocument?
+    /// `document` for the translator, which reads the lines ahead from it: a generated track grows while it shows.
+    @ObservationIgnored private let live = LiveSubtitleDocument()
     /// A second independent renderer, advanced by the same player clock and drawn by every player surface.
     @ObservationIgnored var secondary: SubtitleCues?
     private(set) var secondaryTrackID: String?
@@ -189,12 +191,22 @@ import TVCore
         self.timing = timing
         guard document != self.document || hadTrack else { return }
         self.document = document
+        live.document = document
         schedule.reset()
         lines = []
         updateTranslator()
         showStyled(document, at: time)
         clockChanged()
         if let time { advance(to: time) }
+    }
+
+    /// The document shown, with more lines (a generated track as it is heard): drawn from now on, and its translation
+    /// goes on where it was instead of starting over.
+    func grow(_ document: SubtitleDocument) {
+        guard secondaryTrackID == nil, self.document?.id == document.id, self.document != document else { return }
+        self.document = document
+        live.document = document
+        if let lastAdvanced { advance(to: lastAdvanced) }
     }
 
     /// Turns Translate on or off for this slot.
@@ -226,7 +238,7 @@ import TVCore
         translationState = nil
         guard translates, AssistantSubtitles.isAvailable else { return }
         let cues: ((Int64, Int64) -> [SubtitleDocument.Cue])?
-        if let document { cues = { document.cues(from: $0, to: $1) } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
+        if document != nil { cues = { [live] in live.document?.cues(from: $0, to: $1) ?? [] } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
         guard let cues, let translator = AssistantSubtitles.translator(title: videoTitle(), cues: cues) else { return }
         translator.stateChanged = { [weak self, weak translator] in self?.translationState = translator?.state }
         // A line translated while the picture is paused shows at once.
@@ -664,4 +676,9 @@ struct EmbeddedSubtitlePicker: View {
             Button(L10n.text("Off")) { session.externalSubtitles.select(nil) }
         }
     }
+}
+
+/// The document a slot shows, read by its translator: swapped for a longer one as a generated track grows.
+final class LiveSubtitleDocument: @unchecked Sendable {
+    var document: SubtitleDocument?
 }

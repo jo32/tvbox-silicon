@@ -1864,6 +1864,38 @@
 "Forced" = "強制";
 "SDH" = "SDH";
 "Search Online…" = "オンラインで検索…";
+
+/* Generate Subtitles (#6337, #6380) */
+"Generate Subtitles…" = "字幕を生成…";
+"Generate Subtitles" = "字幕を生成";
+"Stop Generating" = "生成を停止";
+"Spoken Language" = "話されている言語";
+"Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself." = "「自動」では中国語、広東語、英語、日本語、韓国語を自動で判別します。";
+"Speech Model" = "音声モデル";
+"SenseVoice Small, on this device" = "SenseVoice Small（この端末に保存済み）";
+"Downloads once: %@" = "初回のみダウンロード：%@";
+"Downloads once" = "初回のみダウンロード";
+"Downloading… %@ of %@" = "ダウンロード中… %1$@ / %2$@";
+"The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once." = "音声モデルはこの端末で動作し、動画の音声はどこにも送信されません。字幕は認識でき次第表示され、次にこの動画を再生するとすぐに表示されます。";
+"Translate into %@" = "%@に翻訳";
+"Download and Generate" = "ダウンロードして生成";
+"Generate" = "生成";
+"Generated Subtitles" = "生成された字幕";
+"Generated (%@)" = "生成（%@）";
+"Loading the speech model…" = "音声モデルを読み込み中…";
+"Listening — ready %@ ahead" = "認識中 — %@ 先まで準備済み";
+"Done for the whole video." = "動画全体が完了しました。";
+"Ready %@ ahead" = "%@ 先まで準備済み";
+"Paused while the app is in the background." = "アプリがバックグラウンドにある間は一時停止します。";
+"The speech model isn't on this device yet." = "音声モデルがまだこの端末にありません。";
+"The speech model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The speech model isn't available for download yet." = "音声モデルはまだダウンロードできません。";
+"This video has no sound to listen to." = "この動画には認識できる音声がありません。";
+"Subtitles can't be generated for a live stream." = "ライブ配信では字幕を生成できません。";
+"There isn't enough free memory to listen while this video plays." = "空きメモリが足りないため、この動画の再生中に音声を認識できません。";
+"Delete Speech Model" = "音声モデルを削除";
+"Ready to the end of the video." = "動画の最後まで準備済みです。";
+
 "Search Online" = "オンラインで検索";
 "Settings › Subtitle Sources" = "設定 › 字幕ソース";
 "Search Again" = "もう一度検索";

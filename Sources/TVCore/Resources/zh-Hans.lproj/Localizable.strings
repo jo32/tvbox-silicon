@@ -1867,6 +1867,38 @@
 "Forced" = "强制";
 "SDH" = "听障";
 "Search Online…" = "在线搜索…";
+
+/* Generate Subtitles (#6337, #6380) */
+"Generate Subtitles…" = "生成字幕…";
+"Generate Subtitles" = "生成字幕";
+"Stop Generating" = "停止生成";
+"Spoken Language" = "视频中的语言";
+"Automatic tells Chinese, Cantonese, English, Japanese and Korean apart by itself." = "选择“自动”时会自行分辨普通话、粤语、英语、日语和韩语。";
+"Speech Model" = "语音模型";
+"SenseVoice Small, on this device" = "SenseVoice Small，已在本机";
+"Downloads once: %@" = "只需下载一次：%@";
+"Downloads once" = "只需下载一次";
+"Downloading… %@ of %@" = "正在下载… %1$@ / %2$@";
+"The speech model runs on this device: the video's sound is never sent anywhere. Lines appear as they're ready, and the next time this video plays they're there at once." = "语音模型在本机运行，视频的声音不会发送到任何地方。字幕边识别边显示，下次播放这个视频时会立即出现。";
+"Translate into %@" = "翻译成%@";
+"Download and Generate" = "下载并生成";
+"Generate" = "生成";
+"Generated Subtitles" = "生成的字幕";
+"Generated (%@)" = "生成（%@）";
+"Loading the speech model…" = "正在载入语音模型…";
+"Listening — ready %@ ahead" = "正在识别，已提前准备 %@";
+"Done for the whole video." = "整个视频已完成。";
+"Ready %@ ahead" = "已提前准备 %@";
+"Paused while the app is in the background." = "应用在后台时暂停。";
+"The speech model isn't on this device yet." = "语音模型尚未下载到本机。";
+"The speech model couldn't be loaded." = "无法载入语音模型。";
+"The speech model isn't available for download yet." = "语音模型暂时还不能下载。";
+"This video has no sound to listen to." = "这个视频没有可识别的声音。";
+"Subtitles can't be generated for a live stream." = "直播无法生成字幕。";
+"There isn't enough free memory to listen while this video plays." = "剩余内存不足，无法在播放这个视频时识别语音。";
+"Delete Speech Model" = "删除语音模型";
+"Ready to the end of the video." = "已准备到视频结尾。";
+
 "Search Online" = "在线搜索";
 "Settings › Subtitle Sources" = "设置 › 字幕来源";
 "Search Again" = "重新搜索";
