@@ -16,6 +16,43 @@ link() {
   [ "$(readlink "$LINK" 2>/dev/null)" = "$OUTPUT" ] || { rm -rf "$LINK"; ln -s "$OUTPUT" "$LINK"; }
 }
 mkdir -p build
+
+# AETHER=0: the app is built without AetherEngine (project.yml, Docs/aether-engine.md), so there is nothing to build.
+# Xcode still checks that the xcframeworks project.yml names exist: frameworks built before stay (the app leaves them
+# out), and where there are none, empty stand-ins take their place. A build without AETHER=0 runs this script again,
+# which links the real ones back.
+case "${AETHER:-1}" in
+  1) ;;
+  0)
+    if [ -f "$LINK/YXAether.xcframework/Info.plist" ]; then
+      echo "AETHER=0: AetherEngine stays out of the app ($LINK kept for Xcode's check)"
+      exit 0
+    fi
+    STANDINS="$PWD/build/AetherStandIns"
+    rm -rf "$STANDINS"; mkdir -p "$STANDINS"
+    for name in $(sed -n 's#^ *- framework: Vendor/Aether/Frameworks/\(.*\)\.xcframework$#\1#p' project.yml); do
+      libraries=
+      for slice in 'ios-arm64|ios|' 'ios-arm64_x86_64-simulator|ios|simulator' 'tvos-arm64|tvos|' \
+          'tvos-arm64_x86_64-simulator|tvos|simulator' 'macos-arm64_x86_64|macos|'; do
+        IFS='|' read -r id platform variant <<< "$slice"
+        mkdir -p "$STANDINS/$name.xcframework/$id/$name.framework"
+        archs="<string>arm64</string>"; [[ $id == *x86_64* ]] && archs+="<string>x86_64</string>"
+        libraries+="<dict><key>LibraryIdentifier</key><string>$id</string><key>LibraryPath</key><string>$name.framework</string>"
+        libraries+="<key>SupportedArchitectures</key><array>$archs</array><key>SupportedPlatform</key><string>$platform</string>"
+        libraries+="${variant:+<key>SupportedPlatformVariant</key><string>$variant</string>}</dict>"
+      done
+      printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+        "<key>AvailableLibraries</key><array>$libraries</array>" \
+        '<key>CFBundlePackageType</key><string>XFWK</string><key>XCFrameworkFormatVersion</key><string>1.0</string>' \
+        '</dict></plist>' > "$STANDINS/$name.xcframework/Info.plist"
+    done
+    rm -rf "$LINK"; ln -s "$STANDINS" "$LINK"
+    echo "AETHER=0: AetherEngine stays out of the app; empty stand-ins in $STANDINS for Xcode's check"
+    exit 0
+    ;;
+  *) echo "AETHER is 0 (no AetherEngine) or 1 (the default), not '$AETHER'" >&2; exit 1 ;;
+esac
+
 if [ -f "$OUTPUT/YXAether.xcframework/Info.plist" ]; then
   link
   echo "AetherEngine is up to date: $OUTPUT"

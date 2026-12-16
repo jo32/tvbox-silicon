@@ -5,11 +5,15 @@
 # Sources/TVCore/DateComparison.swift and its copies in App/ and Tests/ shadow them; a Swift module without that
 # copy that compares dates brings the import back.
 # Usage: Scripts/check-weak-imports.sh <app binary>...
+# ALLOW_BACKDEPLOYED_DATE=1 lets the Date import through (the binaries still get the other checks): only for YXAether,
+# whose upstream AetherEngine code compares dates (Scripts/check-aether-frameworks.sh, Docs/aether-engine.md).
 set -euo pipefail
 status=0
 for bin in "$@"; do
   bad=$(xcrun dyld_info -imports "$bin" | grep -E '_\$s10Foundation4DateV2(le|ge)oiySbAC_ACtFZ' || true)
-  if [ -n "$bad" ]; then
+  if [ -n "$bad" ] && [ "${ALLOW_BACKDEPLOYED_DATE:-}" = 1 ]; then
+    echo "note: $(basename "$bin") imports Foundation's back-deployed Date <=/>= (allowed for it)" >&2
+  elif [ -n "$bad" ]; then
     echo "$bad" >&2
     echo "$bin imports Foundation's back-deployed Date <=/>=, which early 27.2 betas lack (crash at launch)." >&2
     echo "Add a copy of Sources/TVCore/DateComparison.swift to the Swift module that compares dates." >&2

@@ -62,7 +62,7 @@ targetTemplates:
       - package: TVCore
       # AetherEngine, the third player engine (Docs/aether-engine.md): embedded, never linked. The app loads YXAether
       # at run time (App/AetherEngineLoader.swift); the AetherLib frameworks are its own FFmpeg.
-      # Scripts/build-apple-aether.sh makes them.
+      # Scripts/build-apple-aether.sh makes them. AETHER=0 leaves them out (the settings below).
       - framework: Vendor/Aether/Frameworks/YXAether.xcframework
         embed: true
         link: false
@@ -93,6 +93,15 @@ targetTemplates:
       - framework: Vendor/Aether/Frameworks/AetherLibzvbi.xcframework
         embed: true
         link: false
+    settings:
+      # AETHER=0, in the environment or as a build setting: an app without AetherEngine (Docs/aether-engine.md). Its
+      # frameworks stay out of the app, and NO_AETHER compiles it out of the Player Engine choices and the loader.
+      # Xcode still checks that the xcframeworks exist: with AETHER=0, Scripts/build-apple-aether.sh puts empty
+      # stand-ins there when they were never built. Unset or 1: AetherEngine is in, as always.
+      AETHER_LEFT_OUT_0: YXAether* AetherLib*
+      AETHER_CONDITION_0: NO_AETHER
+      EXCLUDED_SOURCE_FILE_NAMES: $(inherited) $(AETHER_LEFT_OUT_$(AETHER))
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(AETHER_CONDITION_$(AETHER))
     info:
       path: Config/Info-${target_name}.plist
       properties:
