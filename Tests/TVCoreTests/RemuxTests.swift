@@ -571,6 +571,16 @@ import VideoToolbox
         #expect(Remux.dolbyVisionSource(url) == nil && Remux.droppedDolbyVision(url) == nil)
     }
 
+    /// A profile 7 record kept on a base layer whose RPUs and enhancement layer were stripped (a remux that dropped the
+    /// NAL units but copied the record): no RPU in its first frames, so it is the HDR10 it is, never 8.1 or Dolby Vision.
+    @Test func aStaleDolbyVisionRecordWithoutRPUsIsNoDolbyVision() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv7-norpu.mkv")), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        #expect(Remux.dolbyVisionSource(url) == nil && Remux.droppedDolbyVision(url) == nil && !Remux.isDolbyVision(url))
+        let master = String(decoding: try await fetch(url), as: UTF8.self)
+        #expect(master.contains("CODECS=\"hvc1.") && !master.contains("SUPPLEMENTAL-CODECS") && !master.contains("dvh1"), "\(master)")
+    }
+
     /// A download of Dolby Vision 7 in MKV becomes an MP4 of profile 8.1, as the repackager serves it.
     @Test func dolbyVision7IsRewrappedAs81() async throws {
         let target = FileManager.default.temporaryDirectory.appending(path: "rewrap-dv7-\(UUID().uuidString).mp4")

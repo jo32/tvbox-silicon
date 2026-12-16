@@ -18,3 +18,5 @@ The same file with its enhancement layer (RPUs included) as a stream of its own,
   enhancement track's the enhancement layer alone (`dual`).
 - `remux-dv7-dolby.mp4`: Dolby's MP4 layout, a plain HEVC base track and an enhancement track with its record (`dolby`).
 - `remux-dv7-base.m2ts`: the Blu-ray layout's base layer alone, which is no Dolby Vision (`blts`).
+- `remux-dv7-norpu.mkv`: `remux-dv7.mkv` with its RPUs and enhancement layer stripped and its profile 7 record kept,
+  a stale record on an HDR10 base (`ffmpeg -i remux-dv7.mkv -map 0 -c copy -bsf:v 'filter_units=remove_types=62|63'`).

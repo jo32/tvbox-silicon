@@ -79,6 +79,9 @@ struct TVMInput {
     /// Dolby Vision 7's stream and what its first RPU says its enhancement layer is (`TVMStream.doviEnhancement`);
     /// `doviSeparate` when the layer is a stream of its own (`TVMStream.doviSeparateLayer`).
     int doviLayerStream, doviLayer, doviSeparate;
+    /// The stream whose Dolby Vision configuration is stale: profile 7 declared, but no RPU in its first frames (a base
+    /// layer kept alone, its RPUs and enhancement layer stripped). It is the HDR10 base it is; -1 when none.
+    int doviAbsent;
 };
 
 static int input_read(void *opaque, uint8_t *buffer, int size) {
@@ -198,7 +201,7 @@ static void probe_dovi_layer(TVMInput *input) {
     const int lengthSize = par->extradata_size > 22 && par->extradata[0] == 1 ? (par->extradata[21] & 3) + 1 : 0;
     AVPacket *packet = av_packet_alloc();
     TVMEnhancement *mapping = malloc(sizeof(TVMEnhancement));
-    int seen = 0, kind = 0;
+    int seen = 0, parsed = 0, rpus = 0, kind = 0;
     // A transport stream interleaves every audio track of the disc: more packets go by before eight of the layer's.
     const int budget = layer == base ? 64 : 1024;
     for (int count = 0; packet && mapping && count < budget && seen < 8 && av_read_frame(format, packet) >= 0; count++) {
@@ -207,7 +210,9 @@ static void probe_dovi_layer(TVMInput *input) {
         uint8_t *split = malloc(packet->size + 4);
         const uint8_t *rpu = NULL;
         size_t rpuSize = 0;
-        if (split && tvm_dovi_layers(packet->data, packet->size, lengthSize, split, packet->size + 4, &rpu, &rpuSize) >= 0 && rpu) {
+        if (split && tvm_dovi_layers(packet->data, packet->size, lengthSize, split, packet->size + 4, &rpu, &rpuSize) >= 0) parsed++;
+        if (rpu) rpus++;
+        if (rpu) {
             const int found = tvm_dovi_enhancement(rpu, rpuSize, mapping);
             if (found == 1) kind = 2;
             else if (found == 0 && kind == 0) kind = 1;
@@ -218,6 +223,9 @@ static void probe_dovi_layer(TVMInput *input) {
     }
     free(mapping);
     av_packet_free(&packet);
+    // Dolby Vision has an RPU in every frame: a profile 7 stream whose first frames, all read, have none is a base
+    // layer whose RPUs were stripped with its enhancement layer, and only HDR10 (a remux that kept the old record).
+    if (layer == base && seen > 0 && parsed == seen && rpus == 0) { input->doviAbsent = base; return; }
     // A separate layer is Dolby Vision 7 whatever its RPUs said; one inside the base layer counts once one was read.
     if (kind == 0 && layer == base) return;
     input->doviLayerStream = base;
@@ -349,6 +357,7 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     input->descriptor = -1;
     input->intraRefresh = -1;
     input->doviLayerStream = -1;
+    input->doviAbsent = -1;
     const int bufferSize = 256 << 10;
     uint8_t *buffer = av_malloc(bufferSize);
     input->io = buffer ? avio_alloc_context(buffer, bufferSize, 0, input, input_read, NULL, size >= 0 ? input_seek : NULL) : NULL;
@@ -453,6 +462,7 @@ int tvm_stream(const TVMInput *input, int index, TVMStream *out) {
         out->doviProfile = record->dv_profile; out->doviLevel = record->dv_level;
         out->doviCompatibility = record->dv_bl_signal_compatibility_id;
     }
+    if (input->doviAbsent == index) out->doviProfile = out->doviLevel = out->doviCompatibility = -1;
     out->doviEnhancement = input->doviLayerStream == index ? input->doviLayer : 0;
     out->doviSeparateLayer = input->doviLayerStream == index && input->doviSeparate;
     out->sampleRate = par->sample_rate;
