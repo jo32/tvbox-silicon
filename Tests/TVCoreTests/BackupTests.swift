@@ -303,6 +303,55 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(used.folders.folders == [singles, kids])
     }
 
+    /// Pinned category chips, each row's order and its hidden chips travel in a backup too: the file's round
+    /// trip, an older file without them, and how Merge and Replace combine them with this device's.
+    @Test func tabLayoutRoundTripAndRestore() throws {
+        var document = sample()
+        document.profiles[0].pinnedTabs = [#"["live|a","news"]"#]
+        document.profiles[0].tabOrder = [#"["live|a","news"]"#, #"["live|a","sport"]"#]
+        document.profiles[0].hiddenTabs = [#"["live|a","sport"]"#]
+        let read = try BackupDocument.decode(document.encoded())
+        #expect(read == document)
+        #expect(read.profiles[1].pinnedTabs == nil && read.profiles[1].tabOrder == nil && read.profiles[1].hiddenTabs == nil)
+
+        // A backup from before they were kept leaves this device's alone, even on Replace.
+        let old = try BackupDocument.decode(Data(#"{"format":"yingxia-backup","version":1,"profiles":[{"id":"main"}]}"#.utf8))
+        #expect(old.profiles[0].pinnedTabs == nil && old.profiles[0].tabOrder == nil && old.profiles[0].hiddenTabs == nil)
+        let kept = library()
+        kept.pinnedTabs.adopt([#"["live|b","kids"]"#])
+        kept.tabLayout.adoptOrder([#"["live|b","kids"]"#])
+        kept.tabLayout.adoptHidden([#"["live|b","kids"]"#])
+        _ = kept.restore(old.profiles[0], subscriptions: [], mode: .replace)
+        #expect(kept.pinnedTabs.savedKeys == [#"["live|b","kids"]"#])
+        #expect(kept.tabLayout.savedOrderKeys == [#"["live|b","kids"]"#])
+        #expect(kept.tabLayout.savedHiddenKeys == [#"["live|b","kids"]"#])
+
+        // An empty device takes them, and its next backup carries them again.
+        let fresh = library()
+        _ = fresh.restore(read.profiles[0], subscriptions: [], mode: .merge)
+        #expect(fresh.pinnedTabs.savedKeys == document.profiles[0].pinnedTabs)
+        #expect(fresh.tabLayout.savedOrderKeys == document.profiles[0].tabOrder)
+        #expect(fresh.tabLayout.savedHiddenKeys == document.profiles[0].hiddenTabs)
+        let again = fresh.snapshot(Profile.main, subscriptions: [])
+        #expect(again.pinnedTabs == document.profiles[0].pinnedTabs)
+        #expect(again.tabOrder == document.profiles[0].tabOrder)
+        #expect(again.hiddenTabs == document.profiles[0].hiddenTabs)
+
+        // Merge adds the backup's after this device's; Replace leaves exactly the backup's.
+        let used = library()
+        used.pinnedTabs.adopt([#"["live|b","kids"]"#])
+        used.tabLayout.adoptOrder([#"["live|a","sport"]"#, #"["live|a","news"]"#])
+        used.tabLayout.adoptHidden([#"["live|b","kids"]"#])
+        _ = used.restore(read.profiles[0], subscriptions: [], mode: .merge)
+        #expect(used.pinnedTabs.savedKeys == [#"["live|b","kids"]"#, #"["live|a","news"]"#])
+        #expect(used.tabLayout.savedOrderKeys == [#"["live|a","sport"]"#, #"["live|a","news"]"#])
+        #expect(used.tabLayout.savedHiddenKeys == [#"["live|b","kids"]"#, #"["live|a","sport"]"#])
+        _ = used.restore(read.profiles[0], subscriptions: [], mode: .replace)
+        #expect(used.pinnedTabs.savedKeys == document.profiles[0].pinnedTabs)
+        #expect(used.tabLayout.savedOrderKeys == document.profiles[0].tabOrder)
+        #expect(used.tabLayout.savedHiddenKeys == document.profiles[0].hiddenTabs)
+    }
+
     @Test func subscriptionLists() {
         let items = [SubscriptionList.Item(name: "饭太硬", address: "http://饭太硬.com/tv"),
                      SubscriptionList.Item(name: "", address: "https://a.example/s.json"),

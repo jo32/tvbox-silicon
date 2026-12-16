@@ -18,15 +18,19 @@ import Foundation
     public let watchNow: WatchNowLayout
     /// The viewer's own source groups (#3670).
     public let folders: SourceFolders
+    /// Category chips pinned to the front of their row, and each row's own order and hidden chips.
+    public let pinnedTabs: PinnedTabs
+    public let tabLayout: TabLayout
 
     public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
                 search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout,
-                folders: SourceFolders) {
+                folders: SourceFolders, pinnedTabs: PinnedTabs, tabLayout: TabLayout) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
         self.search = search
         self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow; self.folders = folders
+        self.pinnedTabs = pinnedTabs; self.tabLayout = tabLayout
     }
 
     /// A library that isn't open: read from, and written to, its saved state. `legacy` holds the switches that were
@@ -38,7 +42,8 @@ import Foundation
                   search: SearchSources(defaults: playback),
                   hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback),
                   watchNow: WatchNowLayout(defaults: playback, legacy: legacy),
-                  folders: SourceFolders(defaults: playback))
+                  folders: SourceFolders(defaults: playback),
+                  pinnedTabs: PinnedTabs(defaults: playback), tabLayout: TabLayout(defaults: playback))
     }
 
     /// The subscription list saved in `defaults`.
@@ -73,6 +78,9 @@ import Foundation
         backup.watchNowRows = watchNow.savedKeys
         backup.watchNowHidden = watchNow.hiddenSections
         backup.sourceGroups = folders.folders
+        backup.pinnedTabs = pinnedTabs.savedKeys
+        backup.tabOrder = tabLayout.savedOrderKeys
+        backup.hiddenTabs = tabLayout.savedHiddenKeys
         backup.settings = BackupSettings.read(defaults, keys: BackupSettings.profileKeys)
         backup.settingsKeys = BackupSettings.profileKeys.keys.sorted()
         return backup
@@ -119,6 +127,20 @@ import Foundation
             let groups = mode == .replace ? backupGroups : SourceFolders.merged(folders.folders, backupGroups)
             if groups != folders.folders { folders.adopt(groups); folders.onChange?() }
         }
+        // Pinned chips, row order and hidden chips add up like the pinned sources; a row arranged on both
+        // devices keeps this device's order for the chips both know, with the backup's other rows after.
+        // An older backup has none of the three and leaves this device's alone, even on Replace.
+        if let backupPinned = backup.pinnedTabs {
+            pinnedTabs.adopt(mode == .replace ? backupPinned : BackupMerge.keys(pinnedTabs.savedKeys, backupPinned))
+            pinnedTabs.onChange?()
+        }
+        if let backupOrder = backup.tabOrder {
+            tabLayout.adoptOrder(mode == .replace ? backupOrder : BackupMerge.keys(tabLayout.savedOrderKeys, backupOrder))
+        }
+        if let backupHidden = backup.hiddenTabs {
+            tabLayout.adoptHidden(mode == .replace ? backupHidden : BackupMerge.keys(tabLayout.savedHiddenKeys, backupHidden))
+        }
+        if backup.tabOrder != nil || backup.hiddenTabs != nil { tabLayout.onChange?() }
         BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode,
                              covered: backup.settingsKeys.map(Set.init) ?? BackupSettings.legacyProfileKeys)
         // A subscription in both keeps this device's name and switch: neither says which changed last.
