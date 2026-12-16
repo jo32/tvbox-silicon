@@ -442,9 +442,15 @@ async function call(spider, params) {
     }
     if (method === 'home' && typeof spider.homeVod === 'function') {
         const home = typeof result === 'string' ? JSON.parse(result) : result;
-        const raw = await spider.homeVod();
-        const videos = typeof raw === 'string' && raw ? JSON.parse(raw) : raw;
-        if (videos?.list?.length) home.list = videos.list;
+        // Recommendations are optional: when only they fail, the home page keeps its categories.
+        try {
+            const raw = await spider.homeVod();
+            const videos = typeof raw === 'string' && raw ? JSON.parse(raw) : raw;
+            if (videos?.list?.length) home.list = videos.list;
+        } catch (error) {
+            if (!home?.class?.length && !home?.list?.length) throw error;
+            log('SCRIPT_HOMEVOD_FAILED', error?.message ?? String(error));
+        }
         result = home;
     }
     return { result: typeof result === 'string' ? result : JSON.stringify(result) };
