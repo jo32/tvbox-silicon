@@ -25,7 +25,14 @@ export async function fetchBytes(url, { headers = {}, timeout = 30000, limit } =
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error(`timed out after ${timeout / 1000}s`)), timeout);
     const { url: bare, authorization } = takeCredentials(url);
-    const sent = { 'User-Agent': UA, ...headers };
+    // Header names are case-insensitive: a site's own `user-agent` must replace the default,
+    // not sit beside it (the two were joined into one header and the site's agent never took effect).
+    const sent = {};
+    for (const [name, value] of Object.entries(headers)) {
+        for (const existing of Object.keys(sent)) if (existing.toLowerCase() === name.toLowerCase()) delete sent[existing];
+        sent[name] = value;
+    }
+    if (!Object.keys(sent).some(name => name.toLowerCase() === 'user-agent')) sent['User-Agent'] = UA;
     if (authorization && !Object.keys(sent).some(h => h.toLowerCase() === 'authorization')) sent.Authorization = authorization;
     try {
         // Redirects follow fetch's own rule: the Authorization header is dropped when the origin changes.
