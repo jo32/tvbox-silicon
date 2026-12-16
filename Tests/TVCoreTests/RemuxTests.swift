@@ -324,6 +324,30 @@ import VideoToolbox
         #expect(played.status == .readyToPlay && abs(played.duration - 8) < 0.2)
     }
 
+    /// A segment whose bytes find no memory fails instead of trapping (TestFlight build 91 crashed in the write), and is
+    /// made whole when asked for again.
+    @Test func aSegmentWithoutMemoryFailsAndIsMadeAgain() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-copy.mkv")))
+        defer { Remux.stop(url) }
+        let session = try #require(Remux.session(url))
+        let address = url.deletingLastPathComponent().appending(path: "0-0.m4s")
+        session.allocator = { _ in nil }
+        let (_, refused) = try await URLSession.shared.data(from: address)
+        #expect((refused as? HTTPURLResponse)?.statusCode == 500)
+        session.allocator = { malloc($0) }
+        let segment = try await fetch(address)
+        #expect(segment.count > 500 && segment.subdata(in: 4..<8) == Data("moof".utf8))
+    }
+
+    /// The segments kept stay within a quarter of the memory the app may still use, and the device's ceiling.
+    @Test func theSegmentBudgetFollowsTheMemoryLeft() {
+        let ceiling = 384 << 20
+        #expect(RemuxSession.budget(ceiling: ceiling, available: nil) == ceiling)
+        #expect(RemuxSession.budget(ceiling: ceiling, available: 4 << 30) == ceiling)
+        #expect(RemuxSession.budget(ceiling: ceiling, available: 600 << 20) == 150 << 20)
+        #expect(RemuxSession.budget(ceiling: ceiling, available: 100 << 20) == 48 << 20)
+    }
+
     /// A line of the file's own subtitles that runs from one segment into the next (0.5 s to 6 s here) shows after a
     /// seek straight into the second: the segment carries it with its whole timing (#576).
     @Test func embeddedLinesCrossingSegmentsSurviveASeek() async throws {
