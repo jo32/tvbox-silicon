@@ -7,7 +7,7 @@ import TVCore
 // turning through the notes. Shown, like Popular on Yingxia, only to people with a watch history (DiscoverView).
 
 /// A title on the shelf: TMDB's details and the server's notes for it.
-struct CommentedTitle: Identifiable {
+struct CommentedTitle: Identifiable, Codable, Sendable {
     var item: TMDBCatalog.Item
     var entry: Audience.Commented.Entry
     var id: String { entry.work }
