@@ -14,7 +14,8 @@ import TVCore
     let music = MusicPlaybackSession()
     /// The Music page's charts, playlists and new albums; fetched when that page first shows.
     /// The music extensions' library groups come after the catalogs' shelves.
-    let musicBrowse = MusicBrowseModel(sources: MusicBrowseModel.defaultSources() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
+    /// The Music page's shelves, one source's at a time (`MusicHomeSource`).
+    let musicHomes = MusicHomes()
     let recommendationModel = RecommendationModel()
     /// The profile whose library is open (#1456). Everything below that is a `private(set) var` is that profile's, and
     /// `openProfile(_:)` replaces it with another's.
@@ -692,8 +693,8 @@ import TVCore
         let before = MusicSpiders.shared.all.map(\.id)
         MusicSpiders.shared.set(list)
         // Only once the Music page has shown its shelves: at launch they load when the page first opens.
-        guard list.map(\.id) != before, !musicBrowse.sections.isEmpty else { return }
-        Task { await musicBrowse.reload(.spider) }
+        guard list.map(\.id) != before else { return }
+        musicHomes.sourcesChanged(.spider)
     }
 
     /// Marks a source music or video, or leaves it to its name. Marked music, a stream of it that once had a picture no

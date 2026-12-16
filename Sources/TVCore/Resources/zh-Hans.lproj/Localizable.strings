@@ -4253,3 +4253,9 @@
 "Lossy · Skipped" = "有损 · 已跳过";
 "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "无损优先：有更高音质的来源。可设为「即使有损也优先」。";
 "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "无损优先时，此来源的完整有损音频会先于排在它下面的来源的无损音频播放。仅无损时仍只播放无损。";
+"Switch Music Source" = "切换音乐源";
+"Manage Music Sources" = "管理音乐源";
+"Charts, playlists and new albums" = "榜单、歌单和新专辑";
+"The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "音乐页显示所选音乐源的榜单和歌单。搜索仍会查找你的所有音乐源。";
+"No Lists" = "没有榜单";
+"This source has no charts or playlists to show. Search it for songs, or try again." = "这个音乐源没有可显示的榜单或歌单。可以搜索歌曲，或再试一次。";

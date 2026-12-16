@@ -4253,3 +4253,9 @@
 "Lossy · Skipped" = "非可逆 · スキップ";
 "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "ロスレス優先：より高音質のソースがありました。「非可逆でも優先」に設定できます。";
 "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "ロスレス優先のとき、このソースの完全な非可逆音声は、下にあるソースのロスレスより先に再生されます。ロスレスのみでは引き続きロスレスだけを再生します。";
+"Switch Music Source" = "音楽ソースを切り替える";
+"Manage Music Sources" = "音楽ソースを管理";
+"Charts, playlists and new albums" = "ランキング、プレイリスト、新着アルバム";
+"The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "ミュージックページには選んだソースのランキングとプレイリストが表示されます。検索は引き続きすべての音楽ソースを対象にします。";
+"No Lists" = "リストがありません";
+"This source has no charts or playlists to show. Search it for songs, or try again." = "このソースには表示できるランキングやプレイリストがありません。曲を検索するか、もう一度お試しください。";

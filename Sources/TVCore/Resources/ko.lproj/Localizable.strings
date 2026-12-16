@@ -4253,3 +4253,9 @@
 "Lossy · Skipped" = "손실 · 건너뜀";
 "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "무손실 우선: 더 높은 음질의 소스가 있습니다. ‘손실 음원이어도 우선’으로 설정할 수 있습니다.";
 "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "무손실 우선일 때 이 소스의 완전한 손실 음원이 아래 소스의 무손실 음원보다 먼저 재생됩니다. 무손실만에서는 여전히 무손실만 재생합니다.";
+"Switch Music Source" = "음악 소스 전환";
+"Manage Music Sources" = "음악 소스 관리";
+"Charts, playlists and new albums" = "차트, 플레이리스트, 새 앨범";
+"The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "음악 페이지에는 선택한 소스의 차트와 플레이리스트가 표시됩니다. 검색은 계속 모든 음악 소스에서 찾습니다.";
+"No Lists" = "목록 없음";
+"This source has no charts or playlists to show. Search it for songs, or try again." = "이 소스에는 표시할 차트나 플레이리스트가 없습니다. 노래를 검색하거나 다시 시도하세요.";

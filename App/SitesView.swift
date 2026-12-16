@@ -2145,7 +2145,23 @@ struct SiteView: View {
         }
     }
 
+    /// A source the listener marked music opens as music: its charts and playlists in the Music page's design, a search of
+    /// its songs, songs in the music player. A drive folder or a source left to its name keeps the video page.
+    private var musicSource: MusicHomeSource? {
+        guard folder == nil, SourceMediaKinds.kind(site, origin: origin) == .music else { return nil }
+        let source = MusicHomeSource.spider(site, origin: origin)
+        return source.isAvailable ? source : nil
+    }
+
     var body: some View {
+        if let musicSource {
+            MusicSourcePage(source: musicSource)
+        } else {
+            videoBody
+        }
+    }
+
+    private var videoBody: some View {
         Group {
             if !canLoad {
                 EmptyResults(symbol: "puzzlepiece.extension", title: site.compatibility,
