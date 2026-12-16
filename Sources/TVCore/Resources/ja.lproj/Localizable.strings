@@ -4259,3 +4259,12 @@
 "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "ミュージックページには選んだソースのランキングとプレイリストが表示されます。検索は引き続きすべての音楽ソースを対象にします。";
 "No Lists" = "リストがありません";
 "This source has no charts or playlists to show. Search it for songs, or try again." = "このソースには表示できるランキングやプレイリストがありません。曲を検索するか、もう一度お試しください。";
+
+/* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
+"download size limit" = "ダウンロードのサイズ制限";
+"%@ plays its transcoded copy, not the original file." = "%@ がクラウドで変換したコピーを再生しています（元のファイルではありません）。";
+"%@ only gave its transcoded copy: it refused the original (%@)." = "%@ はクラウドで変換したコピーしか渡しませんでした。元のファイルは拒否されました（%@）。";
+"%@ only gave its transcoded copy: it refused the original." = "%@ はクラウドで変換したコピーしか渡しませんでした。元のファイルは拒否されました。";
+"Transcoded copy, not the original" = "クラウド変換コピー（元のファイルではありません）";
+"Transcoded copy · original refused (%@)" = "クラウド変換コピー · 元のファイルは拒否（%@）";
+"Transcoded copy · original refused" = "クラウド変換コピー · 元のファイルは拒否";

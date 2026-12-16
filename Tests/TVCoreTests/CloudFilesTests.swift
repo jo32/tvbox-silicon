@@ -97,10 +97,28 @@ import Testing
         #expect(QuarkStub.calls == ["/1/clouddrive/file/download", "/1/clouddrive/file/v2/play"])
         // The player's Subtitles menu says the copy has none of the file's subtitles (#1343).
         #expect(CloudStreams.isDriveCopy(url))
+        // And the player says the drive refused the original, and why: a transcode loses Dolby Vision and HDR.
+        #expect(CloudStreams.driveCopy(url) == .init(drive: L10n.text("Quark"), refused: true, reason: L10n.text("download size limit")))
         CloudStreams.stop(url)
-        #expect(!CloudStreams.isDriveCopy(url))
+        #expect(!CloudStreams.isDriveCopy(url) && CloudStreams.driveCopy(url) == nil)
         // A song has no transcoded copy, so the refusal is the viewer's to read.
         await #expect(throws: TVError.self) { try await drive.stream("big", name: "歌.mp3") }
+    }
+
+    /// What the player says of a drive's copy: refused with a reason it knows, refused for another, or not asked for.
+    @Test func aDriveCopySaysWhyTheOriginalIsntPlaying() {
+        let limit = CloudStreams.DriveCopy(drive: "Quark", refusal: "Quark: download file size limit[0f72b197]")
+        #expect(limit.refused && limit.reason == L10n.text("download size limit"))
+        #expect(limit.notice == L10n.text("%@ only gave its transcoded copy: it refused the original (%@).", "Quark", L10n.text("download size limit")))
+        #expect(limit.summary == L10n.text("Transcoded copy · original refused (%@)", L10n.text("download size limit")))
+        // The drive's own words, with the file's id, never reach the screen.
+        #expect(!limit.notice.contains("0f72b197") && !limit.summary.contains("0f72b197"))
+        let other = CloudStreams.DriveCopy(drive: "UC", refusal: "UC: something else")
+        #expect(other.refused && other.reason == nil)
+        #expect(other.notice == L10n.text("%@ only gave its transcoded copy: it refused the original.", "UC"))
+        let chosen = CloudStreams.DriveCopy(drive: "Quark", refused: false)
+        #expect(chosen.notice == L10n.text("%@ plays its transcoded copy, not the original file.", "Quark"))
+        #expect(chosen.summary == L10n.text("Transcoded copy, not the original"))
     }
 
     /// Quark sends most transcoded copies as HLS (`format: m3u8`, `.../media.m3u8`): AVPlayer reads the playlist

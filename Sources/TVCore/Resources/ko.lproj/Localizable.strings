@@ -4259,3 +4259,12 @@
 "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "음악 페이지에는 선택한 소스의 차트와 플레이리스트가 표시됩니다. 검색은 계속 모든 음악 소스에서 찾습니다.";
 "No Lists" = "목록 없음";
 "This source has no charts or playlists to show. Search it for songs, or try again." = "이 소스에는 표시할 차트나 플레이리스트가 없습니다. 노래를 검색하거나 다시 시도하세요.";
+
+/* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
+"download size limit" = "다운로드 크기 제한";
+"%@ plays its transcoded copy, not the original file." = "%@의 클라우드 변환본을 재생 중입니다(원본 아님).";
+"%@ only gave its transcoded copy: it refused the original (%@)." = "%@에서 클라우드 변환본만 제공했습니다. 원본은 거부되었습니다(%@).";
+"%@ only gave its transcoded copy: it refused the original." = "%@에서 클라우드 변환본만 제공했습니다. 원본은 거부되었습니다.";
+"Transcoded copy, not the original" = "클라우드 변환본(원본 아님)";
+"Transcoded copy · original refused (%@)" = "클라우드 변환본 · 원본 거부됨(%@)";
+"Transcoded copy · original refused" = "클라우드 변환본 · 원본 거부됨";

@@ -319,6 +319,11 @@ enum QALaunch {
             if cloudLength > 0 {
                 let source = CloudStreams.Source(url: url, headers: [:], length: cloudLength, name: url.lastPathComponent)
                 url = CloudStreams.register(source) { source }
+                // `-qaDriveCopy <drive's answer>`: and it plays as a drive's transcoded copy, the original refused with
+                // that answer ("download file size limit"), for the player's notice and Playback Info.
+                if let answer = UserDefaults.standard.string(forKey: "qaDriveCopy") {
+                    url = CloudStreams.markCopy(url, CloudStreams.DriveCopy(drive: L10n.text("Quark"), refusal: answer))
+                }
             }
             let resume = UserDefaults.standard.double(forKey: "qaResume")
             let subtitles = (UserDefaults.standard.string(forKey: "qaSubtitleURLs") ?? "").split(separator: ",").compactMap { URL(string: String($0)) }

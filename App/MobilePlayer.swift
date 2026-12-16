@@ -363,6 +363,11 @@ struct MobilePlayerView: View {
                     .padding(.top, inline ? 0 : topRowHeight + 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
+            } else if !pip.active && playingOn == nil {
+                // The drive gave its transcoded copy, not the file: said once, as it starts. Not over the info panel,
+                // which has the same line.
+                DriveCopyNotice(session: session, top: inline ? 8 : topRowHeight + 12)
+                    .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
