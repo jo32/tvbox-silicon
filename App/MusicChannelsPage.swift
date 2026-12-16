@@ -42,6 +42,18 @@ struct MusicChannelsSection: View {
             }
         }
         .onAppear { order.load() }
+        #if DEBUG && !os(tvOS)
+        // `-qaOpenChannel <n>`: opens the n-th channel's page (1 = the first) once the list is there.
+        .task {
+            let n = UserDefaults.standard.integer(forKey: "qaOpenChannel")
+            guard n > 0 else { return }
+            try? await Task.sleep(for: .seconds(2))
+            order.load()
+            let items = order.channelItems
+            guard items.indices.contains(n - 1), let channel = CloudMusic.current?.channel(items[n - 1].provider) else { return }
+            openRoute?(Route { AnyView(MusicChannelDetail(channel: channel)) })
+        }
+        #endif
     }
 
     #if os(tvOS)

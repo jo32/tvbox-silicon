@@ -202,9 +202,12 @@ struct MusicOrderTags: View {
         ViewThatFits(in: .horizontal) {
             line(tags, more: 0)
             if tags.count > 1 { line(Array(tags.prefix(1)), more: tags.count - 1) }
-            line(Array(tags.prefix(1)), more: 0).lineLimit(1)
+            if needsKey { keyOnly } else { line(Array(tags.prefix(1)), more: 0) }
         }
     }
+
+    /// What matters most when there is room for one tag: that the channel needs its key.
+    private var keyOnly: some View { capsule(L10n.text("Needs a key"), symbol: "key.fill") }
 
     private func line(_ shown: [String], more: Int) -> some View {
         HStack(spacing: 4) {
