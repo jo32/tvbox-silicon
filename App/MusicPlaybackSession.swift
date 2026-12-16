@@ -46,6 +46,8 @@ typealias MusicTrack = TVCore.MusicTrack
     }
     /// Every channel tried for this song, with how it went.
     private(set) var attempts: [MusicAttempt] = []
+    /// The play order when the song's source was found: the Audio Source sheet offers to find it again once it changes.
+    private(set) var resolvedOrder: [MusicProviderID]?
     /// Diagnostics for the last failure; never holds addresses.
     private(set) var failureDetail: String?
     /// A short status — a song skipped and why, or songs just added to Up Next; cleared when the next one plays.
@@ -940,7 +942,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 }
                 guard self.generation == run, !Task.isCancelled else { return }
                 let selection = try await resolver.select(track, preference: preference, cache: cache,
-                                                          hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly,
+                                                          hedgeSlowLX: true,
                                                           onAttempts: { failedAttempts.value = $0 })
                 guard self.generation == run else { return }
                 self.attempts = selection.attempts
@@ -963,6 +965,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// `local`: the relay's address of the stream's beginning fetched ahead (`precache`), played in its place.
     private func start(_ selection: MusicPlaybackSelection, at seconds: Double?, run: UUID, handoff: MusicCrossfadeHandoff? = nil,
                        from local: URL? = nil) {
+        resolvedOrder = MusicSearchOrder.providers(in: .current)
         if handoff == nil { tearDownItem() }
         self.selection = selection
         duration = selection.probe.duration ?? track?.duration
@@ -1929,7 +1932,7 @@ typealias MusicTrack = TVCore.MusicTrack
         Diagnostics.shared.record(.info, "music", "quality asked: \(preference.rawValue)")
         qualityTask = Task { [weak self] in
             let found = try? await resolver.select(track, preference: preference, cache: cache,
-                                                   hedgeSlowLX: true, hedgeSlowCatalogs: preference == .losslessOnly)
+                                                   hedgeSlowLX: true)
             guard let self, !Task.isCancelled, self.track?.id == trackID, let playing = self.selection else { return }
             self.changingQuality = false
             guard let found, found.stream.url != playing.stream.url,

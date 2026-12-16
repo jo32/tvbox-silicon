@@ -569,7 +569,7 @@ struct MusicAudioSourceView: View {
             if UserDefaults.standard.bool(forKey: "qaAudioSourceEdit") { try? await Task.sleep(for: .seconds(1)); toggleEditing() }
             guard let name = MusicAudioSourceQA.pendingTry() else { return }
             try? await Task.sleep(for: .seconds(3))
-            if let row = MusicAudioSources(store.music).rows.first(where: { $0.candidate.provider.rawValue == name }) { pick(row) }
+            if let row = MusicAudioSources(store.music).rows.first(where: { $0.source.rawValue == name }) { pick(row) }
         }
         #endif
     }
@@ -591,6 +591,12 @@ struct MusicAudioSourceView: View {
                 #endif
             } else {
                 Section { hero(sources, music: music) }
+                if sources.orderChanged, !music.busy {
+                    Section {
+                        Button { music.retry() } label: { Label(L10n.text("Retry in New Order"), menuIcon: "arrow.clockwise") }
+                            .accessibilityIdentifier("music.source.retryOrder")
+                    }
+                }
                 if !sources.rows.isEmpty {
                     Section {
                         ForEach(sources.rows) { row($0, sources: sources, music: music) }
@@ -625,9 +631,9 @@ struct MusicAudioSourceView: View {
 
     private func pick(_ row: MusicAudioSources.Row) {
         let music = store.music
-        guard !row.isCurrent, !music.busy else { return }
-        trying = row.candidate
-        music.choose(row.candidate)
+        guard !row.isCurrent, !music.busy, let candidate = row.candidate else { return }
+        trying = candidate
+        music.choose(candidate)
         if !music.busy { trying = nil }
     }
 
@@ -655,7 +661,7 @@ struct MusicAudioSourceView: View {
                 Text(L10n.text("Couldn't play")).font(.title2.weight(.bold))
                 // Each source's own reason is in its row; the session's message only when there are no rows to read.
                 Text(sources.rows.isEmpty ? failure
-                     : sources.rows.allSatisfy(\.failed) ? L10n.text("None of the sources could play this song.")
+                     : sources.rows.allSatisfy({ $0.failed || $0.unavailable }) ? L10n.text("None of the sources could play this song.")
                      : L10n.text("Choose another source below."))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
             }
@@ -670,14 +676,14 @@ struct MusicAudioSourceView: View {
     }
 
     private func row(_ row: MusicAudioSources.Row, sources: MusicAudioSources, music: MusicPlaybackSession) -> some View {
-        let isTrying = trying == row.candidate
-        let name = sources.name(row.candidate)
+        let isTrying = trying != nil && trying == row.candidate
+        let name = sources.name(row)
         return Button { pick(row) } label: {
             HStack(spacing: 12) {
                 MonogramIcon(seed: name, label: SourceLabel(name), size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.body).foregroundStyle(.primary).lineLimit(1)
-                    Text(sources.subtitle(row.candidate)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(sources.subtitle(row)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if isTrying {
@@ -692,17 +698,19 @@ struct MusicAudioSourceView: View {
                     if let tag = MusicAudioSources.tag(row.state) { MusicSourceTag(text: tag, alert: row.failed) }
                 }
             }
+            .opacity(row.unavailable ? 0.55 : 1)
             .contentShape(Rectangle())
         }
         .glassRow()
-        .disabled(music.busy && !isTrying && !row.isCurrent)
+        .disabled(row.unavailable || (music.busy && !isTrying && !row.isCurrent))
         .contextMenu {
             if case .failed(let error) = row.state {
                 Button { pick(row) } label: { Label(L10n.text("Try Again"), menuIcon: "arrow.clockwise") }
                 Text(error.localizedDescription)
             }
-            if CloudMusic.current?.channel(row.candidate.provider) != nil {
-                Button { music.preferences.disabled.insert(row.candidate.provider) } label: { Label(L10n.text("Turn Off"), menuIcon: "minus.circle") }
+            if case .unavailable(let reason) = row.state { Text(reason) }
+            if CloudMusic.current?.channel(row.source) != nil {
+                Button { music.preferences.disabled.insert(row.source) } label: { Label(L10n.text("Turn Off"), menuIcon: "minus.circle") }
                 Button { showInSources() } label: { Label(L10n.text("Show in Sources"), menuIcon: "music.note.list") }
             }
         }
@@ -756,14 +764,28 @@ struct MusicLevelGlyph: View {
         case played(MusicProbeResult)
         case untried
         case failed(MusicProviderError)
+        /// The source can't play this song: it is off, or it has no version of it. The reason is the row's detail.
+        case unavailable(String)
     }
+    /// One source (owner 12-16: one row per source, its catalogs as tags), in the play order.
     struct Row: Identifiable, Hashable {
-        let candidate: MusicCandidate
+        let source: MusicProviderID
+        /// The route picked when the row is tapped: the one playing or that played, else one not tried, else a failed one.
+        let candidate: MusicCandidate?
         let state: State
         let isCurrent: Bool
-        var id: String { candidate.id }
+        /// Its catalogs for this song, or all it serves when it has none of this song's.
+        let catalogs: [MusicPlatform]
+        var id: String { source.rawValue }
         var failed: Bool { if case .failed = state { true } else { false } }
-        var failedDescription: String? { if case .failed(let error) = state { error.localizedDescription } else { nil } }
+        var unavailable: Bool { if case .unavailable = state { true } else { false } }
+        var failedDescription: String? {
+            switch state {
+            case .failed(let error): error.localizedDescription
+            case .unavailable(let reason): reason
+            default: nil
+            }
+        }
     }
     /// Hi-Res (lossless beyond CD: 24-bit, or above 48 kHz), Lossless or Lossy.
     enum Tier {
@@ -779,43 +801,83 @@ struct MusicLevelGlyph: View {
     /// What plays now; nil while nothing does (it failed, or a source is still being found).
     let current: MusicPlaybackSelection?
     let rows: [Row]
-    /// Names more than one row shares (one service for two catalogs): their rows add the catalog.
-    private let shared: Set<String>
+    /// The play order changed since this song's source was found: the sheet offers to find it again in the new order.
+    let orderChanged: Bool
 
     init(_ music: MusicPlaybackSession) {
         let current = music.failure == nil ? music.selection : nil
-        var rows: [Row] = music.attempts.map { attempt in
+        var states: [(MusicCandidate, State)] = music.attempts.map { attempt in
             let state: State = switch attempt.outcome {
             case .playable(let probe): .played(probe)
             case .failed(let error): .failed(error)
             case .skipped: .untried
             }
-            return Row(candidate: attempt.candidate, state: state, isCurrent: attempt.candidate == current?.candidate)
+            return (attempt.candidate, state)
         }
-        if let current, !rows.contains(where: { $0.candidate == current.candidate }) {
-            rows.insert(Row(candidate: current.candidate, state: .played(current.probe), isCurrent: true), at: 0)
-        }
-        for candidate in music.selection?.untried ?? [] where !rows.contains(where: { $0.candidate == candidate }) {
-            rows.append(Row(candidate: candidate, state: .untried, isCurrent: false))
-        }
-        // In the order they are asked in; within one place, as they were tried.
+        if let current, !states.contains(where: { $0.0 == current.candidate }) { states.insert((current.candidate, .played(current.probe)), at: 0) }
+        for candidate in music.selection?.untried ?? [] where !states.contains(where: { $0.0 == candidate }) { states.append((candidate, .untried)) }
         let routes = MusicRoutes.current.order
-        func rank(_ candidate: MusicCandidate) -> Int {
-            routes.firstIndex(of: MusicRoutes.Route(candidate.platform, candidate.provider))
-                ?? routes.firstIndex { $0.provider == candidate.provider } ?? routes.count
+        // Every source in the play order, then any other that took part (a music extension's own song).
+        var sources = MusicSearchOrder.providers(in: .current).filter(Self.exists)
+        for (candidate, _) in states where !sources.contains(candidate.provider) { sources.append(candidate.provider) }
+        let preferences = music.preferences, hasSong = music.track != nil || current != nil
+        rows = sources.compactMap { source in
+            let mine = states.filter { $0.0.provider == source }
+            let served = MusicPlatform.allCases.filter { platform in routes.contains { $0.provider == source && $0.platform == platform } }
+            guard !mine.isEmpty else {
+                guard hasSong else { return nil }
+                return Row(source: source, candidate: nil, state: .unavailable(Self.reason(source, catalogs: served, preferences: preferences)),
+                           isCurrent: false, catalogs: served)
+            }
+            // Playing, then what played (the best first), then what is left to try, then what failed.
+            func weight(_ item: (MusicCandidate, State)) -> Int {
+                if item.0 == current?.candidate { return 0 }
+                switch item.1 {
+                case .played(let probe): return Tier(probe.format) == .lossy ? 2 : 1
+                case .untried: return 3
+                case .failed: return 4
+                case .unavailable: return 5
+                }
+            }
+            let pick = mine.enumerated().min { (weight($0.element), $0.offset) < (weight($1.element), $1.offset) }!.element
+            let catalogs = served.filter { platform in mine.contains { $0.0.platform == platform } }
+            return Row(source: source, candidate: pick.0, state: pick.1, isCurrent: pick.0 == current?.candidate,
+                       catalogs: catalogs.isEmpty ? mine.map(\.0.platform) : catalogs)
         }
-        self.rows = rows.enumerated().sorted { (rank($0.element.candidate), $0.offset) < (rank($1.element.candidate), $1.offset) }.map(\.element)
         self.current = current
-        let names = self.rows.map { Self.name($0.candidate) }
-        shared = Set(names.filter { name in names.filter { $0 == name }.count > 1 })
+        let resolved = music.resolvedOrder
+        orderChanged = resolved != nil && resolved != MusicSearchOrder.providers(in: .current)
+    }
+
+    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music.
+    private static func exists(_ source: MusicProviderID) -> Bool {
+        if let id = source.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
+        if let id = source.spiderID { return MusicSpiders.shared.item(id) != nil }
+        return CloudMusic.current?.channel(source) != nil
+    }
+
+    /// Why a source has no part in this song.
+    private static func reason(_ source: MusicProviderID, catalogs: [MusicPlatform], preferences: MusicPreferences) -> String {
+        let off: Bool
+        if let id = source.lxSourceID {
+            off = !preferences.enabled(.lx) || LXSourceLibrary.shared.sources.first { $0.id == id }?.enabled != true
+        } else if source.isSpider {
+            off = !preferences.enabled(.spider) || !preferences.enabled(source)
+        } else {
+            off = !preferences.enabled(source)
+        }
+        if off { return L10n.text("Turned off in Play Order.") }
+        let named = catalogs.filter { $0 != .spider }.map(\.name)
+        if named.isEmpty { return L10n.text("This source doesn't have this song.") }
+        return L10n.text("No %@ version of this song was found.", named.joined(separator: " / "))
     }
 
     /// Changes whenever what the sheet or the menu shows does.
     var revision: String {
         rows.map { row in
-            let state = switch row.state { case .played: "p"; case .untried: "u"; case .failed: "f" }
+            let state = switch row.state { case .played: "p"; case .untried: "u"; case .failed: "f"; case .unavailable: "n" }
             return row.id + "=" + state + (row.isCurrent ? "*" : "")
-        }.joined(separator: ",")
+        }.joined(separator: ",") + (orderChanged ? "!" : "")
     }
 
     /// The source's own name: the service, or the TVBox source a spider song comes from. Never the catalog.
@@ -824,6 +886,7 @@ struct MusicLevelGlyph: View {
         return candidate.provider.name
     }
     func name(_ candidate: MusicCandidate) -> String { Self.name(candidate) }
+    func name(_ row: Row) -> String { row.candidate.map(Self.name) ?? row.source.name }
 
     /// What kind of source it is, in the app's own words; "Recommended", never built-in.
     static func kind(_ provider: MusicProviderID, platform: MusicPlatform? = nil) -> String {
@@ -836,20 +899,19 @@ struct MusicLevelGlyph: View {
             return platform.map(\.name) ?? ""
         }
     }
-    /// The kind, and the catalog when another row has the same name.
-    func subtitle(_ candidate: MusicCandidate) -> String {
-        let kind = Self.kind(candidate.provider, platform: candidate.platform)
-        guard shared.contains(name(candidate)), Self.catalogPlatform(candidate) else { return kind }
-        return kind + " · " + candidate.platform.name
+    /// The kind, then its catalogs: "Recommended Channels · Kuwo · NetEase Cloud Music".
+    func subtitle(_ row: Row) -> String {
+        ([Self.kind(row.source, platform: row.candidate?.platform)] + row.catalogs.filter { Self.catalogPlatform($0) }.map(\.name))
+            .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// "VKeys · QQ Music catalog": the source, and the catalog the song's ID comes from when it is one the app searches.
     func sourceLine(_ candidate: MusicCandidate) -> String {
-        guard Self.catalogPlatform(candidate) else { return name(candidate) }
+        guard Self.catalogPlatform(candidate.platform) else { return name(candidate) }
         return name(candidate) + " · " + L10n.text("%@ catalog", candidate.platform.name)
     }
-    private static func catalogPlatform(_ candidate: MusicCandidate) -> Bool {
-        switch candidate.platform {
+    private static func catalogPlatform(_ platform: MusicPlatform) -> Bool {
+        switch platform {
         case .qq, .netease, .migu, .kuwo: true
         case .ext, .spider, .server, .local: false
         }
@@ -897,6 +959,7 @@ struct MusicLevelGlyph: View {
         case .untried: L10n.text("Not Tried")
         case .failed(.timeout): L10n.text("Timed Out")
         case .failed: L10n.text("Failed")
+        case .unavailable: L10n.text("N/A")
         }
     }
 }

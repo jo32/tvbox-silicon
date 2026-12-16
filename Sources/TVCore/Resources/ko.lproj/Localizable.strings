@@ -4244,3 +4244,8 @@
 "Servers, Local Music and extensions play only their own songs, so they aren't listed." = "서버, 로컬 음악, 확장 프로그램은 자체 곡만 재생하므로 여기에 표시되지 않습니다.";
 "The order every music source is tried in for a song's audio." = "곡의 음원을 찾을 때 모든 음원을 시도하는 순서.";
 "On-Demand Source" = "주문형 소스";
+"N/A" = "해당 없음";
+"Turned off in Play Order." = "재생 순서에서 꺼져 있습니다.";
+"This source doesn't have this song." = "이 소스에는 이 곡이 없습니다.";
+"No %@ version of this song was found." = "이 곡의 %@ 버전을 찾지 못했습니다.";
+"Retry in New Order" = "새 순서로 다시 시도";

@@ -4244,3 +4244,8 @@
 "Servers, Local Music and extensions play only their own songs, so they aren't listed." = "サーバー、ローカル音楽、拡張機能は自身の曲だけを再生するため、ここには表示されません。";
 "The order every music source is tried in for a song's audio." = "曲の音声を探すときに、すべての音源を試す順番。";
 "On-Demand Source" = "オンデマンドソース";
+"N/A" = "対象外";
+"Turned off in Play Order." = "再生順でオフになっています。";
+"This source doesn't have this song." = "このソースにはこの曲がありません。";
+"No %@ version of this song was found." = "この曲の%@版は見つかりませんでした。";
+"Retry in New Order" = "新しい順番で再試行";
