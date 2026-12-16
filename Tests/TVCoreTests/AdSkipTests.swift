@@ -286,3 +286,25 @@ private func cut(_ text: String) throws -> (result: AdSkip.Result, segments: Int
     let single = playlist([run(filmPath, prefix: "seg", count: 120, seconds: 3)])
     #expect(AdSkip.clean(single, origin: origin) == nil)
 }
+
+@Test func filmSegmentsScatteredThroughAnotherFolderAreNotOneAd() {
+    // No discontinuities: every tenth segment sits in a backup folder. Split by family alone that
+    // is ten one-segment runs from one family — within the share guard, but it is a tenth of the
+    // film, not an ad shown at ten breaks, so the playlist is left whole.
+    let backup = "https://cdn.film.example/backup/"
+    var scattered: [[String]] = []
+    for _ in 0..<10 {
+        scattered += [run(film, prefix: "seg", count: 9, seconds: 6),
+                      run(backup, prefix: "seg", count: 1, seconds: 6)]
+    }
+    #expect(AdSkip.clean(playlist(scattered), origin: origin) == nil)
+    // The same fingerprint ad at three breaks, still without discontinuities, is cut as before.
+    let stream = "https://cdn.film.example/stream/"
+    var breaks: [[String]] = []
+    for _ in 0..<3 {
+        breaks += [run(film, prefix: "seg", count: 30, seconds: 6),
+                   run(stream, prefix: "f", count: 1, seconds: 6)]
+    }
+    breaks.append(run(film, prefix: "seg", count: 30, seconds: 6))
+    #expect(AdSkip.clean(playlist(breaks), origin: origin)?.runs == 3)
+}

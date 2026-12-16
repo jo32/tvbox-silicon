@@ -89,7 +89,13 @@ public enum AdSkip {
             ads.insert(own)
         }
         let seconds = removed.reduce(0.0) { $0 + segments[$1].reduce(0) { $0 + $1.duration } }
-        guard !removed.isEmpty, ads.count <= mostAds, removed.count < runs.count, seconds <= total * largestShare else { return nil }
+        // Without discontinuities the runs are split by family alone, so film segments scattered
+        // through another folder each form a run of their own. Cap how many runs go, not just how
+        // many ad families they came from, or a tenth of the film can be cut as one ad shown at
+        // ten breaks. With discontinuities, the same ad at every break is still one ad.
+        guard !removed.isEmpty, ads.count <= mostAds, removed.count < runs.count,
+              hasDiscontinuity || removed.count <= mostAds,
+              seconds <= total * largestShare else { return nil }
         let dropped = Set(removed.flatMap { Array($0) })
         // The key in effect just before each segment in the original playlist. A removed run can change it
         // (an unencrypted ad sets METHOD=NONE between encrypted parts of the film), so the rebuild below
