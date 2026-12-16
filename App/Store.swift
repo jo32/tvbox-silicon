@@ -1389,6 +1389,7 @@ import TVCore
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
         VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, "content.appScript": .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
