@@ -269,6 +269,40 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.items.map(\.id) == [songs[1].id])
 }
 
+/// Songs past the channels' request budgets wait in the queue, and hold back the songs after them, rather than failing
+/// at once with every song after them: an album of 145 failed in half a minute (error group 57e0ec4f6e1a). A song that
+/// would wait too long fails as before.
+@MainActor @Test func musicDownloadsWaitForRequestBudgets() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = MusicDownloadLibrary(root: root)
+    var asked: [String] = []
+    var until = Date().addingTimeInterval(1)
+    library.resolver = { track in
+        asked.append(track.title)
+        throw MusicProviderError.rateLimited(until: until)
+    }
+    func settle(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+    let songs = (1...3).map { MusicTrack(platform: .qq, songID: "s\($0)", title: "Song \($0)", artists: ["A"]) }
+    library.download(songs)
+    try await settle { asked.count == 2 && library.items.allSatisfy { $0.status == .queued } }
+    // The two that started wait; the third doesn't start meanwhile; none failed.
+    #expect(Set(asked) == ["Song 1", "Song 2"])
+    #expect(library.items.allSatisfy { $0.status == .queued })
+    #expect(library.heldUntil != nil)
+
+    // Once the wait is over they are asked again. A limit that ends past the longest wait fails them as before,
+    // and the third song then gets its turn.
+    until = Date().addingTimeInterval(3600)
+    try await settle { library.items.allSatisfy { $0.status == .failed } }
+    #expect(library.items.allSatisfy { $0.status == .failed })
+    #expect(asked.filter { $0 == "Song 1" }.count == 2)
+    #expect(asked.contains("Song 3"))
+    #expect(library.heldUntil == nil)
+}
+
 @MainActor @Test func startingADownloadIsAnnounced() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }

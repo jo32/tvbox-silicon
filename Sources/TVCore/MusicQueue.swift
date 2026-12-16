@@ -103,11 +103,13 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// wait would be too long, or the song already waited `budgetRetries` times.
     public static let longestBudgetWait: TimeInterval = 90
     public static let budgetRetries = 2
-    public static func budgetWait(after error: MusicProviderError, retries: Int, now: Date = Date()) -> TimeInterval? {
-        guard case .rateLimited(let until) = error, retries < budgetRetries else { return nil }
+    /// `limit` and `longest`: a download, which no one is listening for, waits longer and more often (`MusicDownloadLibrary`).
+    public static func budgetWait(after error: MusicProviderError, retries: Int, now: Date = Date(),
+                                  limit: Int = budgetRetries, longest: TimeInterval = longestBudgetWait) -> TimeInterval? {
+        guard case .rateLimited(let until) = error, retries < limit else { return nil }
         // A channel that gave no time is asked again after half a minute.
         let wait = max(2, (until ?? now.addingTimeInterval(30)).timeIntervalSince(now) + 1)
-        return wait <= longestBudgetWait ? wait : nil
+        return wait <= longest ? wait : nil
     }
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
