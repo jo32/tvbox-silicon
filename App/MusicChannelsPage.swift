@@ -34,8 +34,9 @@ struct MusicChannelsSection: View {
                 #if os(tvOS)
                 tvList
                 #else
-                MusicOrderSection(model: order, channelsOnly: true, title: L10n.text("Order of Use"), footer: MusicSearchOrderModel.dragFooter) { item in
-                    guard let channel = CloudMusic.current?.channel(item.provider) else { return }
+                MusicPlayOrderLink()
+                MusicOrderSection(model: order, channelsOnly: true, title: L10n.text("Order of Use"), footer: nil) { item in
+                    guard let channel = CloudMusic.current?.channel(item) else { return }
                     openRoute?(Route { AnyView(MusicChannelDetail(channel: channel)) })
                 }
                 #endif
@@ -50,7 +51,7 @@ struct MusicChannelsSection: View {
             try? await Task.sleep(for: .seconds(2))
             order.load()
             let items = order.channelItems
-            guard items.indices.contains(n - 1), let channel = CloudMusic.current?.channel(items[n - 1].provider) else { return }
+            guard items.indices.contains(n - 1), let channel = CloudMusic.current?.channel(items[n - 1]) else { return }
             openRoute?(Route { AnyView(MusicChannelDetail(channel: channel)) })
         }
         #endif
@@ -61,10 +62,9 @@ struct MusicChannelsSection: View {
     @ViewBuilder private var tvList: some View {
         let music = store.music
         let items = order.channelItems
-        TVSettingsSection(title: L10n.text("Order of Use"), footer: L10n.text("Press and hold a source to move it.")) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                TVSettingsToggle(title: order.name(item), detail: order.tags(item).joined(separator: " · "), isOn: order.isOn(item, music: music))
-                    .contextMenu { MusicSearchOrderMoves(model: order, index: index, count: items.count, channelsOnly: true) }
+        TVSettingsSection(title: L10n.text("Order of Use"), footer: MusicSourceKind.order.title) {
+            ForEach(items, id: \.rawValue) { item in
+                TVSettingsToggle(title: order.name(item), detail: order.tags(item, kind: false).joined(separator: " · "), isOn: order.isOn(item, music: music))
             }
         }
         let keyed = (CloudMusic.current?.channels ?? []).filter { $0.keyLabel != nil }
@@ -73,11 +73,6 @@ struct MusicChannelsSection: View {
                 ForEach(keyed) { channel in
                     TVSettingsField(title: channel.keyLabel ?? channel.name, text: Self.key(channel.id, music: music))
                 }
-            }
-        }
-        if order.custom {
-            TVSettingsSection {
-                TVSettingsAction(title: L10n.text("Reset to Recommended Order")) { order.reset() }
             }
         }
     }

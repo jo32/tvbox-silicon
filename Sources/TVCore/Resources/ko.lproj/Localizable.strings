@@ -4239,3 +4239,8 @@
 "%lld groups" = "그룹 %lld개";
 "Every source the link brings goes into this group. Make groups here or with New Group on the Sources page." = "이 링크로 추가되는 모든 소스가 이 그룹에 들어갑니다. 그룹은 여기서 만들거나 소스 페이지의 ‘새 그룹’으로 만들 수 있습니다.";
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "이 링크로 추가되는 모든 소스가 이 그룹에 들어갑니다. 그룹은 소스 페이지의 ‘새 그룹’으로 만들 수 있습니다.";
+"Play Order" = "재생 순서";
+"Change the Order of All Sources" = "모든 음원 순서 변경";
+"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "서버, 로컬 음악, 확장 프로그램은 자체 곡만 재생하므로 여기에 표시되지 않습니다.";
+"The order every music source is tried in for a song's audio." = "곡의 음원을 찾을 때 모든 음원을 시도하는 순서.";
+"On-Demand Source" = "주문형 소스";

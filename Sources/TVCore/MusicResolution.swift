@@ -383,12 +383,14 @@ public struct MusicResolver: Sendable {
     var channelsListed = true
     /// Whether any channel (a listed one, an LX Music source or a music extension) can be asked at all.
     public var hasChannels: Bool { !providers.isEmpty }
+    /// Channels that only play the songs they list themselves (a source marked music, switched off in the play order).
+    var ownSongsOnly: Set<MusicProviderID> = []
 
     /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
     /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
     /// extension or spider (#6643) no longer makes a failure claim that no subscription lists music channels.
     static func listsChannels(besidesLX channels: [any MusicStreamProvider]) -> Bool {
-        channels.contains { $0.id != .lx }
+        channels.contains { !$0.id.isLX }
     }
 
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
@@ -408,19 +410,26 @@ public struct MusicResolver: Sendable {
                 list.append(CloudMusicProvider(channel: channel, api: listing.api, key: preferences.key(channel.id), health: health))
             }
         }
-        if preferences.enabled(.lx), let lx = LXMusicProvider(sources: LXSourceLibrary.shared.enabled, health: health) { list.append(lx) }
-        let spiders = preferences.enabled(.spider) ? MusicSpiderProvider() : nil
-        if let spiders { list.append(spiders) }
+        // Each LX Music source and each source marked music is a channel of its own, in the play order (`MusicSearchOrder`).
+        if preferences.enabled(.lx) {
+            list += LXSourceLibrary.shared.enabled.compactMap { LXMusicProvider(sources: [$0], id: .lxSource($0.id), health: health) }
+        }
+        let spiders = preferences.enabled(.spider) ? MusicSpiders.shared.all.compactMap { MusicSpiderProvider(only: $0.id) } : []
+        list += spiders
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
                   companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
-                                                   + (spiders == nil ? [] : [MusicSpiderCatalog()])))
+                                                   + (spiders.isEmpty ? [] : [MusicSpiderCatalog()])))
         channelsListed = Self.listsChannels(besidesLX: list)
+        // A source marked music the listener switched off is no longer asked for other songs; its own still play.
+        ownSongsOnly = Set(spiders.map(\.id).filter { !preferences.enabled($0) })
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
         let listed = routes.order.compactMap { route -> MusicCandidate? in
             let platform = route.platform, provider = route.provider
-            guard let songID = track.ids[platform], let resolver = providers[provider], resolver.platforms.contains(platform) else { return nil }
+            guard let songID = track.ids[platform], let resolver = providers[provider], resolver.platforms.contains(platform),
+                  resolver.serves(songID, platform: platform),
+                  !ownSongsOnly.contains(provider) || track.id == platform.rawValue + ":" + songID else { return nil }
             return MusicCandidate(platform: platform, songID: songID, provider: provider)
         }
         // A music extension's own song plays from what the extension gives; after the other channels when the
@@ -519,7 +528,7 @@ public struct MusicResolver: Sendable {
             armedParallel = armedParallel || parallelCatalog
             // Give a matching catalog first choice of the second lookup. If the search finds none,
             // the waiting LX channel can use it for another source without a second delay.
-            let lxFallback = parallelCatalog && !knownAlternate && first.provider == .lx && preference == .losslessOnly
+            let lxFallback = parallelCatalog && !knownAlternate && first.provider.isLX && preference == .losslessOnly
                 ? AsyncStream<Void>.makeStream() : nil
             let winner: (Found, MusicTrack?)? = await withTaskGroup(of: WaveEvent.self) { group in
                 for candidate in wave {

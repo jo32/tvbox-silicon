@@ -260,14 +260,15 @@ struct MusicLocalFoldersSection: View {
 /// Where songs come from, each a page off Sources › Music with the app's other sources. They were sections of Music
 /// Settings, which now only links to Sources (`MusicSettingsView.openSources`).
 enum MusicSourceKind: String, CaseIterable, Identifiable {
-    /// The recommended subscription's channels lead (owner 12-16): they are asked first unless the listener reorders them.
-    case channels, lx, extensions, spiders, servers, local
+    /// Play Order leads (owner 12-16): every source that can play another song's audio, in one order the listener
+    /// drags. Then the recommended subscription's channels, asked first unless the listener reorders them.
+    case order, channels, lx, extensions, spiders, servers, local
     var id: String { rawValue }
 
     /// The kinds this device has: Apple TV has no folders of its own.
     static var shown: [MusicSourceKind] {
         #if os(tvOS)
-        [.channels, .lx, .extensions, .spiders, .servers]
+        [.order, .channels, .lx, .extensions, .spiders, .servers]
         #else
         allCases
         #endif
@@ -275,6 +276,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .order: L10n.text("Play Order")
         case .channels: L10n.text("Recommended Channels")
         case .lx: L10n.text("LX Music Sources")
         case .extensions: L10n.text("Music Extensions")
@@ -286,6 +288,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// The row's Kubai artwork on the Sources page (Assets.xcassets/Kubai).
     var icon: String {
         switch self {
+        case .order: "k-sort-indigo"
         case .channels: "k-radio-tower-coral"
         case .lx: "k-music-pink"
         case .extensions: "k-package-purple"
@@ -296,6 +299,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     }
     var tint: Color {
         switch self {
+        case .order: .indigo
         case .channels: .orange
         case .lx: .pink
         case .extensions: .purple
@@ -307,6 +311,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// One line under the page's title: what this kind of source does.
     var subtitle: String {
         switch self {
+        case .order: L10n.text("The order every music source is tried in for a song's audio.")
         case .channels: L10n.text("Music services the recommended subscription uses to find a song's audio.")
         case .lx: L10n.text("Scripts that find a song's audio when the channels can't.")
         case .extensions: L10n.text("Scripts with their own charts, playlists and search.")
@@ -318,6 +323,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// The page's symbol on Apple TV.
     var symbol: String {
         switch self {
+        case .order: "arrow.up.arrow.down"
         case .channels: "antenna.radiowaves.left.and.right"
         case .lx: "music.note"
         case .extensions: "puzzlepiece.extension.fill"
@@ -335,14 +341,20 @@ struct MusicSourcesPage: View {
     var body: some View {
         page
             #if os(iOS)
-            // Recommended Channels is a reorderable list: in edit mode its rows show the grab handle (`MusicOrderSection`).
-            .environment(\.editMode, kind == .channels ? .constant(.active) : nil)
+            // Play Order is a reorderable list: in edit mode its rows show the grab handle (`MusicOrderSection`).
+            .environment(\.editMode, kind == .order ? .constant(.active) : nil)
             #endif
     }
 
     private var page: some View {
         SettingsPage(title: kind.title, symbol: kind.symbol, subtitle: kind.subtitle, glassCards: true) {
             switch kind {
+            case .order:
+                #if os(tvOS)
+                MusicSearchOrderTVSections()
+                #else
+                MusicPlayOrderSections()
+                #endif
             case .channels: MusicChannelsSection()
             #if os(tvOS)
             case .lx: MusicLXSourcesSection()

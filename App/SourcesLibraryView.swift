@@ -768,6 +768,7 @@ struct SourcesLibraryView: View {
     private func musicValue(_ kind: MusicSourceKind) -> String? {
         let own = MusicOwnModel.shared
         switch kind {
+        case .order: return nil
         case .channels:
             let channels = CloudMusic.current?.channels ?? []
             return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { !store.music.preferences.disabled.contains($0.id) }.count)

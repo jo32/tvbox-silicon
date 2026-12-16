@@ -1,34 +1,33 @@
 import SwiftUI
 import TVCore
 
-/// The order music sources are asked in (owner 12-16): every source the app can ask, each with its switch (the same
-/// switches as Music Settings' and the LX Music Sources page's), dragged into order. On iPhone, iPad and Mac it is the
-/// Audio Source sheet in Edit (`MusicSearchOrderSections`); on Apple TV a page of Music Settings, held and moved. The LX
-/// Music sources stay together, as they are one source to the player: dragging one reorders them among themselves (their
-/// page shows the same order), or moves them all. Nothing is saved until a row moves, so the recommended order follows
-/// the subscription until then.
+/// The play order (owner 12-16): every music source that can be asked for another song's audio, each on its own and
+/// movable anywhere among the others: each recommended channel, each LX Music source, each source marked music. Each
+/// has its switch (the same switches as the channels' page, the LX Music Sources page and Music Settings'). It is
+/// Sources › Music › Play Order, the Audio Source sheet in Edit, Music Settings › Play Order, and on Apple TV a page held
+/// and moved. Nothing is saved until a row moves, so the recommended order follows the subscription until then.
+/// Servers, Local Music and music extensions only play their own songs, so they aren't in it.
 @MainActor @Observable final class MusicSearchOrderModel {
     private(set) var providers: [MusicProviderID] = []
     private(set) var lx: [LXSource] = []
     private(set) var custom = false
 
-    var items: [MusicSearchOrder.Item] {
-        MusicSearchOrder.items(providers: providers.filter(Self.listed), lx: lx.map(\.id))
-    }
+    /// The sources there are now, in order.
+    var items: [MusicProviderID] { providers.filter(Self.listed) }
 
     /// The recommended subscription's channels alone, in their order (the Recommended Channels page).
-    var channelItems: [MusicSearchOrder.Item] {
-        items.filter { CloudMusic.current?.channel($0.provider) != nil }
-    }
+    var channelItems: [MusicProviderID] { items.filter { CloudMusic.current?.channel($0) != nil } }
 
-    func items(channelsOnly: Bool) -> [MusicSearchOrder.Item] { channelsOnly ? channelItems : items }
+    func items(channelsOnly: Bool) -> [MusicProviderID] { channelsOnly ? channelItems : items }
 
     static var footer: String { L10n.text("Sources are tried from the top. Changes apply from the next song.") }
     static var dragFooter: String { L10n.text("Tried from the top. Drag ≡ to change the order.") }
+    static var ownSongsNote: String { L10n.text("Servers, Local Music and extensions play only their own songs, so they aren't listed.") }
 
-    /// The sources marked music are listed when there are some; the LX block when it has sources (`items`).
     private static func listed(_ provider: MusicProviderID) -> Bool {
-        provider == .spider ? !MusicSpiders.shared.all.isEmpty : true
+        if let id = provider.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
+        if let id = provider.spiderID { return MusicSpiders.shared.item(id) != nil }
+        return provider != .lx && provider != .spider
     }
     private static var recommended: [MusicProviderID] { MusicSearchOrder.providers(in: .recommended) }
 
@@ -40,21 +39,14 @@ import TVCore
 
     func reloadLX() { lx = LXSourceLibrary.shared.sources }
 
-    func move(_ offsets: IndexSet, _ destination: Int, channelsOnly: Bool) {
-        guard channelsOnly else { return move(offsets, destination) }
-        let moved = MusicSearchOrder.moved(channelItems, from: offsets, to: destination).providers
+    func move(_ offsets: IndexSet, _ destination: Int, channelsOnly: Bool = false) {
+        let list = items(channelsOnly: channelsOnly)
+        let moved = MusicSearchOrder.moved(list, from: offsets, to: destination)
+        // The rows shown trade the places they hold; sources not shown keep theirs.
         let order = MusicSearchOrder.reordered(providers, subset: moved)
         MusicSearchOrder.save(order)
-        providers = order
-        custom = providers != Self.recommended
-    }
-
-    func move(_ offsets: IndexSet, _ destination: Int) {
-        let result = MusicSearchOrder.moved(items, from: offsets, to: destination)
-        // Sources not listed here (none marked music yet) keep their place.
-        let order = MusicSearchOrder.merged(result.providers, recommended: Self.recommended)
-        MusicSearchOrder.save(order)
-        if !result.lx.isEmpty { LXSourceLibrary.shared.arrange(result.lx) }
+        // The LX Music library keeps the same order of its sources (its own page lists them so).
+        LXSourceLibrary.shared.arrange(MusicSearchOrder.lxOrder(order))
         providers = order
         lx = LXSourceLibrary.shared.sources
         custom = providers != Self.recommended
@@ -65,84 +57,85 @@ import TVCore
         load()
     }
 
-    func name(_ item: MusicSearchOrder.Item) -> String {
-        switch item {
-        case .provider(let provider): provider.name
-        case .lx(let id): lx.first { $0.id == id }?.info.name ?? L10n.text("LX Music Source")
-        }
-    }
+    func name(_ item: MusicProviderID) -> String { item.name }
 
-    /// The row's quiet line: a channel's catalogs, otherwise what kind of source it is.
-    func tags(_ item: MusicSearchOrder.Item) -> [String] {
-        if let channel = CloudMusic.current?.channel(item.provider) {
-            return MusicPlatform.allCases.filter(channel.platforms.contains).map(\.name)
+    /// The row's quiet line: what kind of source it is (left out on the channels' own page), then its catalogs.
+    func tags(_ item: MusicProviderID, kind: Bool = true) -> [String] {
+        let catalogs: [MusicPlatform]
+        if let channel = CloudMusic.current?.channel(item) {
+            catalogs = MusicPlatform.allCases.filter(channel.platforms.contains)
+        } else if let id = item.lxSourceID {
+            catalogs = lx.first { $0.id == id }?.platforms ?? []
+        } else {
+            catalogs = []
         }
-        return [MusicAudioSources.kind(item.provider)]
+        return (kind ? [MusicAudioSources.kind(item)] : []) + catalogs.map(\.name)
     }
 
     /// A channel that stays silent until the listener enters its key.
-    func needsKey(_ item: MusicSearchOrder.Item, music: MusicPlaybackSession) -> Bool {
-        guard let channel = CloudMusic.current?.channel(item.provider) else { return false }
-        return channel.keyLabel != nil && music.preferences.key(item.provider).isEmpty
+    func needsKey(_ item: MusicProviderID, music: MusicPlaybackSession) -> Bool {
+        guard let channel = CloudMusic.current?.channel(item) else { return false }
+        return channel.keyLabel != nil && music.preferences.key(item).isEmpty
     }
 
-    func isOn(_ item: MusicSearchOrder.Item, music: MusicPlaybackSession) -> Binding<Bool> {
-        switch item {
-        case .provider(let provider):
-            return Binding(get: { !music.preferences.disabled.contains(provider) }, set: { on in
-                if on { music.preferences.disabled.remove(provider) } else { music.preferences.disabled.insert(provider) }
-            })
-        case .lx(let id):
+    func isOn(_ item: MusicProviderID, music: MusicPlaybackSession) -> Binding<Bool> {
+        if let id = item.lxSourceID {
             return Binding(get: { [weak self] in self?.lx.first { $0.id == id }?.enabled ?? false }, set: { [weak self] on in
                 LXSourceLibrary.shared.setEnabled(id, on)
                 self?.reloadLX()
             })
         }
+        return Binding(get: { !music.preferences.disabled.contains(item) }, set: { on in
+            if on { music.preferences.disabled.remove(item) } else { music.preferences.disabled.insert(item) }
+        })
     }
 }
 
 #if !os(tvOS)
 /// The reorderable list of music sources (owner 12-16), one component for the Recommended Channels page, the Audio
-/// Source sheet in Edit and Music Settings › Search Order. Apple's reorderable-list rhythm (Weather's cities, Mail's
+/// Source sheet in Edit and Sources › Music › Play Order. Apple's reorderable-list rhythm (Weather's cities, Mail's
 /// mailboxes): rows on a fixed 32 pt tile column, a one-line name over one quiet line of grey tags, the switch, then the
 /// grab handle. On iPhone and iPad the list is in edit mode, so the handle is the system's own (drag it straight away;
 /// the row lifts); on the Mac rows drag as they are and the handle is drawn. A tap on the row opens its page (`open`).
 struct MusicOrderSection: View {
     @Environment(Store.self) private var store
     let model: MusicSearchOrderModel
+    /// The channels' own page: their cards, without the kind tag; the order is Play Order's.
     var channelsOnly = false
     let title: String
-    let footer: String
-    var open: ((MusicSearchOrder.Item) -> Void)? = nil
+    let footer: String?
+    var open: ((MusicProviderID) -> Void)? = nil
     @State private var drops = 0
 
     var body: some View {
         let music = store.music
         let items = model.items(channelsOnly: channelsOnly)
+        let reorders = !channelsOnly
         Section {
-            ForEach(items) { item in
+            ForEach(items, id: \.rawValue) { item in
                 let index = items.firstIndex(of: item) ?? 0
-                MusicOrderRow(name: model.name(item), tags: model.tags(item), needsKey: model.needsKey(item, music: music),
-                              isOn: model.isOn(item, music: music), open: open.map { open in { open(item) } })
-                    .accessibilityIdentifier("music.searchOrder." + item.id)
-                    .contextMenu { MusicSearchOrderMoves(model: model, index: index, count: items.count, channelsOnly: channelsOnly) }
+                MusicOrderRow(name: model.name(item), tags: model.tags(item, kind: !channelsOnly), needsKey: model.needsKey(item, music: music),
+                              isOn: model.isOn(item, music: music), handle: reorders, open: open.map { open in { open(item) } })
+                    .accessibilityIdentifier("music.searchOrder." + item.rawValue)
+                    .contextMenu { if reorders { MusicSearchOrderMoves(model: model, index: index, count: items.count) } }
                     .deleteDisabled(true)
+                    .moveDisabled(!reorders)
                     #if os(iOS)
                     // One-glance rows (~56 pt), as in Apple's own reorderable lists; the list's own insets are roomier.
                     .listRowInsets(EdgeInsets(top: 7, leading: 20, bottom: 7, trailing: 20))
                     #endif
             }
-            .onMove { offsets, destination in
-                withAnimation(.smooth(duration: 0.3)) { model.move(offsets, destination, channelsOnly: channelsOnly) }
+            .onMove(perform: reorders ? { offsets, destination in
+                withAnimation(.smooth(duration: 0.3)) { model.move(offsets, destination) }
                 drops += 1
-            }
+            } : nil)
         } header: {
             Text(title)
         } footer: {
-            Text(footer)
+            if let footer { Text(footer) }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: drops)
-        if model.custom {
+        if reorders, model.custom {
             Section {
                 Button(L10n.text("Reset to Recommended Order")) {
                     withAnimation(.smooth(duration: 0.3)) { model.reset() }
@@ -160,6 +153,8 @@ struct MusicOrderRow: View {
     let tags: [String]
     var needsKey = false
     let isOn: Binding<Bool>
+    /// Drawn on the Mac; on iPhone and iPad the list's edit mode shows the system's.
+    var handle = true
     var open: (() -> Void)? = nil
 
     var body: some View {
@@ -173,7 +168,7 @@ struct MusicOrderRow: View {
             }
             Toggle(name, isOn: isOn).labelsHidden().settingsSwitch().fixedSize()
             #if os(macOS)
-            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
+            if handle { Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true) }
             #endif
         }
         .frame(minHeight: 44)
@@ -234,20 +229,44 @@ struct MusicSearchOrderSections: View {
     @State private var model = MusicSearchOrderModel()
 
     var body: some View {
-        MusicOrderSection(model: model, title: L10n.text("Search Order"), footer: MusicSearchOrderModel.footer)
+        MusicOrderSection(model: model, title: L10n.text("Play Order"), footer: MusicSearchOrderModel.footer)
             .onAppear { model.load() }
             .onReceive(NotificationCenter.default.publisher(for: LXSourceLibrary.changed)) { _ in model.reloadLX() }
     }
 }
 
-/// Music Settings › Search Order: the Audio Source list in Edit, pushed (iPhone, iPad) or as its own sheet (Mac).
+/// Sources › Music › Play Order: every source, dragged into one order.
+struct MusicPlayOrderSections: View {
+    @State private var model = MusicSearchOrderModel()
+
+    var body: some View {
+        MusicOrderSection(model: model, title: L10n.text("Order of Use"),
+                          footer: MusicSearchOrderModel.dragFooter + " " + MusicSearchOrderModel.ownSongsNote)
+            .onAppear { model.load() }
+            .onReceive(NotificationCenter.default.publisher(for: LXSourceLibrary.changed)) { _ in model.reloadLX() }
+    }
+}
+
+/// The link at the top of a kind's page (Recommended Channels, LX Music Sources): the order lives in Play Order.
+struct MusicPlayOrderLink: View {
+    var body: some View {
+        SettingsGroup {
+            RouteLink { MusicSourcesPage(kind: .order) } label: {
+                FormLabel(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Change the Order of All Sources"))
+            }
+            .accessibilityIdentifier("music.playOrder.open")
+        }
+    }
+}
+
+/// Music Settings › Play Order: the Audio Source list in Edit, pushed (iPhone, iPad) or as its own sheet (Mac).
 struct MusicSearchOrderPage: View {
     var body: some View {
         #if os(macOS)
         MusicAudioSourceView(orderOnly: true)
         #else
         MusicAudioSourceView(orderOnly: true)
-            .navigationTitle(L10n.text("Search Order"))
+            .navigationTitle(L10n.text("Play Order"))
             .navigationBarTitleDisplayMode(.inline)
         #endif
     }
@@ -259,7 +278,6 @@ struct MusicSearchOrderMoves: View {
     let model: MusicSearchOrderModel
     let index: Int
     let count: Int
-    var channelsOnly = false
     var body: some View {
         if index > 0 {
             Button { move(0) } label: { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
@@ -271,39 +289,45 @@ struct MusicSearchOrderMoves: View {
         }
     }
     private func move(_ destination: Int) {
-        withAnimation(.smooth(duration: 0.3)) { model.move([index], destination, channelsOnly: channelsOnly) }
+        withAnimation(.smooth(duration: 0.3)) { model.move([index], destination) }
     }
 }
 
 #if os(tvOS)
-/// Music Settings › Search Order on Apple TV: press a source to switch it, hold it to move it.
+/// Play Order on Apple TV (Sources › Music, Music Settings): press a source to switch it, hold it to move it.
 struct MusicSearchOrderView: View {
+    var body: some View {
+        SettingsPage(title: L10n.text("Play Order"), symbol: "arrow.up.arrow.down") { MusicSearchOrderTVSections() }
+    }
+}
+
+struct MusicSearchOrderTVSections: View {
     @Environment(Store.self) private var store
     @State private var model = MusicSearchOrderModel()
 
     var body: some View {
         let music = store.music
-        SettingsPage(title: L10n.text("Search Order"), symbol: "arrow.up.arrow.down") {
-            TVSettingsSection(footer: MusicSearchOrderModel.footer + "\n" + L10n.text("Press and hold a source to move it.")) {
-                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                    TVSettingsToggle(title: "\(index + 1). " + model.name(item), detail: model.tags(item).joined(separator: " · "), isOn: model.isOn(item, music: music))
-                        .contextMenu { MusicSearchOrderMoves(model: model, index: index, count: model.items.count) }
-                }
-            }
-            TVSettingsSection {
-                TVSettingsAction(title: L10n.text("Reset to Recommended Order")) { model.reset() }.disabled(!model.custom)
+        TVSettingsSection(footer: MusicSearchOrderModel.footer + "\n" + L10n.text("Press and hold a source to move it.") + "\n" + MusicSearchOrderModel.ownSongsNote) {
+            ForEach(Array(model.items.enumerated()), id: \.element.rawValue) { index, item in
+                TVSettingsToggle(title: "\(index + 1). " + model.name(item), detail: model.tags(item).joined(separator: " · "), isOn: model.isOn(item, music: music))
+                    .contextMenu { MusicSearchOrderMoves(model: model, index: index, count: model.items.count) }
             }
         }
-        .onAppear { model.load() }
+        if model.custom {
+            TVSettingsSection {
+                TVSettingsAction(title: L10n.text("Reset to Recommended Order")) { model.reset() }
+            }
+        }
+        EmptyView().onAppear { model.load() }
     }
 }
 #endif
 
-/// Search Order's row in Music Settings.
+/// Play Order's row in Music Settings.
 struct MusicSearchOrderLabel: View {
     var body: some View {
         HStack {
-            Label(L10n.text("Search Order"), menuIcon: "arrow.up.arrow.down")
+            Label(L10n.text("Play Order"), menuIcon: "arrow.up.arrow.down")
             Spacer()
             #if os(macOS)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)

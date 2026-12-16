@@ -358,6 +358,7 @@ struct MusicLXSourcesPageContent: View {
                                                message: MusicLXSourcesModel.note, action: (L10n.text("Add Source…"), { adding = true })))
             }
         } else {
+                MusicPlayOrderLink()
                 SettingsGroup(title: L10n.text("Asked in This Order"), footer: orderNote) {
                     ForEach(Array(model.sources.enumerated()), id: \.element.id) { index, source in
                         card(source, order: index + 1)

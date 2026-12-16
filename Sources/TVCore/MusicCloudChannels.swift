@@ -119,13 +119,19 @@ public struct MusicRoutes: Sendable {
     /// The recommended order, rearranged by source as the listener chose (`MusicSearchOrder`).
     public static var current: MusicRoutes { recommended.arranged(MusicSearchOrder.saved()) }
 
-    /// The subscription's order, then the LX Music sources the listener imported: third-party scripts, asked when
-    /// the channels before them found nothing better.
+    /// The subscription's order, then the LX Music sources the listener imported, each on its own in the library's
+    /// order: third-party scripts, asked when the channels before them found nothing better.
     public static var recommended: MusicRoutes {
-        var routes = CloudMusic.current?.routes ?? MusicRoutes(order: [], primaries: 0)
-        routes.order += [MusicPlatform.qq, .netease, .kuwo, .migu].map { Route($0, .lx) }
-        // Then the sources marked music: their own songs, and songs found in them by title and artist.
-        routes.order.append(Route(.spider, .spider))
+        recommended(channels: CloudMusic.current?.routes, lx: LXSourceLibrary.shared.sources, spiders: MusicSpiders.shared.all.map(\.id))
+    }
+
+    static func recommended(channels: MusicRoutes?, lx: [LXSource], spiders: [String]) -> MusicRoutes {
+        var routes = channels ?? MusicRoutes(order: [], primaries: 0)
+        for source in lx {
+            routes.order += [MusicPlatform.qq, .netease, .kuwo, .migu].filter(source.platforms.contains).map { Route($0, .lxSource(source.id)) }
+        }
+        // Then the sources marked music, each on its own: their own songs, and songs found in them by title and artist.
+        routes.order += spiders.map { Route(.spider, .spiderSource($0)) }
         return routes
     }
 

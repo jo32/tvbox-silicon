@@ -1,9 +1,11 @@
 import Foundation
 
-/// The order music sources are asked in, as the listener arranged it (owner 12-16: Audio Source › Change Order… and
-/// Music Settings › Search Order). Kept per source (provider), not per catalog: a subscription channel, the LX Music
-/// sources as one block (their own order is `LXSourceLibrary`'s), the sources marked music. Nothing saved means the
-/// recommended order, exactly as before.
+/// The order music sources are asked in, as the listener arranged it (owner 12-16: Sources › Music › Play Order, the
+/// Audio Source sheet's Edit, Music Settings › Search Order). Kept per source, not per catalog, and every source on its
+/// own: each subscription channel, each LX Music source (`lx:<id>`), each source marked music (`spider:<id>`), in any
+/// order among the others. This is the one order: the LX Music library follows it (`LXSourceLibrary.arrange`), and its
+/// own Move to Top writes into it (`followLX`). Nothing saved means the recommended order: the channels, the LX Music
+/// sources, then the sources marked music.
 public enum MusicSearchOrder {
     /// No dot in the key: dotted keys don't redraw on iOS 17 (`StoredSetting`).
     static let key = "musicSearchOrder"
@@ -26,8 +28,15 @@ public enum MusicSearchOrder {
     }
 
     /// The listener's order over the sources there are now. A source the listener never placed (a channel a
-    /// subscription update added) keeps its recommended place: right after the source it follows there.
+    /// subscription update added, an LX Music source imported later) keeps its recommended place: right after the source
+    /// it follows there, so a new source of a kind goes after the others of its kind. An order saved before the sources
+    /// were each placed named the LX Music sources and the sources marked music as one: each block opens in place.
     public static func merged(_ user: [MusicProviderID], recommended: [MusicProviderID]) -> [MusicProviderID] {
+        let user = user.flatMap { provider -> [MusicProviderID] in
+            if provider == .lx, !recommended.contains(.lx) { return recommended.filter { $0.lxSourceID != nil } }
+            if provider == .spider, !recommended.contains(.spider) { return recommended.filter { $0.spiderID != nil } }
+            return [provider]
+        }
         var result: [MusicProviderID] = []
         for provider in user where recommended.contains(provider) && !result.contains(provider) { result.append(provider) }
         for (index, provider) in recommended.enumerated() where !result.contains(provider) {
@@ -40,42 +49,25 @@ public enum MusicSearchOrder {
         return result
     }
 
-    /// A row of the Search Order page: a source, or one of the LX Music sources (which stay together, as one source).
-    public enum Item: Hashable, Identifiable, Sendable {
-        case provider(MusicProviderID)
-        case lx(String)
-        public var id: String {
-            switch self {
-            case .provider(let provider): "p:" + provider.rawValue
-            case .lx(let id): "lx:" + id
-            }
-        }
-        public var provider: MusicProviderID {
-            switch self {
-            case .provider(let provider): provider
-            case .lx: .lx
-            }
-        }
-    }
-
-    /// The rows for `providers`: the LX block opened into its sources, in their order (left out when there are none).
-    public static func items(providers: [MusicProviderID], lx: [String]) -> [Item] {
-        providers.flatMap { provider -> [Item] in provider == .lx ? lx.map(Item.lx) : [.provider(provider)] }
-    }
-
-    /// The order after the rows at `offsets` move to `destination` (as `List.onMove` gives them): the sources by where
-    /// each first comes, and the LX Music sources' own order. An LX source moved above every other one takes the block
-    /// with it; a channel dropped among the LX sources lands beside the block.
-    public static func moved(_ items: [Item], from offsets: IndexSet, to destination: Int) -> (providers: [MusicProviderID], lx: [String]) {
-        var list = items
+    /// The order after the rows at `offsets` move to `destination`, as `List.onMove` gives them.
+    public static func moved(_ providers: [MusicProviderID], from offsets: IndexSet, to destination: Int) -> [MusicProviderID] {
+        var list = providers
         let moving = offsets.filter(list.indices.contains).map { list[$0] }
         for index in offsets.sorted(by: >) where list.indices.contains(index) { list.remove(at: index) }
         let at = min(list.count, max(0, destination - offsets.filter { $0 < destination }.count))
         list.insert(contentsOf: moving, at: at)
-        var providers: [MusicProviderID] = []
-        for item in list where !providers.contains(item.provider) { providers.append(item.provider) }
-        let lx = list.compactMap { item -> String? in if case .lx(let id) = item { id } else { nil } }
-        return (providers, lx)
+        return list
+    }
+
+    /// The LX Music sources' own order within `providers`.
+    public static func lxOrder(_ providers: [MusicProviderID]) -> [String] { providers.compactMap(\.lxSourceID) }
+
+    /// The LX Music library's own order changed (Move to Top on a source's page): the saved order takes it, the LX
+    /// sources trading the places they hold among the others.
+    public static func followLX(_ ids: [String], defaults: UserDefaults = .standard) {
+        let saved = saved(defaults)
+        guard !saved.isEmpty else { return }
+        save(reordered(saved, subset: ids.map(MusicProviderID.lxSource)), defaults: defaults)
     }
 
     /// The whole order after some of its sources were reordered among themselves (the Recommended Channels page shows

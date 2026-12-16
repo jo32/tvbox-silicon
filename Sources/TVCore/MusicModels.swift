@@ -191,13 +191,26 @@ public struct MusicProviderID: RawRepresentable, Codable, Sendable, Hashable {
     public static let lx = MusicProviderID(rawValue: "lx")
     /// The TVBox sources the listener marked music (MusicSpiders.swift).
     public static let spider = MusicProviderID(rawValue: "spider")
+    /// One LX Music source, placed on its own in the play order (`MusicSearchOrder`).
+    public static func lxSource(_ id: String) -> MusicProviderID { MusicProviderID(rawValue: "lx:" + id) }
+    /// One source marked music (`MusicSpider.id`), placed on its own in the play order.
+    public static func spiderSource(_ id: String) -> MusicProviderID { MusicProviderID(rawValue: "spider:" + id) }
+    public var lxSourceID: String? { rawValue.hasPrefix("lx:") ? String(rawValue.dropFirst(3)) : nil }
+    public var spiderID: String? { rawValue.hasPrefix("spider:") ? String(rawValue.dropFirst(7)) : nil }
+    /// The LX Music sources, together or one of them.
+    public var isLX: Bool { self == .lx || lxSourceID != nil }
+    /// The sources marked music, together or one of them.
+    public var isSpider: Bool { self == .spider || spiderID != nil }
 
     public var name: String {
         switch self {
         case .extension: L10n.text("Extension")
         case .lx: L10n.text("LX Music Sources")
         case .spider: L10n.text("Spider Sources")
-        default: ownName ?? CloudMusic.current?.channel(self)?.name ?? rawValue
+        default:
+            if let id = lxSourceID { return LXSourceLibrary.shared.sources.first { $0.id == id }?.info.name ?? L10n.text("LX Music Source") }
+            if let id = spiderID { return MusicSpiders.shared.item(id)?.name ?? L10n.text("Spider Sources") }
+            return ownName ?? CloudMusic.current?.channel(self)?.name ?? rawValue
         }
     }
 }

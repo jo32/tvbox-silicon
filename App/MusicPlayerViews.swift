@@ -522,7 +522,7 @@ struct MusicAudioSourceView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     IconTile(symbol: arranging ? "arrow.up.arrow.down" : "antenna.radiowaves.left.and.right", tint: Brand.accent, size: 32)
-                    Text(orderOnly ? L10n.text("Search Order") : L10n.text("Audio Source")).font(.title3.weight(.semibold)).lineLimit(1)
+                    Text(orderOnly ? L10n.text("Play Order") : L10n.text("Audio Source")).font(.title3.weight(.semibold)).lineLimit(1)
                     Spacer()
                     if !orderOnly {
                         Button(editing ? L10n.text("Done Editing") : L10n.text("Edit")) { toggleEditing() }
@@ -827,9 +827,9 @@ struct MusicLevelGlyph: View {
 
     /// What kind of source it is, in the app's own words; "Recommended", never built-in.
     static func kind(_ provider: MusicProviderID, platform: MusicPlatform? = nil) -> String {
+        if provider.isLX { return L10n.text("LX Music Source") }
+        if provider.isSpider { return L10n.text("On-Demand Source") }
         switch provider {
-        case .lx: return L10n.text("LX Music Source")
-        case .spider: return L10n.text("Video Source")
         case .extension: return L10n.text("Music Extension")
         default:
             if CloudMusic.current?.channel(provider) != nil { return L10n.text("Recommended Channels") }
@@ -972,7 +972,7 @@ struct MusicSettingsView: View {
             }
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {
-                TVSettingsAction(title: L10n.text("Search Order")) { showsOrder = true }
+                TVSettingsAction(title: L10n.text("Play Order")) { showsOrder = true }
             }
             // The lyrics' face, size, colours and next line (#4604, #4848), with a preview.
             TVSettingsSection(title: L10n.text("Lyrics")) {

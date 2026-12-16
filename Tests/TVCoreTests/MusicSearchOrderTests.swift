@@ -49,24 +49,13 @@ struct MusicSearchOrderTests {
         #expect(MusicRoutes.test.arranged(MusicSearchOrder.saved(defaults)).order == MusicRoutes.test.order)
     }
 
-    @Test func movingRowsGivesSourcesAndTheLXOrder() {
-        let items = MusicSearchOrder.items(providers: [.migu, .lx, .vkeys, .spider], lx: ["a", "b", "c"])
-        #expect(items == [.provider(.migu), .lx("a"), .lx("b"), .lx("c"), .provider(.vkeys), .provider(.spider)])
-        // Within the block: only the LX order changes.
-        var moved = MusicSearchOrder.moved(items, from: [3], to: 1)
-        #expect(moved.providers == [.migu, .lx, .vkeys, .spider])
-        #expect(moved.lx == ["c", "a", "b"])
-        // An LX source dragged to the top takes the block with it.
-        moved = MusicSearchOrder.moved(items, from: [2], to: 0)
-        #expect(moved.providers == [.lx, .migu, .vkeys, .spider])
-        #expect(moved.lx == ["b", "a", "c"])
-        // A channel dropped among the LX sources lands beside the block.
-        moved = MusicSearchOrder.moved(items, from: [4], to: 2)
-        #expect(moved.providers == [.migu, .lx, .vkeys, .spider])
-        moved = MusicSearchOrder.moved(items, from: [5], to: 0)
-        #expect(moved.providers == [.spider, .migu, .lx, .vkeys])
+    @Test func movingRowsMovesThatSource() {
+        let order: [MusicProviderID] = [.migu, .lxA, .lxB, .vkeys, .spiderS]
+        #expect(MusicSearchOrder.moved(order, from: [4], to: 0) == [.spiderS, .migu, .lxA, .lxB, .vkeys])
+        #expect(MusicSearchOrder.moved(order, from: [2], to: 4) == [.migu, .lxA, .vkeys, .lxB, .spiderS])
         // Out of range offsets are ignored.
-        #expect(MusicSearchOrder.moved(items, from: [9], to: 0).providers == [.migu, .lx, .vkeys, .spider])
+        #expect(MusicSearchOrder.moved(order, from: [9], to: 0) == order)
+        #expect(MusicSearchOrder.lxOrder(order) == ["a", "b"])
     }
 
     @Test func reorderingTheChannelsKeepsTheOthersInPlace() {
@@ -77,8 +66,68 @@ struct MusicSearchOrderTests {
         #expect(MusicSearchOrder.reordered(all, subset: [.vkeys, .gone, .migu, .hyw]) == [.vkeys, .lx, .migu, .spider, .hyw])
     }
 
-    @Test func noLXSourcesLeavesTheBlockOut() {
-        #expect(MusicSearchOrder.items(providers: [.migu, .lx, .spider], lx: []) == [.provider(.migu), .provider(.spider)])
+    /// Owner 12-16: one order of every source, each LX Music source and each source marked music on its own.
+    private var everySource: MusicRoutes {
+        let lx = [LXSource(id: "a", info: LXSourceInfo(name: "A"), sources: ["tx": [], "wy": []], origin: nil),
+                  LXSource(id: "b", info: LXSourceInfo(name: "B"), sources: ["tx": []], origin: nil)]
+        let channels = MusicRoutes(order: [.init(.migu, .migu), .init(.qq, .vkeys), .init(.netease, .gdstudio)], primaries: 1)
+        return MusicRoutes.recommended(channels: channels, lx: lx, spiders: ["s"])
+    }
+
+    @Test func recommendedOrderIsChannelsThenEachLXSourceThenEachSpiderSource() {
+        #expect(MusicSearchOrder.providers(in: everySource) == [.migu, .vkeys, .gdstudio, .lxA, .lxB, .spiderS])
+        #expect(everySource.order.filter { $0.provider == .lxA }.map(\.platform) == [.qq, .netease])
+        #expect(everySource.order.last == .init(.spider, .spiderS))
+    }
+
+    @Test func aSpiderSourceAboveAChannelAndAnLXSourceBetweenChannels() {
+        let routes = everySource.arranged([.spiderS, .vkeys, .lxB, .migu, .lxA, .gdstudio])
+        let resolver = MusicResolver(routes: routes, providers: [.migu, .vkeys, .gdstudio, .lxA, .lxB].map { EmptyMusicProvider(id: $0, platforms: [.qq, .netease, .migu]) }
+                                     + [EmptyMusicProvider(id: .spiderS, platforms: [.spider])])
+        var track = MusicTrack(platform: .qq, songID: "q1", title: "Song", artists: ["Artist"])
+        track.ids[.netease] = "n1"; track.ids[.migu] = "m1"; track.ids[.spider] = "s1"
+        #expect(resolver.candidates(for: track).map(\.provider) == [.spiderS, .vkeys, .lxB, .migu, .lxA, .lxA, .gdstudio])
+        // The first source leads side by side, as the recommended first choice did.
+        #expect(routes.primaries == 1)
+    }
+
+    @Test func aSwitchedOffSourceMarkedMusicPlaysOnlyItsOwnSongs() {
+        var resolver = MusicResolver(routes: everySource, providers: [EmptyMusicProvider(id: .vkeys, platforms: [.qq]),
+                                                                    EmptyMusicProvider(id: .spiderS, platforms: [.spider])])
+        resolver.ownSongsOnly = [.spiderS]
+        var found = MusicTrack(platform: .qq, songID: "q1", title: "Song", artists: ["Artist"])
+        found.ids[.spider] = "s1"
+        #expect(resolver.candidates(for: found).map(\.provider) == [.vkeys])
+        let own = MusicTrack(platform: .spider, songID: "s1", title: "Song", artists: ["Artist"])
+        #expect(resolver.candidates(for: own).map(\.provider) == [.spiderS])
+    }
+
+    @Test func newSourcesGoAfterTheOthersOfTheirKind() {
+        // Saved before LX source B and spider source S were added.
+        let merged = MusicSearchOrder.merged([.lxA, .vkeys, .migu, .gdstudio], recommended: MusicSearchOrder.providers(in: everySource))
+        #expect(merged == [.lxA, .lxB, .spiderS, .vkeys, .migu, .gdstudio])
+    }
+
+    @Test func anOrderSavedWithTheLXBlockOpensInPlace() {
+        let merged = MusicSearchOrder.merged([.spider, .vkeys, .lx, .migu, .gdstudio], recommended: MusicSearchOrder.providers(in: everySource))
+        #expect(merged == [.spiderS, .vkeys, .lxA, .lxB, .migu, .gdstudio])
+    }
+
+    @Test func resetGivesTheRecommendedOrderBack() throws {
+        let defaults = try defaults()
+        MusicSearchOrder.save([.spiderS, .lxB], defaults: defaults)
+        #expect(everySource.arranged(MusicSearchOrder.saved(defaults)).order.first == .init(.spider, .spiderS))
+        MusicSearchOrder.reset(defaults)
+        #expect(everySource.arranged(MusicSearchOrder.saved(defaults)).order == everySource.order)
+    }
+
+    @Test func theLXLibrarysMoveToTopTradesPlacesInTheSavedOrder() throws {
+        let defaults = try defaults()
+        MusicSearchOrder.followLX(["b", "a"], defaults: defaults)
+        #expect(MusicSearchOrder.saved(defaults).isEmpty)
+        MusicSearchOrder.save([.lxA, .vkeys, .lxB], defaults: defaults)
+        MusicSearchOrder.followLX(["b", "a"], defaults: defaults)
+        #expect(MusicSearchOrder.saved(defaults) == [.lxB, .vkeys, .lxA])
     }
 
     @Test func lxLibraryFollowsTheArrangedOrder() throws {
@@ -106,4 +155,7 @@ struct MusicSearchOrderTests {
 
 private extension MusicProviderID {
     static let gone = MusicProviderID(rawValue: "gone")
+    static let lxA = MusicProviderID.lxSource("a")
+    static let lxB = MusicProviderID.lxSource("b")
+    static let spiderS = MusicProviderID.spiderSource("s")
 }

@@ -4239,3 +4239,8 @@
 "%lld groups" = "%lld groups";
 "Every source the link brings goes into this group. Make groups here or with New Group on the Sources page." = "Every source the link brings goes into this group. Make groups here or with New Group on the Sources page.";
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "Every source the link brings goes into this group. Make groups with New Group on the Sources page.";
+"Play Order" = "Play Order";
+"Change the Order of All Sources" = "Change the Order of All Sources";
+"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "Servers, Local Music and extensions play only their own songs, so they aren't listed.";
+"The order every music source is tried in for a song's audio." = "The order every music source is tried in for a song's audio.";
+"On-Demand Source" = "On-Demand Source";
