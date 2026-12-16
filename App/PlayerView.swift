@@ -4786,7 +4786,10 @@ struct ReplayProgressBar: View {
         next.transferFunction = picture?.transferFunction
         next.hardwareDecoding = picture?.codec.map(Self.decodesInHardware)
         next.dolbyVisionProfile = picture?.dolbyVisionProfile
-        if let asset = item.asset as? AVURLAsset { next.droppedDolbyVisionProfile = Remux.droppedDolbyVision(asset.url) }
+        if let asset = item.asset as? AVURLAsset {
+            next.droppedDolbyVisionProfile = Remux.droppedDolbyVision(asset.url)
+            next.dolbyVisionLayer = Remux.dolbyVisionSource(asset.url)?.layer
+        }
         // The track's own rate; the measured one (a stream that declares none) wanders around it. A streamed MP4 can
         // declare about 1 fps (a 4K drama showed "1FPS"): no video plays that slowly, so then the measured one.
         let held = measuredRate?.item == ObjectIdentifier(item) ? measuredRate?.rate : nil
@@ -4831,6 +4834,10 @@ struct ReplayProgressBar: View {
         next.channels = media.channels
         next.sampleRate = media.sampleRate
         next.fileSize = media.fileSize
+        next.dolbyVisionProfile = media.dolbyVisionProfile
+        next.droppedDolbyVisionProfile = media.droppedDolbyVisionProfile
+        next.dolbyVisionLayer = media.dolbyVisionLayer
+        next.dolbyVisionComposed = media.dolbyVisionComposed
         next.bitrate = session.transfer.required.map { $0 * 8 }
         next.download = session.transfer.bytesPerSecond
         next.driveCopy = session.driveCopy?.summary

@@ -4277,6 +4277,8 @@
 "Play Original Quality…" = "オリジナル画質で再生…";
 "Quark TV Sign-In" = "Quark TV サインイン";
 "UC TV Sign-In" = "UC TV サインイン";
+"Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
+"Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”にソース変数と Cookie の使用を許可しますか？";

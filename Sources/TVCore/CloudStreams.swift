@@ -158,11 +158,12 @@ public enum CloudStreams {
         CloudStreamStore.shared.stream(url)?.bufferedAhead.withLock { $0 } ?? 0
     }
 
-    /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, ...), judged from its
-    /// first bytes. False when they can't be read: the player reports network failures itself.
+    /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, a Blu-ray's M2TS
+    /// with its 192-byte packets, ...), judged from its first bytes. False when they can't be read: the player reports
+    /// network failures itself.
     public static func needsRemux(_ url: URL) async -> Bool {
         guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
-        return Remux.handles(head)
+        return MediaSniff.kind(head) == .repackage
     }
 
     /// The file's bytes for `Remux`, exactly as stored.

@@ -155,6 +155,23 @@ extension RemuxTests {
         #expect(abs(seconds - 2 * clipSeconds) < 0.5, "\(seconds) s for two clips of \(clipSeconds) s")
     }
 
+    /// A UHD Blu-ray's Dolby Vision: the enhancement layer on PID 0x1015 of its clips, RPUs included, beside the base
+    /// layer on 0x1011. Found in the image's title, a full one, so it plays in AetherEngine with both layers.
+    @Test func uhdBluRayImageFindsItsDolbyVisionLayer() async throws {
+        let file = try #require(Bundle.module.url(forResource: "remux-dv7-bd", withExtension: "m2ts", subdirectory: "Fixtures"))
+        let clip = try Data(contentsOf: file)
+        let times = DiscFixtures.timestamps(clip)
+        let first = try #require(times.min()), last = try #require(times.max())
+        let image = UDFImageBuilder(metadata: true, files: [
+            .init(path: "BDMV/PLAYLIST/00800.mpls", data: DiscFixtures.playlist([.init(clip: "00055", start: first / 2, end: (last + 3_600) / 2)])),
+            .init(path: "BDMV/STREAM/00055.m2ts", data: clip),
+        ]).build()
+        let master = try await Remux.open(MemorySource(image))
+        defer { Remux.stop(master) }
+        #expect(Remux.dolbyVisionSource(master).map { [$0.profile, $0.isFEL ? 1 : 0] } == [7, 1])
+        #expect(Remux.droppedDolbyVision(master) == 7)
+    }
+
     /// A disc's subtitles get the languages its playlist names (#884): AVPlayer calls a track without one "Unknown".
     @Test func bluRayTracksTakeTheirPlaylistsLanguages() async throws {
         let clip = try DiscFixtures.clip(subtitles: [0x1200, 0x1201])

@@ -523,7 +523,7 @@ final class RemuxSession: @unchecked Sendable {
         makePlaylists()
         for index in plan.tracks.indices where plan.tracks[index].kind != .other { playlists[index] = plan.mediaPlaylist(track: index) }
         let summary = plan.tracks.map { "\($0.stream.codec)\($0.mode == .copy ? "" : ">\($0.mode)")\($0.toneMap ? "(sdr)" : "")" }.joined(separator: ",")
-        Diagnostics.shared.record(.info, "remux", "open format=\(format) tracks=\(summary) segments=\(plan.segments) keyframes=\(keyframes.count) size=\(source.length) transfer=\(plan.tracks[0].stream.colorTransfer) dovi=\(plan.tracks[0].stream.doviProfile).\(plan.tracks[0].stream.doviCompatibility) dv=\(plan.tracks[0].dolbyVision) hdr=\(device.hdr) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
+        Diagnostics.shared.record(.info, "remux", "open format=\(format) tracks=\(summary) segments=\(plan.segments) keyframes=\(keyframes.count) size=\(source.length) transfer=\(plan.tracks[0].stream.colorTransfer) dovi=\(plan.tracks[0].stream.doviProfile).\(plan.tracks[0].stream.doviCompatibility)\([0: "", 1: " mel", 2: " fel"][plan.tracks[0].stream.doviEnhancement] ?? "")\(plan.tracks[0].stream.doviSeparateLayer ? " separate" : "") dv=\(plan.tracks[0].dolbyVision) hdr=\(device.hdr) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
     }
 
     private struct Job { var segment: Int, active: [UInt8] }
@@ -795,7 +795,9 @@ final class RemuxSession: @unchecked Sendable {
         return RemuxPlan.Stream(index: index, kind: kind, codec: text(raw.codec), profile: Int(raw.profile), level: Int(raw.level),
                                 width: Int(raw.width), height: Int(raw.height), bitDepth: Int(raw.bitDepth), chroma: Int(raw.chroma),
                                 frameRate: raw.frameRate, colorTransfer: Int(raw.colorTransfer), doviProfile: Int(raw.doviProfile),
-                                doviCompatibility: Int(raw.doviCompatibility), intraRefresh: raw.intraRefresh != 0, interlaced: raw.interlaced != 0,
+                                doviCompatibility: Int(raw.doviCompatibility), doviEnhancement: Int(raw.doviEnhancement),
+                                doviSeparateLayer: raw.doviSeparateLayer != 0,
+                                intraRefresh: raw.intraRefresh != 0, interlaced: raw.interlaced != 0,
                                 sampleRate: Int(raw.sampleRate), channels: Int(raw.channels),
                                 bitRate: raw.bitRate, language: text(raw.language), title: text(raw.title),
                                 isDefault: raw.isDefault != 0, isForced: raw.isForced != 0, isText: raw.isText != 0, pid: Int(raw.id))
