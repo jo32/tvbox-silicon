@@ -142,7 +142,8 @@ public struct OfficialDanmakuCatalog: Sendable {
             let parsedYear: String = CatalogDanmakuMatcher.parseYear(year ?? "") ?? ""
             let trackKeys: [String] = tracks.map { track in
                 let page: String = track.page?.absoluteString ?? ""
-                return String(track.number) + ":" + page
+                let number: String = track.number.map { String($0) } ?? ""
+                return number + ":" + page
             }
             let identityParts: [String] = [stableID ?? "", normalizedTitle, parsedYear, trackKeys.joined(separator: ",")]
             let identity: String = identityParts.joined(separator: "|")
