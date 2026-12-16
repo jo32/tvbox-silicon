@@ -160,6 +160,11 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(guide.schedule(for: Channel(name: "其他频道", url: URL(string: "https://example.com/3")!)) == nil)
     #expect(ProgramGuide.xmltvDate("20261114190000 +0800") == Date(timeIntervalSince1970: 1_794_654_000))
     #expect(ProgramGuide.xmltvDate("20261114110000") == Date(timeIntervalSince1970: 1_794_654_000))
+    // The other offset spellings guides write mean the same instant, not UTC.
+    #expect(ProgramGuide.xmltvDate("20261114190000 +08:00") == Date(timeIntervalSince1970: 1_794_654_000))
+    #expect(ProgramGuide.xmltvDate("20261114190000 +08") == Date(timeIntervalSince1970: 1_794_654_000))
+    #expect(ProgramGuide.xmltvDate("20261114190000+08:00") == Date(timeIntervalSince1970: 1_794_654_000))
+    #expect(ProgramGuide.xmltvDate("20261114053000 -05:30") == Date(timeIntervalSince1970: 1_794_654_000))
 }
 
 @Test func programGuideKeysMatchHowPlaylistsSpellChannels() {
