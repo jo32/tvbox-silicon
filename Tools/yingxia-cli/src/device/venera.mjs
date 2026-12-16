@@ -76,7 +76,11 @@ export class VeneraCaller {
 
     async call(params) {
         const method = params.method ?? params.path ?? 'init';
-        if (method === 'call') return this.callPath(params.sourcePath ?? String(params.args?.[0] ?? ''), params.args?.slice(1) ?? []);
+        // `run` already split the path off (`sourcePath` + the call's own arguments); slicing again here
+        // dropped the first argument. Only a caller that still packs the path into `args[0]` gets it split.
+        if (method === 'call') return params.sourcePath != null
+            ? this.callPath(params.sourcePath, params.args ?? [])
+            : this.callPath(String(params.args?.[0] ?? ''), params.args?.slice(1) ?? []);
         const entry = METHODS[method];
         if (!entry) throw new Failure(`unknown comic method ${method}; use one of ${Object.keys(METHODS).join(', ')}, or call <path> [args...]`, { code: 'unsupported' });
         const started = Date.now();

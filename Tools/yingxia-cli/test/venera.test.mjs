@@ -10,6 +10,7 @@ import { openSubscription } from '../src/local.mjs';
 import { checkComicSource } from '../src/comic.mjs';
 import { lintScript } from '../src/commands/lint.mjs';
 import { kindOf } from '../src/subscription.mjs';
+import { VeneraCaller } from '../src/device/venera.mjs';
 
 const fixture = path.join(import.meta.dirname, 'fixtures', 'demo-comic.js');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
@@ -65,4 +66,18 @@ test('check reports a clear load failure when the source uses ESM export', { ski
         assert.equal(record.failed, 'load');
         assert.match(record.error, /\[load\]/);
     });
+});
+
+test('run call keeps its first argument', async () => {
+    const caller = new VeneraCaller({ site: { key: 'comic' }, origin: new URL('file:///') });
+    caller.started = true;
+    const seen = [];
+    caller.invoke = async expression => { seen.push(expression); return null; };
+    // As `run.mjs` hands it over: the path split off, the arguments the call's own.
+    await caller.call({ method: 'call', sourcePath: 'comic.loadInfo', args: ['c1', 2] });
+    assert.match(seen[0], /comic\.loadInfo/);
+    assert.match(seen[0], /\["c1",2\]/);
+    // A caller that still packs the path into args[0] keeps working.
+    await caller.call({ method: 'call', args: ['comic.loadInfo', 'c1'] });
+    assert.match(seen[1], /\["c1"\]/);
 });
