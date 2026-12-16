@@ -4277,3 +4277,5 @@
 "Play Original Quality…" = "원본 화질로 재생…";
 "Quark TV Sign-In" = "Quark TV 로그인";
 "UC TV Sign-In" = "UC TV 로그인";
+"Full Dolby Vision (FEL)" = "완전한 돌비 비전(FEL)";
+"Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";

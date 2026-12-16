@@ -29,7 +29,8 @@ public enum Rewrap {
         let text = streams.filter { $0.kind == .subtitle && $0.isText }
         let dropped = audio.filter { !kept.contains($0) } + streams.filter { $0.kind == .subtitle && !$0.isText }
         // Profile 8 keeps its Dolby Vision configuration on an HDR10 picture, and 7 becomes 8.1, as in the repackager.
-        let dolbyVision: RemuxPlan.DolbyVision = video.doviProfile == 8 ? .hvc1 : video.doviProfile == 7 ? .profile81 : .drop
+        let dolbyVision: RemuxPlan.DolbyVision = video.doviSeparateLayer ? .drop : video.doviProfile == 8 ? .hvc1
+            : video.doviProfile == 7 ? .profile81 : .drop
         return Selection(streams: [video] + kept + text, dolbyVision: dolbyVision, dropped: dropped)
     }
 

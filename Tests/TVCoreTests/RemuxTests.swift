@@ -537,6 +537,8 @@ import VideoToolbox
         let dovi = try #require(RemuxPlan.box("dvvC", in: initialization))   // FFmpeg names a profile 8 configuration dvvC
         #expect(PlaybackInfo.dolbyVisionProfile(config: dovi) == 8 && dovi[4] >> 4 == 1 && dovi[3] & 0b111 == 0b101)
         #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        // Its RPUs (a minimal layer's and a full one's by turns) carry a residual: a full enhancement layer.
+        #expect(Remux.dolbyVisionSource(url).map { [$0.profile, $0.isFEL ? 1 : 0] } == [7, 1])
         // The TV is asked for Dolby Vision, not HDR10, before AVPlayer opens it (#4390).
         #expect(Remux.hdrPicture(url)?.dolbyVision == true)
         let video = String(decoding: try await fetch(url.deletingLastPathComponent().appending(path: "0.m3u8")), as: UTF8.self)
@@ -547,6 +549,36 @@ import VideoToolbox
         try expect81(pictures, frames: 24)
         // AVPlayer refuses every HDR variant where it shows no HDR (a Mac without an HDR display).
         if AVPlayer.eligibleForHDRPlayback { #expect(await ready(url).status == .readyToPlay) }
+    }
+
+    /// Dolby Vision 7 whose enhancement layer, RPUs included, is a stream of its own: a UHD Blu-ray's M2TS (PID 0x1015,
+    /// no record on either layer), two tracks of an MKV, Dolby's MP4 (a plain HEVC base track). The layer is found and
+    /// read, so a full one plays in AetherEngine; through AVPlayer the base layer, which carries no RPUs, plays as HDR10.
+    @Test(arguments: ["remux-dv7-bd.m2ts", "remux-dv7-tracks.mkv", "remux-dv7-dolby.mp4"])
+    func dolbyVision7WithItsLayerApartIsFound(_ name: String) async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture(name)), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        #expect(Remux.dolbyVisionSource(url).map { [$0.profile, $0.isFEL ? 1 : 0] } == [7, 1])
+        #expect(Remux.droppedDolbyVision(url) == 7 && !Remux.isDolbyVision(url))
+        let master = String(decoding: try await fetch(url), as: UTF8.self)
+        #expect(master.contains("CODECS=\"hvc1.") && !master.contains("SUPPLEMENTAL-CODECS") && master.contains("RESOLUTION=128x72"), "\(master)")
+    }
+
+    /// A Blu-ray's base layer without its enhancement layer is HDR10: no Dolby Vision is claimed for it.
+    @Test func aBluRayBaseLayerAloneIsNoDolbyVision() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv7-base.m2ts")), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        #expect(Remux.dolbyVisionSource(url) == nil && Remux.droppedDolbyVision(url) == nil)
+    }
+
+    /// A profile 7 record kept on a base layer whose RPUs and enhancement layer were stripped (a remux that dropped the
+    /// NAL units but copied the record): no RPU in its first frames, so it is the HDR10 it is, never 8.1 or Dolby Vision.
+    @Test func aStaleDolbyVisionRecordWithoutRPUsIsNoDolbyVision() async throws {
+        let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv7-norpu.mkv")), subtitles: [], headers: [:], session: .shared, device: .init())
+        defer { Remux.stop(url) }
+        #expect(Remux.dolbyVisionSource(url) == nil && Remux.droppedDolbyVision(url) == nil && !Remux.isDolbyVision(url))
+        let master = String(decoding: try await fetch(url), as: UTF8.self)
+        #expect(master.contains("CODECS=\"hvc1.") && !master.contains("SUPPLEMENTAL-CODECS") && !master.contains("dvh1"), "\(master)")
     }
 
     /// A download of Dolby Vision 7 in MKV becomes an MP4 of profile 8.1, as the repackager serves it.

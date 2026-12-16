@@ -4277,3 +4277,5 @@
 "Play Original Quality…" = "Play Original Quality…";
 "Quark TV Sign-In" = "Quark TV Sign-In";
 "UC TV Sign-In" = "UC TV Sign-In";
+"Full Dolby Vision (FEL)" = "Full Dolby Vision (FEL)";
+"Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.";

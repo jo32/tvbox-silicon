@@ -353,6 +353,10 @@ import TVCore
                          anchor: "playback", keywords: ["background audio", "后台播放", "音频"]))
         list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
+        // Dolby Vision 7 FEL composed in AetherEngine (Docs/dolby-vision-fel.md); only where the switch is offered.
+        list.append(flag("full_dolby_vision_fel", DolbyVisionFEL.key, "Full Dolby Vision (FEL)", page: playback, standard: true,
+                         anchor: "playback", keywords: ["dolby vision", "dv", "fel", "profile 7", "blu-ray", "杜比视界", "双层", "蓝光"],
+                         available: { _ in DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
         list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: true,

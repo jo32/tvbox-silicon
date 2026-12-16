@@ -26,6 +26,9 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     private var subtitleDelay = 0.0
     /// What the load read from the file (its video codec).
     private var probe: SourceProbe?
+    /// Dolby Vision 7 with a full enhancement layer: whether the load took the dual-layer route (both layers decoded
+    /// and composed), from the engine's log; nil until it decides.
+    private var dualLayer: Bool?
     public var onEvent: ((String, String) -> Void)?
 
     public override init() {
@@ -55,6 +58,14 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         var load = LoadOptions()
         load.matchContentEnabled = options["matchContent"] as? Bool ?? false
         load.generatesBackgroundScrubPreviews = false
+        // Dolby Vision 7 FEL: both layers composed (the DualLayerDolbyVision component), where the device decodes them
+        // in real time; otherwise the engine plays 8.1 with the layer folded into its curves (DolbyVisionFelCurves).
+        if options["dolbyVisionFEL"] as? Bool == true {
+            load.preferDualLayerDolbyVision = true
+            Task.detached(priority: .userInitiated) { _ = await AetherEngine.prewarmDualLayerDolbyVision() }
+        }
+        load.foldsDolbyVisionFEL = options["dolbyVisionFEL"] as? Bool ?? true
+        dualLayer = nil
         let ext = (name as NSString).pathExtension.lowercased()
         let hint: String? = ["mkv": "matroska", "webm": "matroska", "mka": "matroska"][ext]
         let reader = AetherSourceReader(source)
@@ -142,7 +153,12 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         case .hlg: media["format"] = "hlg"
         }
         if let decoder = engine.activeVideoDecoder { media["decoder"] = decoder }
-        if let codec = probe?.videoCodecName { media["videoCodec"] = codec }
+        if let codec = engine.sourceVideoCodecName ?? probe?.videoCodecName { media["videoCodec"] = codec }
+        // Dolby Vision: the source's profile; 7 played as 8.1 ("p81"), or with both layers composed ("dualLayer").
+        if let profile = engine.sourceDVProfile { media["dvProfile"] = profile }
+        if engine.dolbyVisionConversion == .profile7ToProfile81 { media["dvConversion"] = "p81" }
+        if dualLayer == true { media["dvConversion"] = "dualLayer" }
+        if let fold = engine.dolbyVisionFoldState { media["dvFold"] = "\(fold)" }
         if let rate = engine.sourceVideoFrameRate ?? probe?.videoFrameRate, rate > 0 { media["frameRate"] = rate }
         if let audio = engine.activeAudioDecoder { media["audioDecoder"] = audio }
         if let track = engine.audioTracks.first(where: { $0.id == engine.activeAudioTrackIndex }) {
@@ -223,6 +239,17 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         guard !logInstalled else { return }
         logInstalled = true
         EngineLog.handler = { line in
+            // Dolby Vision 7's route ("DV P7 dual-layer route: taken (el_type=FEL, ...)" / "not taken (...)"; "no Metal
+            // device for the composer, decoding the base layer alone") and the curve fold's lines, kept in the app's log.
+            if line.contains("dual-layer") || line.contains("[FelCurves]") {
+                let taken = line.contains("dual-layer route: taken") ? true
+                    : line.contains("dual-layer route: not taken") || line.contains("base layer alone") ? false : nil
+                Task { @MainActor in
+                    if let taken { current?.dualLayer = taken }
+                    current?.send("log", line)
+                }
+                return
+            }
             // Its warnings, failures and FFmpeg's own lines; not its routine "error=nil" renderer reports.
             let lower = line.lowercased().replacingOccurrences(of: "error=nil", with: "")
             guard lower.contains("error") || lower.contains("warn") || lower.hasPrefix("[ffmpeg]") || lower.contains("fail") else { return }

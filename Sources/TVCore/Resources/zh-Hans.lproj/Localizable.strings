@@ -4277,3 +4277,5 @@
 "Play Original Quality…" = "播放原画…";
 "Quark TV Sign-In" = "夸克 TV 登录";
 "UC TV Sign-In" = "UC TV 登录";
+"Full Dolby Vision (FEL)" = "完整杜比视界（FEL）";
+"Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比视界 Profile 7 的完整增强层（FEL，UHD 蓝光原盘的双层格式）会在 AetherEngine 中合成两层播放，呈现原本的调色；播放内核为“自动”时也是如此。关闭后只播放基础层。";

@@ -48,6 +48,11 @@ final class MPVPlayback {
         var channels: Int?
         var sampleRate: Double?
         var fileSize: Int64?
+        /// Dolby Vision (`PlaybackInfo`): the profile the picture plays as, the source's when it plays otherwise
+        /// (7 as 8.1, or its base layer alone), profile 7's enhancement layer, and both of its layers composed.
+        var dolbyVisionProfile: Int?, droppedDolbyVisionProfile: Int?
+        var dolbyVisionLayer: String?
+        var dolbyVisionComposed = false
     }
     private(set) var media = Media()
     /// The file's tracks (`track-list`), with mpv's current picks marked `selected`.
@@ -88,6 +93,10 @@ final class MPVPlayback {
     @ObservationIgnored private var landing: (since: Date, at: Double?)?
 
     init(engine: PlayerEngine = .mpv) { self.engine = engine == .aether ? .aether : .mpv }
+
+    /// The file's Dolby Vision as the repackager read it, set before `start`: mpv plays only the base layer of profile
+    /// 7 and 8 (its picture goes out as HDR10), and neither engine tells profile 7's FEL from its MEL.
+    @ObservationIgnored var dolbyVision: DolbyVisionSource?
 
     /// Whether files the repackager would convert to SDR play in mpv. `-qaEngine av` keeps them on AVPlayer, to compare.
     static var enabled: Bool {
@@ -341,6 +350,10 @@ final class MPVPlayback {
         next.channels = player.int("audio-params/channel-count").map(Int.init)
         next.sampleRate = player.double("audio-params/samplerate")
         next.fileSize = player.int("file-size")
+        if let dolbyVision, [7, 8].contains(dolbyVision.profile) {
+            next.droppedDolbyVisionProfile = dolbyVision.profile
+            next.dolbyVisionLayer = dolbyVision.layer
+        }
         media = next
     }
 
@@ -373,7 +386,8 @@ final class MPVPlayback {
             let fills = layer.videoGravity == .resizeAspectFill
             Task { @MainActor in self?.aether?.setFills(fills) }
         }
-        var options: [String: Any] = [:]
+        // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
+        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -482,8 +496,19 @@ final class MPVPlayback {
         next.audioCodec = info["audioCodec"] as? String
         next.channels = (info["channels"] as? Int).flatMap { $0 > 0 ? $0 : nil }
         next.fileSize = aetherSource.map(\.length).flatMap { $0 > 0 ? $0 : nil }
+        // Profile 7 composed from both layers ("dualLayer"), or played as 8.1 ("p81", the FEL folded into its curves);
+        // another profile as it is where the screen shows Dolby Vision, else its base layer.
+        if let profile = info["dvProfile"] as? Int ?? dolbyVision?.profile {
+            switch info["dvConversion"] as? String {
+            case "dualLayer": next.droppedDolbyVisionProfile = profile; next.dolbyVisionComposed = true
+            case "p81": next.droppedDolbyVisionProfile = profile; next.dolbyVisionProfile = 8
+            default:
+                if format == "dolbyVision" { next.dolbyVisionProfile = profile } else { next.droppedDolbyVisionProfile = profile }
+            }
+            next.dolbyVisionLayer = dolbyVision?.layer
+        }
         media = next
-        summary = [decoder ?? (info["route"] as? String ?? ""), format].filter { !$0.isEmpty }.joined(separator: " · ")
+        summary = [decoder ?? (info["route"] as? String ?? ""), format, info["dvConversion"] as? String ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
