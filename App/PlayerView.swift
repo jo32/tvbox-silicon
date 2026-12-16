@@ -4490,7 +4490,10 @@ struct PlaybackTagRow: View {
             }
         }
         .font(.system(size: Metrics.font * scale, weight: .semibold)).monospacedDigit()
-        .lineLimit(1)
+        // Upright, the row shares its width with the title logo and the tags truncated one by one
+        // ("H2…", "25…", #7214): shrink the type to fit before truncating. Where the row fits
+        // (sideways, tvOS, Settings' preview) nothing changes.
+        .lineLimit(1).minimumScaleFactor(0.6)
     }
 
     /// A kind's capsule in the colorful style.
