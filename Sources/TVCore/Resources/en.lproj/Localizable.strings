@@ -4141,3 +4141,10 @@
 "Portrait" = "Portrait";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing.";
 "With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "With Portrait Playback for Offline Downloads on, downloaded videos always open upright.";
+"Subtitle Languages" = "Subtitle Languages";
+"Shown in Results" = "Shown in Results";
+"Other Languages" = "Other Languages";
+"Show All Languages (%@)" = "Show All Languages (%@)";
+"More…" = "More…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";

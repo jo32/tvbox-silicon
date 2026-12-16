@@ -29,8 +29,12 @@ import UniformTypeIdentifiers
         var canRetry: Bool { subtitle != nil || candidate != nil }
 
         var document: SubtitleDocument? { if case .ready(let document) = state { document } else { nil } }
+        /// What the file, the source or the file's name says its language is; empty when none does.
+        var language: String {
+            document?.language ?? subtitle.map { $0.language.isEmpty ? SubtitleMatch.language($0.name) : $0.language } ?? candidate?.language ?? ""
+        }
         var title: String {
-            let language = document?.language ?? subtitle.map { $0.language.isEmpty ? SubtitleMatch.language($0.name) : $0.language } ?? candidate?.language ?? ""
+            let language = language
             guard !language.isEmpty, let named = Locale.current.localizedString(forIdentifier: language) else { return name }
             return "\(named) · \(name)"
         }
@@ -64,6 +68,13 @@ import UniformTypeIdentifiers
     private(set) var hasSources = false
     /// The sources' names by id, in their order, for the search's status lines.
     private(set) var sourceNames: [(id: String, name: String)] = []
+    /// The viewer asked to see results in every language, not only those ticked in Subtitle Languages (#6262).
+    private(set) var showsAllLanguages = false
+    func showAllLanguages() { showsAllLanguages = true }
+    /// The results in the viewer's languages, in their order, and those in other languages (#6262).
+    var arrangedOnline: (shown: [SubtitleCandidate], hidden: [SubtitleCandidate]) {
+        SubtitleLanguageList.load().arrange(online.candidates)
+    }
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var sources: [SubtitleSearchSource] = []
     /// The playing file's OpenSubtitles hash, worked out once a subtitle source is on (#576 M2).
@@ -83,6 +94,10 @@ import UniformTypeIdentifiers
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored private var headers: [String: String] = [:]
     @ObservationIgnored private var scope: String?
+    /// The source the video plays from, and the subtitle language last picked for this title, its source or anywhere
+    /// (#6818): the source's own files in that language come on first.
+    @ObservationIgnored private var source: String?
+    @ObservationIgnored private var preferredLanguage: String?
     /// Which file of the title is playing: a folder's files and a show's episodes share `scope`, but not this.
     @ObservationIgnored private var episode: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -116,6 +131,8 @@ import UniformTypeIdentifiers
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
         episode = channel.historyContext?.episodeID
+        source = channel.historyContext?.trackChoiceSource
+        preferredLanguage = SubtitleChoice.language(for: scope, source: source)?.language
         timing = SubtitleTimingStore.load(scope: scope)
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
@@ -199,11 +216,11 @@ import UniformTypeIdentifiers
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
         entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
-        episode = nil
+        episode = nil; source = nil; preferredLanguage = nil
         streamedSources = []; selectionRevisions = [:]
         searching?.cancel(); searching = nil
         hashing?.cancel(); hashing = nil; fileHash = nil; hashTarget = nil; video = nil
-        online = SubtitleSearchProgress(); onlineState = .idle; sources = []
+        online = SubtitleSearchProgress(); onlineState = .idle; sources = []; showsAllLanguages = false
         selected = nil; secondarySelected = nil
         secondaryTiming = SubtitleTiming()
         show(in: .primary)
@@ -219,6 +236,17 @@ import UniformTypeIdentifiers
         // The pick kept for this episode follows what the viewer chooses (#6044): another file, one of the source's
         // own, or Off — the subtitle comes back next time only while it is the pick.
         if slot == .primary { SubtitleFileChoiceStore.remember(entries.first { $0.id == id }?.candidate, for: scope, episode: episode) }
+        if slot == .primary, let entry = entries.first(where: { $0.id == id }) { rememberLanguage(of: entry) }
+    }
+
+    /// A file the viewer chose: its language is the one the next title from this source starts in (#6818).
+    private func rememberLanguage(of entry: Entry) {
+        let language = entry.language
+        guard !language.isEmpty else { return }
+        var kind = TrackKind()
+        if entry.candidate?.forced == true { kind.insert(.forced) }
+        if entry.candidate?.hearingImpaired == true { kind.insert(.sdh) }
+        SubtitleChoice.rememberLanguage(of: TrackLabel.Option(displayName: entry.name, language: language, title: entry.name, kind: kind), source: source)
     }
 
     @discardableResult private func intendSelection(in slot: Slot) -> UUID {
@@ -338,6 +366,7 @@ import UniformTypeIdentifiers
         self.hint = hint
         online = SubtitleSearchProgress()
         onlineState = .searching
+        showsAllLanguages = false
         let active = generation
         searching = Task { [weak self] in
             let sources = await SubtitleSourceLibrary.shared.searchSources()
@@ -351,7 +380,10 @@ import UniformTypeIdentifiers
                 }
             }
             guard self.generation == active, !Task.isCancelled else { return }
-            let asked = hint.hashed(self.fileHash)
+            var asked = hint.hashed(self.fileHash)
+            // The languages ticked in Settings › Subtitle Languages, in their order (#6262).
+            let wanted = SubtitleLanguageList.load().wanted
+            if !wanted.isEmpty { asked.languages = wanted }
             self.sourceNames = sources.map { ($0.provider.manifest.id, $0.provider.manifest.name) }
             self.hasSources = !sources.isEmpty
             guard !sources.isEmpty else { self.onlineState = .noSources; return }
@@ -475,6 +507,7 @@ import UniformTypeIdentifiers
             // kept: the next time the episode plays, the source's own files are offered as before.
             if let candidate = entries[index].candidate, selected(in: .primary) == id {
                 SubtitleFileChoiceStore.remember(candidate, for: scope, episode: episode)
+                if target == .primary { rememberLanguage(of: entries[index]) }
             }
         case .failure(let error):
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
@@ -497,12 +530,15 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// The first of the source's files, or the first in the language last picked here (#6818).
     private var bestAutomaticEntry: Entry? {
-        entries.first { entry in
+        let offered = entries.filter { entry in
             guard !entry.imported, !isStreamed(entry), entry.id != secondarySelected else { return false }
             if case .failed = entry.state { return false }
             return true
         }
+        if let preferredLanguage, let same = offered.first(where: { TrackLanguage.related($0.language, preferredLanguage) }) { return same }
+        return offered.first
     }
 
     private func isStreamed(_ entry: Entry) -> Bool {

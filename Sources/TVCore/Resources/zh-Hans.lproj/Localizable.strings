@@ -4141,3 +4141,10 @@
 "Portrait" = "竖屏";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "视频全屏时的方向。“自动”会让横向视频横屏播放，竖向视频（如短剧）保持竖屏。播放器的旋转按钮仍可旋转正在播放的视频。";
 "With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "打开“离线缓存竖屏播放”后，已下载的视频总是以竖屏打开。";
+"Subtitle Languages" = "字幕语言";
+"Shown in Results" = "显示的语言";
+"Other Languages" = "其他语言";
+"Show All Languages (%@)" = "显示所有语言（%@）";
+"More…" = "更多…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。拖动语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。按住语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";

@@ -321,19 +321,38 @@ struct SubtitleSearchSheet: View {
                     LabeledContent(source.name) { status(subtitles.online.statuses[source.id]) }
                 }
             }
+            // In the viewer's Subtitle Languages, in their order; the rest behind Show All Languages (#6262).
+            let arranged = subtitles.arrangedOnline
             Section {
                 if subtitles.online.candidates.isEmpty {
                     if subtitles.online.finished { Text(L10n.text("No subtitles found.")).foregroundStyle(.secondary) }
                 } else {
-                    ForEach(subtitles.online.candidates.prefix(60)) { candidate in
-                        Button { subtitles.download(candidate, to: slot); dismiss() } label: { SubtitleCandidateRow(candidate: candidate, chosen: subtitles.selected(in: slot) == candidate.id) }
-                            .buttonStyle(.plain)
+                    ForEach(arranged.shown.prefix(60)) { candidate in result(candidate) }
+                    if !arranged.hidden.isEmpty, !subtitles.showsAllLanguages {
+                        Button { subtitles.showAllLanguages() } label: {
+                            Label(L10n.text("Show All Languages (%@)", String(arranged.hidden.count)), menuIcon: "globe")
+                        }
+                        .accessibilityIdentifier("subtitleSearch.showAllLanguages")
                     }
                 }
             } header: {
                 if !subtitles.online.candidates.isEmpty { Text(L10n.text("Results")) }
             }
+            if !arranged.hidden.isEmpty, subtitles.showsAllLanguages {
+                Section {
+                    ForEach(arranged.hidden.prefix(60)) { candidate in result(candidate) }
+                } header: {
+                    Text(L10n.text("Other Languages"))
+                } footer: {
+                    RouteLink { SubtitleLanguagesView() } label: { Text(L10n.text("Subtitle Languages")) }
+                }
+            }
         }
+    }
+
+    private func result(_ candidate: SubtitleCandidate) -> some View {
+        Button { subtitles.download(candidate, to: slot); dismiss() } label: { SubtitleCandidateRow(candidate: candidate, chosen: subtitles.selected(in: slot) == candidate.id) }
+            .buttonStyle(.plain)
     }
 
     @ViewBuilder private func status(_ status: SubtitleSearchProgress.Status?) -> some View {

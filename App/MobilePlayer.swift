@@ -1936,8 +1936,10 @@ private struct PlayerSubtitleItems: View {
                                  searchOnline: { slot = .secondary; searches = true })
         }
         Divider()
-        Button(L10n.text("Subtitle Settings")) { showsSettings = true }
-            .accessibilityIdentifier("player.subtitleSettings")
+        // Size, place and opacity on the playing video (#6578); More… opens the whole editor, as Subtitle Settings did.
+        PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+            showsSettings = true
+        }
         if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
     }
 }

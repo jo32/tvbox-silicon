@@ -4141,3 +4141,10 @@
 "Portrait" = "直向";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "影片全螢幕時的方向。「自動」會讓橫向影片橫向播放，直向影片（如短劇）保持直向。播放器的旋轉按鈕仍可旋轉正在播放的影片。";
 "With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "開啟「離線快取直向播放」後，已下載的影片一律以直向開啟。";
+"Subtitle Languages" = "字幕語言";
+"Shown in Results" = "顯示的語言";
+"Other Languages" = "其他語言";
+"Show All Languages (%@)" = "顯示所有語言（%@）";
+"More…" = "更多…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。拖移語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "線上搜尋字幕時，依這個順序列出這些語言的結果。按住語言可調整順序；取消勾選後，它的結果會收在「顯示所有語言」裡。";

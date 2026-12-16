@@ -80,6 +80,7 @@
 		17CDC06DD8AD8CE47973B982 /* TVBoxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */; };
 		185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		18822589F98AE357666DE91C /* MPVPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A9BDBB5F2ADC03DBEE5891 /* MPVPlayback.swift */; };
+		18D203962D146EB0399A7A47 /* SubtitleLanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */; };
 		18DC18B6DF5088F4A7F65A41 /* MusicMacPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C9A2A4F2D8A180EBDF8C8E /* MusicMacPlayer.swift */; };
 		1903E9CDD9B2628A63C19FF3 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4EB0D74F8DB73E33CC129F8 /* CacheSettingsView.swift */; };
 		194CB663804B761422CC724F /* WidgetEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862792D7ACDC8220C09EC487 /* WidgetEntry.swift */; };
@@ -541,6 +542,7 @@
 		9249E77A5C3F890BE6DAF81A /* DriveAccessViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1B3D1CF77113CD708A6A19 /* DriveAccessViews.swift */; };
 		930D2E53E04CBCD27E280EBD /* runtime-probe.jar in Resources */ = {isa = PBXBuildFile; fileRef = E19FE970E68D278C15E8DBF8 /* runtime-probe.jar */; };
 		93A8F578816874F293599E82 /* WidgetSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C97B5632AB71507313100D /* WidgetSamples.swift */; };
+		93ABC97C8970F1E0E91EA314 /* SubtitleLanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */; };
 		94A48D975F84F5955493B926 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909B86BBD97FA7B4D392AB00 /* MusicOnlineLyricsSettings.swift */; };
 		94BDD59683DA9F1DA27A1E9B /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
 		94FF98345D3423414FEB5E73 /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F42791CA8181C80E90544BA /* LiquidGlass.swift */; };
@@ -805,6 +807,7 @@
 		E64F015590BDBE0DFC8A216E /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7459A3EBEF2E7C346B508738 /* LiveView.swift */; };
 		E691C693ADA5C3F13E48A0B5 /* MusicNowPlayingPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D10D9BAFE11E31196C70422 /* MusicNowPlayingPanels.swift */; };
 		E697FA527A5093D01ABE3DBF /* MusicLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443531DCE3BCB454CB9E6C81 /* MusicLyricsSettings.swift */; };
+		E6D9F3145CDA6192355F556E /* SubtitleLanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */; };
 		E731743F18835A55F6B3E44A /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
 		E7D008DE20C7450D031909C1 /* DateComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9644627CBD3EF1CE6A06E228 /* DateComparison.swift */; };
 		E81BB0E2AAAAB9BF2D3706D4 /* ExternalDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2D3312926C619F1DD413B8 /* ExternalDisplay.swift */; };
@@ -1282,6 +1285,7 @@
 		E0A2914C1B5B5ABA5F4B25A7 /* BilibiliMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliMark.swift; sourceTree = "<group>"; };
 		E19FE970E68D278C15E8DBF8 /* runtime-probe.jar */ = {isa = PBXFileReference; lastKnownFileType = archive.jar; path = "runtime-probe.jar"; sourceTree = "<group>"; };
 		E1C0A4337B3C41F3EC6A8718 /* AgentNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentNavigation.swift; sourceTree = "<group>"; };
+		E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleLanguagesView.swift; sourceTree = "<group>"; };
 		E740CFD276F4B76892EB0AF1 /* ApplePython.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ApplePython.c; sourceTree = "<group>"; };
 		E78573DE76BCF27CABBB20F3 /* CloudQRLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudQRLoginView.swift; sourceTree = "<group>"; };
 		E84A48E8E87E4B3CC3DCDA8C /* Capstone.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Capstone.txt; sourceTree = "<group>"; };
@@ -1622,6 +1626,7 @@
 				2D1010816125FBC3792AF838 /* Store.swift */,
 				0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */,
 				61C44303B4662294C11176AB /* StyledSubtitleOverlay.swift */,
+				E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */,
 				FE1212366D71C455D6EAE5E4 /* SubtitleOverlay.swift */,
 				30744245D01C4D31B1F3ABD8 /* SubtitleSourcesView.swift */,
 				D091093D028D2FD9AB72B79C /* SubtitleStyleView.swift */,
@@ -2656,6 +2661,7 @@
 				E2C436AF88C4F386EF05CC0F /* StoredSetting.swift in Sources */,
 				8B6CF3203B7299225DC7E190 /* StyledSubtitleOverlay.swift in Sources */,
 				7A6E0DAE751BA456BBF19A40 /* SubscriptionTools.swift in Sources */,
+				18D203962D146EB0399A7A47 /* SubtitleLanguagesView.swift in Sources */,
 				982EF0148420E135FF05E244 /* SubtitleOverlay.swift in Sources */,
 				708C9C339893A13DE74FE7F8 /* SubtitleSourcesView.swift in Sources */,
 				6448A88D8C564A2130BC0E1C /* SubtitleStyleView.swift in Sources */,
@@ -2941,6 +2947,7 @@
 				3E1798261160751423289BDA /* StoredSetting.swift in Sources */,
 				38BF027CC7866E805A20DDD1 /* StyledSubtitleOverlay.swift in Sources */,
 				D49ADFDBA6EF68256F8B500B /* SubscriptionTools.swift in Sources */,
+				93ABC97C8970F1E0E91EA314 /* SubtitleLanguagesView.swift in Sources */,
 				68DA47E6E8C42E446AC17E45 /* SubtitleOverlay.swift in Sources */,
 				A1DE1070F1A8B76CC5EE65C0 /* SubtitleSourcesView.swift in Sources */,
 				9FD7B6E48A98DE1D6DDBC3E3 /* SubtitleStyleView.swift in Sources */,
@@ -3189,6 +3196,7 @@
 				C1D117E0C1C2C735F7170EB9 /* StoredSetting.swift in Sources */,
 				B016FE71931AD22C08C3CB2C /* StyledSubtitleOverlay.swift in Sources */,
 				5A35A93E4B49E93E47D2B329 /* SubscriptionTools.swift in Sources */,
+				E6D9F3145CDA6192355F556E /* SubtitleLanguagesView.swift in Sources */,
 				5CB8BD265BA21805A9BF8CD9 /* SubtitleOverlay.swift in Sources */,
 				D7033713FFFA9C4778DDEB3D /* SubtitleSourcesView.swift in Sources */,
 				1DB2172EFCE0D3B8FE7DE93F /* SubtitleStyleView.swift in Sources */,

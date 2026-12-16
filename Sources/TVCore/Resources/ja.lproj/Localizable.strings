@@ -4141,3 +4141,10 @@
 "Portrait" = "縦向き";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "フルスクリーン時の動画の向きです。「自動」では横長の動画は横向きに、縦長の動画（ショートドラマなど）は縦向きのまま表示します。プレーヤーの回転ボタンで再生中の動画を回転することもできます。";
 "With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "「オフライン保存した動画を縦向きで再生」がオンのときは、ダウンロードした動画は常に縦向きで開きます。";
+"Subtitle Languages" = "字幕の言語";
+"Shown in Results" = "表示する言語";
+"Other Languages" = "その他の言語";
+"Show All Languages (%@)" = "すべての言語を表示（%@）";
+"More…" = "その他…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。ドラッグで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。長押しで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";

@@ -4141,3 +4141,10 @@
 "Portrait" = "세로";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "전체 화면에서 동영상의 방향입니다. '자동'은 가로 동영상은 가로로, 세로 동영상(숏드라마 등)은 세로로 표시합니다. 플레이어의 회전 버튼으로 재생 중인 동영상을 돌릴 수도 있습니다.";
 "With Portrait Playback for Offline Downloads on, downloaded videos always open upright." = "'오프라인 다운로드 동영상을 세로로 재생'이 켜져 있으면 다운로드한 동영상은 항상 세로로 열립니다.";
+"Subtitle Languages" = "자막 언어";
+"Shown in Results" = "표시할 언어";
+"Other Languages" = "기타 언어";
+"Show All Languages (%@)" = "모든 언어 보기(%@)";
+"More…" = "더 보기…";
+"Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 드래그해 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";
+"Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 길게 눌러 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";

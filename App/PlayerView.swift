@@ -701,7 +701,10 @@ struct PlaybackView: View {
                                  addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
                                  searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
                 Divider()
-                Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+                // Size, place and opacity on the playing video (#6578); More… opens the whole editor.
+                PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+                    showsSubtitleSettings = true
+                }
             } label: {
                 Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill").font(.headline).frame(width: 22, height: 22)
             }
@@ -2256,9 +2259,17 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         case .noSources:
             items.append(UIAction(title: L10n.text("No subtitle sources are on."), subtitle: L10n.text("Settings › Subtitle Sources"), attributes: [.disabled]) { _ in })
         case .searching, .done:
-            for candidate in external.online.candidates.prefix(12) {
+            // In the viewer's Subtitle Languages, in their order; the rest behind Show All Languages (#6262).
+            let arranged = external.arrangedOnline
+            let listed = external.showsAllLanguages ? Array(arranged.shown.prefix(12)) + arranged.hidden.prefix(12) : Array(arranged.shown.prefix(12))
+            for candidate in listed {
                 let subtitle = ([candidate.detail] + candidate.tags).joined(separator: " · ")
                 items.append(UIAction(title: candidate.title, subtitle: subtitle, state: external.selected(in: slot) == candidate.id ? .on : .off) { _ in external.download(candidate, to: slot) })
+            }
+            if !arranged.hidden.isEmpty, !external.showsAllLanguages {
+                items.append(UIAction(title: L10n.text("Show All Languages (%@)", String(arranged.hidden.count)), image: MenuIcon.uiImage("globe")) { _ in
+                    external.showAllLanguages()
+                })
             }
             if external.onlineState == .searching {
                 items.append(UIAction(title: L10n.text("Searching…"), attributes: [.disabled]) { _ in })
@@ -3725,7 +3736,10 @@ private struct DesktopOptionsMenu: View, Equatable {
                              addAddress: { subtitleSlot = $0; asksSubtitleAddress = true },
                              searchOnline: { subtitleSlot = $0; searchesSubtitles = true })
             Divider()
-            Button(L10n.text("Subtitle Settings")) { showsSubtitleSettings = true }
+            // Size, place and opacity on the playing video (#6578); More… opens the whole editor.
+            PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+                showsSubtitleSettings = true
+            }
         }
         // The frame on screen, to the Pictures folder at the video's own size (#1342).
         Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }

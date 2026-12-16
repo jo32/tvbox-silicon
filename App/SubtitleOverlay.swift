@@ -574,8 +574,14 @@ extension View {
                 let detail = title.flatMap { details[$0] }
                 // A file that wasn't repackaged has no details: its audio codec comes from the option itself (#2204).
                 let format = detail?.format ?? (detail == nil ? TrackLabel.format(subTypes: option.mediaSubTypes.map(\.uint32Value)) : nil)
+                // Forced, SDH and commentary as the stream marks them, besides what the title names (#6818).
+                let shownTitle = detail?.title.isEmpty == false ? detail?.title : title
+                var kind = TrackKind.named(shownTitle ?? title)
+                if option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) { kind.insert(.forced) }
+                if option.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility) { kind.insert(.sdh) }
+                if option.hasMediaCharacteristic(.isAuxiliaryContent) { kind.insert(.commentary) }
                 let description = TrackLabel.Option(displayName: option.displayName, language: option.extendedLanguageTag ?? option.locale?.identifier,
-                                                    title: detail?.title.isEmpty == false ? detail?.title : title, format: format, rendition: title)
+                                                    title: shownTitle, format: format, rendition: title, kind: kind)
                 // A repackaged track without a title of its own is NAMEd after its language or format ("AAC 2.0 (2)"):
                 // that isn't a title, and showing it as one printed the format twice, "AAC 2.0 (2) · AAC 2.0" (#3095).
                 // The description keeps it, so a remembered pick still matches.
