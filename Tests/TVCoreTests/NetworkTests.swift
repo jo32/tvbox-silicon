@@ -317,6 +317,23 @@ private actor SearchCollector {
     #expect(model.videoCount == 1)
 }
 
+@Test @MainActor func retryProgressCountsOnlyTheSourcesItAsks() async throws {
+    // The failed source is gone from the subscription by the time Retry is tapped, so the retry
+    // asks nobody: progress is complete, not stuck at one of two.
+    let base = URL(string: "https://retry-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"bad","type":4,"api":"https://example.com/failure"},{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    let model = SearchModel(http: client())
+    model.search("movie", config: sub)
+    await model.task?.value
+    #expect(model.failures.map(\.id) == ["bad"])
+    let withoutBad = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    model.resume(config: withoutBad, retryFailures: true)
+    #expect(!model.busy)
+    #expect(model.completed == 1)
+    #expect(model.completed == model.total)
+    #expect(model.results.map(\.id) == ["a"])
+}
+
 @Test @MainActor func recommendationCacheSurvivesNavigationAndFailedRefresh() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api","indexs":1}]}"#.utf8), origin: base)
