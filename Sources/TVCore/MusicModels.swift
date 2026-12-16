@@ -204,9 +204,9 @@ public struct MusicProviderID: RawRepresentable, Codable, Sendable, Hashable {
 
     public var name: String {
         switch self {
-        case .extension: L10n.text("Extension")
-        case .lx: L10n.text("LX Music Sources")
-        case .spider: L10n.text("Spider Sources")
+        case .extension: return L10n.text("Extension")
+        case .lx: return L10n.text("LX Music Sources")
+        case .spider: return L10n.text("Spider Sources")
         default:
             if let id = lxSourceID { return LXSourceLibrary.shared.sources.first { $0.id == id }?.info.name ?? L10n.text("LX Music Source") }
             if let id = spiderID { return MusicSpiders.shared.item(id)?.name ?? L10n.text("Spider Sources") }
