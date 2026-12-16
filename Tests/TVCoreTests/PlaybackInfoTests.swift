@@ -115,6 +115,10 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     // A layer that isn't known yet says nothing of it.
     info.dolbyVisionLayer = nil
     #expect(info.badges[1] == "DV P7→P8.1")
+    // Converted to SDR (a screen without HDR): AVPlayer's H.264 copy of the base layer.
+    info.dolbyVisionLayer = "FEL"; info.dolbyVisionProfile = nil; info.videoCodec = code("avc1"); info.transferFunction = "ITU_R_709_2"
+    #expect(info.badges[1] == "DV P7 FEL→SDR" && info.badges[2] == "H264")
+    info.videoCodec = code("hvc1"); info.transferFunction = "SMPTE_ST_2084_PQ"
     // The default badge pack's patterns (streambridge badges-noframe.json): profile 7, never 8, HDR10 or AVC.
     let pack = #"""
     {"groups": [{"id": "video-tech", "name": "HDR"}, {"id": "video-codec", "name": "Codec"}], "filters": [

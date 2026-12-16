@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 
 /// Which engine plays a video (`Docs/mpv-player-plan.md`), picked in the player's menu and kept for the next video.
 public enum PlayerEngine: String, CaseIterable, Sendable {
@@ -89,7 +90,14 @@ public enum DolbyVisionFEL {
     /// Whether Automatic plays this file in AetherEngine rather than where it would go (AVPlayer, or mpv when the
     /// screen shows no HDR): only Dolby Vision 7 FEL, with the setting on, where AetherEngine runs and hasn't failed on it.
     public static func playsInAether(_ source: DolbyVisionSource?, engine: PlayerEngine, isOn: Bool, aetherRuns: Bool,
-                                     failed: Set<PlayerEngine>) -> Bool {
-        engine == .automatic && isOn && aetherRuns && !failed.contains(.aether) && source?.isFEL == true
+                                     failed: Set<PlayerEngine>, hardwareHEVC: Bool = decodesHEVCInHardware) -> Bool {
+        engine == .automatic && isOn && aetherRuns && hardwareHEVC && !failed.contains(.aether) && source?.isFEL == true
     }
+
+    /// AetherEngine composes the layers only as the hardware decodes them; without an HEVC decoder (a Simulator, an
+    /// Apple TV HD) it would decode 4K in software, so Automatic keeps its usual engine there.
+    public static let decodesHEVCInHardware = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+
+    /// Settings shows the switch only where it does something: AetherEngine runs and decodes HEVC in hardware.
+    public static func offered(aetherRuns: Bool) -> Bool { aetherRuns && decodesHEVCInHardware }
 }

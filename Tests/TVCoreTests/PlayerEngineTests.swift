@@ -49,16 +49,18 @@ struct PlayerEngineTests {
         let fel = DolbyVisionSource(profile: 7, enhancement: 2), mel = DolbyVisionSource(profile: 7, enhancement: 1)
         #expect(fel.layer == "FEL" && fel.isFEL && mel.layer == "MEL" && !mel.isFEL)
         #expect(DolbyVisionSource(profile: 7, enhancement: 0).layer == nil && DolbyVisionSource(profile: 8, enhancement: 2).layer == nil)
-        #expect(DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
-        #expect(!DolbyVisionFEL.playsInAether(mel, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
-        #expect(!DolbyVisionFEL.playsInAether(nil, engine: .automatic, isOn: true, aetherRuns: true, failed: []))
-        #expect(!DolbyVisionFEL.playsInAether(DolbyVisionSource(profile: 8, enhancement: 2), engine: .automatic, isOn: true, aetherRuns: true, failed: []))
+        #expect(DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.playsInAether(mel, engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.playsInAether(nil, engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.playsInAether(DolbyVisionSource(profile: 8, enhancement: 2), engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
         for engine in [PlayerEngine.avPlayer, .mpv, .aether] {
-            #expect(!DolbyVisionFEL.playsInAether(fel, engine: engine, isOn: true, aetherRuns: true, failed: []))
+            #expect(!DolbyVisionFEL.playsInAether(fel, engine: engine, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
         }
-        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: false, aetherRuns: true, failed: []))
-        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: false, failed: []))
-        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [.aether]))
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: false, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: false, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [.aether], hardwareHEVC: true))
+        // No HEVC hardware: AetherEngine would decode it in software, not compose it.
+        #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: false))
         let defaults = UserDefaults(suiteName: "player-engine-\(UUID().uuidString)")!
         #expect(DolbyVisionFEL.isOn(defaults))
         defaults.set(false, forKey: DolbyVisionFEL.key)

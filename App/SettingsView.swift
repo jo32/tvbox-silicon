@@ -1495,7 +1495,7 @@ struct FormSettingsView: View {
                 SubtitleTranslationEnginePicker()
                     .settingsAnchor(.translationEngine)
                 // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
-                if AetherEngineLoader.isAvailable {
+                if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
                     Toggle(isOn: $composesDolbyVisionFEL) {
                         FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
                                   subtitle: DolbyVisionFEL.note)
@@ -2392,7 +2392,7 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
-        if AetherEngineLoader.isAvailable {
+        if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
         }
@@ -2757,7 +2757,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("lookUpTimes"))
             }
             // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
-            if AetherEngineLoader.isAvailable {
+            if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
                 SettingsGroup(footer: DolbyVisionFEL.note) {
                     Toggle(isOn: $composesDolbyVisionFEL) {
                         FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"))
@@ -4380,7 +4380,7 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Match Dynamic Range for HDR Only"), isOn: $matchesHDROnly)
             }
             // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
-            if AetherEngineLoader.isAvailable {
+            if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
                 TVSettingsSection(footer: DolbyVisionFEL.note) {
                     TVSettingsToggle(title: L10n.text("Full Dolby Vision (FEL)"), isOn: $composesDolbyVisionFEL)
                         .accessibilityIdentifier("settings.dolbyVisionFEL")

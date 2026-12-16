@@ -137,7 +137,7 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// What the tags (`short`) and the panel (`long`, after "Dolby Vision ") say of the picture's Dolby Vision: the
     /// profile it plays as, and for profile 7 its enhancement layer and what became of it. Both layers composed:
     /// "DV P7 FEL"; made 8.1 (the base layer and the converted RPU): "DV P7 FEL→P8.1"; the base layer alone:
-    /// "DV P7 FEL→HDR10". Nil without Dolby Vision, or with a Dolby Vision entry that names no profile ("DV").
+    /// "DV P7 FEL→HDR10", or "DV P7 FEL→SDR" converted. Nil without Dolby Vision, or with a Dolby Vision entry that names no profile ("DV").
     var dolbyVision: (short: String, long: String)? {
         let layer = dolbyVisionLayer.map { " " + $0 } ?? ""
         if dolbyVisionComposed, let source = droppedDolbyVisionProfile ?? dolbyVisionProfile {
@@ -150,6 +150,8 @@ public struct PlaybackInfo: Equatable, Sendable {
         if let source = droppedDolbyVisionProfile, let range = transferFunction.flatMap(Self.dynamicRange) {
             return ("DV P\(source)\(layer)→" + range, "\(source)\(layer)→" + range)
         }
+        // Its base layer converted to SDR (a screen without HDR: AVPlayer's H.264 copy, AetherEngine's software decoder).
+        if let source = droppedDolbyVisionProfile, videoCodec != nil { return ("DV P\(source)\(layer)→SDR", "\(source)\(layer)→SDR") }
         return nil
     }
 
