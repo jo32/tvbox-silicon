@@ -315,7 +315,9 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         .frame(minWidth: 420, minHeight: 300)
         #endif
         .presentationDetents([.medium, .large])
-        .fileImporter(isPresented: $importing, allowedContentTypes: fileTypes, allowsMultipleSelection: true) { result in
+        // The copying picker, as subscription imports use: in a sideloaded app run inside another one
+        // (LiveContainer) the plain picker greys local files out, so an LX script can't be chosen (#7051).
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: fileTypes, allowsMultipleSelection: true) { result in
             if case .success(let files) = result { model.add(files: files) }
         }
         .onAppear { startCount = model.addedCount; focused = true }
