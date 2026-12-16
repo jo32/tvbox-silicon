@@ -325,7 +325,7 @@ private struct FormSubtitleStylePage: View {
                                               range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0,
                                               identifier: "subtitles.style.delay", format: SubtitleDelay.title)
                     } header: { Text(L10n.text("Timing")) } footer: {
-                        Text(L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu."))
+                        Text(L10n.text("Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes."))
                     }
                 }
                 SettingsCardSection {
@@ -637,7 +637,7 @@ private struct TVSubtitleStylePage: View {
                     }
                     if slot == .primary {
                         TVSettingsSection(title: L10n.text("Timing"),
-                                          footer: L10n.text("Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu.")) {
+                                          footer: L10n.text("Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes.")) {
                             TVSettingsLink(title: L10n.text("Primary Subtitle Delay"), value: SubtitleDelay.title(delay)) {
                                 TVSubtitleValuePage(title: L10n.text("Primary Subtitle Delay"), value: $delay,
                                                     range: SubtitleDelay.range, step: SubtitleDelay.step, standard: 0, format: SubtitleDelay.title)

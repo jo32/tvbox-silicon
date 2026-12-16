@@ -1671,6 +1671,21 @@
 
 /* Subtitle Style (#547) */
 "Subtitle Delay" = "Subtitle Delay";
+"Subtitle & Sound Sync" = "Subtitle & Sound Sync";
+"No subtitle offset" = "No subtitle offset";
+"No sound offset" = "No sound offset";
+"Subtitles %@ s earlier" = "Subtitles %@ s earlier";
+"Subtitles %@ s later" = "Subtitles %@ s later";
+"Sound %@ s earlier" = "Sound %@ s earlier";
+"Sound %@ s later" = "Sound %@ s later";
+"This Episode Only" = "This Episode Only";
+"All Episodes" = "All Episodes";
+"Applies to this video only." = "Applies to this video only.";
+"Applies to this episode only." = "Applies to this episode only.";
+"Applies to all episodes of %@." = "Applies to all episodes of %@.";
+"Applies to all episodes of this show." = "Applies to all episodes of this show.";
+"Pick the line you just heard." = "Pick the line you just heard.";
+"Lines show up here as the video plays. Use the ruler meanwhile." = "Lines show up here as the video plays. Use the ruler meanwhile.";
 "Timing" = "Timing";
 "In sync" = "In sync";
 "Positive values show subtitles later. Applies to the video playing now." = "Positive values show subtitles later. Applies to the video playing now.";
@@ -1678,7 +1693,7 @@
 "Subtitle Settings" = "Subtitle Settings";
 "Primary Subtitles" = "Primary Subtitles";
 "Primary Subtitle Delay" = "Primary Subtitle Delay";
-"Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu." = "Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu.";
+"Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes." = "Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes.";
 "Playback Adjustments" = "Playback Adjustments";
 "Vertical Offset" = "Vertical Offset";
 "Use Source Position" = "Use Source Position";

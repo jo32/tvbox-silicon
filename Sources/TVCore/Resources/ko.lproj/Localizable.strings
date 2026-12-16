@@ -1668,6 +1668,21 @@
 
 /* Subtitle Style (#547) */
 "Subtitle Delay" = "자막 지연";
+"Subtitle & Sound Sync" = "자막 및 소리 싱크";
+"No subtitle offset" = "자막 조정 없음";
+"No sound offset" = "소리 조정 없음";
+"Subtitles %@ s earlier" = "자막 %@초 빠르게";
+"Subtitles %@ s later" = "자막 %@초 느리게";
+"Sound %@ s earlier" = "소리 %@초 빠르게";
+"Sound %@ s later" = "소리 %@초 느리게";
+"This Episode Only" = "이번 에피소드만";
+"All Episodes" = "모든 에피소드";
+"Applies to this video only." = "이 비디오에만 적용됩니다.";
+"Applies to this episode only." = "이번 에피소드에만 적용됩니다.";
+"Applies to all episodes of %@." = "'%@'의 모든 에피소드에 적용됩니다.";
+"Applies to all episodes of this show." = "이 프로그램의 모든 에피소드에 적용됩니다.";
+"Pick the line you just heard." = "방금 들은 대사를 고르세요.";
+"Lines show up here as the video plays. Use the ruler meanwhile." = "재생되면 여기에 대사가 표시됩니다. 그동안은 눈금자로 조정하세요.";
 "Timing" = "타이밍";
 "In sync" = "동기화됨";
 "Positive values show subtitles later. Applies to the video playing now." = "양수 값이면 자막이 더 늦게 표시됩니다. 현재 재생 중인 비디오에 적용됩니다.";
@@ -1675,7 +1690,7 @@
 "Subtitle Settings" = "자막 설정";
 "Primary Subtitles" = "기본 자막";
 "Primary Subtitle Delay" = "기본 자막 지연";
-"Positive values show the video's own primary subtitles later. Adjust each subtitle file's timing in the playback menu." = "양수 값이면 비디오에 포함된 기본 자막이 더 늦게 표시됩니다. 각 자막 파일의 타이밍은 재생 메뉴에서 조정하세요.";
+"Where every show starts: positive values show the video's own primary subtitles later, negative values earlier. Subtitle & Sound Sync in the player adjusts a show for all its episodes." = "모든 프로그램의 시작 값입니다. 양수 값이면 비디오에 포함된 기본 자막이 늦게, 음수 값이면 일찍 표시됩니다. 플레이어의 '자막 및 소리 싱크'에서 프로그램별로 모든 에피소드를 조정할 수 있습니다.";
 "Playback Adjustments" = "재생 조정";
 "Vertical Offset" = "세로 오프셋";
 "Use Source Position" = "원본 위치 사용";

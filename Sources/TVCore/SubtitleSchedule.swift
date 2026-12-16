@@ -8,6 +8,9 @@ public struct SubtitleSchedule: Sendable {
     /// What AVPlayer handed over and when, oldest first.
     public private(set) var pending: [(time: Double, lines: [String])] = []
     public var delay: Double
+    /// How far ahead of their time AVPlayer hands lines over (`AVPlayerItemLegibleOutput.advanceIntervalForDelegateInvocation`):
+    /// to show them early (a negative `delay`, #6030), and to list what is coming in the Sync panel.
+    public var ahead: Double = 0
     /// The playback time `lines(at:)` saw last, to tell a seek from the clock moving on.
     private var lastTime: Double?
     /// A step longer than this between two looks at the clock is a seek, not playback moving on.
@@ -38,7 +41,7 @@ public struct SubtitleSchedule: Sendable {
         guard time.isFinite else { return nil }
         defer { lastTime = time }
         let seeked = lastTime.map { abs(time - $0) > Self.seekStep } ?? false
-        if seeked { pending.removeAll { $0.time > time + Self.seekStep || $0.time < time - delay - Self.seekStep } }
+        if seeked { pending.removeAll { $0.time > time + max(ahead, 0) + Self.seekStep || $0.time < time - delay - Self.seekStep } }
         let due = pending.filter { $0.time + delay <= time }
         pending.removeAll { $0.time + delay <= time }
         return due.last?.lines ?? (seeked ? [] : nil)

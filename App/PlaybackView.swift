@@ -1949,8 +1949,9 @@ import CoreAudio
                 for item in self.player.items() { item.textStyleRules = rules }
             }
         }
+        // Settings' Primary Subtitle Delay: the starting point of a show the Sync panel hasn't adjusted.
         delayObserver = NotificationCenter.default.addObserver(forName: SubtitleDelay.changed, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followSubtitleDelay() }
+            MainActor.assumeIsolated { self?.sync.defaultChanged() }
         }
         // The Sleep Timer (#1198): the sound fades and the video pauses; End of Episode holds the next episode back.
         sleepObservers = [
@@ -2054,6 +2055,11 @@ import CoreAudio
         subtitles.nativeChosen = { [weak self] in self?.externalSubtitles.nativeChosen() }
         subtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
         secondarySubtitles.clockChanged = { [weak self] in self?.followSubtitleDelay() }
+        sync.external = externalSubtitles
+        sync.changed = { [weak self] commit in
+            self?.followSubtitleDelay()
+            if let self { self.mpv?.setSoundDelay(self.sync.sound, commit: commit) }
+        }
         followSubtitleDelay()
     }
     private var styleObserver: NSObjectProtocol?
@@ -2115,20 +2121,24 @@ import CoreAudio
     @ObservationIgnored private var delayObserver: NSObjectProtocol?
     /// Shows delayed subtitle lines at the player's clock (`SubtitleCues.advance`), only while a delay is set.
     @ObservationIgnored private var subtitleTimeObserver: Any?
-    /// Delayed subtitles (#599) reach the screen on a quarter-second clock rather than on the once-a-second sample.
-    /// A subtitle file the app shows itself (#576) has a twentieth-of-a-second one, so its lines are on time to a
-    /// frame or so. Otherwise the lines go up as AVPlayer hands them over, so no clock runs: it would only wake the
-    /// main thread.
+    /// Subtitles moved earlier or later (#599, #6030) reach the screen on a tenth-of-a-second clock rather than on the
+    /// once-a-second sample: the Sync panel moves them a tenth at a time. A subtitle file the app shows itself (#576)
+    /// has a twentieth-of-a-second one, so its lines are on time to a frame or so. Otherwise the lines go up as AVPlayer
+    /// hands them over, so no clock runs: it would only wake the main thread.
     private func followSubtitleDelay() {
+        let delay = sync.subtitles
         if let mpv {
             // mpv draws the file's own subtitles with their delay; lines the app draws (a file beside the video)
             // follow its clock, and the file's own are off while one of those shows.
-            mpv.setSubtitleDelay(SubtitleDelay.load())
+            mpv.setSubtitleDelay(delay)
             mpv.subtitleClock = subtitles.needsClock || secondarySubtitles.needsClock
                 ? { [weak self] time in self?.subtitles.advance(to: time) } : nil
             if externalSubtitles.selected != nil, mpv.selectedSubtitle != nil { mpv.selectSubtitle(nil) }
         }
-        let interval: Double? = subtitles.needsClock ? 0.05 : SubtitleDelay.load() > 0 ? 0.25 : nil
+        // AVPlayer's own lines: early ones are handed over ahead of their time, and while the Sync panel is open the
+        // lines to come are too, for its list.
+        subtitles.setDelay(mpv == nil ? delay : 0, lookAhead: mpv == nil && sync.panelOpen ? 10 : 0)
+        let interval: Double? = subtitles.needsClock ? 0.05 : subtitles.delay != 0 || subtitles.ahead > 0 ? 0.1 : nil
         guard interval != subtitleClockInterval else { return }
         if let observer = subtitleTimeObserver { player.removeTimeObserver(observer); subtitleTimeObserver = nil }
         subtitleClockInterval = interval
@@ -2228,6 +2238,8 @@ import CoreAudio
 
     /// Subtitle files beside the video, or added while it plays, that the app shows itself (#576).
     let externalSubtitles = ExternalSubtitles()
+    /// The episode's subtitle and sound sync, kept per show (`PlaybackSync`, #6030, #6819, #6620).
+    let sync = PlaybackSync()
     /// The subtitle lines the player's overlay draws (`SubtitleOverlay`).
     let subtitles = SubtitleCues()
     /// Shares the player's clock while keeping the second subtitle's source and timing independent.
@@ -3662,6 +3674,7 @@ import CoreAudio
         subtitleScope = nil
         historyContext = nil; pendingResume = nil; restoringPosition = false; exactResume = false
         checkingSegmentsActive = false; repackagingSegments = false
+        sync.end()
         requestedResumePosition = nil; restoredPosition = nil
         skipScope = nil; skipSettings = EpisodeSkipSettings(); skipPass = EpisodeSkipPass()
         skipNotice = nil; introNoticeUntil = nil; introNoticeScope = nil
@@ -3816,6 +3829,7 @@ import CoreAudio
         restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
         subtitleScope = Self.subtitleScope(for: channel)
         skipScope = channel.skipScope
+        sync.begin(scope: subtitleScope, showName: channel.historyContext?.videoName)
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
         #if DEBUG
         // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
@@ -5118,6 +5132,7 @@ extension PlaybackSession {
             #endif
         }
         followSubtitleDelay()
+        playback.setSoundDelay(sync.sound, commit: true)
         #if os(tvOS)
         standInForMPV(playback, generation: active)
         #endif
