@@ -855,6 +855,14 @@
 "Back 15 Seconds" = "Back 15 Seconds";
 "Forward 15 Seconds" = "Forward 15 Seconds";
 "Audio Source" = "Audio Source";
+"Music services the recommended subscription uses to find a song's audio." = "Music services the recommended subscription uses to find a song's audio.";
+"No Recommended Channels Yet" = "No Recommended Channels Yet";
+"These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "These channels come with the recommended sources subscription. Add it in Sources to play music through them.";
+"Needs a key" = "Needs a key";
+"Use This Channel" = "Use This Channel";
+"Key" = "Key";
+"Show in Sources" = "Show in Sources";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio in the search order (Music Settings › Search Order), for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "Scripts made for LX Music's custom sources. They are asked for a song's audio in the search order (Music Settings › Search Order), for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.";
 "Tried in This Order" = "Tried in This Order";
 "Done Editing" = "Done Editing";
 "Recommended Channels" = "Recommended Channels";
@@ -872,7 +880,6 @@
 "Finding audio…" = "Finding audio…";
 "Choose another source below." = "Choose another source below.";
 "None of the sources could play this song." = "None of the sources could play this song.";
-"Needs a key in Music Settings" = "Needs a key in Music Settings";
 "Search Order" = "Search Order";
 "Sources are tried from the top. Changes apply from the next song." = "Sources are tried from the top. Changes apply from the next song.";
 "Reset to Recommended Order" = "Reset to Recommended Order";
@@ -1530,7 +1537,6 @@
 "This file is not an LX Music source." = "This file is not an LX Music source.";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu).";
 "The LX Music source did not start: %@" = "The LX Music source did not start: %@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.";
 "Added “%@”." = "Added “%@”.";
 "Remove “%@”" = "Remove “%@”";
 "Add from Address" = "Add from Address";

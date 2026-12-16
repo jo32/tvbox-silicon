@@ -611,6 +611,18 @@ struct MusicAudioSourceView: View {
         .animation(.smooth(duration: 0.3), value: trying)
     }
 
+    /// Sources › Music, where the recommended channels have their page: the sheet and Now Playing close first.
+    private func showInSources() {
+        dismiss()
+        Task { @MainActor [store] in
+            try? await Task.sleep(for: .milliseconds(350))
+            store.music.presentsPlayer = false
+            try? await Task.sleep(for: .milliseconds(350))
+            store.section = .sites
+            store.sourcesAnchor = "music"
+        }
+    }
+
     private func pick(_ row: MusicAudioSources.Row) {
         let music = store.music
         guard !row.isCurrent, !music.busy else { return }
@@ -688,6 +700,10 @@ struct MusicAudioSourceView: View {
             if case .failed(let error) = row.state {
                 Button { pick(row) } label: { Label(L10n.text("Try Again"), menuIcon: "arrow.clockwise") }
                 Text(error.localizedDescription)
+            }
+            if CloudMusic.current?.channel(row.candidate.provider) != nil {
+                Button { music.preferences.disabled.insert(row.candidate.provider) } label: { Label(L10n.text("Turn Off"), menuIcon: "minus.circle") }
+                Button { showInSources() } label: { Label(L10n.text("Show in Sources"), menuIcon: "music.note.list") }
             }
         }
         .accessibilityHint(row.failedDescription ?? "")
@@ -922,14 +938,9 @@ struct MusicSettingsView: View {
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
     #endif
 
-    /// The channels the recommended sources list, each with the services it plays from; none are part of the app.
-    private static var channels: [CloudMusic.Channel] { CloudMusic.current?.channels ?? [] }
-    /// The channels that stay off until the listener enters a key.
-    private static var keyed: [CloudMusic.Channel] { channels.filter { $0.keyLabel != nil } }
     private static var qualityNote: String {
         L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
     }
-    private static var channelNotes: [String] { CloudMusic.current?.notes ?? [] }
 
     var body: some View {
         @Bindable var music = store.music
@@ -962,16 +973,6 @@ struct MusicSettingsView: View {
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {
                 TVSettingsAction(title: L10n.text("Search Order")) { showsOrder = true }
-            }
-            if !Self.channels.isEmpty {
-                TVSettingsSection(title: L10n.text("Audio Sources"), footer: Self.channelNotes.joined(separator: "\n\n")) {
-                    ForEach(Self.channels) { channel in
-                        TVSettingsToggle(title: channel.name, detail: channel.detail, isOn: enabled(channel.id, music: music))
-                    }
-                    ForEach(Self.keyed) { channel in
-                        TVSettingsField(title: channel.keyLabel ?? channel.name, text: key(channel.id, music: music))
-                    }
-                }
             }
             // The lyrics' face, size, colours and next line (#4604, #4848), with a preview.
             TVSettingsSection(title: L10n.text("Lyrics")) {
@@ -1043,32 +1044,6 @@ struct MusicSettingsView: View {
                     #else
                     Button { showsOrder = true } label: { MusicSearchOrderLabel() }.buttonStyle(.plain)
                     #endif
-                }
-                if !Self.channels.isEmpty {
-                    Section {
-                        ForEach(Self.channels) { channel in
-                            Toggle(isOn: enabled(channel.id, music: music)) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(channel.name)
-                                    Text(channel.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .settingsSwitch()
-                        }
-                        ForEach(Self.keyed) { channel in
-                            TextField(channel.keyLabel ?? channel.name, text: key(channel.id, music: music))
-                                .autocorrectionDisabled()
-                                #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                                #endif
-                        }
-                    } header: {
-                        Text(L10n.text("Audio Sources"))
-                    } footer: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Self.channelNotes, id: \.self) { Text($0) }
-                        }
-                    }
                 }
                 // The lyrics' face, size, colours, next line and floating lyrics (#4604, #4848, #5169), with a preview.
                 Section {
@@ -1195,15 +1170,6 @@ struct MusicSettingsView: View {
     }
     #endif
 
-    private func key(_ provider: MusicProviderID, music: MusicPlaybackSession) -> Binding<String> {
-        Binding(get: { music.preferences.keys[provider.rawValue] ?? "" }, set: { music.preferences.keys[provider.rawValue] = $0 })
-    }
-
-    private func enabled(_ provider: MusicProviderID, music: MusicPlaybackSession) -> Binding<Bool> {
-        Binding(get: { !music.preferences.disabled.contains(provider) }, set: { on in
-            if on { music.preferences.disabled.remove(provider) } else { music.preferences.disabled.insert(provider) }
-        })
-    }
 }
 
 /// A sheet's frame: on the Mac a header with the sheet's symbol, title and Done, since a navigation
@@ -1349,7 +1315,7 @@ struct MusicScrubber: View {
     private(set) var addedCount = 0
 
     static var note: String {
-        L10n.text("Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.")
+        L10n.text("Scripts made for LX Music's custom sources. They are asked for a song's audio in the search order (Music Settings › Search Order), for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust.")
     }
 
     func add(address text: String) {

@@ -260,13 +260,14 @@ struct MusicLocalFoldersSection: View {
 /// Where songs come from, each a page off Sources › Music with the app's other sources. They were sections of Music
 /// Settings, which now only links to Sources (`MusicSettingsView.openSources`).
 enum MusicSourceKind: String, CaseIterable, Identifiable {
-    case lx, extensions, spiders, servers, local
+    /// The recommended subscription's channels lead (owner 12-16): they are asked first unless the listener reorders them.
+    case channels, lx, extensions, spiders, servers, local
     var id: String { rawValue }
 
     /// The kinds this device has: Apple TV has no folders of its own.
     static var shown: [MusicSourceKind] {
         #if os(tvOS)
-        [.lx, .extensions, .spiders, .servers]
+        [.channels, .lx, .extensions, .spiders, .servers]
         #else
         allCases
         #endif
@@ -274,6 +275,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .channels: L10n.text("Recommended Channels")
         case .lx: L10n.text("LX Music Sources")
         case .extensions: L10n.text("Music Extensions")
         case .spiders: L10n.text("Spider Sources")
@@ -284,6 +286,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// The row's Kubai artwork on the Sources page (Assets.xcassets/Kubai).
     var icon: String {
         switch self {
+        case .channels: "k-radio-tower-coral"
         case .lx: "k-music-pink"
         case .extensions: "k-package-purple"
         case .spiders: "k-playlist-indigo"
@@ -293,6 +296,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     }
     var tint: Color {
         switch self {
+        case .channels: .orange
         case .lx: .pink
         case .extensions: .purple
         case .spiders: .indigo
@@ -303,6 +307,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// One line under the page's title: what this kind of source does.
     var subtitle: String {
         switch self {
+        case .channels: L10n.text("Music services the recommended subscription uses to find a song's audio.")
         case .lx: L10n.text("Scripts that find a song's audio when the channels can't.")
         case .extensions: L10n.text("Scripts with their own charts, playlists and search.")
         case .spiders: L10n.text("Sources from your subscriptions, used for music.")
@@ -313,6 +318,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// The page's symbol on Apple TV.
     var symbol: String {
         switch self {
+        case .channels: "antenna.radiowaves.left.and.right"
         case .lx: "music.note"
         case .extensions: "puzzlepiece.extension.fill"
         case .spiders: "ant.fill"
@@ -329,6 +335,7 @@ struct MusicSourcesPage: View {
     var body: some View {
         SettingsPage(title: kind.title, symbol: kind.symbol, subtitle: kind.subtitle, glassCards: true) {
             switch kind {
+            case .channels: MusicChannelsSection()
             #if os(tvOS)
             case .lx: MusicLXSourcesSection()
             case .extensions: MusicExtensionsSection()

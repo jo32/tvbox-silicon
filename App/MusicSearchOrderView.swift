@@ -62,7 +62,7 @@ import TVCore
             return MusicAudioSources.kind(.spider) + (names.isEmpty ? "" : " · " + names)
         case .provider(let provider):
             if CloudMusic.current?.channel(provider)?.keyLabel != nil, music.preferences.key(provider).isEmpty {
-                return L10n.text("Needs a key in Music Settings")
+                return L10n.text("Needs a key")
             }
             return MusicAudioSources.kind(provider)
         case .lx:

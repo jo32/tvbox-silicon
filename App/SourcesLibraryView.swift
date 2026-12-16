@@ -750,7 +750,7 @@ struct SourcesLibraryView: View {
     /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
         let _ = store.sourceKindsRevision
-        let count = store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
+        let count = (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
         return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MusicSourceKind.shown) { kind in
@@ -768,6 +768,9 @@ struct SourcesLibraryView: View {
     private func musicValue(_ kind: MusicSourceKind) -> String? {
         let own = MusicOwnModel.shared
         switch kind {
+        case .channels:
+            let channels = CloudMusic.current?.channels ?? []
+            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { !store.music.preferences.disabled.contains($0.id) }.count)
         case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
         case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
         case .spiders:

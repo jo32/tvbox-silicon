@@ -854,6 +854,14 @@
 "Back 15 Seconds" = "15 秒戻る";
 "Forward 15 Seconds" = "15 秒進む";
 "Audio Source" = "音源";
+"Music services the recommended subscription uses to find a song's audio." = "おすすめの登録先が曲の音声を探すのに使う音楽サービスです。";
+"No Recommended Channels Yet" = "おすすめの音源はまだありません";
+"These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "これらの音源はおすすめのソースの登録に含まれています。配信ソースで追加すると、音楽を再生できます。";
+"Needs a key" = "キーが必要です";
+"Use This Channel" = "この音源を使う";
+"Key" = "キー";
+"Show in Sources" = "配信ソースで表示";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio in the search order (Music Settings › Search Order), for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "LX Music のカスタムソース用のスクリプトです。QQ Music、NetEase Cloud Music、Kuwo、Migu の曲について、検索の順番（ミュージック設定 › 検索の順番）どおりに音声を問い合わせます。映匣には付属しません。信頼できるソースだけを追加してください。";
 "Tried in This Order" = "この順に試します";
 "Done Editing" = "編集を終了";
 "Recommended Channels" = "おすすめの音源";
@@ -871,7 +879,6 @@
 "Finding audio…" = "音源を探しています…";
 "Choose another source below." = "下からほかの音源を選んでください。";
 "None of the sources could play this song." = "どの音源でもこの曲を再生できませんでした。";
-"Needs a key in Music Settings" = "ミュージック設定でキーの入力が必要です";
 "Search Order" = "検索の順番";
 "Sources are tried from the top. Changes apply from the next song." = "音源は上から順に試されます。変更は次の曲から反映されます。";
 "Reset to Recommended Order" = "おすすめの順番に戻す";
@@ -1527,7 +1534,6 @@
 "This file is not an LX Music source." = "このファイルは LX Music のカスタムソースではありません。";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "このソースは映匣が検索するカタログ（QQ Music、NetEase Cloud Music、Kuwo、Migu）のどれにも対応していません。";
 "The LX Music source did not start: %@" = "LX Music ソースを開始できませんでした: %@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "LX Music のカスタムソース用のスクリプトです。QQ Music、NetEase Cloud Music、Kuwo、Migu の曲について、ミュージック設定のチャンネルのあとで音声を問い合わせます。映匣には付属しません。信頼できるソースだけを追加してください。";
 "Added “%@”." = "「%@」を追加しました。";
 "Remove “%@”" = "「%@」を削除";
 "Add from Address" = "アドレスから追加";

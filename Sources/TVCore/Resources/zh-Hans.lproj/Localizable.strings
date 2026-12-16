@@ -854,6 +854,14 @@
 "Back 15 Seconds" = "后退 15 秒";
 "Forward 15 Seconds" = "前进 15 秒";
 "Audio Source" = "音源";
+"Music services the recommended subscription uses to find a song's audio." = "推荐订阅用来查找歌曲音频的音乐服务。";
+"No Recommended Channels Yet" = "暂无推荐音源";
+"These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "这些音源来自推荐订阅。在“点播源”中添加推荐订阅后即可用它们播放音乐。";
+"Needs a key" = "需要填写密钥";
+"Use This Channel" = "使用此音源";
+"Key" = "密钥";
+"Show in Sources" = "在点播源中显示";
+"Scripts made for LX Music's custom sources. They are asked for a song's audio in the search order (Music Settings › Search Order), for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "为洛雪音乐“自定义源”编写的脚本。按搜索顺序（音乐设置 › 搜索顺序）向它们获取歌曲音频，适用于 QQ 音乐、网易云音乐、酷我和咪咕的歌曲。映匣不自带任何音源，请只添加你信任的音源。";
 "Tried in This Order" = "按顺序尝试";
 "Done Editing" = "完成编辑";
 "Recommended Channels" = "推荐音源";
@@ -871,7 +879,6 @@
 "Finding audio…" = "正在查找音源…";
 "Choose another source below." = "请在下方选择其他音源。";
 "None of the sources could play this song." = "所有音源都无法播放这首歌。";
-"Needs a key in Music Settings" = "需要在音乐设置中填写密钥";
 "Search Order" = "搜索顺序";
 "Sources are tried from the top. Changes apply from the next song." = "从上往下依次尝试，下一首起生效。";
 "Reset to Recommended Order" = "恢复推荐顺序";
@@ -1530,7 +1537,6 @@
 "This file is not an LX Music source." = "这不是洛雪音乐的自定义源脚本。";
 "This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)." = "这个音源不支持映匣搜索的任何曲库（QQ 音乐、网易云音乐、酷我、咪咕）。";
 "The LX Music source did not start: %@" = "洛雪音源无法启动：%@";
-"Scripts made for LX Music's custom sources. They are asked for a song's audio after the channels in Music Settings, for QQ Music, NetEase Cloud Music, Kuwo and Migu songs. Yingxia includes none: add only sources you trust." = "为洛雪音乐“自定义源”编写的脚本。音乐设置里的通道之后才会向它们获取歌曲音频，适用于 QQ 音乐、网易云音乐、酷我和咪咕的歌曲。映匣不自带任何音源，请只添加你信任的音源。";
 "Added “%@”." = "已添加“%@”。";
 "Remove “%@”" = "移除“%@”";
 "Add from Address" = "从地址添加";
