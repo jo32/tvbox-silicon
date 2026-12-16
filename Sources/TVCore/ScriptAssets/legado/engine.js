@@ -582,14 +582,55 @@ function collect(root, test) {
 const classesOf = el => String(el.attribs?.class ?? '').split(/\s+/).filter(Boolean);
 /// Jsoup's hasClass: one of the classes, or the whole class attribute (`class.a b` finds class="a b").
 const hasClass = (el, name) => { const want = String(name).toLowerCase(); const all = String(el.attribs?.class ?? ''); return all.toLowerCase() === want || classesOf(el).some(c => c.toLowerCase() === want); };
-function cssSelect(root, selector) {
-    let sel = String(selector).trim();
-    if (!sel) return [];
-    sel = sel.replace(/:containsOwn\(/g, ':contains(').replace(/:matchesOwn\(/g, ':matches(')
+// Jsoup's selectors that CSS lacks or reads differently: `[name~=regex]` (CSS: one whole word), `[^prefix]`, `:eq(n)`,
+// `:lt(n)` and `:gt(n)` by the element's place among its siblings (jQuery: in the results), and text tests that ignore
+// case or take a regex. They reach css-select as `:jsoup-…(arguments)`, percent-encoded so that it never parses them.
+// How many elements stand before this one, counted no further than `n + 1`: chapter lists have thousands.
+const before = (el, n) => { let count = 0; for (let node = el.prev; node && count <= n; node = node.prev) if (isElement(node)) count++; return count; };
+const findsIn = (regex, text) => { const r = javaRegex(regex); return !!r && r.test(text); };
+const hasText = (text, want) => text.toLowerCase().includes(want.toLowerCase());
+const JSOUP = {
+    eq: (el, n) => before(el, +n) === +n, lt: (el, n) => before(el, +n) < +n, gt: (el, n) => before(el, +n) > +n,
+    contains: (el, text) => hasText(XPath.jsoupText(el), text), containsown: (el, text) => hasText(XPath.ownText(el), text),
+    matches: (el, regex) => findsIn(regex, XPath.jsoupText(el)), matchesown: (el, regex) => findsIn(regex, XPath.ownText(el)),
+    attribute: (el, name, regex) => Object.entries(el.attribs ?? {}).some(([key, value]) => key.toLowerCase() === name.toLowerCase() && findsIn(regex, String(value))),
+    prefix: (el, text) => Object.keys(el.attribs ?? {}).some(key => key.toLowerCase().startsWith(text.toLowerCase())),
+};
+const $S = cheerio.load('', { pseudos: Object.fromEntries(Object.entries(JSOUP).map(([name, test]) => ['jsoup-' + name, (el, values) => test(el, ...values.split(',').map(decodeURIComponent))])) });
+const jsoupPseudo = (name, ...values) => `:jsoup-${name}(${values.map(value => encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16))).join(',')})`;
+const cssCache = new Map();
+function cssFromJsoup(selector) {
+    if (cssCache.has(selector)) return cssCache.get(selector);
+    let out = '', i = 0;
+    while (i < selector.length) {
+        const c = selector[i];
+        if (c === '\\') { out += selector.slice(i, i += 2); continue; }
+        const pseudo = c === ':' && /^:(eq|lt|gt|contains|containsOwn|matches|matchesOwn)\(/i.exec(selector.slice(i, i + 14));
+        const open = pseudo ? i + pseudo[0].length - 1 : i, end = pseudo || c === '[' ? balanced(selector, open, selector[open], pseudo ? ')' : ']') : -1;
+        if (end < 0) { out += c; i++; continue; }
+        const inner = selector.slice(open + 1, end - 1), name = pseudo ? pseudo[1].toLowerCase() : '';
+        i = end;
+        if (pseudo) {
+            const place = /^(eq|lt|gt)$/.test(name);
+            out += place && !/^\s*\d+\s*$/.test(inner) ? pseudo[0] + inner + ')' : jsoupPseudo(name, name.startsWith('contains') ? inner.trim().replace(/\\(.)/g, '$1') : inner.trim());
+            continue;
+        }
+        const [, attribute, op, value] = /^\s*([^\s~|^$*!=]+)\s*([~|^$*!]?=)\s*([\s\S]*?)\s*$/.exec(inner) ?? [];
+        const quoted = /^(["'])[\s\S]*\1$/.test(value ?? '');
+        if (/^\s*\^[^=]+$/.test(inner)) out += jsoupPseudo('prefix', inner.trim().slice(1));
+        else if (op === '~=') out += jsoupPseudo('attribute', attribute, quoted ? value.slice(1, -1) : value);
         // Jsoup takes unquoted attribute values with spaces: div[class=a b].
-        .replace(/\[\s*([\w-]+)\s*([~|^$*]?=)\s*([^\]"']*?)\s*\]/g, (all, name, op, value) => /^[\w-]+$/.test(value) ? all : `[${name}${op}${JSON.stringify(value)}]`);
+        else out += !op || quoted || /^[\w-]+$/.test(value) ? `[${inner}]` : `[${attribute}${op}${JSON.stringify(value)}]`;
+    }
+    cssCache.set(selector, out);
+    if (cssCache.size > 500) cssCache.delete(cssCache.keys().next().value);
+    return out;
+}
+function cssSelect(root, selector) {
+    const sel = cssFromJsoup(String(selector).trim());
+    if (!sel) return [];
     try {
-        const $r = $E(root);
+        const $r = $S(root);
         const found = $r.find(sel).toArray();
         if (isElement(root)) { try { if ($r.is(sel)) found.unshift(root); } catch { } }
         return found;
