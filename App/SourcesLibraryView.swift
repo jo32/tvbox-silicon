@@ -266,19 +266,6 @@ struct SourcesLibraryView: View {
         }
         .cloudSignIn($signingIn, done: reload)
         .driveTVSignIn($tvSignIn) { tvRevision += 1 }
-        .confirmationDialog(L10n.text("Sign Out of %@", tvSigningOut.map(DriveTVSignIn.row) ?? ""),
-                            isPresented: Binding(get: { tvSigningOut != nil }, set: { if !$0 { tvSigningOut = nil } }),
-                            titleVisibility: .visible, presenting: tvSigningOut) { service in
-            Button(L10n.text("Sign Out"), role: .destructive) { try? QuarkTV.signOut(service); tvRevision += 1 }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
-        .confirmationDialog(L10n.text("Sign Out of %@", signingOut?.name ?? ""),
-                            isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }),
-                            titleVisibility: .visible, presenting: signingOut) { provider in
-            Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
-            Button(L10n.text("Sign In Again")) { signingIn = provider }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
         .filesModal(item: $editingServer) { AListServerForm(server: $0, saved: reload) }
         .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removingServer?.name ?? ""),
                             isPresented: Binding(get: { removingServer != nil }, set: { if !$0 { removingServer = nil } }),
@@ -605,6 +592,14 @@ struct SourcesLibraryView: View {
                         }
                     }
                     .accessibilityIdentifier("sources.drive." + provider.rawValue)
+                    // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
+                    .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
+                                        isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
+                                        titleVisibility: .visible) {
+                        Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
+                        Button(L10n.text("Sign In Again")) { signingIn = provider }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    }
                 }
                 ForEach(servers) { server in
                     let drive = CloudFilesDrive.alist(server)
@@ -672,6 +667,12 @@ struct SourcesLibraryView: View {
                             }
                         }
                         .accessibilityIdentifier("sources.driveTV." + service.rawValue)
+                        .confirmationDialog(L10n.text("Sign Out of %@", DriveTVSignIn.row(service)),
+                                            isPresented: Binding(get: { tvSigningOut == service }, set: { if !$0 { tvSigningOut = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Sign Out"), role: .destructive) { try? QuarkTV.signOut(service); tvRevision += 1 }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
                     }
                 }
                 Text(L10n.text(DriveTVSignIn.footer)).font(LibraryFont.footnote).foregroundStyle(.secondary)
