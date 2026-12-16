@@ -3146,6 +3146,8 @@ private struct DesktopPlaybackView: View {
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
+    /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
+    @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var showsEpisodes = false
     /// Subtitle & Sound Sync (`SyncPanel`), over the picture at the top.
     @State private var showsSync = false
@@ -3370,6 +3372,7 @@ private struct DesktopPlaybackView: View {
         }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).environment(store) }
+        .driveTVSignIn($tvSignIn) {}
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
         .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
@@ -3656,14 +3659,14 @@ private struct DesktopPlaybackView: View {
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
                            fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
-                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot)
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
                            fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
-                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot,
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
     }
@@ -3731,6 +3734,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
     @Binding var subtitleSlot: ExternalSubtitles.Slot
+    @Binding var tvSignIn: CloudDriveQRLogin.Drive?
     var asContextMenu = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
@@ -3795,6 +3799,12 @@ private struct DesktopOptionsMenu: View, Equatable {
         // The source's qualities (原画, 代理…, #2371) and the stream's own.
         if PlayerQualityItems.offered(channel, session) {
             Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
+        }
+        // A Quark or UC file playing as the drive's compressed copy: its TV sign-in plays the original.
+        if session.playsDriveCopy, let drive = DriveTVSignIn.offered(for: channel) {
+            Section(L10n.text("Playing a compressed copy")) {
+                Button { tvSignIn = drive } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
+            }
         }
         // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
         // Chinese tracks all read "中文" (#2204).

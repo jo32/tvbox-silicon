@@ -46,6 +46,8 @@ struct MobilePlayerView: View {
     @State private var importsSubtitleFile = false
     @State private var asksSubtitleAddress = false
     @State private var searchesSubtitles = false
+    /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
+    @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
     @State private var nowPlaying = VideoNowPlaying()
     /// Save Frame in the options (#1342).
@@ -528,6 +530,7 @@ struct MobilePlayerView: View {
                 .presentationBackgroundInteraction(.enabled)
                 .presentationBackground(.clear)
         }
+        .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
         .onChange(of: presentationOpen) { _, open in hold(open) }
     }
@@ -546,7 +549,7 @@ struct MobilePlayerView: View {
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
         showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
-            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
+            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil
     }
 
     private func keyboardAction(_ action: PlaybackKeyboard.Action) {
@@ -1511,6 +1514,13 @@ struct MobilePlayerView: View {
                     } icon: { Image(systemName: "sparkles.tv") }
                 }
                 .accessibilityIdentifier("player.qualityOptions")
+            }
+            // A Quark or UC file playing as the drive's compressed copy: its TV sign-in plays the original.
+            if session.playsDriveCopy, let drive = DriveTVSignIn.offered(for: channel) {
+                Section(L10n.text("Playing a compressed copy")) {
+                    Button { tvSignIn = drive } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
+                        .accessibilityIdentifier("player.tvSignIn")
+                }
             }
             if pictureSwitches {
                 Section(L10n.text("Picture")) {

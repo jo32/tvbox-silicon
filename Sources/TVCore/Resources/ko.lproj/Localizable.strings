@@ -4268,3 +4268,12 @@
 "Transcoded copy, not the original" = "클라우드 변환본(원본 아님)";
 "Transcoded copy · original refused (%@)" = "클라우드 변환본 · 원본 거부됨(%@)";
 "Transcoded copy · original refused" = "클라우드 변환본 · 원본 거부됨";
+"Original Quality (Quark TV Sign-In)" = "원본 화질(Quark TV 로그인)";
+"Original Quality (UC TV Sign-In)" = "원본 화질(UC TV 로그인)";
+"Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "Yingxia가 드라이브의 TV 앱으로 로그인합니다. 무료 계정도 원본 파일을 재생할 수 있습니다.";
+"Original Quality" = "원본 화질";
+"Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service." = "Quark와 UC 무료 계정은 웹 로그인으로는 큰 동영상의 압축본만 재생할 수 있습니다(낮은 해상도, HDR·추가 오디오 트랙·자막 없음). 드라이브의 TV 앱으로도 로그인하면 클라우드 파일에서 원본 파일을 재생합니다. 이 로그인은 TV 앱 제휴 서비스를 거칩니다.";
+"Playing a compressed copy" = "압축본 재생 중";
+"Play Original Quality…" = "원본 화질로 재생…";
+"Quark TV Sign-In" = "Quark TV 로그인";
+"UC TV Sign-In" = "UC TV 로그인";
