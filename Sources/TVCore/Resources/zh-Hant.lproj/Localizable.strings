@@ -4259,3 +4259,12 @@
 "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "音樂頁顯示所選音樂源的排行榜和歌單。搜尋仍會查找你的所有音樂源。";
 "No Lists" = "沒有排行榜";
 "This source has no charts or playlists to show. Search it for songs, or try again." = "這個音樂源沒有可顯示的排行榜或歌單。可以搜尋歌曲，或再試一次。";
+
+/* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
+"download size limit" = "下載大小限制";
+"%@ plays its transcoded copy, not the original file." = "正在播放%@的雲端轉碼版本，不是原畫。";
+"%@ only gave its transcoded copy: it refused the original (%@)." = "%@只提供了雲端轉碼版本：原畫被拒絕（%@）。";
+"%@ only gave its transcoded copy: it refused the original." = "%@只提供了雲端轉碼版本：原畫被拒絕。";
+"Transcoded copy, not the original" = "雲端轉碼版本，不是原畫";
+"Transcoded copy · original refused (%@)" = "雲端轉碼版本 · 原畫被拒絕（%@）";
+"Transcoded copy · original refused" = "雲端轉碼版本 · 原畫被拒絕";

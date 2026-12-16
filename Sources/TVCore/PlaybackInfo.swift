@@ -39,10 +39,12 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// The size in bytes of the file the video plays from (#3636), where the app knows it: a file here, a drive's
     /// file, a web server's single file. A stream (HLS) has none.
     public var fileSize: Int64?
+    /// What plays when it isn't the file: a drive's transcoded copy (`CloudStreams.DriveCopy.summary`).
+    public var driveCopy: String?
 
     public init() {}
 
-    public var isEmpty: Bool { video == nil && audio == nil && network() == nil && file() == nil }
+    public var isEmpty: Bool { video == nil && audio == nil && network() == nil && file() == nil && driveCopy == nil }
 
     /// "HEVC · 3840×2160 · 23.98 fps · HDR10"
     public var video: String? {

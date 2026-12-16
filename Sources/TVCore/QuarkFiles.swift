@@ -66,20 +66,22 @@ actor QuarkFiles {
     /// copy, which is smaller and lower in quality. That copy also stands in for a video the drive won't hand
     /// over as it is: free accounts may not download large files ("download file size limit"), but may play it.
     func stream(_ id: String, name: String) async throws -> URL {
+        var copy = CloudStreams.DriveCopy(drive: self.name, refused: false)
         if CloudFile.playsOriginal(name) {
             do {
                 let source = try await original(id, name: name)
                 return CloudStreams.register(source) { [self] in try? await original(id, name: name) }
             } catch TVError.unsupported(let reason) where CloudFile.kind(of: name) == .video {
                 Diagnostics.shared.record(.info, "files", "\(service) original refused, using the transcoded copy: \(reason)")
+                copy = CloudStreams.DriveCopy(drive: self.name, refusal: reason)
             }
         }
         guard CloudFile.kind(of: name) == .video else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
-        let copy = try await transcoded(id, name: name)
-        Diagnostics.shared.record(.info, "files", "\(service) transcoded copy \(copy.source.length) bytes playlist=\(copy.playlist)")
+        let transcode = try await transcoded(id, name: name)
+        Diagnostics.shared.record(.info, "files", "\(service) transcoded copy \(transcode.source.length) bytes playlist=\(transcode.playlist)")
         // Most transcoded copies are HLS (`format: m3u8`): a playlist of segments, not the bytes of one file.
-        if copy.playlist { return CloudStreams.markCopy(CloudStreams.registerPlaylist(copy.source.url, headers: copy.source.headers)) }
-        return CloudStreams.markCopy(CloudStreams.register(copy.source) { [self] in try? await transcoded(id, name: name).source })
+        if transcode.playlist { return CloudStreams.markCopy(CloudStreams.registerPlaylist(transcode.source.url, headers: transcode.source.headers), copy) }
+        return CloudStreams.markCopy(CloudStreams.register(transcode.source) { [self] in try? await transcoded(id, name: name).source }, copy)
     }
 
     func original(_ id: String, name: String) async throws -> CloudStreams.Source {

@@ -4259,3 +4259,12 @@
 "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources.";
 "No Lists" = "No Lists";
 "This source has no charts or playlists to show. Search it for songs, or try again." = "This source has no charts or playlists to show. Search it for songs, or try again.";
+
+/* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
+"download size limit" = "download size limit";
+"%@ plays its transcoded copy, not the original file." = "%@ plays its transcoded copy, not the original file.";
+"%@ only gave its transcoded copy: it refused the original (%@)." = "%@ only gave its transcoded copy: it refused the original (%@).";
+"%@ only gave its transcoded copy: it refused the original." = "%@ only gave its transcoded copy: it refused the original.";
+"Transcoded copy, not the original" = "Transcoded copy, not the original";
+"Transcoded copy · original refused (%@)" = "Transcoded copy · original refused (%@)";
+"Transcoded copy · original refused" = "Transcoded copy · original refused";

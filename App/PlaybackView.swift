@@ -460,6 +460,7 @@ import CoreAudio
     private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
+        noticeDriveCopy()
         releaseSound()
         countPlay(.started)
         // How long the viewer waited, and from where it plays: a slow resume shows up in a report (#1455). Whether a frame
@@ -721,6 +722,23 @@ import CoreAudio
     #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
+    /// That copy, with why the drive didn't hand over the file.
+    var driveCopy: CloudStreams.DriveCopy? { automatic.flatMap(CloudStreams.driveCopy) }
+    /// What the drive gave instead of the file, said once as the copy's picture first shows (`DriveCopyNotice`): a
+    /// transcode loses what the file had (Dolby Vision, HDR, its other tracks), and the player can't tell that otherwise.
+    private(set) var driveCopyNotice: String?
+    @ObservationIgnored private var driveCopyNoticed: URL?
+    private func noticeDriveCopy() {
+        guard let url = automatic, url != driveCopyNoticed, let copy = CloudStreams.driveCopy(url) else { return }
+        driveCopyNoticed = url
+        let notice = copy.notice
+        driveCopyNotice = notice
+        Diagnostics.shared.record(.info, "player", "drive copy refused=\(copy.refused) reason=\(copy.reason != nil)")
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if self?.driveCopyNotice == notice { self?.driveCopyNotice = nil }
+        }
+    }
     /// The live room playing (at the quality chosen), when it opens again with a fresh address (`LiveReopen`), and
     /// when its stream last became ready.
     private var liveRoom: Channel?
@@ -5163,6 +5181,7 @@ extension PlaybackSession {
             self.loading = false; self.buffering = false
             guard !self.showsPicture else { return }
             self.showsPicture = true
+            self.noticeDriveCopy()
             self.releaseSound()
             self.countPlay(.started)
             let waited = Date().timeIntervalSince(self.openedAt)
