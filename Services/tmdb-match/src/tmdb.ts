@@ -36,7 +36,8 @@ export class TMDB {
     this.api = api;
   }
 
-  get(path: string, params: Record<string, string | number | undefined> = {}, signal?: AbortSignal): Promise<any> {
+  // `seconds`: how long the data center keeps TMDB's answer (a day unless asked otherwise).
+  get(path: string, params: Record<string, string | number | undefined> = {}, signal?: AbortSignal, seconds = CACHE_SECONDS): Promise<any> {
     const query = Object.entries(params)
       .filter(([, value]) => value !== undefined && value !== "")
       .sort(([a], [b]) => a.localeCompare(b))
@@ -45,13 +46,13 @@ export class TMDB {
     const url = `${this.api}${path}${query ? "?" + query : ""}`;
     let request = this.pending.get(url);
     if (!request) {
-      request = this.load(url, signal).finally(() => this.pending.delete(url));
+      request = this.load(url, signal, seconds).finally(() => this.pending.delete(url));
       this.pending.set(url, request);
     }
     return request;
   }
 
-  private async load(url: string, signal?: AbortSignal): Promise<any> {
+  private async load(url: string, signal?: AbortSignal, seconds = CACHE_SECONDS): Promise<any> {
     const key = new Request(url);
     const cached = await this.cache?.match(key).catch(() => undefined);
     if (cached) return cached.json();
@@ -73,7 +74,7 @@ export class TMDB {
       if (!response.ok) throw new UpstreamError(`TMDB ${response.status}`, response.status);
       const body = await response.text();
       await this.cache
-        ?.put(key, new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${CACHE_SECONDS}` } }))
+        ?.put(key, new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${seconds}` } }))
         .catch(() => undefined);
       return JSON.parse(body);
     }

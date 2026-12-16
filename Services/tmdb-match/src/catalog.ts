@@ -1,6 +1,9 @@
 // Public, bounded catalog lists for the app's Discover tab. Credentials stay in the Worker.
 import { image, type MediaType, type TMDB, yearOf } from "./tmdb.ts";
 
+/** Seconds the data center keeps TMDB's answer for a catalog list (details and the rest: a day). */
+export const LIST_SECONDS = 30 * 60;
+
 export const catalogFeeds = {
   trending: { path: "/trending/all/week" },
   movies: { path: "/movie/popular", type: "movie" },
@@ -66,7 +69,8 @@ export function catalogItems(body: any, fallbackType?: MediaType) {
 
 export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, page: number) {
   const source: { path: string; type?: MediaType; params?: Record<string, string | number> } = catalogFeeds[feed];
-  const body = await tmdb.get(source.path, { ...source.params, language, page, include_adult: "false" });
+  // Lists move during the day: TMDB is asked again after 30 minutes (src/answers.ts keeps the answer as long).
+  const body = await tmdb.get(source.path, { ...source.params, language, page, include_adult: "false" }, undefined, LIST_SECONDS);
   return {
     items: catalogItems(body, source.type),
     page,
