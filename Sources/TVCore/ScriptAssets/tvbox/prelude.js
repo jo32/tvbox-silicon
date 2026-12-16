@@ -360,6 +360,12 @@ globalThis.__tvbox = {
         drives = takeCookies(given);
         return withDriveReport(await this.answer(params));
     },
+    // For the music extension prelude, which runs after this one in the same runtime: each call brings
+    // its drives the same way, `$fetch` sends the viewer's cookies like `req` does, and the answer
+    // reports what `ENV` was asked for.
+    drives(given) { drives = takeCookies(given); },
+    cookies(address, headers) { return withSiteCookies(address, { ...headers }); },
+    report(answer) { return withDriveReport(answer); },
     async answer(params) {
         try {
             lastFailure = undefined;
