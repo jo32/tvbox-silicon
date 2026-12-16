@@ -7,6 +7,11 @@ import TVCore
 /// page opens on the kept lists at once and asks for new ones in the background, which replace them as they arrive. A
 /// list that fails to load keeps the copy on screen. Pulling the page down or ↻ always asks again.
 @MainActor @Observable private final class DiscoverModel {
+    /// One for the app's life, read from disk as the app opens (`DiscoverPreload`): the page is built again whenever it
+    /// comes back (the Mac's sidebar, another profile) and the first time its tab is picked, and a model of its own had
+    /// nothing to show on that first frame. The page's static shelves (Browse by Genre) drew alone at the top, then the
+    /// hero and the shelves arrived a moment later and pushed them down the screen.
+    static let shared = DiscoverModel()
     private(set) var pages: [TMDBCatalog.Feed: TMDBCatalog.Page] = [:]
     private(set) var failures = Set<TMDBCatalog.Feed>()
     private(set) var collections: TMDBCatalog.Collections?
@@ -56,6 +61,15 @@ import TVCore
     /// The kept lists, read off the main thread and shown together, before anything is asked for.
     func restore() async {
         guard !restored else { return }
+        // The app's opening read and the page's own ask for the same lists: one read, both wait for it.
+        if let restoring { return await restoring.value }
+        let task = Task { await read() }
+        restoring = task
+        await task.value
+    }
+    private var restoring: Task<Void, Never>?
+
+    private func read() async {
         let language = language
         let feeds = Self.feeds
         let kept = await Task.detached(priority: .userInitiated) { Kept.read(language, feeds: feeds) }.value
@@ -164,7 +178,7 @@ import TVCore
             // The app's language changed: the lists on show are in the old one.
             language = TMDBMatch.language
             pages = [:]; collections = nil; calendar = [:]; douban = [:]; popular = []; commented = []
-            featuredAnswered = false; restored = false
+            featuredAnswered = false; restored = false; restoring = nil
         }
         loading = true
         defer { loading = false; loaded = true }
@@ -254,12 +268,18 @@ import TVCore
     }
 }
 
+/// Reads Discover's kept lists from disk as the app opens, so the page has them on its first frame however it is first
+/// opened (its tab, the sidebar, a heading's link). Nothing is asked of the network here: the page does that once shown.
+enum DiscoverPreload {
+    @MainActor static func start() { Task { await DiscoverModel.shared.restore() } }
+}
+
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var systemScheme
-    @State private var model = DiscoverModel()
+    @State private var model = DiscoverModel.shared
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -329,55 +349,59 @@ struct DiscoverView: View {
                     let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
                     let heroFirst = sections.first == .hero
                     VStack(alignment: .leading, spacing: 30) {
-                        // Not before the kept lists were read (a moment): the spinner would flash over them.
-                        if waiting, model.restored {
-                            ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
-                        }
-                        // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
-                        // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
-                        if heroFirst { sectionView(.hero, width: proxy.size.width) }
-                        DiscoverRows {
-                            ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
-                                sectionView(section, width: proxy.size.width)
+                        // Nothing before the kept lists were read (a moment, only when the app opens on this page): the
+                        // spinner would flash over them, and the shelves that need no list (Browse by Genre) came first
+                        // and were pushed down the screen when the hero and the other shelves arrived.
+                        if model.restored {
+                            if waiting {
+                                ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                             }
-                            if !model.failures.isEmpty || model.collectionsFailed {
-                                Button { Task { await model.load() } } label: {
-                                    Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                        #if !os(tvOS)
-                                        .font(.subheadline).frame(maxWidth: .infinity).padding()
-                                        #endif
+                            // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
+                            // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
+                            if heroFirst { sectionView(.hero, width: proxy.size.width) }
+                            DiscoverRows {
+                                ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
+                                    sectionView(section, width: proxy.size.width)
                                 }
-                                #if os(tvOS)
-                                .controlButton().frame(maxWidth: .infinity)
-                                #else
-                                .buttonStyle(.plain)
-                                #endif
-                                .accessibilityIdentifier("discover.retry")
-                            }
-                            if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
-                                EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
-                                             // The failure row above already offers a retry.
-                                             action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
-                            }
-                            if !waiting {
-                                Button { editing = true } label: {
-                                    Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                        #if !os(tvOS)
-                                        .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                        #endif
+                                if !model.failures.isEmpty || model.collectionsFailed {
+                                    Button { Task { await model.load() } } label: {
+                                        Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                                            #if !os(tvOS)
+                                            .font(.subheadline).frame(maxWidth: .infinity).padding()
+                                            #endif
+                                    }
+                                    #if os(tvOS)
+                                    .controlButton().frame(maxWidth: .infinity)
+                                    #else
+                                    .buttonStyle(.plain)
+                                    #endif
+                                    .accessibilityIdentifier("discover.retry")
                                 }
-                                // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                                #if os(tvOS)
-                                .controlButton()
-                                #else
-                                .buttonStyle(.plain)
-                                #endif
-                                .frame(maxWidth: .infinity).padding(.top, 10)
-                                HStack(spacing: 8) {
-                                    TMDBBadge()
-                                    Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                        .font(.caption2).foregroundStyle(.secondary)
-                                }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                                if !model.loading, model.loaded, model.pages.values.allSatisfy({ $0.items.isEmpty }) {
+                                    EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
+                                                 // The failure row above already offers a retry.
+                                                 action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
+                                }
+                                if !waiting {
+                                    Button { editing = true } label: {
+                                        Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
+                                            #if !os(tvOS)
+                                            .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
+                                            #endif
+                                    }
+                                    // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
+                                    #if os(tvOS)
+                                    .controlButton()
+                                    #else
+                                    .buttonStyle(.plain)
+                                    #endif
+                                    .frame(maxWidth: .infinity).padding(.top, 10)
+                                    HStack(spacing: 8) {
+                                        TMDBBadge()
+                                        Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
+                                }
                             }
                         }
                     }
