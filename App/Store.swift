@@ -1487,7 +1487,7 @@ import TVCore
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
                       search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
-                      watchNow: watchNowLayout, folders: sourceFolders)
+                      watchNow: watchNowLayout, folders: sourceFolders, pinnedTabs: pinnedTabs, tabLayout: tabLayout)
     }
 
     /// Another profile's library, from what it saved.
