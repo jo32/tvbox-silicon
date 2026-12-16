@@ -855,6 +855,11 @@
 "Back 15 Seconds" = "Back 15 Seconds";
 "Forward 15 Seconds" = "Forward 15 Seconds";
 "Audio Source" = "Audio Source";
+"Order of Use" = "Order of Use";
+"Tried from the top. Drag ≡ to change the order." = "Tried from the top. Drag ≡ to change the order.";
+"Opens its page." = "Opens its page.";
+"Stays off until a key is entered." = "Stays off until a key is entered.";
+"Up to %lld requests every 5 minutes." = "Up to %lld requests every 5 minutes.";
 "Music services the recommended subscription uses to find a song's audio." = "Music services the recommended subscription uses to find a song's audio.";
 "No Recommended Channels Yet" = "No Recommended Channels Yet";
 "These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "These channels come with the recommended sources subscription. Add it in Sources to play music through them.";

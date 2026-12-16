@@ -69,6 +69,14 @@ struct MusicSearchOrderTests {
         #expect(MusicSearchOrder.moved(items, from: [9], to: 0).providers == [.migu, .lx, .vkeys, .spider])
     }
 
+    @Test func reorderingTheChannelsKeepsTheOthersInPlace() {
+        let all: [MusicProviderID] = [.migu, .lx, .vkeys, .spider, .hyw]
+        // The channels page moved HYW to the top: the channels swap among their own places.
+        #expect(MusicSearchOrder.reordered(all, subset: [.hyw, .migu, .vkeys]) == [.hyw, .lx, .migu, .spider, .vkeys])
+        // A channel the order doesn't hold is ignored.
+        #expect(MusicSearchOrder.reordered(all, subset: [.vkeys, .gone, .migu, .hyw]) == [.vkeys, .lx, .migu, .spider, .hyw])
+    }
+
     @Test func noLXSourcesLeavesTheBlockOut() {
         #expect(MusicSearchOrder.items(providers: [.migu, .lx, .spider], lx: []) == [.provider(.migu), .provider(.spider)])
     }

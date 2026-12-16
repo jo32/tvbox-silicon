@@ -333,6 +333,14 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
 struct MusicSourcesPage: View {
     let kind: MusicSourceKind
     var body: some View {
+        page
+            #if os(iOS)
+            // Recommended Channels is a reorderable list: in edit mode its rows show the grab handle (`MusicOrderSection`).
+            .environment(\.editMode, kind == .channels ? .constant(.active) : nil)
+            #endif
+    }
+
+    private var page: some View {
         SettingsPage(title: kind.title, symbol: kind.symbol, subtitle: kind.subtitle, glassCards: true) {
             switch kind {
             case .channels: MusicChannelsSection()

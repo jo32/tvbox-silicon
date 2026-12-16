@@ -854,6 +854,11 @@
 "Back 15 Seconds" = "后退 15 秒";
 "Forward 15 Seconds" = "前进 15 秒";
 "Audio Source" = "音源";
+"Order of Use" = "使用顺序";
+"Tried from the top. Drag ≡ to change the order." = "从上往下依次尝试，拖动 ≡ 调整顺序。";
+"Opens its page." = "打开它的页面。";
+"Stays off until a key is entered." = "填写密钥后才会使用。";
+"Up to %lld requests every 5 minutes." = "每 5 分钟最多 %lld 次请求。";
 "Music services the recommended subscription uses to find a song's audio." = "推荐订阅用来查找歌曲音频的音乐服务。";
 "No Recommended Channels Yet" = "暂无推荐音源";
 "These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "这些音源来自推荐订阅。在“点播源”中添加推荐订阅后即可用它们播放音乐。";

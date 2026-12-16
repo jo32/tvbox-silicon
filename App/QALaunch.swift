@@ -789,6 +789,9 @@ enum QALaunch {
             case "music-sources":
                 if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
             #if !os(tvOS)
+            // `-qaPage music-channel:<id>`: a recommended channel's page.
+            case "music-channel":
+                if let channel = parts.dropFirst().first.flatMap({ CloudMusic.current?.channel(MusicProviderID(rawValue: $0)) }) { MusicChannelDetail(channel: channel) }
             // `-qaPage music-lx-detail`: the first LX Music source's own page.
             case "music-lx-detail":
                 if let first = LXSourceLibrary.shared.sources.first { MusicLXSourceDetail(model: MusicLXSourcesModel(), id: first.id) }

@@ -854,6 +854,11 @@
 "Back 15 Seconds" = "倒退 15 秒";
 "Forward 15 Seconds" = "快轉 15 秒";
 "Audio Source" = "音源";
+"Order of Use" = "使用順序";
+"Tried from the top. Drag ≡ to change the order." = "從上往下依序嘗試，拖動 ≡ 調整順序。";
+"Opens its page." = "打開它的頁面。";
+"Stays off until a key is entered." = "填寫金鑰後才會使用。";
+"Up to %lld requests every 5 minutes." = "每 5 分鐘最多 %lld 次請求。";
 "Music services the recommended subscription uses to find a song's audio." = "推薦訂閱用來尋找歌曲音訊的音樂服務。";
 "No Recommended Channels Yet" = "暫無推薦音源";
 "These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "這些音源來自推薦訂閱。在「隨選來源」中加入推薦訂閱後即可用它們播放音樂。";

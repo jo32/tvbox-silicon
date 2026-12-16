@@ -855,6 +855,11 @@
 "Back 15 Seconds" = "15초 뒤로";
 "Forward 15 Seconds" = "15초 앞으로";
 "Audio Source" = "음원";
+"Order of Use" = "사용 순서";
+"Tried from the top. Drag ≡ to change the order." = "위에서부터 차례로 시도합니다. ≡를 끌어 순서를 바꾸세요.";
+"Opens its page." = "페이지를 엽니다.";
+"Stays off until a key is entered." = "키를 입력해야 사용됩니다.";
+"Up to %lld requests every 5 minutes." = "5분마다 최대 %lld번 요청합니다.";
 "Music services the recommended subscription uses to find a song's audio." = "추천 구독이 곡의 오디오를 찾는 데 쓰는 음악 서비스입니다.";
 "No Recommended Channels Yet" = "아직 추천 음원이 없음";
 "These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "이 음원은 추천 소스 구독에 포함되어 있습니다. 소스에서 추가하면 음악을 재생할 수 있습니다.";

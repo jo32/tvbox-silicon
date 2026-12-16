@@ -77,6 +77,14 @@ public enum MusicSearchOrder {
         let lx = list.compactMap { item -> String? in if case .lx(let id) = item { id } else { nil } }
         return (providers, lx)
     }
+
+    /// The whole order after some of its sources were reordered among themselves (the Recommended Channels page shows
+    /// only the channels): they take the places they held between the others, in their new order.
+    public static func reordered(_ all: [MusicProviderID], subset: [MusicProviderID]) -> [MusicProviderID] {
+        let members = Set(subset)
+        var next = subset.filter(all.contains).makeIterator()
+        return all.map { members.contains($0) ? (next.next() ?? $0) : $0 }
+    }
 }
 
 extension MusicRoutes {

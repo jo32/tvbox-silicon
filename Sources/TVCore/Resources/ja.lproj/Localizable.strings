@@ -854,6 +854,11 @@
 "Back 15 Seconds" = "15 秒戻る";
 "Forward 15 Seconds" = "15 秒進む";
 "Audio Source" = "音源";
+"Order of Use" = "使う順番";
+"Tried from the top. Drag ≡ to change the order." = "上から順に試します。≡ をドラッグして並べ替えできます。";
+"Opens its page." = "ページを開きます。";
+"Stays off until a key is entered." = "キーを入力するまで使われません。";
+"Up to %lld requests every 5 minutes." = "5 分ごとに最大 %lld 回のリクエスト。";
 "Music services the recommended subscription uses to find a song's audio." = "おすすめの登録先が曲の音声を探すのに使う音楽サービスです。";
 "No Recommended Channels Yet" = "おすすめの音源はまだありません";
 "These channels come with the recommended sources subscription. Add it in Sources to play music through them." = "これらの音源はおすすめのソースの登録に含まれています。配信ソースで追加すると、音楽を再生できます。";
