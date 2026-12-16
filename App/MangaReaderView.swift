@@ -650,6 +650,17 @@ struct MangaVerticalReader: View {
     @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
+    /// Pages on screen now, as their rows appear and disappear: a tap turns from the topmost of them.
+    /// `model.position` is whichever page appeared last — scrolling down, the bottom one — so turning from
+    /// it skipped or repeated pages (#4458).
+    @State private var visiblePages: Set<MangaReaderModel.Position> = []
+    /// The page the last tap asked for, while the column is still on its way there: a quick second tap
+    /// turns from it, not from a top page that hasn't moved yet. Cleared once the top page catches up,
+    /// when the viewer scrolls the other way by hand, and when a jump (slider, chapter list) sets its
+    /// own target — the three ways it used to go stale (#4490).
+    @State private var turnTarget: MangaReaderModel.Position?
+    @State private var turnDirection = 1
+    @State private var lastTopVisible: MangaReaderModel.Position?
     #if os(iOS)
     @State private var zoomer = MangaZoomController()
     #endif
@@ -697,18 +708,62 @@ struct MangaVerticalReader: View {
         else { toggleChrome?() }
     }
 
-    /// Scrolls one page up (`-1`) or down (`1`), using the same target the slider and chapter jumps use so the
-    /// position is saved and prefetching follows. At a chapter's edge, opens the chapter beside it.
+    /// The topmost page on screen, or nil before any row has appeared.
+    private var topVisible: MangaReaderModel.Position? {
+        visiblePages.min { ($0.chapter, $0.page) < ($1.chapter, $1.page) }
+    }
+
+    private func pageAppeared(_ position: MangaReaderModel.Position) {
+        visiblePages.insert(position)
+        settleTurnTarget()
+    }
+
+    private func pageDisappeared(_ position: MangaReaderModel.Position) {
+        visiblePages.remove(position)
+        settleTurnTarget()
+    }
+
+    /// The tap's target is spent once the top page reaches it, or once the top page moves the other
+    /// way — a hand scroll, which the next tap must turn from, not from where the last tap aimed.
+    private func settleTurnTarget() {
+        defer { lastTopVisible = topVisible }
+        guard let target = turnTarget, let top = topVisible else { return }
+        let reached = turnDirection > 0
+            ? (top.chapter, top.page) >= (target.chapter, target.page)
+            : (top.chapter, top.page) <= (target.chapter, target.page)
+        let reversed = lastTopVisible.map { last in
+            turnDirection > 0 ? (top.chapter, top.page) < (last.chapter, last.page)
+                              : (top.chapter, top.page) > (last.chapter, last.page)
+        } ?? false
+        if reached || reversed { turnTarget = nil }
+    }
+
+    /// Scrolls one page up (`-1`) or down (`1`) from the top page on screen — or from the last tap's
+    /// target while it still leads, so quick taps advance one page each — using the same target the
+    /// slider and chapter jumps use so the position is saved and prefetching follows. At a chapter's
+    /// edge, the loaded chapter beside it, else opens that chapter.
     private func turn(_ direction: Int) {
-        let pages = model.currentPages
+        let base = turnTarget ?? topVisible ?? model.position
+        let pages = model.pages(base.chapter)
         guard !pages.isEmpty else { return }
-        let next = model.position.page + direction
+        func go(_ chapter: Int, _ page: Int) {
+            let target = MangaReaderModel.Position(chapter: chapter, page: page)
+            turnTarget = target
+            turnDirection = direction
+            model.target = target
+        }
+        let next = base.page + direction
         if next < 0 {
-            if model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
+            guard base.chapter > 0 else { return }
+            let previous = model.pages(base.chapter - 1)
+            if !previous.isEmpty { go(base.chapter - 1, previous.count - 1) }
+            else { turnTarget = nil; Task { await model.open(base.chapter - 1, page: -1) } }
         } else if next >= pages.count {
-            if model.hasNext { Task { await model.open(model.position.chapter + 1) } }
+            guard base.chapter + 1 < model.chapters.count else { return }
+            if !model.pages(base.chapter + 1).isEmpty { go(base.chapter + 1, 0) }
+            else { turnTarget = nil; Task { await model.open(base.chapter + 1) } }
         } else {
-            model.target = .init(chapter: model.position.chapter, page: next)
+            go(base.chapter, next)
         }
     }
 
@@ -731,11 +786,16 @@ struct MangaVerticalReader: View {
                                 // The page's place, exactly as tall as the page was (see `MangaReaderModel.release`).
                                 MangaPagePlace(model: model, url: url)
                                     .id(MangaReaderModel.Position(chapter: chapter.index, page: index))
-                                    .onAppear { model.restore(chapter.index) }
+                                    .onAppear { model.restore(chapter.index); pageAppeared(.init(chapter: chapter.index, page: index)) }
+                                    .onDisappear { pageDisappeared(.init(chapter: chapter.index, page: index)) }
                             } else {
                                 MangaPageImage(model: model, chapter: chapter.index, index: index, url: url, pixelWidth: min(size.width * scale * 1.5, 2400))
                                     .id(MangaReaderModel.Position(chapter: chapter.index, page: index))
-                                    .onAppear { model.seen(.init(chapter: chapter.index, page: index)) }
+                                    .onAppear {
+                                        model.seen(.init(chapter: chapter.index, page: index))
+                                        pageAppeared(.init(chapter: chapter.index, page: index))
+                                    }
+                                    .onDisappear { pageDisappeared(.init(chapter: chapter.index, page: index)) }
                                     #if os(tvOS)
                                     .focusable()
                                     #endif
@@ -748,6 +808,8 @@ struct MangaVerticalReader: View {
             }
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
+                // A target a tap didn't ask for (the slider, a chapter jump) spends the tap's.
+                if target != turnTarget { turnTarget = nil }
                 reader.scrollTo(target, anchor: .top)
                 model.target = nil
             }
