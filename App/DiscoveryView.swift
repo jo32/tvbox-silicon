@@ -376,20 +376,31 @@ struct GlobalSearchView: View {
             .toolbar {
                 if let back = swipeBackTo {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { store.section = back } label: {
+                        Button {
+                            swipeBackTo = nil
+                            store.sectionBeforeSearch = nil
+                            store.section = back
+                        } label: {
                             Label(back.title, systemImage: "chevron.left")
                         }
                         .accessibilityIdentifier("search.back")
                     }
                 }
             }
+            // Pushed in More, the stack's own back would pop to the More list, not the page this search came
+            // from; the chevron above is the way back then, so the system's stays hidden (#6852, #3845).
+            .navigationBarBackButtonHidden(swipeBackTo != nil)
             #endif
             // The system search field, as on Sources and Live TV: under the title on iPhone and iPad, in the toolbar on
             // the Mac. Only Return or the keyboard's Search key searches; clearing the field goes back to the recent searches.
             .catalogSearchable(text: $model.draft, prompt: L10n.text("Search videos"))
             #if os(macOS)
             .searchBackButton(!model.keyword.isEmpty || swipeBackTo != nil) {
-                if let back = swipeBackTo { store.section = back } else { model.draft = ""; model.reset() }
+                if let back = swipeBackTo {
+                    swipeBackTo = nil
+                    store.sectionBeforeSearch = nil
+                    store.section = back
+                } else { model.draft = ""; model.reset() }
             }
             #endif
             .searchFieldFocused($inputFocused)
@@ -410,12 +421,17 @@ struct GlobalSearchView: View {
                 #if os(macOS)
                 if model.keyword.isEmpty { inputFocused = true }
                 #endif
-                // Pushed in More (no Global Search tab), the stack's own back button returns: a second one beside it,
-                // back to More itself, only repeated it (#3845). Opened from a page inside More, the section is
-                // appended to More's stack without `store.section` becoming `.more` (`RootView`), so the guard
-                // above would miss it: Search being in More's sections is the same case (#5877). Also on the Mac,
-                // so its back button can return to where the search came from (#5849).
-                swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
+                // Pushed in More (no Global Search tab), the stack's own back button returns to More, so a
+                // search that came from inside More needs no second one beside it (#3845, #5877). But a search
+                // opened from a tab-bar page (a Discover detail's Search Sources) is pushed onto a reset More
+                // stack with nothing of its origin under it: the origin is a section outside More, and only the
+                // chevron above can take the viewer back to that page (#6852). Also on the Mac, so its back
+                // button can return to where the search came from (#5849).
+                if let origin = store.sectionBeforeSearch, origin != .more, !sectionsInMore.contains(origin) {
+                    swipeBackTo = origin
+                } else {
+                    swipeBackTo = nil
+                }
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
             .onDisappear { endVisible = false; model.suspend() }
@@ -423,7 +439,11 @@ struct GlobalSearchView: View {
             // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
             .background {
                 SearchTabEdgeSwipe(canBegin: { swipeBackTo != nil }) {
-                    if let back = swipeBackTo { store.section = back }
+                    if let back = swipeBackTo {
+                        swipeBackTo = nil
+                        store.sectionBeforeSearch = nil
+                        store.section = back
+                    }
                 }
             }
             #endif

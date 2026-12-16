@@ -201,8 +201,15 @@ import TVCore
     static let nextAheadLength: Double = 10 * 60
     var section: AppSection = .home {
         // Leaving Search spends its way back: opened again from the sidebar or its own tab, it has no page to
-        // return to, and its back button clears the words instead of jumping to an old section (#5849).
-        didSet { if oldValue == .search, section != .search { sectionBeforeSearch = nil } }
+        // return to, and its back button clears the words instead of jumping to an old section (#5849). Search
+        // hosted in More is the exception: opening it there moves the section on to `.more` at once (`RootView`),
+        // and that move is the search arriving, not leaving — clearing the origin there stranded a search opened
+        // from a tab-bar page (a Discover detail's Search Sources) with only More's own back, to the More list
+        // instead of the page it came from (#6852). Leaving More for another tab spends it instead.
+        didSet {
+            if oldValue == .search, section != .search, section != .more { sectionBeforeSearch = nil }
+            else if oldValue == .more, section != .more, section != .search { sectionBeforeSearch = nil }
+        }
     }
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
