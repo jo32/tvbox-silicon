@@ -50,6 +50,7 @@ public actor StreamPrecache {
     /// file's format when its address doesn't (a song's `?id=` link); otherwise the address's own extension is used.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes,
                      fileExtension: String? = nil) async {
+        guard !Task.isCancelled else { return }
         if let entry {
             if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
@@ -74,6 +75,9 @@ public actor StreamPrecache {
                     return
                 }
             }
+            // A queue edit can cancel this warm while the connection opens. Its late answer must not replace the
+            // new successor's copy; copies already handed to a player stay alive as before.
+            try Task.checkCancellation()
             entry = Entry(url: url, session: session, local: local, at: Date())
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
