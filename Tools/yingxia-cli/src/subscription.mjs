@@ -134,14 +134,17 @@ export function pluginExtension(site, origin) {
     return site.ext === undefined ? undefined : resolve(site.ext);
 }
 
-// Ext as the hosts receive it: a string. JavaScript rule paths resolve against the script; a legacy py_ source gets none.
-export function extString(site, origin, script) {
+// Ext as the hosts receive it: a string. A JavaScript rule path resolves against the
+// subscription, as in the app (ScriptRuntime/LocalJarHost resolve the ext pluginExtension
+// leaves against the subscription origin), so a bare "rule.js" means the same as "./rule.js"
+// wherever the script itself lives; a legacy py_ source gets none.
+export function extString(site, origin) {
     const runtime = runtimeOf(site);
     let ext = pluginExtension(site, origin);
     if (ext === undefined || ext === null) ext = '';
     if (typeof ext !== 'string') ext = stableJSON(ext);
     if (runtime === 'python' && String(site.api).startsWith('py_')) ext = '';
-    if (runtime === 'javascript' && script && ext && !ext.startsWith('{')) { try { ext = toURL(ext, script).href; } catch { } }
+    if (runtime === 'javascript' && ext && !ext.startsWith('{')) { try { ext = toURL(ext, origin).href; } catch { } }
     return ext;
 }
 
