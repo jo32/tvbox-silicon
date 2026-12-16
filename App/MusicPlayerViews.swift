@@ -586,7 +586,9 @@ struct MusicAudioSourceView: View {
     private func list(_ sources: MusicAudioSources, music: MusicPlaybackSession, arranging: Bool) -> some View {
         List {
             if arranging {
+                #if !os(tvOS)
                 MusicSearchOrderSections()
+                #endif
             } else {
                 Section { hero(sources, music: music) }
                 if !sources.rows.isEmpty {
