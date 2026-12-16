@@ -4268,3 +4268,12 @@
 "Transcoded copy, not the original" = "雲端轉碼版本，不是原畫";
 "Transcoded copy · original refused (%@)" = "雲端轉碼版本 · 原畫被拒絕（%@）";
 "Transcoded copy · original refused" = "雲端轉碼版本 · 原畫被拒絕";
+"Original Quality (Quark TV Sign-In)" = "原畫播放（夸克 TV 登入）";
+"Original Quality (UC TV Sign-In)" = "原畫播放（UC TV 登入）";
+"Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣會以網盤 TV 版的身分登入，免費帳號也能播放原畫檔案。";
+"Original Quality" = "原畫播放";
+"Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service." = "夸克和 UC 的免費帳號透過網頁登入只能播放大影片的壓縮版：解析度較低，沒有 HDR、其他音軌和字幕。再以網盤 TV 版登入，網盤檔案就會播放原畫檔案。TV 版登入會經過 TV App 合作方的服務。";
+"Playing a compressed copy" = "正在播放壓縮版";
+"Play Original Quality…" = "播放原畫…";
+"Quark TV Sign-In" = "夸克 TV 登入";
+"UC TV Sign-In" = "UC TV 登入";

@@ -4268,3 +4268,12 @@
 "Transcoded copy, not the original" = "クラウド変換コピー（元のファイルではありません）";
 "Transcoded copy · original refused (%@)" = "クラウド変換コピー · 元のファイルは拒否（%@）";
 "Transcoded copy · original refused" = "クラウド変換コピー · 元のファイルは拒否";
+"Original Quality (Quark TV Sign-In)" = "オリジナル画質（Quark TV でサインイン）";
+"Original Quality (UC TV Sign-In)" = "オリジナル画質（UC TV でサインイン）";
+"Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣はドライブの TV アプリとしてサインインします。無料アカウントでもオリジナルのファイルを再生できます。";
+"Original Quality" = "オリジナル画質";
+"Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service." = "Quark と UC の無料アカウントは、Web のサインインでは大きな動画を圧縮版でしか再生できません（解像度が低く、HDR、ほかの音声トラック、字幕はありません）。ドライブの TV アプリとしてもサインインすると、クラウドファイルでオリジナルのファイルを再生できます。このサインインは TV アプリの提携サービスを経由します。";
+"Playing a compressed copy" = "圧縮版を再生中";
+"Play Original Quality…" = "オリジナル画質で再生…";
+"Quark TV Sign-In" = "Quark TV サインイン";
+"UC TV Sign-In" = "UC TV サインイン";
