@@ -287,6 +287,15 @@ public actor DriveAccess {
         return DriveCall(config: address, values: values)
     }
 
+    /// Starts a call that belongs to no subscription (a music extension the viewer imported): only the
+    /// viewer's own values for every subscription, and their cookies for every subscription. No drive
+    /// sign-in goes with it: those are answered for per subscription, and this is none.
+    public func beginShared() -> DriveCall {
+        var values = SourceVariables.values(for: "", in: loadVariables()).filter { !Self.isAccountKey($0.key) }
+        values[SourceCookies.payloadKey] = SourceCookies.payload(for: "", in: loadCookies())
+        return DriveCall(config: "", values: values)
+    }
+
     /// Everything `ENV` holds for the subscription at `config`, for Source Variables: each drive sign-in the app has,
     /// whether it is sent, and the viewer's own values. `sent` is false for a value another one replaces.
     public func entries(config: String) -> [SourceVariableEntry] {
