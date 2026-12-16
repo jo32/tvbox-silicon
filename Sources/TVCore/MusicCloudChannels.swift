@@ -154,8 +154,22 @@ public struct CloudMusicProvider: MusicStreamProvider {
                         raw: ["yingxia": .object(["builtin": .bool(true)]), "ext": .object([:])])
         let reply: [String: JSONValue]
         do {
-            reply = try await ScriptRuntime.shared.request(site: site, scriptURL: try WebAddress.resolve(api, relativeTo: CloudSources.address),
+            // The script is the subscription's, like its sources: the viewer's Source Variables and cookies
+            // (a music site's sign-in cookie, say) go with the call, as they do for a source
+            // (`Catalog.perform`). Without this the hosts see no drives and send none of them, so a cookie
+            // entered in Source Variables never reached the channel that needed it.
+            let access = DriveAccess.shared
+            let call = await access.begin(config: CloudSources.address)
+            do {
+                reply = try await DriveAccess.$call.withValue(call) {
+                    try await ScriptRuntime.shared.request(site: site, scriptURL: try WebAddress.resolve(api, relativeTo: CloudSources.address),
                                                            params: ["play": songID, "flag": flag], http: HTTPClient(), origin: CloudSources.address)
+                }
+            } catch {
+                _ = await access.finish(call, source: site.name, asking: false)
+                throw error
+            }
+            _ = await access.finish(call, source: site.name, asking: false)
         } catch let error as TVError {
             // The script could not be fetched or did not run; its own text never reaches the listener.
             if case .http = error { throw MusicProviderError.network("script") }
