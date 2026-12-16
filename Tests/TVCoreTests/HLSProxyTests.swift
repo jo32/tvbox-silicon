@@ -206,6 +206,43 @@ import Testing
         await proxy.stop()
     }
 
+    /// A key, map or rendition whose URI is unquoted, single-quoted or written with spaces around
+    /// the `=` (all of which FFmpeg reads) is rewritten to the proxy like a standard one: matching
+    /// the literal `URI="<address>"` spelling never hit those forms, so the relative address went
+    /// out as it was and the player asked the proxy for a name it does not serve (404, black screen).
+    @Test func nonstandardURIQuotingIsRewritten() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let media = Data("""
+            #EXTM3U
+            #EXT-X-TARGETDURATION:10
+            #EXT-X-KEY:METHOD=AES-128,URI=key.bin,IV=0x1
+            #EXT-X-MAP:URI='init.mp4'
+            #EXT-X-KEY:METHOD=AES-128,URI = "key2.bin",IV=0x2
+            #EXTINF:10,
+            s0.ts
+            #EXT-X-ENDLIST
+
+            """.utf8)
+        let key = Data(repeating: 0x2A, count: 16)
+        HLSUpstream.set(id, ["/index.m3u8": .body(media, mime), "/key.bin": .body(key, "application/octet-stream"),
+                             "/init.mp4": .body(Self.picture, "video/mp4"), "/key2.bin": .body(key, "application/octet-stream"),
+                             "/s0.ts": .body(Self.ts, "video/mp2t")])
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/index.m3u8")!)
+        let text = String(decoding: try await get(address).0, as: UTF8.self)
+        let rewritten = text.components(separatedBy: "URI=\"").dropFirst().map { String($0.prefix { $0 != "\"" }) }
+        #expect(rewritten.count == 3)
+        let allLocal = rewritten.allSatisfy { $0.hasPrefix("http://127.0.0.1") }
+        #expect(allLocal)
+        #expect(!text.contains("key.bin") && !text.contains("init.mp4") && !text.contains("%22"))
+        // And the rewritten key address actually serves the upstream key.
+        let local = try #require(rewritten.first.flatMap { URL(string: $0) })
+        let (body, response) = try await get(local)
+        #expect(response.statusCode == 200 && body == key)
+        await proxy.stop()
+    }
+
     /// After its listener is taken back, the same stream listens again on a new port, with the same names.
     @Test func listensAgain() async throws {
         let id = HLSUpstream.add(["/index.m3u8": .body(playlist("none/s0.ts"), "application/vnd.apple.mpegurl")])

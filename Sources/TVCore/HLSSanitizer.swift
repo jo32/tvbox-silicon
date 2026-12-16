@@ -9,7 +9,7 @@ import Foundation
 public enum HLSSanitizer {
     public struct Result: Equatable {
         public let text: String
-        /// What was repaired, for the log: `header`, `target-duration`, `bandwidth`, `codecs`, `media-names`, `uri-encoding`.
+        /// What was repaired, for the log: `header`, `target-duration`, `bandwidth`, `codecs`, `media-names`, `uri-encoding`, `uri-quoting`.
         public let fixes: [String]
     }
 
@@ -90,9 +90,16 @@ public enum HLSSanitizer {
                 renditions[group, default: []].insert(unique)
                 if unique != name { tag = replacing("NAME", in: tag, with: unique); fixed("media-names") }
             }
-            if let address = attribute("URI", in: tag) {
+            if let address = attribute("URI", in: tag), let range = attributeRange("URI", in: tag) {
+                // FFmpeg also reads `URI=key.bin`, `URI='key.bin'` and `URI = "key.bin"`; AVPlayer and the
+                // proxy's rewriting expect the quoted form, so anything else is normalized to it. The raw
+                // value is compared, not just the address: a clean address in a nonstandard form still
+                // has to change, or the relative address goes out as it was and the key 404s.
                 let encoded = encodeAddress(address)
-                if encoded != address { tag = replacing("URI", in: tag, with: encoded); fixed("uri-encoding") }
+                if String(tag[range]) != "\"\(encoded)\"" {
+                    tag = replacing("URI", in: tag, with: encoded)
+                    fixed(encoded != address ? "uri-encoding" : "uri-quoting")
+                }
             }
             if tag != line { lines[index] = tag }
         }
@@ -157,11 +164,14 @@ public enum HLSSanitizer {
         return max(500_000, min(height, 4_320) * 4_000)
     }
 
-    /// An attribute's value in a tag's list, without its quotes.
+    /// An attribute's value in a tag's list, without its quotes: spaces around the `=` and single
+    /// quotes around the value (`URI = 'key.bin'`) are read as the value itself, not part of it —
+    /// kept, the quotes would be percent-encoded into the address (`%22key.bin%22`).
     static func attribute(_ name: String, in tag: String) -> String? {
         guard let range = attributeRange(name, in: tag) else { return nil }
-        let value = String(tag[range])
-        return value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2 ? String(value.dropFirst().dropLast()) : value
+        let value = String(tag[range]).trimmingCharacters(in: .whitespaces)
+        let quoted = (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'"))
+        return quoted && value.count >= 2 ? String(value.dropFirst().dropLast()) : value
     }
 
     /// Where an attribute's value is, quotes included: `NAME=` only counts after `:` or `,`, so `NAME` is not found in `GROUP-NAME`.
@@ -170,9 +180,15 @@ public enum HLSSanitizer {
         var index = tag.index(after: colon)
         while index < tag.endIndex {
             var end = index
-            var quoted = false
-            while end < tag.endIndex, quoted || tag[end] != "," {
-                if tag[end] == "\"" { quoted.toggle() }
+            var quote: Character?
+            while end < tag.endIndex, quote != nil || tag[end] != "," {
+                let char = tag[end]
+                if char == "\"" || char == "'" {
+                    if quote == char { quote = nil }
+                    // A single quote only opens a value right after the `=` (`URI='a,b.bin'`); an
+                    // apostrophe inside an unquoted value must not swallow the attributes after it.
+                    else if quote == nil, char == "\"" || String(tag[index..<end]).trimmingCharacters(in: .whitespaces).hasSuffix("=") { quote = char }
+                }
                 end = tag.index(after: end)
             }
             let pair = tag[index..<end]
@@ -184,10 +200,15 @@ public enum HLSSanitizer {
         return nil
     }
 
-    private static func replacing(_ name: String, in tag: String, with value: String) -> String {
+    /// The tag with an attribute's value replaced, in the standard `NAME="value"` form whatever form
+    /// it was written in (`NAME=value`, `NAME='value'`, `NAME = "value"`): the whole pair is replaced
+    /// by its actual range, so no spelling of the old value is left behind to be matched against.
+    static func replacing(_ name: String, in tag: String, with value: String) -> String {
         guard let range = attributeRange(name, in: tag) else { return tag }
+        var start = range.lowerBound
+        while start > tag.startIndex, ![",", ":"].contains(tag[tag.index(before: start)]) { start = tag.index(before: start) }
         var result = tag
-        result.replaceSubrange(range, with: "\"\(value)\"")
+        result.replaceSubrange(start..<range.upperBound, with: "\(name)=\"\(value)\"")
         return result
     }
 

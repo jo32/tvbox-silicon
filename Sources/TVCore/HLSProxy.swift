@@ -823,7 +823,10 @@ public actor HLSProxy {
             let kind: Kind = value.hasPrefix("#EXT-X-MEDIA:") || value.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") ? .playlist : .segment
             let local = register(url, kind: kind)
             names.insert(local.lastPathComponent)
-            lines.append(value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\""))
+            // By the attribute's actual range, not by matching `URI="<address>"`: an unquoted,
+            // single-quoted or space-padded URI never contains that spelling, so the relative
+            // address used to go out as it was and the key, map or rendition 404ed on the proxy.
+            lines.append(HLSSanitizer.replacing("URI", in: value, with: local.absoluteString))
         }
         return (lines.joined(separator: "\n"), names, master)
     }

@@ -95,6 +95,31 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(key.text.contains("URI=\"key%201.key\",IV=0x1"))
 }
 
+@Test func nonstandardURIQuotingIsNormalized() {
+    // FFmpeg reads all three; left as written, the proxy's rewriting never matched them and the
+    // relative key/map/rendition address went out as it was (404), and the spaced form's quotes
+    // were percent-encoded into the address (`%22key.bin%22`).
+    for written in ["URI=key.bin", "URI='key.bin'", "URI = \"key.bin\""] {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-KEY:METHOD=AES-128,\(written),IV=0x1\n#EXTINF:10,\ns.ts\n"
+        let result = HLSSanitizer.sanitize(text)
+        #expect(result.fixes == ["uri-quoting"], "\(written)")
+        #expect(result.text.contains("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x1"), "\(written)")
+        #expect(!result.text.contains("%22"), "\(written)")
+        // The address is read the same however it was written.
+        let origin = URL(string: "https://cdn.example/live/index.m3u8")!
+        #expect(HLSProxy.addresses(in: text, origin: origin).map(\.url.absoluteString)
+                == ["https://cdn.example/live/key.bin", "https://cdn.example/live/s.ts"], "\(written)")
+    }
+    // A single-quoted address may itself contain a comma; it is one value, not two attributes.
+    let comma = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MAP:URI='init,a.mp4'\n#EXTINF:10,\ns.m4s\n")
+    #expect(comma.text.contains("#EXT-X-MAP:URI=\"init,a.mp4\""))
+    // The standard form is left exactly as it was.
+    let standard = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x1\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:10,\ns.ts\n#EXT-X-ENDLIST\n"
+    let untouched = HLSSanitizer.sanitize(standard)
+    #expect(untouched.fixes.isEmpty)
+    #expect(untouched.text == standard)
+}
+
 @Test func masterPlaylistRepairs() {
     let master = """
     #EXTM3U
