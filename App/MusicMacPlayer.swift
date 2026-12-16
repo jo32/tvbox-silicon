@@ -46,7 +46,10 @@ struct MusicMacBar: View {
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
         .frame(maxWidth: 720)
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
+        #if DEBUG
+        .task { await MusicAudioSourceQA.open($showsChannels) }
+        #endif
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
@@ -342,7 +345,7 @@ struct MusicMacMenu: View {
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -473,7 +476,7 @@ struct MusicMacNowPlaying: View {
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
         }
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }

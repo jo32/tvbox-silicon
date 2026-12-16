@@ -121,11 +121,15 @@ struct MusicSpiderSourcesSection: View {
         HStack(spacing: 12) {
             MonogramIcon(seed: row.site.name, label: SourceLabel(row.site.name), size: MusicSourceMetrics.tile)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                    if store.music.preferences.lossyFirst.contains(.spiderSource(row.id)) { MusicLossyFirst.Pin() }
+                }
                 MusicSourceTags(tags: [L10n.text("Search"), L10n.text("Charts"), L10n.text("Plays Songs")], tint: MusicSourceKind.spiders.tint)
             }
             Spacer(minLength: 8)
             Menu {
+                MusicLossyFirst.MenuItem(source: .spiderSource(row.id), music: store.music)
                 Button { store.setMediaKind(.video, for: row.site, origin: row.origin) } label: { Label(L10n.text("Use As Video Source"), menuIcon: "film") }
                 Button(role: .destructive) { store.setMediaKind(.automatic, for: row.site, origin: row.origin) } label: {
                     Label(L10n.text("Remove from Music"), menuIcon: "minus.circle")
@@ -358,6 +362,7 @@ struct MusicLXSourcesPageContent: View {
                                                message: MusicLXSourcesModel.note, action: (L10n.text("Add Source…"), { adding = true })))
             }
         } else {
+                MusicPlayOrderLink()
                 SettingsGroup(title: L10n.text("Asked in This Order"), footer: orderNote) {
                     ForEach(Array(model.sources.enumerated()), id: \.element.id) { index, source in
                         card(source, order: index + 1)
@@ -483,6 +488,7 @@ struct MusicLXSourceDetail: View {
                             .textSelection(.enabled)
                     }
                 }
+                MusicLossyFirst.SourceGroup(source: .lxSource(source.id))
                 SettingsGroup {
                     Button(role: .destructive) { confirmsRemove = true } label: {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Source")).frame(maxWidth: .infinity, alignment: .leading)

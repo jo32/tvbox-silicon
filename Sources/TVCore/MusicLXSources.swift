@@ -223,6 +223,8 @@ public final class LXSourceLibrary: @unchecked Sendable {
             guard let index = list.firstIndex(where: { $0.id == id }), index > 0 else { return }
             list.insert(list.remove(at: index), at: 0)
         }
+        // The play order is the one order: the LX sources there trade places to match.
+        if self === LXSourceLibrary.shared { MusicSearchOrder.followLX(sources.map(\.id)) }
     }
 
     public func remove(_ id: String) {
@@ -384,15 +386,18 @@ private struct LXLookupBusy: Error {}
 
 /// The enabled LX sources as one channel: each source that covers the catalog is asked in turn.
 public struct LXMusicProvider: MusicStreamAlternatives {
-    public let id = MusicProviderID.lx
+    /// `.lx` for the sources together; `lx:<id>` for one source placed on its own in the play order (`MusicSearchOrder`).
+    public let id: MusicProviderID
     public let platforms: Set<MusicPlatform>
     let sources: [LXSource]
     let library: LXSourceLibrary
     let runtime: LXSourceRuntime
     let health: MusicHealth
 
-    public init?(sources: [LXSource], library: LXSourceLibrary = .shared, runtime: LXSourceRuntime = .shared, health: MusicHealth = .shared) {
+    public init?(sources: [LXSource], id: MusicProviderID = .lx, library: LXSourceLibrary = .shared, runtime: LXSourceRuntime = .shared,
+                 health: MusicHealth = .shared) {
         guard !sources.isEmpty else { return nil }
+        self.id = id
         self.sources = sources; self.library = library; self.runtime = runtime; self.health = health
         platforms = Set(sources.flatMap(\.platforms))
     }

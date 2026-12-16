@@ -645,9 +645,9 @@ private struct SourcesProvider: MusicStreamAlternatives {
                                  lookupDelay: 0.5)
     let selection = try await resolver.select(track, preference: .losslessPreferred)
     #expect(selection.candidate.provider == .gdstudio && selection.track.ids[.netease] == "5257" && selection.track.ids[.qq] == "qqmid")
-    // NetEase's first choice before QQ's fallback, as for a song found in both catalogs: the stuck fallback, which
-    // spent the budget before, is never asked. (A time limit here only measured how busy the Mac was.)
-    #expect(selection.attempts.map(\.candidate.provider) == [.vkeys, .gdstudio])
+    // NetEase's first choice before QQ's fallback, as for a song found in both catalogs (owner 12-16: a slow source has
+    // the next in the play order asked beside it). (A time limit here only measured how busy the Mac was.)
+    #expect(selection.attempts.last?.candidate.provider == .gdstudio)
 }
 
 @Test(arguments: [true, false]) func foregroundAlternatePlaysBeforeTheSlowPreferredCatalog(alreadyMatched: Bool) async throws {
@@ -664,7 +664,8 @@ func onlyPendingForegroundLosslessOnlyWakesTheExistingMatcherEarly(_ scenario: S
     let searches = SearchCount(), started = TestSignal(), health = MusicHealth(file: nil)
     let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
         started.fire()
-        if scenario != "fast" { try await Task.sleep(for: .seconds(3)) }
+        // Under the eight seconds a channel has, well over the head start and the grace after it.
+        if scenario != "fast" { try await Task.sleep(for: .seconds(6)) }
         return stream("/flac/16/44100/257")
     }
     let alternate = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/257") }
@@ -683,8 +684,10 @@ func onlyPendingForegroundLosslessOnlyWakesTheExistingMatcherEarly(_ scenario: S
                                  health: health, companions: MusicCompanionFinder(catalogs: [matching]), lookupDelay: 60)
     let choice = try await resolver.select(track, preference: scenario == "preferred" ? .losslessPreferred : .losslessOnly,
                                            hedgeSlowLX: scenario != "background")
-    #expect(searches.count == (scenario == "early" ? 1 : 0))
-    #expect(choice.candidate.provider == (scenario == "early" ? .gdstudio : .vkeys))
+    // Owner 12-16: the song about to play, whatever the quality wanted, has the next source asked once the first is slow.
+    let hedged = scenario == "early" || scenario == "preferred"
+    #expect(searches.count == (hedged ? 1 : 0))
+    #expect(choice.candidate.provider == (hedged ? .gdstudio : .vkeys))
 }
 
 @Test(arguments: [true, false])
@@ -696,7 +699,7 @@ func foregroundAlternateSkipsAnExhaustedMatchedChannel(healthyAlreadyMatched: Bo
     let limit = try #require(MusicHealth.budget(MusicProviderID.gdstudio.rawValue))
     for _ in 0..<limit { try await health.admit(MusicProviderID.gdstudio.rawValue) }
     let primary = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: .seconds(6))
         return stream("/flac/16/44100/257")
     }
     let exhausted = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in
@@ -810,7 +813,9 @@ func foregroundAlternateCannotDisplaceQQWithAnUnverifiedResult(scenario: String)
     let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
     #expect(choice.candidate.provider == .vkeys && choice.probe.format.isLossless)
     #expect(calls.count == (scenario == "different" || scenario == "cooling" ? 0 : 1))
-    #expect(choice.untried.contains { $0.provider == .gdstudio } == (scenario != "different"))
+    // Asked beside the slow first channel (its answer kept in the attempts), or left for recovery.
+    let kept = choice.untried.contains { $0.provider == .gdstudio } || choice.attempts.contains { $0.candidate.provider == .gdstudio }
+    #expect(kept == (scenario != "different"))
 }
 
 /// A channel that answers before the lookup's delay is up never waits for it, and no catalog is searched: a search
@@ -1415,4 +1420,106 @@ private final class PlaylistOrigin: @unchecked Sendable {
     #expect(AVFoundationMusicInspector.codec(kAudioFormatMPEG4AAC_HE) == .aac)
     #expect(AVFoundationMusicInspector.codec(kAudioFormatFLAC) == .flac)
     #expect(AVFoundationMusicInspector.codec(kAudioFormatAC3) == .unknown)
+}
+
+// MARK: - Play order: top-down with a head start (owner 12-16)
+
+/// A source lower in the play order answering first doesn't win while a higher one, still asking, answers within the
+/// grace: the play order decides, not speed.
+@Test func aHigherRankedLosslessAnswerBeatsAFasterLowerRankedOne() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(2))
+        return stream("/flac/16/44100/257")
+    }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/24/96000/257") }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
+    let resolver = MusicResolver(routes: routes, providers: [first, second], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil))
+    let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys)
+    // The second was asked once the first had its head start.
+    #expect(Set(choice.attempts.map(\.candidate.provider)) == [.vkeys, .hyw])
+}
+
+/// A source that hangs holds up the next one in the play order only for its head start.
+@Test func aHungFirstSourceDoesNotBlockTheNext() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let hung = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(30))
+        return stream("/flac/16/44100/257")
+    }
+    let next = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
+    let resolver = MusicResolver(routes: routes, providers: [hung, next], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil))
+    let start = Date()
+    let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw)
+    // Head start and grace, not the hung source's 8 seconds (generous for a busy Mac).
+    #expect(Date().timeIntervalSince(start) < 6)
+    #expect(choice.untried.contains { $0.provider == .vkeys })
+}
+
+/// A source above with no version of the song is not asked and not counted as tried; the one that has it plays at once.
+@Test func aSourceWithoutTheSongIsNotTriedOrWaitedFor() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let neteaseOnly = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in
+        Issue.record("A source without the song was asked")
+        return stream("/flac/16/44100/257")
+    }
+    let qq = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let routes = MusicRoutes(order: [.init(.netease, .gdstudio), .init(.qq, .vkeys)], primaries: 0)
+    let resolver = MusicResolver(routes: routes, providers: [neteaseOnly, qq], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil))
+    let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys])
+    #expect(!choice.untried.contains { $0.provider == .gdstudio })
+}
+
+// MARK: - Use Even If Lossy (owner 12-16)
+
+private func lossyFirstResolver(marked: Set<MusicProviderID>) -> MusicResolver {
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .milliseconds(300))
+        return stream("/flac/16/44100/257")
+    }
+    var resolver = MusicResolver(routes: MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0), providers: [first, second],
+                                 prober: MusicProber(transport: audioTransport(), inspector: nil), health: MusicHealth(file: nil))
+    resolver.lossyFirst = marked
+    return resolver
+}
+
+@Test func aMarkedLossyFirstSourceBeatsALowerLosslessOneUnderLosslessFirst() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: [.vkeys]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys && !choice.probe.format.isLossless && choice.degraded)
+}
+
+@Test func anUnmarkedLossyFirstSourceLosesToALowerLosslessOne() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: []).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw && choice.probe.format.isLossless)
+}
+
+@Test func losslessOnlyIgnoresTheLossyMark() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: [.vkeys]).select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw && choice.probe.format.isLossless)
+}
+
+@Test func theLossyMarkIsKeptAndSurvivesReordering() throws {
+    let suite = "lossy-first-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var preferences = MusicPreferences()
+    preferences.lossyFirst = [.lxSource("a"), .vkeys]
+    preferences.save(defaults, keys: SecretVault(store: MemorySecretStore(), account: "t", legacyFile: nil))
+    MusicSearchOrder.save([.vkeys, .lxSource("a")], defaults: defaults)
+    MusicSearchOrder.save(MusicSearchOrder.moved(MusicSearchOrder.saved(defaults), from: [1], to: 0), defaults: defaults)
+    let loaded = MusicPreferences.load(defaults, keys: SecretVault(store: MemorySecretStore(), account: "t", legacyFile: nil))
+    #expect(loaded.lossyFirst == [.lxSource("a"), .vkeys])
+    #expect(MusicSearchOrder.saved(defaults) == [.lxSource("a"), .vkeys])
 }

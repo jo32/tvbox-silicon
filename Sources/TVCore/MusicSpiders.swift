@@ -261,19 +261,31 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
 /// from the music catalogs reach it too, when the channels before it failed: the resolver looks the song up in these
 /// sources by title and artist (`MusicCompanionFinder`).
 public struct MusicSpiderProvider: MusicStreamProvider {
-    public let id = MusicProviderID.spider
+    /// `.spider` for every source marked music; `spider:<id>` for one, placed on its own in the play order.
+    public let id: MusicProviderID
     public let platforms: Set<MusicPlatform> = [.spider]
     let registry: MusicSpiders
+    /// The one source this provider plays from, when it is one source's.
+    let only: String?
     /// Within the resolver's eight seconds per channel: details, then the address.
     static let seconds: Double = 7.5
 
-    public init?(registry: MusicSpiders = .shared) {
-        guard !registry.all.isEmpty else { return nil }
-        self.registry = registry
+    public init?(registry: MusicSpiders = .shared, only: String? = nil) {
+        guard !registry.all.isEmpty, only.map({ registry.item($0) != nil }) ?? true else { return nil }
+        self.registry = registry; self.only = only
+        id = only.map(MusicProviderID.spiderSource) ?? .spider
+    }
+
+    /// A spider song belongs to one source: one source's provider plays only its songs.
+    public func serves(_ songID: String, platform: MusicPlatform) -> Bool {
+        guard let only else { return true }
+        return MusicSpiderReference.decode(songID)?[1] == only
     }
 
     public func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream {
-        guard let parts = MusicSpiderReference.decode(songID), let spider = registry.item(parts[1]) else { throw MusicProviderError.noResource }
+        guard serves(songID, platform: platform), let parts = MusicSpiderReference.decode(songID), let spider = registry.item(parts[1]) else {
+            throw MusicProviderError.noResource
+        }
         let channel = try await MusicHTTP.withTimeout(Self.seconds) { () -> Channel in
             let episode: Episode
             switch parts[0] {
