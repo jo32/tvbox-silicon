@@ -643,6 +643,20 @@ enum DriveTVSignIn {
     /// The row's name under Original Quality.
     static func row(_ service: QuarkTV.Service) -> String { service == .quark ? L10n.text("Quark TV Sign-In") : L10n.text("UC TV Sign-In") }
     static let explanation = "Yingxia signs in as the drive's TV app, which plays original files for free accounts too."
+    static let footer = "Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service."
+
+    /// The drives whose TV sign-in is offered: those with a web sign-in or a TV sign-in already.
+    static func shown(_ accounts: CloudDriveAccounts) -> [QuarkTV.Service] {
+        #if DEBUG
+        // `-qaShowDriveTV 1` lists both without a web sign-in, for checking the pages.
+        let every = UserDefaults.standard.bool(forKey: "qaShowDriveTV")
+        #else
+        let every = false
+        #endif
+        return QuarkTV.Service.allCases.filter { service in
+            every || QuarkTV.isSignedIn(service) || !(service == .quark ? accounts.quarkCookie : accounts.ucCookie).isEmpty
+        }
+    }
 
     /// The TV sign-in that would play `channel`'s original: a Quark or UC file of Cloud Files, without one yet.
     static func offered(for channel: Channel) -> CloudDriveQRLogin.Drive? {
@@ -663,19 +677,11 @@ struct DriveTVSignInGroup: View {
     var body: some View {
         let _ = revision
         let signedIn = Set(QuarkTV.Service.allCases.filter(QuarkTV.isSignedIn))
-        #if DEBUG
-        // `-qaShowDriveTV 1` lists both rows without a web sign-in, for checking the page.
-        let everyRow = UserDefaults.standard.bool(forKey: "qaShowDriveTV")
-        #else
-        let everyRow = false
-        #endif
-        let shown = QuarkTV.Service.allCases.filter { service in
-            everyRow || signedIn.contains(service) || !(service == .quark ? accounts.quarkCookie : accounts.ucCookie).isEmpty
-        }
+        let shown = DriveTVSignIn.shown(accounts)
         Group {
             if !shown.isEmpty {
                 SettingsGroup(title: L10n.text("Original Quality"),
-                              footer: L10n.text("Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service.")) {
+                              footer: L10n.text(DriveTVSignIn.footer)) {
                     ForEach(shown, id: \.self) { service in
                         let on = signedIn.contains(service)
                         SettingsRow(symbol: "4k.tv.fill", tint: .orange, title: DriveTVSignIn.row(service),

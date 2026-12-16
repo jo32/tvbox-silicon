@@ -37,6 +37,10 @@ struct SourcesLibraryView: View {
     @State private var platformAccounts: [LibraryAccount] = []
     @State private var signingIn: CloudProvider?
     @State private var signingOut: CloudProvider?
+    /// A drive's TV sign-in being shown, or signed out of (Original Quality, under the drives).
+    @State private var tvSignIn: CloudDriveQRLogin.Drive?
+    @State private var tvSigningOut: QuarkTV.Service?
+    @State private var tvRevision = 0
     /// AList, WebDAV and media servers, browsed from their tiles beside the drives.
     @State private var servers: [AListServer] = []
     /// The server being added (a blank one) or edited.
@@ -261,13 +265,7 @@ struct SourcesLibraryView: View {
             }
         }
         .cloudSignIn($signingIn, done: reload)
-        .confirmationDialog(L10n.text("Sign Out of %@", signingOut?.name ?? ""),
-                            isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }),
-                            titleVisibility: .visible, presenting: signingOut) { provider in
-            Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
-            Button(L10n.text("Sign In Again")) { signingIn = provider }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
+        .driveTVSignIn($tvSignIn) { tvRevision += 1 }
         .filesModal(item: $editingServer) { AListServerForm(server: $0, saved: reload) }
         .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removingServer?.name ?? ""),
                             isPresented: Binding(get: { removingServer != nil }, set: { if !$0 { removingServer = nil } }),
@@ -587,8 +585,21 @@ struct SourcesLibraryView: View {
                         } else {
                             Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
                         }
+                        if signedIn, let service = QuarkTV.Service(rawValue: provider.rawValue), !QuarkTV.isSignedIn(service) {
+                            Button { tvSignIn = DriveTVSignIn.drive(service) } label: {
+                                Label(DriveTVSignIn.title(DriveTVSignIn.drive(service)), menuIcon: "tv")
+                            }
+                        }
                     }
                     .accessibilityIdentifier("sources.drive." + provider.rawValue)
+                    // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
+                    .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
+                                        isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
+                                        titleVisibility: .visible) {
+                        Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
+                        Button(L10n.text("Sign In Again")) { signingIn = provider }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    }
                 }
                 ForEach(servers) { server in
                     let drive = CloudFilesDrive.alist(server)
@@ -612,6 +623,7 @@ struct SourcesLibraryView: View {
                 .tileButton()
                 .accessibilityIdentifier("sources.addServer")
             }
+            driveTVTiles
             #if !os(tvOS)
             // The switch is offered when there is something to hide and something to keep (#4010).
             if connected > 0, connected < providers.count {
@@ -623,6 +635,50 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.hideSignedOut")
             }
             #endif
+        }
+    }
+
+    /// Original Quality: the TV sign-ins of Quark and UC (#7288), which play originals that the web refuses free accounts.
+    /// Under the drives once one of them is signed in, as tiles like theirs.
+    @ViewBuilder private var driveTVTiles: some View {
+        let _ = tvRevision
+        let shown = DriveTVSignIn.shown(accounts)
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                Text(L10n.text("Original Quality")).font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .accessibilityAddTraits(.isHeader)
+                LibraryGrid(minimum: LibraryMetrics.tileMin) {
+                    ForEach(shown, id: \.self) { service in
+                        let on = QuarkTV.isSignedIn(service)
+                        Button { if on { tvSigningOut = service } else { tvSignIn = DriveTVSignIn.drive(service) } } label: {
+                            ConnectTile(title: DriveTVSignIn.row(service), status: L10n.text(on ? "Signed In" : "Sign In"), connected: on, tint: .orange) {
+                                GlyphTile(symbol: "k-tv-star-orange", tint: .orange, size: LibraryMetrics.tileIcon)
+                            }
+                        }
+                        .tileButton()
+                        .contextMenu {
+                            if on {
+                                Button(role: .destructive) { tvSigningOut = service } label: {
+                                    Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
+                                }
+                            } else {
+                                Button { tvSignIn = DriveTVSignIn.drive(service) } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
+                            }
+                        }
+                        .accessibilityIdentifier("sources.driveTV." + service.rawValue)
+                        .confirmationDialog(L10n.text("Sign Out of %@", DriveTVSignIn.row(service)),
+                                            isPresented: Binding(get: { tvSigningOut == service }, set: { if !$0 { tvSigningOut = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Sign Out"), role: .destructive) { try? QuarkTV.signOut(service); tvRevision += 1 }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
+                    }
+                }
+                Text(L10n.text(DriveTVSignIn.footer)).font(LibraryFont.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            }
+            .padding(.top, 6)
         }
     }
 
