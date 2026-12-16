@@ -113,7 +113,7 @@ import Testing
 // subscription, and the scripts sit beside it (#2902).
 @Test func pickedScriptsEachBecomeASubscription() {
     let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
-    let scripts = [file("a.py"), file("b.PY"), file("c.js")]
+    let scripts = [file("a.py"), file("b.PY"), file("c.js"), file("d.mjs")]
     #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
     #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
     #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])

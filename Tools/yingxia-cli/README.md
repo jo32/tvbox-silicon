@@ -62,7 +62,7 @@ When home or category already has videos, `check` still searches once with the f
 
 For a `partial` source `check` also fetches the first 64 KB of the page that line points at, once, and `sniffProbe` says whether it mentions a `.m3u8` or `.mp4` link (or why the page could not be fetched). It is a hint for whether the app's sniffer is likely to find a video there, not proof that it plays, and it never changes the verdict.
 
-`<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
+`<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.mjs`, `my.py`, `spider.jar --api
 csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
 comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.
 

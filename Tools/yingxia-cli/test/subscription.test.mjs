@@ -8,6 +8,8 @@ test('Site.runtime routing', () => {
     assert.equal(runtimeOf({ type: 1, api: 'https://x/api.php' }), 'api');
     assert.equal(runtimeOf({ type: 3, api: './a.js' }), 'javascript');
     assert.equal(runtimeOf({ type: 3, api: './a.js?x=1' }), 'javascript');
+    assert.equal(runtimeOf({ type: 3, api: './a.mjs' }), 'javascript');
+    assert.equal(runtimeOf({ type: 3, api: './A.MJS?x=1' }), 'javascript');
     assert.equal(runtimeOf({ type: 3, api: './a.py' }), 'python');
     assert.equal(runtimeOf({ type: 3, api: 'py_demo', ext: './demo.py' }), 'python');
     assert.equal(runtimeOf({ type: 3, api: 'csp_Demo' }), 'jar');
