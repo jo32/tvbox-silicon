@@ -62,11 +62,22 @@ import Testing
         let gb = try #require((line + "你好，世界。今天天气很好。").data(using: SubtitleEncoding.gb18030.foundation!))
         #expect(try SubtitleDocument(id: "g", name: "g.srt", data: gb).cues.first?.text == "你好，世界。今天天气很好。")
         let big5 = try #require((line + "你好，世界。").data(using: SubtitleEncoding.big5.foundation!))
-        // Read as GB 18030 by guess; the viewer picks Big5 and gets the words.
+        // Big5 bytes are valid GB 18030 too, but read as mojibake there; automatic keeps the reading that
+        // looks like Chinese, so a Big5 file no longer needs the viewer to pick Big5 by hand.
         let guessed = try SubtitleDocument(id: "b", name: "b.srt", data: big5)
+        #expect(guessed.cues.first?.text == "你好，世界。")
         #expect(try guessed.reading(as: .big5).cues.first?.text == "你好，世界。")
         // UTF-8 forced on bytes that aren't is an error the menu can explain.
         #expect(throws: SubtitleLoadError.undecodable) { try guessed.reading(as: .utf8) }
+        // Longer lines both ways, and Traditional text stored in GB 18030, which must stay GB 18030.
+        let traditional = "這是一個繁體中文的字幕檔案，我們現在要去學校學習新的知識。今天天氣很好，我們一起去看電影吧！"
+        let big5Long = try #require((line + traditional).data(using: SubtitleEncoding.big5.foundation!))
+        #expect(try SubtitleDocument(id: "b2", name: "b2.srt", data: big5Long).cues.first?.text == traditional)
+        let gbTraditional = try #require((line + traditional).data(using: SubtitleEncoding.gb18030.foundation!))
+        #expect(try SubtitleDocument(id: "g2", name: "g2.srt", data: gbTraditional).cues.first?.text == traditional)
+        let simplified = "谢谢你的帮助，请问这里怎么走？他说明天会回来，可是我不相信。"
+        let gbLong = try #require((line + simplified).data(using: SubtitleEncoding.gb18030.foundation!))
+        #expect(try SubtitleDocument(id: "g3", name: "g3.srt", data: gbLong).cues.first?.text == simplified)
     }
 
     @Test func timing() {
