@@ -72,6 +72,17 @@ Dolby Vision. The "AVC" badge is the AVPlayer SDR path's H.264 copy, not the sou
 - **Detection**: `TVMedia` reads the first RPUs of a profile 7 stream (`tvm_dovi_enhancement`) and records FEL or
   MEL (`TVMStream.doviEnhancement`, `Remux.dolbyVisionSource`). A FEL in any of the first eight frames counts (a FEL
   frame may carry no residual).
+- **Where the layer is**: inside the base layer's stream (NAL units of type 63, as MakeMKV writes an MKV), or a
+  stream of its own, found the way AetherEngine finds it: a UHD Blu-ray's M2TS or disc image (`.iso`) has the base
+  layer on PID 0x1011 and the enhancement layer, RPUs included, on 0x1015 with no Dolby Vision record on either; an MKV
+  or MP4 may carry it as a second track whose `dvcC` declares the enhancement layer alone (the base track declares
+  profile 7, or in Dolby's MP4 layout is plain HEVC). Such a base layer has no RPUs, so through AVPlayer it plays as
+  HDR10 (`DV P7 FEL→HDR10`), never as 8.1 without its metadata. A base layer alone is not Dolby Vision.
+- **Which files reach it**: every file the repackager opens (MKV, M2TS, disc images, from a drive, a link or this
+  device). A drive's M2TS (192-byte packets, which AVPlayer can't open) goes to the repackager at once rather than
+  after AVPlayer refused it. An MP4 that AVPlayer opens itself and that declares profile 7 (a `dvcC` / `dvvC` on any
+  video track) is repackaged as soon as it is ready, where AetherEngine could compose it (Automatic or AetherEngine,
+  the switch on, hardware HEVC), so that its RPUs are read: a FEL plays in AetherEngine, a MEL as 8.1 in AVPlayer.
 - **Routing**: with Player Engine on Automatic and **Settings › Playback › Full Dolby Vision (FEL)** on (the
   default), a profile 7 FEL file plays in AetherEngine, where AetherEngine runs (iOS / tvOS 17.4+, every Mac) and
   the device decodes HEVC in hardware (the switch is hidden elsewhere). AetherEngine is asked for the dual-layer route

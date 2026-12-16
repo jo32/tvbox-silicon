@@ -61,6 +61,18 @@ struct PlayerEngineTests {
         #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [.aether], hardwareHEVC: true))
         // No HEVC hardware: AetherEngine would decode it in software, not compose it.
         #expect(!DolbyVisionFEL.playsInAether(fel, engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: false))
+        // A Dolby Vision 7 MP4 that AVPlayer reads by itself is repackaged, so its layer is read, where AetherEngine could
+        // compose it: also when AetherEngine is chosen as the engine, which otherwise plays only what is repackaged.
+        #expect(DolbyVisionFEL.readsLayer(engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(DolbyVisionFEL.readsLayer(engine: .aether, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.readsLayer(engine: .avPlayer, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.readsLayer(engine: .automatic, isOn: false, aetherRuns: true, failed: [], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.readsLayer(engine: .automatic, isOn: true, aetherRuns: true, failed: [.aether], hardwareHEVC: true))
+        #expect(!DolbyVisionFEL.readsLayer(engine: .automatic, isOn: true, aetherRuns: true, failed: [], hardwareHEVC: false))
+        // A configuration box's profile: dvcC of profile 7 (level 6, RPU, EL, BL, compatibility 6), and of 8.1.
+        #expect(DolbyVisionSource.profile(record: Data([1, 0, 0x0E, 0x37, 0x60])) == 7)
+        #expect(DolbyVisionSource.profile(record: Data([1, 0, 0x10, 0x35, 0x10])) == 8)
+        #expect(DolbyVisionSource.profile(record: Data([1, 0])) == nil)
         let defaults = UserDefaults(suiteName: "player-engine-\(UUID().uuidString)")!
         #expect(DolbyVisionFEL.isOn(defaults))
         defaults.set(false, forKey: DolbyVisionFEL.key)

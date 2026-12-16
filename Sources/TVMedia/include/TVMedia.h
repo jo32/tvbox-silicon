@@ -52,6 +52,9 @@ typedef struct {
     int doviProfile, doviLevel, doviCompatibility;
     /// Dolby Vision 7's enhancement layer, as its first RPU says: 2 full (FEL), 1 minimal (MEL), 0 unknown or none.
     int doviEnhancement;
+    /// Dolby Vision 7 whose enhancement layer is a stream of its own (a UHD Blu-ray's PID 0x1015, a second track): this
+    /// stream is its base layer, which may carry no Dolby Vision record (`doviProfile` -1) and no RPUs.
+    int doviSeparateLayer;
     int sampleRate, channels;
     int64_t bitRate;
     /// Microseconds, -1 when unknown.

@@ -76,8 +76,9 @@ struct TVMInput {
     int intraRefresh;
     /// Tone-mapped video too slow for its frame rate is made at half the rate (every other frame) from then on.
     int halveVideo;
-    /// Dolby Vision 7's stream and what its first RPU says its enhancement layer is (`TVMStream.doviEnhancement`).
-    int doviLayerStream, doviLayer;
+    /// Dolby Vision 7's stream and what its first RPU says its enhancement layer is (`TVMStream.doviEnhancement`);
+    /// `doviSeparate` when the layer is a stream of its own (`TVMStream.doviSeparateLayer`).
+    int doviLayerStream, doviLayer, doviSeparate;
 };
 
 static int input_read(void *opaque, uint8_t *buffer, int size) {
@@ -152,38 +153,76 @@ static void restore_dolby_vision(AVStream *st, const AVFrame *frame) {
 /// Dolby Vision 7 has two kinds of enhancement layer, which only its RPUs tell apart: a full one (FEL) that adds a
 /// residual to the base layer, and a minimal one (MEL) that adds nothing. The stream's first RPUs say which: a FEL
 /// frame can carry a residual of nothing (a black one), so a full layer in any of the first eight makes it a FEL.
+///
+/// The layer is in the base layer's own stream (NAL units of type 63, as MakeMKV writes it) or a stream of its own:
+/// a UHD Blu-ray's transport stream has the base layer on PID 0x1011 and the enhancement layer, RPUs included, on
+/// 0x1015, with no Dolby Vision descriptor on either; a dual-track MKV or MP4 marks the layer's track as profile 7
+/// with the enhancement layer alone, and its base track as profile 7 with the base layer, or (Dolby's MP4) not at all.
+static void rewind_input(AVFormatContext *format, int64_t first);
+
 static void probe_dovi_layer(TVMInput *input) {
     AVFormatContext *format = input->format;
-    int index = -1;
-    for (unsigned i = 0; i < format->nb_streams && index < 0; i++) {
-        AVCodecParameters *par = format->streams[i]->codecpar;
+    const int transport = format->iformat && !strcmp(format->iformat->name, "mpegts");
+    int base = -1, layer = -1, separateBase = -1, separateLayer = -1, unmarked = -1, unmarkedCount = 0, layers = 0;
+    for (unsigned i = 0; i < format->nb_streams; i++) {
+        const AVStream *stream = format->streams[i];
+        const AVCodecParameters *par = stream->codecpar;
+        if (par->codec_type != AVMEDIA_TYPE_VIDEO || par->codec_id != AV_CODEC_ID_HEVC) continue;
+        if (transport) {
+            if (stream->id == 0x1011) separateBase = (int)i;
+            if (stream->id == 0x1015) separateLayer = (int)i;
+            continue;
+        }
         const AVPacketSideData *conf = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
-        if (par->codec_id == AV_CODEC_ID_HEVC && conf && conf->size >= sizeof(AVDOVIDecoderConfigurationRecord)
-            && ((const AVDOVIDecoderConfigurationRecord *)conf->data)->dv_profile == 7) index = (int)i;
+        const AVDOVIDecoderConfigurationRecord *record = conf && conf->size >= sizeof(AVDOVIDecoderConfigurationRecord)
+            ? (const AVDOVIDecoderConfigurationRecord *)conf->data : NULL;
+        if (!record) { unmarked = (int)i; unmarkedCount++; continue; }
+        if (record->dv_profile != 7) continue;
+        if (record->el_present_flag && !record->bl_present_flag) { separateLayer = (int)i; layers++; }
+        else if (base < 0) base = (int)i;
     }
-    if (index < 0) return;
-    const AVCodecParameters *par = format->streams[index]->codecpar;
+    if (transport) {
+        if (separateBase < 0 || separateLayer < 0) return;
+        base = separateBase; layer = separateLayer;
+    } else if (layers == 1) {
+        // Dolby's dual-track MP4 leaves the base track unmarked: the one HEVC track without a record stands in.
+        if (base < 0 && unmarkedCount == 1) base = unmarked;
+        if (base < 0) return;
+        layer = separateLayer;
+    } else if (layers == 0 && base >= 0) {
+        layer = base;
+    } else return;
+    // A layer of its own is read from the start: `probe_colors` may have read past its first packets (a short file's all).
+    if (layer != base) rewind_input(format, format->start_time == AV_NOPTS_VALUE ? 0 : format->start_time);
+    const AVCodecParameters *par = format->streams[layer]->codecpar;
     const int lengthSize = par->extradata_size > 22 && par->extradata[0] == 1 ? (par->extradata[21] & 3) + 1 : 0;
     AVPacket *packet = av_packet_alloc();
     TVMEnhancement *mapping = malloc(sizeof(TVMEnhancement));
-    int seen = 0;
-    for (int count = 0; packet && mapping && count < 64 && seen < 8 && av_read_frame(format, packet) >= 0; count++) {
-        if (packet->stream_index != index) { av_packet_unref(packet); continue; }
+    int seen = 0, kind = 0;
+    // A transport stream interleaves every audio track of the disc: more packets go by before eight of the layer's.
+    const int budget = layer == base ? 64 : 1024;
+    for (int count = 0; packet && mapping && count < budget && seen < 8 && av_read_frame(format, packet) >= 0; count++) {
+        if (packet->stream_index != layer) { av_packet_unref(packet); continue; }
         seen++;
-        uint8_t *layer = malloc(packet->size + 4);
+        uint8_t *split = malloc(packet->size + 4);
         const uint8_t *rpu = NULL;
         size_t rpuSize = 0;
-        if (layer && tvm_dovi_layers(packet->data, packet->size, lengthSize, layer, packet->size + 4, &rpu, &rpuSize) >= 0 && rpu) {
-            const int kind = tvm_dovi_enhancement(rpu, rpuSize, mapping);
-            if (kind == 1) { input->doviLayerStream = index; input->doviLayer = 2; }
-            else if (kind == 0 && input->doviLayer == 0) { input->doviLayerStream = index; input->doviLayer = 1; }
+        if (split && tvm_dovi_layers(packet->data, packet->size, lengthSize, split, packet->size + 4, &rpu, &rpuSize) >= 0 && rpu) {
+            const int found = tvm_dovi_enhancement(rpu, rpuSize, mapping);
+            if (found == 1) kind = 2;
+            else if (found == 0 && kind == 0) kind = 1;
         }
-        free(layer);
+        free(split);
         av_packet_unref(packet);
-        if (input->doviLayer == 2) break;
+        if (kind == 2) break;
     }
     free(mapping);
     av_packet_free(&packet);
+    // A separate layer is Dolby Vision 7 whatever its RPUs said; one inside the base layer counts once one was read.
+    if (kind == 0 && layer == base) return;
+    input->doviLayerStream = base;
+    input->doviLayer = kind;
+    input->doviSeparate = layer != base;
 }
 
 /// A picture whose container doesn't say how its colours are coded (an x265 encode in MKV, often) says it in
@@ -415,6 +454,7 @@ int tvm_stream(const TVMInput *input, int index, TVMStream *out) {
         out->doviCompatibility = record->dv_bl_signal_compatibility_id;
     }
     out->doviEnhancement = input->doviLayerStream == index ? input->doviLayer : 0;
+    out->doviSeparateLayer = input->doviLayerStream == index && input->doviSeparate;
     out->sampleRate = par->sample_rate;
     out->channels = par->ch_layout.nb_channels;
     out->bitRate = par->bit_rate;

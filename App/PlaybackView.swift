@@ -2741,10 +2741,10 @@ import CoreAudio
     /// refuses, such as HEVC tagged `hev1` in MP4, plays its audio only). Returns the codecs of a picture
     /// AVPlayer can't decode; none when it decodes one, or there is none. And the picture's size as shown, turned
     /// by its track's transform (`PictureShape`); nil for HLS, whose asset has no tracks.
-    private static func recordVideoFormat(_ item: AVPlayerItem) async -> (refused: [String], shown: CGSize?) {
-        guard let tracks = try? await item.asset.loadTracks(withMediaType: .video) else { return ([], nil) }
-        if tracks.isEmpty { Diagnostics.shared.record(.info, "player", "video none"); return ([], nil) }
-        var refused: [String] = [], decodes = false, shown: CGSize?
+    private static func recordVideoFormat(_ item: AVPlayerItem) async -> (refused: [String], shown: CGSize?, dolbyVision7: Bool) {
+        guard let tracks = try? await item.asset.loadTracks(withMediaType: .video) else { return ([], nil, false) }
+        if tracks.isEmpty { Diagnostics.shared.record(.info, "player", "video none"); return ([], nil, false) }
+        var refused: [String] = [], decodes = false, shown: CGSize?, dolbyVision7 = false
         for track in tracks {
             let formats = (try? await track.load(.formatDescriptions)) ?? []
             let size = (try? await track.load(.naturalSize)) ?? .zero
@@ -2754,13 +2754,19 @@ import CoreAudio
                 let code = CMFormatDescriptionGetMediaSubType(format)
                 return String(decoding: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }, as: UTF8.self)
             }
+            // Dolby Vision 7 in an MP4: the base layer's track or the enhancement layer's says so in its configuration box.
+            for format in formats {
+                let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
+                    as? [String: Any] ?? [:]
+                if ["dvcC", "dvvC"].contains(where: { (atoms[$0] as? Data).flatMap(DolbyVisionSource.profile(record:)) == 7 }) { dolbyVision7 = true }
+            }
             let turned = PictureShape.shown(natural: size, transform: transform)
             let turn = turned.width == size.width ? "" : " shown=\(Int(turned.width))x\(Int(turned.height))"
             Diagnostics.shared.record(.info, "player", "video codec=\(codecs.joined(separator: ",")) size=\(Int(size.width))x\(Int(size.height))\(turn) playable=\(playable)")
             if playable { decodes = true } else { refused += codecs }
             if shown == nil, turned.width > 0, turned.height > 0 { shown = turned }
         }
-        return (decodes ? [] : refused, shown)
+        return (decodes ? [] : refused, shown, dolbyVision7)
     }
 
     /// Whether the picture is wider than tall as it shows, for which way an iPhone's full screen turns (#3805,
@@ -3338,6 +3344,15 @@ import CoreAudio
                         let format = await Self.recordVideoFormat(item)
                         guard let self, self.generation == activeGeneration, self.item === item else { return }
                         self.trackPicture = format.shown.map { (ObjectIdentifier(item), $0) }
+                        // Dolby Vision 7 that AVPlayer reads by itself plays its base layer alone: repackaged, its RPUs
+                        // say whether the enhancement layer is full, and a full one plays in AetherEngine with both layers.
+                        if format.dolbyVision7, self.checkingPicture,
+                           DolbyVisionFEL.readsLayer(engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
+                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: self.failedEngines) {
+                            Diagnostics.shared.record(.info, "player", "dolby vision 7 read by AVPlayer; repackaging for its enhancement layer")
+                            self.repackage(item, channel: channel, url: url, generation: activeGeneration)
+                            return
+                        }
                         guard self.checkingPicture else { return }
                         let refused = format.refused
                         // While it is repackaged, `checkingPicture` stays on: the once-a-second resume would otherwise

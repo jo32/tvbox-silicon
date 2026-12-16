@@ -71,6 +71,12 @@ public struct DolbyVisionSource: Equatable, Sendable {
         self.profile = profile
         layer = profile == 7 ? [1: "MEL", 2: "FEL"][enhancement] : nil
     }
+
+    /// The profile a Dolby Vision configuration box (`dvcC`, `dvvC`, `dvwC`) declares: its third byte's top seven bits.
+    public static func profile(record data: Data) -> Int? {
+        guard data.count >= 4 else { return nil }
+        return Int(data[data.startIndex + 2] >> 1)
+    }
 }
 
 /// Settings › Playback › Full Dolby Vision (FEL): Dolby Vision 7 with a full enhancement layer plays in AetherEngine
@@ -91,7 +97,15 @@ public enum DolbyVisionFEL {
     /// screen shows no HDR): only Dolby Vision 7 FEL, with the setting on, where AetherEngine runs and hasn't failed on it.
     public static func playsInAether(_ source: DolbyVisionSource?, engine: PlayerEngine, isOn: Bool, aetherRuns: Bool,
                                      failed: Set<PlayerEngine>, hardwareHEVC: Bool = decodesHEVCInHardware) -> Bool {
-        engine == .automatic && isOn && aetherRuns && hardwareHEVC && !failed.contains(.aether) && source?.isFEL == true
+        engine == .automatic && readsLayer(engine: engine, isOn: isOn, aetherRuns: aetherRuns, failed: failed, hardwareHEVC: hardwareHEVC)
+            && source?.isFEL == true
+    }
+
+    /// Whether a Dolby Vision 7 file AVPlayer opens by itself (an MP4) is repackaged instead, so that its RPUs say which
+    /// layer it has and a full one plays in AetherEngine: where Automatic or AetherEngine could compose it.
+    public static func readsLayer(engine: PlayerEngine, isOn: Bool, aetherRuns: Bool, failed: Set<PlayerEngine>,
+                                  hardwareHEVC: Bool = decodesHEVCInHardware) -> Bool {
+        [.automatic, .aether].contains(engine) && isOn && aetherRuns && hardwareHEVC && !failed.contains(.aether)
     }
 
     /// AetherEngine composes the layers only as the hardware decodes them; without an HEVC decoder (a Simulator, an

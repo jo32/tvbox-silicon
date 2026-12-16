@@ -23,6 +23,12 @@ struct RemuxPlan: Sendable, Equatable {
         /// Dolby Vision 7's enhancement layer, as its first RPU says (`TVMStream.doviEnhancement`): 2 full (FEL), 1
         /// minimal (MEL), 0 unknown.
         var doviEnhancement = 0
+        /// Dolby Vision 7 whose enhancement layer is a stream of its own (`TVMStream.doviSeparateLayer`): a UHD Blu-ray's
+        /// PID 0x1015, a second track. This stream is the base layer, with no RPUs of its own, so it plays as HDR10.
+        var doviSeparateLayer = false
+        /// The Dolby Vision profile of the source the picture comes from: the stream's record, or 7 for a base layer
+        /// whose enhancement layer is a stream of its own; -1 when none.
+        var dolbyVisionProfile: Int { doviProfile > 0 ? doviProfile : doviSeparateLayer ? 7 : -1 }
         /// x264's intra refresh: its keyframes are recovery points, where AVPlayer can't start a segment.
         var intraRefresh = false
         /// Two fields to each frame, a moment apart (broadcast 1080i).
@@ -174,7 +180,9 @@ struct RemuxPlan: Sendable, Equatable {
         case "hevc" where device.hevc && stream.bitDepth <= 10 && plain:
             // Profile 5 is Dolby Vision alone; 8 has an HDR10 (or SDR, HLG) base. 7 adds an enhancement layer to an
             // HDR10 base, which Apple devices don't decode: without it, it is 8.1. Others keep their base only.
-            track.dolbyVision = stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1 : stream.doviProfile == 7 ? .profile81 : .drop
+            // A base layer whose enhancement layer, RPUs included, is a stream of its own has nothing to make 8.1 of.
+            track.dolbyVision = stream.doviSeparateLayer ? .drop : stream.doviProfile == 5 ? .dvh1 : stream.doviProfile == 8 ? .hvc1
+                : stream.doviProfile == 7 ? .profile81 : .drop
             return track
         case "av1" where device.av1 && stream.bitDepth <= 10 && plain: return track
         default: break
