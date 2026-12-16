@@ -195,7 +195,8 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     public let raw: [String: JSONValue]
     /// The subscription this source came from, once several are merged; see `Subscription.merge`.
     public var provenance: SourceProvenance? = nil
-    /// What a type 3 api that names no kind of file turned out to hold; see `Subscription.sniffingScripts`.
+    /// What a type 3 api turned out to hold when it was downloaded, whatever its address is
+    /// called; see `Subscription.sniffingScripts`.
     public var detectedRuntime: SourceRuntime? = nil
     public var id: String { key }
     public var native: Bool { (type == 1 || type == 4) && !missingAPI }
@@ -225,8 +226,9 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     /// A CatPawOpen bundle (see CatPawOpen), whose config center signs in to drives with its own codes (`CatPawSignIn`).
     public var isCatPawOpen: Bool { raw["catPawOpen"] != nil }
     /// Classified like TVBox: a `.js` api runs in the JavaScript host, a `.py` api (or a legacy
-    /// `py_` key whose ext is the script) in the Python host, and any other type 3 api is a JAR class,
-    /// unless its download showed otherwise.
+    /// `py_` key whose ext is the script) in the Python host, and any other type 3 api is a JAR class.
+    /// What a download showed (`detectedRuntime`) wins over the address's suffix, as in the CLI:
+    /// a `.js` address holding a Python spider runs as Python.
     public var runtime: SourceRuntime {
         if native { return .api }
         guard type == 3, !missingAPI else { return .unsupported }
@@ -240,13 +242,14 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
             return .unsupported
             #endif
         }
+        if let detectedRuntime { return detectedRuntime }
         let path = api.lowercased()
         if path.hasSuffix(".js") || path.contains(".js?") { return .javascript }
         // Yingxia private scripts (PrivateScript).
         if path.hasSuffix(".yxjs") || path.contains(".yxjs?") { return .javascript }
         if path.hasSuffix(".yxpy") || path.contains(".yxpy?") { return .python }
         if path.contains(".py") || (api.hasPrefix("py_") && raw["ext"]?.string?.lowercased().contains(".py") == true) { return .python }
-        return detectedRuntime ?? .jar
+        return .jar
     }
     /// The script a JavaScript or Python source runs, relative to the subscription.
     public func scriptURL(origin: URL) throws -> URL {

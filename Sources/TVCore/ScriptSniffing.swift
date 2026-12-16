@@ -1,12 +1,19 @@
 import Foundation
 
 extension Site {
-    /// A type 3 api that is a web address naming no `.js` or `.py` file, such as a short link or a
-    /// script server's `?id=` address. A JAR class name is never an address, so what the address
-    /// serves decides how it runs.
+    /// A type 3 api that is an address: a web address such as a short link or a script server's
+    /// `?id=` address, or a relative one (`./spider`, `../spider`, `/spider`) naming a file beside
+    /// the subscription. What the address serves decides how it runs, whatever it is called: a
+    /// `.js` address can hold a Python spider, as the CLI already reads it (subscription.mjs
+    /// `sniffSites`). A JAR class name is never an address, and a bare file name (`spider.js`)
+    /// is not sniffed on either side. A drpy rule downloads to no verdict and keeps the
+    /// JavaScript runtime its suffix gave it.
     var needsSniffing: Bool {
-        guard type == 3, detectedRuntime == nil, runtime == .jar else { return false }
-        let scheme = URL(string: api.trimmingCharacters(in: .whitespacesAndNewlines))?.scheme?.lowercased()
+        guard type == 3, detectedRuntime == nil, raw["catPawOpen"] == nil else { return false }
+        guard runtime == .jar || runtime == .javascript else { return false }
+        let address = api.trimmingCharacters(in: .whitespacesAndNewlines)
+        if address.hasPrefix(".") || address.hasPrefix("/") { return true }
+        let scheme = URL(string: address)?.scheme?.lowercased()
         return scheme == "http" || scheme == "https"
     }
 

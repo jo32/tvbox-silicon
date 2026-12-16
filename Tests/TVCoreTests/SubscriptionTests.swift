@@ -146,6 +146,29 @@ import Testing
     #expect(try site(3, "./spider.py").scriptURL(origin: origin).absoluteString == "https://example.com/config/spider.py")
 }
 
+/// Sniffing reads an address by what it serves, as the CLI does (subscription.mjs `sniffSites`):
+/// relative addresses and `.js` addresses are sniffed too, a bare class or file name is not,
+/// and what the download showed wins over the suffix.
+@Test func sniffingCoversRelativeAndJavaScriptAddresses() {
+    func site(_ api: String, detected: SourceRuntime? = nil) -> Site {
+        var site = Site(key: api, name: api, type: 3, api: api, raw: [:])
+        site.detectedRuntime = detected
+        return site
+    }
+    for api in ["./spider", "../spider", "/spider", "//cdn.example/spider",
+                "https://example.com/spider", "https://example.com/spider.js", "./spider.js"] {
+        #expect(site(api).needsSniffing, "\(api)")
+    }
+    for api in ["csp_Test", "com.example.Spider", "spider.js", "./spider.py"] {
+        #expect(!site(api).needsSniffing, "\(api)")
+    }
+    #expect(!site("./spider", detected: .python).needsSniffing)
+    #expect(site("./spider.js", detected: .python).runtime == .python)
+    #expect(site("https://example.com/spider.js", detected: .python).runtime == .python)
+    #expect(site("./spider", detected: .javascript).runtime == .javascript)
+    #expect(site("./rule.js").runtime == .javascript)
+}
+
 @Test func sourceNamesGroupIntoChannelsAcrossPluginTypes() {
     for (names, channel) in [(["低端影视", "影视 | 低端影视[js]", "🛣┃低端┃影视", "低端｜影视", "♻️低端(drpy)"], "低端"),
                              (["LIBVIO[py]", "🐛LIBVIO", "🦋Libvio(XPF)", "影视 | libvio[js]"], "libvio"),
