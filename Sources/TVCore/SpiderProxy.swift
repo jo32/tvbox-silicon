@@ -16,6 +16,10 @@ public enum SpiderProxy {
     /// address names (`siteKey`), else, for an address a script wrote out itself, the JavaScript source that answered
     /// last, as FongMi does.
     public static func data(for url: URL) async throws -> Data? {
+        try await data(for: url, redirects: 0)
+    }
+
+    private static func data(for url: URL, redirects: Int) async throws -> Data? {
         guard handles(url) else { return nil }
         let query = url.query(percentEncoded: true) ?? ""
         let key = LoopbackPlaylist.parameters(query).first { $0.name == "siteKey" }?.value
@@ -29,6 +33,8 @@ public enum SpiderProxy {
             throw error
         }
         if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
+            // A relative redirect back onto the proxy (`/proxy?do=js&…`) is the spider's again.
+            if handles(location), redirects < 3 { return try await data(for: location, redirects: redirects + 1) }
             return try await client.http.get(location).0
         }
         guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }

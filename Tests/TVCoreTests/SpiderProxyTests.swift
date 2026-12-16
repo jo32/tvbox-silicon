@@ -12,6 +12,8 @@ export default {
         if (params.k === 'bytes') return [200, 'image/jpeg', new Uint8Array([255, 216, 255])];
         if (params.k === 'list') return [200, 'image/jpeg', [1, 2, 255]];
         if (params.k === 'moved') return [302, 'text/plain', '', { Location: 'https://img.example/plain.jpg' }];
+        if (params.k === 'moved-relative') return [302, 'text/plain', '', { Location: '/proxy?do=js&k=bytes' }];
+        if (params.k === 'moved-protocol-relative') return [302, 'text/plain', '', { Location: '//img.example/plain.jpg' }];
         if (params.k === 'text') return JSON.stringify([200, 'text/plain', '中']);
         return [404, 'text/plain', JSON.stringify(params)];
     }
@@ -54,6 +56,14 @@ export default {
     #expect(try await proxy("do=js&k=text").body == Data("中".utf8))
     let moved = try await proxy("do=js&k=moved")
     #expect(moved.status == 302 && moved.location == URL(string: "https://img.example/plain.jpg"))
+    // A relative Location resolves against the proxy address that was asked, not dropped.
+    let relative = try await proxy("do=js&k=moved-relative")
+    #expect(relative.location == URL(string: "http://127.0.0.1:9978/proxy?do=js&k=bytes"))
+    let protocolRelative = try await proxy("do=js&k=moved-protocol-relative")
+    #expect(protocolRelative.location == URL(string: "http://img.example/plain.jpg"))
+    // A raw `+` in the query reaches the spider as `+`, as the app reads the same query.
+    let plus = try await proxy("do=js&url=https://img.example/a+b.jpg")
+    #expect(try JSONDecoder().decode([String: String].self, from: plus.body)["url"] == "https://img.example/a+b.jpg")
     // The spider gets the address's query, decoded.
     let echoed = try await proxy(String(poster.split(separator: "?", maxSplits: 1)[1]))
     #expect(echoed.status == 404)

@@ -367,7 +367,15 @@ globalThis.__tvbox = {
             if ('proxy' in params) {
                 if (typeof spider?.proxy !== 'function') throw new Error('The script does not implement proxy');
                 const query = {};
-                for (const [name, value] of new URLSearchParams(params.proxy)) query[name] = value;
+                // Percent-decoding only, as the app's own reading of this query (`LoopbackPlaylist.parameters`):
+                // `URLSearchParams` also turns `+` into a space, so a raw `+` in an address the spider
+                // handed out reached it as a space while the app read the same query with the `+` kept.
+                for (const pair of String(params.proxy).split('&')) {
+                    if (!pair) continue;
+                    const at = pair.indexOf('=');
+                    const decode = text => { try { return decodeURIComponent(text); } catch { return text; } };
+                    query[decode(at < 0 ? pair : pair.slice(0, at))] = at < 0 ? '' : decode(pair.slice(at + 1));
+                }
                 return { result: JSON.stringify(proxyAnswer(await spider.proxy(query))) };
             }
             let method, args;

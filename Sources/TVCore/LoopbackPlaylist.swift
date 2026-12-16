@@ -128,7 +128,12 @@ public enum LoopbackPlaylist {
             guard let status = json["status"]?.int else { throw TVError.unsupported(L10n.text("The plugin returned no content. Try another source.")) }
             self.status = status
             body = json["body"]?.string.flatMap { Data(base64Encoded: $0) } ?? Data()
-            location = json["location"]?.string.flatMap { try? WebAddress.resolve($0) }
+            // A relative `Location` is relative to the proxy address that was asked, as a browser
+            // resolves it against `http://127.0.0.1:9978/proxy?…`; resolving it with no base dropped
+            // the redirect (and a protocol-relative `//host/…` with it) and the answer read as dead.
+            location = json["location"]?.string.flatMap {
+                try? WebAddress.resolve($0, relativeTo: URL(string: "http://127.0.0.1:\(androidPort)/proxy"))
+            }
         }
     }
 

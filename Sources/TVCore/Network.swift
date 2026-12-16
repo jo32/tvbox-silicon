@@ -114,14 +114,25 @@ public struct HTTPClient: Sendable {
         case .playlist(let url)?: return try await get(url, headers: source.headers)
         case .text(let text)?: return (Data(text.utf8), nil)
         case .deviceFile?: throw LoopbackPlaylist.deviceFileError
-        case .spider(let query)?:
+        case .spider(var query)?:
             guard let spider = source.spider else { throw LoopbackPlaylist.needsPlugin }
-            let answer = try await CatalogClient(site: spider.site, origin: spider.origin, http: self, jarURL: spider.archive).spiderProxy(query)
-            if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
-                return try await get(location, headers: source.headers)
+            // A relative redirect resolves onto the proxy address itself; follow it as the route it
+            // names (another spider query, a playlist address, the list itself), a few hops at most.
+            for _ in 0..<4 {
+                let answer = try await CatalogClient(site: spider.site, origin: spider.origin, http: self, jarURL: spider.archive).spiderProxy(query)
+                if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
+                    switch LoopbackPlaylist.route(location) {
+                    case .playlist(let url)?: return try await get(url, headers: source.headers)
+                    case .text(let text)?: return (Data(text.utf8), nil)
+                    case .spider(let next)?: query = next; continue
+                    case .deviceFile?: throw LoopbackPlaylist.deviceFileError
+                    case nil: return try await get(location, headers: source.headers)
+                    }
+                }
+                guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
+                return (answer.body, nil)
             }
-            guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
-            return (answer.body, nil)
+            throw TVError.http(310)
         }
     }
 }
