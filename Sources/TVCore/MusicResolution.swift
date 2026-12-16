@@ -384,6 +384,8 @@ public struct MusicResolver: Sendable {
     public var hasChannels: Bool { !providers.isEmpty }
     /// Channels that only play the songs they list themselves (a source marked music, switched off in the play order).
     var ownSongsOnly: Set<MusicProviderID> = []
+    /// Sources whose complete lossy stream is enough under Lossless First (`MusicPreferences.lossyFirst`).
+    var lossyFirst: Set<MusicProviderID> = []
 
     /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
     /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
@@ -421,6 +423,7 @@ public struct MusicResolver: Sendable {
         channelsListed = Self.listsChannels(besidesLX: list)
         // A source marked music the listener switched off is no longer asked for other songs; its own still play.
         ownSongsOnly = Set(spiders.map(\.id).filter { !preferences.enabled($0) })
+        lossyFirst = preferences.lossyFirst
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
@@ -501,8 +504,12 @@ public struct MusicResolver: Sendable {
                 (cooling.contains(a.element) ? 1 : 0, rank(a.element), a.offset) < (cooling.contains(b.element) ? 1 : 0, rank(b.element), b.offset)
             }.map(\.element)
         }
+        // A source marked "Use Even If Lossy" settles it with a complete lossy stream under Lossless First, at its rank;
+        // Lossless Only still takes only lossless.
         func wanted(_ found: Found) -> Bool {
-            (preference.wantsLossless ? found.probe.format.isLossless : !found.probe.format.isLossless) && found.probe.completeness == .complete
+            let lossless = found.probe.format.isLossless
+            let kind = preference.wantsLossless ? lossless || (preference == .losslessPreferred && lossyFirst.contains(found.candidate.provider)) : !lossless
+            return kind && found.probe.completeness == .complete
         }
         queue = sorted(queue)
         var attempts: [MusicAttempt] = [], found: [Found] = [], running: [String: MusicCandidate] = [:]
@@ -613,7 +620,9 @@ public struct MusicResolver: Sendable {
         let asked = Set(attempts.map(\.candidate.id)).union(excluding)
         // The sources not asked, or cancelled once one played, in the play order: recovery moves to them.
         let untried = sorted(Array(running.values) + queue).filter { !asked.contains($0.id) }
-        if let winner { return selection(current, winner, degraded: false, attempts: attempts, untried: untried) }
+        if let winner {
+            return selection(current, winner, degraded: preference.wantsLossless && !winner.probe.format.isLossless, attempts: attempts, untried: untried)
+        }
         for candidate in untried {
             attempts.append(MusicAttempt(candidate: candidate, outcome: .skipped(found.isEmpty ? .timeout : .cancelled), seconds: 0))
         }

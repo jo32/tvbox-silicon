@@ -91,6 +91,56 @@ import TVCore
     }
 }
 
+/// "Use Even If Lossy" (owner 12-16), per source: under Lossless First, a complete lossy stream from a marked source
+/// plays at its place in the play order, before lossless ones from sources below it. Off for every source by default.
+@MainActor enum MusicLossyFirst {
+    static var title: String { L10n.text("Use Even If Lossy") }
+    static var footer: String {
+        L10n.text("With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless.")
+    }
+    static var skippedReason: String {
+        L10n.text("Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”.")
+    }
+
+    static func binding(_ source: MusicProviderID, music: MusicPlaybackSession) -> Binding<Bool> {
+        Binding(get: { music.preferences.lossyFirst.contains(source) }, set: { on in
+            if on { music.preferences.lossyFirst.insert(source) } else { music.preferences.lossyFirst.remove(source) }
+        })
+    }
+
+    /// The item in a source's context menu (Play Order, the Audio Source sheet).
+    struct MenuItem: View {
+        let source: MusicProviderID
+        let music: MusicPlaybackSession
+        var body: some View {
+            Toggle(isOn: MusicLossyFirst.binding(source, music: music)) { Label(MusicLossyFirst.title, menuIcon: "pin") }
+        }
+    }
+
+    /// The switch on a source's own page.
+    struct SourceGroup: View {
+        let source: MusicProviderID
+        @Environment(Store.self) private var store
+        var body: some View {
+            SettingsGroup(footer: MusicLossyFirst.footer) {
+                Toggle(isOn: MusicLossyFirst.binding(source, music: store.music)) {
+                    FormLabel(symbol: "pin.fill", tint: .purple, title: MusicLossyFirst.title)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("music.source.lossyFirst")
+            }
+        }
+    }
+
+    /// The mark after a marked source's name.
+    struct Pin: View {
+        var body: some View {
+            Image(systemName: "pin.fill").font(.caption2.weight(.semibold)).foregroundStyle(.purple)
+                .accessibilityLabel(MusicLossyFirst.title)
+        }
+    }
+}
+
 #if !os(tvOS)
 /// The reorderable list of music sources (owner 12-16), one component for the Recommended Channels page, the Audio
 /// Source sheet in Edit and Sources › Music › Play Order. Apple's reorderable-list rhythm (Weather's cities, Mail's
@@ -115,9 +165,13 @@ struct MusicOrderSection: View {
             ForEach(items, id: \.rawValue) { item in
                 let index = items.firstIndex(of: item) ?? 0
                 MusicOrderRow(name: model.name(item), tags: model.tags(item, kind: !channelsOnly), needsKey: model.needsKey(item, music: music),
-                              isOn: model.isOn(item, music: music), handle: reorders, open: open.map { open in { open(item) } })
+                              isOn: model.isOn(item, music: music), pinned: music.preferences.lossyFirst.contains(item), handle: reorders,
+                              open: open.map { open in { open(item) } })
                     .accessibilityIdentifier("music.searchOrder." + item.rawValue)
-                    .contextMenu { if reorders { MusicSearchOrderMoves(model: model, index: index, count: items.count) } }
+                    .contextMenu {
+                        MusicLossyFirst.MenuItem(source: item, music: music)
+                        if reorders { MusicSearchOrderMoves(model: model, index: index, count: items.count) }
+                    }
                     .deleteDisabled(true)
                     .moveDisabled(!reorders)
                     #if os(iOS)
@@ -153,6 +207,8 @@ struct MusicOrderRow: View {
     let tags: [String]
     var needsKey = false
     let isOn: Binding<Bool>
+    /// Marked "Use Even If Lossy": a small pin after the name.
+    var pinned = false
     /// Drawn on the Mac; on iPhone and iPad the list's edit mode shows the system's.
     var handle = true
     var open: (() -> Void)? = nil
@@ -178,7 +234,10 @@ struct MusicOrderRow: View {
         HStack(spacing: 12) {
             MonogramIcon(seed: name, label: SourceLabel(name), size: 32).saturation(0.78)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    if pinned { MusicLossyFirst.Pin() }
+                }
                 MusicOrderTags(tags: tags, needsKey: needsKey)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

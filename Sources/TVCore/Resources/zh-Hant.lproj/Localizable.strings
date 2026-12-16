@@ -4249,3 +4249,7 @@
 "This source doesn't have this song." = "這個來源裡沒有這首歌。";
 "No %@ version of this song was found." = "沒有找到這首歌的%@版本。";
 "Retry in New Order" = "按新順序重試";
+"Use Even If Lossy" = "即使有損也優先";
+"Lossy · Skipped" = "有損 · 已跳過";
+"Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "無損優先：有更高音質的來源。可設為「即使有損也優先」。";
+"With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "無損優先時，此來源的完整有損音訊會先於排在它下面的來源的無損音訊播放。僅無損時仍只播放無損。";

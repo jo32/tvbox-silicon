@@ -4249,3 +4249,7 @@
 "This source doesn't have this song." = "このソースにはこの曲がありません。";
 "No %@ version of this song was found." = "この曲の%@版は見つかりませんでした。";
 "Retry in New Order" = "新しい順番で再試行";
+"Use Even If Lossy" = "非可逆でも優先";
+"Lossy · Skipped" = "非可逆 · スキップ";
+"Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "ロスレス優先：より高音質のソースがありました。「非可逆でも優先」に設定できます。";
+"With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "ロスレス優先のとき、このソースの完全な非可逆音声は、下にあるソースのロスレスより先に再生されます。ロスレスのみでは引き続きロスレスだけを再生します。";

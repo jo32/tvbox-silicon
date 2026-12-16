@@ -4249,3 +4249,7 @@
 "This source doesn't have this song." = "This source doesn't have this song.";
 "No %@ version of this song was found." = "No %@ version of this song was found.";
 "Retry in New Order" = "Retry in New Order";
+"Use Even If Lossy" = "Use Even If Lossy";
+"Lossy · Skipped" = "Lossy · Skipped";
+"Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”.";
+"With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless.";

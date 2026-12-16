@@ -140,7 +140,7 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         // the one playing checked, each with its state and kind.
         let sources = MusicAudioSources(music)
         let sourceItems = sources.rows.map { row in
-            let detail = [MusicAudioSources.tag(row.state), row.unavailable ? row.failedDescription : sources.subtitle(row)].compactMap { $0 }.filter { !$0.isEmpty }
+            let detail = [MusicAudioSources.tag(row), row.unavailable ? row.failedDescription : sources.subtitle(row)].compactMap { $0 }.filter { !$0.isEmpty }
             return UIAction(title: sources.name(row), subtitle: detail.joined(separator: " · "),
                             attributes: row.unavailable || (music.busy && !row.isCurrent) ? .disabled : [], state: row.isCurrent ? .on : .off) { _ in
                 if !row.isCurrent, let candidate = row.candidate { music.choose(candidate) }

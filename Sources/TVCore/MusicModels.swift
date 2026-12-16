@@ -446,6 +446,9 @@ public enum MusicProviderError: LocalizedError, Hashable, Sendable {
 public struct MusicPreferences: Equatable, Sendable {
     public var quality: MusicQualityPreference
     public var disabled: Set<MusicProviderID>
+    /// Sources marked "Use Even If Lossy" (owner 12-16): under Lossless First, a complete lossy stream from one of them
+    /// plays at its place in the play order, before lossless ones from sources below it.
+    public var lossyFirst: Set<MusicProviderID> = []
     /// The keys the listener entered, by channel, for the channels that need one (`CloudMusic.Channel.keyLabel`).
     public var keys: [String: String]
     public init(quality: MusicQualityPreference = .losslessPreferred, disabled: Set<MusicProviderID> = [], keys: [String: String] = [:]) {
@@ -465,12 +468,20 @@ public struct MusicPreferences: Equatable, Sendable {
         MusicPreferences(quality: defaults.string(forKey: "musicQuality").flatMap(MusicQualityPreference.init(rawValue:)) ?? .losslessPreferred,
                          disabled: Set((defaults.stringArray(forKey: "musicDisabledProviders") ?? []).map(MusicProviderID.init(rawValue:))),
                          keys: vault.decoded([String: String].self) ?? [:])
+            .with { $0.lossyFirst = Set((defaults.stringArray(forKey: "musicLossyFirstProviders") ?? []).map(MusicProviderID.init(rawValue:))) }
+    }
+
+    private func with(_ change: (inout MusicPreferences) -> Void) -> MusicPreferences {
+        var copy = self
+        change(&copy)
+        return copy
     }
 
     public func save(_ defaults: UserDefaults = .standard) { save(defaults, keys: Self.keysVault) }
     func save(_ defaults: UserDefaults, keys vault: SecretVault) {
         defaults.set(quality.rawValue, forKey: "musicQuality")
         defaults.set(disabled.map(\.rawValue).sorted(), forKey: "musicDisabledProviders")
+        defaults.set(lossyFirst.map(\.rawValue).sorted(), forKey: "musicLossyFirstProviders")
         let keys = keys.filter { !$0.value.isEmpty }
         guard keys != vault.decoded([String: String].self) ?? [:] else { return }
         do { try vault.encode(keys.isEmpty ? nil : keys) } catch {

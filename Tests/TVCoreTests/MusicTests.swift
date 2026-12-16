@@ -1477,3 +1477,49 @@ private final class PlaylistOrigin: @unchecked Sendable {
     #expect(choice.attempts.map(\.candidate.provider) == [.vkeys])
     #expect(!choice.untried.contains { $0.provider == .gdstudio })
 }
+
+// MARK: - Use Even If Lossy (owner 12-16)
+
+private func lossyFirstResolver(marked: Set<MusicProviderID>) -> MusicResolver {
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .milliseconds(300))
+        return stream("/flac/16/44100/257")
+    }
+    var resolver = MusicResolver(routes: MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0), providers: [first, second],
+                                 prober: MusicProber(transport: audioTransport(), inspector: nil), health: MusicHealth(file: nil))
+    resolver.lossyFirst = marked
+    return resolver
+}
+
+@Test func aMarkedLossyFirstSourceBeatsALowerLosslessOneUnderLosslessFirst() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: [.vkeys]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys && !choice.probe.format.isLossless && choice.degraded)
+}
+
+@Test func anUnmarkedLossyFirstSourceLosesToALowerLosslessOne() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: []).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw && choice.probe.format.isLossless)
+}
+
+@Test func losslessOnlyIgnoresTheLossyMark() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let choice = try await lossyFirstResolver(marked: [.vkeys]).select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw && choice.probe.format.isLossless)
+}
+
+@Test func theLossyMarkIsKeptAndSurvivesReordering() throws {
+    let suite = "lossy-first-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var preferences = MusicPreferences()
+    preferences.lossyFirst = [.lxSource("a"), .vkeys]
+    preferences.save(defaults, keys: SecretVault(store: MemorySecretStore(), account: "t", legacyFile: nil))
+    MusicSearchOrder.save([.vkeys, .lxSource("a")], defaults: defaults)
+    MusicSearchOrder.save(MusicSearchOrder.moved(MusicSearchOrder.saved(defaults), from: [1], to: 0), defaults: defaults)
+    let loaded = MusicPreferences.load(defaults, keys: SecretVault(store: MemorySecretStore(), account: "t", legacyFile: nil))
+    #expect(loaded.lossyFirst == [.lxSource("a"), .vkeys])
+    #expect(MusicSearchOrder.saved(defaults) == [.lxSource("a"), .vkeys])
+}

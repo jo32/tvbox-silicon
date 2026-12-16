@@ -119,6 +119,7 @@ struct MusicChannelDetail: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("music.channel.enabled")
             }
+            MusicLossyFirst.SourceGroup(source: channel.id)
             if let label = channel.keyLabel {
                 SettingsGroup(title: L10n.text("Key"), footer: music.preferences.key(channel.id).isEmpty ? L10n.text("Stays off until a key is entered.") : nil) {
                     TextField(label, text: MusicChannelsSection.key(channel.id, music: music))

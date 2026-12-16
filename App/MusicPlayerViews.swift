@@ -682,7 +682,10 @@ struct MusicAudioSourceView: View {
             HStack(spacing: 12) {
                 MonogramIcon(seed: name, label: SourceLabel(name), size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.body).foregroundStyle(.primary).lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(name).font(.body).foregroundStyle(.primary).lineLimit(1)
+                        if row.pinned { MusicLossyFirst.Pin() }
+                    }
                     Text(sources.subtitle(row)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -695,7 +698,7 @@ struct MusicAudioSourceView: View {
                     if row.isCurrent {
                         MusicLevelGlyph(active: music.phase == .playing).frame(width: 13, height: 11).foregroundStyle(Brand.cyan)
                     }
-                    if let tag = MusicAudioSources.tag(row.state) { MusicSourceTag(text: tag, alert: row.failed) }
+                    if let tag = MusicAudioSources.tag(row) { MusicSourceTag(text: tag, alert: row.failed) }
                 }
             }
             .opacity(row.unavailable ? 0.55 : 1)
@@ -709,6 +712,8 @@ struct MusicAudioSourceView: View {
                 Text(error.localizedDescription)
             }
             if case .unavailable(let reason) = row.state { Text(reason) }
+            if row.skipped { Text(MusicLossyFirst.skippedReason) }
+            if !row.unavailable { MusicLossyFirst.MenuItem(source: row.source, music: music) }
             if CloudMusic.current?.channel(row.source) != nil {
                 Button { music.preferences.disabled.insert(row.source) } label: { Label(L10n.text("Turn Off"), menuIcon: "minus.circle") }
                 Button { showInSources() } label: { Label(L10n.text("Show in Sources"), menuIcon: "music.note.list") }
@@ -776,6 +781,10 @@ struct MusicLevelGlyph: View {
         let isCurrent: Bool
         /// Its catalogs for this song, or all it serves when it has none of this song's.
         let catalogs: [MusicPlatform]
+        /// Under Lossless First, it answered with complete lossy audio above the lossless source that plays.
+        var skipped = false
+        /// Marked "Use Even If Lossy".
+        var pinned = false
         var id: String { source.rawValue }
         var failed: Bool { if case .failed = state { true } else { false } }
         var unavailable: Bool { if case .unavailable = state { true } else { false } }
@@ -783,7 +792,7 @@ struct MusicLevelGlyph: View {
             switch state {
             case .failed(let error): error.localizedDescription
             case .unavailable(let reason): reason
-            default: nil
+            default: skipped ? MusicLossyFirst.skippedReason : nil
             }
         }
     }
@@ -821,7 +830,7 @@ struct MusicLevelGlyph: View {
         var sources = MusicSearchOrder.providers(in: .current).filter(Self.exists)
         for (candidate, _) in states where !sources.contains(candidate.provider) { sources.append(candidate.provider) }
         let preferences = music.preferences, hasSong = music.track != nil || current != nil
-        rows = sources.compactMap { source in
+        var rows: [Row] = sources.compactMap { source in
             let mine = states.filter { $0.0.provider == source }
             let served = MusicPlatform.allCases.filter { platform in routes.contains { $0.provider == source && $0.platform == platform } }
             guard !mine.isEmpty else {
@@ -844,6 +853,19 @@ struct MusicLevelGlyph: View {
             return Row(source: source, candidate: pick.0, state: pick.1, isCurrent: pick.0 == current?.candidate,
                        catalogs: catalogs.isEmpty ? mine.map(\.0.platform) : catalogs)
         }
+        // Lossless First passed over complete lossy audio from a source above the one playing: said so on its row.
+        if let current, preferences.quality == .losslessPreferred, current.probe.format.isLossless,
+           let playing = rows.firstIndex(where: \.isCurrent) {
+            for index in rows.indices {
+                rows[index].pinned = preferences.lossyFirst.contains(rows[index].source)
+                guard index < playing, case .played(let probe) = rows[index].state, !probe.format.isLossless,
+                      probe.completeness == .complete, !rows[index].pinned else { continue }
+                rows[index].skipped = true
+            }
+        } else {
+            for index in rows.indices { rows[index].pinned = preferences.lossyFirst.contains(rows[index].source) }
+        }
+        self.rows = rows
         self.current = current
         let resolved = music.resolvedOrder
         orderChanged = resolved != nil && resolved != MusicSearchOrder.providers(in: .current)
@@ -945,6 +967,9 @@ struct MusicLevelGlyph: View {
         let value = Double(rate) / 1000
         return (value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.1f", value)) + " kHz"
     }
+
+    /// The row's tag: its state's, or "Lossy · Skipped" when Lossless First passed over it.
+    static func tag(_ row: Row) -> String? { row.skipped ? L10n.text("Lossy · Skipped") : tag(row.state) }
 
     /// The state tag: "Hi-Res", "Lossless", "Lossy", "Not Tried", "Timed Out", "Failed".
     static func tag(_ state: State) -> String? {
