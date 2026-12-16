@@ -52,12 +52,23 @@ extension Subscription {
     /// alone. A source an earlier subscription already offers, the same once resolved, appears
     /// once; repeats inside one subscription stay, as they always have. Unrelated sources often
     /// share a key across subscriptions, so a later one gets its subscription's tag on the key and
-    /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats.
+    /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats:
+    /// the same address with a different guide, headers, flag or other setting is a different entry, not a repeat.
     public static func merge(_ parts: [Subscription]) -> Subscription? {
         guard let first = parts.first else { return nil }
         var sites: [Site] = [], keys = Set<String>(), offered = Set<String>()
-        var lives: [LiveSource] = [], liveURLs = Set<URL>()
-        var parses: [JSONValue] = [], parseURLs = Set<String>()
+        var lives: [LiveSource] = []
+        var parses: [JSONValue] = [], parseKeys = Set<String>()
+        // A parse service is the same one only when everything but its name matches: two
+        // subscriptions can point one address at different flags or headers in `ext`.
+        func parseKey(_ parse: JSONValue) -> String? {
+            guard var fields = parse.object, fields["url"]?.string != nil else { return nil }
+            fields["name"] = nil
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(JSONValue.object(fields)) else { return nil }
+            return String(decoding: data, as: UTF8.self)
+        }
         var hosts: [JSONValue] = [], hostEntries = Set<String>()
         var doh: [JSONValue]?
         for part in parts {
@@ -76,9 +87,12 @@ extension Subscription {
                 sites.append(site)
             }
             offered.formUnion(own)
-            for live in part.lives where liveURLs.insert(live.url).inserted { lives.append(live) }
+            // Same playlist address, different guide or headers: both stay, as each plays differently.
+            for live in part.lives where !lives.contains(where: {
+                $0.url == live.url && $0.headers == live.headers && $0.guide == live.guide && $0.spider == live.spider
+            }) { lives.append(live) }
             for parse in part.raw["parses"]?.array ?? [] {
-                guard let url = parse.object?["url"]?.string, parseURLs.insert(url).inserted else { continue }
+                guard let key = parseKey(parse), parseKeys.insert(key).inserted else { continue }
                 parses.append(parse)
             }
             for host in part.raw["hosts"]?.array ?? [] {
