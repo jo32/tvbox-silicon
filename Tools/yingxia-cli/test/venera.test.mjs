@@ -157,3 +157,17 @@ test('a comic source can make requests and use base64, as in the app', { skip },
         });
     } finally { server.close(); }
 });
+
+test('run call keeps its first argument', async () => {
+    const caller = new VeneraCaller({ site: { key: 'comic' }, origin: new URL('file:///') });
+    caller.started = true;
+    const seen = [];
+    caller.invoke = async expression => { seen.push(expression); return null; };
+    // As `run.mjs` hands it over: the path split off, the arguments the call's own.
+    await caller.call({ method: 'call', sourcePath: 'comic.loadInfo', args: ['c1', 2] });
+    assert.match(seen[0], /comic\.loadInfo/);
+    assert.match(seen[0], /\["c1",2\]/);
+    // A caller that still packs the path into args[0] keeps working.
+    await caller.call({ method: 'call', args: ['comic.loadInfo', 'c1'] });
+    assert.match(seen[1], /\["c1"\]/);
+});
