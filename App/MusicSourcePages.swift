@@ -565,7 +565,7 @@ struct MusicExtensionsPageContent: View {
                                     hint: L10n.text("The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file."), tint: kind.tint,
                                     fileTypes: [.javaScript, .pythonScript, .plainText, .data], model: model)
             }
-            .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
+            .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 
     private func card(_ item: MusicExtension) -> some View {

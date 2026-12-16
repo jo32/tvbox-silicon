@@ -1,0 +1,301 @@
+import SwiftUI
+import TVCore
+
+/// The Music page's source, as Watch Now's: its name opens the source's own page, the switch beside it chooses another,
+/// Refresh at the end asks it again. Watch Now's controls, in the same sizes and glass.
+struct MusicHomeSourceBar: View {
+    let source: MusicHomeSource
+    let model: MusicBrowseModel
+
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 24) {
+            RouteLink { MusicSourcePage(source: source) } label: {
+                Label(source.name, systemImage: "chevron.right").lineLimit(1)
+            }
+            .glassPill()
+            .accessibilityIdentifier("music.home.open")
+            RouteLink { MusicHomeSourcePicker() } label: { Image(systemName: "arrow.left.arrow.right") }
+                .glassPill()
+                .accessibilityLabel(L10n.text("Switch Music Source"))
+                .accessibilityIdentifier("music.home.switch")
+            Spacer(minLength: 0)
+            Button { Task { await model.load(refresh: true) } } label: { Image(systemName: "arrow.clockwise") }
+                .glassPill()
+                .disabled(model.loading)
+                .accessibilityLabel(L10n.text("Refresh"))
+        }
+        .focusSection()
+        #else
+        HStack(spacing: 8) {
+            RouteLink { MusicSourcePage(source: source) } label: {
+                HStack(spacing: 6) {
+                    Text(source.name).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("music.home.open")
+            RouteLink { MusicHomeSourcePicker() } label: {
+                Image(systemName: "arrow.left.arrow.right").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Switch Music Source"))
+            .accessibilityIdentifier("music.home.switch")
+            #if os(macOS)
+            .help(L10n.text("Switch Music Source"))
+            #endif
+            Spacer(minLength: 8)
+            Button { Task { await model.load(refresh: true) } } label: {
+                ZStack {
+                    if model.loading {
+                        ProgressView().appControlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.loading)
+            .accessibilityLabel(L10n.text(model.loading ? "Loading…" : "Refresh"))
+            #if os(macOS)
+            .help(L10n.text("Refresh"))
+            #endif
+        }
+        #endif
+    }
+}
+
+/// Every source the Music page can show, to choose one: the catalogs, the sources marked music, the music extensions with
+/// lists. Choosing goes back to the page, which shows that source.
+struct MusicHomeSourcePicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @StoredSetting(MusicHomeSource.key) private var chosenID = MusicHomeSource.standard.id
+
+    var body: some View {
+        // Sources marked or extensions added meanwhile show at once.
+        let _ = store.musicHomes.revision
+        let chosen = MusicHomeSource.chosen(chosenID)
+        let all = MusicHomeSource.available
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                group(L10n.text("Catalogs"), all.filter { $0.platform != .spider && $0.platform != .ext }, chosen: chosen)
+                group(L10n.text("Spider Sources"), all.filter { $0.platform == .spider }, chosen: chosen)
+                group(L10n.text("Music Extensions"), all.filter { $0.platform == .ext }, chosen: chosen)
+                VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    Button(action: manage) {
+                        row(L10n.text("Manage Music Sources"), icon: "k-sliders-indigo", detail: nil, checked: false, chevron: true)
+                    }
+                    .glassRow()
+                    .accessibilityIdentifier("music.home.manage")
+                    Text(L10n.text("The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .padding(.horizontal, 4).padding(.top, 6)
+                }
+                .tvFocusSection()
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(L10n.text("Music Source"))
+        .musicPlayerInset()
+    }
+
+    @ViewBuilder private func group(_ title: String, _ sources: [MusicHomeSource], chosen: MusicHomeSource) -> some View {
+        if !sources.isEmpty {
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                SectionHeader(title: title).padding(.bottom, 6)
+                ForEach(sources) { source in
+                    Button {
+                        chosenID = source.id
+                        dismiss()
+                    } label: {
+                        row(source.name, icon: Self.icon(source), detail: Self.detail(source), checked: source == chosen, chevron: false)
+                    }
+                    .glassRow()
+                    .accessibilityIdentifier("music.home.source." + source.id)
+                }
+            }
+            .tvFocusSection()
+        }
+    }
+
+    private func row(_ name: String, icon: String, detail: String?, checked: Bool, chevron: Bool) -> some View {
+        HStack(spacing: MusicLayout.gap) {
+            GlyphTile(symbol: icon, tint: .primary, size: Self.iconSize)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            if checked {
+                Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Brand.accent)
+                    .accessibilityLabel(L10n.text("Selected"))
+            } else if chevron {
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// Sources › Music, where sources are marked music and extensions added.
+    private func manage() {
+        store.section = .sites
+        store.sourcesAnchor = "music"
+    }
+
+    #if os(tvOS)
+    private static let iconSize: CGFloat = 44
+    #else
+    private static let iconSize: CGFloat = 34
+    #endif
+
+    /// The kind's artwork on Sources › Music.
+    static func icon(_ source: MusicHomeSource) -> String {
+        switch source {
+        case .catalog: "k-audio-lines-pink"
+        case .spider: "k-playlist-indigo"
+        case .ext: "k-package-purple"
+        }
+    }
+
+    static func detail(_ source: MusicHomeSource) -> String? {
+        switch source {
+        case .catalog: L10n.text("Charts, playlists and new albums")
+        case .spider, .ext: nil
+        }
+    }
+}
+
+/// One music source's own page: its charts and playlists in the Music page's design, and a search of its songs, as a video
+/// source's page has its categories and search. A source marked music opens here from Sources too, not on the video page.
+struct MusicSourcePage: View {
+    @Environment(Store.self) private var store
+    let source: MusicHomeSource
+    @State private var query = ""
+    /// The query the results are for; empty shows the source's lists.
+    @State private var searched = ""
+    @State private var results: [MusicTrack] = []
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        let _ = store.musicHomes.revision
+        let model = store.musicHomes.model(source)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                #if os(tvOS)
+                let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !typed.isEmpty, typed != searched {
+                    SearchQueryButton(query: typed) { Task { await search(typed) } }.padding(.bottom, 12)
+                }
+                #endif
+                if searched.isEmpty && !busy {
+                    lists(model)
+                } else {
+                    songs
+                }
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .catalogSearchable(text: $query, prompt: L10n.text("Search Songs"))
+        .onSearchSubmit { Task { await search(query) } }
+        #if !os(tvOS)
+        // As on the Music page: results follow the typing, a moment after it stops.
+        .task(id: query) {
+            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { clear(); return }
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, text != searched else { return }
+            await search(text)
+        }
+        #else
+        .onChange(of: query) { _, text in if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { clear() } }
+        #endif
+        .task(id: "\(source.id)|\(store.musicHomes.revision)") { await model.load() }
+        #if os(iOS)
+        .refreshable { await model.load(refresh: true) }
+        #endif
+        .screenTitle(source.name)
+        .musicPlayerInset()
+        #if os(tvOS)
+        .onPlayPauseCommand { store.music.toggle() }
+        #endif
+    }
+
+    @ViewBuilder private func lists(_ model: MusicBrowseModel) -> some View {
+        if !model.sections.isEmpty {
+            MusicBrowseShelves(sections: model.sections).padding(.bottom, 28)
+        } else if model.loading || !model.incomplete {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
+        } else {
+            EmptyResults(symbol: "music.note.list", title: L10n.text("No Lists"),
+                         message: L10n.text("This source has no charts or playlists to show. Search it for songs, or try again."),
+                         action: L10n.text("Try Again"), actionSymbol: "arrow.clockwise") { Task { await model.load(refresh: true) } }
+        }
+    }
+
+    @ViewBuilder private var songs: some View {
+        if busy && results.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
+        } else if let failure, results.isEmpty {
+            ErrorState(title: L10n.text("Unable to Search Music"), message: failure, details: "",
+                       retry: { Task { await search(searched) } }, busy: busy)
+                .padding(.vertical, 24).tvFocusSection()
+        } else if results.isEmpty {
+            EmptyResults(symbol: "music.note", title: L10n.text("No Matching Songs"), message: L10n.text("Try the song's full name, or add the artist."))
+        } else {
+            ForEach(results) { track in
+                MusicTrackRow(track: track) { play(from: track) }
+            }
+        }
+    }
+
+    private func clear() {
+        searched = ""; results = []; failure = nil; busy = false
+    }
+
+    private func search(_ text: String) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { clear(); return }
+        searched = text; busy = true; failure = nil
+        do {
+            let found = try await MusicHomeFeed(source).search(text)
+            guard searched == text else { return }
+            results = found
+        } catch {
+            guard searched == text, !Task.isCancelled else { return }
+            results = []; failure = error.localizedDescription
+        }
+        if searched == text { busy = false }
+    }
+
+    /// A song plays with the results after it queued, as on the Music page.
+    private func play(from track: MusicTrack) {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
+        store.music.play(MusicQueue(tracks: results, start: index))
+    }
+}

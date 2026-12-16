@@ -4253,3 +4253,9 @@
 "Lossy · Skipped" = "Lossy · Skipped";
 "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”." = "Lossless First: a source with better quality was found. You can set this one to “Use Even If Lossy”.";
 "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless." = "With Lossless First, a complete lossy stream from this source plays before lossless ones from sources below it. Lossless Only still plays only lossless.";
+"Switch Music Source" = "Switch Music Source";
+"Manage Music Sources" = "Manage Music Sources";
+"Charts, playlists and new albums" = "Charts, playlists and new albums";
+"The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources." = "The Music page shows the chosen source's charts and playlists. Search still looks in all your music sources.";
+"No Lists" = "No Lists";
+"This source has no charts or playlists to show. Search it for songs, or try again." = "This source has no charts or playlists to show. Search it for songs, or try again.";

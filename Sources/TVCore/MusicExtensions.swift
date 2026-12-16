@@ -510,10 +510,14 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     public var mayBeEmpty: Bool { true }
 
     public func search(_ query: String, page: Int) async throws -> [MusicTrack] {
-        try await each("search") { item in
-            let answer = try await runtime.call(item, "search", MusicExtensionItems.text(.object(["text": .string(query), "type": .string("song"), "page": .number(Double(page))])), seconds: Self.seconds)
-            return MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }
-        }
+        try await each("search") { item in try await songs(item, query: query, page: page) }
+    }
+
+    /// One extension's songs for `query`; none from one that can't search.
+    func songs(_ item: MusicExtension, query: String, page: Int = 1) async throws -> [MusicTrack] {
+        guard item.has("search") else { return [] }
+        let answer = try await runtime.call(item, "search", MusicExtensionItems.text(.object(["text": .string(query), "type": .string("song"), "page": .number(Double(page))])), seconds: Self.seconds)
+        return MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }
     }
 
     public func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection] {
@@ -558,7 +562,8 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
         return sections
     }
 
-    func sections(_ item: MusicExtension) async throws -> [MusicBrowseSection] {
+    /// `named` puts the extension's name before each shelf's title, for a page that shows several.
+    func sections(_ item: MusicExtension, named: Bool = true) async throws -> [MusicBrowseSection] {
         let groups = MusicExtensionItems.groups(try await runtime.call(item, "getConfig", "{}", seconds: Self.seconds))
         var sections: [MusicBrowseSection] = []
         // One group after another: the extension's runtime does one thing at a time anyway.
@@ -581,7 +586,7 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
                 }
             }
             guard !collections.isEmpty else { continue }
-            sections.append(MusicBrowseSection(id: "ext:\(item.id):\(index)", title: item.name + " · " + group.name, collections: collections))
+            sections.append(MusicBrowseSection(id: "ext:\(item.id):\(index)", title: (named ? item.name + " · " : "") + group.name, collections: collections))
         }
         return sections
     }

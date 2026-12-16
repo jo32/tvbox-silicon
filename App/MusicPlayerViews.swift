@@ -1726,7 +1726,7 @@ struct MusicExtensionsSection: View {
                     address = ""
                 }
         }
-        .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
+        .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 }
 #else
@@ -1775,7 +1775,7 @@ struct MusicExtensionsSection: View {
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data], allowsMultipleSelection: true) { result in
             if case .success(let files) = result { model.add(files: files) }
         }
-        .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
+        .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 
     private func add() {
