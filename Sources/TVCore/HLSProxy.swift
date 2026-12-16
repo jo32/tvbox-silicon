@@ -8,7 +8,9 @@ import Network
 /// What it does that AVPlayer alone doesn't, as players built on FFmpeg or ExoPlayer do:
 /// - waits for a slow first playlist, and asks again for one that doesn't come (AVPlayer gives up after 20 s with
 ///   -1008/-12884; ExoPlayer asks again), within a time budget for the whole start;
-/// - repairs playlists AVPlayer refuses (`HLSSanitizer`) and cuts spliced-in ads (`AdSkip`);
+/// - repairs playlists AVPlayer refuses (`HLSSanitizer`), expands their `#EXT-X-DEFINE` variables so the real
+///   addresses can be registered here (a multivariant playlist's definitions are carried to the playlists it
+///   lists, for their `IMPORT`s), and cuts spliced-in ads (`AdSkip`);
 /// - drops the picture some hosts put before each MPEG-TS segment (`MediaPayload`);
 /// - asks once more after a dropped connection or a 502, 503 or 504, and otherwise passes the server's own status on;
 /// - renews a live playlist whose reload is refused (an expired signature) from a fresh address of the same stream, under
@@ -103,6 +105,9 @@ public actor HLSProxy {
     private let queue = DispatchQueue(label: "tvbox.hls")
     private var listener: NWListener?
     private var routes: [String: URL] = [:]
+    /// What the multivariant playlist that listed each playlist defined (`#EXT-X-DEFINE`), by the listed
+    /// playlist's key, for its `IMPORT`s.
+    private var importedVariables: [String: [String: String]] = [:]
     /// The key each upstream URL was given. A live playlist is fetched again every few seconds and
     /// must name its segments the same way each time; fresh names make AVPlayer fail (-12312).
     private var keys: [URL: String] = [:]
@@ -244,6 +249,7 @@ public actor HLSProxy {
     }
     public func stop() {
         listener?.cancel(); listener = nil; routes.removeAll(); keys.removeAll(); prefetched.removeAll()
+        importedVariables.removeAll()
         opening = nil; requestedPlaylists.removeAll()
         openingRequests.values.forEach { $0.cancel() }; openingRequests.removeAll()
         windows.removeAll(); renewedKeys.removeAll(); renewing?.cancel(); renewing = nil; renew = nil
@@ -421,13 +427,18 @@ public actor HLSProxy {
     /// On recovery, warm up the master playlist's first renditions before AVPlayer starts its own timeout.
     private func prefetchVariants(of master: Upstream, until deadline: ContinuousClock.Instant) async {
         guard (200..<300).contains(master.status), let text = HLSSanitizer.text(master.data) else { return }
-        let playlist = HLSSanitizer.sanitize(text).text
+        let sanitized = HLSSanitizer.sanitize(text, origin: queryOrigin(master.url, requested: root.flatMap { routes[$0] }))
+        let playlist = sanitized.text
         guard playlist.contains("#EXT-X-STREAM-INF") else { return }
         let remaining = deadline - .now
         guard remaining > .seconds(2) else { return }
         let addresses = Array(Self.addresses(in: playlist, origin: master.url).filter { $0.playlist }.map(\.url).prefix(6))
         var keyed: [(String, URL)] = []
-        for url in addresses { keyed.append((register(url, kind: .playlist).lastPathComponent, url)) }
+        for url in addresses {
+            let key = register(url, kind: .playlist).lastPathComponent
+            noteImported(key, sanitized.variables)
+            keyed.append((key, url))
+        }
         let timeout = Self.seconds(remaining)
         let replies = await withTaskGroup(of: (String, Upstream?)?.self) { group in
             for (key, url) in keyed { group.addTask { (key, try? await self.download(url, timeout: timeout)) } }
@@ -549,7 +560,8 @@ public actor HLSProxy {
         if let reply = replies[key] { return reply }
         guard renewedKeys.contains(key), let url = routes[key], let previous = windows[key],
               let reply = try? await fetchPlaylist(url), (200..<300).contains(reply.status),
-              let text = servedText(reply, quiet: true), let window = LiveHLSRenewal.Window(text, origin: reply.url),
+              let served = servedText(reply, quiet: true, key: key, requested: url),
+              let window = LiveHLSRenewal.Window(served.text, origin: reply.url),
               previous.continues(to: window) else { return nil }
         return reply
     }
@@ -571,7 +583,8 @@ public actor HLSProxy {
         guard LiveHLSRenewal.compatible(rootURL, fresh.url) else { return refuse("other-stream") }
         // The fresh address is the refused playlist itself, or the master playlist that lists it.
         guard let top = try? await download(fresh.url, timeout: 10), (200..<300).contains(top.status),
-              let topText = servedText(top, quiet: true) else { return refuse("fresh-refused") }
+              let topServed = servedText(top, quiet: true, key: root, requested: fresh.url) else { return refuse("fresh-refused") }
+        let topText = topServed.text
         var moved: [String: URL] = [root: fresh.url]
         var candidate = top
         if key != root {
@@ -585,10 +598,17 @@ public actor HLSProxy {
             guard let reply = try? await download(address, timeout: 10), (200..<300).contains(reply.status) else { return refuse("fresh-refused") }
             candidate = reply
         }
-        guard let text = servedText(candidate, quiet: true), let window = LiveHLSRenewal.Window(text, origin: candidate.url) else { return refuse("not-live") }
+        // The fresh multivariant playlist's definitions are what the candidate may `IMPORT`; they are only
+        // noted for the playlists it lists once the renewal is accepted below.
+        guard let served = servedText(candidate, quiet: true, key: key, requested: moved[key] ?? fresh.url,
+                                      imported: topServed.variables),
+              let window = LiveHLSRenewal.Window(served.text, origin: candidate.url) else { return refuse("not-live") }
         guard previous.continues(to: window) else { return refuse("discontinuous") }
         guard listener != nil, !Task.isCancelled, routes[root] == rootURL else { return nil }
-        for (name, url) in moved { routes[name] = url; keys[url] = name; renewedKeys.insert(name); prefetched[name] = nil }
+        for (name, url) in moved {
+            routes[name] = url; keys[url] = name; renewedKeys.insert(name); prefetched[name] = nil
+            if name != root { noteImported(name, topServed.variables) }
+        }
         renewals += 1; lastRenewal = .now
         Diagnostics.shared.record(.info, "player", "hls proxy live renewal host=\(fresh.url.host() ?? "-") renewals=\(renewals) playlists=\(moved.count) window=\(window.first)-\(window.last)")
         return [key: candidate]
@@ -638,10 +658,11 @@ public actor HLSProxy {
         }
         var data = reply.data
         var mime = reply.mime ?? "application/octet-stream"
-        if let playlistText = servedText(reply, quiet: false) {
+        if let served = servedText(reply, quiet: false, key: key, requested: url) {
+            let playlistText = served.text
             mime = "application/vnd.apple.mpegurl"
             if let key, renew != nil { noteWindow(key, playlistText, origin: reply.url) }
-            let rewritten = rewrite(playlistText, origin: reply.url, playlist: key)
+            let rewritten = rewrite(playlistText, origin: reply.url, playlist: key, variables: served.variables)
             data = Data(rewritten.text.utf8)
             if let key { note(rewritten.names, listedBy: key, live: !rewritten.master && !playlistText.contains("#EXT-X-ENDLIST")) }
         } else {
@@ -659,17 +680,44 @@ public actor HLSProxy {
     }
 
     /// A playlist's text as AVPlayer gets it, before its addresses point here: repaired (`HLSSanitizer`), its ads cut
-    /// (`AdSkip`). Nil for a body that isn't a playlist. `quiet` leaves the repairs unlogged (a renewal's check).
-    private func servedText(_ reply: Upstream, quiet: Bool) -> String? {
+    /// (`AdSkip`), and the variables it defines, for the playlists it lists. Nil for a body that isn't a playlist.
+    /// `quiet` leaves the repairs unlogged (a renewal's check). `key` is the playlist's name here, whose
+    /// multivariant playlist's definitions it may `IMPORT`; `imported` overrides those (a renewal's fresh master,
+    /// not yet accepted); `requested` is the address it was asked for, before any redirect.
+    private func servedText(_ reply: Upstream, quiet: Bool, key: String? = nil, requested: URL? = nil,
+                            imported: [String: String]? = nil) -> (text: String, variables: [String: String])? {
         guard let original = HLSSanitizer.text(reply.data) else { return nil }
-        let sanitized = HLSSanitizer.sanitize(original)
+        let inherited = (key.flatMap { importedVariables[$0] } ?? [:]).merging(imported ?? [:]) { $1 }
+        let sanitized = HLSSanitizer.sanitize(original, origin: queryOrigin(reply.url, requested: requested),
+                                              imported: inherited)
         if !quiet { for fix in sanitized.fixes { repaired(fix, host: reply.url.host(), detail: nil) } }
         var text = sanitized.text
         if AdSkip.enabled, let cleaned = AdSkip.clean(text, origin: reply.url) {
             if !quiet { Diagnostics.shared.record(.info, "player", "ads removed runs=\(cleaned.runs) seconds=\(Int(cleaned.seconds)) host=\(cleaned.host)") }
             text = cleaned.text
         }
-        return text
+        return (text, sanitized.variables)
+    }
+
+    /// The address whose query a playlist's `QUERYPARAM` definitions read: the one it was finally served from,
+    /// with any parameter a redirect dropped taken from the address it was asked for. Only the query is read
+    /// from this; addresses in the playlist still resolve against the served address.
+    private func queryOrigin(_ served: URL, requested: URL?) -> URL {
+        guard let requested, var components = URLComponents(url: served, resolvingAgainstBaseURL: false),
+              let asked = URLComponents(url: requested, resolvingAgainstBaseURL: false)?.queryItems, !asked.isEmpty
+        else { return served }
+        var items = components.queryItems ?? []
+        for item in asked where !items.contains(where: { $0.name == item.name }) { items.append(item) }
+        components.queryItems = items
+        return components.url ?? served
+    }
+
+    /// Notes what a multivariant playlist defined for a playlist it lists, for that playlist's `IMPORT`s. A
+    /// reload's definitions replace the ones of the same name (a rotated token); a name it no longer defines
+    /// stays, as a playlist still importing it would otherwise lose the value it had.
+    private func noteImported(_ key: String, _ variables: [String: String]) {
+        guard !variables.isEmpty else { return }
+        importedVariables[key] = (importedVariables[key] ?? [:]).merging(variables) { $1 }
     }
 
     /// A segment, passed on as it comes. Only an image prefix needs the full inspection window.
@@ -791,8 +839,11 @@ public actor HLSProxy {
         connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
     }
 
-    /// The playlist with every http(s) address in it pointing here, and the names it gave them.
-    private func rewrite(_ text: String, origin: URL, playlist: String?) -> (text: String, names: Set<String>, master: Bool) {
+    /// The playlist with every http(s) address in it pointing here, and the names it gave them. `variables` is
+    /// what this playlist defined, noted for each playlist it lists. An address still spelling a variable that
+    /// couldn't be expanded is left as it was, for AVPlayer to expand itself.
+    private func rewrite(_ text: String, origin: URL, playlist: String?, variables: [String: String] = [:])
+        -> (text: String, names: Set<String>, master: Bool) {
         let master = text.contains("#EXT-X-STREAM-INF")
         // A script can regenerate every segment path on each reload. AVPlayer rejects a changed URL for the same
         // media sequence (-12312), while FFmpeg reads it. Use the playlist, discontinuity and sequence as identity;
@@ -816,14 +867,19 @@ public actor HLSProxy {
                     identity = "relay-\(playlist)-\(segment.discontinuity)-\(sequence)"
                 } else { identity = nil }
                 let address = register(url, kind: master ? .playlist : .segment, identity: identity)
+                if master { noteImported(address.lastPathComponent, variables) }
                 sequence += 1
                 names.insert(address.lastPathComponent); lines.append(address.absoluteString); continue
             }
             guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { lines.append(line); continue }
             let kind: Kind = value.hasPrefix("#EXT-X-MEDIA:") || value.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") ? .playlist : .segment
             let local = register(url, kind: kind)
+            if kind == .playlist { noteImported(local.lastPathComponent, variables) }
             names.insert(local.lastPathComponent)
-            lines.append(value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\""))
+            // An unquoted `URI=` some servers write is quoted on the way out, as the specification requires.
+            lines.append(value.contains("URI=\"\(address)\"")
+                ? value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\"")
+                : value.replacingOccurrences(of: "URI=\(address)", with: "URI=\"\(local.absoluteString)\""))
         }
         return (lines.joined(separator: "\n"), names, master)
     }
@@ -847,14 +903,20 @@ public actor HLSProxy {
     /// How many addresses the proxy knows by name, for tests.
     var routeCount: Int { routes.count }
 
-    /// An address of the playlist that this proxy fetches: http or https. A `data:` key or an `skd:` one stays as it is.
+    /// An address of the playlist that this proxy fetches: http or https. A `data:` key or an `skd:` one stays as it is,
+    /// and so does one still spelling a variable that couldn't be expanded: registering the literal `{$host}` would
+    /// fetch a percent-encoded path the server never named.
     private static func web(_ address: String, origin: URL) -> URL? {
-        guard let url = URL(string: address, relativeTo: origin)?.absoluteURL, ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        guard !address.contains("{$"), let url = URL(string: address, relativeTo: origin)?.absoluteURL,
+              ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
         return url
     }
 
-    /// The http(s) addresses a playlist names, and whether each is a playlist itself.
+    /// The http(s) addresses a playlist names, and whether each is a playlist itself. Its `#EXT-X-DEFINE`
+    /// variables are expanded first, so an address built from one is named as the server named it; one that
+    /// can't be expanded (an `IMPORT` with no multivariant playlist in hand) is left out.
     static func addresses(in text: String, origin: URL) -> [(url: URL, playlist: Bool)] {
+        let text = HLSSanitizer.sanitize(text, origin: origin).text
         let master = text.contains("#EXT-X-STREAM-INF")
         return text.components(separatedBy: "\n").compactMap { line -> (url: URL, playlist: Bool)? in
             let value = line.trimmingCharacters(in: .whitespacesAndNewlines)

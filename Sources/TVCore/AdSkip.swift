@@ -36,7 +36,9 @@ public enum AdSkip {
 
     /// The playlist without its ad runs, or nil when it has none (or isn't a finished media playlist the rule applies to).
     public static func clean(_ text: String, origin: URL) -> Result? {
-        guard text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-STREAM-INF") else { return nil }
+        // A segment address still spelling an unexpanded `#EXT-X-DEFINE` variable names no host or folder, so
+        // no family can be told from another: left exactly as it was, for the player to expand.
+        guard text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-STREAM-INF"), !text.contains("{$") else { return nil }
         var header: [String] = [], tail: [String] = [], segments: [Segment] = []
         var pending: [String] = [], duration = 0.0, discontinuity = false, started = false
         for line in text.components(separatedBy: .newlines) {

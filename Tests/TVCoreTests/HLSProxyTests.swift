@@ -206,6 +206,49 @@ import Testing
         await proxy.stop()
     }
 
+    /// `#EXT-X-DEFINE` variables end to end: the master's `NAME` and the `QUERYPARAM` from its own address build
+    /// the variant's address, and the variant `IMPORT`s both to build its segment's. Nothing spelling a variable
+    /// reaches the player, whose loopback addresses have no query parameter or multivariant definition to read.
+    @Test func defineVariablesAreExpandedThroughTheProxy() async throws {
+        let id = HLSUpstream.add([:])
+        let mime = "application/vnd.apple.mpegurl"
+        let master = Data("""
+            #EXTM3U
+            #EXT-X-VERSION:11
+            #EXT-X-DEFINE:NAME="prefix",VALUE="chosen"
+            #EXT-X-DEFINE:QUERYPARAM="token"
+            #EXT-X-STREAM-INF:BANDWIDTH=1000000
+            {$prefix}.m3u8?token={$token}
+
+            """.utf8)
+        let variant = Data("""
+            #EXTM3U
+            #EXT-X-DEFINE:IMPORT="prefix"
+            #EXT-X-DEFINE:IMPORT="token"
+            #EXT-X-TARGETDURATION:10
+            #EXTINF:10,
+            {$prefix}.ts?token={$token}
+            #EXT-X-ENDLIST
+
+            """.utf8)
+        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/chosen.m3u8": .body(variant, mime),
+                             "/chosen.ts": .body(Self.ts, "video/mp2t")])
+        let proxy = HLSProxy(headers: [:])
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8?token=abc")!)
+        let localMaster = try await get(address).0
+        let masterText = String(decoding: localMaster, as: UTF8.self)
+        #expect(!masterText.contains("EXT-X-DEFINE") && !masterText.contains("{$"))
+        let localVariant = try segmentAddress(in: localMaster)
+        let (body, response) = try await get(localVariant)
+        #expect(response.statusCode == 200)
+        let variantText = String(decoding: body, as: UTF8.self)
+        #expect(!variantText.contains("EXT-X-DEFINE") && !variantText.contains("{$"))
+        let (segment, answer) = try await get(try segmentAddress(in: body))
+        #expect(answer.statusCode == 200 && segment == Self.ts)
+        #expect(await proxy.repairs.contains("define"))
+        await proxy.stop()
+    }
+
     /// After its listener is taken back, the same stream listens again on a new port, with the same names.
     @Test func listensAgain() async throws {
         let id = HLSUpstream.add(["/index.m3u8": .body(playlist("none/s0.ts"), "application/vnd.apple.mpegurl")])

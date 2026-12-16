@@ -156,6 +156,169 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(!anyPlaylist)
 }
 
+@Test func defineVariablesAreExpanded() {
+    // Address lines, quoted attribute values and a hexadecimal value alike; the definitions themselves go, so a
+    // playlist served from the proxy's loopback name carries nothing left to expand.
+    let media = """
+    #EXTM3U
+    #EXT-X-VERSION:8
+    #EXT-X-DEFINE:NAME="prefix",VALUE="https://cdn.example/v"
+    #EXT-X-DEFINE:NAME="iv",VALUE="0123456789abcdef0123456789abcdef"
+    #EXT-X-TARGETDURATION:10
+    #EXT-X-KEY:METHOD=AES-128,URI="{$prefix}/key.key",IV=0x{$iv}
+    #EXT-X-MAP:URI="{$prefix}/init.mp4"
+    #EXTINF:10,
+    {$prefix}/s0.ts
+    #EXT-X-ENDLIST
+
+    """
+    let result = HLSSanitizer.sanitize(media)
+    #expect(result.fixes == ["define"])
+    #expect(!result.text.contains("EXT-X-DEFINE") && !result.text.contains("{$"))
+    #expect(result.text.contains("URI=\"https://cdn.example/v/key.key\",IV=0x0123456789abcdef0123456789abcdef"))
+    #expect(result.text.contains("URI=\"https://cdn.example/v/init.mp4\""))
+    #expect(result.text.contains("\nhttps://cdn.example/v/s0.ts\n"))
+    #expect(result.variables == ["prefix": "https://cdn.example/v", "iv": "0123456789abcdef0123456789abcdef"])
+
+    // A multivariant playlist's definitions are what the playlists it lists may import, used there or not.
+    let master = """
+    #EXTM3U
+    #EXT-X-DEFINE:NAME="lang",VALUE="English"
+    #EXT-X-DEFINE:NAME="token",VALUE="abc"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="{$lang}",URI="{$lang}.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="aac"
+    hi.m3u8?token={$token}
+
+    """
+    let expanded = HLSSanitizer.sanitize(master)
+    #expect(expanded.fixes == ["define"])
+    #expect(expanded.text.contains("NAME=\"English\",URI=\"English.m3u8\""))
+    #expect(expanded.text.contains("\nhi.m3u8?token=abc\n"))
+    #expect(expanded.variables == ["lang": "English", "token": "abc"])
+}
+
+@Test func queryParamAndImportVariablesAreExpanded() {
+    // `QUERYPARAM` reads the playlist's own address, percent-decoded: a decoded space is encoded again on the
+    // way into an address, a decoded slash is the path separator it was meant to be, and `?empty=` is a value.
+    let origin = URL(string: "https://cdn.example/live/index.m3u8?token=a%20b&path=x%2Fy&empty=")!
+    let media = """
+    #EXTM3U
+    #EXT-X-VERSION:11
+    #EXT-X-DEFINE:QUERYPARAM="token"
+    #EXT-X-DEFINE:QUERYPARAM="path"
+    #EXT-X-DEFINE:QUERYPARAM="empty"
+    #EXT-X-TARGETDURATION:10
+    #EXTINF:10,
+    {$path}/s0.ts?token={$token}&e={$empty}x
+    #EXT-X-ENDLIST
+
+    """
+    let result = HLSSanitizer.sanitize(media, origin: origin)
+    #expect(Set(result.fixes) == ["define", "uri-encoding"])
+    #expect(result.text.contains("\nx/y/s0.ts?token=a%20b&e=x\n"))
+    #expect(result.variables == ["token": "a b", "path": "x/y", "empty": ""])
+
+    // `IMPORT` reads what the multivariant playlist defined; a reference that forgot its `IMPORT` is repaired
+    // from the same definitions.
+    let imported = """
+    #EXTM3U
+    #EXT-X-DEFINE:IMPORT="prefix"
+    #EXT-X-DEFINE:IMPORT="token"
+    #EXT-X-TARGETDURATION:10
+    #EXTINF:10,
+    {$prefix}/s0.ts?token={$token}
+    #EXTINF:10,
+    {$prefix}/s1.ts?other={$other}
+    #EXT-X-ENDLIST
+
+    """
+    let fromMaster = HLSSanitizer.sanitize(imported, imported: ["prefix": "https://cdn.example/v", "token": "abc", "other": "xyz"])
+    #expect(fromMaster.fixes == ["define"])
+    #expect(fromMaster.text.contains("\nhttps://cdn.example/v/s0.ts?token=abc\n"))
+    #expect(fromMaster.text.contains("\nhttps://cdn.example/v/s1.ts?other=xyz\n"))
+    #expect(fromMaster.variables == ["prefix": "https://cdn.example/v", "token": "abc"])
+}
+
+@Test func unresolvableVariablesAreLeftForThePlayer() {
+    // An unknown `IMPORT`, a missing query parameter, an undefined name and a cycle: definition and references
+    // stay exactly as written, and nothing is reported repaired.
+    let imported = "#EXTM3U\n#EXT-X-DEFINE:IMPORT=\"prefix\"\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n{$prefix}/s0.ts\n#EXT-X-ENDLIST\n"
+    let unknown = HLSSanitizer.sanitize(imported)
+    #expect(unknown.fixes.isEmpty && unknown.text == imported && unknown.variables.isEmpty)
+    let query = "#EXTM3U\n#EXT-X-DEFINE:QUERYPARAM=\"token\"\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\ns0.ts?token={$token}\n#EXT-X-ENDLIST\n"
+    for origin in [nil, URL(string: "https://cdn.example/index.m3u8?other=1"), URL(string: "https://cdn.example/index.m3u8?token")] {
+        let missing = HLSSanitizer.sanitize(query, origin: origin)
+        #expect(missing.fixes.isEmpty && missing.text == query)
+    }
+    let undefined = media(["{$missing}/s0.ts"])
+    #expect(HLSSanitizer.sanitize(undefined).text == undefined)
+    // Names are case-sensitive, and a definition without its `VALUE` defines nothing.
+    let cased = "#EXTM3U\n#EXT-X-DEFINE:NAME=\"token\",VALUE=\"abc\"\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\ns0.ts?token={$Token}\n#EXT-X-ENDLIST\n"
+    #expect(HLSSanitizer.sanitize(cased).text.contains("{$Token}"))
+    let malformed = "#EXTM3U\n#EXT-X-DEFINE:NAME=\"token\"\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\ns0.ts?token={$token}\n#EXT-X-ENDLIST\n"
+    #expect(HLSSanitizer.sanitize(malformed).text == malformed)
+    let cycle = """
+    #EXTM3U
+    #EXT-X-DEFINE:NAME="a",VALUE="{$b}"
+    #EXT-X-DEFINE:NAME="b",VALUE="{$a}"
+    #EXT-X-TARGETDURATION:10
+    #EXTINF:10,
+    {$a}/s0.ts
+    #EXT-X-ENDLIST
+
+    """
+    let cyclic = HLSSanitizer.sanitize(cycle)
+    #expect(cyclic.fixes.isEmpty && cyclic.text == cycle)
+
+    // Another repair in the same playlist must not encode the reference it leaves behind.
+    let spaced = HLSSanitizer.sanitize(media(["{$missing}/seg 0.ts"]))
+    #expect(spaced.fixes == ["uri-encoding"])
+    #expect(spaced.text.contains("\n{$missing}/seg%200.ts\n"))
+    // A definition nothing references is dropped even when it can't be resolved: a `QUERYPARAM` left in a
+    // playlist served from the proxy's loopback name would fail the whole playlist over a variable nobody uses.
+    let unused = "#EXTM3U\n#EXT-X-DEFINE:QUERYPARAM=\"token\"\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\ns0.ts\n#EXT-X-ENDLIST\n"
+    let dropped = HLSSanitizer.sanitize(unused)
+    #expect(dropped.fixes == ["define"] && !dropped.text.contains("EXT-X-DEFINE"))
+}
+
+@Test func duplicateAndChainedDefinitions() {
+    // A name defined twice fails a strict parser; the first definition wins and both lines go. A value may
+    // reference an earlier (or later) variable, and may be empty.
+    let text = """
+    #EXTM3U
+    #EXT-X-DEFINE:NAME="base",VALUE="https://cdn.example"
+    #EXT-X-DEFINE:NAME="prefix",VALUE="{$base}/v"
+    #EXT-X-DEFINE:NAME="prefix",VALUE="https://other.example"
+    #EXT-X-DEFINE:NAME="suffix",VALUE=""
+    #EXT-X-TARGETDURATION:10
+    #EXTINF:10,
+    {$prefix}/s0{$suffix}.ts
+    #EXT-X-ENDLIST
+
+    """
+    let result = HLSSanitizer.sanitize(text)
+    #expect(result.fixes == ["define"])
+    #expect(result.text.contains("\nhttps://cdn.example/v/s0.ts\n"))
+    #expect(!result.text.contains("EXT-X-DEFINE"))
+    #expect(result.variables["prefix"] == "https://cdn.example/v")
+}
+
+@Test func addressesExpandDefinesAndSkipUnresolvableOnes() {
+    let origin = URL(string: "https://cdn.example/live/master.m3u8")!
+    let master = """
+    #EXTM3U
+    #EXT-X-DEFINE:NAME="prefix",VALUE="https://cdn.example/live/hi"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="x",URI="audio/a.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=1
+    {$prefix}/index.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=2
+    {$missing}/index.m3u8
+
+    """
+    let found = HLSProxy.addresses(in: master, origin: origin)
+    #expect(found.map(\.url.absoluteString) == ["https://cdn.example/live/audio/a.m3u8", "https://cdn.example/live/hi/index.m3u8"])
+}
+
 @Test func failuresTheProxyGetsPast() {
     func failure(_ domain: String, _ code: Int, under: NSError? = nil) -> NSError {
         NSError(domain: domain, code: code, userInfo: under.map { [NSUnderlyingErrorKey: $0] } ?? [:])
