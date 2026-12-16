@@ -90,6 +90,9 @@ public final class SearchResultStore: @unchecked Sendable {
                 try db.execute("INSERT OR REPLACE INTO answers(run, source, seq, error, page_count) VALUES (?, ?, ?, ?, ?)",
                                [.init(run), .text(source), .init(answer.seq), .init(answer.error), .init(answer.pageCount)])
             }
+            // Rewriting a page replaces it whole: cards past the new page's end must not linger.
+            try db.execute("DELETE FROM videos WHERE run = ? AND source = ? AND page = ?",
+                           [.init(run), .text(source), .init(page)])
             for (position, payload) in payloads.enumerated() {
                 try db.execute("INSERT OR REPLACE INTO videos(run, source, page, position, payload) VALUES (?, ?, ?, ?, ?)",
                                [.init(run), .text(source), .init(page), .init(position), .blob(payload)])
@@ -102,13 +105,23 @@ public final class SearchResultStore: @unchecked Sendable {
         database.writeLater { try $0.execute("UPDATE runs SET complete = 1 WHERE id = ?", [.init(run)]) }
     }
 
-    /// A source's cards from page `from` on, in order.
-    public func videos(run: Int, source: String, from page: Int = 1) -> [Video] {
+    /// A source's cards from page `from` through page `through`, in order.
+    public func videos(run: Int, source: String, from page: Int = 1, through lastPage: Int = .max) -> [Video] {
         let decoder = JSONDecoder()
         return (try? database.read { db in
-            try db.query("SELECT payload FROM videos WHERE run = ? AND source = ? AND page >= ? ORDER BY page, position",
-                         [.init(run), .text(source), .init(page)]) { $0.data(0) }
+            try db.query("SELECT payload FROM videos WHERE run = ? AND source = ? AND page BETWEEN ? AND ? ORDER BY page, position",
+                         [.init(run), .text(source), .init(page), .init(lastPage)]) { $0.data(0) }
         })?.compactMap { $0.flatMap { try? decoder.decode(Video.self, from: $0) } } ?? []
+    }
+
+    /// Queues: a source's cards past page `page` go. A repeated search starts again from the
+    /// first page, so later pages an earlier search spilled must not come back as cards already
+    /// read — the next page asked for would find nothing new and paging would stop there.
+    func discardPages(run: Int, source: String, after page: Int) {
+        database.writeLater { db in
+            try db.execute("DELETE FROM videos WHERE run = ? AND source = ? AND page > ?",
+                           [.init(run), .text(source), .init(page)])
+        }
     }
 
     /// The owner's newest complete run for these words within `within` seconds, with its answers in arrival order.

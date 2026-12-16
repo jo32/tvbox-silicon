@@ -342,7 +342,11 @@ import Observation
             storeRun = hit.run; store.resume(owner: owner, run: hit.run)
             for answer in hit.answers {
                 guard let site = byID[answer.source] else { continue }
-                let page = answer.error == nil ? CatalogPage(videos: store.videos(run: hit.run, source: answer.source), pageCount: answer.pageCount) : nil
+                // Only the first page comes back, and later pages the earlier search spilled are
+                // dropped: paging starts over, and a second page read as part of the first would
+                // leave the next loadMore nothing new to add, capping paging for this search.
+                store.discardPages(run: hit.run, source: answer.source, after: 1)
+                let page = answer.error == nil ? CatalogPage(videos: store.videos(run: hit.run, source: answer.source, through: 1), pageCount: answer.pageCount) : nil
                 if let kept = retain(SearchSourceResult(site: site, page: page, error: answer.error), persist: false) { results.append(kept) }
                 else { omittedSources.insert(answer.source) }
             }
@@ -371,7 +375,11 @@ import Observation
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
             rebuildPayloadBudget()
-            total += paused.count; paused = []
+            // The total is what already answered plus what this retry will actually ask. Paused
+            // sources the chosen-source restriction leaves out are never asked, and a failed
+            // source that is no longer eligible won't be either; counting them left progress
+            // short of 100% for good, and the answers were never cached for a repeated search.
+            total = completed + sites.count; paused = []
         }
         asking.formUnion(sites.map(\.key))
         run(sites, config: config)

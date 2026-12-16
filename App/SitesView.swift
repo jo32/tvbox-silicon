@@ -3263,18 +3263,20 @@ struct VideoDetailView: View {
     @State private var playerStarted = false
     /// The page's player, whose wait the cover tells about.
     @State private var playerSession: PlaybackSession?
-    /// Settings › Playback: a video of one episode plays as its page opens (#885), and a video started on its page goes
-    /// Full Screen at once (#1065).
-    @StoredSetting(WatchPage.autoPlayKey) private var autoPlays = true
-    @StoredSetting(WatchPage.autoPlaySeriesKey) private var autoPlaysSeries = false
+    /// Settings › Playback: a video started on its page goes Full Screen at once (#1065).
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
-    /// iPad's Play Automatically started this page's video already: coming back to the page doesn't start it again.
-    @State private var autoPlayed = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
     @State private var fullScreenOnStart = false
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
     #endif
+    /// Settings › Playback: a video of one episode plays as its page opens (#885), a series too with Play Series
+    /// Automatically (#6535); on the Mac and Apple TV as well, off unless turned on there (#6671).
+    @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
+    @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
+    /// Play Automatically opened this page's video in the player already (iPad, the Mac, Apple TV): coming back to the
+    /// page doesn't start it again.
+    @State private var autoPlayed = false
     @State private var requestTask: Task<Void, Never>?
     @State private var detail: Video?
     /// Short labels (第1集) for lines whose episode names are file names, by episode id (#318). Display only.
@@ -3348,6 +3350,24 @@ struct VideoDetailView: View {
     private var activeEpisodes: [Episode] {
         let flag = activeFlag
         return (detail?.episodes ?? []).filter { $0.flag == flag }
+    }
+    /// A page with no player of its own, where Play Automatically opens the player as Play would: iPad's (#1168), the
+    /// Mac's and Apple TV's (#6671). Not the iPad app on a Mac, whose page stays as the Mac app's.
+    private var autoPlayOpensPlayer: Bool {
+        #if os(iOS)
+        WatchPage.autoPlaysOnPad && !watchLayout
+        #else
+        true
+        #endif
+    }
+    /// A list the viewer opened over the page (Change Source, Cache, a quality to pick), so Play Automatically doesn't
+    /// start under it.
+    private var choosingOverPage: Bool {
+        #if os(tvOS)
+        choosingDownloads || choosingQuality
+        #else
+        changingSource || choosingDownloads || choosingQuality
+        #endif
     }
     private var wideMinWidth: CGFloat {
         #if os(tvOS)
@@ -3423,24 +3443,27 @@ struct VideoDetailView: View {
             if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
             if detail == nil { await loadDetail(keptForPage: true) }
+            // Play Automatically, once the source has answered with something to play. Not for a page left while its
+            // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
+            // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
+            let startsByItself = !Task.isCancelled && !choosingOverPage
+                && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
             // several waits on its cover for the viewer to choose the line and episode (#260), unless Play Series
             // Automatically is on too (#6535): then it starts at the episode stopped at, or the first.
             // With Play Automatically off it waits on its cover too, for Play (#885).
-            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil,
-               activeEpisodes.count <= 1 || autoPlaysSeries, autoPlays {
+            if continues, resume == nil, watchChannel == nil, store.resumingHistoryID == nil, startsByItself {
                 playWatchCover()
             }
-            // iPad's page has no player of its own: Play Automatically opens a video of one episode in the player, as
-            // Play would, once per visit to the page (#1168); a series too, with Play Series Automatically (#6535).
-            if WatchPage.autoPlaysOnPad, !watchLayout, autoPlays, !autoPlayed, store.resumingHistoryID == nil, store.playing == nil,
-               activeEpisodes.count <= 1 || autoPlaysSeries, let detail,
-               let first = watchHistory?.continuation(in: detail.episodes) ?? activeEpisodes.first ?? detail.episodes.first {
+            #endif
+            // A page with no player of its own (iPad, the Mac, Apple TV) opens the episode in the player, as Play would,
+            // once per visit to the page (#1168, #6671); a series too, with Play Series Automatically (#6535).
+            if autoPlayOpensPlayer, startsByItself, !autoPlayed, store.resumingHistoryID == nil, store.playing == nil, let detail,
+               let first = PageAutoPlay.episode(history: watchHistory, line: activeEpisodes, all: detail.episodes) {
                 autoPlayed = true
                 startRequest { await play(first) }
             }
-            #endif
             #if DEBUG
             // `-qaDownloadPicker 1` opens the episode picker, for screenshots.
             if UserDefaults.standard.bool(forKey: "qaDownloadPicker") { choosingDownloads = true }
@@ -4780,7 +4803,7 @@ struct VideoDetailView: View {
             guard started, fullScreenOnStart else { return }
             fullScreenOnStart = false
             guard !fullScreen, let session = playerSession, session.error == nil else { return }
-            setFullScreen(landscape: session.pictureLandscape ?? true)
+            setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
@@ -4818,7 +4841,8 @@ struct VideoDetailView: View {
         // Full Screen the turning opened.
         if !entering { turnedFullScreen = false }
         withAnimation(.smooth(duration: 0.3)) { fullScreen = entering }
-        // A landscape picture turns the phone; a portrait one fills the screen upright.
+        // A landscape picture turns the phone; a portrait one fills the screen upright (or as Settings' Full Screen
+        // Orientation says, #6813).
         if !entering { PlayerOrientation.set(landscape: false) } else if landscape { PlayerOrientation.set(landscape: true) }
     }
 
@@ -5705,11 +5729,7 @@ struct FollowsEpisode: ViewModifier {
 /// iPhone: a video's page is a watch page, its player at the top (`VideoDetailView`). Not on iPhone Duo's inner
 /// display (regular both ways), which has an iPad's room.
 enum WatchPage {
-    /// A video of one episode plays as soon as its page opens (Settings › Playback); off, it waits for Play.
-    static let autoPlayKey = "watchPage.autoPlay"
-    /// A series plays as its page opens too, not only a video of one episode (#6535). Off unless turned on, so
-    /// the page still waits for the line and episode to be chosen (#260) by default.
-    static let autoPlaySeriesKey = "watchPage.autoPlaySeries"
+    // Play Automatically's keys are `PageAutoPlay`'s (TVCore), shared with the Mac and Apple TV (#6671).
     /// A video started on its page fills the screen at once.
     static let fullScreenKey = "watchPage.startsFullScreen"
 

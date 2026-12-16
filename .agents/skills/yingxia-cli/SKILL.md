@@ -48,7 +48,7 @@ an archive can also be unpacked anywhere and run from its folder.
 Every command takes a **subscription** (`<sub>`), which can be:
 
 - a `tvbox.json` file, or a folder holding one (no argument = `tvbox.json` in the current folder);
-- a single spider file: `my.js`, `my.py`, or `spider.jar --api csp_Xxx` (a JAR needs its class name);
+- a single spider file: `my.js`, `my.mjs`, `my.py`, or `spider.jar --api csp_Xxx` (a JAR needs its class name);
 - any subscription address (`https://…`). Addresses load exactly like in the app: its User-Agent, comments and
   trailing commas allowed, image-wrapped (`…**base64`), `2423…`-encrypted and CatPawOpen (`index.js`,
   `index.js.md5`) subscriptions decoded. An address that lists other subscriptions (`urls`/`storeHouse`) prints them;

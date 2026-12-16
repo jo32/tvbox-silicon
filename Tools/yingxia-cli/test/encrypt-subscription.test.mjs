@@ -141,3 +141,24 @@ test('yingxia encrypt --subscription leaves bare class-name sources unchanged', 
     assert.equal(result.find(s => s.key === 'jar').api, 'csp_Demo');
     assert.equal(result.find(s => s.key === 'js').api, './sealed/plain.yxjs');
 });
+
+test('yingxia encrypt --subscription skips a malformed-percent address instead of aborting', async t => {
+    // A bad percent escape (./bad%ZZ.js) survives URL parsing but decodeURIComponent throws on it.
+    // It must be skipped like any other non-script source, not abort the whole run and leave no output.
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-sub-encrypt-badpct-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    write(folder, 'plain.js', javascript);
+    const badApi = './bad%ZZ.js';
+    const sub = path.join(folder, 'sources.json');
+    fs.writeFileSync(sub, JSON.stringify({ sites: [
+        { key: 'bad', name: 'Bad escape', type: 3, api: badApi },
+        { key: 'good', name: 'Good', type: 3, api: './plain.js' },
+    ] }, null, 2));
+    const output = path.join(folder, 'private.json');
+    const { stdout } = await run(process.execPath, [cli, 'encrypt', '-s', sub, '-o', output, '--key', 'dev']);
+    const result = JSON.parse(fs.readFileSync(output, 'utf8')).sites;
+    assert.equal(result.find(s => s.key === 'bad').api, badApi, 'the malformed source stays untouched');
+    assert.equal(result.find(s => s.key === 'good').api, './plain.yxjs', 'the healthy source is still sealed');
+    assert.equal(header(fs.readFileSync(path.join(folder, 'plain.yxjs'), 'utf8')).keyId, 'dev');
+    assert.match(stdout, /1 private script · key dev/);
+});

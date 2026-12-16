@@ -286,6 +286,8 @@ public actor SubtitleSearch {
     /// A result's score and reasons; nil for another episode.
     static func score(_ input: SubtitleCandidate, hint: SubtitleHint) -> SubtitleCandidate? {
         var candidate = input
+        // "Chinese" or nothing from the source, where the file's name says which script (#6262).
+        candidate.language = SubtitleLanguageGuess.refined(candidate.language, name: candidate.title)
         var score = 0
         var reasons: [SubtitleMatchReason] = []
         let named = SubtitleMatch.episode(candidate.title)

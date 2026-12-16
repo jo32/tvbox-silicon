@@ -216,6 +216,12 @@ import TVCore
             try Kokoro.printTokens(Array(args[2...]))
             exit(0)
         }
+        if args[1] == "--speech-subs", args.count >= 4 {
+            // --speech-subs <model folder> <video file or address> [language] [threads]: Generate Subtitles' listening, timed.
+            setvbuf(stdout, nil, _IONBF, 0)
+            try SpeechRecognition.benchmark(Array(args[2...]))
+            exit(0)
+        }
         if args[1] == "--tts", args.count >= 5 {
             // --tts <model folder> <out.wav> <text or text file> [speaker] [threads]: Read Aloud's Kokoro voice as the novel
             // reader uses it, timed sentence by sentence.

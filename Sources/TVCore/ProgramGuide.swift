@@ -204,10 +204,16 @@ public struct ProgramGuide: Sendable {
         func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + stamp[$1] } }
         var offset = 0
         if parts.count > 1 {
-            let zone = Array(parts[1].utf8)
-            let digits = zone.dropFirst().map { Int($0) - 48 }
-            if zone.count == 5, zone[0] == UInt8(ascii: "+") || zone[0] == UInt8(ascii: "-"), digits.allSatisfy({ (0...9).contains($0) }) {
-                offset = ((digits[0] * 10 + digits[1]) * 60 + digits[2] * 10 + digits[3]) * 60 * (zone[0] == UInt8(ascii: "-") ? -1 : 1)
+            // `+0800`, and the spellings guides also write: `+08:00`, `+08`. Reading only the first
+            // dropped the offset and put every programme hours out.
+            let zone = parts[1]
+            let sign = zone.first == "-" ? -1 : 1
+            let digits = zone.dropFirst().filter { $0 != ":" }
+            if (zone.first == "+" || zone.first == "-"), [2, 4].contains(digits.count), digits.allSatisfy(\.isNumber) {
+                let value = Int(digits) ?? 0
+                let hours = digits.count == 2 ? value : value / 100
+                let minutes = digits.count == 2 ? 0 : value % 100
+                if hours <= 14, minutes < 60 { offset = sign * (hours * 60 + minutes) * 60 }
             }
         }
         let days = daysFromCivil(number(0..<4), number(4..<6), number(6..<8))

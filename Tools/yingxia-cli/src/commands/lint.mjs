@@ -28,24 +28,41 @@ const COMIC_RULES = [
     [/\bexport\s+(default|const|let|var|class|function|\{)/, 'export is not allowed in a Venera comic source: the app evals the class declaration'],
     [/\bimport\s+[^;]*\bfrom\s*['"]/, 'import is not allowed in a Venera comic source: the app evals the class declaration'],
 ];
+// `import a, b as c, <module>` or `from <module> …`, on its own line: `[ \t]*`, so a match starts on the line it reports.
+const imports = modules => new RegExp(String.raw`^[ \t]*(?:from[ \t]+|import[ \t]+(?:[\w.]+(?:[ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*)(?:${modules})\b`, 'm');
+// A module's own name and the names `import <module> as x` gives it.
+const namesOf = (module, code) => [module, ...[...code.matchAll(new RegExp(String.raw`^[ \t]*import[ \t][^\n]*\b${module}[ \t]+as[ \t]+(\w+)`, 'gm'))].map(match => match[1])].join('|');
+const SPAWN = String.raw`system|popen|fork|exec\w*|spawn\w*`;
 const PY_RULES = [
-    [/^\s*(from|import)\s+(cryptography|cffi)\b/m, 'cryptography and cffi are not in the iOS Python: use pycryptodome (Crypto.*)'],
-    [/\bsubprocess\.|os\.(system|popen|fork|exec\w*|spawn\w*)\s*\(|^\s*from\s+subprocess\s+import\b|^\s*from\s+os\s+import\s+.*\b(system|popen|fork|exec\w*|spawn\w*)\b/m, 'iOS apps cannot start processes'],
+    [imports('cryptography|cffi'), 'cryptography and cffi are not in the iOS Python: use pycryptodome (Crypto.*)'],
+    [code => new RegExp(String.raw`\b(?:${namesOf('subprocess', code)})\.|\b(?:${namesOf('os', code)})\.(?:${SPAWN})\s*\(`
+        + String.raw`|^[ \t]*from[ \t]+subprocess[ \t]+import\b|^[ \t]*from[ \t]+os[ \t]+import\b(?:[ \t]*\([^)]*?|[^\n(]*?)\b(?:${SPAWN})\b`, 'm'), 'iOS apps cannot start processes'],
     [/\bmultiprocessing\b/, 'multiprocessing cannot start processes on iOS'],
-    [/^\s*(from|import)\s+(execjs|js2py|quickjs|playwright|selenium)\b/m, 'this module is not in Yingxia\'s Python (Mac or iOS)'],
+    [imports('execjs|js2py|quickjs|playwright|selenium'), 'this module is not in Yingxia\'s Python (Mac or iOS)'],
 ];
+
+// The script with what never runs blanked out, everything else in place so that lines still count. JavaScript: comments
+// (strings, templates and regular expressions are read so that a `//` in them isn't one). Python: comments and strings,
+// docstrings included; an f-string stays, its braces hold code.
+const JS_TEXT = /\/\/[^\r\n]*|\/\*[^]*?(?:\*\/|$)|"(?:\\[^]|[^"\\\r\n])*"?|'(?:\\[^]|[^'\\\r\n])*'?|`(?:\\[^]|[^`\\])*`?|(?<=(?:^|[=(,:;!&|?{}[\r\n]|\breturn)\s*)\/(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/\\[\r\n])+\//g;
+const PY_TEXT = /#[^\r\n]*|([A-Za-z]{0,2})(?:("""|''')(?:\\[^]|(?!\2)[^])*(?:\2|$)|(["'])(?:\\[^]|(?!\3)[^\\\r\n])*\3?)/g;
+export function codeOnly(kind, text) {
+    const blank = part => part.replace(/[^\r\n]/g, ' ');
+    return kind === 'python' ? text.replace(PY_TEXT, (part, prefix) => /f/i.test(prefix ?? '') ? part : blank(part))
+        : text.replace(JS_TEXT, part => /^\/[/*]/.test(part) ? blank(part) : part);
+}
 
 export function lintScript(kind, text) {
     const rules = kind === 'python' ? PY_RULES : kind === 'comic' ? [...JS_RULES.filter(([pattern]) => !/module\.exports|\bexports\./.test(pattern.source)), ...COMIC_RULES] : kind === 'javascript' ? JS_RULES : [];
     const findings = [];
-    const lines = text.split(/\r?\n/);
-    for (const [pattern, message] of rules) {
+    const lines = text.split(/\r?\n/), code = codeOnly(kind, text);
+    for (const [rule, message] of rules) {
+        const pattern = typeof rule === 'function' ? rule(code) : rule;
         const flags = pattern.flags.includes('m') ? pattern.flags : pattern.flags + 'm';
         const regex = new RegExp(pattern.source, flags.includes('g') ? flags : flags + 'g');
         let match;
-        while ((match = regex.exec(text))) {
-            const line = text.slice(0, match.index).split('\n').length;
-            if (/^\s*(\/\/|#)/.test(lines[line - 1] ?? '')) continue;
+        while ((match = regex.exec(code))) {
+            const line = code.slice(0, match.index).split('\n').length;
             findings.push({ line, message, code: (lines[line - 1] ?? '').trim().slice(0, 100) });
         }
     }

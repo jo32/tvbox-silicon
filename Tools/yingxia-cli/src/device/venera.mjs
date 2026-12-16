@@ -1,4 +1,4 @@
-// Venera comic sources, as MangaRuntime.swift starts them: the app's QuickJS, the Venera prelude as a module,
+// Venera comic sources, as MangaRuntime.swift starts them: the app's QuickJS, the TVBox and Venera preludes as modules,
 // init.js as a global script, then `__venera.load(code)`. The source is eval'd, not imported, so ESM `export`
 // fails exactly as it does on iPhone (#4703).
 import crypto from 'node:crypto';
@@ -40,11 +40,16 @@ export class VeneraCaller {
         const profile = path.join(dataDir(), 'profiles-comics', crypto.createHash('sha256').update(`${this.site.key}\n${url.href}`).digest('hex').slice(0, 24));
         this.bridge = new MangaBridge({ assets: L.quickjs, profile, label: this.site.key, onLog: text => this.log(`[log] ${text}\n`) });
         this.runner = new QuickJSRunner({ helper: new Helper(file, HEAP[this.device] ?? HEAP.iphone, text => this.log(text)), bridge: this.bridge });
-        const prelude = this.bridge.bundled('assets://venera/prelude.js');
         const init = this.bridge.bundled('assets://venera/init.js');
-        if (prelude === null || init === null) throw new Failure(`the app's Venera runtime is missing from ${L.quickjs}`);
-        const error = await this.runner.run('M', 60, Buffer.from('assets://venera/prelude.js'), Buffer.from(prelude));
-        if (error) throw new Failure(`Comic source error: ${error.slice(0, 300)}`, { code: 'script_error' });
+        if (init === null) throw new Failure(`the app's Venera runtime is missing from ${L.quickjs}`);
+        // ScriptSession.start runs the TVBox prelude before any other module. Venera's takes its timers, Buffer and URL from
+        // it: without them no source can make a request (Network polls on a timer) or use base64.
+        for (const name of ['assets://tvbox/prelude.js', 'assets://venera/prelude.js']) {
+            const prelude = this.bridge.bundled(name);
+            if (prelude === null) throw new Failure(`the app's Venera runtime is missing from ${L.quickjs}`);
+            const error = await this.runner.run('M', 60, Buffer.from(name), Buffer.from(prelude));
+            if (error) throw new Failure(`Comic source error: ${error.slice(0, 300)}`, { code: 'script_error' });
+        }
         // init.js declares classes and `let`s; it must be a global script, like MangaRuntime.start does.
         const booted = await this.runner.evaluate(init + '\n;true', 30);
         if (booted.error) throw new Failure(`Comic source error: ${String(booted.error).slice(0, 300)}`, { code: 'script_error' });
@@ -76,7 +81,11 @@ export class VeneraCaller {
 
     async call(params) {
         const method = params.method ?? params.path ?? 'init';
-        if (method === 'call') return this.callPath(params.sourcePath ?? String(params.args?.[0] ?? ''), params.args?.slice(1) ?? []);
+        // `run` already split the path off (`sourcePath` + the call's own arguments); slicing again here
+        // dropped the first argument. Only a caller that still packs the path into `args[0]` gets it split.
+        if (method === 'call') return params.sourcePath != null
+            ? this.callPath(params.sourcePath, params.args ?? [])
+            : this.callPath(String(params.args?.[0] ?? ''), params.args?.slice(1) ?? []);
         const entry = METHODS[method];
         if (!entry) throw new Failure(`unknown comic method ${method}; use one of ${Object.keys(METHODS).join(', ')}, or call <path> [args...]`, { code: 'unsupported' });
         const started = Date.now();

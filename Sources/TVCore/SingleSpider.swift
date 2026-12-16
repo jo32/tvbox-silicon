@@ -71,7 +71,7 @@ public enum ImportedFiles {
         return files
     }
 
-    static func isScript(_ file: URL) -> Bool { ["js", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
+    static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
 
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
     public static func add(_ file: URL) throws -> URL {

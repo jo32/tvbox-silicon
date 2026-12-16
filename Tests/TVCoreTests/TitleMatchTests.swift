@@ -16,6 +16,11 @@ import Testing
 @Test func aSeasonOnTheKeywordIsOptional() {
     #expect(TitleMatch.matches(title: "庆余年", keyword: "庆余年第二季"))
     #expect(TitleMatch.matches(title: "Severance", keyword: "Severance S2"))
+    #expect(TitleMatch.matches(title: "庆余年", keyword: "庆余年S2"))
+    // A Latin word's own tail is not a season: "windows11" must not be cut to "window".
+    #expect(!TitleMatch.matches(title: "Window", keyword: "windows11"))
+    #expect(!TitleMatch.matches(title: "Window", keyword: "Windows 11"))
+    #expect(TitleMatch.matches(title: "Windows 11", keyword: "windows11"))
     #expect(!TitleMatch.matches(title: "完全不同", keyword: "庆余年第二季"))
 }
 

@@ -128,6 +128,7 @@ final class MPVPlayback {
         for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
         player.observe("duration")
         player.observeText("track-list")
+        player.observeText("sub-text")
         Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
         player.load(source, name: name, start: start)
         // The position, four times a second: observing `time-pos` would wake every view on each frame.
@@ -203,8 +204,54 @@ final class MPVPlayback {
     func selectAudio(_ id: Int) { player?.setProperty("aid", String(id)); aether?.selectAudio(id) }
     /// nil turns the file's subtitles off.
     func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no"); aether?.selectSubtitle(id ?? -1) }
-    /// Seconds the file's subtitles wait (`SubtitleDelay`); negative shows them early.
-    func setSubtitleDelay(_ seconds: Double) { player?.setProperty("sub-delay", String(seconds)); aether?.setSubtitleDelay(seconds) }
+    /// Seconds the file's subtitles wait (`PlaybackSync`); negative shows them early. Both engines go either way (#6030).
+    func setSubtitleDelay(_ seconds: Double) {
+        subtitleDelay = seconds
+        player?.setProperty("sub-delay", String(seconds)); aether?.setSubtitleDelay(seconds)
+    }
+    @ObservationIgnored private var subtitleDelay = 0.0
+
+    /// The sound can be moved against the picture (#6620): mpv always; AetherEngine where it holds the timestamps.
+    var canDelaySound: Bool { player != nil || (aether?.canDelayAudio ?? false) }
+    /// How far the sound can go either way here.
+    var soundRange: ClosedRange<Double> { PlaybackSyncMath.soundRange(aether: aether != nil) }
+    /// Seconds the sound comes later (negative: earlier). mpv moves it at once (`audio-delay`, written without waiting);
+    /// AetherEngine re-anchors playback for it, so it takes the value once the viewer lets go (`commit`).
+    func setSoundDelay(_ seconds: Double, commit: Bool) {
+        player?.setProperty("audio-delay", String(seconds))
+        soundDelay = seconds
+        if commit { applyAetherSoundDelay() }
+    }
+    @ObservationIgnored private var soundDelay = 0.0
+    @ObservationIgnored private var aetherSoundDelay = 0.0
+    /// AetherEngine knows its route only once the picture is out: a show's sound offset waits for it.
+    private func applyAetherSoundDelay() {
+        guard let aether, started, aether.canDelayAudio ?? false, soundDelay != aetherSoundDelay else { return }
+        aetherSoundDelay = soundDelay
+        aether.setAudioDelay?(soundDelay)
+        Diagnostics.shared.record(.info, "aether", "sound delay=\(soundDelay)s")
+    }
+
+    /// The file's own subtitle lines mpv showed lately (`sub-text`), by their own time, for the Sync panel.
+    @ObservationIgnored private var heard = SyncLineHistory()
+    /// Subtitle lines near `time` of the file's own clock, for the Sync panel: AetherEngine's cues (ahead as well as
+    /// behind), or the ones mpv has shown.
+    func syncLines(near time: Double) -> [SyncLine] {
+        if let aether {
+            return (aether.subtitleLines?(from: time - 90, to: time + 90) ?? []).compactMap { line in
+                guard let start = line["start"] as? Double, let text = line["text"] as? String else { return nil }
+                return SyncLine(start: start, end: line["end"] as? Double, text: text)
+            }.sorted { $0.start < $1.start }
+        }
+        return heard.lines
+    }
+    /// The position now, to the frame where the engine can say (a tap in the Sync panel is measured against it).
+    func currentTime() -> Double {
+        if let aether { return aether.position }
+        // A read waits for mpv's core: only once the first frame is out (`MPVPlayer.command`).
+        if started, let time = player?.double("time-pos"), time.isFinite { return time }
+        return position
+    }
     /// The file's own subtitles in the saved Subtitle Style (#6691): mpv draws them, so the size, colour, edge and place
     /// chosen there reach it only as its properties. Written without waiting, so safe before the first frame.
     /// AetherEngine's view draws them from the same style (`SubtitleStyle.aetherStyle`).
@@ -262,6 +309,12 @@ final class MPVPlayback {
                 Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
                 onTracks?()
             }
+        case .text("sub-text", let text):
+            // The line's start as mpv shows it, less the delay: its own time. Read only once the first frame is out.
+            guard started else { return }
+            let line = text ?? ""
+            let shown = line.isEmpty ? player.double("time-pos") : player.double("sub-start") ?? player.double("time-pos")
+            if let shown, shown.isFinite { heard.record(line, at: shown - subtitleDelay) }
         case .text:
             break
         case .endFile(let reason, let error):
@@ -381,6 +434,7 @@ final class MPVPlayback {
             readMedia(bridge)
             Diagnostics.shared.record(.info, "aether", "first frame ms=\(Self.ms(since: opened)) codec=\(media.videoCodec ?? "-") size=\(media.width)x\(media.height) \(summary)")
             onFirstFrame?()
+            applyAetherSoundDelay()
             // The load's own reading of the file (codec, frame rate) can come a moment after the picture.
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))

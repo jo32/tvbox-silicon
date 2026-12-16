@@ -41,7 +41,8 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         #if !os(tvOS)
         engine.nativeAudioSessionActivationEnabled = true
         #endif
-        engine.maximumSubtitleOffsetSeconds = 15
+        // As far as the app's Sync panel moves them, either way (`PlaybackSyncMath.subtitleRange`, #6030).
+        engine.maximumSubtitleOffsetSeconds = 30
     }
 
     public var isReady: Bool { engine != nil }
@@ -156,6 +157,21 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         subtitleDelay = seconds
         engine.setSoftwareSubtitleDelay(seconds)
         container.subtitles.delay = seconds
+    }
+
+    /// AE#464: the engine moves the sound on the routes whose timestamps it holds.
+    public var canDelayAudio: Bool { engine.videoRoute == .software || engine.videoRoute == .loopback }
+    public func setAudioDelay(_ seconds: Double) { engine.setAudioDelay(seconds) }
+
+    public func subtitleLines(from start: Double, to end: Double) -> [[String: Any]] {
+        engine.subtitleCues.compactMap { cue -> [String: Any]? in
+            guard cue.endTime >= start, cue.startTime <= end else { return nil }
+            let text: String
+            if case .text(let plain) = cue.body { text = plain }
+            else if case .richText(let runs) = cue.body { text = runs.map(\.text).joined() }
+            else { return nil }
+            return ["start": cue.startTime, "end": cue.endTime, "text": text]
+        }
     }
 
     // MARK: Events

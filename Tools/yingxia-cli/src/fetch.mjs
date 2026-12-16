@@ -25,7 +25,14 @@ export async function fetchBytes(url, { headers = {}, timeout = 30000, limit } =
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error(`timed out after ${timeout / 1000}s`)), timeout);
     const { url: bare, authorization } = takeCredentials(url);
-    const sent = { 'User-Agent': UA, ...headers };
+    // Header names are case-insensitive: a site's own `user-agent` must replace the default,
+    // not sit beside it (the two were joined into one header and the site's agent never took effect).
+    const sent = {};
+    for (const [name, value] of Object.entries(headers)) {
+        for (const existing of Object.keys(sent)) if (existing.toLowerCase() === name.toLowerCase()) delete sent[existing];
+        sent[name] = value;
+    }
+    if (!Object.keys(sent).some(name => name.toLowerCase() === 'user-agent')) sent['User-Agent'] = UA;
     if (authorization && !Object.keys(sent).some(h => h.toLowerCase() === 'authorization')) sent.Authorization = authorization;
     try {
         // Redirects follow fetch's own rule: the Authorization header is dropped when the origin changes.
@@ -60,9 +67,15 @@ export async function fetchText(url, options) { return (await fetchBytes(url, op
 // answers the Basic challenge from it, but Node's fetch refuses a URL with credentials outright — and its error
 // message repeats the password. So the userinfo comes out of the address and goes in an Authorization header
 // instead, the way the challenge would have sent it.
+// A password may contain a '%' that is not a valid escape (`pa%ss`): `new URL` keeps it, but `decodeURIComponent`
+// throws, which used to abort the whole fetch with a bare "URI malformed". Keep the component verbatim in that
+// case, as `scrubbed` below already does.
+function decodeComponent(text) {
+    try { return decodeURIComponent(text); } catch { return text; }
+}
 export function takeCredentials(url) {
     if (!url.username && !url.password) return { url, authorization: null };
-    const user = decodeURIComponent(url.username), pass = decodeURIComponent(url.password);
+    const user = decodeComponent(url.username), pass = decodeComponent(url.password);
     const bare = new URL(url);
     bare.username = ''; bare.password = '';
     return { url: bare, authorization: 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64') };

@@ -104,3 +104,24 @@ test('a symlink inside the root pointing outside it is not served', async t => {
     const inside = await fetch(`http://127.0.0.1:${port}/tvbox.json`);
     assert.equal(inside.status, 200);
 });
+
+test('virtual files use a case-insensitive content type, like real files', async t => {
+    // The on-disk branch lowercases the extension before the MIME lookup, but the virtual branch
+    // did not. A virtual resource named e.g. SUB.JS was served as application/octet-stream,
+    // so spiders loaded from an uppercase-named virtual file were not recognised as scripts.
+    const { server, port } = await startStatic(fixture(t), {
+        virtual: {
+            '/spider.JS': '// spider',
+            '/config.JSON': '{}',
+            '/normal.js': '// spider',
+        },
+    });
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = `http://127.0.0.1:${port}`;
+    const expected = { '/spider.JS': 'text/javascript', '/config.JSON': 'application/json', '/normal.js': 'text/javascript' };
+    for (const [pathname, type] of Object.entries(expected)) {
+        const response = await fetch(base + pathname);
+        assert.equal(response.status, 200, pathname);
+        assert.match(response.headers.get('content-type'), new RegExp('^' + type), pathname);
+    }
+});

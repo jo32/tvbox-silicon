@@ -35,7 +35,7 @@ export default async function serve(argv) {
     const folder = fs.statSync(input).isDirectory() ? input : path.dirname(input);
     let entry = fs.statSync(input).isDirectory() ? 'tvbox.json' : path.basename(input);
     const virtual = {};
-    if (/\.(js|py|jar)$/i.test(entry)) { const file = input; virtual['/tvbox.json'] = () => JSON.stringify(singleSiteConfig(file, options), null, 1); entry = 'tvbox.json'; }
+    if (/\.(m?js|py|jar)$/i.test(entry)) { const file = input; virtual['/tvbox.json'] = () => JSON.stringify(singleSiteConfig(file, options), null, 1); entry = 'tvbox.json'; }
     else if (!fs.existsSync(path.join(folder, entry))) throw new Error(`${path.join(folder, entry)} does not exist (yingxia init makes one)`);
     const token = crypto.randomBytes(8).toString('hex');
     let revision = 1, changed = Date.now();

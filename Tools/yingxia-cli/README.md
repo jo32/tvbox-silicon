@@ -62,7 +62,7 @@ When home or category already has videos, `check` still searches once with the f
 
 For a `partial` source `check` also fetches the first 64 KB of the page that line points at, once, and `sniffProbe` says whether it mentions a `.m3u8` or `.mp4` link (or why the page could not be fetched). It is a hint for whether the app's sniffer is likely to find a video there, not proof that it plays, and it never changes the verdict.
 
-`<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.py`, `spider.jar --api
+`<sub>` is a `tvbox.json` file, a folder holding one, a single spider file (`my.js`, `my.mjs`, `my.py`, `spider.jar --api
 csp_X`) or any subscription address. Subscriptions load the way the app loads them: with its User-Agent,
 comments and trailing commas allowed, image-wrapped (`…**base64`) and `2423…` encrypted configurations decoded.
 
@@ -100,8 +100,8 @@ scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
 ## Venera comic sources
 
 A source starting with `class X extends ComicSource` is detected before it is run as a TVBox spider. The CLI loads
-the app's `assets://venera/prelude.js`, evaluates `init.js` as a global script and eval's the source — the same path
-as MangaRuntime on iPhone — so ESM `export`, Node-only APIs and codecs that the app cannot answer fail before the
+the app's `assets://tvbox/prelude.js` and `assets://venera/prelude.js`, evaluates `init.js` as a global script and
+eval's the source — the same path as MangaRuntime on iPhone — so ESM `export`, Node-only APIs and codecs that the app cannot answer fail before the
 source is installed.
 
 ```sh
@@ -111,8 +111,9 @@ yingxia run my-comic.js call comic.loadEp <comic id> <ep id> --device iphone
 yingxia lint my-comic.js                        # flags ESM export/import and iPhone-only JS APIs
 ```
 
-`check` probes the first image URL: its HTTP status, content type and first bytes are reported, so a page that
-answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
+`check` opens the first chapter by its id (a comic without chapters as a one-shot, `loadEp(id, null)`) and requests the
+first of `loadEp`'s `images` the way the app does, with the source's `onImageLoad` and `onResponse`: its HTTP
+status, content type and first bytes are reported, so a page that answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
 sources: `init`, `explore [index]`, `category <name> [param]`, `info <id>`, `ep <comic id> <ep id>`, `settings`.
 
 ## Devices: what will happen on iPhone
