@@ -4313,7 +4313,8 @@ struct PlaybackBadgeRow: View {
     var incognito = false
 
     var body: some View {
-        // Each badge on its own small glass tile, apart from the others (spacing 0: tiles never blend).
+        // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
+        // glass, unless Classic controls, where the tile is just the picture and its shadow.
         GlassGroup(spacing: 0) {
             HStack(spacing: Metrics.spacing * scale) {
                 if incognito {
@@ -4327,6 +4328,7 @@ struct PlaybackBadgeRow: View {
             }
         }
         // Over a picture, dark glass in light mode too (Settings' preview): light glass washed the badges out.
+        // Classic controls have no glass to darken; the scheme only reaches the glass tile.
         .environment(\.colorScheme, .dark)
     }
 
@@ -4357,7 +4359,7 @@ struct PlaybackBadgeRow: View {
                         .offset(y: height * (shown.bottom - shown.top) / 2)
                         .frame(height: height)
                         .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
-                        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
+                        .playerSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
                 } else {
                     Color.clear.frame(width: 0, height: height)
                 }
@@ -4380,7 +4382,8 @@ struct PlaybackBadgeRow: View {
 
     private enum Metrics {
         // The pictures' drawn height (BadgePicture trims their margins; thin tips stand into the tile's vertical
-        // padding, `tileInset * 0.6`), a little taller than the tags' capitals, and the glass tile around each.
+        // padding, `tileInset * 0.6`), a little taller than the tags' capitals, and the tile around each
+        // (glass, or just the padding under Classic controls).
         #if os(tvOS)
         static let height: CGFloat = 24, spacing: CGFloat = 10, tileInset: CGFloat = 10, corner: CGFloat = 10
         #else
