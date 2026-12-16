@@ -60,9 +60,15 @@ export async function fetchText(url, options) { return (await fetchBytes(url, op
 // answers the Basic challenge from it, but Node's fetch refuses a URL with credentials outright — and its error
 // message repeats the password. So the userinfo comes out of the address and goes in an Authorization header
 // instead, the way the challenge would have sent it.
+// A password may contain a '%' that is not a valid escape (`pa%ss`): `new URL` keeps it, but `decodeURIComponent`
+// throws, which used to abort the whole fetch with a bare "URI malformed". Keep the component verbatim in that
+// case, as `scrubbed` below already does.
+function decodeComponent(text) {
+    try { return decodeURIComponent(text); } catch { return text; }
+}
 export function takeCredentials(url) {
     if (!url.username && !url.password) return { url, authorization: null };
-    const user = decodeURIComponent(url.username), pass = decodeURIComponent(url.password);
+    const user = decodeComponent(url.username), pass = decodeComponent(url.password);
     const bare = new URL(url);
     bare.username = ''; bare.password = '';
     return { url: bare, authorization: 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64') };
