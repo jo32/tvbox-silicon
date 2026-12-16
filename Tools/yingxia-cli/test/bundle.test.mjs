@@ -100,3 +100,17 @@ test('bundle never repeats a source key, even when a generated key meets a real 
     assert.deepEqual(recursive.sites.map(s => s.key), ['a', 'a-py-2', 'a-py-2-js-2']);
     assert.equal(new Set(recursive.sites.map(s => s.key)).size, recursive.sites.length);
 });
+
+test('a bundled .mjs spider runs as JavaScript, not as a JAR', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-bundle-mjs-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(folder, 'one.mjs'), 'export default { home: () => JSON.stringify({ class: [{ type_id: "1", type_name: "Films" }], list: [] }) };\n');
+    run('bundle', folder);
+    const subscription = path.join(folder, 'tvbox.json');
+    assert.equal(JSON.parse(run('sites', subscription, '--json'))[0].runtime, 'javascript');
+    assert.match(run('lint', subscription), /no problems/);
+    // From the subscription, and as a file on its own.
+    for (const input of [[subscription, 'one'], [path.join(folder, 'one.mjs')]]) {
+        assert.equal(JSON.parse(run('run', ...input, 'home', '--raw', '--sandbox', 'off')).class[0].type_name, 'Films');
+    }
+});

@@ -7,7 +7,7 @@ import { openSubscription } from '../src/local.mjs';
 import { fetchBytes } from '../src/fetch.mjs';
 import { scriptURL, spiderURL } from '../src/subscription.mjs';
 
-for (const extension of ['json', 'js', 'py', 'jar']) {
+for (const extension of ['json', 'js', 'mjs', 'py', 'jar']) {
     test(`local ${extension} files keep literal filename characters in their URLs`, async t => {
         const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yx-local-'));
         t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

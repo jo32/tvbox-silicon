@@ -94,7 +94,7 @@ export function runtimeOf(site, device = 'mac') {
     if (site.catPawOpen != null) return 'javascript';
     if (site.detectedRuntime) return site.detectedRuntime;
     const api = String(site.api).toLowerCase();
-    if (api.endsWith('.js') || api.includes('.js?')) return 'javascript';
+    if (api.endsWith('.js') || api.includes('.js?') || api.endsWith('.mjs') || api.includes('.mjs?')) return 'javascript';
     // Yingxia private scripts (src/private-script.mjs): the app opens them; the CLI can't.
     if (api.endsWith('.yxjs') || api.includes('.yxjs?')) return 'javascript';
     if (api.endsWith('.yxpy') || api.includes('.yxpy?')) return 'python';

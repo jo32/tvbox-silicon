@@ -1,7 +1,7 @@
 // Turns what the developer typed into a subscription address the hosts can use:
 //  - http(s) address: as is
 //  - a .json file: served from its folder on 127.0.0.1
-//  - a single spider (.js, .py, .jar): wrapped in a one-site subscription, also served locally
+//  - a single spider (.js, .mjs, .py, .jar): wrapped in a one-site subscription, also served locally
 import fs from 'node:fs';
 import path from 'node:path';
 import { startStatic } from './static.mjs';
@@ -28,7 +28,7 @@ export async function openSubscription(input, options = {}) {
     const folder = fs.statSync(file).isDirectory() ? file : path.dirname(file);
     let entry = fs.statSync(file).isDirectory() ? 'tvbox.json' : path.basename(file);
     const virtual = {};
-    if (/\.(js|py|jar)$/i.test(entry)) {
+    if (/\.(m?js|py|jar)$/i.test(entry)) {
         virtual['/__single.json'] = JSON.stringify(singleSiteConfig(file, options));
         entry = '__single.json';
     }

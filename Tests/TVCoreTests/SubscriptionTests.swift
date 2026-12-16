@@ -134,6 +134,7 @@ import Testing
     #expect(site(4, "https://example.com/api").runtime == .api)
     #expect(site(3, "http://example.com/lib/drpy2.min.js", ext: .string("./js/rule.js")).runtime == .javascript)
     #expect(site(3, "./spider.js?v=2").runtime == .javascript)
+    #expect(site(3, "./spider.mjs").runtime == .javascript && site(3, "./spider.mjs?v=2").runtime == .javascript)
     #expect(site(3, "https://example.com/py/永乐视频.py").runtime == .python)
     #expect(site(3, "py_cctv", ext: .string("https://example.com/lib/py_cctv.py?extend=x")).runtime == .python)
     #expect(site(3, "csp_XBPQ", ext: .string("https://example.com/rules.json")).runtime == .jar)
