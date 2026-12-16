@@ -3146,7 +3146,7 @@ private struct DesktopPlaybackView: View {
                 DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
                     .contextMenu { optionsContextMenu }
                 // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
-                if let mpv = session.mpv { MPVSurface(playback: mpv).allowsHitTesting(false) }
+                if let mpv = session.mpv { MPVSurface(playback: mpv, gravity: picture.gravity).allowsHitTesting(false) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
                 // click plays or pauses (PlaybackWindow), except the wait line hint (#5117).
                 Group {

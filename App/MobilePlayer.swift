@@ -262,7 +262,7 @@ struct MobilePlayerView: View {
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
             // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
             if let mpv = session.mpv {
-                MPVSurface(playback: mpv)
+                MPVSurface(playback: mpv, gravity: picture.gravity)
                     .pictureFrame(picture)
                     .pictureZoom(zoom).playerBleed(!inline)
                     .allowsHitTesting(false)

@@ -80,7 +80,7 @@ final class MPVPlayback {
     @ObservationIgnored private var styleObserver: NSObjectProtocol?
     @ObservationIgnored private var aether: AetherBridging?
     @ObservationIgnored private var aetherSource: AetherRemuxSource?
-    /// The views fill or fit the picture through `layer.videoGravity` (Apple TV): AetherEngine's picture follows it.
+    /// The views fill or fit the picture through `layer.videoGravity`: AetherEngine's picture follows it.
     @ObservationIgnored private var gravityObservation: NSKeyValueObservation?
     /// When play or pause was last asked for: until AetherEngine has acted on it, its own state is older.
     @ObservationIgnored private var steered = Date.distantPast
@@ -320,6 +320,9 @@ final class MPVPlayback {
             let fills = layer.videoGravity == .resizeAspectFill
             Task { @MainActor in self?.aether?.setFills(fills) }
         }
+        // The observation hears changes only: a fill the layer already carries when the bridge is built
+        // (picked before the engine started) is applied once here (#7124).
+        bridge.setFills(layer.videoGravity == .resizeAspectFill)
         var options: [String: Any] = [:]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
@@ -451,10 +454,13 @@ extension MPVTrack {
     }
 }
 
-/// The picture of an `MPVPlayback`.
+/// The picture of an `MPVPlayback`. `gravity` is the viewer's fill choice, as the AVPlayer layer gets it:
+/// without it the surface stayed aspect-fit whatever Fill, Crop or Stretch was picked (#7124). AetherEngine
+/// follows through the layer's gravity observation (`startAether`).
 struct MPVSurface: View {
     let playback: MPVPlayback
-    var body: some View { MPVLayerHost(layer: playback.layer, engineView: playback.engineView) }
+    var gravity: AVLayerVideoGravity = .resizeAspect
+    var body: some View { MPVLayerHost(layer: playback.layer, engineView: playback.engineView, gravity: gravity) }
 }
 
 extension MPVLayerView {
@@ -495,8 +501,11 @@ final class MPVLayerView: UIView {
 struct MPVLayerHost: UIViewRepresentable {
     let layer: AVSampleBufferDisplayLayer
     var engineView: AetherHostView? = nil
+    var gravity: AVLayerVideoGravity = .resizeAspect
     func makeUIView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
-    func updateUIView(_ view: MPVLayerView, context: Context) {}
+    func updateUIView(_ view: MPVLayerView, context: Context) {
+        if layer.videoGravity != gravity { layer.videoGravity = gravity }
+    }
 }
 #else
 final class MPVLayerView: NSView {
@@ -527,8 +536,11 @@ final class MPVLayerView: NSView {
 struct MPVLayerHost: NSViewRepresentable {
     let layer: AVSampleBufferDisplayLayer
     var engineView: AetherHostView? = nil
+    var gravity: AVLayerVideoGravity = .resizeAspect
     func makeNSView(context: Context) -> MPVLayerView { MPVLayerView(layer: layer, engineView: engineView) }
-    func updateNSView(_ view: MPVLayerView, context: Context) {}
+    func updateNSView(_ view: MPVLayerView, context: Context) {
+        if layer.videoGravity != gravity { layer.videoGravity = gravity }
+    }
 }
 #endif
 
