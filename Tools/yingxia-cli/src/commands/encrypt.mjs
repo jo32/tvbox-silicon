@@ -80,9 +80,11 @@ function sourceOf(site, origin) {
     // resolving it as a file beside the subscription crashes the whole run with ENOENT. Leave it as it is.
     // (`py_` above is the one bare name that does name a script, through `ext`.)
     else if (/^[A-Za-z_$][\w$]*$/.test(api)) return null;
-    let url;
-    try { url = toURL(reference, origin); } catch { return null; }
-    const name = decodeURIComponent(url.pathname);
+    let url, name;
+    // A malformed percent escape (e.g. `%ZZ`) survives toURL in the pathname but makes
+    // decodeURIComponent throw. Treat it like an unresolvable address and skip the source:
+    // one bad address must not abort encrypting the rest of the subscription.
+    try { url = toURL(reference, origin); name = decodeURIComponent(url.pathname); } catch { return null; }
     if (/\.(jar|yxpy|yxjs)(\?|$)/i.test(name)) return null;
     return { url, language: languageOf(name), legacyPython: /^py_/i.test(api) };
 }
