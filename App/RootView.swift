@@ -416,7 +416,7 @@ struct RootView: View {
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
             .tabViewCustomization(topBarCustomization)
-            .modifier(TabBarTint())
+            .modifier(TabBarTint(section: store.section))
             // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
             // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
             // open the same way next time. Phones ignore the placement and have no sidebar to record.
@@ -1189,15 +1189,29 @@ private struct MacSwipeBack: NSViewRepresentable {
 }
 #endif
 
+/// Whether a section's hero paint is dark, as its page publishes it (Discover, Watch Now): the hero's colour
+/// drives the page and the glass bars whatever the app's appearance, so the tab bar's accent has to follow
+/// the paint while that section is selected, not the appearance (#7122). Nil: no hero, follow the appearance.
+@MainActor @Observable final class HeroPaintScheme {
+    static let shared = HeroPaintScheme()
+    private(set) var isDark: [AppSection: Bool] = [:]
+    func set(_ section: AppSection, _ dark: Bool?) {
+        if isDark[section] != dark { isDark[section] = dark }
+    }
+}
+
 #if os(iOS)
-/// The tab bar's accent, fixed for the app's appearance; the pages keep the accent that follows theirs. The glass bar
-/// resolved a light-and-dark accent by what was under it, so over Discover's light covers the selected tab took the
-/// light appearance's accent, black in Classic, on a dark bar (#3850).
+/// The tab bar's accent, fixed for the app's appearance — or for the selected section's hero paint where it
+/// has one. The glass bar resolved a light-and-dark accent by what was under it, so over Discover's light
+/// covers the selected tab took the light appearance's accent, black in Classic, on a dark bar (#3850); pinned
+/// to the appearance alone it did the reverse over a dark cover in a light app (#7122).
 private struct TabBarTint: ViewModifier {
+    let section: AppSection
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         let palette = ColorThemes.shared.current.palette
-        content.tint(scheme == .dark ? palette.accentDark : palette.accentLight)
+        let dark = HeroPaintScheme.shared.isDark[section] ?? (scheme == .dark)
+        content.tint(dark ? palette.accentDark : palette.accentLight)
     }
 }
 #endif

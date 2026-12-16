@@ -285,6 +285,13 @@ struct DiscoverView: View {
             #endif
         }
         .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown, systemScheme: systemScheme))
+        #if os(iOS)
+        // The tab bar's accent follows the hero paint while Discover is selected, as the navigation bar
+        // above does (#7122); no hero, no say.
+        .onChange(of: heroShown ? (heroState.paint?.isDark ?? true) : nil, initial: true) { _, dark in
+            HeroPaintScheme.shared.set(.discover, dark)
+        }
+        #endif
         .navigationTitle("")
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)

@@ -85,6 +85,11 @@ struct WatchNowPhonePage: View {
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(tabBarBackground, for: .tabBar)
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        // The tab bar's accent follows the hero paint while Watch Now is selected, as the navigation bar
+        // above does (#7122); no hero, no say.
+        .onChange(of: entries.isEmpty ? nil : (hero.paint?.isDark ?? true), initial: true) { _, dark in
+            HeroPaintScheme.shared.set(.home, dark)
+        }
         #endif
         // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
         .toolbar {
