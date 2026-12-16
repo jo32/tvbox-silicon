@@ -4200,3 +4200,11 @@
 "More…" = "その他…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。ドラッグで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。長押しで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
+"Choose it when you add a source, or move sources into it from their menus." = "ソースを追加するときに選べます。ソースのメニューから移すこともできます。";
+"No Sources in This Group" = "このグループにはまだソースがありません";
+"Choose this group when you add a source, or move a source in from its menu." = "ソースを追加するときにこのグループを選ぶか、ソースのメニューから移してください。";
+"Add sources here, choose this group when you add a source, or move a source in from its menu." = "ここでソースを追加するか、ソースを追加するときにこのグループを選ぶか、ソースのメニューから移してください。";
+"Your own group for sources" = "ソースを自分のグループにまとめる";
+"%lld groups" = "%lld 個のグループ";
+"Every source the link brings goes into this group. Make groups here or with New Group on the Sources page." = "このリンクで追加されるソースはすべてこのグループに入ります。グループはここか、ソースページの「新規グループ」で作れます。";
+"Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "このリンクで追加されるソースはすべてこのグループに入ります。グループはソースページの「新規グループ」で作れます。";

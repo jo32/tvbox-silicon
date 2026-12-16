@@ -12,7 +12,7 @@ private func defaults() throws -> (UserDefaults, String) {
     return (try #require(UserDefaults(suiteName: suite)), suite)
 }
 
-@Test @MainActor func sourceFoldersPersistMoveAndDisappearWhenEmptied() throws {
+@Test @MainActor func sourceFoldersPersistMoveAndStayUntilDeleted() throws {
     let (store, suite) = try defaults()
     defer { store.removePersistentDomain(forName: suite) }
     let origin = URL(string: "https://one.example/a.json")!
@@ -39,51 +39,75 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(folders.folder(id: other)?.name == "Movies")
     #expect(folders.unusedName("Movies") == "Movies 2")
 
-    // The last source out takes the group with it; deleting a group frees its sources.
+    // A group is the viewer's own tag: the last source out leaves it empty, not gone. Deleting a group frees its sources.
     folders.move(a, origin: origin, to: nil)
-    #expect(folders.folder(id: id) == nil)
+    #expect(folders.folder(id: id)?.keys == [])
+    #expect(SourceFolders(defaults: store).folder(id: id)?.name == "Singles")
     folders.delete(other)
+    folders.delete(id)
     #expect(folders.isEmpty)
-    #expect(changes == 6)
+    #expect(changes == 7)
     #expect(SourceFolders(defaults: store).isEmpty)
 }
 
+/// A group made by name before it has any source (Sources › New Group, or New Group… in Add a Source), then chosen
+/// for what a link brings: every source of that subscription goes in at once.
+@Test @MainActor func anEmptyGroupIsMadeByNameAndTakesASubscriptionsSources() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://one.example/a.json")!
+    let added = try document(origin.absoluteString, keys: ["a", "b", "c"])
+    let folders = SourceFolders(defaults: store)
+    let id = try #require(folders.create(named: "Anime", origin: origin))
+    #expect(folders.folder(id: id)?.keys == [])
+    #expect(SourceFolders(defaults: store).folder(id: id)?.name == "Anime")
+    folders.move(added.sites, origin: added.origin, to: id)
+    #expect(folders.folder(id: id)?.keys == added.sites.map { SourceFolders.key($0, origin: added.origin) })
+    // Filed through the merged subscription, the same sources are found in the group.
+    let merged = try #require(Subscription.merge([added]))
+    #expect(merged.sites.allSatisfy { folders.folder(containing: $0, origin: merged.origin)?.id == id })
+    // Making another group by name moves nothing out of this one.
+    let other = try #require(folders.create(named: "Movies", origin: origin))
+    #expect(folders.folder(id: id)?.keys.count == 3 && folders.folder(id: other)?.keys == [])
+}
+
 @Test @MainActor func sourceFoldersMoveManyInOneChange() throws {
-  let (store, suite) = try defaults()
-  defer { store.removePersistentDomain(forName: suite) }
-  let origin = URL(string: "https://one.example/a.json")!
-  let sites = try document(origin.absoluteString, keys: ["a", "b", "c", "d"]).sites
-  let folders = SourceFolders(defaults: store)
-  let target = try #require(folders.create(named: "目標", with: [sites[0]], origin: origin))
-  let other = try #require(folders.create(named: "其他", with: [sites[1], sites[2]], origin: origin))
-  var changes = 0
-  folders.onChange = { changes += 1 }
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://one.example/a.json")!
+    let sites = try document(origin.absoluteString, keys: ["a", "b", "c", "d"]).sites
+    let folders = SourceFolders(defaults: store)
+    let target = try #require(folders.create(named: "Target", with: [sites[0]], origin: origin))
+    let other = try #require(folders.create(named: "Other", with: [sites[1], sites[2]], origin: origin))
+    var changes = 0
+    folders.onChange = { changes += 1 }
 
-  folders.move([sites[2], sites[1], sites[2], sites[3]], origin: origin, to: target)
-  #expect(folders.folder(id: target)?.keys == [sites[0], sites[2], sites[1], sites[3]].map { SourceFolders.key($0, origin: origin) })
-  #expect(folders.folder(id: other) == nil)
-  #expect(changes == 1)
-  #expect(SourceFolders(defaults: store).folders == folders.folders)
+    folders.move([sites[2], sites[1], sites[2], sites[3]], origin: origin, to: target)
+    #expect(folders.folder(id: target)?.keys == [sites[0], sites[2], sites[1], sites[3]].map { SourceFolders.key($0, origin: origin) })
+    // Emptied, the other group stays until it is deleted.
+    #expect(folders.folder(id: other)?.keys == [])
+    #expect(changes == 1)
+    #expect(SourceFolders(defaults: store).folders == folders.folders)
 
-  folders.move([], origin: origin, to: target)
-  folders.move([sites[0]], origin: origin, to: "missing")
-  folders.move([sites[0]], origin: origin, to: target)
-  #expect(changes == 1)
+    folders.move([], origin: origin, to: target)
+    folders.move([sites[0]], origin: origin, to: "missing")
+    folders.move([sites[0]], origin: origin, to: target)
+    #expect(changes == 1)
 }
 
 @Test @MainActor func sourceFoldersKeepSameNamedKeysFromDifferentSubscriptions() throws {
-  let (store, suite) = try defaults()
-  defer { store.removePersistentDomain(forName: suite) }
-  let first = URL(string: "https://one.example/a.json")!
-  let second = URL(string: "https://two.example/b.json")!
-  var firstSite = try document(first.absoluteString, keys: ["same"]).sites[0]
-  var secondSite = try document(second.absoluteString, keys: ["same"]).sites[0]
-  firstSite.provenance = SourceProvenance(origin: first, spider: nil)
-  secondSite.provenance = SourceProvenance(origin: second, spider: nil)
-  let folders = SourceFolders(defaults: store)
-  let target = try #require(folders.create(named: "目標", with: [firstSite], origin: first))
-  folders.move([firstSite, secondSite], origin: first, to: target)
-  #expect(folders.folder(id: target)?.keys == [SourceFolders.key(firstSite, origin: first), SourceFolders.key(secondSite, origin: first)])
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let first = URL(string: "https://one.example/a.json")!
+    let second = URL(string: "https://two.example/b.json")!
+    var firstSite = try document(first.absoluteString, keys: ["same"]).sites[0]
+    var secondSite = try document(second.absoluteString, keys: ["same"]).sites[0]
+    firstSite.provenance = SourceProvenance(origin: first, spider: nil)
+    secondSite.provenance = SourceProvenance(origin: second, spider: nil)
+    let folders = SourceFolders(defaults: store)
+    let target = try #require(folders.create(named: "Target", with: [firstSite], origin: first))
+    folders.move([firstSite, secondSite], origin: first, to: target)
+    #expect(folders.folder(id: target)?.keys == [SourceFolders.key(firstSite, origin: first), SourceFolders.key(secondSite, origin: first)])
 }
 
 @Test @MainActor func sourceFoldersFollowAMovedSubscriptionAndAdoptSyncedGroupsInOrder() throws {
@@ -108,19 +132,19 @@ private func defaults() throws -> (UserDefaults, String) {
 }
 
 @Test func singleSourceSubscriptionKeysUseTheWholeEnabledSubscription() throws {
-  let first = try document("https://one.example/a.json", keys: ["same"])
-  let second = try document("https://two.example/b.json", keys: ["same", "other"])
-  let third = try document("https://three.example/c.json", keys: ["disabled"])
-  let entries = [
-    SubscriptionEntry(address: first.origin.absoluteString, name: "單一", enabled: true),
-    SubscriptionEntry(address: second.origin.absoluteString, name: "多個", enabled: true),
-    SubscriptionEntry(address: third.origin.absoluteString, name: "關閉", enabled: false),
-    SubscriptionEntry(address: "https://missing.example/", name: "未載入", enabled: true),
-  ]
-  let documents = [first.origin.absoluteString: first, second.origin.absoluteString: second, third.origin.absoluteString: third]
-  let keys = SubscriptionFiling.singleSourceKeys(entries: entries, documents: documents)
-  #expect(keys == [SourceFolders.key(first.sites[0], origin: first.origin)])
-  #expect(!keys.contains(SourceFolders.key(second.sites[0], origin: second.origin)))
+    let first = try document("https://one.example/a.json", keys: ["same"])
+    let second = try document("https://two.example/b.json", keys: ["same", "other"])
+    let third = try document("https://three.example/c.json", keys: ["disabled"])
+    let entries = [
+        SubscriptionEntry(address: first.origin.absoluteString, name: "Single", enabled: true),
+        SubscriptionEntry(address: second.origin.absoluteString, name: "Several", enabled: true),
+        SubscriptionEntry(address: third.origin.absoluteString, name: "Off", enabled: false),
+        SubscriptionEntry(address: "https://missing.example/", name: "Not loaded", enabled: true),
+    ]
+    let documents = [first.origin.absoluteString: first, second.origin.absoluteString: second, third.origin.absoluteString: third]
+    let keys = SubscriptionFiling.singleSourceKeys(entries: entries, documents: documents)
+    #expect(keys == [SourceFolders.key(first.sites[0], origin: first.origin)])
+    #expect(!keys.contains(SourceFolders.key(second.sites[0], origin: second.origin)))
 }
 
 @Test func groupsOfTheViewersOwnTakeTheirSourcesOutOfTheirSubscriptions() throws {
@@ -157,7 +181,8 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(hiding.first { $0.folderID == "g" }?.sites.map(\.sourceKey) == ["filed", "pinned"])
     #expect(hiding.last?.kind == .hidden)
 
-    // 刪除訂閱後，儲存的資料夾記錄仍可能存在，但沒有來源時不應繼續顯示資料夾頁面。
+    // A group whose sources are all gone (their subscription removed) has no source group of its own; the library shows
+    // it as an empty group card instead.
     let removed = SourceGroups.make(entries: [], documents: [:], builtIns: [], builtInOrigin: merged.origin, mergedSites: [],
                                     pinOrder: [], userHidden: { _ in false }, includeHidden: false, jarURL: nil,
                                     folders: [folder], folderKey: key)

@@ -29,6 +29,9 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
     public var kind: Kind
     public var title: String
     public var sites: [Site]
+    public init(kind: Kind, title: String, sites: [Site]) {
+        self.kind = kind; self.title = title; self.sites = sites
+    }
     public var id: String {
         switch kind {
         case .pinned: "pinned"
@@ -114,7 +117,8 @@ public enum SourceGroups {
 
 /// A subscription's card on the Sources page: which group it opens, and when it gives way to the viewer's own groups.
 public enum SubscriptionFiling {
-    /// 找出已啟用且完整訂閱中只有一個來源的項目；使用來源原始訂閱位址區分同名來源。
+    /// The sources of enabled subscriptions that bring exactly one, keyed by their own subscription's address so two
+    /// sources of the same name from different subscriptions stay apart.
     public static func singleSourceKeys(entries: [SubscriptionEntry], documents: [String: Subscription]) -> Set<String> {
         Set(entries.compactMap { entry in
             guard entry.enabled, let document = documents[entry.address], document.sites.count == 1,

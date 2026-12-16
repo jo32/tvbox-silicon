@@ -817,7 +817,9 @@ import TVCore
     /// adds every subscription it lists, switched off, for the viewer to choose from.
     /// `address` is one typed in Settings, or one a link or a file handed over; `name` labels it the way a
     /// typed name does, and stays empty for a file.
-    func importSubscription(address: String? = nil, name: String? = nil) async {
+    /// `group`: a group of the viewer's own (`SourceFolders`) that every source a subscription brings goes into, as if
+    /// each were moved there from its menu. Chosen in Add a Source; ignored for what is not a subscription of sources.
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -841,6 +843,7 @@ import TVCore
                     if !title.isEmpty { subscriptions[index].name = title }
                 } else { subscriptions.append(entry) }
                 keep(value, for: entry)
+                if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
                 if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
                 notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
             case .directory(let entries):
@@ -905,9 +908,9 @@ import TVCore
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
-    func importSubscriptionFiles(_ result: Result<[URL], Error>) async {
+    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil) async {
         switch result {
-        case .success(let files): await importSubscriptionFiles(files)
+        case .success(let files): await importSubscriptionFiles(files, group: group)
         case .failure(let error as CocoaError) where error.code == .userCancelled: break
         case .failure(let error):
             Diagnostics.shared.failure("subscription", "file picker", error)
@@ -921,7 +924,7 @@ import TVCore
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
-    func importSubscriptionFiles(_ files: [URL]) async {
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil) async {
         guard !files.isEmpty else { return }
         var copied: [URL] = []
         for file in files {
@@ -943,7 +946,7 @@ import TVCore
         var added = 0
         for imported in targets {
             let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-            await importSubscription(address: address)
+            await importSubscription(address: address, group: group)
             if let error = importError {
                 failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
             } else {

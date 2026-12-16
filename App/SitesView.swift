@@ -59,9 +59,7 @@ struct SitesView: View {
     /// address, while the pinned, built-in, Telegram and hidden groups share the page but have no
     /// subscription entry, so only a subscription page may leave when its entry goes away (#4036).
     @State private var onlyWasSubscription = false
-    @State private var onlyTitle: String?
-    /// 資料夾載入過來源後，若來源全消失，返回上一頁而不是停在空白頁。
-    @State private var folderHadSources = false
+    /// The page is already on its way out (its group was deleted, or its subscription has nothing left to show).
     @State private var leavingEmptyPage = false
     /// A page is pushed over this one (the subscription's own settings, a source). `dismiss()` called from under it went
     /// through on the next Back as well, which then left two pages at once: past the Sources library to More or Settings
@@ -120,7 +118,9 @@ struct SitesView: View {
         if section != .sites { prepared = false }
     }
 
-    /// 訂閱被關閉或移除時，它的分組也消失，別留在空白頁（#4036）。
+    /// The subscription behind this page was switched off or removed (#4036): its group is gone, so the page would come
+    /// back blank. Guarded on the entry, not on the group: an enabled subscription that has not loaded yet has no group
+    /// either, and must stay.
     private func noteSubscriptionChange() {
         if !covered, leavesForSubscription { dismiss() }
         else { updatePageAvailability() }
@@ -170,6 +170,10 @@ struct SitesView: View {
                         // A search finds sources by name; the first row looks for the videos instead (#974).
                         if pick == nil, !query.isEmpty { SearchVideosRow(query: query) }
                         #endif
+                        // A group of the viewer's own with nothing in it yet: it stays until deleted, so say how to fill it.
+                        if pick == nil, query.isEmpty, let folder = openFolder, visibleGroups.isEmpty {
+                            emptyFolder(folder)
+                        }
                         ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
@@ -228,7 +232,9 @@ struct SitesView: View {
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
                 .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
+                #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
+                #endif
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
@@ -270,15 +276,6 @@ struct SitesView: View {
                 }
             }
             if pick == nil, let folder = openFolder {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { addingToFolder = folder } label: {
-                        Label(L10n.text("Add Sources…"), systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("sources.group.addButton")
-                    #if os(macOS)
-                    .help(L10n.text("Add Sources…"))
-                    #endif
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu { SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) } } label: {
                         Label(L10n.text("Group"), systemImage: "ellipsis")
@@ -331,11 +328,7 @@ struct SitesView: View {
         .onChange(of: store.subscriptions) { _, _ in noteSubscriptionChange() }
         .onAppear {
             covered = false
-            if let only {
-                onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only }
-                onlyTitle = store.sourceGroups(includeHidden: false).first { $0.id == only }.map { L10n.text($0.title) }
-                    ?? store.subscriptions.first { $0.address == only }?.name
-            }
+            if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
             if leavesForSubscription { dismiss() }
             else { updatePageAvailability() }
         }
@@ -343,7 +336,7 @@ struct SitesView: View {
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
-        // 刪除訂閱或隱藏來源不一定會變更資料夾本身，因此也要觀察實際顯示的來源群組。
+        // Removing a subscription or hiding sources changes what the page shows without touching the groups themselves.
         .onChange(of: store.sourceGroups(includeHidden: false)) { _, _ in updatePageAvailability() }
         .onChange(of: store.sourceFolders.revision) { updatePageAvailability() }
     }
@@ -354,21 +347,43 @@ struct SitesView: View {
         return store.sourceFolders.folder(id: String(only.dropFirst(SourceGroup.folderID("").count)))
     }
 
+    /// The page's title when it shows one group: a group of the viewer's own by its current name (it can be renamed
+    /// while open), else the group's or its subscription's.
+    private var onlyTitle: String? {
+        guard let only else { return nil }
+        if let folder = openFolder { return folder.name }
+        return store.sourceGroups(includeHidden: false).first { $0.id == only }.map { L10n.text($0.title) }
+            ?? store.subscriptions.first { $0.address == only }?.name
+    }
+
+    /// Leaves a page that has nothing left to show: a group of the viewer's own once it is deleted (an emptied one stays,
+    /// with a note on how to fill it), or a subscription's page once every source moved out of it or was hidden.
     private func updatePageAvailability() {
         guard !leavingEmptyPage, !covered, pick == nil, let only else { return }
         if only.hasPrefix(SourceGroup.folderID("")) {
-            if store.sourceGroups(includeHidden: false).contains(where: { $0.id == only && !$0.sites.isEmpty }) {
-                folderHadSources = true
-            } else if folderHadSources || (store.subscription != nil && openFolder == nil) {
+            if store.subscription != nil, openFolder == nil {
                 leavingEmptyPage = true
                 dismiss()
             }
         } else if onlyWasSubscription, store.documents[only] != nil,
                   !store.sourceGroups(includeHidden: true).contains(where: { $0.id == only }) {
-            // 來源全被移出或隱藏時，訂閱自己的分組會消失；留在清單只會看到空白頁與錯誤標題。
             leavingEmptyPage = true
             dismiss()
         }
+    }
+
+    /// A group of the viewer's own with no sources yet: how to fill it, and (not on Apple TV, where a sheet over a pushed
+    /// page never settles, #272) the picker that adds several at once.
+    @ViewBuilder private func emptyFolder(_ folder: SourceFolder) -> some View {
+        #if os(tvOS)
+        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
+                     message: L10n.text("Choose this group when you add a source, or move a source in from its menu."))
+        #else
+        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
+                     message: L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu."),
+                     action: L10n.text("Add Sources…"), actionSymbol: "folder.badge.plus") { addingToFolder = folder }
+            .accessibilityIdentifier("sources.group.empty")
+        #endif
     }
 
     /// A new group for `site`: named in an alert, or on Apple TV, where an alert over a pushed page never settles
