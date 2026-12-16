@@ -1,4 +1,6 @@
+import CoreAudioTypes
 import Foundation
+import Network
 import Testing
 @testable import TVCore
 
@@ -1353,4 +1355,64 @@ private struct FakeCatalog: MusicCatalogSource {
     #expect(summary?.contains(MusicProviderError.invalidResponse("x").localizedDescription) == true)
     #expect(summary?.contains(MusicProviderError.authRequired.localizedDescription) == true)
     #expect(MusicAttempt.failureSummary([]) == nil)
+}
+
+// MARK: - HLS (#6981)
+
+/// Serves fixed text bodies by path over HTTP on 127.0.0.1, one request per connection.
+private final class PlaylistOrigin: @unchecked Sendable {
+    private let listener: NWListener
+    private let routes: [String: String]
+    var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
+
+    private init(_ listener: NWListener, routes: [String: String]) { self.listener = listener; self.routes = routes }
+    deinit { listener.cancel() }
+
+    static func start(_ routes: [String: String]) async throws -> PlaylistOrigin {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let origin = PlaylistOrigin(listener, routes: routes)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { request, _, _, _ in
+                let line = String(decoding: request ?? Data(), as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
+                let path = line.split(separator: " ").dropFirst().first.map { String($0.split(separator: "?")[0]) } ?? ""
+                let body = Data((routes[path] ?? "").utf8)
+                let status = routes[path] == nil ? "404 Not Found" : "200 OK"
+                let head = "HTTP/1.1 \(status)\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(head.utf8) + body, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            final class Flag: @unchecked Sendable { var done = false }
+            let flag = Flag()
+            listener.stateUpdateHandler = { state in
+                guard !flag.done else { return }
+                if case .ready = state { flag.done = true; continuation.resume() }
+                if case .failed(let error) = state { flag.done = true; continuation.resume(throwing: error) }
+            }
+            listener.start(queue: DispatchQueue(label: "music.hls.fixture"))
+        }
+        return origin
+    }
+}
+
+@Test func probeTakesAnHLSPlaylistByTheAudioItsVariantsName() async throws {
+    // A spider's song as HLS (#6981): the video player played it, while the music player's probe found no header it
+    // knew and no audio track (HLS lists none before it plays), and said the format was unsupported.
+    let media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        + (0..<5).map { "#EXTINF:6.0,\nsegment\($0).ts\n" }.joined() + "#EXT-X-ENDLIST\n"
+    let master = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=139585,CODECS=\"mp4a.40.2\"\nmedia.m3u8\n"
+    let origin = try await PlaylistOrigin.start(["/master.m3u8": master, "/media.m3u8": media])
+    let song = ResolvedMusicStream(url: origin.url.appending(path: "master.m3u8"))
+    let result = try await MusicProber(transport: URLSessionMusicTransport()).probe(song, expected: 30)
+    #expect(result.format.codec == .aac)
+    #expect(result.evidence == [.decoder])
+    #expect(abs((result.duration ?? 0) - 30) < 0.5)
+    #expect(result.completeness == .complete)
+}
+
+@Test func formatIDsNameTheirCodecs() {
+    #expect(AVFoundationMusicInspector.codec(kAudioFormatMPEG4AAC_HE) == .aac)
+    #expect(AVFoundationMusicInspector.codec(kAudioFormatFLAC) == .flac)
+    #expect(AVFoundationMusicInspector.codec(kAudioFormatAC3) == .unknown)
 }
