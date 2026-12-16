@@ -115,7 +115,7 @@ struct MusicSearchOrderTests {
 
     @Test func resetGivesTheRecommendedOrderBack() throws {
         let defaults = try defaults()
-        MusicSearchOrder.save([.spiderS, .lxB], defaults: defaults)
+        MusicSearchOrder.save([.spiderS, .lxB, .migu, .vkeys, .gdstudio, .lxA], defaults: defaults)
         #expect(everySource.arranged(MusicSearchOrder.saved(defaults)).order.first == .init(.spider, .spiderS))
         MusicSearchOrder.reset(defaults)
         #expect(everySource.arranged(MusicSearchOrder.saved(defaults)).order == everySource.order)

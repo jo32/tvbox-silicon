@@ -9,18 +9,20 @@ private let root = URL(filePath: #filePath).deletingLastPathComponent().deleting
 private func source(_ path: String) throws -> String { try String(contentsOf: root.appending(path: path), encoding: .utf8) }
 
 struct MusicChannelsPageTests {
-    @Test func recommendedChannelsComeFirstOnEveryPlatform() throws {
+    @Test func playOrderThenRecommendedChannelsComeFirstOnEveryPlatform() throws {
         let text = try source("App/MusicOwnSettings.swift")
-        #expect(text.contains("case channels, lx, extensions, spiders, servers, local\n"))
+        #expect(text.contains("case order, channels, lx, extensions, spiders, servers, local\n"))
         // Apple TV lists them too, first; it only leaves out Local Music.
-        #expect(text.contains("#if os(tvOS)\n        [.channels, .lx, .extensions, .spiders, .servers]\n        #else\n        allCases"))
+        #expect(text.contains("#if os(tvOS)\n        [.order, .channels, .lx, .extensions, .spiders, .servers]\n        #else\n        allCases"))
     }
 
-    @Test func recommendedChannelsRowHasKubaiArtwork() throws {
+    @Test func playOrderAndRecommendedChannelsRowsHaveKubaiArtwork() throws {
         let text = try source("App/MusicOwnSettings.swift")
-        let icon = try #require(text.firstMatch(of: /case \.channels: "(k-[a-z-]+)"/)?.1)
-        let asset = root.appending(path: "App/Assets.xcassets/Kubai/\(icon).imageset/Contents.json")
-        #expect(FileManager.default.fileExists(atPath: asset.path()))
+        for kind in ["order", "channels"] {
+            let icon = try #require(text.firstMatch(of: try Regex("case \\.\(kind): \"(k-[a-z-]+)\""))?.output[1].substring)
+            let asset = root.appending(path: "App/Assets.xcassets/Kubai/\(icon).imageset/Contents.json")
+            #expect(FileManager.default.fileExists(atPath: asset.path()), "\(kind)")
+        }
     }
 
     @Test func musicSettingsNoLongerListsTheChannels() throws {
