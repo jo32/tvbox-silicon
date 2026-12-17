@@ -185,13 +185,13 @@ public enum TelegramSource {
     /// The videos of each Quark share a post links to, read from the share's public page, so each video is an
     /// episode of its own: a series is posted as one share of the whole season. A share that can't be read stays one
     /// line, which plays its first video.
-    static func quarkShares(in post: Post) async -> [String: [QuarkFiles.SharedVideo]] {
+    static func quarkShares(in post: Post) async -> [String: [QuarkFiles.SharedFolder]] {
         let links = post.links.compactMap { link in URL(string: link.url).flatMap(QuarkShareLink.init).map { (link.url, $0) } }.prefix(4)
-        return await withTaskGroup(of: (String, [QuarkFiles.SharedVideo])?.self) { group in
+        return await withTaskGroup(of: (String, [QuarkFiles.SharedFolder])?.self) { group in
             for (address, share) in links {
-                group.addTask { (try? await QuarkFiles.quark.sharedVideos(share)).map { (address, $0.videos) } }
+                group.addTask { (try? await QuarkFiles.quark.sharedFolders(share)).map { (address, $0.folders) } }
             }
-            var shares: [String: [QuarkFiles.SharedVideo]] = [:]
+            var shares: [String: [QuarkFiles.SharedFolder]] = [:]
             for await found in group { if let found, !found.1.isEmpty { shares[found.0] = found.1 } }
             return shares
         }
@@ -282,7 +282,7 @@ public enum TelegramSource {
     /// external lines, in the order the post writes them. A Quark share whose videos are in `shares` is a line group
     /// of its own, one episode per video, and comes first when the post has no video of its own.
     static func details(_ post: Post, channel: String, endpoint: TelegramEndpoint = .direct,
-                        shares: [String: [QuarkFiles.SharedVideo]] = [:]) throws -> [String: JSONValue] {
+                        shares: [String: [QuarkFiles.SharedFolder]] = [:]) throws -> [String: JSONValue] {
         var episodes: [(name: String, address: String)] = []
         var seen = Set<String>()
         func add(_ name: String, _ address: String) {
@@ -292,10 +292,15 @@ public enum TelegramSource {
         var drives: [(name: String, episodes: [String])] = []
         if let video = post.video { add(L10n.text("Play"), video) }
         for link in post.links {
-            if let videos = shares[link.url], !videos.isEmpty, let share = URL(string: link.url).flatMap(QuarkShareLink.init),
+            if let folders = shares[link.url], !folders.isEmpty, let share = URL(string: link.url).flatMap(QuarkShareLink.init),
                seen.insert(link.url).inserted {
-                let name = drives.isEmpty ? L10n.text("Quark") : "\(L10n.text("Quark")) \(drives.count + 1)"
-                drives.append((name, videos.map { "\(lineName(($0.name as NSString).deletingPathExtension))$\(share.address(file: $0.fid))" }))
+                // Each folder of the share is a line group of its own, so picking the group picks the
+                // folder (a season, a picture format); an unnamed single folder keeps the plain name.
+                for folder in folders {
+                    let base = folder.name.isEmpty ? L10n.text("Quark") : "\(L10n.text("Quark")) · \(lineName(folder.name))"
+                    let name = drives.contains { $0.name == base } ? "\(base) \(drives.count + 1)" : base
+                    drives.append((name, folder.videos.map { "\(lineName(($0.name as NSString).deletingPathExtension))$\(share.address(file: $0.fid))" }))
+                }
                 continue
             }
             add(link.name, embedAddress(link.url, endpoint: endpoint))
