@@ -302,6 +302,10 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        // Same-named channels of different playlists as one channel with all their lines (#5947).
+        list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
+                         keywords: ["live", "merge", "playlists", "lines", "backup", "直播", "合并", "线路", "播放列表", "备用"]))
         #if !os(tvOS)
         // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.
         list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,

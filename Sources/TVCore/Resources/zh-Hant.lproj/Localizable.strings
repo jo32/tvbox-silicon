@@ -4350,3 +4350,12 @@
 "What would you like to add?" = "還想補充什麼？";
 "Added to issue #%lld." = "已補充到 #%lld。";
 "Add Pictures" = "新增圖片";
+"Merge Channels Across Playlists" = "跨播放列表合併頻道";
+"With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "開啟「跨播放列表合併頻道」後，頻道會帶上你其他播放列表裡同名頻道的線路，一條線路播不了時自動換下一條。";
+"Check Lines" = "檢測線路";
+"Show Hidden Lines" = "顯示已隱藏的線路";
+"Checking lines…" = "正在檢測線路…";
+"All %lld lines answered." = "%lld 條線路都有回應。";
+"No line answered, so none was hidden. Try again later." = "沒有線路回應，所以未隱藏任何線路。請稍後再試。";
+"%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 條線路有回應，其餘線路已在此頻道中隱藏。";
+"Hidden lines are shown again." = "已隱藏的線路已重新顯示。";

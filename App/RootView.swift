@@ -349,13 +349,6 @@ struct RootView: View {
                     if let origin, origin != .more, tabs.contains(origin) { moreReturnsTo = origin }
                 }
             }
-            // Back from that search empties More's stack: return to the tab it came from, whose stack still holds the
-            // page that searched (#6852).
-            .onChange(of: moreStack.path.count) { previous, count in
-                guard previous > 0, count == 0, let origin = moreReturnsTo else { return }
-                moreReturnsTo = nil
-                if store.section == .more { store.section = origin }
-            }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
                 if phoneTabs && inMore.contains(store.section) { openInMore(store.section) }
@@ -476,7 +469,18 @@ struct RootView: View {
     @ViewBuilder private func tabPage(_ item: AppSection) -> some View {
         if item == .more {
             @Bindable var moreStack = moreStack
-            NavigationStack(path: $moreStack.path) {
+            NavigationStack(path: Binding(get: { moreStack.path }, set: { path in
+                #if os(iOS)
+                // Back from a search hosted in More returns to the tab it came from (#6852). Change the section in
+                // the path's setter, before SwiftUI draws: observing the emptied path afterwards let one update draw
+                // More's root first, so the detail page flashed back through the More list on its way home.
+                if path.isEmpty, !moreStack.path.isEmpty, let origin = moreReturnsTo {
+                    moreReturnsTo = nil
+                    if store.section == .more { store.section = origin }
+                }
+                #endif
+                moreStack.path = path
+            })) {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
