@@ -228,6 +228,14 @@ with open(exits, 'w') as stream:
     stream.write('import sys\nfrom base.spider import Spider\nclass Spider(Spider):\n    def searchContent(self, key, quick):\n        sys.exit(3)\n')
 exited = json.loads(host.handle(json.dumps(dict(session='d', script=exits, cache=job + '/d', api='x', key='d', params={'wd': 'k'}))))
 assert exited.get('errorCode') == 'script_error' and 'SystemExit' in exited['error'], exited
+# Recommendations that fail leave the categories; with nothing else to show, the reason is the answer.
+for name, classes in (('g', [{'type_id': '1'}]), ('h', [])):
+    recommends = job + '/recommends-' + name + '.py'
+    with open(recommends, 'w') as stream:
+        stream.write('from base.spider import Spider\nclass Spider(Spider):\n    def homeContent(self, filter):\n        return {"class": ' + repr(classes) + '}\n    def homeVideoContent(self):\n        raise RuntimeError("page is down")\n')
+    home = json.loads(host.handle(json.dumps(dict(session=name, script=recommends, cache=job + '/' + name, api='x', key=name, params={}))))
+    if classes: assert json.loads(home['result'])['class'] == classes, home
+    else: assert 'page is down' in home['error'], home
 # Some scripts declare a bare `class Spider:` without the base class; the base's defaults fill the gaps.
 plain = job + '/plain.py'
 with open(plain, 'w') as stream:

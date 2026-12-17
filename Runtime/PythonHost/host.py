@@ -1036,9 +1036,15 @@ class Session:
         else:
             result = parsed(spider.homeContent(True))
             if not result.get('list'):
-                videos = parsed(spider.homeVideoContent())
-                if videos.get('list'):
-                    result['list'] = videos['list']
+                # Recommendations are optional: when only they fail, the home page keeps its categories.
+                try:
+                    videos = parsed(spider.homeVideoContent())
+                    if videos.get('list'):
+                        result['list'] = videos['list']
+                except (Exception, SystemExit) as error:
+                    if not result.get('class'):
+                        raise
+                    log('PY_HOME_VIDEO_FAILED', error)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
