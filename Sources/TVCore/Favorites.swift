@@ -198,7 +198,8 @@ extension FavoriteItem {
     @ObservationIgnored public var onArtistsChange: (@MainActor () -> Void)?
     /// Called after liked songs of the listener's own servers and folders change, for their own iCloud key.
     @ObservationIgnored public var onOwnSongsChange: (@MainActor () -> Void)?
-    /// How the favorites, own songs and fuller copies are saved: as JSON, or (Apple TV) compressed: see `Storage`.
+    /// How the favorites, own songs, fuller copies, liked albums and artists are saved: as JSON, or (Apple TV)
+    /// compressed: see `Storage`.
     private let compresses: Bool
 
     #if os(tvOS)
@@ -210,18 +211,24 @@ extension FavoriteItem {
     public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault) {
         self.defaults = defaults
         self.compresses = compresses
-        if let data = defaults.data(forKey: Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
+        if let data = Storage.data(defaults, Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
         }
-        collectionOrder = defaults.stringArray(forKey: Self.collectionOrderKey) ?? []
-        if let data = defaults.data(forKey: Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
+        if let data = Storage.data(defaults, Self.collectionOrderKey),
+           let saved = try? JSONDecoder().decode([String].self, from: data) {
+            collectionOrder = saved
+        } else {
+            collectionOrder = defaults.stringArray(forKey: Self.collectionOrderKey) ?? []
+        }
+        if let data = Storage.data(defaults, Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
             musicArtists = saved
         }
         if let data = Storage.data(defaults, Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
         }
         // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
-        var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey])
+        var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey,
+                                                                Self.collectionsKey, Self.collectionOrderKey, Self.artistsKey])
         if let data = Storage.data(defaults, Self.storageKey) {
             if let document = try? JSONDecoder().decode(FavoriteDocument.self, from: data), document.version == 2 {
                 items = document.items
@@ -236,7 +243,10 @@ extension FavoriteItem {
             items = Self.interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
         }
         if adoptVideoFavorites() { migrated = true }
-        if migrated { persist(); if compresses { persistWidened() } }
+        if migrated {
+            persist()
+            if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
+        }
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -459,7 +469,7 @@ extension FavoriteItem {
         guard musicCollections.contains(where: { $0.id == collection.id }) else { return }
         let ids = orderedMusicCollections.map(\.id).filter { $0 != collection.id }
         collectionOrder = [collection.id] + ids
-        defaults.set(collectionOrder, forKey: Self.collectionOrderKey)
+        persistCollectionOrder()
     }
 
     /// Likes an album or playlist, to the top, or unlikes it.
@@ -471,11 +481,21 @@ extension FavoriteItem {
     }
 
     private func persistCollections() {
-        if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+        if let data = try? JSONEncoder().encode(musicCollections) {
+            Storage.save(data, defaults, Self.collectionsKey, compressed: compresses)
+        }
+    }
+
+    private func persistCollectionOrder() {
+        if let data = try? JSONEncoder().encode(collectionOrder) {
+            Storage.save(data, defaults, Self.collectionOrderKey, compressed: compresses)
+        }
     }
 
     private func persistArtists() {
-        if let data = try? JSONEncoder().encode(musicArtists) { defaults.set(data, forKey: Self.artistsKey) }
+        if let data = try? JSONEncoder().encode(musicArtists) {
+            Storage.save(data, defaults, Self.artistsKey, compressed: compresses)
+        }
     }
 
     // MARK: Several songs at once (#2022, #4486)
