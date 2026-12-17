@@ -667,10 +667,21 @@ struct NovelShelfView: View {
     @State private var editing = false
     @State private var selected: Set<String> = []
     @State private var confirming = false
+    /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
+    @State private var query = ""
+    private var shown: [NovelLibrary.ShelfBook] {
+        let shelf = novelOrderedShelf(store.shelf)
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return shelf }
+        SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
+        return shelf.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
+    }
     var body: some View {
+        let shown = shown
         ScrollView {
+            if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(novelOrderedShelf(store.shelf)) { entry in
+                ForEach(shown) { entry in
                     if editing {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
@@ -694,6 +705,7 @@ struct NovelShelfView: View {
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
+        .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text("Bookshelf"))
         #if !os(tvOS)

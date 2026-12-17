@@ -1318,6 +1318,11 @@ import TVCore
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
         // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
         sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
+        // The Favorites page's pins and folders (#7190, #1540), apart from "favorites" for the same reason.
+        sync.register("favoritePins", current: { favorites.pinSyncValues }, apply: { favorites.adoptPins(CloudSync.ordered($0)) })
+        sync.register("favoriteFolders", current: { favorites.folderSyncValues }, apply: { favorites.adoptFolders($0.map(\.value)) })
+        favorites.onPinsChange = { sync.changed("favoritePins") }
+        favorites.onFoldersChange = { sync.changed("favoriteFolders") }
         playlists.onChange = { sync.changed("musicPlaylists") }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
