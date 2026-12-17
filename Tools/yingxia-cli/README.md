@@ -95,6 +95,9 @@ yingxia encrypt --subscription tvbox.json -o share/private.json --out-dir share/
 yingxia encrypt --check share/scripts/one.yxpy
 ```
 
+When `-o` puts the copy in another folder, the addresses that stay as they were (`spider`, `jar`, `ext` rules, other
+sources and `lives`) are rewritten so they still find the same files.
+
 Upload the encrypted scripts with the new subscription and test the plain sources first; the CLI cannot run private
 scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
 
@@ -117,7 +120,7 @@ yingxia ext tvbox.json --unset avdb -o edited.json
 `ext` values are masked by default because they often hold a password; `--show` reveals them, so run it somewhere
 private. A JSON object or array passed to `--set` stays structured, other text stays a string. The original
 subscription is never overwritten: the edited copy is written beside it, or to `-o`. If `-o` moves the copy to
-another folder, `api`, `jar`, `spider` and path-like `ext` values are rewritten so they still find the same scripts.
+another folder, `api`, `jar`, `spider`, `lives` and path-like `ext` values are rewritten so they still find the same files.
 
 ## Venera comic sources
 
