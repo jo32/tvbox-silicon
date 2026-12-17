@@ -3065,7 +3065,10 @@ struct KeepsScrollPosition: ViewModifier {
                     // Top is always valid, so land there rather than scroll the new, shorter content off screen.
                     guard let old, let new, old != new else { return }
                     scrolled.offset = 0
-                    position = ScrollPosition()
+                    // Assigning a fresh value only replaces the binding's model. A freshly pushed page can still
+                    // keep its invalid offset while SwiftUI lays out the shorter filtered content (#7194, #7379).
+                    // Ask the scroll position explicitly for the top so Music Sources cannot reopen on a blank page.
+                    position.scrollTo(edge: .top)
                 }
                 .onChange(of: lead) { old, new in
                     // Only once the summary is out of sight: at the top of the page it grows in view, as it should.
