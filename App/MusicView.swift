@@ -88,7 +88,11 @@ struct MusicView: View {
         let search = store.musicSearch
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+            // A plain VStack: the rows below are the lazy part. A LazyVStack around them only guessed the
+            // height of the blocks it had not drawn yet, and the guess changed under the scrolled offset as
+            // they came into view, so scrolling back up lost the place and the page jumped (#7483). The
+            // Sources page's stack is plain for the same reason (#3747).
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 Color.clear.frame(height: 0).id(Self.pageTop)
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -383,11 +387,17 @@ struct MusicView: View {
                     }
                 }
                 #endif
-                ForEach(search.results) { track in
-                    MusicTrackRow(track: track, picker: picker, pickable: search.results) { playResults(from: track) }
+                // The results keep a lazy stack of their own: there can be five hundred of them
+                // (MusicCollections.trackLimit), and the page's own stack is plain now.
+                LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    ForEach(search.results) { track in
+                        MusicTrackRow(track: track, picker: picker, pickable: search.results) { playResults(from: track) }
+                    }
                 }
             } else {
-                ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                }
             }
         }
     }
