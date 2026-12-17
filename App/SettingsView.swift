@@ -1002,11 +1002,30 @@ extension View {
             #else
             let extra = (proxy.size.width - Layout.settingsWidth) / 2
             // Only when there is room to spare: a zero margin would replace the system's own insets.
+            #if os(macOS)
+            // The toolbar's title has nothing behind it: macOS 26 blurs what scrolls under the toolbar's buttons, not
+            // under the title, and a grouped form takes no scroll edge style. In a window narrow enough that the rows
+            // pass under the title, the toolbar leaves the title out (the window keeps it, and the sidebar or the
+            // back button says where you are), so rows never run through it (#7403).
+            Group { if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form } }
+                .toolbarTitleLeftOut(extra < Self.titleRoom(title))
+            #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
+            #endif
             #endif
         }
         .screenTitle(title, width: Layout.settingsWidth)
     }
+    #if os(macOS)
+    @ViewBuilder fileprivate func toolbarTitleLeftOut(_ leftOut: Bool) -> some View {
+        if leftOut { toolbar(removing: .title) } else { self }
+    }
+    /// How far from the page's leading edge its toolbar title reaches: the title in the toolbar's bold face, after a
+    /// back button on pages under Settings. Wider side margins keep the rows clear of it.
+    fileprivate static func titleRoom(_ title: String) -> CGFloat {
+        (title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15, weight: .bold)]).width + 70
+    }
+    #endif
     /// Rows in the app's fill on iPhone and iPad; the Mac keeps System Settings' own.
     /// `glass`: rows on frosted glass, as on the main Settings page over its glow and pages drawn as cards (#4506).
     @ViewBuilder func settingsRows(glass: Bool = false) -> some View {
