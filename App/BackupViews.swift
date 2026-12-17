@@ -17,6 +17,20 @@ enum BackupNote {
     static var webDAV: String {
         L10n.text("Backups go to the Yingxia folder on the server, which keeps the newest 10. Automatic backup makes one a day when you open or leave the app.")
     }
+    /// What a backup holds, as rows: symbol, name and how many, for the restore page and the page that sends one.
+    static func rows(_ summary: BackupSummary) -> [(symbol: String, title: String, count: Int)] {
+        [
+            ("person.2.fill", L10n.text("Profiles"), summary.profiles),
+            ("list.bullet.rectangle.fill", L10n.text("Subscriptions"), summary.subscriptions),
+            ("heart.fill", L10n.text("Favorites"), summary.favorites),
+            ("clock.fill", L10n.text("Continue Watching"), summary.history),
+            ("bell.fill", L10n.text("Followed"), summary.followed),
+            ("books.vertical.fill", L10n.text("Bookshelf"), summary.books),
+            ("book.pages.fill", L10n.text("Comics"), summary.comics),
+            ("puzzlepiece.extension.fill", L10n.text("Sources"), summary.sources),
+            ("externaldrive.fill", L10n.text("Cloud Files Servers"), summary.servers),
+        ].filter { $0.2 > 0 }
+    }
     static var jianguoyun: String {
         L10n.text("For 坚果云, use the address https://dav.jianguoyun.com/dav/, your account's email, and an app password made on its website under Account › Security › Third-party Apps.")
     }
@@ -56,6 +70,11 @@ struct BackupSettingsView: View {
                 SettingsLinkRow(symbol: "text.badge.plus", tint: .teal, title: L10n.text("Import Subscription List")) { SubscriptionListImportView() }
             }
             #endif
+            // Apple TV's way in: no Files app, often no iCloud, and a remote to type with (Copy from iPhone or iPad).
+            SettingsGroup(title: L10n.text("Another Device"),
+                          footer: L10n.text("Scan a code with an iPhone or iPad that has Yingxia to copy its setup here.")) {
+                SettingsLinkRow(symbol: "qrcode", tint: .green, title: L10n.text("Copy from iPhone or iPad")) { BackupReceiveView() }
+            }
             webDAVGroup
         }
         #if !os(tvOS)
@@ -401,18 +420,7 @@ struct RestoreBackupView: View {
     }
 
     @ViewBuilder private func contents(_ summary: BackupSummary) -> some View {
-        let rows: [(String, String, Int)] = [
-            ("person.2.fill", L10n.text("Profiles"), summary.profiles),
-            ("list.bullet.rectangle.fill", L10n.text("Subscriptions"), summary.subscriptions),
-            ("heart.fill", L10n.text("Favorites"), summary.favorites),
-            ("clock.fill", L10n.text("Continue Watching"), summary.history),
-            ("bell.fill", L10n.text("Followed"), summary.followed),
-            ("books.vertical.fill", L10n.text("Bookshelf"), summary.books),
-            ("book.pages.fill", L10n.text("Comics"), summary.comics),
-            ("puzzlepiece.extension.fill", L10n.text("Sources"), summary.sources),
-            ("externaldrive.fill", L10n.text("Cloud Files Servers"), summary.servers),
-        ]
-        ForEach(rows.filter { $0.2 > 0 }, id: \.1) { row in
+        ForEach(BackupNote.rows(summary), id: \.title) { row in
             #if os(tvOS)
             Button {} label: { TVSettingsRowLabel(title: row.1, value: String(row.2)) }.buttonStyle(TVReadingRowStyle())
             #else
@@ -578,8 +586,8 @@ struct SubscriptionListImportView: View {
 }
 #endif
 
-/// QA's launch flags for these pages (debug builds): `-qaPage backup|backup-webdav|backup-restore|backup-file:<path>|
-/// subscriptions-export|subscriptions-import`, `-qaBackupAction now|save|merge|replace|export|add-list`, and
+/// QA's launch flags for these pages (debug builds): `-qaPage backup|backup-webdav|backup-restore|backup-receive|backup-send:<page>|backup-file:<path>|
+/// subscriptions-export|subscriptions-import`, `-qaBackupAction now|save|merge|replace|export|add-list|send`, and
 /// `-qaBackupWebDAV <address> -qaBackupUser <name> -qaBackupPassword <password>` to set up a server without typing.
 enum QABackup {
     @MainActor static var action: String? = {
@@ -618,9 +626,17 @@ enum QABackup {
         switch page {
         case "backup-webdav": WebDAVBackupServerView()
         case "backup-restore": RemoteBackupsView()
+        // `-qaPage backup-receive [-qaLANCode 123456]`: Copy from iPhone or iPad, with a known code to post a backup to.
+        case "backup-receive": BackupReceiveView()
         #if !os(tvOS)
         case "subscriptions-export": SubscriptionListExportView()
         case "subscriptions-import": SubscriptionListImportView()
+        // `-qaPage backup-send:http://127.0.0.1:<port>/<code> [-qaBackupAction send]`: the sheet a Copy from iPhone or iPad
+        // code opens, without the system's "Open in Yingxia?" question that a simulator's openurl asks.
+        case let page where page.hasPrefix("backup-send:"):
+            if let link = URL(string: String(page.dropFirst("backup-send:".count))).flatMap(BackupTransferLink.init(page:)) {
+                BackupSendView(link: link)
+            }
         #endif
         default:
             if page.hasPrefix("backup-file:"), let data = FileManager.default.contents(atPath: String(page.dropFirst("backup-file:".count))),
@@ -633,3 +649,133 @@ enum QABackup {
     }
     #endif
 }
+
+// MARK: Copy from iPhone or iPad, the sending side
+
+#if !os(tvOS)
+/// Opened by the QR code on another device's Copy from iPhone or iPad page (`yingxia://transfer`): where the backup goes
+/// and what it holds, sent only when the viewer taps Send. The other device then asks Merge or Replace.
+struct BackupSendView: View {
+    let link: BackupTransferLink
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var document: BackupDocument?
+    @State private var sending = false
+    @State private var sent = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 40)).foregroundStyle(Brand.accent)
+                        .frame(maxWidth: .infinity)
+                    Text(L10n.text("Send Your Setup?"))
+                        .font(.title3.weight(.bold)).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 8) {
+                        row(L10n.text("To"), link.host)
+                        if let document {
+                            ForEach(BackupNote.rows(document.summary), id: \.title) { row($0.title, String($0.count)) }
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentPanel(cornerRadius: 16)
+                    if let failure {
+                        Label(failure, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout).foregroundStyle(Brand.amber)
+                    }
+                    if sent {
+                        Label(L10n.text("Sent. Choose Merge or Replace on the other device to finish."), systemImage: "checkmark.circle.fill")
+                            .font(.callout).foregroundStyle(.green)
+                    } else {
+                        Text(BackupNote.contents).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(24)
+            }
+            .background { Backdrop() }
+            .navigationTitle(L10n.text("Send to Another Device"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                if !sent {
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if sent { Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold) }
+                    else if sending { ProgressView() }
+                    else { Button(L10n.text("Send"), action: send).fontWeight(.semibold).disabled(document == nil) }
+                }
+            }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        #endif
+        .task {
+            if document == nil { document = await store.makeBackup(device: BackupCenter.deviceName) }
+            if QABackup.action == "send" { QABackup.action = nil; send() }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value).fontWeight(.semibold).lineLimit(1)
+        }
+        .font(.callout)
+    }
+
+    private func send() {
+        guard let document, !sending else { return }
+        sending = true; failure = nil
+        Task {
+            defer { sending = false }
+            do {
+                let data = try await Task.detached(priority: .userInitiated) { try document.encoded() }.value
+                try await BackupTransfer.send(data, to: link)
+                sent = true
+            } catch {
+                Diagnostics.shared.failure("backup", "send to another device", error)
+                failure = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Posts a backup to the page a `BackupTransferLink` names, and says in the viewer's words why it didn't go.
+enum BackupTransfer {
+    struct Failure: LocalizedError {
+        let errorDescription: String?
+    }
+
+    static func send(_ data: Data, to link: BackupTransferLink) async throws {
+        var request = URLRequest(url: link.upload, timeoutInterval: 120)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let response: URLResponse
+        do {
+            (_, response) = try await URLSession.shared.upload(for: request, from: data)
+        } catch let error as URLError where error.code != .cancelled {
+            #if os(iOS)
+            throw Failure(errorDescription: L10n.text("Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network).", error.localizedDescription))
+            #else
+            throw Failure(errorDescription: L10n.text("Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network.", error.localizedDescription))
+            #endif
+        }
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: return
+        case 409: throw Failure(errorDescription: L10n.text("The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another."))
+        case 403, 404: throw Failure(errorDescription: L10n.text("That code has stopped working. Scan the code on the other device again."))
+        case 413: throw Failure(errorDescription: L10n.text("This setup is too large to send this way. Use a backup file or WebDAV instead."))
+        case let status: throw Failure(errorDescription: L10n.text("The other device turned it down (HTTP %lld).", status))
+        }
+    }
+}
+#endif

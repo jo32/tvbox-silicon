@@ -21,6 +21,8 @@ import TVCore
     /// A link or an opened file that asks to add a subscription, waiting for the viewer to agree (#167, #983).
     /// Apple TV opens no links or files.
     @State private var subscriptionRequest: SubscriptionImportRequest?
+    /// Copy from iPhone or iPad: the QR code another device shows opens this sheet, which sends this device's backup.
+    @State private var backupTransfer: BackupTransferLink?
     /// A live plugin source link (`yingxia://install-source`), opened in Live Plugins.
     @State private var pluginSourceLink: LivePluginSourceLink?
     #endif
@@ -142,6 +144,8 @@ import TVCore
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://transfer, from another device's Copy from iPhone or iPad code.
+                    if let link = BackupTransferLink(url) { backupTransfer = link; return }
                     // yingxia://search, source, play and continue (#6550, #3142).
                     if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
@@ -157,9 +161,12 @@ import TVCore
                 .sheet(item: $pluginSourceLink) { link in LivePluginSourceSheet(link: link).environment(store) }
                 .sheet(item: $douyinHandoff) { DouyinHandoffView(link: $0) }
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
+                .sheet(item: $backupTransfer) { BackupSendView(link: $0) }
                 #elseif os(macOS)
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://transfer, from another device's Copy from iPhone or iPad code.
+                    if let link = BackupTransferLink(url) { backupTransfer = link; return }
                     // yingxia://search, source, play and continue (#6550, #3142).
                     if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
@@ -172,6 +179,7 @@ import TVCore
                 }
                 .sheet(item: $pluginSourceLink) { link in LivePluginSourceSheet(link: link).environment(store) }
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
+                .sheet(item: $backupTransfer) { BackupSendView(link: $0) }
                 // Without this, every link opened a second main window, and the sheet showed in both.
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 #endif
