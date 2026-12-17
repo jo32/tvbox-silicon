@@ -258,11 +258,13 @@ import TVCore
         currentProfileUnlocksExtras || otherProfileUnlocksExtras
     }
     /// Sections kept out of the tab bar and sidebar until then; Manga while no Venera comic source list
-    /// is subscribed (added with Add Subscription, like any other).
+    /// is subscribed (added with Add Subscription, like any other). Music shows once an LX Music source is
+    /// added, as Manga and Novels do with theirs: the sources page lets anyone add one, and without the
+    /// section there is nowhere to play it from (#7209).
     var hiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
-        var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
+        var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
