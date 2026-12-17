@@ -1,7 +1,8 @@
 import SwiftUI
 import TVCore
 
-/// Cloud Files: the Quark, UC, 115 and Baidu Netdisk drives signed in under Cloud Drive Accounts and the saved AList
+/// Cloud Files: the drives signed in under Cloud Drive Accounts (Quark, UC, 115, Baidu Netdisk, Tianyi, 123pan,
+/// Guangya, China Mobile, Aliyun and Xunlei) and the saved AList
 /// servers, WebDAV shares and Emby or Jellyfin servers. Open folders and play their videos; the rest of the folder plays
 /// after the one chosen.
 struct CloudFilesView: View {
@@ -20,13 +21,15 @@ struct CloudFilesView: View {
     var body: some View {
         FilesList {
             FilesSection(title: L10n.text("Cloud Drives"),
-                         footer: signedIn.count < 4 ? L10n.text("Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here.") : nil) {
+                         footer: signedIn.isEmpty ? L10n.text("Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here.") : nil) {
                 ForEach(signedIn) { drive in
                     FolderLink(drive: drive, folder: drive.root, name: drive.name) {
                         FileRowLabel(symbol: drive.symbol, tint: drive.tint, title: drive.name, chevron: true)
                     }
                 }
-                if signedIn.count < 4 {
+                // Ten account drives now (`CloudFiles.drives`); at four the entry vanished with
+                // Tianyi, 123pan, Guangya, China Mobile, Aliyun and Xunlei still unsigned-in.
+                if signedIn.count < 10 {
                     RouteLink { CloudDriveView() } label: {
                         FileRowLabel(symbol: "person.crop.circle.badge.plus", tint: .gray, title: L10n.text("Cloud Drive Accounts"), chevron: true)
                     }
