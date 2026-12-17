@@ -4299,6 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "アプリ内でこのソース名が表示されるすべての場所で、配信設定の名前の代わりに表示されます。空欄のままにすると配信設定の名前を使います。";
 "Shown under the source's name. Finding a source searches its note too." = "ソース名の下に表示されます。ソースを検索するときはメモも対象になります。";
 "Use the Subscription's Name" = "配信設定の名前に戻す";
+"Rating" = "評価";
+"Latest Episode" = "最新エピソード";
+"Ascending" = "昇順";
+"Descending" = "降順";
+"No Libraries" = "ライブラリがありません";
+"This account sees no libraries on the server." = "このアカウントからはサーバー上のライブラリが見えません。";
 
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "お気に入りを検索";
