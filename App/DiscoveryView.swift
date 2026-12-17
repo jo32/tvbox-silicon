@@ -248,7 +248,16 @@ struct GlobalSearchView: View {
                    "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
-        let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        var playback: [String: Int] = [:]
+        if merged, Incognito.remembers, let origin = store.subscription?.origin {
+            let now = Date()
+            for result in model.matches {
+                let site = result.site
+                let key = SourceHealth.key(origin: site.origin(or: origin), sourceKey: site.sourceKey)
+                playback[site.id] = PlaybackRanking.shared.bonus(key, now: now)
+            }
+        }
+        let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, playback: playback, memo: cardCache.works)
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value

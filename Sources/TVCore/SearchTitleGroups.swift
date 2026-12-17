@@ -23,7 +23,7 @@ public enum SearchTitleGroups {
     /// `memo` keeps what each title and note came to between calls (`Memo`).
     public static func group<Item>(_ items: [Item], id: (Item) -> String, name: (Item) -> String, year: (Item) -> String?,
                                    note: (Item) -> String = { _ in "" }, mergeable: (Item) -> Bool = { _ in true },
-                                   sourceRank: (Item) -> Int = { _ in 0 }, memo: Memo? = nil) -> [Group<Item>] {
+                                   sourceRank: (Item) -> Int = { _ in 0 }, playbackBonus: (Item) -> Int = { _ in 0 }, memo: Memo? = nil) -> [Group<Item>] {
         memo?.trim()
         func work(_ title: String) -> String? {
             if let known = memo?.works[title] { return known }
@@ -70,7 +70,8 @@ public enum SearchTitleGroups {
             // Scored once per copy, not once per comparison: the scores run regular expressions.
             let scored = groups[index].items.enumerated().map { offset, item in
                 let points = score(name(item), note(item))
-                return (item: item, key: (-points.quality, sourceRank(item), -points.episodes, offset))
+                let preference = points.quality * 15 + playbackBonus(item) * 9
+                return (item: item, key: (-preference, sourceRank(item), -points.episodes, offset))
             }
             groups[index].items = scored.sorted { $0.key < $1.key }.map(\.item)
         }

@@ -41,14 +41,14 @@ struct SearchCard: Identifiable, Sendable {
     /// The source ranks are the caller's reading of `SourceHealth` (2 failing, 1 unstable, 0 the rest, by site id),
     /// taken once per source; `memo` keeps what each title came to between rebuilds (`SearchTitleGroups.Memo`).
     static func cards(_ posters: [SearchPoster], merged: Bool, sourceRank rank: [String: Int],
-                      memo: SearchTitleGroups.Memo? = nil) -> [SearchCard] {
+                      playback: [String: Int] = [:], memo: SearchTitleGroups.Memo? = nil) -> [SearchCard] {
         guard merged else { return posters.map { SearchCard(id: $0.id, posters: [$0]) } }
         var cards = SearchTitleGroups.group(
             posters, id: \.id, name: \.video.name, year: \.video.year, note: \.video.remarks,
             // A plugin's setting or button stays a card of its own; a source's folder is one more copy.
             mergeable: { $0.video.action == nil },
             // A source answering slowly or failing lately goes after the others with the same picture.
-            sourceRank: { rank[$0.site.id] ?? 0 }, memo: memo
+            sourceRank: { rank[$0.site.id] ?? 0 }, playbackBonus: { playback[$0.site.id] ?? 0 }, memo: memo
         ).map { SearchCard(id: $0.id, posters: $0.items) }
         let names = Dictionary(grouping: cards.indices) { TitleMatch.normalize(cards[$0].title) }
         for indices in names.values where indices.count > 1 {
@@ -58,8 +58,8 @@ struct SearchCard: Identifiable, Sendable {
     }
 }
 
-/// Every source's copy of one work, best first: the sharpest picture the source admits to, then the healthy
-/// sources. Choosing one opens it as the results page would.
+/// Copies ranked by playback evidence and advertised picture, then source health.
+/// Choosing one opens it as the results page would.
 struct SearchWorkSourcesView: View {
     @Environment(Store.self) private var store
     /// The badges each copy's name gives (4K, DV, Atmos), as the video's page shows them (#5912): the quality capsule

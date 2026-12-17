@@ -421,8 +421,25 @@ import CoreAudio
     /// A retry rung is trying to save this play (a short constant such as "line"): if the picture then starts, the
     /// play counts as recovered by it.
     func retrying(via rung: String) { attempt?.retrying(rung) }
+    @ObservationIgnored private var rankingKey: String?
+    @ObservationIgnored private var rankingStart = ContinuousClock.now
+    @ObservationIgnored private var rankingSample: UUID?
+
+    private func beginRanking(_ context: PlaybackHistoryContext?) {
+        rankingStart = .now
+        rankingSample = nil
+        rankingKey = nil
+        guard Incognito.remembers, attempt?.live == false, let context else { return }
+        rankingKey = SourceHealth.key(origin: context.origin, sourceKey: context.sourceKey)
+    }
+
     private func countPlay(_ outcome: PlayAttempt.Outcome) {
+        guard attempt?.outcome == nil else { return }
         attempt?.resolve(outcome, playing: (player.currentItem?.asset as? AVURLAsset)?.url)
+        guard attempt != nil, let rankingKey, Incognito.remembers, outcome != .abandoned else { return }
+        let elapsed = rankingStart.duration(to: .now).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        rankingSample = PlaybackRanking.shared.record(rankingKey, startup: outcome == .started ? seconds : nil)
     }
     var loading = true
     var looping = false { didSet { if looping { discardUpcoming() } } }
@@ -1403,6 +1420,9 @@ import CoreAudio
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        if Incognito.remembers, let rankingKey, let rankingSample {
+            PlaybackRanking.shared.stall(rankingKey, sample: rankingSample)
+        }
         let current = player.currentTime().seconds
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
@@ -2410,6 +2430,7 @@ import CoreAudio
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
+        beginRanking(channel.historyContext)
         liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
@@ -4511,6 +4532,7 @@ extension PlaybackSession {
         // A queued next episode is a point video, never live. It is a play of its own, counted here: it never opens.
         begin(channel, live: false)
         attempt = PlayAttempt(live: false, address: channel.url)
+        beginRanking(channel.historyContext)
         if upcoming.item.status == .readyToPlay, player.timeControlStatus == .playing { countPlay(.started) }
         loading = upcoming.item.status != .readyToPlay
         playing = channel; automatic = upcoming.prepared.url
