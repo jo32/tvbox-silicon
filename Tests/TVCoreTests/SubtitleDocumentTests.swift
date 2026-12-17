@@ -133,6 +133,31 @@ import Testing
         let fine = StubSession.make { _ in (200, big, [:]) }
         #expect(try await SubtitleFile.download(URL(string: "https://subs.example/d.srt")!, headers: [:], session: fine).count == big.count)
     }
+
+    /// Dead links among the first files don't use up the eight places: later files fill in, in
+    /// order, and no file past the eight loaded tracks is fetched.
+    @Test func subtitleLoadingFillsPastDeadLinks() async {
+        let srt = Data("1\n00:00:01,000 --> 00:00:02,500\nHi\n".utf8)
+        func subtitles(_ count: Int) -> [ExternalSubtitle] {
+            (1...count).map { ExternalSubtitle(name: "s\($0).srt", url: URL(string: "https://subs.example/s\($0).srt")!) }
+        }
+        // The first eight are dead; the ninth and tenth load.
+        let dead = StubSession.make { request in
+            let name = request.url?.lastPathComponent ?? ""
+            return ["s9.srt", "s10.srt"].contains(name) ? (200, srt, [:]) : (404, Data(), [:])
+        }
+        let filled = await SubtitleFile.load(subtitles(10), headers: [:], session: dead)
+        #expect(filled.map(\.name) == ["s9.srt", "s10.srt"])
+        // Eight good files fill the places; the ninth is never fetched.
+        let fetched = AgentLocked<[String]>([])
+        let good = StubSession.make { request in
+            fetched.update { $0.append(request.url?.lastPathComponent ?? "") }
+            return (200, srt, [:])
+        }
+        let capped = await SubtitleFile.load(subtitles(10), headers: [:], session: good)
+        #expect(capped.map(\.name) == (1...8).map { "s\($0).srt" })
+        #expect(fetched.get().sorted() == (1...8).map { "s\($0).srt" }.sorted())
+    }
 }
 
 /// A URLSession whose every request gets the handler's answer.

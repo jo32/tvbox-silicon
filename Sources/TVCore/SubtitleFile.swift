@@ -39,27 +39,37 @@ enum SubtitleFile {
     /// Larger files are not subtitles.
     static let largest = 8 << 20
 
-    /// The files' cues, fetched together. One that fails, holds no cues or isn't there within `timeout` is left out.
+    /// At most this many tracks are loaded for one video.
+    static let mostTracks = 8
+
+    /// The files' cues, fetched together, in the order given. One that fails, holds no cues or isn't
+    /// there within `timeout` is left out — and the next file in line takes its place, so dead links
+    /// or archives among the first files don't keep later, working subtitles from ever loading.
+    /// At most `mostTracks` tracks come back; no file past the ones needed to fill those places
+    /// (counting the ones still in flight) is fetched.
     static func load(_ subtitles: [ExternalSubtitle], headers: [String: String], session: URLSession = .shared,
                      timeout: Duration = .seconds(8)) async -> [Track] {
-        let wanted = Array(subtitles.prefix(8))
-        guard !wanted.isEmpty else { return [] }
+        guard !subtitles.isEmpty else { return [] }
         return await withTaskGroup(of: (Int, Track?)?.self) { group in
-            for (index, subtitle) in wanted.enumerated() {
-                group.addTask { (index, await fetch(subtitle, headers: headers, session: session)) }
-            }
             group.addTask { try? await Task.sleep(for: timeout); return nil }
-            var loaded: [Int: Track] = [:], remaining = wanted.count
-            while remaining > 0, let next = await group.next() {
+            var loaded: [Int: Track] = [:], nextIndex = 0, inFlight = 0
+            while true {
+                while inFlight < mostTracks, loaded.count + inFlight < mostTracks, nextIndex < subtitles.count {
+                    let index = nextIndex, subtitle = subtitles[index]
+                    nextIndex += 1
+                    inFlight += 1
+                    group.addTask { (index, await fetch(subtitle, headers: headers, session: session)) }
+                }
+                guard inFlight > 0, let next = await group.next() else { break }
                 guard let (index, track) = next else {
-                    Diagnostics.shared.record(.warning, "subtitles", "\(remaining) of \(wanted.count) files not loaded in time")
+                    Diagnostics.shared.record(.warning, "subtitles", "\(inFlight) files not loaded in time")
                     break
                 }
-                remaining -= 1
+                inFlight -= 1
                 loaded[index] = track
             }
             group.cancelAll()
-            return wanted.indices.compactMap { loaded[$0] }
+            return loaded.keys.sorted().compactMap { loaded[$0] }
         }
     }
 
