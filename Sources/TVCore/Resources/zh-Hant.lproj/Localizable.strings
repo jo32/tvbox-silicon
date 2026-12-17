@@ -4299,3 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "App 中所有顯示這個來源名稱的地方都會改用它。留空則沿用訂閱中的名稱。";
 "Shown under the source's name. Finding a source searches its note too." = "顯示在來源名稱下方。尋找來源時也會搜尋備註。";
 "Use the Subscription's Name" = "恢復訂閱中的名稱";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "刪除（%lld）";
+"Delete the selected item?" = "刪除所選的這一項？";
+"Delete %lld selected items?" = "刪除所選的 %lld 項？";
+"Frees %@ on this device." = "將釋放本機 %@ 空間。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "將釋放本機 %@ 空間。這些劇正在快取的劇集也會一併取消。";
+"Show Caching List" = "展開快取列表";
+"Hide Caching List" = "收合快取列表";

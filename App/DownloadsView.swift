@@ -153,6 +153,8 @@ struct DownloadsView: View {
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
     @StoredSetting("downloads.sort") private var sort = DownloadSort.date
     @StoredSetting("downloads.reversed") private var reversed = false
+    /// The cached shows picked to delete (#6281, #6401); nil while not selecting.
+    @State private var selection: Set<String>?
     private var library: DownloadLibrary { .shared }
     enum Kind: Hashable { case videos, music, comics }
 
@@ -188,6 +190,37 @@ struct DownloadsView: View {
         #endif
         .cachedShowAction($action)
         .cachedExport($exportRequest)
+        #if !os(tvOS)
+        // Select, as Playback History's Manage: the shows get checkmarks and a glass bar floats over the page.
+        .toolbar {
+            if kind == .videos, !library.completedItems.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    if selection == nil {
+                        Button(L10n.text("Select"), systemImage: "checkmark.circle") { selection = [] }
+                            .accessibilityIdentifier("downloads.select")
+                    } else {
+                        Button(L10n.text("Done")) { selection = nil }.accessibilityIdentifier("downloads.select")
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selection != nil, kind == .videos {
+                DownloadShowsDeleteBar(selection: $selection).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: selection == nil)
+        .onChange(of: library.completedItems.isEmpty) { _, empty in if empty { selection = nil } }
+        .onChange(of: kind) { _, _ in selection = nil }
+        #if DEBUG
+        // `-qaSelectDownloads 1` opens the page selecting, with the first show picked.
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "qaSelectDownloads") {
+                selection = Set(DownloadShow.group(library.completedItems, by: sort, reversed: reversed).prefix(1).map(\.id))
+            }
+        }
+        #endif
+        #endif
     }
 
     /// Songs are saved apart, in Music; this page leads there too.
@@ -216,7 +249,7 @@ struct DownloadsView: View {
                 DownloadStorageSection()
                 #endif
                 DownloadQueueSection()
-                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, export: $exportRequest)
+                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, export: $exportRequest, selection: $selection)
             }.pageContainer()
         }
     }
@@ -242,6 +275,8 @@ private struct DownloadStorageSection: View {
 /// The active/queued downloads section, isolated so 1-second progress ticks don't invalidate the cached shows grid.
 private struct DownloadQueueSection: View {
     private var library: DownloadLibrary { .shared }
+    /// Folded to one line (#1693): a long queue pushed what is already cached below the screen.
+    @StoredSetting("downloads.queueFolded") private var folded = false
     /// Cancel All asks once: the parts of a cancelled episode already fetched are thrown away with it, and a queue
     /// of a whole season is easy to reach for by mistake (#5878).
     @State private var confirmsCancelAll = false
@@ -260,8 +295,7 @@ private struct DownloadQueueSection: View {
         let positions = Self.queuePositions(in: pending)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L10n.text("Caching")).font(.title3.weight(.semibold))
-                Text("\(pending.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                foldButton(count: pending.count)
                 Spacer(minLength: 12)
                 Menu {
                     Picker(L10n.text("At a Time"), selection: Binding(get: { library.simultaneous }, set: { library.simultaneous = $0 })) {
@@ -284,14 +318,19 @@ private struct DownloadQueueSection: View {
             }
             .font(.subheadline)
             .padding(.horizontal, 4)
-            LazyVStack(spacing: 0) {
-                ForEach(Array(pending.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Divider().padding(.leading, 70) }
-                    QueueRow(item: item, rate: library.rates[item.id], position: positions[item.id])
+            if folded {
+                foldedSummary(pending)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(pending.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { Divider().padding(.leading, 70) }
+                        QueueRow(item: item, rate: library.rates[item.id], position: positions[item.id])
+                    }
                 }
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.07)) }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.07)) }
         }
         .confirmationDialog(L10n.text("Cancel all %lld cached items?", pending.count), isPresented: $confirmsCancelAll,
                             titleVisibility: .visible) {
@@ -304,8 +343,12 @@ private struct DownloadQueueSection: View {
         let positions = Self.queuePositions(in: pending)
         return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             HStack(alignment: .center, spacing: 12) {
+                #if os(tvOS)
                 SectionHeader(title: L10n.text("Caching")).fixedSize().layoutPriority(1)
                 Text("\(pending.count)").font(.headline).monospacedDigit().foregroundStyle(.secondary)
+                #else
+                foldButton(count: pending.count)
+                #endif
                 Spacer(minLength: 12)
                 Menu {
                     Picker(L10n.text("At a Time"), selection: Binding(get: { library.simultaneous }, set: { library.simultaneous = $0 })) {
@@ -332,10 +375,15 @@ private struct DownloadQueueSection: View {
                 }
             }
             #else
-            LazyVStack(spacing: DownloadMetrics.rowSpacing) {
-                ForEach(pending) { item in
-                    QueueRow(item: item, rate: library.rates[item.id], position: positions[item.id])
+            if folded {
+                foldedSummary(pending)
+            } else {
+                LazyVStack(spacing: DownloadMetrics.rowSpacing) {
+                    ForEach(pending) { item in
+                        QueueRow(item: item, rate: library.rates[item.id], position: positions[item.id])
+                    }
                 }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
             #endif
         }
@@ -346,6 +394,57 @@ private struct DownloadQueueSection: View {
                             titleVisibility: .visible) {
             Button(L10n.text("Cancel All"), role: .destructive) { library.remove(pending.map(\.id)) }
         }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// "Caching 3 ⌄", which folds the queue to one line and back.
+    private func foldButton(count: Int) -> some View {
+        Button { withAnimation(.smooth(duration: 0.3)) { folded.toggle() } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                #if os(macOS)
+                Text(L10n.text("Caching")).font(.title3.weight(.semibold))
+                Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                #else
+                SectionHeader(title: L10n.text("Caching")).fixedSize()
+                Text("\(count)").font(.headline).monospacedDigit().foregroundStyle(.secondary)
+                #endif
+                Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(folded ? -90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .layoutPriority(1)
+        .accessibilityLabel(L10n.text(folded ? "Show Caching List" : "Hide Caching List"))
+        .accessibilityIdentifier("downloads.fold")
+    }
+
+    /// The folded queue: one line with how far the whole queue has got; a tap unfolds it.
+    private func foldedSummary(_ pending: [DownloadItem]) -> some View {
+        let fraction = pending.isEmpty ? 0 : pending.reduce(0) { $0 + $1.fraction } / Double(pending.count)
+        return Button { withAnimation(.smooth(duration: 0.3)) { folded = false } } label: {
+            HStack(spacing: 12) {
+                GeometryReader { proxy in
+                    Capsule().fill(Color.primary.opacity(0.1))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Brand.accent).frame(width: max(fraction > 0 ? 4 : 0, proxy.size.width * fraction))
+                        }
+                }
+                .frame(height: 4)
+                .animation(.smooth, value: fraction)
+                Text(fraction.formatted(.percent.precision(.fractionLength(0)))).font(.subheadline).monospacedDigit()
+                    .foregroundStyle(.secondary).fixedSize()
+            }
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.045), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .transition(.opacity)
+        .accessibilityLabel(L10n.text("Show Caching List"))
+        .accessibilityValue(fraction.formatted(.percent.precision(.fractionLength(0))))
     }
     #endif
 
@@ -366,6 +465,7 @@ private struct DownloadedShowsSection: View {
     @Binding var reversed: Bool
     @Binding var action: CachedShowAction?
     @Binding var export: CachedExportRequest?
+    @Binding var selection: Set<String>?
     @State private var confirmsDeleteAll = false
     #if os(tvOS)
     /// Apple TV asks for a second press instead of a dialog; moving off the button takes the question back.
@@ -400,8 +500,22 @@ private struct DownloadedShowsSection: View {
         }
     }
 
-    /// A show with several episodes opens its page; a film (one download) plays at once.
+    /// A show with several episodes opens its page; a film (one download) plays at once. While selecting, a tap picks it.
     @ViewBuilder private func card(_ show: DownloadShow) -> some View {
+        if let selection {
+            let chosen = selection.contains(show.id)
+            Button {
+                if chosen { self.selection?.remove(show.id) } else { self.selection?.insert(show.id) }
+            } label: { DownloadShowCard(show: show, selected: chosen) }
+            .downloadCardButton()
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            .accessibilityIdentifier("downloads.pick." + show.videoID)
+        } else {
+            browsingCard(show)
+        }
+    }
+
+    @ViewBuilder private func browsingCard(_ show: DownloadShow) -> some View {
         let label = DownloadShowCard(show: show)
         Group {
             if show.items.count == 1, let item = show.items.first {
@@ -422,7 +536,12 @@ private struct DownloadedShowsSection: View {
                 export = CachedExportRequest(items: CachedExport.videos(show.items, in: library))
             }
             #endif
+            #if os(tvOS)
             Button(L10n.text("Delete Cached Items"), menuIcon: "trash", role: .destructive) { action = .remove(show) }
+            #else
+            // Into Select with this show picked: the bar says how much space it frees before anything goes.
+            Button(L10n.text("Delete Cached Items"), menuIcon: "trash", role: .destructive) { selection = [show.id] }
+            #endif
         }
     }
 
@@ -1041,6 +1160,8 @@ extension View {
 private struct DownloadShowCard: View {
     @Environment(Store.self) private var store
     let show: DownloadShow
+    /// Picked (or not) while selecting; nil otherwise.
+    var selected: Bool? = nil
     var body: some View {
         let details = DownloadArtwork.shared.details(for: show)
         let shape = RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous)
@@ -1051,9 +1172,12 @@ private struct DownloadShowCard: View {
                 .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
                 #if !os(tvOS)
                 .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(8) } }
+                .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(8) } }
                 #endif
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.12)) }
+                .overlay { shape.strokeBorder(selected == true ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(Color.white.opacity(0.12)), lineWidth: selected == true ? 2 : 1) }
+                .opacity(selected == false ? 0.6 : 1)
+                .animation(.smooth(duration: 0.2), value: selected)
             VStack(alignment: .leading, spacing: 3) {
                 Text(details?.name ?? show.title).font(.headline).lineLimit(1)
                 if let watched {
@@ -1158,6 +1282,8 @@ struct DownloadShowPage: View {
     @State private var action: CachedShowAction?
     @State private var exportRequest: CachedExportRequest?
     @State private var coverAspect: CGFloat?
+    /// The episodes picked to delete (#6281); nil while not selecting.
+    @State private var selection: Set<String>?
     private var library: DownloadLibrary { .shared }
     private var artwork: DownloadArtwork { .shared }
 
@@ -1173,6 +1299,21 @@ struct DownloadShowPage: View {
         .task { if let show { await artwork.load([show]) } }
         .cachedShowAction($action)
         .cachedExport($exportRequest)
+        #if !os(tvOS)
+        .toolbar {
+            if selection != nil {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { selection = nil }.accessibilityIdentifier("downloads.select")
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let show, selection != nil {
+                DownloadEpisodesDeleteBar(show: show, selection: $selection).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: selection == nil)
+        #endif
     }
 
     private func content(_ show: DownloadShow) -> some View {
@@ -1235,7 +1376,14 @@ struct DownloadShowPage: View {
                     FittingLabel(title: L10n.text("Cache More"), symbol: "arrow.down.circle")
                 }.controlButton().accessibilityIdentifier("downloads.more")
             }
-            Button(role: .destructive) { action = .remove(show) } label: {
+            Button(role: .destructive) {
+                #if os(tvOS)
+                action = .remove(show)
+                #else
+                // Select on the page itself: the episodes get checkmarks and the bar below deletes them (#6281).
+                selection = []
+                #endif
+            } label: {
                 FittingLabel(title: L10n.text("Delete Cached Items"), symbol: "trash")
             }
             .controlButton().accessibilityIdentifier("downloads.manage")
@@ -1276,12 +1424,22 @@ struct DownloadShowPage: View {
         let watched = store.cachedProgress(item)
         let progress = watched?.label
         let detail = [progress, item.quality, DownloadFormat.size(item.size)].compactMap { $0 }.joined(separator: " · ")
-        return Button { store.playing = store.savedChannel(item) } label: {
+        let picked = selection.map { $0.contains(item.id) }
+        return Button {
+            if let picked {
+                if picked { selection?.remove(item.id) } else { selection?.insert(item.id) }
+            } else {
+                store.playing = store.savedChannel(item)
+            }
+        } label: {
             TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: EpisodeFileInfo.Detail(text: detail), width: nil,
                             backdrops: backdrops)
                 #if !os(tvOS)
                 // In the picture's top corner: its foot holds TMDB's running time.
-                .overlay(alignment: .topTrailing) { if let watched { watched.badge.padding(6) } }
+                .overlay(alignment: .topTrailing) { if let watched, picked == nil { watched.badge.padding(6) } }
+                .overlay(alignment: .topLeading) { if let picked { DownloadPickMark(selected: picked).padding(6) } }
+                .opacity(picked == false ? 0.6 : 1)
+                .animation(.smooth(duration: 0.2), value: picked)
                 #endif
         }
         .cardButton()
@@ -1289,12 +1447,14 @@ struct DownloadShowPage: View {
         .accessibilityValue(progress ?? "")
         .accessibilityIdentifier("downloads.play." + item.source.episodeID)
         .contextMenu {
-            #if !os(tvOS)
-            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
-                exportRequest = CachedExportRequest(items: CachedExport.videos([item], in: library))
+            if selection == nil {
+                #if !os(tvOS)
+                Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
+                    exportRequest = CachedExportRequest(items: CachedExport.videos([item], in: library))
+                }
+                #endif
+                Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove([item.id]) }
             }
-            #endif
-            Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove([item.id]) }
         }
     }
 }
@@ -1429,6 +1589,99 @@ private struct RemoveCachedEpisodes: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// A card's tick while selecting, as on Playback History's cards.
+private struct DownloadPickMark: View {
+    let selected: Bool
+    var body: some View {
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+            .font(.title2).symbolRenderingMode(.palette)
+            .foregroundStyle(selected ? Brand.onAccent : .white, selected ? Brand.accent : .black.opacity(0.35))
+            .contentTransition(.symbolEffect(.replace))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Select All and Delete, floating over the page while selecting (#6281, #6401), as Playback History's bar. Delete says
+/// how many and the space they take, and asks first with the space it frees.
+private struct DownloadDeleteBar: View {
+    let count: Int
+    let bytes: Int64
+    let everything: Bool
+    /// Episodes still caching go too: the dialog says so.
+    var cancelsCaching = false
+    let toggleAll: () -> Void
+    let delete: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        let size = DownloadFormat.size(bytes)
+        GlassGroup(spacing: 12) {
+            HStack(spacing: 12) {
+                Button(L10n.text(everything ? "Deselect All" : "Select All"), action: toggleAll)
+                    .controlButton().accessibilityIdentifier("downloads.selectAll")
+                Button { confirming = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash")
+                        Text(L10n.text("Delete (%lld)", count)).contentTransition(.numericText())
+                        if count > 0 { Text(size).monospacedDigit().opacity(0.7) }
+                    }
+                    .lineLimit(1).fixedSize()
+                }
+                .controlButton(prominent: true).disabled(count == 0)
+                .accessibilityIdentifier("downloads.deleteSelected")
+                .confirmationDialog(count == 1 ? L10n.text("Delete the selected item?") : L10n.text("Delete %lld selected items?", count), isPresented: $confirming, titleVisibility: .visible) {
+                    Button(L10n.text("Delete from Cache"), role: .destructive, action: delete).accessibilityIdentifier("downloads.confirmDelete")
+                } message: {
+                    Text(L10n.text(cancelsCaching ? "Frees %@ on this device. Their episodes still caching are cancelled too." : "Frees %@ on this device.", size))
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.2), value: count)
+        .appControlSize(.large)
+        .padding(.horizontal, Layout.gutter).padding(.top, 10).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The Downloads page's bar: a picked show goes whole, with its episodes still caching (the show is leaving the device).
+/// Its own view, so the queue's progress ticks redraw only the bar.
+private struct DownloadShowsDeleteBar: View {
+    @Binding var selection: Set<String>?
+    private var library: DownloadLibrary { .shared }
+    var body: some View {
+        let shows = DownloadShow.group(library.completedItems)
+        let chosen = shows.filter { selection?.contains($0.id) == true }
+        let keys = Set(chosen.map(\.id))
+        let caching = library.pendingItems.filter { keys.contains(DownloadShow.key(for: $0)) }
+        let bytes = chosen.reduce(Int64(0)) { $0 + $1.size } + caching.reduce(Int64(0)) { $0 + $1.received }
+        DownloadDeleteBar(count: chosen.count, bytes: bytes, everything: !shows.isEmpty && chosen.count == shows.count,
+                          cancelsCaching: !caching.isEmpty,
+                          toggleAll: { selection = !shows.isEmpty && chosen.count == shows.count ? [] : Set(shows.map(\.id)) },
+                          delete: {
+                              library.remove(chosen.flatMap { $0.items.map(\.id) } + caching.map(\.id))
+                              selection = nil
+                          })
+    }
+}
+
+/// A show page's bar: the picked episodes.
+private struct DownloadEpisodesDeleteBar: View {
+    let show: DownloadShow
+    @Binding var selection: Set<String>?
+    var body: some View {
+        let chosen = show.items.filter { selection?.contains($0.id) == true }
+        let everything = chosen.count == show.items.count
+        DownloadDeleteBar(count: chosen.count, bytes: chosen.reduce(Int64(0)) { $0 + $1.size }, everything: everything,
+                          toggleAll: { selection = everything ? [] : Set(show.items.map(\.id)) },
+                          delete: {
+                              DownloadLibrary.shared.remove(chosen.map(\.id))
+                              selection = nil
+                          })
+    }
+}
+#endif
 
 #if os(tvOS)
 /// LazyVGrid's adaptive columns, built all at once, for the same reason as the list of shows: a lazy grid below

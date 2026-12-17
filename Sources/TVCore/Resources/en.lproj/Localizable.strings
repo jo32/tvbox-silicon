@@ -4299,3 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's.";
 "Shown under the source's name. Finding a source searches its note too." = "Shown under the source's name. Finding a source searches its note too.";
 "Use the Subscription's Name" = "Use the Subscription's Name";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "Delete (%lld)";
+"Delete the selected item?" = "Delete the selected item?";
+"Delete %lld selected items?" = "Delete %lld selected items?";
+"Frees %@ on this device." = "Frees %@ on this device.";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "Frees %@ on this device. Their episodes still caching are cancelled too.";
+"Show Caching List" = "Show Caching List";
+"Hide Caching List" = "Hide Caching List";

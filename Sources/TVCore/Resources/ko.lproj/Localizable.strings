@@ -4299,3 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "앱에서 이 소스 이름이 표시되는 모든 곳에 구독의 이름 대신 표시됩니다. 비워 두면 구독의 이름을 그대로 씁니다.";
 "Shown under the source's name. Finding a source searches its note too." = "소스 이름 아래에 표시됩니다. 소스를 찾을 때 메모도 함께 검색합니다.";
 "Use the Subscription's Name" = "구독의 이름으로 되돌리기";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "삭제(%lld)";
+"Delete the selected item?" = "선택한 항목을 삭제할까요?";
+"Delete %lld selected items?" = "선택한 %lld개 항목을 삭제할까요?";
+"Frees %@ on this device." = "이 기기에서 확보되는 공간: %@";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "이 기기에서 확보되는 공간: %@. 캐시 중인 에피소드도 함께 취소됩니다.";
+"Show Caching List" = "캐시 중 목록 펼치기";
+"Hide Caching List" = "캐시 중 목록 접기";

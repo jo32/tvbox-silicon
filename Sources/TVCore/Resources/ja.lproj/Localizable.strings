@@ -4299,3 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "アプリ内でこのソース名が表示されるすべての場所で、配信設定の名前の代わりに表示されます。空欄のままにすると配信設定の名前を使います。";
 "Shown under the source's name. Finding a source searches its note too." = "ソース名の下に表示されます。ソースを検索するときはメモも対象になります。";
 "Use the Subscription's Name" = "配信設定の名前に戻す";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "削除（%lld）";
+"Delete the selected item?" = "選択した項目を削除しますか？";
+"Delete %lld selected items?" = "選択した %lld 件を削除しますか？";
+"Frees %@ on this device." = "このデバイスの空き容量が %@ 増えます。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "このデバイスの空き容量が %@ 増えます。キャッシュ中のエピソードもキャンセルされます。";
+"Show Caching List" = "キャッシュ中の一覧を表示";
+"Hide Caching List" = "キャッシュ中の一覧をたたむ";
