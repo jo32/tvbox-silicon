@@ -15,7 +15,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
     /// 3: the subtitle sources (`subtitleSources`, #6073).
     /// 4: more preferences, and the keys each settings list was read from (`settingsKeys`, #6342).
-    public static let currentVersion = 4
+    /// 5: each music extension's Allow answer (`BackupScript.access`, #7304).
+    public static let currentVersion = 5
+    /// The first version whose music extensions carry their Allow answer: in an older one, none is no answer.
+    public static let extensionAccessVersion = 5
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -255,9 +258,12 @@ public struct BackupScript: Codable, Sendable, Equatable {
     public var origin: URL?
     public var enabled = true
     public var script: String?
+    /// A music extension's Allow for the viewer's Source Variables and cookies (`MusicExtensionAccess`, #7304): nil while
+    /// it asks first, and in a backup from before answers were kept (version 4 and older).
+    public var access: Bool?
 
-    public init(name: String, key: String? = nil, origin: URL?, enabled: Bool = true, script: String?) {
-        self.name = name; self.key = key; self.origin = origin; self.enabled = enabled; self.script = script
+    public init(name: String, key: String? = nil, origin: URL?, enabled: Bool = true, script: String?, access: Bool? = nil) {
+        self.name = name; self.key = key; self.origin = origin; self.enabled = enabled; self.script = script; self.access = access
     }
 }
 
@@ -368,6 +374,8 @@ public enum BackupSettings {
         // Playback's next-episode precache is a profile preference too: the store restores these three from
         // defaults after a restore, so they must be carried in the backup or the old device's values survive (#3656).
         "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
+        // The prefix in minutes since #4166; the megabytes stay readable from older backups and do nothing.
+        "precacheNextMinutes": .int,
     ]
     /// The profile keys every backup before `settingsKeys` (#6342) held: Replace clears only these when such a
     /// backup lacks one. A key added since is left as this device has it.

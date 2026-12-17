@@ -9,13 +9,16 @@ import Foundation
 /// which an update from the same address keeps) and can be changed or revoked there. Once allowed, `ENV` gives it the
 /// values for all subscriptions, never one subscription's own, never the `yingxia_*` keys, and never a drive sign-in
 /// (those are answered for per subscription); the cookies are added by the app to requests to their own site and its
-/// subdomains (`MusicExtensionHost`), so the script never reads them. Answers stay on this device, like `DriveAccess`'s.
+/// subdomains (`MusicExtensionHost`), so the script never reads them. Answers travel with the extension in backups and
+/// iCloud sync (`BackupScript.access`, `MusicExtensionLibrary.accessSyncValues`), keyed like the extension itself there,
+/// so a restored or new device keeps them; Apple TV, which never asks, takes none.
 public actor MusicExtensionAccess {
     public static let shared = MusicExtensionAccess()
     /// Posted after an answer changes.
     public static let changed = Notification.Name("MusicExtensionAccessChanged")
 
-    private let defaults: UserDefaults
+    /// Thread-safe itself: sync and backups read and write the answers from the main thread (`answers()`, `adopt`).
+    private nonisolated(unsafe) let defaults: UserDefaults
     private let storageKey: String
     private let ask: @Sendable (DriveAccessRequest) async -> Bool?
     private let loadVariables: @Sendable () -> [SourceVariable]
@@ -94,6 +97,35 @@ public actor MusicExtensionAccess {
         return answer
         #endif
     }
+
+    // MARK: Backups and iCloud sync
+
+    /// Every answer, by extension ID. Read straight from the defaults, so iCloud sync and backups can read them on the
+    /// main thread (`MusicExtensionLibrary.accessSyncValues`).
+    public nonisolated func answers() -> [String: Bool] {
+        (defaults.dictionary(forKey: storageKey) ?? [:]).compactMapValues { $0 as? Bool }
+    }
+
+    /// Answers that came from another device (iCloud sync) for an extension this one doesn't have yet, by the
+    /// extension's sync key; one is taken when the extension arrives.
+    nonisolated func pendingAnswers() -> [String: Bool] {
+        (defaults.dictionary(forKey: pendingKey) ?? [:]).compactMapValues { $0 as? Bool }
+    }
+
+    /// Takes answers from iCloud sync: `changes` by extension ID (nil forgets one, so it asks again), and the answers
+    /// kept for extensions not here yet.
+    nonisolated func adopt(_ changes: [String: Bool?], pending: [String: Bool]) {
+        var all = answers()
+        for (id, answer) in changes { all[id] = answer }
+        if pending != pendingAnswers() {
+            if pending.isEmpty { defaults.removeObject(forKey: pendingKey) } else { defaults.set(pending, forKey: pendingKey) }
+        }
+        guard all != answers() else { return }
+        if all.isEmpty { defaults.removeObject(forKey: storageKey) } else { defaults.set(all, forKey: storageKey) }
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+
+    private nonisolated var pendingKey: String { storageKey + "Pending" }
 
     /// The viewer's values for all subscriptions, without the Yingxia account's keys (only the app sets those).
     private func sharedValues() -> [String: String] {

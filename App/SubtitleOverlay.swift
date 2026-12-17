@@ -46,8 +46,31 @@ import TVCore
     private(set) var translationState: LiveSubtitleTranslator.State?
     /// The video's name, which the model is told.
     @ObservationIgnored var videoTitle: () -> String? = { nil }
-    /// Whether what is drawn here can be translated: a file, or a repackaged text track whose cues are at hand.
-    var canTranslate: Bool { document != nil || (secondaryTrackID != nil && secondaryTrack?.window != nil) }
+    /// Whether what is drawn here can be translated: a file, a repackaged text track whose cues are at hand, or the
+    /// item's own text subtitle, read ahead as AVPlayer hands its lines over (#5946, #4667).
+    var canTranslate: Bool { document != nil || (secondaryTrackID != nil && secondaryTrack?.window != nil) || translatesNativeText }
+    /// One of the item's own subtitles is chosen (HLS WebVTT, an MP4's text track, a repackaged file's SRT): the app
+    /// draws its lines, so it can draw them translated.
+    private(set) var nativeText = false {
+        didSet { if nativeText != oldValue, translates, document == nil, secondaryTrackID == nil { restartTranslation() } }
+    }
+    /// The item's own subtitle can be translated here: a text one, not a track libass or pictures draw. Not on Apple
+    /// TV, which has no translation of its own (#4659).
+    private var translatesNativeText: Bool {
+        #if os(tvOS)
+        false
+        #else
+        nativeText && document == nil && secondaryTrackID == nil && styled.trackName == nil
+        #endif
+    }
+    /// How far ahead of their time AVPlayer hands the item's own lines over while they are translated: the
+    /// translation is ready when a line shows, and a batch holds a minute of lines rather than one.
+    static let translationAhead = 60.0
+    /// The item's own line up now, as AVPlayer handed it over (before its translation), and its own time: a
+    /// translation that comes while it is up replaces it, and the translator reads it with the lines to come.
+    @ObservationIgnored private var nativeShown: (time: Double, lines: [String])?
+    /// What the session last asked `setDelay` for, so the translation's lookahead can be added and taken away.
+    @ObservationIgnored private var asked = (delay: 0.0, lookAhead: 0.0)
     @ObservationIgnored var timing = SubtitleTiming() {
         didSet { if let lastAdvanced, document != nil || secondaryTrackID != nil { advance(to: lastAdvanced) } }
     }
@@ -108,6 +131,9 @@ import TVCore
         schedule.reset()
         heard.reset()
         lastAdvanced = nil
+        nativeShown = nil
+        nativeText = false
+        readNativeSelection()
         sizeObservation = item?.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
             let size = item.presentationSize
             Task { @MainActor [weak self] in if self?.pictureSize != size { self?.pictureSize = size } }
@@ -143,6 +169,7 @@ import TVCore
             // Converted here, once (#2725): what the schedule holds and the screen shows is already in the chosen script.
             let lines = style.script.convert(handed)
             heard.record(lines.joined(separator: "\n"), at: itemTime.seconds)
+            if !lines.isEmpty, !nativeText { nativeText = true }
             if schedules {
                 // Held until its turn. AVPlayer repeats a cue it is still showing; `schedule` keeps the last word.
                 schedule.enqueue(lines, at: itemTime.seconds)
@@ -189,7 +216,18 @@ import TVCore
         lastAdvanced = time
         // No script conversion here: the schedule only holds what `legibleOutput` enqueued, already converted once
         // (#2725). A second pass would read Traditional text as if it needed converting again.
-        if let next = schedule.lines(at: time), next != lines { lines = next }
+        let due = schedule.lines(at: time)
+        guard translator != nil else {
+            if let due, due != lines { lines = due }
+            return
+        }
+        // The item's own lines translated (#5946): the line up now is kept as handed over, so its translation
+        // replaces it when it comes. A translation is converted into the style's script; an original isn't again.
+        if let due { nativeShown = due.isEmpty ? nil : (time - delay, due) }
+        let original = nativeShown.map { [$0.lines.joined(separator: "\n")] } ?? []
+        let shown = translated(original, at: SubtitleSchedule.micro(time - delay))
+        let next = shown == original ? nativeShown?.lines ?? [] : style.script.convert(SubtitleStyle.lines(shown))
+        if next != lines { lines = next }
     }
 
     /// Shows `document` (nil: back to the item's own subtitles) from `time` on.
@@ -246,9 +284,22 @@ import TVCore
         translator?.stop()
         translator = nil
         translationState = nil
+        // The item's own lines are handed over a minute ahead while they are translated, and as before otherwise.
+        defer { setDelay(asked.delay, lookAhead: asked.lookAhead) }
         guard translates, AssistantSubtitles.isAvailable else { return }
         let cues: ((Int64, Int64) -> [SubtitleDocument.Cue])?
-        if document != nil { cues = { [live] in live.document?.cues(from: $0, to: $1) ?? [] } } else { cues = secondaryTrackID == nil ? nil : secondaryTrack?.window }
+        if document != nil {
+            cues = { [live] in live.document?.cues(from: $0, to: $1) ?? [] }
+        } else if secondaryTrackID != nil {
+            cues = secondaryTrack?.window
+        } else if translatesNativeText {
+            // The item's own lines: the one up now, and those AVPlayer handed over ahead of their time.
+            cues = { [weak self] from, to in
+                MainActor.assumeIsolated { self.map { $0.schedule.cues(current: $0.nativeShown, from: from, to: to) } ?? [] }
+            }
+        } else {
+            cues = nil
+        }
         guard let cues, let translator = AssistantSubtitles.translator(title: videoTitle(), cues: cues) else { return }
         translator.stateChanged = { [weak self, weak translator] in self?.translationState = translator?.state }
         // A line translated while the picture is paused shows at once.
@@ -397,7 +448,10 @@ import TVCore
     func setDelay(_ next: Double, lookAhead: Double = 0) {
         // In whole 10 s steps: each change costs AVPlayer a new start on the track (`revive`), so dragging the ruler
         // through the negatives changes it once in a while, not at every tick.
-        let needed = max(0, -next) + max(0, lookAhead)
+        asked = (next, lookAhead)
+        // While the item's own lines are translated, they come a minute ahead (`translationAhead`).
+        let reading = translator != nil && translatesNativeText ? Self.translationAhead : 0
+        let needed = max(0, -next) + max(0, lookAhead, reading)
         let nextAhead = needed > 0 ? (needed / 10).rounded(.up) * 10 : 0
         guard next != delay || nextAhead != ahead else { return }
         let wasScheduling = schedules
@@ -414,6 +468,17 @@ import TVCore
         // Off again: what is up now is whatever the player's clock has due, not what was queued last.
         if let lastAdvanced, let now = schedule.lines(at: lastAdvanced) { lines = now }
         schedule.reset()
+        nativeShown = nil
+    }
+
+    /// Whether one of the item's own subtitles is chosen (`nativeText`), once its selection can be read.
+    private func readNativeSelection() {
+        guard let item else { return }
+        Task { [weak self, weak item] in
+            guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+                  let self, self.item === item else { return }
+            self.nativeText = item.currentMediaSelection.selectedMediaOption(in: group) != nil
+        }
     }
     /// When `revive` chose the track again: the selection changes it causes are not the viewer's.
     @ObservationIgnored private var revivedAt: Date?
@@ -445,6 +510,8 @@ import TVCore
             // A track change too: the old track's lines must not wait behind the new one's.
             self.schedule.reset()
             self.heard.reset()
+            self.nativeShown = nil
+            self.nativeText = item.currentMediaSelection.selectedMediaOption(in: group) != nil
             self.lookForStyledTrack()
             if let option = item.currentMediaSelection.selectedMediaOption(in: group) {
                 if self.document != nil, !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) { self.nativeChosen() }

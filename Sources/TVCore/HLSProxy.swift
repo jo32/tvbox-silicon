@@ -141,6 +141,21 @@ public actor HLSProxy {
     #if DEBUG
     private var qaDropped = false
     #endif
+    /// Buffer Ahead (`bufferAhead(after:)`): each finished media playlist's segments in order, where each name sits,
+    /// the copies on disk and those on their way, the folder and the room they have.
+    var segmentOrder: [String: [(name: String, seconds: Double)]] = [:]
+    var segmentPlace: [String: (playlist: String, position: Int)] = [:]
+    var buffered: [String: BufferedSegment] = [:]
+    var buffering: [String: (id: UUID, task: Task<Void, Never>)] = [:]
+    var bufferFolder: URL?
+    var bufferRoom: Int64 = 0
+    var bufferUsed: Int64 = 0
+    var lastSegment: String?
+    /// Segments whose copy failed: never tried again, so a server that refuses one is not asked over and over.
+    var bufferFailed: Set<String> = []
+    /// For tests: the minutes, in seconds, instead of the setting's.
+    var bufferSeconds: Double?
+    func setBufferSeconds(_ seconds: Double?) { bufferSeconds = seconds }
     public init(headers: [String: String]) { self.headers = headers }
 
     /// Where a fresh address of the stream comes from when the server refuses a reload of a live playlist AVPlayer is
@@ -249,6 +264,7 @@ public actor HLSProxy {
         windows.removeAll(); renewedKeys.removeAll(); renewing?.cancel(); renewing = nil; renew = nil
         listed.removeAll(); retired.removeAll()
         startup?.resume(throwing: CancellationError()); startup = nil
+        closeBuffer()
     }
 
     #if DEBUG
@@ -470,7 +486,17 @@ public actor HLSProxy {
         let head = fields[0] == "HEAD"
         let range = text.components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix("range: bytes=") }
             .map { String($0.drop { $0 != "=" }.dropFirst()) }
-        guard key.hasSuffix(".m3u8") else { await relay(connection, url: url, range: range, head: head); return }
+        guard key.hasSuffix(".m3u8") else {
+            // Buffer Ahead: from its copy on disk, the stretch after it fetched on; a segment the player waits for is
+            // fetched first, and the stretch after it only then, so the copies never slow the segment that's wanted.
+            if buffered[key] != nil || buffering[key] != nil {
+                bufferAhead(after: key)
+                if await serveBuffered(connection, key: key, range: range, head: head) { return }
+            }
+            await relay(connection, url: url, range: range, head: head)
+            bufferAhead(after: key)
+            return
+        }
         if let early = prefetched[key], Date().timeIntervalSince(early.at) < 20 {
             if !head { prefetched[key] = nil }
             requestedPlaylists.insert(key)
@@ -804,11 +830,16 @@ public actor HLSProxy {
         let window = numbered && Self.isLoopbackPlaylist(origin) ? LiveHLSRenewal.Window(text, origin: origin) : nil
         var sequence = window?.first ?? 0
         var names = Set<String>(), lines: [String] = []
+        // The segments in order with their lengths, for Buffer Ahead (`bufferAhead(after:)`).
+        var order: [(name: String, seconds: Double)] = [], length = 0.0
         for line in text.components(separatedBy: "\n") {
             // A playlist with CRLF line ends (#6295) leaves a `\r` on each line: kept in an address, Foundation encodes it
             // as `%0D` and a signed address no longer matches its signature (403), so it goes with the spaces.
             let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.isEmpty { lines.append(line); continue }
+            if value.hasPrefix("#EXTINF:") {
+                length = Double(value.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+            }
             if !value.hasPrefix("#") {
                 guard let url = Self.web(value, origin: origin) else { lines.append(line); continue }
                 let identity: String?
@@ -817,6 +848,7 @@ public actor HLSProxy {
                 } else { identity = nil }
                 let address = register(url, kind: master ? .playlist : .segment, identity: identity)
                 sequence += 1
+                if !master { order.append((address.lastPathComponent, length)); length = 0 }
                 names.insert(address.lastPathComponent); lines.append(address.absoluteString); continue
             }
             guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { lines.append(line); continue }
@@ -825,6 +857,9 @@ public actor HLSProxy {
             names.insert(local.lastPathComponent)
             lines.append(value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\""))
         }
+        // Only a finished playlist (a film, an episode) of whole segments is read ahead: a live one has nothing ahead, and
+        // byte ranges are parts of one file that AVPlayer asks for as it goes.
+        if let playlist, !master, text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-BYTERANGE") { noteOrder(order, of: playlist) }
         return (lines.joined(separator: "\n"), names, master)
     }
 
@@ -963,4 +998,158 @@ public actor HLSProxy {
     static func seconds(_ duration: Duration) -> TimeInterval {
         max(1, Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18)
     }
+}
+
+// MARK: Buffer Ahead
+
+/// Settings › Playback › Buffer Ahead (`BufferAhead`) for HLS: as AVPlayer asks for a segment of a finished playlist (a
+/// film, an episode), the segments after it, up to the chosen minutes, are downloaded to files on disk two at a time,
+/// and AVPlayer is served those files when it gets there. A skip forward within that stretch, or back within a quarter
+/// of it, plays at once, and a slow server has minutes of slack, while memory holds what it did: AVPlayer's own buffer
+/// is unchanged, and the copies go straight to disk (`URLSession.download`). The files go when the proxy stops.
+extension HLSProxy {
+    /// Segments downloaded ahead at once, besides what AVPlayer asks for itself.
+    static let bufferConnections = 2
+    /// A "segment" bigger than this is a whole file, not worth a copy.
+    static let largestBufferedSegment: Int64 = 96 << 20
+
+    struct BufferedSegment: Sendable {
+        var file: URL
+        /// Bytes served: the file's, less `skip`.
+        var size: Int64
+        /// A picture some hosts put before the packets (`MediaPayload`), left out as `relay` leaves it out.
+        var skip: Int
+        var mime: String
+    }
+
+    /// A finished media playlist's segments in order, as AVPlayer was given them.
+    func noteOrder(_ order: [(name: String, seconds: Double)], of playlist: String) {
+        guard !order.isEmpty else { return }
+        segmentOrder[playlist] = order
+        for (position, entry) in order.enumerated() { segmentPlace[entry.name] = (playlist, position) }
+    }
+
+    /// Segment `key` from its copy on disk, when it has one or one is on its way; false to relay it as before. Only a
+    /// request for the whole segment: a byte range goes to the server.
+    func serveBuffered(_ connection: NWConnection, key: String, range: String?, head: Bool) async -> Bool {
+        guard range == nil || range == "0-" else { return false }
+        if buffered[key] == nil, let pending = buffering[key] { await pending.task.value }
+        guard let copy = buffered[key], let handle = try? FileHandle(forReadingFrom: copy.file) else { return false }
+        defer { try? handle.close() }
+        let header = Self.header(code: 200, length: Int(copy.size), mime: copy.mime)
+        guard await write(connection, header), !head else { finish(connection); return true }
+        do {
+            try handle.seek(toOffset: UInt64(copy.skip))
+            // A piece at a time: a 4K segment is never all in memory.
+            while let data = try handle.read(upToCount: 256 << 10), !data.isEmpty {
+                guard await write(connection, data) else { connection.cancel(); return true }
+            }
+        } catch { connection.cancel(); return true }
+        finish(connection)
+        return true
+    }
+
+    /// AVPlayer got segment `key`: the segments after it, up to Buffer Ahead's minutes, are downloaded to disk; copies
+    /// outside that stretch and a quarter of it behind are deleted. Nothing on Automatic, for a live playlist, or
+    /// without room on the disk.
+    func bufferAhead(after key: String) {
+        let seconds = bufferSeconds ?? BufferAhead.seconds
+        guard seconds > 0, let place = segmentPlace[key], let order = segmentOrder[place.playlist] else { return }
+        lastSegment = key
+        if bufferFolder == nil {
+            // Room for the stretch at up to 4 MB/s (32 Mb/s), within the cap the buffers share.
+            bufferRoom = BufferAheadDisk.shared.reserve(Int64(seconds * 1.25) * (4 << 20))
+            guard bufferRoom >= 16 << 20 else { BufferAheadDisk.shared.release(bufferRoom); bufferRoom = 0; return }
+            bufferFolder = BufferAheadDisk.shared.newFolder()
+            Diagnostics.shared.record(.info, "player", "hls buffer ahead minutes=\(Int(seconds / 60)) room=\(bufferRoom >> 20)MB")
+        }
+        var wanted: [String] = [], ahead = 0.0, next = place.position + 1
+        while next < order.count, ahead < seconds { wanted.append(order[next].name); ahead += max(order[next].seconds, 1); next += 1 }
+        var kept = Set(wanted), behind = 0.0, back = place.position
+        while back >= 0, behind <= seconds / 4 { kept.insert(order[back].name); behind += max(order[back].seconds, 1); back -= 1 }
+        for (name, pending) in buffering where !kept.contains(name) { pending.task.cancel(); buffering[name] = nil }
+        for (name, copy) in buffered where !kept.contains(name) { dropBuffered(name, copy) }
+        guard let folder = bufferFolder else { return }
+        for name in wanted where buffered[name] == nil && buffering[name] == nil && !bufferFailed.contains(name) {
+            guard buffering.count < Self.bufferConnections, bufferUsed < bufferRoom, let url = routes[name] else { break }
+            let id = UUID()
+            buffering[name] = (id, Task { await self.fetchAhead(name, url: url, into: folder, id: id) })
+        }
+    }
+
+    private func dropBuffered(_ name: String, _ copy: BufferedSegment) {
+        try? FileManager.default.removeItem(at: copy.file)
+        bufferUsed -= copy.size + Int64(copy.skip)
+        buffered[name] = nil
+    }
+
+    /// One segment, downloaded straight to a file, then looked at as `relay` looks at a segment's first bytes.
+    private func fetchAhead(_ name: String, url: URL, into folder: URL, id: UUID) async {
+        defer {
+            if buffering[name]?.id == id {
+                buffering[name] = nil
+                if buffered[name] == nil && !Task.isCancelled { bufferFailed.insert(name) }
+            }
+            // The next one, while the player is still on this playlist.
+            if !Task.isCancelled, let last = lastSegment { bufferAhead(after: last) }
+        }
+        var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: 20)
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        let limit = min(Self.largestBufferedSegment, bufferRoom - bufferUsed)
+        let progress = BufferedSegmentProgress(stats: stats, host: url.host(), limit: limit)
+        guard limit > 0, let result = try? await URLSession.shared.download(for: request, delegate: progress) else { return }
+        let (temporary, reply) = result
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard !Task.isCancelled, bufferFolder == folder, let response = reply as? HTTPURLResponse, response.statusCode == 200 else { return }
+        let size = ((try? FileManager.default.attributesOfItem(atPath: temporary.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0, size <= limit else { return }
+        if progress.reported == 0 { stats.received(Int(size), from: url.host()) }
+        let head = (try? FileHandle(forReadingFrom: temporary)).flatMap { handle -> Data? in
+            defer { try? handle.close() }
+            return try? handle.read(upToCount: Self.headLimit)
+        } ?? Data()
+        // A playlist where a segment should be: AVPlayer gets it through `relay`, which knows what to do with it.
+        if Self.binary(Data(head.prefix(1024))) == nil, Self.startsPlaylist(head) || response.mimeType?.lowercased().contains("mpegurl") == true { return }
+        let window = MediaPayload.imagePrefixLimit(Data(head.prefix(12))) != nil ? head : Data(head.prefix(1024))
+        let skip = window.count - MediaPayload.transportStream(window).count
+        if skip > 0 { repaired("image-header", host: url.host(), detail: "bytes=\(skip)") }
+        let file = folder.appending(path: UUID().uuidString)
+        guard (try? FileManager.default.moveItem(at: temporary, to: file)) != nil else { return }
+        buffered[name] = BufferedSegment(file: file, size: size - Int64(skip), skip: skip,
+                                         mime: skip > 0 ? "video/mp2t" : response.mimeType ?? "application/octet-stream")
+        bufferUsed += size
+    }
+
+    /// Deletes every copy and gives the room back (`stop`).
+    func closeBuffer() {
+        for pending in buffering.values { pending.task.cancel() }
+        buffering.removeAll(); buffered.removeAll(); bufferFailed.removeAll(); segmentOrder.removeAll(); segmentPlace.removeAll(); lastSegment = nil
+        if let folder = bufferFolder { try? FileManager.default.removeItem(at: folder) }
+        bufferFolder = nil
+        BufferAheadDisk.shared.release(bufferRoom)
+        bufferRoom = 0; bufferUsed = 0
+    }
+
+    /// For tests: how many segments are on disk.
+    var bufferedCount: Int { buffered.count }
+}
+
+/// A segment's download as it arrives: the bytes count toward the player's speed readout, and one past `limit` (a whole
+/// film named as a segment, or no room left) stops it.
+final class BufferedSegmentProgress: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let stats: HLSProxy.Stats
+    private let host: String?
+    private let limit: Int64
+    private let lock = NSLock()
+    private var written: Int64 = 0
+    init(stats: HLSProxy.Stats, host: String?, limit: Int64) { self.stats = stats; self.host = host; self.limit = limit }
+    var reported: Int64 { lock.withLock { written } }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        lock.withLock { written = totalBytesWritten }
+        stats.received(Int(bytesWritten), from: host)
+        if totalBytesWritten > limit || totalBytesExpectedToWrite > limit { downloadTask.cancel() }
+    }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
