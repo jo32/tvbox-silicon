@@ -446,7 +446,10 @@ struct MobilePlayerView: View {
         .onDisappear {
             cancelPendingTap()
             clock.detach(); nowPlaying.stop(); tvBrowser.stop(); CastController.shared.detach()
-            if let brightnessBefore { screen?.brightness = brightnessBefore }
+            // Restored and forgotten: kept, it blocked the chosen brightness from applying on the next
+            // appearance (`brightnessBefore == nil` above) and then overwrote whatever the viewer had set
+            // in Control Center meanwhile with the stale value.
+            if let brightnessBefore { screen?.brightness = brightnessBefore; self.brightnessBefore = nil }
         }
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
