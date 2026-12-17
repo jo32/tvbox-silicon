@@ -2136,6 +2136,9 @@ for (const [name, fn] of Object.entries({
 // sign in, usually keeping a token with source.putLoginHeader(). A source with no form signs in on its website.
 const inlineJS = rule => { const t = String(rule ?? '').trim(); const m = /^<js>([\s\S]*?)<\/js>$/i.exec(t) ?? /^@js:([\s\S]*)$/i.exec(t); return m ? m[1].trim() : null; };
 const isWebAddress = text => /^https?:\/\/\S+$/i.test(String(text ?? '').trim());
+/// A sign-in page as a source may write it: an absolute address, one relative to the source ("/login.php",
+/// "//host/login"), either with Legado's ",{options}" suffix (#7323).
+const isSignInPage = text => { const [page] = splitOptions(String(text ?? '').trim()); return isWebAddress(page) || /^\/\S+$/.test(page); };
 // A sign-in script may open a page and go on once the viewer has signed in there: `startBrowserAwait(page)`, then
 // reading the cookies. Legado's script thread waits in the call. Here the script stops at it, the app shows the page
 // (`browser` in the outcome), and Done there (`keepCookies`) runs the script again from the start, with what the app
@@ -2185,7 +2188,7 @@ class PageAnswer extends StrResponse {
     }
 }
 /// The `loginUrl` script, or '' when there is none or it is a web page.
-const loginScript = () => { const t = String(S.loginUrl ?? '').trim(); const code = inlineJS(t) ?? t; return isWebAddress(code) ? '' : code; };
+const loginScript = () => { const t = String(S.loginUrl ?? '').trim(); const code = inlineJS(t) ?? t; return isSignInPage(code) ? '' : code; };
 const signInScript = code => { const login = loginScript(); return (login ? login + '\n' : '') + code; };
 function signInEval(code, values) {
     const an = new Analyzer({}); an.baseUrl = S.bookSourceUrl;
@@ -2220,6 +2223,12 @@ function signInResumed(page) {
     return { said, values, browser };
 }
 function signInRows(stored) {
+    // loginUi is usually a JSON string, but some sources carry the array (or v2 object) itself (#7323).
+    if (Array.isArray(S.loginUi)) return signInRowList(S.loginUi);
+    if (S.loginUi && typeof S.loginUi === 'object') {
+        if (Number(S.loginUi.version) === 2) fail("This source's sign-in form isn't supported yet.");
+        return signInRowList([]);
+    }
     const rule = String(S.loginUi ?? '').trim();
     if (!rule || rule.replace(/\s/g, '') === '[]') return [];
     if (rule.startsWith('{') && Number(lenientJSON(rule)?.version) === 2) fail("This source's sign-in form isn't supported yet.");
@@ -2227,6 +2236,9 @@ function signInRows(stored) {
     let rows = js != null ? signInEval(js, stored) : rule;
     if (typeof rows === 'string' || rows instanceof String) rows = lenientJSON(String(rows));
     if (!Array.isArray(rows)) fail("This source's sign-in form couldn't be read.");
+    return signInRowList(rows);
+}
+function signInRowList(rows) {
     return Array.from(rows).filter(r => r && typeof r === 'object').map(r => ({
         name: String(r.name ?? ''), type: String(r.type ?? 'text'), action: r.action == null || r.action === '' ? null : String(r.action),
         chars: Array.isArray(r.chars) ? r.chars.filter(c => c != null).map(String) : [], default: r.default == null ? null : String(r.default),
@@ -2234,9 +2246,13 @@ function signInRows(stored) {
 }
 /// The web page a source with no form signs in on: its `loginUrl` when that is an address.
 function signInPage() {
-    if (String(S.loginUi ?? '').replace(/\s/g, '').replace(/^\[\]$/, '')) return null;
+    const form = S.loginUi;
+    if (Array.isArray(form) ? form.length : form && typeof form === 'object' ? Object.keys(form).length
+        : String(form ?? '').replace(/\s/g, '').replace(/^\[\]$/, '')) return null;
     const page = inlineJS(S.loginUrl) ?? String(S.loginUrl ?? '').trim();
-    return isWebAddress(page) ? absoluteURL(S.bookSourceUrl, page.trim()) : null;
+    if (!isSignInPage(page)) return null;
+    const [address] = splitOptions(page.trim());
+    return absoluteURL(S.bookSourceUrl, address);
 }
 /// Signing out: the login info, the login header, and what signing in on the website kept.
 function signOut() {

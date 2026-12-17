@@ -44,9 +44,20 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         searchable = !(Self.string(object["searchUrl"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         explorable = (object["enabledExplore"] as? Bool ?? true) && !(Self.string(object["exploreUrl"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         disabledByList = (object["enabled"] as? Bool) == false
-        let form = (Self.string(object["loginUi"]) ?? "").filter { !$0.isWhitespace }
+        // loginUi is usually a JSON string, but some sources carry the array (or v2 object) itself (#7323).
+        let form: Bool
+        if let rows = object["loginUi"] as? [Any] { form = !rows.isEmpty }
+        else if let rows = object["loginUi"] as? [String: Any] { form = !rows.isEmpty }
+        else {
+            let text = (Self.string(object["loginUi"]) ?? "").filter { !$0.isWhitespace }
+            form = !(text.isEmpty || text == "[]")
+        }
         let login = (Self.string(object["loginUrl"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        signsIn = !(form.isEmpty || form == "[]") || (login.lowercased().hasPrefix("http") && !login.contains(where: \.isWhitespace))
+        // A sign-in page may be relative to the source ("/login.php", "//host/login") or carry Legado's
+        // ",{options}" suffix; the engine resolves it against bookSourceUrl (#7323).
+        let page = login.components(separatedBy: ",{").first ?? login
+        signsIn = form || (!page.contains(where: \.isWhitespace)
+            && (page.lowercased().hasPrefix("http://") || page.lowercased().hasPrefix("https://") || page.hasPrefix("/")))
         json = String(decoding: data, as: UTF8.self)
         revision = PluginChecksum.sha256(data)
     }

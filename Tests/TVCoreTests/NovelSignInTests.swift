@@ -151,3 +151,22 @@ private func prepareNovelSignInTests() {
     let script = try #require(NovelSource(object: ["bookSourceUrl": "https://script.example", "loginUrl": "function login() { }"]))
     #expect(!script.signsIn)
 }
+
+/// Sources that write the sign-in form as a JSON array itself, or the sign-in page relative to the source,
+/// still get a sign-in entry and a resolved page (#7323).
+@Test func novelSourceSignInRelativePageAndArrayForm() async throws {
+    prepareNovelSignInTests()
+    let host = "relative-\(UUID().uuidString.prefix(8).lowercased()).example"
+    let relative = try #require(NovelSource(object: ["bookSourceUrl": "https://\(host)/books", "loginUrl": "/login.php"]))
+    #expect(relative.signsIn)
+    #expect(try await NovelRuntime.shared.signInForm(relative).web == "https://\(host)/login.php")
+    let options = try #require(NovelSource(object: ["bookSourceUrl": "https://\(host)", "loginUrl": "https://\(host)/login,{\"headers\":{\"Referer\":\"https://\(host)/\"}}"]))
+    #expect(options.signsIn)
+    #expect(try await NovelRuntime.shared.signInForm(options).web == "https://\(host)/login")
+    let form = try #require(NovelSource(object: [
+        "bookSourceUrl": "https://\(host)", "loginUi": [["name": "账号", "type": "text"]],
+        "loginUrl": "function login() { }",
+    ]))
+    #expect(form.signsIn)
+    #expect(try await NovelRuntime.shared.signInForm(form).rows.map(\.name) == ["账号"])
+}
