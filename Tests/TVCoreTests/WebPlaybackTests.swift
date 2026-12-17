@@ -47,3 +47,20 @@ import Testing
         ParseService(name: "mix", type: 4, url: "csp_Mix", headers: ["Referer": "https://jx.example"], flags: ["线路1", "线路2"], click: "parseClick()")
     ])
 }
+
+@Test func jsonParseServicesFollowTheEpisodeFlag() {
+    let qq = ParseService(name: "qq", type: 1, url: "https://qq.example/?url=", headers: [:], flags: ["qq"])
+    let mgtv = ParseService(name: "mgtv", type: 1, url: "https://mgtv.example/?url=", headers: [:], flags: ["mgtv"])
+    let generic = ParseService(name: "generic", type: 1, url: "https://jx.example/?url=", headers: [:])
+    let web = ParseService(name: "web", type: 0, url: "https://web.example/?url=", headers: [:], flags: ["qq"])
+    let loopback = ParseService(name: "loopback", type: 1, url: "http://127.0.0.1:9978/?url=", headers: [:], flags: ["qq"])
+    let parses = [qq, mgtv, generic, web, loopback]
+    // A parser scoped to another line is not sent the page, and neither is the
+    // unflagged one once a parser names this flag — the super-parse rule.
+    #expect(WebPlayback.jsonParsers(parses, flag: "qq") == [qq])
+    #expect(WebPlayback.jsonParsers(parses, flag: "mgtv") == [mgtv])
+    // No parser names the flag (or the episode carries none): all eligible
+    // type 1 parsers stay in, as before.
+    #expect(WebPlayback.jsonParsers(parses, flag: "youku") == [qq, mgtv, generic])
+    #expect(WebPlayback.jsonParsers(parses, flag: "") == [qq, mgtv, generic])
+}
