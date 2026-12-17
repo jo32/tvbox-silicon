@@ -409,6 +409,10 @@ private enum SystemSpeech {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     #if os(iOS)
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    /// The book's cover for Now Playing, by book: what the Lock Screen and the Dynamic Island show while it is read
+    /// (#7212). One book's at a time; nil while it loads or when the book has none.
+    @ObservationIgnored private var cover: (book: String, artwork: MPMediaItemArtwork?)?
+    @ObservationIgnored private var coverTask: Task<Void, Never>?
     #endif
 
     static let voiceKey = "novel.readAloud.voice"
@@ -998,16 +1002,43 @@ private enum SystemSpeech {
         guard !remoteTargets.isEmpty, let reader else { return }
         let chapter = current?.chapter ?? reader.currentChapter
         let center = MPNowPlayingInfoCenter.default()
-        center.nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: reader.title(of: chapter),
             MPMediaItemPropertyArtist: ContentText.display(reader.book.name),
             MPMediaItemPropertyAlbumTitle: voice.title,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyPlaybackRate: phase == .paused ? 0.0 : rate,
         ]
+        if cover?.book == reader.book.id {
+            if let artwork = cover?.artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        } else {
+            loadCover(of: reader.book)
+        }
+        center.nowPlayingInfo = info
         center.playbackState = phase == .paused ? .paused : .playing
         #endif
     }
+
+    #if os(iOS)
+    /// The book's cover, from its source with the headers it asks for, at the size the Lock Screen shows; Now Playing
+    /// is written again once it is in.
+    private func loadCover(of book: NovelBook) {
+        cover = (book.id, nil)
+        coverTask?.cancel()
+        guard let request = book.coverRequest else { return }
+        coverTask = Task { [weak self] in
+            guard let image = await PosterPalette.image(request.url, headers: request.headers, pixels: 600), !Task.isCancelled,
+                  let self, self.cover?.book == book.id else { return }
+            self.cover = (book.id, Self.artwork(UIImage(cgImage: image)))
+            self.updateNowPlaying()
+        }
+    }
+
+    /// MediaPlayer asks for the picture on its own queue: a closure made on the main actor would trap there.
+    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+    #endif
 }
 
 /// The audio engine reading plays through: sentence after sentence, at the chosen speed with the pitch kept.
