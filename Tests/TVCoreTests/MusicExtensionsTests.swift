@@ -69,6 +69,23 @@ private struct FakeLX: MusicExtensionLXBridge {
     }
 }
 
+/// Counts how often it was asked, and hands out a fresh address each time, as a real source would.
+private actor CountingLX: MusicExtensionLXBridge {
+    private(set) var requests = 0
+    private var failNext = false
+
+    func failOnce() { failNext = true }
+
+    func request(event: String, data: JSONValue, options: JSONValue) async throws -> JSONValue {
+        requests += 1
+        if failNext {
+            failNext = false
+            throw TVError.unsupported("no LX source yet")
+        }
+        return .string("https://lx.example/m7-\(requests).flac")
+    }
+}
+
 private func library() throws -> (MusicExtensionLibrary, URL) {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("music-ext-\(UUID().uuidString)")
     let defaults = try #require(UserDefaults(suiteName: "music-ext-\(UUID().uuidString)"))
@@ -170,6 +187,29 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     // A script that is not an extension is refused and not kept.
     await #expect(throws: TVError.self) { try await library.add(script: "function getSongs() {}", origin: nil, runtime: runtime) }
     #expect(library.extensions.count == 1)
+}
+
+/// An LX answer belongs to the one call that asked for it: the same song asked again goes back to the
+/// source, whether the last answer was a failure (a source added since) or an address (since expired).
+@Test func musicExtensionLXAnswersAreNotKeptBetweenCalls() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let lx = CountingLX()
+    let runtime = MusicExtensionRuntime(library: library, lx: lx)
+    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
+    let argument = #"{"songmid":"m7","source":"tx"}"#
+
+    await lx.failOnce()
+    await #expect(throws: TVError.self) { try await runtime.call(item, "getSongInfo", argument, seconds: 10) }
+    #expect(await lx.requests == 1)
+
+    let retried = try await runtime.call(item, "getSongInfo", argument, seconds: 10)
+    #expect(MusicExtensionItems.json(retried)?["urls"]?.array?.first?.string == "https://lx.example/m7-2.flac")
+    #expect(await lx.requests == 2)
+
+    let replayed = try await runtime.call(item, "getSongInfo", argument, seconds: 10)
+    #expect(MusicExtensionItems.json(replayed)?["urls"]?.array?.first?.string == "https://lx.example/m7-3.flac")
+    #expect(await lx.requests == 3)
 }
 
 @Test func extensionLXRequestsNeedAnLXSource() async throws {
