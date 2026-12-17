@@ -318,6 +318,9 @@ import TVCore
         if let entry = shelfBook(book) { shelf.removeAll { $0.id == entry.id } }
         else { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
         saveShelf()
+        // The copies a search found were kept before the book joined the shelf, when saveAlternatives filtered it
+        // out; now that it is on the shelf, write them so Change Source survives a relaunch (#4600).
+        saveAlternatives()
     }
     func remove(_ entry: NovelLibrary.ShelfBook) {
         shelf.removeAll { $0.id == entry.id }
@@ -338,6 +341,7 @@ import TVCore
                 deferDiskWrite: Bool = false) {
         // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
         guard Incognito.remembers else { return }
+        let joining = shelfBook(book) == nil
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
@@ -351,6 +355,7 @@ import TVCore
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
+        if joining { saveAlternatives() }
     }
 
     /// A fresh table of contents says how many chapters there are: keep the shelf's "x of y" current (#2742),
