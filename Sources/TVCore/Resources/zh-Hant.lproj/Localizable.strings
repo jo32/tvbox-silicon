@@ -4306,6 +4306,14 @@
 "No Libraries" = "沒有媒體庫";
 "This account sees no libraries on the server." = "這個帳號在伺服器上看不到任何媒體庫。";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "刪除（%lld）";
+"Delete the selected item?" = "刪除所選的這一項？";
+"Delete %lld selected items?" = "刪除所選的 %lld 項？";
+"Frees %@ on this device." = "將釋放本機 %@ 空間。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "將釋放本機 %@ 空間。這些劇正在快取的劇集也會一併取消。";
+"Show Caching List" = "展開快取列表";
+"Hide Caching List" = "收合快取列表";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "搜尋收藏";
 "No Favorites in This Folder" = "這個收藏夾還是空的";

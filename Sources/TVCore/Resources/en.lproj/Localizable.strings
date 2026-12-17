@@ -4306,6 +4306,14 @@
 "No Libraries" = "No Libraries";
 "This account sees no libraries on the server." = "This account sees no libraries on the server.";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "Delete (%lld)";
+"Delete the selected item?" = "Delete the selected item?";
+"Delete %lld selected items?" = "Delete %lld selected items?";
+"Frees %@ on this device." = "Frees %@ on this device.";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "Frees %@ on this device. Their episodes still caching are cancelled too.";
+"Show Caching List" = "Show Caching List";
+"Hide Caching List" = "Hide Caching List";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "Search Favorites";
 "No Favorites in This Folder" = "No Favorites in This Folder";

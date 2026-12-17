@@ -4306,6 +4306,14 @@
 "No Libraries" = "没有媒体库";
 "This account sees no libraries on the server." = "这个账号在服务器上看不到任何媒体库。";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "删除（%lld）";
+"Delete the selected item?" = "删除所选的这一项？";
+"Delete %lld selected items?" = "删除所选的 %lld 项？";
+"Frees %@ on this device." = "将释放本机 %@ 空间。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "将释放本机 %@ 空间。这些剧正在缓存的剧集也会一并取消。";
+"Show Caching List" = "展开缓存列表";
+"Hide Caching List" = "收起缓存列表";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "搜索收藏";
 "No Favorites in This Folder" = "这个收藏夹还是空的";
