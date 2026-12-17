@@ -123,7 +123,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         }
         let matches = albums.filter { album in
             guard let title = album["title"] as? String,
-                  CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) == CatalogDanmakuMatcher.normalized(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)) else { return false }
+                  CatalogDanmakuMatcher.sameWork(HTMLText.plain(title), context.videoName) else { return false }
             let year = (album["year"] as? [String: Any])?["value"] as? String ?? album["superscript"] as? String
             return context.year == nil || year == context.year
         }
@@ -167,7 +167,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         var seen = Set<String>()
         let matches = items.filter { item in
             guard let info = item["videoInfo"] as? [String: Any], let title = info["title"] as? String,
-                  CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) == CatalogDanmakuMatcher.normalized(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)),
+                  CatalogDanmakuMatcher.sameWork(HTMLText.plain(title), context.videoName),
                   (info["playFlag"] as? Int) != 2, let id = (item["doc"] as? [String: Any])?["id"] as? String,
                   id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil else { return false }
             let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String

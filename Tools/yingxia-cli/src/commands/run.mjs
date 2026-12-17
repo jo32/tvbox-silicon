@@ -16,7 +16,7 @@ Methods:
   play <episode id> [flag]     resolve an episode to a playable address
 
 A Venera comic source (class X extends ComicSource) answers init, explore [index] [page], category <name> [param],
-info <comic id>, ep <comic id> <ep id>, settings, or call <path> [json argument ...].
+search <keyword>, info <comic id>, ep <comic id> <ep id>, settings, or call <path> [json argument ...].
 
 Options:
   --device mac|iphone|tv       which app's runtimes answer (default mac)
@@ -40,10 +40,7 @@ export default async function run(argv) {
     const { options, positional } = parse(argv, { boolean: ['raw', 'verbose', 'exact'], value: ['device', 'api', 'ext', 'timeout', 'simulator', 'sandbox', 'filters'], alias: { v: 'verbose' } });
     const timeout = callTimeout(options);
     const [input, ...rest] = positional;
-    let siteName, method, args;
-    const at = rest.findIndex(word => METHODS.includes(word));
-    if (at < 0) { siteName = rest[0]; method = 'home'; args = []; }
-    else { siteName = rest.slice(0, at).join(' ') || undefined; method = rest[at]; args = rest.slice(at + 1); }
+    const { siteName, method, args } = splitRun(rest);
     const sub = await openSubscription(input, { api: options.api, ext: options.ext });
     const site = findSite(sub.config, siteName);
     if (!site) {
@@ -73,26 +70,63 @@ export default async function run(argv) {
     } finally { caller.close(); }
 }
 
+// The words after the subscription: an optional site, then a method and its arguments.
+// No method word at all keeps the old shorthand (`run demo.js`, `run tvbox.json demo`
+// both mean home), but a second word that is not a method is a mistyped method, not a
+// home call: `run tvbox.json demo hom` used to run home and exit green.
+export function splitRun(rest) {
+    const at = rest.findIndex(word => METHODS.includes(word));
+    if (at < 0) {
+        if (rest.length > 1)
+            throw new Error(`unknown method ${rest[1]}; methods: ${METHODS.join(', ')} (yingxia run --help)`);
+        return { siteName: rest[0], method: 'home', args: [] };
+    }
+    return { siteName: rest.slice(0, at).join(' ') || undefined, method: rest[at], args: rest.slice(at + 1) };
+}
+
+// Extra arguments are never silently dropped: `run demo.js home extra` and
+// `run tvbox.json demo detail 123 456` used to ignore the tail and exit green,
+// so a mistyped command could look like a successful call.
+function noExtra(method, args, max) {
+    if (args.length > max)
+        throw new Error(`${method} takes ${max === 0 ? 'no arguments' : `at most ${max} argument${max === 1 ? '' : 's'}`}: unexpected extra argument: ${args[max]} (yingxia run --help)`);
+}
+
 export function paramsFor(method, args, options = {}) {
     switch (method) {
-        case 'home': return {};
+        case 'home': noExtra(method, args, 0); return {};
         case 'category': {
             if (!args[0]) throw new Error('category needs a type_id (see `home`)');
+            noExtra(method, args, 2);
             const params = { t: args[0], pg: args[1] ?? '1', ac: 'detail' };
             if (options.filters) params.filters = options.filters;
             return params;
         }
-        case 'detail': if (!args[0]) throw new Error('detail needs a vod_id'); return { ac: 'detail', ids: args[0] };
-        case 'search': if (!args[0]) throw new Error('search needs a keyword'); return { wd: args[0], pg: args[1] ?? '1', quick: 'false' };
-        case 'play': if (!args[0]) throw new Error('play needs an episode id (from detail)'); return { play: args[0], flag: args[1] ?? '' };
+        case 'detail':
+            if (!args[0]) throw new Error('detail needs a vod_id');
+            noExtra(method, args, 1);
+            return { ac: 'detail', ids: args[0] };
+        case 'search':
+            if (!args[0]) throw new Error('search needs a keyword');
+            noExtra(method, args, 2);
+            return { wd: args[0], pg: args[1] ?? '1', quick: 'false' };
+        case 'play':
+            if (!args[0]) throw new Error('play needs an episode id (from detail)');
+            noExtra(method, args, 2);
+            return { play: args[0], flag: args[1] ?? '' };
     }
     throw new Error(`unknown method ${method}`);
 }
 
-function comicParams(method, args) {
+export function comicParams(method, args) {
     if (method === 'call') {
         if (!args[0]) throw new Error('call needs a Venera path, e.g. yingxia run my.js call comic.loadInfo c1');
         return { method: 'call', sourcePath: args[0], args: args.slice(1).map(value => { try { return JSON.parse(value); } catch { return value; } }) };
+    }
+    const arity = { init: [0, 0], explore: [0, 2], category: [1, 2], info: [1, 1], ep: [2, 2], settings: [0, 0] }[method];
+    if (arity) {
+        if (args.length < arity[0]) throw new Error(`${method} needs ${arity[0]} argument${arity[0] === 1 ? '' : 's'} (yingxia run --help)`);
+        noExtra(method, args, arity[1]);
     }
     return { method, args };
 }

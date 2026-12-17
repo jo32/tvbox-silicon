@@ -1,6 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSite } from '../src/pipeline.mjs';
+import { checkSite, playHeaders } from '../src/pipeline.mjs';
+
+test('playHeaders only merges a real header object, never a JSON string/number/array/null', () => {
+    const site = { header: { 'X-Base': '1' } };
+    // A JSON string literal used to be spread into "0":"s","1":"o"… — bogus headers a server may reject.
+    for (const malformed of ['"sometext"', '123', 'null', '[]', ['a', 'b']]) {
+        assert.deepEqual(playHeaders(site, { header: malformed }), { 'X-Base': '1' });
+    }
+    // Valid header sets, from an object or a JSON string, still merge over the site's headers.
+    assert.deepEqual(playHeaders(site, { header: { Referer: 'http://y' } }), { 'X-Base': '1', Referer: 'http://y' });
+    assert.deepEqual(playHeaders(site, { header: '{"Referer":"http://x"}' }), { 'X-Base': '1', Referer: 'http://x' });
+    assert.deepEqual(playHeaders(site, { header: 'not json', UA: 'MyUA' }), { 'X-Base': '1', 'User-Agent': 'MyUA' });
+});
 
 test('sniff-type checks probe the target page for a media link (#4922)', async () => {
     const { createServer } = await import('node:http');

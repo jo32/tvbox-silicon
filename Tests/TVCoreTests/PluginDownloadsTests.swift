@@ -314,6 +314,20 @@ private final class TransferSamples: @unchecked Sendable {
     #expect(!FileManager.default.fileExists(atPath: old.path))
 }
 
+/// Clearing the plugin cache also takes the downloaded JavaScript modules: a source updated at the same address
+/// otherwise kept serving its stored copy (fresh for five minutes, then standing in for any failed download), and
+/// its running session kept the old code until the app was killed.
+@Test func scriptModuleCacheClearRemovesStoredModules() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = ScriptModuleCache.file(for: "https://example.com/spider.js", in: folder)
+    ScriptModuleCache.save("// spider", to: file)
+    #expect(ScriptModuleCache.fallback(file) == "// spider")
+    ScriptModuleCache.clear(folder)
+    #expect(ScriptModuleCache.fallback(file) == nil)
+    #expect(!FileManager.default.fileExists(atPath: folder.path))
+}
+
 /// Settings › Local Cache › Plugin Cache (#4721, #4890): the stored packages are measured and cleared, and a package
 /// cleared from disk comes down again on the next launch's request.
 @Test func pluginCacheClearsStoredPackagesAndTheyComeBack() async throws {

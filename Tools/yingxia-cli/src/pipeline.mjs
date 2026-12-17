@@ -9,10 +9,15 @@ import { stageOf } from './session.mjs';
 const MAX_LINES = 3;
 const num = value => { const n = parseInt(value || 0, 10); return Number.isNaN(n) ? 1 : n; };
 
+// Only a plain object of name→value pairs is a header set. JSON.parse can also yield a string, number,
+// array or null: Object.assign would spread a string into "0":"s","1":"o"… (bogus headers that can trip a
+// server's WAF) or silently ignore null. Keep those malformed answers from becoming request headers.
+const headerObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+
 export function playHeaders(site, played) {
     const headers = { ...(site.header && typeof site.header === 'object' ? site.header : {}) };
-    if (played.header && typeof played.header === 'object') Object.assign(headers, played.header);
-    if (typeof played.header === 'string') { try { Object.assign(headers, JSON.parse(played.header)); } catch { } }
+    Object.assign(headers, headerObject(played.header) ?? {});
+    if (typeof played.header === 'string') { try { Object.assign(headers, headerObject(JSON.parse(played.header)) ?? {}); } catch { } }
     if (played.UA || played.ua) headers['User-Agent'] = played.UA || played.ua;
     return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, String(v)]));
 }
