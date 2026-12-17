@@ -4332,3 +4332,4 @@
 "Song Cache Size" = "曲のキャッシュサイズ";
 "Song Cache Size: %@" = "曲のキャッシュサイズ：%@";
 "Clear Song Cache" = "曲のキャッシュを消去";
+"Sort by Quality" = "画質順に並べる";

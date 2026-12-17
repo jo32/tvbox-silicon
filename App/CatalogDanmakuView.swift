@@ -58,7 +58,9 @@ import UniformTypeIdentifiers
         let automatic: Bool
         let dmkuServer: String
         let officialLookup: Bool
-        var overridesSource: Bool { DanmakuService.isCustomServer(server) || preferredSource != .automatic }
+        /// A platform chosen in Settings replaces the source's own comments. A server added by hand no longer does: the
+        /// source's own feed is asked first and the servers only when it has none (#4044).
+        var overridesSource: Bool { preferredSource != .automatic }
         static func load() -> Self {
             let defaults = UserDefaults.standard
             return Self(servers: DanmakuService.servers(), preferredSource: DanmakuService.preferredSource(),
@@ -144,11 +146,29 @@ import UniformTypeIdentifiers
         return rendered
     }
 
-    func startAutomatic(_ context: PlaybackHistoryContext?, usesSourceComments: Bool = false, allowsAutomatic: Bool = true) {
+    /// What the video page's TMDB match says about the title (`DanmakuQuery.Hint`), read as matching starts.
+    @ObservationIgnored private var hint: (@Sendable () async -> DanmakuQuery.Hint?)?
+    /// The last one read: a show's next episode asks with it too (`prefetch`).
+    @ObservationIgnored private var lastHint: DanmakuQuery.Hint?
+
+    /// The names automatic matching asks for (`DanmakuQuery`), with the file's name for a server's match. A show
+    /// picked by hand under its names as they were (before they were read) keeps them, so the pick is still followed.
+    nonisolated static func matching(_ context: PlaybackHistoryContext, hint: DanmakuQuery.Hint?, chain: DanmakuChain) -> (context: PlaybackHistoryContext, lookup: DanmakuResolver.Lookup) {
+        let query = DanmakuQuery(context, hint: hint)
+        let asked = query.context(context)
+        // A drive's folder may name no work ("Season 1"): then only the file's name is matched.
+        let lookup = DanmakuResolver.Lookup(fileName: query.fileName, searchesTitle: context.sourceKey != CloudFiles.sourceKey || query.hasTitle)
+        if asked != context, chain.hasPick(for: context), !chain.hasPick(for: asked) { return (context, lookup) }
+        return (asked, lookup)
+    }
+
+    func startAutomatic(_ context: PlaybackHistoryContext?, usesSourceComments: Bool = false, allowsAutomatic: Bool = true,
+                        hint: (@Sendable () async -> DanmakuQuery.Hint?)? = nil) {
         cancelAutomatic()
         automaticContext = context
         self.usesSourceComments = usesSourceComments
         self.allowsAutomatic = allowsAutomatic
+        self.hint = hint
         // Resolve using preferences now, including when an episode starts after Settings was changed.
         let settings = Preferences.load()
         preferences = settings
@@ -159,13 +179,23 @@ import UniformTypeIdentifiers
         // picked had comments (#963).
         let searches = automatic && (!usesSourceComments || settings.overridesSource)
         let chain = settings.chain()
-        guard searches || chain.hasPick(for: context) else { return }
+        let known = Self.matching(context, hint: lastHint, chain: chain).context
+        guard searches || chain.hasPick(for: context) || chain.hasPick(for: known) else { return }
         currentResolver = nil
         let active = generation
         automaticState = "searching"
         automaticTask = Task { [weak self] in
             do {
-                let result = try await chain.resolve(context, first: settings.overridesSource ? nil : CatPawDanmaku.comments, savedOnly: !searches)
+                let hinted = await hint?()
+                try Task.checkCancellation()
+                let (asked, lookup) = Self.matching(context, hint: hinted, chain: chain)
+                // A hand pick from here on is kept under the names asked for, so the next episode follows it.
+                if let self {
+                    guard self.generation == active else { return }
+                    self.automaticContext = asked; self.lastHint = hinted
+                } else { return }
+                let result = try await chain.resolve(asked, first: settings.overridesSource ? nil : CatPawDanmaku.comments,
+                                                     savedOnly: !searches, lookup: lookup)
                 try Task.checkCancellation()
                 guard let self, self.generation == active, self.enabled, self.automatic || !searches, Preferences.load() == settings else { return }
                 self.comments = result.comments
@@ -183,7 +213,7 @@ import UniformTypeIdentifiers
     }
 
     private func resumeAutomatic() {
-        startAutomatic(automaticContext, usesSourceComments: usesSourceComments, allowsAutomatic: allowsAutomatic)
+        startAutomatic(automaticContext, usesSourceComments: usesSourceComments, allowsAutomatic: allowsAutomatic, hint: hint)
     }
     private func cancelAutomatic() {
         generation = UUID(); automaticTask?.cancel(); automaticTask = nil; prefetchTask?.cancel(); prefetchTask = nil; automaticState = "idle"
@@ -201,7 +231,9 @@ import UniformTypeIdentifiers
             guard !Task.isCancelled, self?.generation == active, self?.comments.isEmpty == false else { return }
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, self?.generation == active, Preferences.load() == settings else { return }
-            _ = try? await chain.resolve(context, ticket: ticket, first: settings.overridesSource ? nil : CatPawDanmaku.comments)
+            // The hint the episode playing read, once its matching is done.
+            let (asked, lookup) = Self.matching(context, hint: self?.lastHint, chain: chain)
+            _ = try? await chain.resolve(asked, ticket: ticket, first: settings.overridesSource ? nil : CatPawDanmaku.comments, lookup: lookup)
         }
     }
 

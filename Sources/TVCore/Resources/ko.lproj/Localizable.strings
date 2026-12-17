@@ -4332,3 +4332,4 @@
 "Song Cache Size" = "노래 캐시 크기";
 "Song Cache Size: %@" = "노래 캐시 크기: %@";
 "Clear Song Cache" = "노래 캐시 지우기";
+"Sort by Quality" = "화질순 정렬";
