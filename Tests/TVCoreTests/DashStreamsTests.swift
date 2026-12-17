@@ -136,6 +136,34 @@ struct DashStreamsTests {
         #expect(ranges == ["HLG", "PQ", "SDR"])
     }
 
+    /// The highest-bandwidth audio's index failing used to leave the stream with no audio group at
+    /// all, even when a lower rendition was reachable. It falls back in descending order.
+    @Test func unreachableBestAudioFallsBackToTheNextRendition() async throws {
+        let fixture = HDRFixture()
+        let head = fixture.initialization(fixture.colr(1))
+        let file = head + fixture.sidx
+        DashFileProtocol.files = ["/video.m4s": file, "/audio-low.m4s": file]
+        func item(_ id: Int, _ codecs: String, _ bandwidth: Int, _ path: String, video: Bool = false) -> JSONValue {
+            var fields: [String: JSONValue] = ["id": .number(Double(id)), "codecs": .string(codecs), "bandwidth": .number(Double(bandwidth)),
+                                               "urls": .array([.string("https://dash.example\(path)")]),
+                                               "initialization": .string("0-\(head.count - 1)"),
+                                               "indexRange": .string("\(head.count)-\(file.count - 1)")]
+            if video { fields["width"] = .number(1920); fields["height"] = .number(1080) }
+            return .object(fields)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DashFileProtocol.self]
+        let master = try #require(try await DashStreams.stream(
+            ["video": .array([item(80, "avc1.640032", 5_000_000, "/video.m4s", video: true)]),
+             "audio": .array([item(30280, "mp4a.40.2", 192_000, "/audio-missing.m4s"),
+                              item(30232, "mp4a.40.5", 64_000, "/audio-low.m4s")])],
+            headers: [:], danmaku: nil, session: URLSession(configuration: configuration)))
+        let text = try #require(PlaylistStore.shared.playlist(master.deletingLastPathComponent().appendingPathComponent("master.m3u8")))
+        #expect(text.contains("TYPE=AUDIO"))
+        #expect(text.contains("mp4a.40.5") && !text.contains("mp4a.40.2"))
+        #expect(PlaylistStore.shared.sources(master).first?.audio.map(\.path) == ["/audio-low.m4s"])
+    }
+
     @Test func representationsReadThePlayResultAndKeepOneCodecPerQuality() throws {
         func stream(_ quality: Int, _ codecs: String, range: String = "SDR") -> Representation? {
             Representation(["id": .number(Double(quality)), "label": .string("Q\(quality)"), "codecs": .string(codecs), "width": .number(1920), "height": .number(1080),

@@ -116,12 +116,16 @@ import Testing
     let bundle = "com.jo32.yingxia.ios"
     for path in ["/Library/Caches/YingxiaMedia-v1/ab/cd.bin", "/Library/Caches/com.tvbox.yingxia/MangaImages/0f3a",
                  "/Library/Caches/\(bundle)/Cache.db", "/Library/Caches/\(bundle)/Cache.db-wal",
-                 "/Library/Caches/\(bundle)/fsCachedData/1A2B"] {
+                 "/Library/Caches/\(bundle)/fsCachedData/1A2B",
+                 "/tmp/rescue-123-550E8400-E29B-41D4-A716-446655440000.bin",
+                 "/tmp/rescue-550E8400-E29B-41D4-A716-446655440000.bin"] {
         #expect(LocalCacheFiles.clears(home + path, bundleID: bundle), "\(path)")
     }
     for path in ["/Library/Caches/\(bundle)/WebKit/NetworkCache/x", "/Library/Caches/com.tvbox.yingxia/LXSources/a.js",
                  "/Library/Caches/com.tvbox.yingxia/EmbeddedPlugins/k/profile/files/mybd_cookie", "/Library/Caches/Downloads/x.mp4",
-                 "/Library/Caches/Snapshots/s.ktx", "/tmp/relay-123-abc.mp4", "/Library/Application Support/YingxiaMedia-v1/x"] {
+                 "/Library/Caches/Snapshots/s.ktx", "/tmp/relay-123-abc.mp4", "/Library/Application Support/YingxiaMedia-v1/x",
+                 "/tmp/rescue-notes.bin", "/tmp/rescue-0-550E8400-E29B-41D4-A716-446655440000.bin",
+                 "/Library/Caches/rescue-123-550E8400-E29B-41D4-A716-446655440000.bin"] {
         #expect(!LocalCacheFiles.clears(home + path, bundleID: bundle), "\(path)")
     }
     #expect(!LocalCacheFiles.clears(home + "/Library/Caches/\(bundle)/Cache.db", bundleID: nil))

@@ -832,7 +832,8 @@ public struct CatalogClient: Sendable {
     /// `parser + page`, type 1 asks that JSON service, type 2 and 3 fail, and type 4 races
     /// every type 0 and type 1 parser. A flag list on a parser limits that type to the
     /// parsers that contain the episode flag; if none contain it, that type uses them all.
-    /// Any other page runs the HTML and JSON fast path first, then sniffs the page.
+    /// Any other page runs the HTML and JSON fast path first (its JSON parsers under the
+    /// same flag rule), then sniffs the page.
     /// The 15 second clock belongs to the sniffer, not to this function.
     ///
     /// A client sniffer wins. Otherwise the process-wide `WebSniff.current` is used.
@@ -896,7 +897,7 @@ public struct CatalogClient: Sendable {
                 throw Self.webDetectionError
             }
         }
-        if let found = await WebPlayback.resolve(page: choice.address, headers: plan.headers, parses: parses, http: http) {
+        if let found = await WebPlayback.resolve(page: choice.address, headers: plan.headers, parses: parses, flag: plan.group, http: http) {
             return Channel(name: choice.name, group: plan.group, url: found.url, headers: found.headers)
         }
         return try await sniff(plan, choice: choice, target: choice.address, headers: plan.headers, click: plan.click)

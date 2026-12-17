@@ -14,6 +14,26 @@ struct LiveRepairTests {
         #expect(LiveRepair.asset(for: url) == nil && LiveRepair.asset(for: address) != nil)
     }
 
+    /// Rooms sharing one CDN host each keep their own headers: opening the second room must not
+    /// overwrite the first room's Referer/Cookie, and a master's variants inherit its headers.
+    @Test func headersBelongToThePlaylistNotTheHost() throws {
+        let roomA = URL(string: "https://edge.example.com/live/room-a.m3u8?token=a")!
+        let roomB = URL(string: "https://edge.example.com/live/room-b.m3u8?token=b")!
+        let addressA = LiveRepair.address(roomA, headers: ["Referer": "https://a.example/", "Cookie": "a=1"])
+        _ = LiveRepair.address(roomB, headers: ["Referer": "https://b.example/", "Cookie": "b=2"])
+        // By the loader address and by the server address alike.
+        #expect(LiveRepair.headers(for: addressA) == ["Referer": "https://a.example/", "Cookie": "a=1"])
+        #expect(LiveRepair.headers(for: roomA) == ["Referer": "https://a.example/", "Cookie": "a=1"])
+        #expect(LiveRepair.headers(for: roomB) == ["Referer": "https://b.example/", "Cookie": "b=2"])
+        // Same path, different signed query: a different playlist.
+        #expect(LiveRepair.headers(for: URL(string: "https://edge.example.com/live/room-a.m3u8?token=other")!).isEmpty)
+        // A variant named by room A's master is fetched with room A's headers.
+        let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8?token=v\n"
+        let lines = LiveRepair.rewrite(master, origin: roomA, headers: LiveRepair.headers(for: roomA)).components(separatedBy: "\n")
+        let variant = try #require(lines.first { $0.hasPrefix(LiveRepair.scheme) }.flatMap(URL.init(string:)))
+        #expect(LiveRepair.headers(for: variant) == ["Referer": "https://a.example/", "Cookie": "a=1"])
+    }
+
     @Test func masterSendsVariantsBackThroughTheLoader() {
         let master = "#EXTM3U\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=2560000\nhttps://edge.example.com/openhls/live/100r_2000.m3u8?sid=2&sub_m3u8=true\n"
         let lines = LiveRepair.rewrite(master, origin: origin).components(separatedBy: "\n")
@@ -70,5 +90,20 @@ struct LiveRepairTests {
         // A finished playlist and a master are left alone.
         let ended = playlist(6, ["n=6&sig=z"]) + "\n#EXT-X-ENDLIST"
         #expect(LiveRepair.steady(ended, playlist: key) == ended)
+    }
+
+    /// A live playlist with no MEDIA-SEQUENCE: counting from 0 on every reload would force each
+    /// new window's segments back to the first window's addresses, freezing playback once that
+    /// window had played. It is handed over as written, reload after reload.
+    @Test func aPlaylistWithoutASequenceIsLeftAsWritten() {
+        func window(_ names: [String]) -> String {
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n" + names.map { "#EXTINF:2.0,\nhttps://relay.example.com/segment?\($0)" }.joined(separator: "\n")
+        }
+        let key = "steady-noseq-\(UUID().uuidString)"
+        #expect(LiveRepair.steady(window(["n=0", "n=1"]), playlist: key) == window(["n=0", "n=1"]))
+        #expect(LiveRepair.steady(window(["n=2", "n=3"]), playlist: key) == window(["n=2", "n=3"]))
+        // An unreadable sequence is no sequence.
+        let garbled = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:soon\n#EXTINF:2.0,\nhttps://relay.example.com/segment?n=4"
+        #expect(LiveRepair.steady(garbled, playlist: key) == garbled)
     }
 }

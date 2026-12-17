@@ -4,7 +4,8 @@ import Foundation
 ///
 /// A pick is remembered three ways: for the title it was made in, for the source the title plays from (#6818), and as
 /// the last one anywhere. A new episode takes the title's, a new title from the same source takes the source's, and
-/// any other video the last one. Off belongs only to the title where it was picked.
+/// any other video the last one. Off belongs only to the title where it was picked, except the secondary
+/// subtitle's, which is forgotten everywhere (#7296).
 public struct SubtitleChoice: Equatable, Sendable, Codable {
     /// The title it was picked for (`Channel.skipScope`).
     public var scope: String
@@ -60,8 +61,9 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     private static func sourceKey(_ source: String, key: String) -> String { key + ".source." + source }
 
     /// The title's own pick, else the last one from its source (#6818), else the last language anywhere. Off belongs
-    /// only to the title where it was picked. `key` is the slot's record: the main subtitle's, or the secondary's
-    /// (`secondaryKey`), kept apart so picking one never overwrites the other (#4168).
+    /// only to the title where it was picked — except the secondary's: turning it off forgets the source's and the
+    /// last records too, so the next title does not turn it back on (#7296). `key` is the slot's record: the main
+    /// subtitle's, or the secondary's (`secondaryKey`), kept apart so picking one never overwrites the other (#4168).
     public static func preference(for scope: String?, source: String? = nil, key: String? = nil,
                                   in defaults: UserDefaults = .standard) -> Preference? {
         let key = key ?? Self.key
@@ -84,7 +86,13 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
         if let choice, choice.language != nil, let source, !source.isEmpty {
             defaults.set(try? JSONEncoder().encode(choice), forKey: sourceKey(source, key: key))
         }
-        if choice?.language != nil || scope == nil { save(choice, key: key, in: defaults) }
+        // The secondary subtitle is off unless picked, so turning it off is the lasting choice: forget the
+        // source's and the last records, or the next title turns it back on (#7296). The main subtitle's Off
+        // stays with its title (#6818).
+        if choice == nil, key == secondaryKey {
+            if let source, !source.isEmpty { defaults.removeObject(forKey: sourceKey(source, key: key)) }
+            save(nil, key: key, in: defaults)
+        } else if choice?.language != nil || scope == nil { save(choice, key: key, in: defaults) }
     }
 
     /// A subtitle file picked in the player (#6818): its language becomes the source's and the last one, so the next
