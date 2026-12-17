@@ -1112,6 +1112,10 @@ struct FormSettingsView: View {
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    #if os(macOS)
+    /// Hold ⌘Q to Quit (#6078): off unless turned on.
+    @AppStorage(MacHoldToQuit.key) private var holdsToQuit = false
+    #endif
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
@@ -1336,6 +1340,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
+                #if os(macOS)
+                // As Chrome's Warn Before Quitting: a stray ⌘Q doesn't close the app (#6078).
+                Toggle(isOn: $holdsToQuit) {
+                    FormLabel(symbol: "power", tint: .red, title: L10n.text("Hold ⌘Q to Quit"),
+                              subtitle: L10n.text("A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.holdToQuit")
+                #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows

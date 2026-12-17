@@ -1,19 +1,35 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
 import AVFoundation
 import MediaPlayer
 import TVCore
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
+#if os(iOS)
 extension Store {
     /// The one store, which the Lock Screen controls reach outside any view.
     static let shared = Store()
 }
+#endif
 
 /// The song playing, and its controls, on the Lock Screen, in Control Center, on headphones and
-/// in the car's own Now Playing screen. Music holds the system's Now Playing
+/// in the car's own Now Playing screen; on the Mac in Control Centre's Now Playing and on the keyboard's
+/// play/pause, next and previous keys (#5412, #6115). Music holds the system's Now Playing
 /// while it has a song and no video plays; the video player uses it otherwise.
 @MainActor final class MusicRemoteControl {
+    #if os(iOS)
     static let shared = MusicRemoteControl(store: .shared)
+    #else
+    /// The Mac's, made for the app's store when its window first shows (`install`).
+    private(set) static var shared: MusicRemoteControl?
+    static func install(_ store: Store) {
+        guard shared == nil else { return }
+        shared = MusicRemoteControl(store: store)
+    }
+    #endif
 
     private let store: Store
     private var active = false
@@ -36,16 +52,23 @@ extension Store {
     private var written: State?
     private var writtenArtwork: ObjectIdentifier?
     private var routeObserver: NSObjectProtocol?
+    #if os(iOS)
     private var isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    #else
+    /// No car on the Mac.
+    private let isCar = false
+    #endif
 
     private init(store: Store) {
         self.store = store
+        #if os(iOS)
         routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 let isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
                 if self?.isCar != isCar { self?.isCar = isCar; self?.update() }
             }
         }
+        #endif
         update()
         observe()
     }
@@ -101,6 +124,7 @@ extension Store {
         guard UserDefaults.standard.string(forKey: Self.lyricModeKey) == "scrolling" else { return text }
          // Slice by measured font width against the width budget.
         guard isCar else { return text }
+        #if os(iOS)
         let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         let budget = Self.carTitleWidth
         let characters = Array(text)
@@ -127,6 +151,9 @@ extension Store {
         let hold = 0.15
         let t = min(max((ratio - hold) / (1 - 2 * hold), 0), 1)
         return slice(from: min(Int(t * Double(maxOffset + 1)), maxOffset))
+        #else
+        return text
+        #endif
     }
 
     private func observe() {
@@ -142,8 +169,17 @@ extension Store {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
                 targets = []
-                center.nowPlayingInfo = nil; written = nil; writtenArtwork = nil
-                center.playbackState = .stopped
+                written = nil; writtenArtwork = nil
+                #if os(macOS)
+                // A video that just opened has written its own (`MacNowPlaying`): leave it.
+                let videoHolds = store.playing != nil
+                #else
+                let videoHolds = false
+                #endif
+                if !videoHolds {
+                    center.nowPlayingInfo = nil
+                    center.playbackState = .stopped
+                }
                 // Clear the like button too: its target is gone, and leaving `isActive` set would show a
                 // filled heart for a song that is no longer in Now Playing, e.g. while a video holds it.
                 let commands = MPRemoteCommandCenter.shared()
@@ -222,15 +258,26 @@ extension Store {
             var image = await PosterPalette.image(large, pixels: side)
             if image == nil, large != url, !Task.isCancelled { image = await PosterPalette.image(url, pixels: side) }
             guard let bitmap = image, !Task.isCancelled, let self, self.artworkURL == url else { return }
+            #if os(iOS)
             self.artwork = Self.artwork(UIImage(cgImage: bitmap))
+            #else
+            self.artwork = Self.artwork(NSImage(cgImage: bitmap, size: NSSize(width: bitmap.width, height: bitmap.height)))
+            #endif
             self.update()
         }
     }
 
     /// MediaPlayer asks for the image on its own queue: a closure made on the main actor would
     /// trap there, checking it runs on the main thread.
-    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
-        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    #if os(iOS)
+    private typealias Picture = UIImage
+    #else
+    private typealias Picture = NSImage
+    #endif
+    private nonisolated static func artwork(_ image: Picture) -> MPMediaItemArtwork {
+        // Never changed once made, so MediaPlayer's queue may read it.
+        nonisolated(unsafe) let image = image
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     private func addTargets() {

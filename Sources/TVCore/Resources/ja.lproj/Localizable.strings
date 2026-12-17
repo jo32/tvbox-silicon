@@ -4350,6 +4350,12 @@
 "What would you like to add?" = "追加したい内容を入力してください";
 "Added to issue #%lld." = "#%lld に追加しました。";
 "Add Pictures" = "画像を追加";
+"Next Song" = "次の曲";
+"Previous Song" = "前の曲";
+"Go to Current Song" = "再生中の曲へ移動";
+"Quit %@" = "%@を終了";
+"Hold ⌘Q to Quit" = "⌘Q を長押しして終了";
+"A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "⌘Q を軽く押すと長押しするよう表示され、しばらく押し続けると終了します。メニューバーの「終了」ではすぐに終了します。";
 
 /* Show Network Speed, Hide Video Info After (#2261, #3035) */
 "Show Network Speed" = "ネットワーク速度を表示";

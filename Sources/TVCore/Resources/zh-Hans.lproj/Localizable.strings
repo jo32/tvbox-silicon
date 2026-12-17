@@ -4350,6 +4350,12 @@
 "What would you like to add?" = "还想补充什么？";
 "Added to issue #%lld." = "已补充到 #%lld。";
 "Add Pictures" = "添加图片";
+"Next Song" = "下一首";
+"Previous Song" = "上一首";
+"Go to Current Song" = "前往当前歌曲";
+"Quit %@" = "退出%@";
+"Hold ⌘Q to Quit" = "按住 ⌘Q 退出";
+"A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "轻按 ⌘Q 只会提示按住，按住片刻才会退出。在菜单栏选择“退出”会立即退出。";
 
 /* Show Network Speed, Hide Video Info After (#2261, #3035) */
 "Show Network Speed" = "显示网速";

@@ -4350,6 +4350,12 @@
 "What would you like to add?" = "What would you like to add?";
 "Added to issue #%lld." = "Added to issue #%lld.";
 "Add Pictures" = "Add Pictures";
+"Next Song" = "Next Song";
+"Previous Song" = "Previous Song";
+"Go to Current Song" = "Go to Current Song";
+"Quit %@" = "Quit %@";
+"Hold ⌘Q to Quit" = "Hold ⌘Q to Quit";
+"A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once.";
 
 /* Show Network Speed, Hide Video Info After (#2261, #3035) */
 "Show Network Speed" = "Show Network Speed";
