@@ -400,10 +400,10 @@ final class MPVPlayback {
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySubtitleStyle() }
         }
-        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] layer, _ in
-            let fills = layer.videoGravity == .resizeAspectFill
-            Task { @MainActor in self?.aether?.setFills(fills) }
+        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyAetherGravity() }
         }
+        applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
         var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
         #if os(tvOS)
@@ -442,6 +442,15 @@ final class MPVPlayback {
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
         }
+    }
+
+    /// Tells AetherEngine the layer's gravity whole, not just fill-or-fit: a chosen aspect ratio and Stretch are
+    /// `.resize` on a view already framed to that shape, and `setFills(false)` turned them back into fitting (#7275).
+    /// A YXAether built before `setGravity` keeps the old fill-or-fit.
+    private func applyAetherGravity() {
+        guard let aether else { return }
+        let gravity = layer.videoGravity
+        if aether.setGravity?(gravity.rawValue) == nil { aether.setFills(gravity == .resizeAspectFill) }
     }
 
     /// Whether AetherEngine is still landing a seek: its position, read at `position`, hasn't moved on since the first
