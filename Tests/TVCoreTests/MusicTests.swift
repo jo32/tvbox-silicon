@@ -109,6 +109,10 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(MusicMatching.tags(in: "Adjustment (Remastered 2015)").isEmpty)
     #expect(MusicMatching.baseTitle("七里香 (Live)") == MusicMatching.baseTitle("七里香"))
     #expect(MusicMatching.normalize("Ｌｏｖｅ Ｓｔｏｒｙ") == "lovestory")
+    // Diacritics and Traditional characters fold away, so catalogs spelling one name
+    // two ways still name the same artist.
+    #expect(MusicMatching.normalize("Beyoncé") == MusicMatching.normalize("Beyonce"))
+    #expect(MusicMatching.normalize("周杰倫") == MusicMatching.normalize("周杰伦"))
     #expect(MusicMatching.tags(inQuery: "七里香 live") == [.live])
     #expect(MusicMatching.tags(inQuery: "olive").isEmpty)
 }
@@ -128,6 +132,9 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     let noAlbum = neteaseTrack("江南", ["林俊杰"], duration: nil, id: "8", album: "精选")
     #expect(MusicMatching.sameRecording(qq, noDuration)?.contains("album") == true)
     #expect(MusicMatching.sameRecording(qq, noAlbum) == nil)
+    // The same recording under a Traditional spelling of the artist still joins.
+    #expect(MusicMatching.sameRecording(qqTrack("晴天", ["周杰倫"], duration: 269),
+                                        neteaseTrack("晴天", ["周杰伦"], duration: 269)) != nil)
     // Taylor's Version never joins the original.
     #expect(MusicMatching.sameRecording(qqTrack("Love Story", ["Taylor Swift"], duration: 235),
                                         neteaseTrack("Love Story (Taylor's Version)", ["Taylor Swift"], duration: 236)) == nil)

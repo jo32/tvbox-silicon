@@ -17,8 +17,18 @@ public enum MusicMatching {
     private static let dashSuffix = try! NSRegularExpression(pattern: "\\s[-–—]\\s(.+)$")
 
     /// Width-folded, lowercased letters and digits only, so "Ｌｏｖｅ Ｓｔｏｒｙ" and "love story" compare equal.
+    /// Diacritics are stripped and Traditional Chinese is folded to Simplified, so one catalog's
+    /// "Beyoncé" / "周杰倫" is the same artist as another's "Beyonce" / "周杰伦" and their entries
+    /// can merge instead of sitting side by side as two recordings.
     public static func normalize(_ text: String) -> String {
-        let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
+        var folded = text.precomposedStringWithCompatibilityMapping.lowercased()
+        // The transforms only have work to do on non-ASCII text; plain Latin names skip them.
+        if folded.unicodeScalars.contains(where: { !$0.isASCII }) {
+            folded = folded.applyingTransform(.stripDiacritics, reverse: false) ?? folded
+            if folded.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }) {
+                folded = folded.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? folded
+            }
+        }
         return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
     }
 
