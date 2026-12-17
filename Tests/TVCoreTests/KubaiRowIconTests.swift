@@ -23,6 +23,7 @@ private let symbolSwitches = [
     ("App/AccountView.swift", "private func statusSymbol("),         // Account › feedback status rows
     ("App/PlaybackTagStyleView.swift", "static func symbol(_ kind:"), // Player info tag rows
     ("App/ColorThemes.swift", "var symbol: String {"),               // Custom colour theme rows
+    ("App/BackupViews.swift", "static func symbol(_ part: BackupPart)"), // Copy from iPhone or iPad's parts to send
 ]
 
 private func source(_ path: String) throws -> String {

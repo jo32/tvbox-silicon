@@ -4396,3 +4396,12 @@
 "That code has stopped working. Scan the code on the other device again." = "這個 QR 碼已失效。請重新掃描另一台裝置上的 QR 碼。";
 "This setup is too large to send this way. Use a backup file or WebDAV instead." = "設定太大，無法這樣傳送。請改用備份檔案或 WebDAV。";
 "The other device turned it down (HTTP %lld)." = "另一台裝置拒絕了（HTTP %lld）。";
+"What to Send" = "要傳送的內容";
+"Video Source Settings" = "點播源設定";
+"Also Send Sign-Ins" = "同時傳送登入資訊";
+"Sign-Ins" = "登入資訊";
+"Drive Sign-Ins from Sources" = "片源裡登入的網盤";
+"Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV." = "登入資訊會用你掃描的 QR 碼裡的一次性金鑰加密傳送，只有那台裝置能解開。它們不會進入備份檔案、iCloud 或 WebDAV。";
+"Update Yingxia on the other device to pick what to send and to send sign-ins." = "在另一台裝置上更新映匣後，才能選擇要傳送的內容並傳送登入資訊。";
+"Added %lld sign-ins." = "已新增 %lld 個登入資訊。";
+"The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "隨設定一起傳送的登入資訊無法讀取，請在這台裝置上重新登入。";

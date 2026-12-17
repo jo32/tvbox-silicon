@@ -358,10 +358,17 @@ struct RestoreBackupView: View {
     @State private var restoring: BackupMode?
     @State private var report: BackupReport?
     @State private var confirmsReplace = false
+    /// Sign-ins that came with a backup from Copy from iPhone or iPad, saved once by Merge or Replace.
+    @State private var signIns: [TransferSignIn]
+    private let signInCount: Int
+    private let signInsUnreadable: Bool
 
-    init(source: Source) {
+    init(source: Source, signIns: [TransferSignIn] = [], signInsUnreadable: Bool = false) {
         self.source = source
         if case .file(let document) = source { _document = State(initialValue: document) }
+        _signIns = State(initialValue: signIns)
+        signInCount = signIns.count
+        self.signInsUnreadable = signInsUnreadable
     }
 
     var body: some View {
@@ -409,7 +416,8 @@ struct RestoreBackupView: View {
     }
 
     private var restoreGroup: some View {
-        SettingsGroup(footer: report.map(Self.describe) ?? restoreNote) {
+        SettingsGroup(footer: (report.map(Self.describe) ?? restoreNote)
+                      + (signInsUnreadable ? "\n" + L10n.text("The sign-ins sent with this setup couldn't be read. Sign in again on this device.") : "")) {
             restoreRow(.merge, title: L10n.text("Merge with This Device"))
             restoreRow(.replace, title: confirmsReplace ? L10n.text("Replace? Press Again") : L10n.text("Replace This Device's Data…"))
         }
@@ -425,6 +433,13 @@ struct RestoreBackupView: View {
             Button {} label: { TVSettingsRowLabel(title: row.1, value: String(row.2)) }.buttonStyle(TVReadingRowStyle())
             #else
             SettingsRow(symbol: row.0, tint: .gray, title: row.1) { Text(String(row.2)).foregroundStyle(.secondary) }
+            #endif
+        }
+        if signInCount > 0 {
+            #if os(tvOS)
+            Button {} label: { TVSettingsRowLabel(title: L10n.text("Sign-Ins"), value: String(signInCount)) }.buttonStyle(TVReadingRowStyle())
+            #else
+            SettingsRow(symbol: "key.fill", tint: .gray, title: L10n.text("Sign-Ins")) { Text(String(signInCount)).foregroundStyle(.secondary) }
             #endif
         }
     }
@@ -454,7 +469,15 @@ struct RestoreBackupView: View {
     private func restore(_ mode: BackupMode) async {
         guard let document, restoring == nil else { return }
         restoring = mode; report = nil
-        report = await store.restoreBackup(document, mode: mode)
+        var result = await store.restoreBackup(document, mode: mode)
+        if !signIns.isEmpty {
+            // Once: the key that opened them is gone, and the servers they hold passwords for are back by now.
+            let outcome = SignInTransfer.apply(signIns, mode: mode)
+            signIns = []
+            result.signIns = outcome.added
+            result.servers = max(0, result.servers - outcome.serverPasswords)
+        }
+        report = result
         restoring = nil
     }
 
@@ -471,6 +494,7 @@ struct RestoreBackupView: View {
             text += " " + L10n.text("Bookshelf: %1$lld, comics: %2$lld, with where you stopped reading.", report.books, report.comics)
         }
         if report.servers > 0 { text += " " + L10n.text("Enter the passwords of the %lld Cloud Files servers added.", report.servers) }
+        if let signIns = report.signIns { text += " " + L10n.text("Added %lld sign-ins.", signIns) }
         if !report.failed.isEmpty { text += "\n" + L10n.text("Couldn't restore: %@", report.failed.joined(separator: ", ")) }
         return text
     }
@@ -634,7 +658,9 @@ enum QABackup {
         // `-qaPage backup-send:http://127.0.0.1:<port>/<code> [-qaBackupAction send]`: the sheet a Copy from iPhone or iPad
         // code opens, without the system's "Open in Yingxia?" question that a simulator's openurl asks.
         case let page where page.hasPrefix("backup-send:"):
-            if let link = URL(string: String(page.dropFirst("backup-send:".count))).flatMap(BackupTransferLink.init(page:)) {
+            // A whole `yingxia://transfer?to=…#key=…` link works too, to send sign-ins.
+            if let url = URL(string: String(page.dropFirst("backup-send:".count))),
+               let link = BackupTransferLink(url) ?? BackupTransferLink(page: url) {
                 BackupSendView(link: link)
             }
         #endif
@@ -663,6 +689,17 @@ struct BackupSendView: View {
     @State private var sending = false
     @State private var sent = false
     @State private var failure: String?
+    /// What goes (owner 12-18): every part with something in it, all picked at first.
+    @State private var picked = Set(BackupPart.allCases)
+    /// This device's sign-ins, sealed for the other screen when they go.
+    @State private var signIns: [TransferSignIn] = []
+    @State private var sendsSignIns = true
+    /// Sign-ins unticked under Also Send Sign-Ins, by id.
+    @State private var leftOut: Set<String> = []
+
+    /// Only a screen whose code has a key (this version on) can take sign-ins and leave parts alone; an older one
+    /// would clear what a backup leaves out on Replace, so it gets the whole backup as before.
+    private var canPick: Bool { link.key != nil }
 
     var body: some View {
         NavigationStack {
@@ -676,15 +713,12 @@ struct BackupSendView: View {
                         .frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 8) {
                         row(L10n.text("To"), link.host)
-                        if let document {
-                            ForEach(BackupNote.rows(document.summary), id: \.title) { row($0.title, String($0.count)) }
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity)
-                        }
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentPanel(cornerRadius: 16)
+                    contents
+                    if canPick, !signIns.isEmpty { signInPanel }
                     if let failure {
                         Label(failure, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout).foregroundStyle(Brand.amber)
@@ -693,7 +727,7 @@ struct BackupSendView: View {
                         Label(L10n.text("Sent. Choose Merge or Replace on the other device to finish."), systemImage: "checkmark.circle.fill")
                             .font(.callout).foregroundStyle(.green)
                     } else {
-                        Text(BackupNote.contents).font(.footnote).foregroundStyle(.secondary)
+                        Text(note).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding(24)
@@ -710,7 +744,7 @@ struct BackupSendView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if sent { Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold) }
                     else if sending { ProgressView() }
-                    else { Button(L10n.text("Send"), action: send).fontWeight(.semibold).disabled(document == nil) }
+                    else { Button(L10n.text("Send"), action: send).fontWeight(.semibold).disabled(document == nil || nothingPicked) }
                 }
             }
         }
@@ -718,9 +752,86 @@ struct BackupSendView: View {
         .presentationDetents([.medium, .large])
         #endif
         .task {
-            if document == nil { document = await store.makeBackup(device: BackupCenter.deviceName) }
+            if document == nil {
+                signIns = SignInTransfer.collect(sourceAccounts: SourceSignIn.all.map { ($0.id, $0.name) })
+                document = await store.makeBackup(device: BackupCenter.deviceName)
+            }
             if QABackup.action == "send" { QABackup.action = nil; send() }
         }
+    }
+
+    /// What the backup holds: a row to pick for each part, or for an older screen the plain counts.
+    @ViewBuilder private var contents: some View {
+        VStack(alignment: .leading, spacing: canPick ? 4 : 8) {
+            if let document {
+                if canPick {
+                    Text(L10n.text("What to Send")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(Self.visibleParts(document), id: \.self) { part in partRow(part, count: document.count(part)) }
+                } else {
+                    ForEach(BackupNote.rows(document.summary), id: \.title) { row($0.title, String($0.count)) }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentPanel(cornerRadius: 16)
+    }
+
+    private var signInPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: $sendsSignIns) {
+                FormLabel(symbol: "key.fill", tint: .orange, title: L10n.text("Also Send Sign-Ins"))
+            }
+            .accessibilityIdentifier("backup.send.signIns")
+            if sendsSignIns {
+                ForEach(signIns) { item in
+                    let on = !leftOut.contains(item.id)
+                    Button {
+                        if on { leftOut.insert(item.id) } else { leftOut.remove(item.id) }
+                    } label: {
+                        HStack {
+                            Text(item.name).lineLimit(1)
+                            Spacer(minLength: 8)
+                            tick(on)
+                        }
+                        .font(.callout)
+                        .padding(.leading, 40).padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentPanel(cornerRadius: 16)
+    }
+
+    private func partRow(_ part: BackupPart, count: Int) -> some View {
+        let on = picked.contains(part)
+        return Button {
+            if on { picked.remove(part) } else { picked.insert(part) }
+        } label: {
+            HStack(spacing: 8) {
+                FormLabel(symbol: Self.symbol(part), tint: .gray, title: Self.title(part)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(String(count)).foregroundStyle(.secondary)
+                tick(on)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("backup.send." + part.rawValue)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func tick(_ on: Bool) -> some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .font(.title3).foregroundStyle(on ? Brand.accent : Color.secondary)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -732,13 +843,91 @@ struct BackupSendView: View {
         .font(.callout)
     }
 
+    private var note: String {
+        if canPick, sendsSignIns, !signInsToSend.isEmpty {
+            return L10n.text("Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV.")
+        }
+        if !canPick, !signIns.isEmpty {
+            return BackupNote.contents + "\n" + L10n.text("Update Yingxia on the other device to pick what to send and to send sign-ins.")
+        }
+        return BackupNote.contents
+    }
+
+    /// The parts with something in them; Profiles only when there is more than the main one.
+    static func visibleParts(_ document: BackupDocument) -> [BackupPart] {
+        BackupPart.allCases.filter { document.count($0) > ($0 == .profiles ? 1 : 0) }
+    }
+
+    private var signInsToSend: [TransferSignIn] {
+        sendsSignIns ? signIns.filter { !leftOut.contains($0.id) } : []
+    }
+
+    private var nothingPicked: Bool {
+        guard canPick, let document else { return false }
+        return !Self.visibleParts(document).contains(where: picked.contains) && signInsToSend.isEmpty
+    }
+
+    /// The backup to send: whole when every listed part is picked (as before), else only the picked ones, so the other
+    /// device leaves the rest alone.
+    private func outgoing(_ document: BackupDocument) -> BackupDocument {
+        guard canPick else { return document }
+        let visible = Self.visibleParts(document)
+        if visible.allSatisfy(picked.contains) { return document }
+        return document.only(Set(visible.filter(picked.contains)))
+    }
+
+    static func symbol(_ part: BackupPart) -> String {
+        switch part {
+        case .profiles: "person.2.fill"
+        case .subscriptions: "list.bullet.rectangle.fill"
+        case .favorites: "heart.fill"
+        case .history: "clock.fill"
+        case .followed: "bell.fill"
+        case .sourceSettings: "slider.horizontal.3"
+        case .settings: "gearshape"
+        case .books: "books.vertical.fill"
+        case .comics: "book.pages.fill"
+        case .musicSources: "music.note"
+        case .bookSources: "text.book.closed.fill"
+        case .comicSources: "book.closed.fill"
+        case .liveSources: "dot.radiowaves.left.and.right"
+        case .subtitleSources: "captions.bubble.fill"
+        case .danmakuServers: "text.bubble.fill"
+        case .servers: "externaldrive.fill"
+        }
+    }
+
+    static func title(_ part: BackupPart) -> String {
+        switch part {
+        case .profiles: L10n.text("Profiles")
+        case .subscriptions: L10n.text("Subscriptions")
+        case .favorites: L10n.text("Favorites")
+        case .history: L10n.text("Continue Watching")
+        case .followed: L10n.text("Followed")
+        case .sourceSettings: L10n.text("Video Source Settings")
+        case .settings: L10n.text("Settings")
+        case .books: L10n.text("Bookshelf")
+        case .comics: L10n.text("Comics")
+        case .musicSources: L10n.text("Music Sources")
+        case .bookSources: L10n.text("Book Sources")
+        case .comicSources: L10n.text("Comic Sources")
+        case .liveSources: L10n.text("Live Plugins")
+        case .subtitleSources: L10n.text("Subtitle Sources")
+        case .danmakuServers: L10n.text("Danmaku Servers")
+        case .servers: L10n.text("Cloud Files Servers")
+        }
+    }
+
     private func send() {
-        guard let document, !sending else { return }
+        guard let document, !sending, !nothingPicked else { return }
         sending = true; failure = nil
+        let outgoing = outgoing(document), signIns = canPick ? signInsToSend : [], link = link
         Task {
             defer { sending = false }
             do {
-                let data = try await Task.detached(priority: .userInitiated) { try document.encoded() }.value
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try SignInTransfer.body(outgoing, signIns: signIns, link: link)
+                }.value
                 try await BackupTransfer.send(data, to: link)
                 sent = true
             } catch {

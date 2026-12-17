@@ -21,16 +21,23 @@ import TVCore
     private(set) var adding = false
     /// The backup another device sent, for Copy from iPhone or iPad; the server stops once one comes.
     private(set) var backup: BackupDocument?
+    /// The sign-ins that came with it, opened with this screen's key (`SignInTransfer`), until Merge or Replace saves them.
+    private(set) var signIns: [TransferSignIn] = []
+    /// Sign-ins came but didn't open (a changed byte, or a code from before Start Again).
+    private(set) var signInsUnreadable = false
     /// What became of the last address received.
     private(set) var outcome: String?
     @ObservationIgnored private var server: LANDropServer?
     @ObservationIgnored private var serverID = UUID()
+    /// The one-time key the backup code carries for the phone to seal its sign-ins with: made with each code, and dropped
+    /// once a backup came or the page stopped, so nothing sent later can be opened.
+    @ObservationIgnored private var transferKey: Data?
 
     init(purpose: LANDrop.Purpose = .subscription) { self.purpose = purpose }
 
     var address: URL? { if case .listening(let url) = phase { url } else { nil } }
     /// What the QR code holds: the web page, or for a backup the link that opens Yingxia on the phone straight away.
-    var code: URL? { purpose == .backup ? address.flatMap(BackupTransferLink.init(page:))?.url : address }
+    var code: URL? { purpose == .backup ? address.flatMap { BackupTransferLink(page: $0, key: transferKey) }?.url : address }
     var isStopped: Bool { if case .stopped = phase { true } else { false } }
 
     func start() {
@@ -49,6 +56,7 @@ import TVCore
         #endif
         let id = UUID()
         serverID = id
+        transferKey = purpose == .backup ? SignInTransfer.newKey() : nil
         let onStop: @Sendable (LANDropServer.Stop) -> Void = { [weak self] reason in
             Task { @MainActor in self?.stopped(reason, id: id) }
         }
@@ -56,7 +64,8 @@ import TVCore
         case .subscription:
             LANDropServer(code: code, onSubmit: { [weak self] submission in Task { @MainActor in self?.receive(submission) } }, onStop: onStop)
         case .backup:
-            LANDropServer(code: code, onBackup: { [weak self] backup in Task { @MainActor in self?.receive(backup, id: id) } }, onStop: onStop)
+            LANDropServer(code: code, onBackup: { [weak self] backup, sealed in Task { @MainActor in self?.receive(backup, sealed: sealed, id: id) } },
+                          onStop: onStop)
         }
         self.server = server
         Task {
@@ -79,6 +88,7 @@ import TVCore
         server?.stop()
         server = nil
         serverID = UUID()
+        transferKey = nil
         received = nil
         phase = .stopped(reason)
     }
@@ -86,6 +96,7 @@ import TVCore
     private func stopped(_ reason: LANDropServer.Stop, id: UUID) {
         guard id == serverID, server != nil else { return }
         server = nil
+        transferKey = nil
         switch reason {
         case .closed: phase = .stopped("")
         case .expired: phase = .stopped(L10n.text("Stopped after %lld minutes.", Int(LANDrop.lifetime / 60)))
@@ -95,8 +106,18 @@ import TVCore
     }
 
     /// One backup is all a session takes: the server stops, and the page asks Merge or Replace.
-    private func receive(_ backup: BackupDocument, id: UUID) {
+    private func receive(_ backup: BackupDocument, sealed: String?, id: UUID) {
         guard id == serverID, server != nil else { return }
+        if let sealed {
+            if let key = transferKey, let link = address.flatMap({ BackupTransferLink(page: $0, key: key) }),
+               let opened = try? SignInTransfer.open(sealed, key: key, link: link) {
+                signIns = opened
+            } else {
+                signInsUnreadable = true
+                Diagnostics.shared.record(.warning, "lan-drop", "sign-ins with the backup didn't open")
+            }
+        }
+        transferKey = nil
         self.backup = backup
         stop()
     }
@@ -251,7 +272,9 @@ struct BackupReceiveView: View {
 
     var body: some View {
         Group {
-            if let backup = session.backup { RestoreBackupView(source: .file(backup)) } else { page }
+            if let backup = session.backup {
+                RestoreBackupView(source: .file(backup), signIns: session.signIns, signInsUnreadable: session.signInsUnreadable)
+            } else { page }
         }
         .task { session.start() }
         .onDisappear { session.stop() }

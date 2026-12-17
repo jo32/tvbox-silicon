@@ -4396,3 +4396,12 @@
 "That code has stopped working. Scan the code on the other device again." = "이 코드는 더 이상 작동하지 않습니다. 다른 기기의 코드를 다시 스캔하세요.";
 "This setup is too large to send this way. Use a backup file or WebDAV instead." = "설정이 너무 커서 이 방법으로 보낼 수 없습니다. 백업 파일이나 WebDAV를 사용하세요.";
 "The other device turned it down (HTTP %lld)." = "다른 기기가 거부했습니다(HTTP %lld).";
+"What to Send" = "보낼 항목";
+"Video Source Settings" = "동영상 소스 설정";
+"Also Send Sign-Ins" = "로그인 정보도 보내기";
+"Sign-Ins" = "로그인 정보";
+"Drive Sign-Ins from Sources" = "소스에서 로그인한 드라이브";
+"Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV." = "로그인 정보는 스캔한 코드에 담긴 일회용 키로 암호화되어 전송되므로 그 화면만 읽을 수 있습니다. 백업 파일, iCloud, WebDAV에는 포함되지 않습니다.";
+"Update Yingxia on the other device to pick what to send and to send sign-ins." = "보낼 항목을 고르고 로그인 정보를 보내려면 다른 기기의 映匣를 업데이트하세요.";
+"Added %lld sign-ins." = "로그인 정보 %lld개를 추가했습니다.";
+"The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "이 설정과 함께 보낸 로그인 정보를 읽을 수 없습니다. 이 기기에서 다시 로그인하세요.";

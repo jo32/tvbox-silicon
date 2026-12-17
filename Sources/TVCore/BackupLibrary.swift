@@ -93,10 +93,33 @@ import Foundation
     }
 
     /// Restores the profile's lists; returns the subscription list to keep, which the caller saves (the store, for the open
-    /// profile, also loads the new ones).
-    public func restore(_ backup: ProfileBackup, subscriptions local: [SubscriptionEntry], mode: BackupMode) -> [SubscriptionEntry] {
+    /// profile, also loads the new ones). Only the `parts` the backup holds are touched (Copy from iPhone or iPad can leave
+    /// some out): the others stay as they are, even on Replace.
+    public func restore(_ backup: ProfileBackup, subscriptions local: [SubscriptionEntry], mode: BackupMode,
+                        parts: Set<BackupPart> = Set(BackupPart.allCases)) -> [SubscriptionEntry] {
+        if parts.contains(.favorites) { restoreFavorites(backup, mode: mode) }
+        if parts.contains(.followed) {
+            followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
+            followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
+        }
+        if parts.contains(.history) {
+            // Continue Watching keeps the newer place of a title watched on both devices.
+            history.adopt(BackupMerge.apply(mode, local: history.entries, backup: backup.history, key: \.id, changed: \.updatedAt))
+            history.onChange?()
+        }
+        if parts.contains(.sourceSettings) { restoreSourceSettings(backup, mode: mode) }
+        if parts.contains(.settings) {
+            BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode,
+                                 covered: backup.settingsKeys.map(Set.init) ?? BackupSettings.legacyProfileKeys)
+        }
+        guard parts.contains(.subscriptions) else { return local }
         // A file the list names arrives before the list does, so loading it finds the file.
         ImportedFiles.adopt(backup.importedFiles)
+        // A subscription in both keeps this device's name and switch: neither says which changed last.
+        return BackupMerge.apply(mode, local: local, backup: backup.subscriptions, key: \.address)
+    }
+
+    private func restoreFavorites(_ backup: ProfileBackup, mode: BackupMode) {
         // Own songs come back among the others where they were; a backup without them leaves this device's.
         let saved = backup.ownSongs.map { Favorites.interleave(backup.favorites.filter { !$0.isOwnSong }, own: $0.map { .music($0) }, order: backup.favoritesOrder ?? []) }
             ?? Favorites.interleave(backup.favorites, own: favorites.items.filter(\.isOwnSong), order: favorites.items.map(\.key))
@@ -105,11 +128,9 @@ import Foundation
                           artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
         favorites.restoreShelves(folders: backup.favoriteFolders, pins: backup.favoritePins, replace: mode == .replace)
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
-        followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
-        followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
-        // Continue Watching keeps the newer place of a title watched on both devices.
-        history.adopt(BackupMerge.apply(mode, local: history.entries, backup: backup.history, key: \.id, changed: \.updatedAt))
-        history.onChange?()
+    }
+
+    private func restoreSourceSettings(_ backup: ProfileBackup, mode: BackupMode) {
         pinned.adopt(mode == .replace ? backup.pinnedSources : BackupMerge.keys(pinned.savedKeys, backup.pinnedSources))
         pinned.onChange?()
         hidden.adopt(mode == .replace ? backup.hiddenSources : BackupMerge.keys(hidden.savedKeys, backup.hiddenSources))
@@ -154,10 +175,6 @@ import Foundation
             tabLayout.adoptHidden(mode == .replace ? backupHidden : BackupMerge.keys(tabLayout.savedHiddenKeys, backupHidden))
         }
         if backup.tabOrder != nil || backup.hiddenTabs != nil { tabLayout.onChange?() }
-        BackupSettings.write(backup.settings, to: defaults, keys: BackupSettings.profileKeys, mode: mode,
-                             covered: backup.settingsKeys.map(Set.init) ?? BackupSettings.legacyProfileKeys)
-        // A subscription in both keeps this device's name and switch: neither says which changed last.
-        return BackupMerge.apply(mode, local: local, backup: backup.subscriptions, key: \.address)
     }
 
     /// The text of each imported file the addresses name, by its name in the app. Unlike iCloud's, a backup has no size
@@ -184,6 +201,8 @@ public struct BackupReport: Sendable, Equatable {
     public var comics = 0
     /// Sources that didn't restore, by name: their address no longer answers, or their script no longer runs.
     public var failed: [String] = []
+    /// Sign-ins added from another device (Copy from iPhone or iPad); nil when none came.
+    public var signIns: Int?
     public init() {}
 }
 
@@ -238,14 +257,15 @@ public enum BackupSources {
 
     /// Adds what the backup lists and this device lacks; Replace also removes what it doesn't list. Sources are added as
     /// their pages add them, so each runs its script once to be checked; one that fails is named in the report.
+    /// Only the parts the backup holds: one sent with some left out leaves those as they are here, even on Replace.
     public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
-        restoreServers(document.servers, mode: mode, report: &report)
-        await restoreMusic(document, mode: mode, report: &report)
-        await restoreBooks(document, mode: mode, report: &report)
-        await restoreComics(document, mode: mode, report: &report)
-        await restoreLivePlugins(document, mode: mode, report: &report)
-        restoreDanmakuServers(document, mode: mode, report: &report)
-        await restoreSubtitleSources(document, mode: mode, report: &report)
+        if document.includes(.servers) { restoreServers(document.servers, mode: mode, report: &report) }
+        if document.includes(.musicSources) { await restoreMusic(document, mode: mode, report: &report) }
+        if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report) }
+        if document.includes(.comicSources) { await restoreComics(document, mode: mode, report: &report) }
+        if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report) }
+        if document.includes(.danmakuServers) { restoreDanmakuServers(document, mode: mode, report: &report) }
+        if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report) }
     }
 
     static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {

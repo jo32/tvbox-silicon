@@ -193,8 +193,9 @@ public enum LANDrop {
     /// What a request asks of the device.
     public enum Event: Sendable, Equatable {
         case submitted(Submission)
-        /// A backup sent from Yingxia on another device, to restore once the viewer chooses how.
-        case backup(BackupDocument)
+        /// A backup sent from Yingxia on another device, to restore once the viewer chooses how, with its sign-ins sealed
+        /// for this screen when it sent any (`SignInTransfer`).
+        case backup(BackupDocument, sealed: String?)
         case wrongCode
     }
 
@@ -244,7 +245,7 @@ public enum LANDrop {
             let type = request.headers["content-type"]?.lowercased() ?? ""
             guard type.hasPrefix("application/json") else { return (.plain(415), nil) }
             guard let document = try? BackupDocument.decode(request.body) else { return (.plain(400), nil) }
-            return (.plain(200), .backup(document))
+            return (.plain(200), .backup(document, sealed: SignInTransfer.sealed(in: request.body)))
         default: return (.plain(404), nil)
         }
     }
@@ -385,7 +386,7 @@ public final class LANDropServer: @unchecked Sendable {
     public let purpose: LANDrop.Purpose
     private let queue = DispatchQueue(label: "tvbox.lan-drop")
     private let onSubmit: @Sendable (LANDrop.Submission) -> Void
-    private let onBackup: (@Sendable (BackupDocument) -> Void)?
+    private let onBackup: (@Sendable (BackupDocument, String?) -> Void)?
     private let onStop: @Sendable (Stop) -> Void
     private var listener: NWListener?
     private var status = LANDrop.Status.idle
@@ -402,7 +403,7 @@ public final class LANDropServer: @unchecked Sendable {
     /// A server that takes one backup from Yingxia on another device (Copy from iPhone or iPad); `onBackup` is called on
     /// the server's own queue.
     public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
-                onBackup: @escaping @Sendable (BackupDocument) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
+                onBackup: @escaping @Sendable (BackupDocument, String?) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
         self.code = code; self.lifetime = lifetime; self.onBackup = onBackup; self.onStop = onStop
         purpose = .backup; onSubmit = { _ in }
     }
@@ -491,10 +492,10 @@ public final class LANDropServer: @unchecked Sendable {
             status = .waiting
             Diagnostics.shared.record(.info, "lan-drop", "received an address bytes=\(submission.address.utf8.count)")
             onSubmit(submission)
-        case .backup(let document):
+        case .backup(let document, let sealed):
             status = .waiting
-            Diagnostics.shared.record(.info, "lan-drop", "received a backup bytes=\(request.body.count) version=\(document.version)")
-            onBackup?(document)
+            Diagnostics.shared.record(.info, "lan-drop", "received a backup bytes=\(request.body.count) version=\(document.version) signIns=\(sealed != nil)")
+            onBackup?(document, sealed)
         case .wrongCode:
             wrongCodes += 1
             tooMany = wrongCodes >= LANDrop.wrongCodeLimit
@@ -514,26 +515,37 @@ public final class LANDropServer: @unchecked Sendable {
 /// `yingxia://transfer?to=http://192.168.1.5:51234/123456`. Yingxia on the phone opens it and, once the viewer taps
 /// Send, posts its backup to that page. Only a page on this network (an IP address, not a name) with a six-digit code is
 /// taken, so a link on a web page can't send someone's backup anywhere else.
+///
+/// The screen's code also carries a one-time key for the sign-ins (`#key=<base64url>`, 32 bytes): the phone reads it from
+/// the scanned link and never sends it, so only that screen can open them (`SignInTransfer`). A link without one (an older
+/// screen, or the web page's button) still sends the backup, without sign-ins.
 public struct BackupTransferLink: Sendable, Equatable, Identifiable {
     public static let action = "transfer"
     /// The receiving page: `http://<local address>:<port>/<code>`.
     public let page: URL
+    /// The screen's one-time key for sealing sign-ins; nil without one.
+    public let key: Data?
     public var id: String { page.absoluteString }
 
     public init?(_ url: URL) {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         guard url.scheme?.lowercased() == SubscriptionImportLink.scheme, url.host()?.lowercased() == Self.action,
-              let to = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "to" })?.value,
+              let to = components?.queryItems?.first(where: { $0.name == "to" })?.value,
               let page = URL(string: to) else { return nil }
-        self.init(page: page)
+        let key = components?.fragment.flatMap { fragment in
+            fragment.split(separator: "&").first { $0.hasPrefix("key=") }.flatMap { Self.decodeKey(String($0.dropFirst(4))) }
+        }
+        self.init(page: page, key: key)
     }
 
-    public init?(page: URL) {
+    public init?(page: URL, key: Data? = nil) {
         guard page.scheme == "http", page.user == nil, page.password == nil, page.query == nil, page.fragment == nil,
               let host = page.host(percentEncoded: false), Self.isLocal(host),
               let port = page.port, (1...65535).contains(port) else { return nil }
         let parts = page.path(percentEncoded: true).split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts[0].isEmpty, parts[1].count == 6, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         self.page = page
+        self.key = key?.count == 32 ? key : nil
     }
 
     /// The page on the device at `host` (an address, with the port), as the screen or a request's Host header gives it.
@@ -548,7 +560,25 @@ public struct BackupTransferLink: Sendable, Equatable, Identifiable {
         components.scheme = SubscriptionImportLink.scheme
         components.host = Self.action
         components.queryItems = [URLQueryItem(name: "to", value: page.absoluteString)]
+        components.fragment = key.map { "key=" + Self.encodeKey($0) }
         return components.url!
+    }
+
+    /// What a sealed box of sign-ins is bound to: the screen's code and address, so one made for another screen or an
+    /// earlier code doesn't open.
+    public var associatedData: Data {
+        Data("yingxia-transfer/1 \(page.lastPathComponent) \(host) \(page.port ?? 0)".utf8)
+    }
+
+    static func encodeKey(_ key: Data) -> String {
+        key.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func decodeKey(_ text: String) -> Data? {
+        var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        return Data(base64Encoded: base64).flatMap { $0.count == 32 ? $0 : nil }
     }
 
     /// Where the backup is posted.
