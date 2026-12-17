@@ -42,5 +42,13 @@ private func cookie(_ name: String, _ value: String, _ domain: String, expires: 
     #expect(WebSignIn.aliyun.result(cookies: [], stored: #"{"access_token":"a","refresh_token":"0123456789abcdef0123456789abcdef"}"#)
             == .refreshToken("0123456789abcdef0123456789abcdef"))
     #expect(WebSignIn.aliyun.storage?.key == "token")
-    #expect(WebSignIn.allCases.filter { $0.userAgent != nil } == [.quark, .uc, .aliyun, .yun139])
+}
+
+/// Aliyun's password sign-in runs a human check that reads the browser; a Mac agent in iPhone WebKit
+/// failed it at once (He74eh), so its page gets WebKit's own agent. Quark, UC and China Mobile Cloud
+/// keep the desktop agent: their phone pages send people to the apps.
+@Test func onlyPagesThatSendPhonesToTheirAppsGetADesktopAgent() {
+    #expect(WebSignIn.aliyun.userAgent == nil)
+    #expect(WebSignIn.allCases.filter { $0.userAgent != nil } == [.quark, .uc, .yun139])
+    #expect(WebSignIn.quark.userAgent?.contains("Macintosh") == true)
 }

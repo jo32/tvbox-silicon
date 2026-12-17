@@ -24,12 +24,17 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         }
     }
 
-    /// Quark, UC and Aliyun send phone browsers to their apps; their desktop pages sign in with a
+    /// Quark and UC send phone browsers to their apps; their desktop pages sign in with a
     /// text-message code or a password.
+    ///
+    /// Aliyun keeps the web view's own agent: its sign-in page has a phone layout, and the human check
+    /// in its password sign-in reads the browser itself. A Mac agent in iPhone WebKit (touch, iPhone
+    /// screen and `navigator.platform`) made the desktop check fail at once ("验证失败…(error:He74eh)").
+    /// With WebKit's own agent an iPhone gets the phone check and an iPad the desktop one, as in Safari.
     public var userAgent: String? {
         switch self {
-        case .quark, .uc, .aliyun, .yun139: Self.desktop
-        case .bilibili, .baidu: nil
+        case .quark, .uc, .yun139: Self.desktop
+        case .bilibili, .baidu, .aliyun: nil
         }
     }
 
