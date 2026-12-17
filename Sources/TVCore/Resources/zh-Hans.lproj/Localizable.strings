@@ -4390,6 +4390,7 @@
 "Send Your Setup?" = "发送你的设置？";
 "Sent. Choose Merge or Replace on the other device to finish." = "已发送。请在另一台设备上选择“合并”或“替换”来完成。";
 "Send to Another Device" = "发送到其他设备";
+"Send To" = "发送到";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "无法连接另一台设备：%@ 请确认两台设备在同一个 Wi-Fi 网络中，并且映匣可以使用本地网络（设置 › 隐私与安全性 › 本地网络）。";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "无法连接另一台设备：%@ 请确认两台设备在同一个 Wi-Fi 网络中。";
 "The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "另一台设备已经收到一份设置。要再发送，请在那里重新打开“从 iPhone 或 iPad 复制”。";

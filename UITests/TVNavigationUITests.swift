@@ -445,6 +445,101 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertFalse(alert.exists, "\(close.label) did not close the alert")
         XCTAssertTrue(address.label.hasSuffix(typed), "The typed address was not kept: \(address.label)")
     }
+    /// Back on Settings › Backup & Restore › Set Up WebDAV, with the Address row in focus, returns to Backup & Restore.
+    func testBackFromTheWebDAVServerPageReturnsToBackup() throws {
+        let (app, setUp, address) = try openWebDAVServerPage()
+        XCUIRemote.shared.press(.menu); sleep(2)
+        try expectBackOnBackup(app, setUp: setUp, address: address)
+    }
+
+    /// The same after the Address alert opened and Back closed it: the second Back leaves the page.
+    func testBackFromTheWebDAVServerPageAfterTheAddressAlert() throws {
+        let (app, setUp, address) = try openWebDAVServerPage()
+        let remote = XCUIRemote.shared
+        remote.press(.select)
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "The address alert did not appear")
+        sleep(1)
+        remote.press(.menu); sleep(2)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Back did not close the address alert")
+        XCTAssertTrue(address.exists, "Back from the alert left the WebDAV Server page")
+        remote.press(.menu); sleep(2)
+        try expectBackOnBackup(app, setUp: setUp, address: address)
+    }
+
+    /// Typed text stays when the Address alert closes by anything but Cancel (#291), and Cancel drops it. The alert is
+    /// UIKit's now, not SwiftUI's, so the page under it keeps answering the remote.
+    func testWebDAVAddressKeepsTheTypedText() throws {
+        let typed = "http://127.0.0.1:8776/dav/"
+        let (app, setUp, address) = try openWebDAVServerPage()
+        let remote = XCUIRemote.shared
+        remote.press(.select)
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "The address alert did not appear")
+        sleep(1)
+        // Select opens the keyboard on the focused text field; Menu returns to the alert with the text kept.
+        remote.press(.select); sleep(3)
+        app.typeText(typed); sleep(1)
+        remote.press(.menu); sleep(2)
+        XCTAssertTrue(alert.exists, "Leaving the keyboard closed the alert")
+        let fieldButton = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Address'")).firstMatch
+        let close = fieldButton.exists ? fieldButton : alert.buttons["Done"].firstMatch
+        for _ in 0..<3 where !close.hasFocus { remote.press(.down); usleep(700_000) }
+        for _ in 0..<2 where !close.hasFocus { remote.press(.right); usleep(700_000) }
+        XCTAssertTrue(close.hasFocus, "\(close.label) did not take focus")
+        remote.press(.select); sleep(2)
+        XCTAssertFalse(alert.exists, "\(close.label) did not close the alert")
+        XCTAssertTrue(address.label.hasSuffix(typed), "The typed address was not kept: \(address.label)")
+        // Cancel keeps what was there.
+        remote.press(.select)
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "The address alert did not open again")
+        sleep(1)
+        remote.press(.menu); sleep(2)
+        XCTAssertFalse(alert.exists, "Back did not close the address alert")
+        XCTAssertTrue(address.label.hasSuffix(typed), "Back from the alert changed the address: \(address.label)")
+        remote.press(.menu); sleep(2)
+        try expectBackOnBackup(app, setUp: setUp, address: address)
+    }
+
+    /// Settings › Backup & Restore › Set Up WebDAV, by remote, with focus on the Address row.
+    private func openWebDAVServerPage() throws -> (XCUIApplication, XCUIElement, XCUIElement) {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["OS_ACTIVITY_MODE": "disable"]
+        app.launchArguments = ["-qaSection", "settings", "-qaIsolatedData", "1",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let backup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Backup & Restore'")).firstMatch
+        XCTAssertTrue(backup.waitForExistence(timeout: 60), "Settings did not appear")
+        sleep(3)
+        // A notice about a newer version can cover the page at launch, with its OK in focus.
+        if app.buttons["OK"].exists { remote.press(.select); sleep(2) }
+        remote.press(.right); sleep(1)
+        for _ in 0..<25 where !backup.hasFocus { remote.press(.down); usleep(600_000) }
+        XCTAssertTrue(backup.hasFocus, "Backup & Restore did not take focus")
+        remote.press(.select)
+        let setUp = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set Up WebDAV'")).firstMatch
+        XCTAssertTrue(setUp.waitForExistence(timeout: 10), "Backup & Restore did not open")
+        sleep(2)
+        for _ in 0..<12 where !setUp.hasFocus { remote.press(.down); usleep(600_000) }
+        XCTAssertTrue(setUp.hasFocus, "Set Up WebDAV did not take focus")
+        remote.press(.select)
+        let address = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Address'")).firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "The WebDAV Server page did not open")
+        sleep(2)
+        for _ in 0..<4 where !address.hasFocus { remote.press(.up); usleep(600_000) }
+        XCTAssertTrue(address.hasFocus, "Address did not take focus")
+        return (app, setUp, address)
+    }
+
+    private func expectBackOnBackup(_ app: XCUIApplication, setUp: XCUIElement, address: XCUIElement) throws {
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "after Back"; shot.lifetime = .keepAlways; add(shot)
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focus = focused.exists ? focused.label : "none"
+        XCTAssertEqual(app.state, .runningForeground, "Back left the app")
+        XCTAssertFalse(address.exists, "Back did not leave the WebDAV Server page; focus is \(focus)")
+        XCTAssertTrue(setUp.waitForExistence(timeout: 5), "Back did not return to Backup & Restore; focus is \(focus)")
+    }
+
     /// Back on a title's page opened with Up Next's Show Details returns to Watch Now.
     func testBackFromUpNextDetailsReturnsToWatchNow() throws {
         let app = launchWatchNowWithHistory()

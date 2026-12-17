@@ -712,7 +712,8 @@ struct BackupSendView: View {
                         .font(.title3.weight(.bold)).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 8) {
-                        row(L10n.text("To"), link.host)
+                        // Its own key: "To" is the end of a date range (截止).
+                        row(L10n.text("Send To"), link.host)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)

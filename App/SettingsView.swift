@@ -4855,30 +4855,64 @@ struct TVSettingsField: View {
     var emptyValue: String? = nil
     /// An example in the empty text field while typing; the title when nil.
     var placeholder: String? = nil
-    @State private var editing = false
-    @State private var draft = ""
-    @State private var cancelled = false
     var body: some View {
-        Button { draft = text; cancelled = false; editing = true } label: {
+        Button {
+            TVTextEntry.present(title: title, text: text, placeholder: placeholder ?? title, prose: prose, secret: secret) { typed in
+                text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        } label: {
             TVSettingsRowLabel(title: title, value: text.isEmpty ? (emptyValue ?? L10n.text("Not set")) : secret ? String(repeating: "•", count: 8) : text)
         }
         .glassRow()
-        .alert(title, isPresented: $editing) {
-            if secret {
-                SecureField(title, text: $draft)
-            } else {
-                TextField(placeholder ?? title, text: $draft)
-                    .autocorrectionDisabled(!prose)
-                    .textInputAutocapitalization(prose ? .sentences : .never).keyboardType(prose ? .default : .URL)
-            }
-            Button(L10n.text("Done")) {}
-            Button(L10n.text("Cancel"), role: .cancel) { cancelled = true }
+    }
+}
+
+/// The system's alert with a text field, presented by UIKit rather than SwiftUI's `.alert`. These rows sit on pages pushed
+/// in the sidebar's tab view, where a SwiftUI alert can keep the navigation stack updating forever on tvOS 27: the alert
+/// never shows, and the app stops answering the remote, Back included (#272; WebDAV Server, 12-18). SwiftUI never learns
+/// of this alert, so it has no presentation of its own to settle.
+@MainActor enum TVTextEntry {
+    static func present(title: String, text: String, placeholder: String, prose: Bool, secret: Bool,
+                        done: @escaping @MainActor (String) -> Void) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard var top = scenes.compactMap(\.keyWindow).first?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let alert = TVTextEntryAlert(title: title, message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = text
+            field.placeholder = placeholder
+            field.isSecureTextEntry = secret
+            field.autocorrectionType = prose ? .default : .no
+            field.autocapitalizationType = prose ? .sentences : .none
+            field.keyboardType = prose ? .default : .URL
+            // Back from the full-screen keyboard empties UIKit's field; what was typed is kept from here, and put back.
+            field.addAction(UIAction { [weak alert, weak field] _ in alert?.typed = field?.text }, for: .editingChanged)
+            field.addAction(UIAction { [weak alert, weak field] _ in
+                DispatchQueue.main.async { if let typed = alert?.typed, field?.text != typed { field?.text = typed } }
+            }, for: .editingDidEnd)
         }
-        // Closing the alert any way but Cancel keeps the text. tvOS 18 also shows the text field as a second
-        // button under it, which closes the alert without running any action, so a typed address was lost (#291).
-        .onChange(of: editing) { _, open in
-            if !open, !cancelled { text = draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-        }
+        alert.done = done
+        alert.addAction(UIAlertAction(title: L10n.text("Done"), style: .default) { [weak alert] _ in alert?.finish(keeping: true) })
+        alert.addAction(UIAlertAction(title: L10n.text("Cancel"), style: .cancel) { [weak alert] _ in alert?.finish(keeping: false) })
+        top.present(alert, animated: true)
+    }
+}
+
+/// Closing it any way but Cancel keeps the text. tvOS 18 also shows the text field as a second button under it, which
+/// closes the alert without running any action, so a typed address was lost (#291).
+private final class TVTextEntryAlert: UIAlertController {
+    var done: (@MainActor (String) -> Void)?
+    var typed: String?
+    /// Hands the text over once: Done, or the alert closing by itself; Cancel drops it.
+    func finish(keeping: Bool) {
+        guard let done else { return }
+        self.done = nil
+        if keeping { done(typed ?? textFields?.first?.text ?? "") }
+    }
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // The full-screen keyboard covers the alert too; only its own dismissal ends the entry.
+        if isBeingDismissed || presentingViewController == nil { finish(keeping: true) }
     }
 }
 

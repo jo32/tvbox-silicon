@@ -4390,6 +4390,7 @@
 "Send Your Setup?" = "Send Your Setup?";
 "Sent. Choose Merge or Replace on the other device to finish." = "Sent. Choose Merge or Replace on the other device to finish.";
 "Send to Another Device" = "Send to Another Device";
+"Send To" = "Send To";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network).";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network.";
 "The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another.";
