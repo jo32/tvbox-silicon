@@ -25,14 +25,15 @@ extension View {
         }
     }
 
-    /// Apple TV: Unlike in the focused card's menu (press and hold). The remote cannot reach a heart drawn on a card, so
-    /// favorites lists show none there. Elsewhere the heart stays and this does nothing.
-    @ViewBuilder func favoriteMenu(_ item: FavoriteItem, name: String) -> some View {
-        #if os(tvOS)
-        contextMenu { FavoriteMenuButton(item: item, name: name) }
-        #else
-        self
-        #endif
+    /// A favorite's menu on the Favorites page: Pin to Top and its folders (#7190, #1540), and Unlike, which is how
+    /// Apple TV's remote removes it (it cannot reach a heart drawn on a card). `hasMenu`: the card has a menu of its own,
+    /// which shows the same through `FavoriteMenuButton`.
+    @ViewBuilder func favoriteMenu(_ item: FavoriteItem, name: String, hasMenu: Bool = false) -> some View {
+        if hasMenu {
+            self
+        } else {
+            contextMenu { FavoriteMenuButton(item: item, name: name) }
+        }
     }
 }
 
@@ -42,6 +43,8 @@ struct FavoriteMenuButton: View {
     let name: String
     var body: some View {
         let on = store.favorites.contains(item)
+        // On the Favorites page, Pin to Top and the folders first.
+        FavoriteShelfMenuItems(item: item)
         // A menu row is short: the title is already on the card it was opened from.
         Button(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart") {
             store.favorites.toggle(item)
@@ -234,3 +237,132 @@ struct FavoriteHeartButton: View {
         return !Task.isCancelled && id == celebrationID && isCelebrating
     }
 }
+
+// MARK: The Favorites page's pins and folders (#7190, #1540, #1884)
+
+/// What a favorite's menu on the Favorites page can ask of the page: naming a new folder for it. Nil off that page,
+/// where the menus have no pins or folders. Apple TV has no naming (no text alerts on its pages): its folders are made
+/// on an iPhone, iPad or Mac and arrive by iCloud.
+struct FavoriteShelfActions {
+    var newFolder: ((FavoriteItem) -> Void)?
+}
+
+extension EnvironmentValues {
+    @Entry var favoritesShelf: FavoriteShelfActions? = nil
+}
+
+/// Pin to Top and the viewer's folders, in a favorite's menu on the Favorites page.
+struct FavoriteShelfMenuItems: View {
+    @Environment(Store.self) private var store
+    @Environment(\.favoritesShelf) private var shelf
+    let item: FavoriteItem
+    var body: some View {
+        // The saved item: a live room is saved under its address, and its menu may hold a newer copy of the channel.
+        if let shelf, let saved = store.favorites.items.first(where: { $0.matches(item) }) {
+            let favorites = store.favorites
+            if favorites.isPinned(saved) {
+                Button(L10n.text("Unpin"), menuIcon: "pin") { withAnimation(.smooth) { favorites.unpin(saved) } }
+            } else {
+                Button(L10n.text("Pin to Top"), menuIcon: "pin") { withAnimation(.smooth) { favorites.pin(saved) } }
+                    .accessibilityIdentifier("favorites.pin")
+            }
+            #if os(tvOS)
+            // Apple TV's menus don't nest: one row per folder.
+            ForEach(favorites.folders) { folder in
+                if favorites.isInFolder(saved, folder.id) {
+                    Button(L10n.text("Remove from “%@”", folder.name), menuIcon: "folder.badge.minus") {
+                        favorites.setItem(saved, inFolder: folder.id, false)
+                    }
+                } else {
+                    Button(L10n.text("Add to “%@”", folder.name), menuIcon: "folder") { favorites.setItem(saved, inFolder: folder.id, true) }
+                }
+            }
+            #else
+            Menu(L10n.text("Add to Folder"), menuIcon: "folder") {
+                ForEach(favorites.folders) { folder in
+                    Toggle(folder.name, menuIcon: "folder", isOn: Binding(get: { favorites.isInFolder(saved, folder.id) },
+                                                                        set: { favorites.setItem(saved, inFolder: folder.id, $0) }))
+                }
+                if let newFolder = shelf.newFolder {
+                    if !favorites.folders.isEmpty { Divider() }
+                    Button(L10n.text("New Folder…"), menuIcon: "folder.badge.plus") { newFolder(saved) }
+                }
+            }
+            .accessibilityIdentifier("favorites.addToFolder")
+            #endif
+        }
+    }
+}
+
+#if !os(tvOS)
+/// How big the Favorites page draws its posters (#4469): Medium is the usual three to a row on a phone, Large two.
+enum FavoritePosterSize: String, CaseIterable, Identifiable {
+    case large, medium
+    static let key = "favorites.posterSize"
+    var id: String { rawValue }
+    var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: self == .large ? Layout.posterMin * 1.45 : Layout.posterMin), spacing: Layout.gridSpacing, alignment: .top)]
+    }
+}
+
+/// Naming a folder of favorites: a new one (with the favorite it was made for) or one being renamed.
+enum FavoriteFolderNaming: Identifiable {
+    case new(FavoriteItem?)
+    case rename(FavoriteFolder)
+    var id: String {
+        switch self {
+        case .new(let item): "new." + (item?.key ?? "")
+        case .rename(let folder): "rename." + folder.id
+        }
+    }
+}
+
+/// The alert that names a new folder of favorites or renames one. A new folder is handed to `created`, so the page
+/// can show it.
+struct FavoriteFolderNamer: ViewModifier {
+    @Environment(Store.self) private var store
+    @Binding var naming: FavoriteFolderNaming?
+    var created: ((String) -> Void)? = nil
+    @State private var name = ""
+    func body(content: Content) -> some View {
+        content
+            .alert(title, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField(L10n.text("Name"), text: $name)
+                    .onChange(of: name) { _, value in
+                        if value.count > Favorites.maxFolderNameLength { name = String(value.prefix(Favorites.maxFolderNameLength)) }
+                    }
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text(isNew ? "Create" : "Rename"), action: commit)
+            } message: {
+                if isNew { Text(L10n.text("Put favorites in it from their menus, then pick it above the list.")) }
+            }
+            .onChange(of: naming?.id) {
+                if case .rename(let folder) = naming { name = folder.name } else { name = "" }
+                #if DEBUG
+                if case .new = naming, let typed = UserDefaults.standard.string(forKey: "qaNewGroupName") { name = typed }
+                #endif
+            }
+    }
+
+    private var isNew: Bool { if case .new = naming { true } else { false } }
+    private var title: String { L10n.text(isNew ? "New Folder" : "Rename Folder") }
+
+    private func commit() {
+        switch naming {
+        case .new(let item):
+            let id = withAnimation(.smooth) { store.favorites.createFolder(named: name, with: item.map { [$0] } ?? []) }
+            // Made for one favorite: it goes in, and the page stays where it was.
+            if let id, item == nil { created?(id) }
+        case .rename(let folder): store.favorites.renameFolder(folder.id, to: name)
+        case nil: break
+        }
+        naming = nil
+    }
+}
+
+extension View {
+    func favoriteFolderNaming(_ naming: Binding<FavoriteFolderNaming?>, created: ((String) -> Void)? = nil) -> some View {
+        modifier(FavoriteFolderNamer(naming: naming, created: created))
+    }
+}
+#endif

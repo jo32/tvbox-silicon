@@ -274,6 +274,14 @@ enum QALaunch {
                 if !store.favorites.contains(item) { store.favorites.toggle(item) }
             }
         }
+        // `-qaFavoriteFolder <name>` files the two oldest favorites in a new folder (`-qaFavoriteFolderOpen 1` opens it on
+        // the Favorites page); `-qaFavoritePin 1` pins the oldest one (#1540, #7190).
+        if let name = UserDefaults.standard.string(forKey: "qaFavoriteFolder"), store.favorites.folders.isEmpty,
+           let id = store.favorites.createFolder(named: name, with: Array(store.favorites.items.suffix(2))),
+           UserDefaults.standard.bool(forKey: "qaFavoriteFolderOpen") {
+            UserDefaults.standard.set("folder:" + id, forKey: "favoritesFilter")
+        }
+        if UserDefaults.standard.bool(forKey: "qaFavoritePin"), let oldest = store.favorites.items.last { store.favorites.pin(oldest) }
         #if os(iOS)
         // `-qaAutoScroll <delay>` scrolls the open page's biggest list up and down for 20 s after that many seconds and
         // writes the late frames to Library/Caches/qa-scroll.txt (the Novels meter, `QAScroller`, for any page).
