@@ -361,10 +361,11 @@ final class CookieEchoServer: @unchecked Sendable {
 /// source afresh instead of running the code its session started with, which is how an updated script at the
 /// same address kept serving its old version until the app was killed.
 @Test func forgetAllStartsJavaScriptSessionsAfresh() async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let script = folder.appendingPathComponent("counter.js")
+    // Served as an added file: the script hosts load only web and added-file addresses, not file: URLs.
+    let name = "counter-\(UUID().uuidString).js", file = ImportedFiles.directory.appendingPathComponent(name)
+    try FileManager.default.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let script = ImportedFiles.address(named: name), folder = script.deletingLastPathComponent()
     try Data("""
     let calls = { n: 0 };
     export default {
@@ -374,7 +375,7 @@ final class CookieEchoServer: @unchecked Sendable {
             return JSON.stringify({ class: [], list: [], calls: calls.n });
         }
     };
-    """.utf8).write(to: script)
+    """.utf8).write(to: file)
     let site = Site(key: "counter", name: "Counter", type: 3, api: script.absoluteString, raw: [:])
     let runtime = ScriptRuntime()
     func calls() async throws -> Int? {
