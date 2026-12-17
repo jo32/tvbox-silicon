@@ -32,6 +32,8 @@ class Spider(Spider):
     def homeVideoContent(self):
         return {'list': [{'vod_id': 'recommended', 'vod_name': self.ext}]}
     def categoryContent(self, tid, pg, filter, extend):
+        if tid == 'scores': return {'list': [{'vod_id': 's', 'vod_score': float('nan'), 'vod_remarks': float('inf'),
+                                              'nested': [float('-inf'), 8.5]}]}
         if extend: return {'list': [{'vod_id': tid + '-' + pg, 'vod_name': ','.join(k + '=' + v for k, v in sorted(extend.items()))}]}
         return {'list': [{'vod_id': tid + '-' + pg}], 'pagecount': 3}
     def detailContent(self, ids):
@@ -81,6 +83,9 @@ class Spider(Spider):
                 assert home['class'][0] == {'type_id': str(run), 'type_name': 'title'}, home
                 assert home['list'] == [{'vod_id': 'recommended', 'vod_name': 'from-url'}], home
                 assert call({'t': 'movie', 'pg': '2'})['list'] == [{'vod_id': 'movie-2'}]
+                # NaN/Infinity from a spider become null, not invalid JSON that kills the whole answer.
+                assert call({'t': 'scores', 'pg': '1'})['list'] == [{'vod_id': 's', 'vod_score': None,
+                                                                     'vod_remarks': None, 'nested': [None, 8.5]}]
                 filtered = call({'t': 'movie', 'pg': '1', 'filters': json.dumps({'area': '美国', 'year': '2024'})})
                 assert filtered['list'] == [{'vod_id': 'movie-1', 'vod_name': 'area=美国,year=2024'}], filtered
                 assert call({'ids': 'chosen'})['list'] == [{'vod_id': 'chosen', 'vod_name': 'x'}]
