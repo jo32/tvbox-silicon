@@ -4330,6 +4330,8 @@
 "Rename Folder" = "フォルダ名を変更";
 "Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
 "Sort by Quality" = "画質順に並べる";
+"Translate" = "翻訳";
+"Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
 "Added to issue #%lld." = "#%lld に追加しました。";
