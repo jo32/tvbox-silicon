@@ -919,6 +919,8 @@ struct MusicNowPlayingLink<Face: View>: View {
                         Button { open { MusicArtistMenu.page(track, artist) } } label: { Label(artist, menuIcon: "music.mic") }
                     }
                 } label: { face() }
+                    // In the order the song credits them, also when the menu opens above the line.
+                    .menuOrder(.fixed)
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
