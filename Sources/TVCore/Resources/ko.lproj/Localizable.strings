@@ -4390,6 +4390,7 @@
 "Send Your Setup?" = "설정을 보낼까요?";
 "Sent. Choose Merge or Replace on the other device to finish." = "보냈습니다. 다른 기기에서 병합 또는 교체를 선택해 마무리하세요.";
 "Send to Another Device" = "다른 기기로 보내기";
+"Send To" = "보낼 곳";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "다른 기기에 연결할 수 없습니다: %@ 두 기기가 같은 Wi-Fi 네트워크에 있고 映匣가 로컬 네트워크를 사용할 수 있는지 확인하세요(설정 › 개인정보 보호 및 보안 › 로컬 네트워크).";
 "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "다른 기기에 연결할 수 없습니다: %@ 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.";
 "The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "다른 기기가 이미 설정을 받았습니다. 다시 보내려면 그 기기에서 'iPhone 또는 iPad에서 복사'를 다시 여세요.";
