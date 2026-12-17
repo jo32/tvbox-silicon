@@ -240,6 +240,48 @@ import Testing
         await proxy.stop()
     }
 
+    /// Buffer Ahead (#7218): after the segment AVPlayer asks for, the ones that follow within the minutes are fetched to
+    /// disk, and served from there without asking the server again; the files go when the proxy stops.
+    @Test func segmentsAheadAreBufferedToDiskAndServedFromThere() async throws {
+        let id = HLSUpstream.add([:])
+        var text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n"
+        var replies: [String: HLSUpstream.Reply] = [:]
+        for index in 0..<6 {
+            text += "#EXTINF:10,\nhttp://hlsproxy.test/\(id)/s\(index).ts\n"
+            replies["/s\(index).ts"] = .body(Self.ts, "video/mp2t")
+        }
+        replies["/index.m3u8"] = .body(Data((text + "#EXT-X-ENDLIST\n").utf8), "application/vnd.apple.mpegurl")
+        HLSUpstream.set(id, replies)
+        let proxy = HLSProxy(headers: [:])
+        await proxy.setBufferSeconds(30)
+        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/index.m3u8")!)
+        let lines = String(decoding: try await get(address).0, as: UTF8.self).split(separator: "\n").filter { $0.hasPrefix("http://127.0.0.1") }
+        #expect(lines.count == 6)
+        let segments = lines.compactMap { URL(string: String($0)) }
+        #expect(try await get(segments[0]).0 == Self.ts)
+        var waited = 0
+        while await proxy.bufferedCount < 3, waited < 100 { try await Task.sleep(for: .milliseconds(50)); waited += 1 }
+        #expect(await proxy.bufferedCount == 3)
+        let asked = HLSUpstream.sent(id)
+        let (copy, response) = try await get(segments[2])
+        #expect(response.statusCode == 200 && copy == Self.ts)
+        #expect(response.value(forHTTPHeaderField: "Content-Length") == "\(Self.ts.count)")
+        // From disk, while the stretch moved on: the two segments after it came, the one before it went.
+        while await proxy.bufferedCount < 4, waited < 200 { try await Task.sleep(for: .milliseconds(50)); waited += 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await proxy.bufferedCount == 4)
+        let more = HLSUpstream.sent(id) - asked
+        #expect(more > Self.ts.count && more <= 2 * Self.ts.count)
+        // A byte range still goes to the server.
+        let (part, partial) = try await get(segments[3], range: "100-199")
+        #expect(partial.statusCode == 206 && part == Self.ts[100..<200])
+        let folder = BufferAheadDisk.shared.folder
+        await proxy.stop()
+        #expect(await proxy.bufferedCount == 0)
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        #expect(!left.contains { $0.hasPrefix("\(getpid())-") && $0.hasSuffix(".hls") })
+    }
+
     /// A live stream's names don't pile up for as long as it plays (#3783): segments that left the window are forgotten
     /// once `retiredLimit` more have, while the names in the window stay the same from one reload to the next.
     @Test func liveNamesAreForgottenBehindTheWindow() async throws {

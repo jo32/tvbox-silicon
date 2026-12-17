@@ -1096,6 +1096,7 @@ struct FormSettingsView: View {
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
     @AppStorage(MacHoldToQuit.key) private var holdsToQuit = false
     #endif
+    @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
@@ -1366,6 +1367,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.showVideoInfo)
+                // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
+                Picker(selection: $bufferAhead) {
+                    ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"), subtitle: BufferAhead.note())
+                }
+                .settingsAnchor(.playbackRow("bufferAhead"))
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                     .settingsAnchor(.playbackRow("tagStyle"))
@@ -2470,6 +2478,8 @@ private extension FormSettingsView {
         }
         add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
+        add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
+            keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
             keywords: ["tags", "4k", "h265", "标签"])
         add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
@@ -2731,6 +2741,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -2881,6 +2892,16 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.qualityDefault")
                 .settingsAnchor(.playbackRow("videoQuality"))
+            }
+            // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
+            SettingsGroup(footer: BufferAhead.note()) {
+                Picker(selection: $bufferAhead) {
+                    ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"))
+                }
+                .accessibilityIdentifier("settings.bufferAhead")
+                .settingsAnchor(.playbackRow("bufferAhead"))
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -4235,6 +4256,7 @@ struct TVSettingsView: View {
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
@@ -4367,6 +4389,14 @@ struct TVSettingsView: View {
                     qualityDefault = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
                 }
                 .accessibilityIdentifier("settings.qualityDefault")
+            }
+            // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
+            TVSettingsSection(footer: BufferAhead.note()) {
+                TVSettingsAction(title: L10n.text("Buffer Ahead"), value: BufferAhead.label(bufferAhead)) {
+                    let all = BufferAhead.choices
+                    bufferAhead = all[((all.firstIndex(of: bufferAhead) ?? 0) + 1) % all.count]
+                }
+                .accessibilityIdentifier("settings.bufferAhead")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {

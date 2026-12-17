@@ -240,7 +240,9 @@ extension SubtitleDocument {
         let order = SubtitleMatch.order(entries.map(\.name), video: video ?? "")
         guard !order.isEmpty else { throw SubtitleArchive.Failure.noneForEpisode }
         var documents: [SubtitleDocument] = [], failure: Error?
-        for index in order.prefix(limit) {
+        // `limit` counts documents that loaded, not entries tried: a damaged entry early in the
+        // order must not keep a working subtitle past it from being offered.
+        for index in order where documents.count < limit {
             let entry = entries[index]
             do {
                 let bytes = try SubtitleArchive.extract(entry, from: data)
