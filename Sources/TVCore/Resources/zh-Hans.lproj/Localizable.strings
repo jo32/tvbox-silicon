@@ -1889,6 +1889,7 @@
 "The source gave no file." = "此来源没有给出文件。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "这是 RAR 或 7z 压缩包，只能显示 ZIP 压缩包和 SRT、WebVTT、ASS 文件。";
 "The script didn't download: %@" = "脚本未能下载：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "这个地址是网页，不是来源脚本。字幕网站需要有专门为它编写的脚本，请填写那个脚本的地址。";
 "It has the same name as a recommended source." = "它与推荐来源同名。";
 "Update the app to use the recommended sources." = "请更新 App 以使用推荐来源。";
 "The source's script is missing." = "找不到此来源的脚本。";
@@ -4051,6 +4052,7 @@
 "Download Voice" = "下载语音";
 "The voice model isn't downloaded." = "语音模型尚未下载。";
 "The voice model couldn't be loaded." = "无法加载语音模型。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "语音模型无法运行，现在由系统语音朗读。如果是内存不足，可以关闭其他应用后重新开始朗读。";
 "The voice model isn't available." = "语音模型暂不可用。";
 "Simultaneous Searches" = "同时搜索数";
 "%@ (Default)" = "%@（默认）";

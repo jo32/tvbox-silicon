@@ -1886,6 +1886,7 @@
 "The source gave no file." = "소스에서 파일을 제공하지 않았습니다.";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "RAR 또는 7z 압축 파일입니다. ZIP 압축 파일과 SRT, WebVTT, ASS 파일만 표시할 수 있습니다.";
 "The script didn't download: %@" = "스크립트를 다운로드하지 못했습니다: %@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "이 주소는 소스 스크립트가 아니라 웹 페이지입니다. 자막 사이트에는 전용 스크립트가 필요합니다. 그 스크립트의 주소를 입력하세요.";
 "It has the same name as a recommended source." = "추천 소스와 이름이 같습니다.";
 "Update the app to use the recommended sources." = "추천 소스를 사용하려면 앱을 업데이트하세요.";
 "The source's script is missing." = "소스의 스크립트가 없습니다.";
@@ -4051,6 +4052,7 @@
 "Download Voice" = "음성 내려받기";
 "The voice model isn't downloaded." = "음성 모델을 아직 내려받지 않았습니다.";
 "The voice model couldn't be loaded." = "음성 모델을 불러올 수 없습니다.";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "음성 모델을 실행할 수 없어 시스템 음성으로 읽고 있습니다. 메모리가 부족하다면 다른 앱을 닫고 다시 시작해 보세요.";
 "The voice model isn't available." = "음성 모델을 사용할 수 없습니다.";
 "Simultaneous Searches" = "동시 검색 수";
 "%@ (Default)" = "%@ (기본값)";

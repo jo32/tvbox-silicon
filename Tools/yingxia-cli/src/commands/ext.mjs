@@ -4,10 +4,11 @@
 // transcript or log must not spill it without the user asking for it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { toURL, redact } from '../fetch.mjs';
+import { redact } from '../fetch.mjs';
+import { rebaseSubscription } from '../rebase.mjs';
 import { bold, dim, out, err } from '../log.mjs';
 
 export const help = `yingxia ext <subscription> [--site <key>] [--json] [--show]
@@ -26,8 +27,6 @@ and Yingxia has no screen to view or change it: this reads the same decoded subs
 Values are masked by default: use --show only where you can see who is watching. Edits never overwrite the
 input; the result is a new subscription you can add in Yingxia. Relative api/jar/ext addresses keep pointing
 at the same scripts when -o puts the copy in another folder.`;
-
-const RELATIVE = /^\.{1,2}\//;
 
 function shape(value) {
     if (value === undefined || value === null) return { type: 'none', size: 0 };
@@ -53,16 +52,6 @@ function parseValue(text) {
     return text;
 }
 
-// Resolve a relative address against where the subscription came from, then express it relative to the copy.
-function rebase(value, origin, directory) {
-    if (typeof value !== 'string' || !RELATIVE.test(value)) return value;
-    const absolute = toURL(value, origin);
-    if (absolute.protocol !== 'file:') return absolute.href;
-    const relative = path.relative(directory, fileURLToPath(absolute)).split(path.sep).join('/')
-        .split('/').map(part => part === '..' ? part : encodeURIComponent(part)).join('/');
-    return relative.startsWith('../') ? relative : './' + relative;
-}
-
 export default async function ext(argv) {
     const { options, positional } = parse(argv, {
         boolean: ['json', 'show'], value: ['site', 'set', 'unset', 'output'],
@@ -77,9 +66,9 @@ export default async function ext(argv) {
     const input = positional[0], isRemote = /^https?:\/\//i.test(input);
     const file = isRemote ? null : path.resolve(input);
     if (file && !fs.existsSync(file)) throw new Error(`no such subscription: ${input}`);
-    // openSubscription serves a local file over HTTP; for rebasing we need the file's real location.
-    const origin = file ? pathToFileURL(file).href : input;
     const sub = await openSubscription(input);
+    // openSubscription serves a local file over HTTP; for rebasing we need the file's real location.
+    const origin = file ? pathToFileURL(file) : sub.origin;
     const sites = sub.config.sites;
     if (!Array.isArray(sites)) throw new Error('the subscription has no "sites" list');
     const keys = new Set();
@@ -112,12 +101,7 @@ export default async function ext(argv) {
         }
         const directory = path.dirname(output);
         // A copy in another folder must keep its scripts reachable from the new location.
-        sub.config.spider = rebase(sub.config.spider, origin, directory);
-        for (const site of sites) {
-            for (const field of ['api', 'jar']) if (typeof site[field] === 'string') site[field] = rebase(site[field], origin, directory);
-            if (typeof site.ext === 'string') site.ext = rebase(site.ext, origin, directory);
-            if (Array.isArray(site.ext)) site.ext = site.ext.map(value => rebase(value, origin, directory));
-        }
+        rebaseSubscription(sub.config, origin, directory);
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(output, JSON.stringify(sub.config, null, 2) + '\n');
         out(bold(output) + dim(` · ${changes.length} ext ${changes.length === 1 ? 'change' : 'changes'}`));

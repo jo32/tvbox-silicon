@@ -71,7 +71,7 @@ mkdir -p "$STAGE/hosts/script/assets" "$STAGE/hosts/node" "$STAGE/hosts/quickjs"
 cp "$REPO/Runtime/ScriptHost/host.mjs" "$REPO/Runtime/ScriptHost/LICENSE.assets" "$REPO/Runtime/sandbox/spider.sb" "$STAGE/hosts/script/"
 cp -R "$REPO/Sources/TVCore/ScriptAssets/js" "$STAGE/hosts/script/assets/"
 cp "$REPO"/Runtime/NodeHost/*.mjs "$STAGE/hosts/node/"
-cp -R "$REPO/Sources/TVCore/ScriptAssets/js" "$REPO/Sources/TVCore/ScriptAssets/tvbox" "$STAGE/hosts/quickjs/"
+cp -R "$REPO/Sources/TVCore/ScriptAssets/js" "$REPO/Sources/TVCore/ScriptAssets/tvbox" "$REPO/Sources/TVCore/ScriptAssets/venera" "$STAGE/hosts/quickjs/"
 
 echo "== QuickJS helper"
 case "$OS-$ARCH" in

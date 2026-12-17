@@ -175,6 +175,43 @@ private func expectKind(_ kind: String, _ body: () async throws -> Void) async {
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("fixture.js").path))
         #expect(SubtitleSourceLibrary.defaultFolder.lastPathComponent == "SubtitleSources")
     }
+
+    /// #6695, #5954: a subtitle site's own address says it is a web page, where its page run as a script said "SyntaxError".
+    @Test func aWebPageIsNotASourceScript() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SubtitleSitePage.self]
+        let site = try #require(URL(string: "https://subtitles.invalid/"))
+        let library = SubtitleSourceLibrary(folder: folder, credentials: MemorySubtitleCredentials())
+        await expectError(.failed(L10n.text("This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address."))) {
+            try await library.add(address: site, session: URLSession(configuration: configuration))
+        }
+        #expect(await library.items().allSatisfy(\.builtIn))
+
+        // An added script's address that answers a page later: the page isn't kept, so the script can still come back.
+        _ = try await library.add(script: fixtureScript(), origin: site)
+        let kept = folder.appendingPathComponent("fixture.js")
+        try FileManager.default.removeItem(at: kept)
+        let reopened = SubtitleSourceLibrary(folder: folder, credentials: MemorySubtitleCredentials()) { _ in SubtitleSitePage.page }
+        await expectKind("incompatible") { _ = try await reopened.provider("fixture") }
+        #expect(!FileManager.default.fileExists(atPath: kept.path))
+    }
+}
+
+/// A site that answers every request with its home page.
+private final class SubtitleSitePage: URLProtocol, @unchecked Sendable {
+    static let page = Data("\n<!DOCTYPE html>\n<html><head><title>Subtitles</title></head><body></body></html>".utf8)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, let client,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html"]) else { return }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: Self.page)
+        client.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 private actor Asked {
