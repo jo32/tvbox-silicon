@@ -161,12 +161,14 @@ struct MangaSourceBrowse: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            #if os(tvOS)
+            if let info { header(info) }
+            #else
+            // Also while the source loads or after it failed, as Novels does: this header has the only way to another
+            // source, and the failed one stays chosen, so the page offered nothing but Try Again (#7117).
+            phoneHeader
+            #endif
             if let info {
-                #if os(tvOS)
-                header(info)
-                #else
-                phoneHeader(info)
-                #endif
                 content(info)
             } else if let failure {
                 EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure, action: L10n.text("Try Again")) {
@@ -192,9 +194,10 @@ struct MangaSourceBrowse: View {
 
     #if !os(tvOS)
     /// As Watch Now's Recommendations: a heading, then the source as a glass capsule that opens its categories and a
-    /// switch beside it for another source; a source with several explore pages lists them under it.
-    private func phoneHeader(_ info: MangaSourceInfo) -> some View {
-        let hasCategories = !info.categoryParts.isEmpty || !info.rankingOptions.isEmpty
+    /// switch beside it for another source; a source with several explore pages lists them under it. Until the source
+    /// answers it has its installed name and the switch.
+    private var phoneHeader: some View {
+        let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             Text(L10n.text("Browse Comics")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -203,7 +206,7 @@ struct MangaSourceBrowse: View {
                     if hasCategories { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(ContentText.display(info.name)).lineLimit(1)
+                        Text(ContentText.display(info?.name ?? MangaStore.shared.name(of: source))).lineLimit(1)
                         if hasCategories { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -223,9 +226,10 @@ struct MangaSourceBrowse: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.text("Search This Source"))
                 .accessibilityIdentifier("manga.source.search")
+                .disabled(info == nil)
                 MangaSourceSwitch()
             }
-            if info.explore.count > 1 {
+            if let info, info.explore.count > 1 {
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
                                                                    pinned: store.pinnedTabs.contains(scope: explorePinScope, id: "\($0.offset)")) },
                             selection: "\(page)", select: { page = Int($0) ?? 0 },

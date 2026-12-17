@@ -84,6 +84,8 @@ import TVCore
             if let channel = playing {
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
+                // A saved episode that is only sound plays there too, from its file (#6585).
+                else if let queue = savedListeningQueue(for: channel) { playing = nil; listen(queue, from: channel, streaming: false) }
             } else {
                 lineFallback.reset()
             }
@@ -176,10 +178,10 @@ import TVCore
     var precacheNext: Bool {
         didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
     }
-    /// How much of a single-file link is fetched ahead, in megabytes; a playlist's first segments come whole
-    /// either way.
-    var precacheSize: Int {
-        didSet { if persistsChanges { defaults.set(precacheSize, forKey: "precacheNextMegabytes") } }
+    /// How much of a single-file link is fetched ahead, in minutes of video (#4166: 100 MB is a minute of one 4K
+    /// episode and ten of another); a playlist's first segments come whole either way.
+    var precacheMinutes: Int {
+        didSet { if persistsChanges { defaults.set(precacheMinutes, forKey: StreamPrecache.minutesKey) } }
     }
     /// Playback reaches this percentage before the next episode's beginning is fetched, as Senplayer's
     /// precache does: fast-forwards and abandoned episodes pull nothing.
@@ -273,11 +275,13 @@ import TVCore
         currentProfileUnlocksExtras || otherProfileUnlocksExtras
     }
     /// Sections kept out of the tab bar and sidebar until then; Manga while no Venera comic source list
-    /// is subscribed (added with Add Subscription, like any other).
+    /// is subscribed (added with Add Subscription, like any other). Music shows once an LX Music source is
+    /// added, as Manga and Novels do with theirs: the sources page lets anyone add one, and without the
+    /// section there is nowhere to play it from (#7209).
     var hiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
-        var hidden: [AppSection] = extrasUnlocked ? [.files] : [.music, .files]
+        var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
         if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
         if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
@@ -445,7 +449,7 @@ import TVCore
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
-        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
+        precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
@@ -581,7 +585,7 @@ import TVCore
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
-        precacheSize = library.defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, library.defaults.integer(forKey: "precacheNextMegabytes"))
+        precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
@@ -643,8 +647,44 @@ import TVCore
         #endif
     }
 
-    /// Plays the queue from the channel's stream, where this chapter stopped last time.
-    private func listen(_ queue: MusicQueue, from channel: Channel) {
+    /// A finished download in Offline Cache that is only sound, in the music player's queue (#6585): an episode of a
+    /// listening source (`AudioSources`) or a sound file, with the other saved episodes of its show around it. Each
+    /// plays from its file (`resolveListening`). Nil when its source is no longer in the subscription: with no history
+    /// entry to keep its place under, it stays in the video player.
+    private func savedListeningQueue(for channel: Channel) -> MusicQueue? {
+        guard !playsAsVideo, channel.url.scheme == DownloadLibrary.scheme, let context = channel.historyContext,
+              !AudioSourceVerdicts(defaults: playbackDefaults).showsVideo(context),
+              let id = channel.url.host(), let item = DownloadLibrary.shared.item(id: id), item.status == .completed,
+              isListening(item) else { return nil }
+        var tracks: [MusicTrack] = [], start = 0
+        for saved in DownloadLibrary.shared.completedEpisodes(inShowOf: channel.url) {
+            guard let savedContext = saved.id == item.id ? context : saved.historyContext(in: subscription) else { continue }
+            if saved.id == item.id { start = tracks.count }
+            tracks.append(MusicTrack(source: savedContext, address: saved.source.address))
+        }
+        guard !tracks.isEmpty else { return nil }
+        let first = max(0, min(start - AudioSources.queueLimit / 10, tracks.count - AudioSources.queueLimit))
+        return MusicQueue(tracks: Array(tracks[first..<min(tracks.count, first + AudioSources.queueLimit)]), start: start - first)
+    }
+
+    /// Sound only: a file of sound (by its extension), or an episode of a source played in the music player.
+    private func isListening(_ item: DownloadItem) -> Bool {
+        if let media = item.media, AudioSources.soundExtensions.contains((media as NSString).pathExtension.lowercased()) { return true }
+        guard let subscription, let site = subscription.sites.first(where: { $0.key == item.source.siteKey }) else { return false }
+        return AudioSources.isCandidate(site, origin: site.origin(or: subscription.origin))
+    }
+
+    /// The finished download of a source's episode, when it was saved: the music player plays it from there.
+    private func savedDownload(for context: PlaybackHistoryContext) -> DownloadItem? {
+        DownloadLibrary.shared.items.first {
+            $0.status == .completed && $0.source.videoID == context.videoID && $0.source.episodeID == context.episodeID
+                && $0.source.flag == context.episodeFlag && $0.historyContext(in: subscription)?.id == context.id
+        }
+    }
+
+    /// Plays the queue from the channel's stream (or, not `streaming`, each episode from where `resolveListening`
+    /// finds it), where this chapter stopped last time.
+    private func listen(_ queue: MusicQueue, from channel: Channel, streaming: Bool = true) {
         var position = channel.resumePosition
         if position == nil, let context = channel.historyContext,
            let saved = playbackHistory.entries.first(where: { $0.id == context.id }),
@@ -652,7 +692,7 @@ import TVCore
             position = saved.resumePosition
         }
         Diagnostics.shared.record(.info, "music", "listening source \(channel.historyContext?.sourceKey ?? "-") queue=\(queue.tracks.count)")
-        music.play(queue, at: position, stream: channel)
+        music.play(queue, at: position, stream: streaming ? channel : nil)
         #if os(iOS)
         // Opened as a video opens its player (Apple TV's `play` does the same). The page the chapter was chosen on
         // has no music strip: the iPhone watch page hides the tab bar that holds it, and an iPad shows it only on
@@ -749,6 +789,11 @@ import TVCore
     private func resolveListening(_ source: MusicSourceEpisode) async throws -> Channel {
         if let item = NovelListening.item(source) { return try await NovelListening.channel(for: item) }
         let context = source.context
+        // An episode saved in Offline Cache plays from its file, offline too (#6585).
+        if let saved = savedDownload(for: context) {
+            let address = try await DownloadLibrary.shared.playbackAddress(for: DownloadLibrary.shared.channel(for: saved).url)
+            return Channel(name: context.displayName, group: L10n.text("Offline Cache"), url: address, skipScope: context.id, historyContext: context)
+        }
         guard let client = historyClient(PlaybackHistoryEntry(context: context, position: 0, duration: 0, updatedAt: Date())) else {
             throw TVError.unsupported(L10n.text("This history source is no longer in the current subscription. Restore that subscription to continue."))
         }
@@ -1372,6 +1417,11 @@ import TVCore
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
         sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
         sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
+        #if !os(tvOS)
+        // Each extension's Allow for Source Variables and cookies (#7304), after the extensions so one arriving takes
+        // its answer in the same merge. Apple TV never asks, and takes none.
+        sync.register("musicExtensionAccess", current: { extensions.accessSyncValues() }, apply: { extensions.adoptAccess($0) })
+        #endif
         sync.register("mangaRepositories", current: { manga.syncRepositories }, apply: { manga.adoptRepositories($0) })
         sync.register("mangaSources", current: { manga.syncValues }, apply: { manga.adopt($0) })
         sync.register("novelLists", current: { novels.syncLists }, apply: { novels.adoptLists($0) })
@@ -1389,7 +1439,8 @@ import TVCore
         let kinds: [(Notification.Name, [String])] = [
             (EpisodeSkipSettings.changed, ["episodeSkipTimes"]),
             (LXSourceLibrary.changed, ["musicSources"]),
-            (MusicExtensionLibrary.changed, ["musicExtensions"]),
+            (MusicExtensionLibrary.changed, ["musicExtensions", "musicExtensionAccess"]),
+            (MusicExtensionAccess.changed, ["musicExtensionAccess"]),
             (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
             (NovelSources.savedNotification, ["novelLists", "novelSwitches"]),
             (LivePlugins.changed, ["livePluginSources", "livePlugins"]),
@@ -1605,7 +1656,7 @@ import TVCore
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
-                precacheSize = defaults.object(forKey: "precacheNextMegabytes") == nil ? StreamPrecache.defaultMegabytes : max(1, defaults.integer(forKey: "precacheNextMegabytes"))
+                precacheMinutes = StreamPrecache.minutes(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
@@ -1983,7 +2034,8 @@ import TVCore
 
     /// Playback past the chosen progress resolves the next episode — the queue and Next use it too, only
     /// earlier than the end of the episode — and begins fetching its beginning (`StreamPrecache`).
-    func precacheNextAhead(after channel: Channel, position: Double, duration: Double) {
+    /// `bytesPerSecond`: what the episode playing reads per second, which sizes the next one's prefix (`precacheMinutes`).
+    func precacheNextAhead(after channel: Channel, position: Double, duration: Double, bytesPerSecond: Double? = nil) {
         guard precacheNext, autoPlayNext, playing == channel, duration > 0,
               position >= duration * Double(precacheProgress) / 100,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
@@ -2006,7 +2058,7 @@ import TVCore
                     if nextAhead?.episode != next { nextAhead = (next, resolved, Date()) }
                 }
                 guard precacheNext else { return }
-                await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers, megabytes: precacheSize)
+                await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers, megabytes: StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
                 Diagnostics.shared.record(.info, "catalog", "next episode precached at \(precacheProgress)% flag=\(next.flag)")
             } catch {
                 // `precacheFor` stays: a source that fails the next episode is asked again after `nextAheadLifetime` and

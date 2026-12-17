@@ -157,6 +157,20 @@ import Testing
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
     }
 
+    /// A same-named file of a different size in the top folder is another film: the share is saved afresh
+    /// instead of playing that file. The same size is the copy saved from an earlier tap, and is reused.
+    @Test func aQuarkShareReusesOnlyASameSizedCopy() async throws {
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let share = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let line = try #require(QuarkShareLink(url: URL(string: share.address(file: "v2"))!))
+        QuarkStub.reset()  // top folder holds E2.mkv at 999 bytes, the share's is 200
+        #expect(try await drive.saveSharedVideo(line).id == "mine-v2")
+        #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v2"))
+        QuarkStub.reset(); QuarkStub.rootCopySize = 200
+        #expect(try await drive.saveSharedVideo(line).id == "old-e2")
+        #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
+    }
+
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
         AListStub.reset()
         let server = AListServer(id: "s", name: "Stub", address: "https://alist.test", username: "me", password: "pw")
@@ -654,7 +668,9 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var log: [String] = []
     static var calls: [String] { lock.withLock { log } }
-    static func reset() { lock.withLock { log = [] } }
+    /// The size of the same-named copy already in the drive's top folder (the share's E2.mkv is 200 bytes).
+    nonisolated(unsafe) static var rootCopySize = 999
+    static func reset() { lock.withLock { log = [] }; rootCopySize = 999 }
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [QuarkStub.self]
@@ -681,9 +697,13 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
         case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "s1":
             answer = ["status": 200, "code": 0, "metadata": ["_total": 4], "data": ["list": [
                 ["fid": "v10", "file_name": "E10.mkv", "dir": false, "share_fid_token": "t10"],
-                ["fid": "v2", "file_name": "E2.mkv", "dir": false, "obj_category": "video", "share_fid_token": "t2"],
+                ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/file/sort":
+            // A same-named file already sits in the top folder; only a size match makes it this share's copy.
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
+                ["fid": "old-e2", "file_name": "E2.mkv", "dir": false, "size": Self.rootCopySize]]]]
         case "/1/clouddrive/share/sharepage/save" where Self.body(request)["fid_token_list"] as? [String] == ["t2"]:
             answer = ["status": 200, "code": 0, "data": ["task_id": "task-1"]]
         case "/1/clouddrive/task" where value("task_id") == "task-1":

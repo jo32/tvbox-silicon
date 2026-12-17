@@ -254,6 +254,32 @@ struct CloudStreamsTests {
         await stream.clear()
     }
 
+    /// A CDN that ignores Range answers 200 with the whole (multi-GB) file: the read fails at the headers
+    /// and the download is cancelled, not drained to the end first.
+    @Test func aRangeIgnoredWithTheWholeFileIsCancelledAtOnce() async throws {
+        let size = CloudByteStream.chunkSize * 4
+        let name = "whole-\(UUID().uuidString).mkv"
+        let url = RangeServer.add(name, Data(count: size), wholeFile: true)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 1) { nil }
+        await #expect(throws: (any Error).self) { try await stream.read(at: 0, count: 16) }
+        #expect(RangeServer.cancels(name) >= 1)
+        await stream.clear()
+    }
+
+    /// Some CDNs answer a range with `Content-Range: bytes a-b/*` (total unknown): the bytes are still the
+    /// range asked for and must be read, not rejected for the missing total.
+    @Test func aRangeWithAnUnknownTotalIsRead() async throws {
+        let size = CloudByteStream.chunkSize + 999
+        var bytes = Data(count: size)
+        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 17 &+ i >> 5) } }
+        let name = "star-\(UUID().uuidString).mkv"
+        let url = RangeServer.add(name, bytes, starTotal: true)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 1) { nil }
+        #expect(try await stream.read(at: 0, count: CloudByteStream.chunkSize) == bytes.prefix(CloudByteStream.chunkSize))
+        #expect(try await stream.read(at: size - 10, count: 10) == bytes.suffix(10))
+        await stream.clear()
+    }
+
     @Test func aDriveThatSendsPartOfARangeIsAskedForTheRest() async throws {
         let size = CloudByteStream.chunkSize + 999
         var bytes = Data(count: size)
@@ -431,6 +457,9 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var files: [String: Data] = [:]
     nonisolated(unsafe) private static var restOfFile: Set<String> = []
+    /// Files whose CDN ignores Range (200, whole file) or answers `Content-Range: bytes a-b/*`.
+    nonisolated(unsafe) private static var wholeFile: Set<String> = []
+    nonisolated(unsafe) private static var starTotal: Set<String> = []
     nonisolated(unsafe) private static var counts: [String: Int] = [:]
     /// Answers a drive gives now and then: `empty` ranges with no bytes, then at most `cap` bytes per range.
     nonisolated(unsafe) private static var faults: [String: (empty: Int, cap: Int?)] = [:]
@@ -452,10 +481,12 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     static let session = URLSession(configuration: configuration)
     /// `restOfFile` answers every range with everything from its start, as a plugin's drive proxy does.
     static func add(_ name: String, _ data: Data, restOfFile: Bool = false, empty: Int = 0, cap: Int? = nil, connections: Int? = nil,
-                    trickle: Bool = false, breaks: Int = 0) -> URL {
+                    trickle: Bool = false, breaks: Int = 0, wholeFile: Bool = false, starTotal: Bool = false) -> URL {
         lock.withLock {
             if trickle { trickles[name] = breaks }
             files[name] = data
+            if wholeFile { Self.wholeFile.insert(name); trickles[name] = 0 }
+            if starTotal { Self.starTotal.insert(name) }
             if restOfFile { Self.restOfFile.insert(name) }
             if empty > 0 || cap != nil { faults[name] = (empty, cap) }
             if let connections { limits[name] = connections }
@@ -475,14 +506,15 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let url = request.url, let client else { return }
         let name = url.lastPathComponent
-        let (file, toEnd, fault, limited, refuse) = Self.lock.withLock {
+        let (file, toEnd, fault, limited, refuse, whole, star) = Self.lock.withLock {
             Self.counts[name, default: 0] += 1
             let fault = Self.faults[name]
             if let fault, fault.empty > 0 { Self.faults[name]?.empty -= 1 }
             let limit = Self.limits[name]
             let refuse = limit.map { Self.active[name, default: 0] >= $0 } ?? false
             if refuse { Self.refused[name, default: 0] += 1 } else if limit != nil { Self.active[name, default: 0] += 1 }
-            return (Self.files[name], Self.restOfFile.contains(name), fault, limit != nil, refuse)
+            return (Self.files[name], Self.restOfFile.contains(name), fault, limit != nil, refuse,
+                    Self.wholeFile.contains(name), Self.starTotal.contains(name))
         }
         if refuse {
             let body = Data("{\"state\":false,\"msg\":\"too many connections\"}".utf8)
@@ -495,7 +527,7 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
             client.urlProtocolDidFinishLoading(self); return
         }
         var range = 0..<data.count, status = 200
-        if let header = request.value(forHTTPHeaderField: "Range"), let match = header.firstMatch(of: /^bytes=(\d+)-(\d*)$/),
+        if !whole, let header = request.value(forHTTPHeaderField: "Range"), let match = header.firstMatch(of: /^bytes=(\d+)-(\d*)$/),
            let first = Int(match.1), first < data.count {
             let last = toEnd ? data.count - 1 : Int(match.2) ?? data.count - 1
             range = first..<min(data.count, last + 1, fault?.cap.map { first + $0 } ?? Int.max); status = 206
@@ -507,7 +539,7 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
             client.urlProtocolDidFinishLoading(self); return
         }
         var headers = ["Content-Length": "\(range.count)", "Content-Type": "application/octet-stream"]
-        if status == 206 { headers["Content-Range"] = "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(data.count)" }
+        if status == 206 { headers["Content-Range"] = "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(star ? "*" : String(data.count))" }
         let breaks = Self.lock.withLock {
             guard let left = Self.trickles[name] else { return Int?.none }
             if left > 0 { Self.trickles[name] = left - 1 }
@@ -522,7 +554,7 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
                     guard let client = self.client else { return }
                     if at >= end {
                         if breaks > 0 { client.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
-                        else { client.urlProtocolDidFinishLoading(self) }
+                        else { RangeServer.lock.withLock { self.answered = true }; client.urlProtocolDidFinishLoading(self) }
                         return
                     }
                     client.urlProtocol(self, didLoad: body.subdata(in: at..<min(end, at + piece)))
@@ -550,6 +582,6 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     }
     override func stopLoading() {
         guard let name = request.url?.lastPathComponent else { return }
-        Self.lock.withLock { if Self.limits[name] != nil, !answered { Self.cancelled[name, default: 0] += 1 } }
+        Self.lock.withLock { if (Self.limits[name] != nil || Self.wholeFile.contains(name)), !answered { Self.cancelled[name, default: 0] += 1 } }
     }
 }
