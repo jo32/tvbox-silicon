@@ -41,7 +41,11 @@ actor QuarkFiles {
 
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = []
-        for page in 1...50 {
+        // Until the folder is whole, not 50 pages of it: the top folder gathers every saved share
+        // copy and is never cleaned, so it passes 5,000 entries in ordinary use — past which files
+        // silently vanished from browsing, and a saved copy back there was never found for reuse,
+        // so playing its share saved another copy every time. The bound only stops a lying total.
+        for page in 1...500 {
             let answer = try await call("/file/sort?\(query)&pdir_fid=\(folder)&_page=\(page)&_size=100&_fetch_total=1&_fetch_sub_dirs=0&_sort=file_type:asc,file_name:asc")
             let items = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
             files += items.compactMap(Self.file)

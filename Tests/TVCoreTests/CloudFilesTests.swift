@@ -157,6 +157,16 @@ import Testing
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
     }
 
+    /// A folder past 5,000 entries lists whole: the top folder gathers saved share copies, and a
+    /// copy past the old 50-page cut was never found for reuse, so its share saved again every play.
+    @Test func aQuarkFolderPastFiveThousandListsWhole() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let files = try await drive.list("big")
+        #expect(files.count == 5100 && files.last?.id == "p51-99")
+        #expect(QuarkStub.calls.filter { $0 == "/1/clouddrive/file/sort" }.count == 51)
+    }
+
     /// A same-named file of a different size in the top folder is another film: the share is saved afresh
     /// instead of playing that file. The same size is the copy saved from an earlier tap, and is reused.
     @Test func aQuarkShareReusesOnlyASameSizedCopy() async throws {
@@ -700,6 +710,10 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/file/sort" where value("pdir_fid") == "big":
+            let page = Int(value("_page") ?? "1") ?? 1
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 5100], "data": ["list":
+                (0..<100).map { ["fid": "p\(page)-\($0)", "file_name": "f\(page)-\($0).mkv", "dir": false, "size": 1] }]]
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
