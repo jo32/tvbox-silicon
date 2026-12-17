@@ -3470,7 +3470,17 @@ import CoreAudio
                 self.displayAwake.hold(!paused)
                 #endif
                 if paused { self.clearBoost(); self.saveHistory(); self.scrobble(.paused) }
-                if playing { self.scrobble(.playing); self.endOpeningBuffer() }
+                if playing {
+                    #if !os(macOS)
+                    // Buffering can end without the viewer pressing Play. Reactivate the audio session on that
+                    // transition too: Bluetooth routes such as AirPods may otherwise stay silent after a stall
+                    // even though AVPlayer has resumed (#7396).
+                    let session = AVAudioSession.sharedInstance()
+                    if session.category != .playback { try? session.setCategory(.playback, mode: .moviePlayback) }
+                    try? session.setActive(true)
+                    #endif
+                    self.scrobble(.playing); self.endOpeningBuffer()
+                }
                 // A queued episode the queue moved to plays under the picture already on screen.
                 if playing, self.showsPicture { self.countPlay(.started) }
                 if playing, !self.showsPicture {
