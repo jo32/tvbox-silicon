@@ -38,7 +38,8 @@ public enum CloudStreams {
     }
 
     /// Whether `url` plays a drive's transcoded copy rather than the file (Quark and UC give free accounts no large
-    /// originals): lower in resolution, and without the file's subtitles or other sound tracks (#1343, #1345).
+    /// originals, Baidu streams its copy to accounts without SVIP): lower in resolution, and without the file's
+    /// subtitles or other sound tracks (#1343, #1345).
     public static func isDriveCopy(_ url: URL) -> Bool { driveCopy(url) != nil }
     /// The drive's transcoded copy that `url` plays, with why the drive didn't hand over the file; nil for the file itself.
     public static func driveCopy(_ url: URL) -> DriveCopy? { copies.withLock { $0[url] } }
