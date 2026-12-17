@@ -460,24 +460,28 @@ struct NovelSearchView: View {
                 scopeChips
                 #endif
                 // What the search matches: the title, or the author (#2974).
-                Picker(L10n.text("Search By"), selection: $store.searchDimension) {
-                    Text(L10n.text("Title")).tag(NovelSearchDimension.title)
-                    Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+                // Both segmented pickers share one width: each sizes itself to its own labels, so "Title / Author"
+                // and "Fuzzy / Exact" ended up with different edges and the two rows did not line up.
+                VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                    Picker(L10n.text("Search By"), selection: $store.searchDimension) {
+                        Text(L10n.text("Title")).tag(NovelSearchDimension.title)
+                        Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("novel.search.dimension")
+                    Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
+                        Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
+                        Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("novel.search.mode")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 .frame(maxWidth: 320)
                 .padding(.horizontal, Layout.gutter)
-                .accessibilityIdentifier("novel.search.dimension")
-                Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
-                    Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
-                    Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
-                .padding(.horizontal, Layout.gutter)
-                .accessibilityIdentifier("novel.search.mode")
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                  message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
