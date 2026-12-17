@@ -4327,3 +4327,6 @@
 "New Folder" = "新增收藏夾";
 "Rename Folder" = "重新命名收藏夾";
 "Put favorites in it from their menus, then pick it above the list." = "在收藏內容的選單裡把它們放進來，再在列表上方選取這個收藏夾即可。";
+"Play a voice's sample to hear it before you choose it." = "先播放試聽，聽過再選擇聲音。";
+"Play Sample" = "試聽";
+"Stop Sample" = "停止試聽";

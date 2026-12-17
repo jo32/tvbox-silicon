@@ -10,6 +10,9 @@ struct NovelReadAloudPanel: View {
     let start: () -> Void
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
+    #if !os(tvOS)
+    @State private var picksVoice = false
+    #endif
 
     var body: some View {
         VStack(spacing: 14) {
@@ -34,6 +37,8 @@ struct NovelReadAloudPanel: View {
         }
         .animation(.smooth, value: kokoro.isReady)
         .task { await kokoro.loadSize() }
+        // This book's own voice and speed (#6825).
+        .onAppear { reading.showSettings(for: model.book.id) }
     }
 
     private var active: Bool { reading.isReading(model) }
@@ -130,6 +135,23 @@ struct NovelReadAloudPanel: View {
         rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 
+    #if !os(tvOS)
+    /// The voice, chosen from a list where each voice can be heard first (#6424).
+    private var voiceMenu: some View {
+        Button { picksVoice = true } label: {
+            Label(reading.voice.title, systemImage: "person.wave.2").font(.footnote).lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Voice"))
+        .accessibilityValue(reading.voice.title)
+        .accessibilityIdentifier("novel.readAloud.voice")
+        .sheet(isPresented: $picksVoice) { NovelVoicePicker() }
+        #if DEBUG
+        // `-qaNovelVoices 1` opens the voice list; `-qaNovelVoiceSample <voice id>` then plays that voice's sample.
+        .task { if UserDefaults.standard.bool(forKey: "qaNovelVoices") { picksVoice = true } }
+        #endif
+    }
+    #else
     private var voiceMenu: some View {
         Menu {
             Picker(L10n.text("Voice"), selection: Binding(get: { reading.voice }, set: { reading.voice = $0 })) {
@@ -149,6 +171,7 @@ struct NovelReadAloudPanel: View {
         #endif
         .accessibilityLabel(L10n.text("Voice"))
     }
+    #endif
 
     private var sleepMenu: some View {
         Menu {
@@ -288,3 +311,94 @@ struct NovelReadAloudPanel: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// Every voice, each with a sample to hear before picking it (#6424): the play button reads a sentence in that voice at
+/// the chosen speed; picking one reads on in it. Kokoro's voices play their sample once the voice is downloaded.
+struct NovelVoicePicker: View {
+    @State private var reading = NovelReadAloud.shared
+    @State private var kokoro = KokoroModel.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { scroller in
+                List {
+                    if Kokoro.isAvailable {
+                        section(L10n.text("Women"), NovelVoice.kokoroWomen)
+                        section(L10n.text("Men"), NovelVoice.kokoroMen)
+                        section(L10n.text("English"), NovelVoice.kokoroEnglish)
+                    }
+                    Section {
+                        row(.system)
+                    } footer: {
+                        Text(L10n.text("Play a voice's sample to hear it before you choose it."))
+                    }
+                }
+                .onAppear { scroller.scrollTo(reading.voice.id, anchor: .center) }
+            }
+            .navigationTitle(L10n.text("Voice"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 360, idealWidth: 400, minHeight: 460, idealHeight: 560)
+        #endif
+        .onDisappear { reading.stopPreview() }
+        #if DEBUG
+        .task {
+            guard let id = UserDefaults.standard.string(forKey: "qaNovelVoiceSample"), let voice = NovelVoice(id: id) else { return }
+            try? await Task.sleep(for: .seconds(1))
+            reading.preview(voice)
+        }
+        #endif
+    }
+
+    private func section(_ title: String, _ voices: [NovelVoice]) -> some View {
+        Section(title) { ForEach(voices) { row($0) } }
+    }
+
+    private func row(_ voice: NovelVoice) -> some View {
+        let chosen = reading.voice == voice
+        return HStack(spacing: 12) {
+            Button { reading.voice = voice } label: {
+                HStack {
+                    Text(voice.title).foregroundStyle(Color.primary)
+                    Spacer(minLength: 8)
+                    if chosen { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Brand.accent) }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .tint(.primary)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            sampleButton(voice)
+        }
+        .id(voice.id)
+    }
+
+    private func sampleButton(_ voice: NovelVoice) -> some View {
+        let playing = reading.previewing == voice
+        return Button { reading.preview(voice) } label: {
+            ZStack {
+                if playing, reading.previewLoading {
+                    ProgressView().appControlSize(.small)
+                } else {
+                    MenuIcon.image(playing ? "stop.fill" : "play.fill").font(.body)
+                }
+            }
+            .frame(width: 32, height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Brand.accent)
+        .disabled(voice.isKokoro && !kokoro.isReady)
+        .accessibilityLabel(L10n.text(playing ? "Stop Sample" : "Play Sample"))
+        .accessibilityIdentifier("novel.voiceSample." + voice.id)
+    }
+}
+#endif

@@ -4327,3 +4327,6 @@
 "New Folder" = "새 폴더";
 "Rename Folder" = "폴더 이름 변경";
 "Put favorites in it from their menus, then pick it above the list." = "즐겨찾기 메뉴에서 이 폴더에 넣은 뒤, 목록 위에서 이 폴더를 고르면 볼 수 있습니다.";
+"Play a voice's sample to hear it before you choose it." = "목소리를 고르기 전에 샘플을 재생해 들어 보세요.";
+"Play Sample" = "샘플 재생";
+"Stop Sample" = "샘플 정지";
