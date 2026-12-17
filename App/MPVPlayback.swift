@@ -452,7 +452,10 @@ final class MPVPlayback {
         guard let landing else { return false }
         if paused || Date().timeIntervalSince(landing.since) > 30 || !position.isFinite { self.landing = nil; return false }
         guard let at = landing.at else { self.landing = (landing.since, position); return true }
-        if position > at + 0.3 { self.landing = nil; return false }
+        // Moved on from the first reading either way: forward past it, or dropped back to the new place after a
+        // backward seek whose first reading was still the old position — that one never passes `at + 0.3` until
+        // it has replayed the whole jump, and the spinner stayed up for up to 30 seconds meanwhile.
+        if position > at + 0.3 || position < at - 0.3 { self.landing = nil; return false }
         return true
     }
 
