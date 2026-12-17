@@ -71,4 +71,19 @@ struct LiveRepairTests {
         let ended = playlist(6, ["n=6&sig=z"]) + "\n#EXT-X-ENDLIST"
         #expect(LiveRepair.steady(ended, playlist: key) == ended)
     }
+
+    /// A live playlist with no MEDIA-SEQUENCE: counting from 0 on every reload would force each
+    /// new window's segments back to the first window's addresses, freezing playback once that
+    /// window had played. It is handed over as written, reload after reload.
+    @Test func aPlaylistWithoutASequenceIsLeftAsWritten() {
+        func window(_ names: [String]) -> String {
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n" + names.map { "#EXTINF:2.0,\nhttps://relay.example.com/segment?\($0)" }.joined(separator: "\n")
+        }
+        let key = "steady-noseq-\(UUID().uuidString)"
+        #expect(LiveRepair.steady(window(["n=0", "n=1"]), playlist: key) == window(["n=0", "n=1"]))
+        #expect(LiveRepair.steady(window(["n=2", "n=3"]), playlist: key) == window(["n=2", "n=3"]))
+        // An unreadable sequence is no sequence.
+        let garbled = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:soon\n#EXTINF:2.0,\nhttps://relay.example.com/segment?n=4"
+        #expect(LiveRepair.steady(garbled, playlist: key) == garbled)
+    }
 }
