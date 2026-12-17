@@ -117,6 +117,15 @@ struct CloudFolderView: View {
     #endif
 
     var body: some View {
+        // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
+        if case .alist(let server) = drive, server.isEmby, folder == "/" {
+            MediaServerHome(server: server)
+        } else {
+            folderPage
+        }
+    }
+
+    private var folderPage: some View {
         Group {
             if let files, !files.isEmpty, showsPosters, Self.hasTitles(files, drive) {
                 posterGrid(files, shown: CloudPins.shared.arrange(files, drive: drive))

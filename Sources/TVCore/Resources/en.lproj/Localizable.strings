@@ -4299,6 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's.";
 "Shown under the source's name. Finding a source searches its note too." = "Shown under the source's name. Finding a source searches its note too.";
 "Use the Subscription's Name" = "Use the Subscription's Name";
+"Rating" = "Rating";
+"Latest Episode" = "Latest Episode";
+"Ascending" = "Ascending";
+"Descending" = "Descending";
+"No Libraries" = "No Libraries";
+"This account sees no libraries on the server." = "This account sees no libraries on the server.";
 
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "Search Favorites";
