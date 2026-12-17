@@ -91,6 +91,11 @@ public typealias AetherHostView = NSView
 
     /// AVPlayer's layer (an `AVPlayerLayer`) on the engine's AVPlayer routes, or its `AVSampleBufferDisplayLayer` on the
     /// software route; nil before the load has one.
+    /// The picture's gravity by raw value (`AVLayerVideoGravity`): "resize" stretches it to the view, which is how a
+    /// chosen aspect ratio (16:9, 4:3) and Stretch reach the engine; `setFills` alone turned both into fitting (#7275).
+    /// Optional: a YXAether built before this has none, and the app falls back to `setFills`.
+    @objc optional func setGravity(_ gravity: String)
+
     @objc optional var pictureInPictureLayer: CALayer? { get }
     /// On the software route, the `AVPictureInPictureSampleBufferPlaybackDelegate` that answers the window's controls on
     /// the clock of the frames in its layer; nil on AVPlayer's routes.
