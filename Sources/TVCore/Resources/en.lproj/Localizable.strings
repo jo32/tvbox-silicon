@@ -4376,3 +4376,23 @@
 "Resource Library" = "Resource Library";
 "Backup Drive" = "Backup Drive";
 "%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@ hasn't made a copy of this video that plays here yet. Try again later.";
+
+// Copy from iPhone or iPad: a backup sent over the local network.
+"Send Your Setup" = "Send Your Setup";
+"Sent. Choose Merge or Replace on the screen to finish." = "Sent. Choose Merge or Replace on the screen to finish.";
+"Send from Yingxia" = "Send from Yingxia";
+"Open this page on an iPhone, iPad or Mac that has Yingxia, then tap the button. It sends its subscriptions, favorites, Continue Watching, sources and settings; accounts, passwords and cookies stay on it." = "Open this page on an iPhone, iPad or Mac that has Yingxia, then tap the button. It sends its subscriptions, favorites, Continue Watching, sources and settings; accounts, passwords and cookies stay on it.";
+"Nothing changes on the screen until you choose Merge or Replace there." = "Nothing changes on the screen until you choose Merge or Replace there.";
+"Scan with the Camera on an iPhone or iPad that has Yingxia, then tap Send. Nothing changes until you choose Merge or Replace." = "Scan with the Camera on an iPhone or iPad that has Yingxia, then tap Send. Nothing changes until you choose Merge or Replace.";
+"Copy from iPhone or iPad" = "Copy from iPhone or iPad";
+"Another Device" = "Another Device";
+"Scan a code with an iPhone or iPad that has Yingxia to copy its setup here." = "Scan a code with an iPhone or iPad that has Yingxia to copy its setup here.";
+"Send Your Setup?" = "Send Your Setup?";
+"Sent. Choose Merge or Replace on the other device to finish." = "Sent. Choose Merge or Replace on the other device to finish.";
+"Send to Another Device" = "Send to Another Device";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network).";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network.";
+"The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another.";
+"That code has stopped working. Scan the code on the other device again." = "That code has stopped working. Scan the code on the other device again.";
+"This setup is too large to send this way. Use a backup file or WebDAV instead." = "This setup is too large to send this way. Use a backup file or WebDAV instead.";
+"The other device turned it down (HTTP %lld)." = "The other device turned it down (HTTP %lld).";

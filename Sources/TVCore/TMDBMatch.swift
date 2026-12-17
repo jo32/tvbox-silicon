@@ -416,7 +416,7 @@ extension TMDBMatch {
     public static func episodeNumber(_ name: String) -> Int? {
         let text = withoutSizeTag(name)
         if let stated = stated(in: text) { return stated.value }
-        for match in text.matches(of: /\d+(?:\.\d+)?/) {
+        for match in text.matches(of: digitRun) {
             let digits = text[match.range]
             guard !digits.contains("."), let value = wholeNumber(digits) else { continue }
             let after = text[match.range.upperBound...].first.map { String($0).lowercased() } ?? ""
@@ -448,11 +448,17 @@ extension TMDBMatch {
     /// The number after S01E, EP, E or 第, when the name has that mark; `value` is nil when what follows is no
     /// episode (第20251220期).
     private static func stated(in text: Substring) -> Stated? {
-        if let match = text.firstMatch(of: /[Ss]\d{1,2}\s*[Ee][Pp]?\s*(\d+)/) { return Stated(value: wholeNumber(match.1)) }
-        if let match = text.firstMatch(of: /(?:第|[Ee][Pp]?\s*)(\d+)/) { return Stated(value: wholeNumber(match.1)) }
+        if let match = text.firstMatch(of: seasonEpisode) { return Stated(value: wholeNumber(match.1)) }
+        if let match = text.firstMatch(of: episodeMark) { return Stated(value: wholeNumber(match.1)) }
         return nil
     }
     private struct Stated { let value: Int? }
+
+    // Built once: a regex literal is parsed and compiled again each time it runs, and a title page numbers every one of
+    // its episodes as it draws (3 s on the main thread for an iPad 6th gen on 1.7.7 (92), hang bc2947d7b767).
+    nonisolated(unsafe) private static let seasonEpisode = /[Ss]\d{1,2}\s*[Ee][Pp]?\s*(\d+)/
+    nonisolated(unsafe) private static let episodeMark = /(?:第|[Ee][Pp]?\s*)(\d+)/
+    nonisolated(unsafe) private static let digitRun = /\d+(?:\.\d+)?/
 
     /// Only whole runs of one to four digits: a date (20251220期) or a size (1.18) is not an episode.
     private static func wholeNumber(_ digits: Substring) -> Int? { digits.count <= 4 ? Int(digits) : nil }

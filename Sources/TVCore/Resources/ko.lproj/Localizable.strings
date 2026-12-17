@@ -4376,3 +4376,23 @@
 "Resource Library" = "리소스 라이브러리";
 "Backup Drive" = "백업 드라이브";
 "%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@에서 아직 이 동영상의 재생용 사본을 만들지 않았습니다. 나중에 다시 시도하세요.";
+
+// Copy from iPhone or iPad: a backup sent over the local network.
+"Send Your Setup" = "설정 보내기";
+"Sent. Choose Merge or Replace on the screen to finish." = "보냈습니다. 화면에서 병합 또는 교체를 선택해 마무리하세요.";
+"Send from Yingxia" = "映匣에서 보내기";
+"Open this page on an iPhone, iPad or Mac that has Yingxia, then tap the button. It sends its subscriptions, favorites, Continue Watching, sources and settings; accounts, passwords and cookies stay on it." = "映匣가 설치된 iPhone, iPad 또는 Mac에서 이 페이지를 열고 버튼을 탭하세요. 구독, 즐겨찾기, 이어서 보기, 소스와 설정을 보내며, 계정, 암호, 쿠키는 보내지 않습니다.";
+"Nothing changes on the screen until you choose Merge or Replace there." = "화면에서 병합 또는 교체를 선택하기 전에는 아무것도 바뀌지 않습니다.";
+"Scan with the Camera on an iPhone or iPad that has Yingxia, then tap Send. Nothing changes until you choose Merge or Replace." = "映匣가 설치된 iPhone 또는 iPad의 카메라로 스캔한 다음 보내기를 탭하세요. 병합 또는 교체를 선택하기 전에는 아무것도 바뀌지 않습니다.";
+"Copy from iPhone or iPad" = "iPhone 또는 iPad에서 복사";
+"Another Device" = "다른 기기";
+"Scan a code with an iPhone or iPad that has Yingxia to copy its setup here." = "映匣가 설치된 iPhone 또는 iPad로 코드를 스캔해 그 설정을 여기로 복사하세요.";
+"Send Your Setup?" = "설정을 보낼까요?";
+"Sent. Choose Merge or Replace on the other device to finish." = "보냈습니다. 다른 기기에서 병합 또는 교체를 선택해 마무리하세요.";
+"Send to Another Device" = "다른 기기로 보내기";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "다른 기기에 연결할 수 없습니다: %@ 두 기기가 같은 Wi-Fi 네트워크에 있고 映匣가 로컬 네트워크를 사용할 수 있는지 확인하세요(설정 › 개인정보 보호 및 보안 › 로컬 네트워크).";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "다른 기기에 연결할 수 없습니다: %@ 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.";
+"The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "다른 기기가 이미 설정을 받았습니다. 다시 보내려면 그 기기에서 'iPhone 또는 iPad에서 복사'를 다시 여세요.";
+"That code has stopped working. Scan the code on the other device again." = "이 코드는 더 이상 작동하지 않습니다. 다른 기기의 코드를 다시 스캔하세요.";
+"This setup is too large to send this way. Use a backup file or WebDAV instead." = "설정이 너무 커서 이 방법으로 보낼 수 없습니다. 백업 파일이나 WebDAV를 사용하세요.";
+"The other device turned it down (HTTP %lld)." = "다른 기기가 거부했습니다(HTTP %lld).";

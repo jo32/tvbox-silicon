@@ -5,6 +5,7 @@
 // It also works the other way: each matched source video is linked to its TMDB work, so a TMDB title found with
 // /v1/search lists the source videos viewers found it on (/v1/sources).
 import { identify, ModelError, prefix, type Source, type Verdict } from "./agent.ts";
+import { skipReason } from "./skip.ts";
 import { cacheKey, readSource, readSourceVideo, type SourceVideo, text } from "./source.ts";
 import { brief, details } from "./details.ts";
 import { type Fetcher, image, type MediaType, TMDB, UpstreamError } from "./tmdb.ts";
@@ -268,6 +269,14 @@ async function match(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   const job = (async () => {
     try {
+      // Adult videos and short dramas TMDB doesn't list: "not found" at once, without the model (skip.ts). Nothing is
+      // kept or counted, since this costs nothing to work out again.
+      const skipped = skipReason(source);
+      if (skipped) {
+        const verdict: Verdict = { status: "notFound", mediaType: null, id: null, season: null, numbering: "season", offset: 0, confidence: 1, unmatched: "", reason: skipped, candidates: [] };
+        await send(await result(tmdb, verdict, [], language, true));
+        return;
+      }
       const row = await env.DB.prepare("SELECT * FROM matches WHERE key = ? AND expires > ?").bind(key, now).first<Row>();
       if (row) {
         ctx.waitUntil(env.DB.prepare("UPDATE matches SET hits = hits + 1 WHERE key = ?").bind(key).run());

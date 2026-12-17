@@ -141,10 +141,10 @@ import Testing
                     case "file": source = try Remux.fileSource(path)
                     case "exact":
                         let url = RangeServer.add("\(UUID().uuidString)-\(name)", data)
-                        source = try await Remux.httpSource(url, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration)
+                        source = try await Remux.httpSource(url, headers: [:], configuration: RangeServer.configuration)
                     default:
                         let url = RangeServer.add("\(UUID().uuidString)-\(name)", data, restOfFile: true)
-                        source = try await Remux.httpSource(url, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration)
+                        source = try await Remux.httpSource(url, headers: [:], configuration: RangeServer.configuration)
                     }
                     let master = try await within(90) { try await Remux.open(source) }
                     line += " open=ok(\(Int(Date().timeIntervalSince(began) * 1000))ms) \(summary(master))"

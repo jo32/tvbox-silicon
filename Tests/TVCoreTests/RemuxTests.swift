@@ -694,7 +694,7 @@ import VideoToolbox
         bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 31 &+ i >> 9) } }
         let name = "rest-of-file-\(UUID().uuidString).bin"
         let url = RangeServer.add(name, bytes, restOfFile: true)
-        let source = try await Remux.httpSource(url, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration)
+        let source = try await Remux.httpSource(url, headers: [:], configuration: RangeServer.configuration)
         defer { Task { await source.close() } }
         #expect(source is StreamingRemuxSource && source.length == Int64(size))
         // Reads in order, a jump back and jumps forward all come from the probe's own response.
@@ -714,12 +714,29 @@ import VideoToolbox
         #expect(try await source.read(at: Int64(size), count: 1).isEmpty)
     }
 
-    @Test func aLinkThatSendsWhatWasAskedIsReadInChunks() async throws {
-        let url = RangeServer.add("exact-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-copy.mkv")))
-        let source = try await Remux.httpSource(url, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration)
-        #expect(source is CloudRemuxSource)
-        let head = try await source.read(at: 0, count: 4)
-        #expect(Remux.handles(head))
+    /// A link that sends the bytes asked for is read the way a player reads it too, through one response, not in
+    /// parallel chunks: the source chose how its link plays, and some servers allow a connection or two (115 behind an
+    /// Emby server answered HTTP 500 past two, #7471).
+    @Test func aLinkThatSendsWhatWasAskedIsReadThroughOneResponse() async throws {
+        let size = 12 << 20
+        var bytes = Data(count: size)
+        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
+        let name = "exact-\(UUID().uuidString).bin"
+        let url = RangeServer.add(name, bytes, connections: 2)
+        let source = try await Remux.httpSource(url, headers: [:], configuration: RangeServer.configuration)
+        defer { Task { await source.close() } }
+        #expect(source is StreamingRemuxSource && source.length == Int64(size))
+        var copy = Data()
+        while copy.count < size {
+            let data = try await source.read(at: Int64(copy.count), count: 65536)
+            if data.isEmpty { break }
+            copy.append(data)
+        }
+        #expect(copy == bytes)
+        // The two bytes that said it answers ranges, then the rest of the file in one response.
+        #expect(RangeServer.requests(name) == 2 && RangeServer.refusals(name) == 0)
+        let matroska = RangeServer.add("exact-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-copy.mkv")))
+        #expect(Remux.handles(try await Remux.httpSource(matroska, headers: [:], configuration: RangeServer.configuration).read(at: 0, count: 4)))
     }
 
     @Test func aPluginServerThatNamesNoFileIsRepackagedByItsFirstBytes() async throws {
@@ -730,9 +747,9 @@ import VideoToolbox
         let matroska = try Data(contentsOf: fixture("remux-copy.mkv"))
         // One that sends the bytes asked for, and one that sends the rest of the file whatever is asked.
         let exact = RangeServer.add("chunk-\(UUID().uuidString)", matroska)
-        #expect(await Remux.sniffedSource(exact, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) is CloudRemuxSource)
+        #expect(await Remux.sniffedSource(exact, headers: [:], configuration: RangeServer.configuration) is StreamingRemuxSource)
         let rest = RangeServer.add("chunk-\(UUID().uuidString)", matroska, restOfFile: true)
-        let source = try #require(await Remux.sniffedSource(rest, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration))
+        let source = try #require(await Remux.sniffedSource(rest, headers: [:], configuration: RangeServer.configuration))
         #expect(source is StreamingRemuxSource && source.length == Int64(matroska.count))
         let master = try await Remux.open(source)
         defer { Remux.stop(master) }
@@ -740,11 +757,11 @@ import VideoToolbox
         #expect(played.status == .readyToPlay && abs(played.duration - 8) < 0.2)
         // An MP4, a playlist or a server without byte ranges is left to AVPlayer.
         let mp4 = RangeServer.add("chunk-\(UUID().uuidString)", Data([0, 0, 0, 0x20]) + Data("ftypisom".utf8) + Data(count: 64))
-        #expect(await Remux.sniffedSource(mp4, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) == nil)
+        #expect(await Remux.sniffedSource(mp4, headers: [:], configuration: RangeServer.configuration) == nil)
         let playlist = RangeServer.add("chunk-\(UUID().uuidString)", Data("#EXTM3U\n".utf8))
-        #expect(await Remux.sniffedSource(playlist, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) == nil)
+        #expect(await Remux.sniffedSource(playlist, headers: [:], configuration: RangeServer.configuration) == nil)
         let missing = URL(string: "https://cloud.test/chunk-\(UUID().uuidString)")!
-        #expect(await Remux.sniffedSource(missing, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration) == nil)
+        #expect(await Remux.sniffedSource(missing, headers: [:], configuration: RangeServer.configuration) == nil)
     }
 
     /// A drive's slow stretch uses up AVPlayer's own buffer, and segments made one at a time as it asked then came
@@ -857,7 +874,7 @@ import VideoToolbox
     @Test func matroskaWithoutADurationPlays() async throws {
         for proxy in [false, true] {
             let url = RangeServer.add("live-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-live.mkv")), restOfFile: proxy)
-            let source = try await Remux.httpSource(url, headers: [:], chunks: RangeServer.session, configuration: RangeServer.configuration)
+            let source = try await Remux.httpSource(url, headers: [:], configuration: RangeServer.configuration)
             let master = try await Remux.open(source)
             defer { Remux.stop(master) }
             let video = try await playlist(master, track: 0)
