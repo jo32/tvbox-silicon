@@ -1630,15 +1630,19 @@ import TVCore
     /// else a new one; then the app's sources and servers. The open profile's new subscriptions load before it returns.
     func restoreBackup(_ document: BackupDocument, mode: BackupMode) async -> BackupReport {
         var report = BackupReport()
-        Diagnostics.shared.record(.info, "backup", "restore mode=\(mode.rawValue) profiles=\(document.profiles.count) version=\(document.version)")
-        // Only values a Settings row could hold; a refused one leaves this device's value, even on Replace. A backup from
-        // before `settingsKeys` clears only the keys it could have held (#6342).
-        let (settings, refused) = Self.restorableSettings(document.settings)
-        if !refused.isEmpty { Diagnostics.shared.record(.warning, "backup", "restore skipped settings: \(refused.sorted().joined(separator: ","))") }
-        let covered = (document.settingsKeys.map(Set.init) ?? Self.legacyBackupSettings).subtracting(refused)
-        BackupSettings.write(settings, to: .standard, keys: Self.backupSettings, mode: mode, covered: covered)
-        // The colour theme is read once into ColorThemes; the restored choice shows at once, not at the next launch.
-        ColorThemes.shared.choose(UserDefaults.standard.string(forKey: ColorThemes.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard)
+        Diagnostics.shared.record(.info, "backup", "restore mode=\(mode.rawValue) profiles=\(document.profiles.count) version=\(document.version) parts=\(document.parts?.count ?? -1)")
+        // Copy from iPhone or iPad can leave parts out: those stay as they are here, even on Replace.
+        let parts = document.includedParts
+        if parts.contains(.settings) {
+            // Only values a Settings row could hold; a refused one leaves this device's value, even on Replace. A backup from
+            // before `settingsKeys` clears only the keys it could have held (#6342).
+            let (settings, refused) = Self.restorableSettings(document.settings)
+            if !refused.isEmpty { Diagnostics.shared.record(.warning, "backup", "restore skipped settings: \(refused.sorted().joined(separator: ","))") }
+            let covered = (document.settingsKeys.map(Set.init) ?? Self.legacyBackupSettings).subtracting(refused)
+            BackupSettings.write(settings, to: .standard, keys: Self.backupSettings, mode: mode, covered: covered)
+            // The colour theme is read once into ColorThemes; the restored choice shows at once, not at the next launch.
+            ColorThemes.shared.choose(UserDefaults.standard.string(forKey: ColorThemes.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard)
+        }
         for backup in document.profiles {
             let target: Profile
             if !usesProfiles {
@@ -1655,7 +1659,7 @@ import TVCore
             report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
             report.history += backup.history.count
             if target.id == profile.id {
-                replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode))
+                replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode, parts: parts))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
@@ -1665,16 +1669,20 @@ import TVCore
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
             } else {
                 let library = storedLibrary(target)
-                let next = library.restore(backup, subscriptions: BackupLibrary.savedSubscriptions(library.defaults), mode: mode)
+                let next = library.restore(backup, subscriptions: BackupLibrary.savedSubscriptions(library.defaults), mode: mode, parts: parts)
                 BackupLibrary.saveSubscriptions(next, to: library.defaults)
             }
         }
         refreshOtherProfileExtras()
         // The bookshelf and comics with where reading stopped (#2165), the app's rather than a profile's.
-        NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
-        MangaStore.shared.restoreShelf(favorites: document.comicFavorites, history: document.comicHistory, mode: mode)
-        report.books = document.bookShelf.count
-        report.comics = document.summary.comics
+        if parts.contains(.books) {
+            NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
+            report.books = document.bookShelf.count
+        }
+        if parts.contains(.comics) {
+            MangaStore.shared.restoreShelf(favorites: document.comicFavorites, history: document.comicHistory, mode: mode)
+            report.comics = document.summary.comics
+        }
         await restoreSubscription()
         await BackupSources.restore(document, mode: mode, report: &report)
         Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count)")

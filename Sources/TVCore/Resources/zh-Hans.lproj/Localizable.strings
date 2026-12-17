@@ -4396,3 +4396,12 @@
 "That code has stopped working. Scan the code on the other device again." = "这个二维码已失效。请重新扫描另一台设备上的二维码。";
 "This setup is too large to send this way. Use a backup file or WebDAV instead." = "设置太大，无法这样发送。请改用备份文件或 WebDAV。";
 "The other device turned it down (HTTP %lld)." = "另一台设备拒绝了（HTTP %lld）。";
+"What to Send" = "要发送的内容";
+"Video Source Settings" = "点播源设置";
+"Also Send Sign-Ins" = "同时发送登录信息";
+"Sign-Ins" = "登录信息";
+"Drive Sign-Ins from Sources" = "片源里登录的网盘";
+"Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV." = "登录信息会用你扫描的二维码里的一次性密钥加密发送，只有那台设备能解开。它们不会进入备份文件、iCloud 或 WebDAV。";
+"Update Yingxia on the other device to pick what to send and to send sign-ins." = "在另一台设备上更新映匣后，才能选择要发送的内容并发送登录信息。";
+"Added %lld sign-ins." = "已添加 %lld 个登录信息。";
+"The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "随设置一起发送的登录信息无法读取，请在这台设备上重新登录。";

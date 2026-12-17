@@ -4396,3 +4396,12 @@
 "That code has stopped working. Scan the code on the other device again." = "That code has stopped working. Scan the code on the other device again.";
 "This setup is too large to send this way. Use a backup file or WebDAV instead." = "This setup is too large to send this way. Use a backup file or WebDAV instead.";
 "The other device turned it down (HTTP %lld)." = "The other device turned it down (HTTP %lld).";
+"What to Send" = "What to Send";
+"Video Source Settings" = "Video Source Settings";
+"Also Send Sign-Ins" = "Also Send Sign-Ins";
+"Sign-Ins" = "Sign-Ins";
+"Drive Sign-Ins from Sources" = "Drive Sign-Ins from Sources";
+"Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV." = "Sign-ins go sealed with a one-time key from the code you scanned, so only that screen can read them. They never go into backup files, iCloud or WebDAV.";
+"Update Yingxia on the other device to pick what to send and to send sign-ins." = "Update Yingxia on the other device to pick what to send and to send sign-ins.";
+"Added %lld sign-ins." = "Added %lld sign-ins.";
+"The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "The sign-ins sent with this setup couldn't be read. Sign in again on this device.";

@@ -280,7 +280,7 @@ private func backupBody(servers: Int = 1) throws -> Data {
     #expect(response.status == 200 && !page(response).contains("yingxia://"))
     (response, event) = LANDrop.respond(to: backup(body), code: code, status: .idle, purpose: .backup)
     #expect(response.status == 200)
-    guard case .backup(let document) = event else { Issue.record("no backup: \(String(describing: event))"); return }
+    guard case .backup(let document, nil) = event else { Issue.record("no backup: \(String(describing: event))"); return }
     #expect(document.device == "Jo's iPhone" && document.danmakuServers == ["https://danmaku0.example/api"])
     // Anything else is refused, and so is a second backup once one came.
     (response, event) = LANDrop.respond(to: backup(body), code: code, status: .waiting, purpose: .backup)
@@ -313,7 +313,7 @@ private func backupBody(servers: Int = 1) throws -> Data {
 
 @Test func lanDropServerTakesABackupLargerThanAForm() async throws {
     let received = ReceivedBackups()
-    let server = LANDropServer(code: "975310", onBackup: { received.add($0) }, onStop: { _ in })
+    let server = LANDropServer(code: "975310", onBackup: { document, _ in received.add(document) }, onStop: { _ in })
     let port = try await server.start()
     let body = try backupBody(servers: 5000)
     #expect(body.count > LANDrop.bodyLimit)

@@ -58,6 +58,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// from a file restores too. Their keys stay in the Keychain and are entered again. Nil in a backup from before
     /// they were kept (#6073), which then leaves this device's sources as they are, even on Replace.
     public var subtitleSources: [BackupScript]?
+    /// The parts picked on the sending page of Copy from iPhone or iPad, by `BackupPart` name: a restore leaves every
+    /// other part of this device as it is, even on Replace. Nil in a whole backup: every file, and every backup before
+    /// parts could be picked.
+    public var parts: [String]?
 
     public init(created: Date = Date(), device: String, appVersion: String) {
         self.created = created; self.device = device; self.appVersion = appVersion
@@ -66,7 +70,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
              bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
-             danmakuServers, subtitleSources, settingsKeys
+             danmakuServers, subtitleSources, settingsKeys, parts
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -96,6 +100,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         danmakuServers = c.lossy(.danmakuServers)
         subtitleSources = c.contains(.subtitleSources) ? c.lossy(.subtitleSources) : nil
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
+        parts = c.contains(.parts) ? c.lossy(.parts) : nil
     }
 
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
