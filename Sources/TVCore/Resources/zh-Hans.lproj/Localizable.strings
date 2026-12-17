@@ -4330,3 +4330,7 @@
 "Rename Folder" = "重命名收藏夹";
 "Put favorites in it from their menus, then pick it above the list." = "在收藏内容的菜单里把它们放进来，再在列表上方选中这个收藏夹即可。";
 "Sort by Quality" = "按画质排序";
+"Add Details" = "补充说明";
+"What would you like to add?" = "还想补充什么？";
+"Added to issue #%lld." = "已补充到 #%lld。";
+"Add Pictures" = "添加图片";
