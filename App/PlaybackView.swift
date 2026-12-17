@@ -713,6 +713,8 @@ import CoreAudio
     @ObservationIgnored private var wasOnAirPlay = false
     @ObservationIgnored private var restoreAfterAirPlay = false
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
     #elseif os(tvOS)
@@ -2022,6 +2024,28 @@ import CoreAudio
                         + "allowed=\(self.player.allowsExternalPlayback) reach=\(reach)")
                 }
                 self.airPlayRouteChanged()
+            }
+        }
+        // A call pauses the player and deactivates the session; nothing resumed it afterwards, in
+        // picture-in-picture above all (#7424). Music and read-aloud already listen; video did not.
+        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, self.player.currentItem != nil,
+                      let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    self.wasPlayingBeforeInterruption = self.player.timeControlStatus != .paused
+                case .ended:
+                    let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                    if self.wasPlayingBeforeInterruption, options.contains(.shouldResume),
+                       self.player.timeControlStatus == .paused {
+                        try? AVAudioSession.sharedInstance().setActive(true)
+                        self.player.play()
+                    }
+                    self.wasPlayingBeforeInterruption = false
+                @unknown default: break
+                }
             }
         }
         externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
