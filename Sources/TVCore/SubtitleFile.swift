@@ -139,7 +139,7 @@ enum SubtitleFile {
     }
 
     /// The file's text: by its byte order mark, else UTF-8, else Shift-JIS when it reads as Japanese, else GB 18030
-    /// or Big5, which Chinese subtitles often use.
+    /// or Big5, whichever reads as Chinese (Chinese subtitles often use one of the two).
     static func text(_ data: Data) -> String {
         text(data, encoding: .automatic) ?? String(decoding: data, as: UTF8.self)
     }
@@ -158,11 +158,41 @@ enum SubtitleFile {
         if data.starts(with: [0xFE, 0xFF]), let text = String(data: data.dropFirst(2), encoding: .utf16BigEndian) { return text }
         if let text = String(data: data, encoding: .utf8) { return text }
         if let text = String(data: data, encoding: .shiftJIS), japanese(text) { return text }
-        for encoding in [SubtitleEncoding.gb18030, .big5] {
-            if let value = encoding.foundation, let text = String(data: data, encoding: value) { return text }
-        }
-        return nil
+        // Big5 bytes are nearly always valid GB 18030 too, so trying GB 18030 first read every Big5 file as
+        // mojibake and never reached Big5. Read both ways and keep the one that reads as Chinese; a tie keeps
+        // GB 18030, as before.
+        let gb = SubtitleEncoding.gb18030.foundation.flatMap { String(data: data, encoding: $0) }
+        let big5 = SubtitleEncoding.big5.foundation.flatMap { String(data: data, encoding: $0) }
+        if let gb, let big5 { return chineseScore(big5) > chineseScore(gb) ? big5 : gb }
+        return gb ?? big5
     }
+
+    /// How much a reading looks like Chinese subtitle text: common characters and Chinese punctuation count for
+    /// it; private-use, rare and other scripts' characters (what the other encoding's bytes turn into — kana,
+    /// Cyrillic and private-use from Big5 read as GB 18030, bopomofo and rare characters from GB read as Big5)
+    /// count against. Reads at most the first 40 000 characters.
+    static func chineseScore(_ text: String) -> Int {
+        var total = 0
+        for scalar in text.unicodeScalars.prefix(40_000) {
+            switch scalar.value {
+            case 0x00...0x7F: break
+            case _ where commonChinese.contains(scalar): total += 3
+            case 0x4E00...0x9FFF: total += 1
+            case 0x3000...0x303F, 0xFF01...0xFF5E: total += 2
+            case 0xE000...0xF8FF, 0x3400...0x4DBF, 0x20000..., 0xFFFD: total -= 5
+            case 0x3040...0x31FF, 0xFF61...0xFF9F, 0x2460...0x24FF, 0xF900...0xFAFF: total -= 3
+            case 0x0370...0x2FFF: total -= 2
+            default: total -= 1
+            }
+        }
+        return total
+    }
+
+    /// The characters Chinese subtitles use all the time, Simplified and Traditional alike.
+    private static let commonChinese: Set<Unicode.Scalar> = Set((
+        "的一是了不在有人我他这个們们中來来上大為为和國国地到以說说時时要就出會会可也你對对生能而子那得於于著下自之年過过發发後后作裡里用道行所然家種种事成方多經经麼么去法學学如都同現现當当沒没動动面起看定天分還还進进好小部其些主樣样理心她本前開开但因只從从想實实日者意無无力它與与長长把機机十民第公此已工使情明性知全三又關关點点正業业外將将兩两高間间由問问很最重並并物手應应戰战向頭头文體体政美相見见被利什二等產产或新己身果加西月話话合回特代內内信表化老給给世位次度門门任常先海通教兒儿原東东聲声提立及比員员解水名真論论處处走義义各入幾几口認认條条平系氣气題题活更別别打女變变四總总何電电數数安少報报才結结反受目太量再感建務务做接必場场件計计管期市直德資资命山金指克許许統统區区保至隊队形社便空決决治展馬马科司五基眼書书非則则聽听白卻却界達达光放強强即像難难且權权思王象完設设式色路記记南品住告類类求據据程北邊边死張张該该交規规萬万取拉格望覺觉術术領领共確确傳传師师觀观清今切院讓让識识候帶带導导爭争運运笑飛飞風风步改收根幹干造言聯联持組组每濟济車车親亲極极林服快辦办議议往元英士證证近失轉转夫令準准布始怎呢存未遠远叫臺台單单影具羅罗字愛爱擊击流備备兵連连調调深商算質质團团集百需價价花黨党華华城石級级整府離离況况"
+        + "謝谢請请嗎吗吧啊哦嗯哈哎呀喂誰谁什麼么怎麼怎這里裡哪裡知道覺得觉喜歡欢愛爱恨怕殺杀聽听真假對对錯错壞坏醜丑大小多少快慢早晚明天昨現在现在過去过未來来時間间時候候年月日天小時时分鐘钟秒先生小姐太太朋友家人父母親亲爸爸媽媽妈哥哥姐姐弟弟妹妹孩子男人女人老闆板醫医生警察老師师學生学這这個个國国們们來来時时說说會会對对發发從从實实现現開开關关點点還还進进過过種种機机長长間间見见員员學学樣样當当東东車车書书門门問问题題話话語语視视劇剧電电麼么為为沒没嗎吗讓让給给誰谁認认識识愛爱頭头動动邊边應应该該處处號号聽听買买賣卖錢钱聲声將将經经無无與与業业氣气親亲線线結结級级紅红絕绝總总難难歡欢觀观記记設设請请謝谢媽妈輕轻歲岁"
+    ).unicodeScalars)
 
     /// Japanese writes much of every sentence in kana. Chinese bytes read as Shift-JIS come out as half-width katakana
     /// and kanji, almost never as full-width kana, so a fifth of the letters being kana tells the two apart.
