@@ -1359,6 +1359,11 @@ import TVCore
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
         sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
         sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
+        #if !os(tvOS)
+        // Each extension's Allow for Source Variables and cookies (#7304), after the extensions so one arriving takes
+        // its answer in the same merge. Apple TV never asks, and takes none.
+        sync.register("musicExtensionAccess", current: { extensions.accessSyncValues() }, apply: { extensions.adoptAccess($0) })
+        #endif
         sync.register("mangaRepositories", current: { manga.syncRepositories }, apply: { manga.adoptRepositories($0) })
         sync.register("mangaSources", current: { manga.syncValues }, apply: { manga.adopt($0) })
         sync.register("novelLists", current: { novels.syncLists }, apply: { novels.adoptLists($0) })
@@ -1376,7 +1381,8 @@ import TVCore
         let kinds: [(Notification.Name, [String])] = [
             (EpisodeSkipSettings.changed, ["episodeSkipTimes"]),
             (LXSourceLibrary.changed, ["musicSources"]),
-            (MusicExtensionLibrary.changed, ["musicExtensions"]),
+            (MusicExtensionLibrary.changed, ["musicExtensions", "musicExtensionAccess"]),
+            (MusicExtensionAccess.changed, ["musicExtensionAccess"]),
             (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
             (NovelSources.savedNotification, ["novelLists", "novelSwitches"]),
             (LivePlugins.changed, ["livePluginSources", "livePlugins"]),
