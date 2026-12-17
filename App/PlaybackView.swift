@@ -3907,12 +3907,14 @@ import CoreAudio
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
-        // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can
-        // rematch the playing episode. A drive's folder and file names still do not identify a show automatically.
+        // Keep the context even when native comments win, so an explicit platform chosen in Settings can rematch the
+        // playing episode. A drive's files are matched by their names too (`DanmakuQuery`), and the video page's TMDB
+        // match names the work when it has one.
         let source = channel.historyContext?.sourceKey
+        let matchKey = skipMatchKey?(channel)
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
-            allowsAutomatic: source != CloudFiles.sourceKey)
+            hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {
