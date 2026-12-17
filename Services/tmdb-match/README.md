@@ -68,12 +68,20 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
   (`/movies|shows/<id>/ratings?extended=all`, after `/search/tmdb/<id>` maps the ID). Scores with fewer than 10 votes
   and unrated Rotten Tomatoes scores are left out. Answers (and "none") are kept a day in D1 `trakt_ratings` and in the
   isolate's memory; a request asks Trakt for at most 6 titles not kept yet and waits for them at most 2.5 s, so a
-  list fills in over its first few requests. The kept featured list and calendar don't store ratings: they are added
-  per request. Trakt's calls go out through the North American `GeminiRelay` objects: Trakt's edge answered the
+  list fills in over its first few builds. The kept featured list and calendar (the inner copies) don't store ratings:
+  they are added when the answer is built. Trakt's calls go out through the North American `GeminiRelay` objects: Trakt's edge answered the
   Worker's own calls with 429 "error code: 1015" in testing. Without `TRAKT_CLIENT_ID`, without the table, or when
   Trakt fails, answers simply come without `ratings`.
   Catalog items also carry TMDB's `votes` (vote_count) beside `rating`; the app shows TMDB's score from 10 votes.
-- TMDB answers are cached per data center for a day (Cache API). 429s wait for Retry-After and try again. Model 429s
+- Discover's answers (`/v1/catalog` incl. `featured`, `/v1/catalog/collections`, `/v1/calendar`, `/v1/details`) are kept
+  whole per data center (Cache API, keys `answers/<version>/<endpoint>/<parameters>`, `src/answers.ts`): served as
+  they are for 30 minutes, so TMDB, Douban, IMDb, Bangumi and the rating lookups behind one are asked at most every
+  30 minutes per key and data center. Past that the kept answer is still served while a new one is built in the
+  background (up to 6 more hours; one isolate claims the build for a minute); a failed build keeps the old answer.
+  Clients get `Cache-Control: public, max-age=<seconds until the next build>` and `x-yingxia-answer: hit|stale|miss`.
+  None of these depends on the viewer; per-viewer answers (`POST /v1/ratings`, `POST /v1/douban/tmdb`) stay
+  `private, no-store`. Bump `VERSION` in `src/answers.ts` when an answer's shape changes.
+- TMDB answers are cached per data center for a day (Cache API); catalog lists for 30 minutes. 429s wait for Retry-After and try again. Model 429s
   wait when the wait is short (per-minute limits); exhausted quota and long waits fail at once.
 - Limits: 200 runs a minute per IP (only cache misses). `DAILY_RUNS` (0 = none, the default) caps agent runs a day in all; the `usage` table counts them either way.
 

@@ -246,10 +246,11 @@ public enum Audience {
     }
 
     /// The most watched titles of the last `days` (1-30), hottest first, at most 30 (yingxia-accounts GET /v1/popular).
-    public static func popular(days: Int = 7, session: URLSession = .shared) async throws -> Popular {
+    /// `reload`: past the device's HTTP cache (pull to refresh).
+    public static func popular(days: Int = 7, reload: Bool = false, session: URLSession = .shared) async throws -> Popular {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/popular"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
-        let (data, response) = try await session.data(from: parts.url!)
+        let (data, response) = try await session.data(for: URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Popular.self, from: data)
     }
@@ -283,10 +284,11 @@ public enum Audience {
     }
 
     /// The 20 titles with the most notes of the last `days` (1-90), most first (yingxia-accounts GET /v1/commented).
-    public static func commented(days: Int = 30, session: URLSession = .shared) async throws -> Commented {
+    /// `reload`: past the device's HTTP cache (pull to refresh).
+    public static func commented(days: Int = 30, reload: Bool = false, session: URLSession = .shared) async throws -> Commented {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/commented"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
-        let (data, response) = try await session.data(from: parts.url!)
+        let (data, response) = try await session.data(for: URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Commented.self, from: data)
     }
