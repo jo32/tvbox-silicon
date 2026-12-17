@@ -13,7 +13,13 @@ public enum LiveRepair {
     public static let scheme = "tvbox-live-repair"
     /// The same loader for a video's playlist whose ad segments are cut (`AdSkip`).
     public static let adScheme = "tvbox-ad-skip"
-    nonisolated(unsafe) private static var hostHeaders: [String: [String: String]] = [:]
+    /// Headers by playlist identity (`identity`), oldest first in `headerOrder` for eviction.
+    /// Keyed by the whole playlist address, not its host: rooms sharing one CDN host each carry
+    /// their own Referer/Cookie, and a host-wide entry let the room opened last overwrite the
+    /// headers of every other room on that host — breaking their reloads and sending one room's
+    /// credentials to another room's server.
+    nonisolated(unsafe) private static var playlistHeaders: [String: [String: String]] = [:]
+    nonisolated(unsafe) private static var headerOrder: [String] = []
     /// Added to either scheme for a playlist given over plain HTTP: the loader asks it the same way. The address
     /// carries it, so one plain playlist doesn't make its host's other playlists plain.
     static let plainSuffix = "-http"
@@ -21,15 +27,39 @@ public enum LiveRepair {
 
     /// The address AVPlayer opens for one of these playlists; the server's playlists are asked for with `headers`.
     static func address(_ url: URL, headers: [String: String]? = nil, skipsAds: Bool = false) -> URL {
-        if let headers, let host = url.host()?.lowercased() { lock.withLock { hostHeaders[host] = headers } }
+        if let headers {
+            lock.withLock {
+                let key = identity(url)
+                if playlistHeaders[key] == nil {
+                    headerOrder.append(key)
+                    // Playlists are opened for hours; keep the recent ones, drop the oldest.
+                    while headerOrder.count > 64 {
+                        playlistHeaders[headerOrder.removeFirst()] = nil
+                    }
+                }
+                playlistHeaders[key] = headers
+            }
+        }
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         components?.scheme = (skipsAds ? adScheme : scheme) + (url.scheme?.lowercased() == "http" ? plainSuffix : "")
         return components?.url ?? url
     }
 
-    /// The headers the playlist's server was asked with.
+    /// The headers this playlist was opened with.
     static func headers(for url: URL) -> [String: String] {
-        lock.withLock { hostHeaders[url.host()?.lowercased() ?? ""] ?? [:] }
+        lock.withLock { playlistHeaders[identity(url)] ?? [:] }
+    }
+
+    /// One playlist across its spellings: the server's address and the loader address `address`
+    /// made from it name the same playlist, so both map to the server's scheme, host, port, path
+    /// and query. The query is part of the identity — signed playlist addresses differ only there.
+    private static func identity(_ url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        if loads(url) { components.scheme = url.scheme?.hasSuffix(plainSuffix) == true ? "http" : "https" }
+        else { components.scheme = url.scheme?.lowercased() }
+        components.host = url.host()?.lowercased()
+        components.fragment = nil
+        return components.string ?? url.absoluteString
     }
 
     /// The playlist on the server behind an address from `address`.
@@ -109,8 +139,10 @@ public enum LiveRepair {
     }
 
     /// A playlist with absolute addresses (other playlists back through this scheme, segments and keys
-    /// to the CDN) and without a discontinuity before the stream's first segment.
-    static func rewrite(_ text: String, origin: URL, skipsAds: Bool = false) -> String {
+    /// to the CDN) and without a discontinuity before the stream's first segment. `headers` are the
+    /// ones this playlist was opened with; a master's variant playlists inherit them, since headers
+    /// are remembered per playlist and a variant is a different address from its master.
+    static func rewrite(_ text: String, origin: URL, skipsAds: Bool = false, headers: [String: String]? = nil) -> String {
         let master = text.contains("#EXT-X-STREAM-INF")
         var text = text
         if skipsAds, !master, let cleaned = AdSkip.clean(text, origin: origin) {
@@ -119,7 +151,10 @@ public enum LiveRepair {
         }
         func resolve(_ value: String) -> String {
             guard let url = URL(string: value, relativeTo: origin)?.absoluteURL else { return value }
-            return (master ? address(url, skipsAds: skipsAds) : url).absoluteString
+            guard master else { return url.absoluteString }
+            // No headers to inherit leaves a variant's own remembered headers alone.
+            let inherited = headers ?? self.headers(for: origin)
+            return address(url, headers: inherited.isEmpty ? nil : inherited, skipsAds: skipsAds).absoluteString
         }
         let lines = text.components(separatedBy: .newlines)
         let firstSegment = lines.firstIndex { $0.hasPrefix("#EXTINF") } ?? lines.endIndex
@@ -151,11 +186,15 @@ private final class RepairedPlaylistLoader: NSObject, AVAssetResourceLoaderDeleg
             let result: Result<Data, Error>
             do {
                 var fetch = URLRequest(url: upstream, timeoutInterval: 15)
-                LiveRepair.headers(for: upstream).forEach { fetch.setValue($1, forHTTPHeaderField: $0) }
+                let headers = LiveRepair.headers(for: upstream)
+                headers.forEach { fetch.setValue($1, forHTTPHeaderField: $0) }
                 let (data, response) = try await URLSession.shared.data(for: fetch)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard (200..<300).contains(status) else { throw TVError.http(status) }
-                let playlist = LiveRepair.rewrite(String(decoding: data, as: UTF8.self), origin: response.url ?? upstream, skipsAds: LiveRepair.skipsAds(url))
+                // The headers travel with the playlist, not with wherever it redirected to:
+                // a master's variants are fetched with the headers the master was opened with.
+                let playlist = LiveRepair.rewrite(String(decoding: data, as: UTF8.self), origin: response.url ?? upstream,
+                                                  skipsAds: LiveRepair.skipsAds(url), headers: headers)
                 result = .success(Data((LiveRepair.repairs(url) ? LiveRepair.steady(playlist, playlist: url.absoluteString) : playlist).utf8))
             } catch {
                 if !(error is CancellationError) { Diagnostics.shared.record(.warning, "live", "repaired playlist host=\(upstream.host() ?? "-") \(error.localizedDescription)") }
