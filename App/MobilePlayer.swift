@@ -2015,7 +2015,7 @@ struct WatchCoverBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: poster, headers: headers)
+            PosterImage(url: poster, headers: headers, symbol: nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 .blur(radius: 24).scaleEffect(1.2)
                 .overlay(Color.black.opacity(0.35))
