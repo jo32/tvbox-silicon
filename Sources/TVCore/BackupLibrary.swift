@@ -65,6 +65,8 @@ import Foundation
         backup.favorites = favorites.items.filter { !$0.isOwnSong }
         let own = favorites.items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
         if !own.isEmpty { backup.ownSongs = own; backup.favoritesOrder = favorites.items.map(\.key) }
+        backup.favoriteFolders = favorites.folders
+        backup.favoritePins = favorites.pins
         backup.musicCollections = favorites.musicCollections
         backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
@@ -101,6 +103,7 @@ import Foundation
         favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: saved, key: \.key),
                           collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id),
                           artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
+        favorites.restoreShelves(folders: backup.favoriteFolders, pins: backup.favoritePins, replace: mode == .replace)
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
         followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
         followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))

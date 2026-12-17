@@ -4299,3 +4299,17 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "アプリ内でこのソース名が表示されるすべての場所で、配信設定の名前の代わりに表示されます。空欄のままにすると配信設定の名前を使います。";
 "Shown under the source's name. Finding a source searches its note too." = "ソース名の下に表示されます。ソースを検索するときはメモも対象になります。";
 "Use the Subscription's Name" = "配信設定の名前に戻す";
+
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "お気に入りを検索";
+"No Favorites in This Folder" = "このフォルダは空です";
+"Add favorites to this folder from their menus." = "お気に入りのメニューから、このフォルダに追加できます。";
+"New Folder…" = "新規フォルダ…";
+"Rename Folder…" = "フォルダ名を変更…";
+"Delete Folder" = "フォルダを削除";
+"Add to Folder" = "フォルダに追加";
+"Add to “%@”" = "「%@」に追加";
+"Remove from “%@”" = "「%@」から外す";
+"New Folder" = "新規フォルダ";
+"Rename Folder" = "フォルダ名を変更";
+"Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
