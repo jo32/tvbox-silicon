@@ -15,8 +15,8 @@ struct CloudQRLoginView: View {
 
     private var name: String {
         switch drive {
-        case .quark: L10n.text("Quark")
-        case .uc: "UC"
+        case .quark, .quarkTV: L10n.text("Quark")
+        case .uc, .ucTV: "UC"
         case .baidu: L10n.text("Baidu Netdisk")
         case .aliyun: L10n.text("Aliyun Drive")
         case .pan115: L10n.text("115 Cloud")
@@ -30,6 +30,7 @@ struct CloudQRLoginView: View {
         case .quark: L10n.text("Sign In to Quark")
         case .uc: L10n.text("Sign In to UC")
         case .baidu, .aliyun, .pan115, .tianyi, .pan123, .guangya: L10n.text("Sign In to %@", name)
+        case .quarkTV, .ucTV: DriveTVSignIn.title(drive)
         }
     }
     private var scanPrompt: String {
@@ -63,11 +64,19 @@ struct CloudQRLoginView: View {
                 #endif
                 Text(L10n.text(scanPrompt, name))
                     .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if drive.tv != nil {
+                    Text(L10n.text(DriveTVSignIn.explanation))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             status
             #if os(iOS)
             // Inside the web sign-in sheet, which has its own Cancel.
             VStack(alignment: .leading, spacing: 14) {
+                // A TV code opens in the drive's app on this phone, where the sign-in is approved.
+                if let login, !expired, let service = drive.tv, let app = OpenDriveAppButton.target(drive: service.rawValue, page: login.code) {
+                    OpenDriveAppButton(target: app)
+                }
                 if let login, !expired { SaveCodeButton(text: login.code.isEmpty ? nil : login.code, image: login.image, app: name).id(login.code + (login.image?.absoluteString ?? "")) }
                 if expired || error != nil {
                     Button(L10n.text("Get New Code")) { attempt += 1 }.settingsButton(prominent: true)
@@ -141,6 +150,11 @@ struct CloudQRLoginView: View {
                 switch status {
                 case .waiting: continue
                 case .expired: expired = true; return
+                case .signedIn where drive.tv != nil:
+                    // `QuarkTV` saved the TV sign-in itself, apart from Cloud Drive Accounts.
+                    dismiss()
+                    signedIn()
+                    return
                 case .signedIn(let credentials):
                     var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
                     switch drive {
@@ -155,6 +169,7 @@ struct CloudQRLoginView: View {
                     case .pan123: accounts.pan123Token = credentials.accessToken
                     case .guangya:
                         accounts.guangya = GuangyaAccount(accessToken: credentials.accessToken ?? "", refreshToken: credentials.refreshToken ?? "")
+                    case .quarkTV, .ucTV: break
                     }
                     try accounts.save()
                     dismiss()

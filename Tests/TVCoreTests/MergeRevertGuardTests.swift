@@ -55,3 +55,33 @@ private func source(_ path: String) throws -> String {
     let text = try source("App/SettingsView.swift")
     #expect(text.contains("await store.importSubscriptionFiles(result)"))
 }
+
+@Test func rememberedSourcesOffsetResetsWhenContentChanges() throws {
+    // #6601: KeepsScrollPosition holds a raw offset. #6622 stopped the id-based scroll on the Music Sources entry,
+    // but selecting the shorter Music section rebuilt the list under a stale offset and still left a blank page.
+    // The modifier must therefore reset the position when its content identity changes, while still keeping the
+    // offset on a plain return (#3638, #5440). The view can't run here, so guard the source.
+    let text = try source("App/SourcesLibraryView.swift")
+    // The modifier exposes the reset hook and clears both the offset bookkeeping and the ScrollPosition on change.
+    #expect(text.contains("var resetKey: String?"))
+    #expect(text.contains("Kept(lead: lead, resetKey: resetKey)"))
+    #expect(text.contains("let resetKey: String?"))
+    #expect(text.contains(".onChange(of: resetKey) { old, new in"))
+    #expect(text.contains("scrolled.offset = 0"))
+    #expect(text.contains("position = ScrollPosition()"))
+    // The Sources page passes its filter as that identity; other callers (SitesView) leave it nil and are unchanged.
+    #expect(text.contains(".modifier(KeepsScrollPosition(resetKey: filterKey))"))
+}
+
+@Test func sourcesPageReturnsToTopOnFilterChangeForIOS17() throws {
+    // #6897 (#6601): iOS 17 has no ScrollPosition, so KeepsScrollPosition is a no-op there. When the filter
+    // shortens the list (Music Sources entry), the page must still return to the top or it shows a blank view.
+    // Guard the source: an onChange of filterKey scrolls to the always-present top anchor, but only below iOS 18
+    // (where proxy.scrollTo would fight the scrollPosition binding that caused #6601).
+    let text = try source("App/SourcesLibraryView.swift")
+    #expect(text.contains(".onChange(of: filterKey) { _, _ in"))
+    #expect(text.contains("if #available(iOS 18, macOS 15, tvOS 18, *) { return }"))
+    #expect(text.contains("proxy.scrollTo(\"library.top\", anchor: .top)"))
+    // The top anchor must exist for that scrollTo to land.
+    #expect(text.contains(".id(\"library.top\")"))
+}

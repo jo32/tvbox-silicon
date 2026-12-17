@@ -78,15 +78,19 @@ import UniformTypeIdentifiers
         for name in artists.prefix(3).reversed() { store.favorites.toggle(artist: MusicLikedArtist(name: name)) }
     }
 
+    /// `-qaMusicDemoArtist <name>`: every demo song's artist entry, as a catalog names it ("A&B" for a duet, #7269).
+    private static var artistOverride: String? { UserDefaults.standard.string(forKey: "qaMusicDemoArtist") }
+
     private static func track(_ index: Int) -> MusicTrack {
         MusicTrack(platform: .qq, songID: prefix + String(index), title: titles[index % titles.count] + (index >= titles.count ? " \(index / titles.count + 1)" : ""),
-                   artists: [artists[index % artists.count]], album: "QA Demo", duration: Double(seconds),
+                   artists: [artistOverride ?? artists[index % artists.count]], album: "QA Demo", duration: Double(seconds),
                    artwork: URL(string: "https://qa.invalid/music-demo/\(index).png"))
     }
 
     /// A demo song's audio, in place of finding a channel for it (MusicPlaybackSession.loadCurrent).
     static func selection(for track: MusicTrack) -> MusicPlaybackSelection? {
         guard count > 0, let songID = track.ids[.qq], songID.hasPrefix(prefix) else { return nil }
+        if let sourced = sourced(track, songID: songID) { return sourced }
         if let streamURL {
             return MusicPlaybackSelection(track: track, candidate: MusicCandidate(platform: .qq, songID: songID, provider: .extension),
                                           stream: ResolvedMusicStream(url: streamURL),
@@ -99,6 +103,50 @@ import UniformTypeIdentifiers
                                       probe: MusicProbeResult(format: MusicAudioFormat(codec: .wav, sampleRate: sounds ? 44_100 : 8000, bitDepth: 16),
                                                               duration: Double(seconds), evidence: [.header]),
                                       degraded: false, attempts: [], untried: [])
+    }
+
+    /// `-qaMusicSources lossless|single`: a demo song lists made-up audio sources, as a catalog song does, for the Audio
+    /// Source sheet. "Aurora" plays (FLAC 24-bit / 48 kHz); with `lossless` "Cinder" failed, "Drift" played lossy and
+    /// "Beacon" is not tried yet; with `single` Aurora is the only one. Picking one resolves after 1.5 s on this device
+    /// (`choose`): Cinder fails, the others play the silence. Names are made up: no real source is named.
+    private static var sourcesScenario: String? { UserDefaults.standard.string(forKey: "qaMusicSources") }
+
+    private static func sourced(_ track: MusicTrack, songID: String) -> MusicPlaybackSelection? {
+        guard let scenario = sourcesScenario else { return nil }
+        func candidate(_ name: String, _ platform: MusicPlatform) -> MusicCandidate {
+            MusicCandidate(platform: platform, songID: songID, provider: MusicProviderID(rawValue: name))
+        }
+        let current = candidate("Aurora", .qq), probe = probe(for: current)
+        var attempts = [MusicAttempt(candidate: current, outcome: .playable(probe), seconds: 0.4)]
+        var untried: [MusicCandidate] = []
+        if scenario != "single" {
+            let drift = candidate("Drift", .kuwo)
+            attempts.append(MusicAttempt(candidate: candidate("Cinder", .netease), outcome: .failed(.noResource), seconds: 0.6))
+            attempts.append(MusicAttempt(candidate: drift, outcome: .playable(self.probe(for: drift)), seconds: 0.5))
+            untried = [candidate("Beacon", .netease)]
+        }
+        return MusicPlaybackSelection(track: track, candidate: current, stream: ResolvedMusicStream(url: silence), probe: probe,
+                                      degraded: false, attempts: attempts, untried: untried)
+    }
+
+    /// A source picked for a `-qaMusicSources` demo song, in place of asking it (MusicPlaybackSession.choose); nil for
+    /// any other song.
+    static func choose(_ candidate: MusicCandidate, track: MusicTrack) -> Result<MusicPlaybackSelection, MusicProviderError>? {
+        guard sourcesScenario != nil, count > 0, let songID = track.ids[.qq], songID.hasPrefix(prefix) else { return nil }
+        if candidate.provider.rawValue == "Cinder" { return .failure(.noResource) }
+        let probe = probe(for: candidate)
+        return .success(MusicPlaybackSelection(track: track, candidate: candidate, stream: ResolvedMusicStream(url: silence), probe: probe,
+                                               degraded: !probe.format.isLossless,
+                                               attempts: [MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: 1.5)], untried: []))
+    }
+
+    private static func probe(for candidate: MusicCandidate) -> MusicProbeResult {
+        let format = switch candidate.provider.rawValue {
+        case "Aurora": MusicAudioFormat(codec: .flac, sampleRate: 48_000, bitDepth: 24)
+        case "Drift": MusicAudioFormat(codec: .mp3, sampleRate: 44_100, bitrate: 320)
+        default: MusicAudioFormat(codec: .flac, sampleRate: 44_100, bitDepth: 16)
+        }
+        return MusicProbeResult(format: format, duration: Double(seconds), completeness: .complete, evidence: [.header])
     }
 
     private static var silence: URL { FileManager.default.temporaryDirectory.appending(path: "yingxia-qa-silence.wav") }

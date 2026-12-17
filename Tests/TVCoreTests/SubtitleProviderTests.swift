@@ -175,6 +175,43 @@ private func expectKind(_ kind: String, _ body: () async throws -> Void) async {
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("fixture.js").path))
         #expect(SubtitleSourceLibrary.defaultFolder.lastPathComponent == "SubtitleSources")
     }
+
+    /// #6695, #5954: a subtitle site's own address says it is a web page, where its page run as a script said "SyntaxError".
+    @Test func aWebPageIsNotASourceScript() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SubtitleSitePage.self]
+        let site = try #require(URL(string: "https://subtitles.invalid/"))
+        let library = SubtitleSourceLibrary(folder: folder, credentials: MemorySubtitleCredentials())
+        await expectError(.failed(L10n.text("This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address."))) {
+            try await library.add(address: site, session: URLSession(configuration: configuration))
+        }
+        #expect(await library.items().allSatisfy(\.builtIn))
+
+        // An added script's address that answers a page later: the page isn't kept, so the script can still come back.
+        _ = try await library.add(script: fixtureScript(), origin: site)
+        let kept = folder.appendingPathComponent("fixture.js")
+        try FileManager.default.removeItem(at: kept)
+        let reopened = SubtitleSourceLibrary(folder: folder, credentials: MemorySubtitleCredentials()) { _ in SubtitleSitePage.page }
+        await expectKind("incompatible") { _ = try await reopened.provider("fixture") }
+        #expect(!FileManager.default.fileExists(atPath: kept.path))
+    }
+}
+
+/// A site that answers every request with its home page.
+private final class SubtitleSitePage: URLProtocol, @unchecked Sendable {
+    static let page = Data("\n<!DOCTYPE html>\n<html><head><title>Subtitles</title></head><body></body></html>".utf8)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, let client,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html"]) else { return }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: Self.page)
+        client.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 private actor Asked {
@@ -376,6 +413,51 @@ private func temporaryCache() -> SubtitleResourceCache {
         let one = SubtitleSearch.normalized(URL(string: "http://CDN.example.com/a.srt?Expires=1&b=2&X-Amz-Signature=z#t")!)
         let two = SubtitleSearch.normalized(URL(string: "https://cdn.example.com/a.srt?b=2&expires=9")!)
         #expect(one == two)
+    }
+}
+
+/// A pick belongs to the file, not to the folder or show that shares its scope (#6044).
+@Suite struct SubtitleFileChoiceTests {
+    @Test func picksAreKeptPerEpisode() throws {
+        let name = "SubtitleFileChoiceTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let first = candidate("s", "ep1"), second = candidate("s", "ep2")
+
+        SubtitleFileChoiceStore.remember(first, for: "show", episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(second, for: "show", episode: "ep2", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == first)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == second)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "other", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == nil)
+    }
+
+    @Test func titleWidePicksStayOffOtherEpisodes() throws {
+        let name = "SubtitleFileChoiceFallbackTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let shared = candidate("s", "show")
+        struct LegacyEntry: Encodable {
+            var candidate: SubtitleCandidate
+            var at: Date
+        }
+        defaults.set(try JSONEncoder().encode(["show": LegacyEntry(candidate: shared, at: Date())]),
+                     forKey: SubtitleFileChoiceStore.key)
+        // A pick kept before episodes were kept apart was made for one episode nobody knows: it stays off the others.
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
+
+        // Off after a pick forgets that episode's pick only.
+        let own = candidate("s", "ep1")
+        SubtitleFileChoiceStore.remember(own, for: "show", episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(own, for: "show", episode: "ep2", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == own)
+        SubtitleFileChoiceStore.remember(nil, for: "show", episode: "ep1", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep1", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == own)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
     }
 }
 

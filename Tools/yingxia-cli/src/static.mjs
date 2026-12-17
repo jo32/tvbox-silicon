@@ -28,13 +28,19 @@ export function startStatic(root, { host = '127.0.0.1', port = 0, virtual = {}, 
             if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405).end(); return; }
             if (virtual[name] !== undefined) {
                 const body = typeof virtual[name] === 'function' ? virtual[name]() : virtual[name];
-                response.writeHead(200, { 'Content-Type': TYPES[path.extname(name)] ?? 'application/octet-stream' }).end(body);
+                response.writeHead(200, { 'Content-Type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream' }).end(body);
                 onRequest?.(request, 200, name);
                 return;
             }
             const file = path.join(root, name);
             const relative = path.relative(root, file);
-            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+            // Resolve symlinks too: a link inside the root pointing outside it must not be served.
+            let real = null;
+            try { real = fs.realpathSync(file); } catch { }
+            const realRelative = real === null ? '..' : path.relative(fs.realpathSync(root), real);
+            if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+                || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)
+                || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
                 response.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
                 onRequest?.(request, 404, name);
                 return;

@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 
 /// Which engine plays a video (`Docs/mpv-player-plan.md`), picked in the player's menu and kept for the next video.
 public enum PlayerEngine: String, CaseIterable, Sendable {
@@ -9,6 +10,11 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
     case avPlayer = "avplayer"
     /// mpv for every file the app repackages (MKV and the other formats AVPlayer can't open itself).
     case mpv
+    /// AetherEngine for every file the app repackages (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
+    /// decodes and AVFoundation shows it, so Dolby Vision, HDR and Atmos keep the system's own handling. Only where
+    /// the YXAether framework runs (iOS and tvOS 17.4, every Mac, builds with it): the app's `PlayerEngine.offered`.
+    /// Elsewhere mpv plays those files, except on Apple TVs below tvOS 17.4 (`applying(aetherRuns:mpvStandsIn:)`).
+    case aether
 
     public static let key = "player.engine"
 
@@ -17,11 +23,95 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 
+    /// The engines the Player Engine menu offers: Automatic, AVPlayer and mpv, and AetherEngine where it runs.
+    public static func offered(aetherRuns: Bool) -> [PlayerEngine] {
+        allCases.filter { $0 != .aether || aetherRuns }
+    }
+
+    /// This choice as it applies here: AetherEngine picked where it can't run (below iOS 17.4, a build without it, a
+    /// framework that wouldn't load) plays in mpv, which takes the same files. Where mpv doesn't stand in
+    /// (`mpvStandsIn` false: Apple TVs below tvOS 17.4, where mpv was never tried on a real one) it counts as Automatic.
+    public func applying(aetherRuns: Bool, mpvStandsIn: Bool = true) -> PlayerEngine {
+        guard self == .aether, !aetherRuns else { return self }
+        return mpvStandsIn ? .mpv : .automatic
+    }
+
+    /// The engine that plays a file the repackager opens, after `failed` engines already failed on it, for this
+    /// choice as it applies: AetherEngine falls back to mpv, and mpv to AVPlayer (nil: the file plays converted
+    /// through AVPlayer, as before the other engines). AVPlayer's choice never uses another engine.
+    public func engine(after failed: Set<PlayerEngine>) -> PlayerEngine? {
+        switch self {
+        case .avPlayer: nil
+        case .aether where !failed.contains(.aether): .aether
+        case .automatic, .mpv, .aether: failed.contains(.mpv) ? nil : .mpv
+        }
+    }
+
     public var title: String {
         switch self {
         case .automatic: L10n.text("Automatic")
         case .avPlayer: "AVPlayer"
         case .mpv: "mpv"
+        case .aether: "AetherEngine"
         }
     }
+}
+
+/// A video's Dolby Vision as its file has it (`Remux.dolbyVisionSource`): the profile, and for profile 7 its enhancement
+/// layer. Profile 7 (UHD Blu-ray) is an HDR10 base layer, an enhancement layer and an RPU per frame; a full enhancement
+/// layer (FEL) adds a residual the base layer lacks, a minimal one (MEL) adds nothing (Docs/dolby-vision-fel.md).
+public struct DolbyVisionSource: Equatable, Sendable {
+    public var profile: Int
+    /// "FEL" or "MEL" for profile 7; nil for other profiles, or when the RPU couldn't be read.
+    public var layer: String?
+    public var isFEL: Bool { layer == "FEL" }
+
+    /// `enhancement` as `TVMStream.doviEnhancement` has it: 2 full, 1 minimal, 0 unknown.
+    public init(profile: Int, enhancement: Int) {
+        self.profile = profile
+        layer = profile == 7 ? [1: "MEL", 2: "FEL"][enhancement] : nil
+    }
+
+    /// The profile a Dolby Vision configuration box (`dvcC`, `dvvC`, `dvwC`) declares: its third byte's top seven bits.
+    public static func profile(record data: Data) -> Int? {
+        guard data.count >= 4 else { return nil }
+        return Int(data[data.startIndex + 2] >> 1)
+    }
+}
+
+/// Settings › Playback › Full Dolby Vision (FEL): Dolby Vision 7 with a full enhancement layer plays in AetherEngine
+/// with both layers composed (its `DualLayerDolbyVision` component), also when the Player Engine is Automatic; where the
+/// device can't compose them in real time, AetherEngine plays 8.1 with the layer folded into its curves. Off, every
+/// engine plays the base layer as before (8.1 through AVPlayer or AetherEngine, HDR10 through mpv). On unless turned off.
+public enum DolbyVisionFEL {
+    public static let key = "player.dolbyVisionFEL"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    /// Under the switch in Settings.
+    public static var note: String {
+        L10n.text("Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.")
+    }
+
+    /// Whether Automatic plays this file in AetherEngine rather than where it would go (AVPlayer, or mpv when the
+    /// screen shows no HDR): only Dolby Vision 7 FEL, with the setting on, where AetherEngine runs and hasn't failed on it.
+    public static func playsInAether(_ source: DolbyVisionSource?, engine: PlayerEngine, isOn: Bool, aetherRuns: Bool,
+                                     failed: Set<PlayerEngine>, hardwareHEVC: Bool = decodesHEVCInHardware) -> Bool {
+        engine == .automatic && readsLayer(engine: engine, isOn: isOn, aetherRuns: aetherRuns, failed: failed, hardwareHEVC: hardwareHEVC)
+            && source?.isFEL == true
+    }
+
+    /// Whether a Dolby Vision 7 file AVPlayer opens by itself (an MP4) is repackaged instead, so that its RPUs say which
+    /// layer it has and a full one plays in AetherEngine: where Automatic or AetherEngine could compose it.
+    public static func readsLayer(engine: PlayerEngine, isOn: Bool, aetherRuns: Bool, failed: Set<PlayerEngine>,
+                                  hardwareHEVC: Bool = decodesHEVCInHardware) -> Bool {
+        [.automatic, .aether].contains(engine) && isOn && aetherRuns && hardwareHEVC && !failed.contains(.aether)
+    }
+
+    /// AetherEngine composes the layers only as the hardware decodes them; without an HEVC decoder (a Simulator, an
+    /// Apple TV HD) it would decode 4K in software, so Automatic keeps its usual engine there.
+    public static let decodesHEVCInHardware = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+
+    /// Settings shows the switch only where it does something: AetherEngine runs and decodes HEVC in hardware.
+    public static func offered(aetherRuns: Bool) -> Bool { aetherRuns && decodesHEVCInHardware }
 }

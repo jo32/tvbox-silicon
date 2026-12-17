@@ -6,8 +6,15 @@ import Foundation
 /// the approved code carries the account's refresh token. 115: the approved code signs in a client, which
 /// gets the UID, CID, SEID and KID cookies. Tianyi Cloud: the TV app's code yields the account's access token. 123pan:
 /// the web app's code yields its Bearer token. Guangya: a device sign-in (OAuth 2), approved in its app, gets tokens.
+/// Quark TV and UC TV: the TV app's code, approved in the drive's phone app, signs this device in as a TV (`QuarkTV`),
+/// which plays originals the web sign-in won't; that sign-in is saved by `QuarkTV`, not in Cloud Drive Accounts.
 public struct CloudDriveQRLogin: Sendable {
-    public enum Drive: String, Sendable { case quark, uc, baidu, aliyun, pan115, tianyi, pan123, guangya }
+    public enum Drive: String, Sendable, Identifiable {
+        case quark, uc, baidu, aliyun, pan115, tianyi, pan123, guangya, quarkTV, ucTV
+        public var id: String { rawValue }
+        /// The TV sign-in of Quark or UC, which `QuarkTV` saves itself.
+        public var tv: QuarkTV.Service? { self == .quarkTV ? .quark : self == .ucTV ? .uc : nil }
+    }
     public struct Credentials: Sendable, Equatable {
         public let cookie: String
         public let serviceTicket: String?
@@ -40,6 +47,7 @@ public struct CloudDriveQRLogin: Sendable {
         case .tianyi: return try await startTianyi()
         case .pan123: return try await start123()
         case .guangya: return try await startGuangya()
+        case .quarkTV, .ucTV: return try await startTV(drive)
         case .quark, .uc: break
         }
         let members = try await members(drive, "getTokenForQrcodeLogin", [:])
@@ -55,6 +63,7 @@ public struct CloudDriveQRLogin: Sendable {
         case .tianyi: return try await pollTianyi()
         case .pan123: return try await poll123()
         case .guangya: return try await pollGuangya()
+        case .quarkTV, .ucTV: return try await pollTV()
         case .quark, .uc: break
         }
         let (status, members) = try await Self.call(drive, "getServiceTicketByQrcodeToken", ["token": token])
@@ -455,6 +464,28 @@ public struct CloudDriveQRLogin: Sendable {
             request.setValue(value, forHTTPHeaderField: field)
         }
         return request
+    }
+
+    // MARK: Quark TV and UC TV
+
+    /// The TV app's code: its page (`su.quark.cn`, `su.uc.cn`) goes in the QR code, which the drive's phone app opens.
+    /// The drive keeps answering "not approved" for a code past its time, so it is given up after `QuarkTV.codeLifetime`.
+    private static func startTV(_ drive: Drive) async throws -> CloudDriveQRLogin {
+        guard let service = drive.tv else { throw TVError.invalidConfiguration }
+        let code = try await QuarkTV.shared(service).startSignIn()
+        return CloudDriveQRLogin(drive: drive, code: code.page, token: code.token,
+                                 state: ["device": code.deviceID, "expires": String(Date().timeIntervalSince1970 + QuarkTV.codeLifetime)])
+    }
+
+    private func pollTV() async throws -> Status {
+        guard let service = drive.tv, let device = state["device"] else { return .expired }
+        if let expires = state["expires"].flatMap(Double.init), Date().timeIntervalSince1970 > expires { return .expired }
+        switch try await QuarkTV.shared(service).signInState(token: token, deviceID: device) {
+        case .waiting: return .waiting
+        case .expired: return .expired
+        // Saved by `QuarkTV` already; nothing goes into Cloud Drive Accounts.
+        case .approved: return .signedIn(Credentials(cookie: "", serviceTicket: nil))
+        }
     }
 
     // MARK: Guangya

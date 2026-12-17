@@ -7,6 +7,7 @@ import Testing
 
 @MainActor private final class PolishCloud: CloudValueStore {
     var values: [String: Data] = [:]
+    var dictionaryRepresentation: [String: Any] { values }
     func data(forKey key: String) -> Data? { values[key] }
     func set(_ data: Data?, forKey key: String) { values[key] = data }
     func synchronize() -> Bool { true }
@@ -310,6 +311,33 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     Favorites(defaults: phone, compresses: false).like(songs)
     #expect(phone.data(forKey: "favorites") != nil)
     #expect(phone.data(forKey: "favorites.lzfse") == nil)
+}
+
+/// Liked albums, their order and liked artists are kept compressed on Apple TV too (#6299): they were the last
+/// favorites lists still saved as plain JSON there. An older build's JSON copies move over once, at first open.
+@MainActor @Test func appleTVKeepsLikedAlbumsAndArtistsCompressed() throws {
+    let store = defaults()
+    let album = MusicCollection(kind: .album, platform: .qq, collectionID: "a1", title: "Album", subtitle: "Artist")
+    let playlist = MusicCollection(kind: .playlist, platform: .netease, collectionID: "p1", title: "Playlist")
+    store.set(try JSONEncoder().encode([playlist, album]), forKey: "favoriteMusicCollections")
+    store.set([album.id, playlist.id], forKey: "favoriteMusicCollectionsOrder")
+    store.set(try JSONEncoder().encode([MusicLikedArtist(name: "Artist")]), forKey: "favoriteMusicArtists")
+
+    let tv = Favorites(defaults: store, compresses: true)
+    #expect(tv.musicCollections.map(\.id) == [playlist.id, album.id])
+    #expect(tv.orderedMusicCollections.map(\.id) == [album.id, playlist.id])
+    #expect(tv.musicArtists.map(\.name) == ["Artist"])
+    for key in ["favoriteMusicCollections", "favoriteMusicCollectionsOrder", "favoriteMusicArtists"] {
+        #expect(store.object(forKey: key) == nil)
+        #expect(store.data(forKey: key + ".lzfse") != nil)
+    }
+
+    // Likes made on the TV save compressed too, and read back.
+    tv.toggle(artist: MusicLikedArtist(name: "Second"))
+    tv.moveMusicCollectionToTop(playlist)
+    let again = Favorites(defaults: store, compresses: true)
+    #expect(again.musicArtists.map(\.name) == ["Second", "Artist"])
+    #expect(again.orderedMusicCollections.map(\.id) == [playlist.id, album.id])
 }
 
 /// Liked songs of the listener's own servers are saved apart from the rest (#4817): on Apple TV that list is compressed

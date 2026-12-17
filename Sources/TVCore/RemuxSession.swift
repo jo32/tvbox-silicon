@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TVMedia
 import AVFoundation
 import VideoToolbox
@@ -168,7 +169,18 @@ final class RemuxSession: @unchecked Sendable {
     /// Set by `handOff()`: the source went to another player, which closes it.
     private var handedOff = false
     private var produced: Int?
-    private let budget: Int
+    /// The most bytes of segments kept: 1/24 of the device's memory, between 96 and 384 MB.
+    private let ceiling: Int
+    /// What is kept now: the ceiling, and no more than a quarter of the memory the system still lets the app use. A
+    /// phone short of memory keeps fewer segments already played rather than being stopped while a file plays
+    /// (quits at critical memory pressure while playing, with 1.2 to 1.8 GB in malloc).
+    private var budget: Int { Self.budget(ceiling: ceiling, available: Self.availableMemory()) }
+    /// Copies the bytes FFmpeg writes. Nil when the system has no memory left; tests make it fail.
+    var allocator: @Sendable (Int) -> UnsafeMutableRawPointer? {
+        get { condition.withLock { _allocator } }
+        set { condition.withLock { _allocator = newValue } }
+    }
+    private var _allocator: @Sendable (Int) -> UnsafeMutableRawPointer? = { malloc($0) }
     /// Segments given up part-way for another one AVPlayer asked for.
     private(set) var abandoned = 0
     /// Whether a segment couldn't be made because its Dolby Vision 5 picture couldn't be reshaped to SDR.
@@ -183,7 +195,28 @@ final class RemuxSession: @unchecked Sendable {
         self.source = source
         self.device = device
         self.copyingPicture = copyingPicture
-        budget = Int(min(max(ProcessInfo.processInfo.physicalMemory / 24, 96 << 20), 384 << 20))
+        ceiling = Int(min(max(ProcessInfo.processInfo.physicalMemory / 24, 96 << 20), 384 << 20))
+    }
+
+    /// The segment budget for `available` bytes of memory left to the app (nil where the system doesn't say: a Mac,
+    /// the simulator).
+    static func budget(ceiling: Int, available: Int?) -> Int {
+        guard let available, available > 0 else { return ceiling }
+        return min(ceiling, max(48 << 20, available / 4))
+    }
+
+    private static func availableMemory() -> Int? {
+        #if DEBUG
+        // `-qaAvailableMemoryMB <n>`: as if the system let the app use only that much more, for measuring on a simulator.
+        let pretended = UserDefaults.standard.integer(forKey: "qaAvailableMemoryMB")
+        if pretended > 0 { return pretended << 20 }
+        #endif
+        #if os(macOS)
+        return nil
+        #else
+        let left = os_proc_available_memory()
+        return left > 0 ? Int(left) : nil
+        #endif
     }
 
     /// Reads the file's streams and index, decides the plan and makes the initialization segments.
@@ -352,7 +385,12 @@ final class RemuxSession: @unchecked Sendable {
     private var cursor: OpaquePointer?
     private var writing: [Int: RemuxSegment] = [:]
     private var cues: [Int: [RemuxPlan.Cue]] = [:]
+    /// The allocator the FFmpeg thread copies with while it makes a segment, and whether it failed: FFmpeg then stops
+    /// reading and the segment fails, as one given up does.
+    private var allocate: @Sendable (Int) -> UnsafeMutableRawPointer? = { malloc($0) }
+    private var starved = false
     private var interrupted: Bool {
+        if starved { return true }
         condition.lock(); defer { condition.unlock() }
         return closed || abandon
     }
@@ -473,8 +511,10 @@ final class RemuxSession: @unchecked Sendable {
         for (index, track) in plan.tracks.enumerated() where track.kind == .video || track.kind == .audio {
             let segment = RemuxSegment()
             writing = [index: segment]
+            allocate = allocator; starved = false
             let status = tvm_cursor_init(cursor, Int32(index), context, remuxWrite, &error, Int32(error.count))
             writing = [:]
+            guard !starved else { starved = false; throw TVError.unsupported("out of memory") }
             guard status >= 0 else { throw TVError.unsupported("\(track.stream.codec): \(Self.message(error))") }
             let data = segment.bytes
             initializations[index] = data
@@ -483,7 +523,7 @@ final class RemuxSession: @unchecked Sendable {
         makePlaylists()
         for index in plan.tracks.indices where plan.tracks[index].kind != .other { playlists[index] = plan.mediaPlaylist(track: index) }
         let summary = plan.tracks.map { "\($0.stream.codec)\($0.mode == .copy ? "" : ">\($0.mode)")\($0.toneMap ? "(sdr)" : "")" }.joined(separator: ",")
-        Diagnostics.shared.record(.info, "remux", "open format=\(format) tracks=\(summary) segments=\(plan.segments) keyframes=\(keyframes.count) size=\(source.length) transfer=\(plan.tracks[0].stream.colorTransfer) dovi=\(plan.tracks[0].stream.doviProfile).\(plan.tracks[0].stream.doviCompatibility) dv=\(plan.tracks[0].dolbyVision) hdr=\(device.hdr) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
+        Diagnostics.shared.record(.info, "remux", "open format=\(format) tracks=\(summary) segments=\(plan.segments) keyframes=\(keyframes.count) size=\(source.length) transfer=\(plan.tracks[0].stream.colorTransfer) dovi=\(plan.tracks[0].stream.doviProfile).\(plan.tracks[0].stream.doviCompatibility)\([0: "", 1: " mel", 2: " fel"][plan.tracks[0].stream.doviEnhancement] ?? "")\(plan.tracks[0].stream.doviSeparateLayer ? " separate" : "") dv=\(plan.tracks[0].dolbyVision) hdr=\(device.hdr) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
     }
 
     private struct Job { var segment: Int, active: [UInt8] }
@@ -558,11 +598,17 @@ final class RemuxSession: @unchecked Sendable {
         cues = [:]
         var error = [CChar](repeating: 0, count: 256)
         let began = Date()
-        let status = job.active.withUnsafeBufferPointer { active in
+        allocate = allocator; starved = false
+        var status = job.active.withUnsafeBufferPointer { active in
             tvm_cursor_segment(cursor, start, end, active.baseAddress, context, remuxWrite, remuxCue, &error, Int32(error.count))
         }
+        // Bytes it couldn't keep: the segment is made again when asked for, and the segments kept that no one reads
+        // are let go, so there is memory to make it with.
+        let outOfMemory = starved
+        starved = false
+        if outOfMemory { status = min(status, -1) }
         condition.lock()
-        let gaveWay = abandon || closed
+        let gaveWay = abandon || closed || outOfMemory
         if status < 0, abandon, !closed { abandoned += 1 }
         if status == TVM_ERROR_DOLBY_VISION { reshapeFailed = true }
         producing = nil
@@ -586,12 +632,21 @@ final class RemuxSession: @unchecked Sendable {
             }
         }
         writing = [:]
+        var released = 0
+        if outOfMemory {
+            for (key, segment) in segments where segment.state == .done && segment.readers == 0 {
+                released += segment.count
+                segments[key] = nil
+            }
+        }
         if status >= 0, !subtitles.isEmpty { scanned.insert(index) }
         // A segment that fails is not tried again until AVPlayer asks for it again.
         if !gaveWay { produced = index }
         evict()
         condition.unlock()
-        if status < 0, !gaveWay {
+        if outOfMemory {
+            Diagnostics.shared.record(.warning, "remux", "segment=\(index) out of memory; let go of \(released >> 20) MB kept")
+        } else if status < 0, !gaveWay {
             Diagnostics.shared.record(.error, "remux", "segment=\(index) format=\(format) \(Self.message(error)) status=\(status)")
         } else if status >= 0 {
             Diagnostics.shared.record(.debug, "remux", "segment=\(index) tracks=\(job.active.enumerated().filter { $0.element == 1 }.map(\.offset)) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
@@ -663,7 +718,12 @@ final class RemuxSession: @unchecked Sendable {
     }
 
     fileprivate func write(track: Int, bytes: UnsafePointer<UInt8>, size: Int) {
-        writing[track]?.append(Data(bytes: bytes, count: size))
+        guard !starved, let segment = writing[track] else { return }
+        // Copied into memory of its own, which may not be had: `Data(bytes:count:)` traps when malloc fails (TestFlight
+        // build 91 on iOS 27.3, after hours of playback). The segment fails instead (`produce`).
+        guard let copy = allocate(size) else { starved = true; return }
+        copy.copyMemory(from: bytes, byteCount: size)
+        segment.append(Data(bytesNoCopy: copy, count: size, deallocator: .free))
     }
 
     fileprivate func cue(track: Int, start: Int64, end: Int64, text: Data) {
@@ -735,7 +795,9 @@ final class RemuxSession: @unchecked Sendable {
         return RemuxPlan.Stream(index: index, kind: kind, codec: text(raw.codec), profile: Int(raw.profile), level: Int(raw.level),
                                 width: Int(raw.width), height: Int(raw.height), bitDepth: Int(raw.bitDepth), chroma: Int(raw.chroma),
                                 frameRate: raw.frameRate, colorTransfer: Int(raw.colorTransfer), doviProfile: Int(raw.doviProfile),
-                                doviCompatibility: Int(raw.doviCompatibility), intraRefresh: raw.intraRefresh != 0, interlaced: raw.interlaced != 0,
+                                doviCompatibility: Int(raw.doviCompatibility), doviEnhancement: Int(raw.doviEnhancement),
+                                doviSeparateLayer: raw.doviSeparateLayer != 0,
+                                intraRefresh: raw.intraRefresh != 0, interlaced: raw.interlaced != 0,
                                 sampleRate: Int(raw.sampleRate), channels: Int(raw.channels),
                                 bitRate: raw.bitRate, language: text(raw.language), title: text(raw.title),
                                 isDefault: raw.isDefault != 0, isForced: raw.isForced != 0, isText: raw.isText != 0, pid: Int(raw.id))

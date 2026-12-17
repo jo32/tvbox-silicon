@@ -38,27 +38,23 @@ struct MusicAppleCredit: View {
     }
 }
 
-/// The artist's picture, genres and notes, under the artist page's title.
-struct MusicAppleArtistSummary: View {
+/// The artist's genres and notes, after their songs and albums; their picture is at the page's head (#7269).
+struct MusicAppleArtistAbout: View {
     let artist: AppleMusicCatalog.Artist
-    #if os(tvOS)
-    private let side: CGFloat = 180
-    #else
-    private let side: CGFloat = 96
-    #endif
+
+    static func shows(_ artist: AppleMusicCatalog.Artist) -> Bool { artist.notes != nil || !artist.genres.isEmpty }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 16) {
-                if let url = AppleMusicCatalog.artwork(artist.artwork, side: Int(side * 3)) {
-                    MusicArtwork(url: url, size: side, symbol: "music.mic").clipShape(Circle())
-                }
-                if !artist.genres.isEmpty {
-                    Text(artist.genres.prefix(3).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.text("About")).font(.title3.weight(.bold))
+            if !artist.genres.isEmpty {
+                Text(artist.genres.prefix(3).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
             }
             if let notes = artist.notes { MusicNotes(text: notes) }
             MusicAppleCredit(url: artist.url)
         }
+        .padding(.top, 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

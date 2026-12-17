@@ -187,7 +187,8 @@ public enum DanmakuTitleMatchingMode: String, CaseIterable, Identifiable, Sendab
 public enum CatalogDanmakuMatcher {
     /// A movie's single episode carries one of these names (`episode(name:seriesTitle:in:)`, `DanmakuMapping.track`);
     /// both places must use the same list, or a saved mapping misses the episode it was made for.
-    static let movieTitles = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie"]
+    static let movieTitles = ["正片", "电影", "電影", "剧场版", "劇場版", "hd", "hd中字", "hd国语", "1080p", "720p", "蓝光", "藍光", "完整版", "fullmovie",
+        "高清", "超清", "标清", "原画", "播放"]
 
     public static func anime(title: String, year: String? = nil, source: DanmakuProvider = .automatic,
                              matchingMode: DanmakuTitleMatchingMode = .smart,
@@ -201,7 +202,7 @@ public enum CatalogDanmakuMatcher {
     static func animeCandidates(title: String, year: String?, source: DanmakuProvider,
  matchingMode: DanmakuTitleMatchingMode = .smart,
                                 in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
-        let metadata = titleMetadata(title), key = canonicalTitle(metadata.title) , requestedSeason = SeasonTitles.parse(metadata.title).season
+        let metadata = titleMetadata(title), key = canonicalTitle(metadata.title) , requestedSeason = SeasonTitles.parse(metadata.title).season, work = workKey(metadata.title)
         guard !key.isEmpty else { return [] }
         let requestedYear = year.flatMap(parseYear) ?? metadata.year
         if let year = year.flatMap(parseYear), let titledYear = metadata.year, year != titledYear { return [] }
@@ -216,9 +217,13 @@ public enum CatalogDanmakuMatcher {
         // Keep every exact edition so the caller can preserve ambiguity. Similarity is a fallback for minor title
         // differences only, ranked independently within each source so matching catalogs do not compete.
         let exact = uniqueEntries(eligible.filter { canonicalTitle(titleMetadata($0.title).title) == key })
+         let found = eligible.filter { sameWork(workKey(titleMetadata($0.title).title), work) }
         let matches: [CatalogDanmakuAnime]
         if !exact.isEmpty {
-            matches = exact
+          let spelled = exact.filter { normalized(titleMetadata($0.title).title) == normalized(metadata.title) }
+            matches = spelled.isEmpty ? exact : spelled
+        } else if !found.isEmpty {
+              matches = uniqueEntries(found)
         } else {
             let threshold = matchingMode == .precise ? 0.90 : 0.82
             let bySource = Dictionary(grouping: eligible, by: \.source)
@@ -326,7 +331,10 @@ public enum CatalogDanmakuMatcher {
         let candidates = episodes.filter { !isExtra($0.title) && (source == .automatic || $0.provider == source) }
         if let number = explicitEpisodeNumber(name) {
             let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number }
-            if !explicit.isEmpty { return explicit.count == 1 ? explicit.first : nil }
+            // A split episode's parts share its number: the part the name gives picks one ("第1期上", #1532).
+            let part = episodeQualifier(name)
+            let parts = explicit.count > 1 ? explicit.filter { episodeQualifier($0.title) == part } : explicit
+            if !explicit.isEmpty { return parts.count == 1 ? parts.first : nil }
             let metadata = candidates.filter {
                 explicitEpisodeNumber($0.title) == nil && $0.episodeNumber == number && isUnnamedMain($0.title, seriesTitle: seriesTitle)
             }
@@ -342,9 +350,10 @@ public enum CatalogDanmakuMatcher {
     /// names the same episode, and the lines of one title keep sharing its comments. "" when the title names no part.
     static func episodeQualifier(_ title: String) -> String {
         let parts: [(part: String, pattern: String)] = [
-            ("1", #"[(（\[【]\s*上\s*[)）\]】]|上[集篇部]|前[篇编編半]|(?i)\bpart\s*(1|a|one|i)\b"#),
-            ("2", #"[(（\[【]\s*中\s*[)）\]】]|中[集篇部]"#),
-            ("3", #"[(（\[【]\s*下\s*[)）\]】]|下[集篇部]|[后後][篇编編半]|(?i)\bpart\s*(2|b|two|ii)\b"#),
+            // A variety show's "第1期上" too, but not "第3集中字" (Chinese subtitles), "上线" or "下载".
+            ("1", #"[(（\[【]\s*上\s*[)）\]】]|上[集篇部]|前[篇编編半]|(?<=[期集话話回])\s*上(?![线線])|(?i)\bpart\s*(1|a|one|i)\b"#),
+            ("2", #"[(（\[【]\s*中\s*[)）\]】]|中[集篇部]|(?<=[期集话話回])\s*中(?![字英文])"#),
+            ("3", #"[(（\[【]\s*下\s*[)）\]】]|下[集篇部]|[后後][篇编編半]|(?<=[期集话話回])\s*下(?![载載])|(?i)\bpart\s*(2|b|two|ii)\b"#),
         ]
         return parts.first { title.range(of: $0.pattern, options: .regularExpression) != nil }?.part ?? ""
     }
@@ -360,12 +369,12 @@ public enum CatalogDanmakuMatcher {
     static func explicitEpisodeNumber(_ title: String) -> Int? {
         guard !isExtra(title) else { return nil }
         // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
-        let pattern = #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回]"#
+        let pattern = #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回期]"#
         guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
         let matches = expression.matches(in: title, range: NSRange(title.startIndex..., in: title))
         let numbers = matches.compactMap { match -> Int? in
             guard let range = Range(match.range, in: title) else { return nil }
-            return episodeNumber(String(title[range]).replacingOccurrences(of: " ", with: ""))
+            return episodeNumber(String(title[range]).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "期", with: "集"))
         }
         if !matches.isEmpty { return Set(numbers).count == 1 ? numbers.first : nil }
         return episodeNumber(title)
@@ -408,7 +417,7 @@ public enum CatalogDanmakuMatcher {
 
     /// The words a source tags a title's edition with ("小城良方（臻彩）", "三体【4K 国语】"): picture, sound, language
     /// or cut. They are the source's, not the work's, so the services know the title without them.
-    private static let releaseWords = ["臻彩", "杜比视界", "杜比", "蓝光", "藍光", "原盘", "原画", "高码率", "高码", "超清", "高清",
+    static let releaseWords = ["臻彩", "杜比视界", "杜比", "蓝光", "藍光", "原盘", "原画", "高码率", "高码", "超清", "高清",
         "60帧", "120帧", "60fps", "4k", "8k", "2160p", "1080p", "720p", "hdr10", "hdr", "dolbyvision", "国粤双语", "国粤",
         "双语", "雙語", "国语", "國語", "粤语", "粵語", "中英字幕", "中英双字", "中字", "中英", "未删减版", "未删减", "无删减",
         "完整版", "修复版", "精编版", "加长版", "导演剪辑版"]
@@ -487,6 +496,20 @@ public enum CatalogDanmakuMatcher {
         return String(simplified.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
+
+    /// A title as the work and its season: "庆余年第二季", "庆余年 第2季" and "庆余年 Season 2" are one (#3022).
+    static func workKey(_ title: String) -> (base: String, season: Int?) {
+        let split = DanmakuNames.title(titleMetadata(title).title)
+        return (normalized(split.title), split.season)
+    }
+
+    /// The same work and season. A title without a season is its first, as the catalogs list a first season ("三体")
+    /// beside its later ones ("三体 第二季"); a sequel's own number ("喏人奇妙夜2") is part of its title.
+    static func sameWork(_ left: (base: String, season: Int?), _ right: (base: String, season: Int?)) -> Bool {
+        !left.base.isEmpty && left.base == right.base && (left.season ?? 1) == (right.season ?? 1)
+    }
+
+    public static func sameWork(_ left: String, _ right: String) -> Bool { sameWork(workKey(left), workKey(right)) }
 }
 
 /// Dandanplay's requests for this app are few and shared by every install. Once they are used up it answers
@@ -576,6 +599,18 @@ public struct CatalogDanmakuClient: Sendable {
             .init(name: "url", value: page.absoluteString), .init(name: "format", value: "json")], timeout: 35))
     }
 
+    /// What a file's name alone matches (`matchMode: fileNameOnly`, Dandanplay's `match`; danmu_api reads it too): the
+    /// episode, only when the server says it is sure and names one. No hash: nothing of the video is read for it.
+    public func match(fileName: String) async throws -> (episode: CatalogDanmakuEpisode, animeTitle: String)? {
+        let body = try JSONSerialization.data(withJSONObject: ["fileName": fileName, "fileHash": "00000000000000000000000000000000",
+            "fileSize": 0, "videoDuration": 0, "matchMode": "fileNameOnly"])
+        let root = try object(await request("match", body: body))
+        guard root["isMatched"] as? Bool == true, let rows = root["matches"] as? [[String: Any]], rows.count == 1,
+              let id = Self.identifier(rows[0]["episodeId"]) else { return nil }
+        let title = rows[0]["episodeTitle"] as? String ?? ""
+        return (CatalogDanmakuEpisode(id: id, title: title, source: rows[0]["source"] as? String ?? ""), rows[0]["animeTitle"] as? String ?? "")
+    }
+
     /// A title search with a shorter wait, to see that a server being added answers as Dandanplay does.
     public func check() async throws {
         guard try object(await request("search/anime", query: [.init(name: "keyword", value: "test")], timeout: 20))["animes"] is [Any] else {
@@ -590,12 +625,13 @@ public struct CatalogDanmakuClient: Sendable {
         return text
     }
 
-    private func request(_ path: String, query: [URLQueryItem] = [], timeout: TimeInterval = 25) async throws -> Data {
+    private func request(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, timeout: TimeInterval = 25) async throws -> Data {
         var parts = URLComponents(url: server, resolvingAgainstBaseURL: false)!
         parts.percentEncodedPath += "/api/v2/" + path
         parts.queryItems = query.isEmpty ? nil : query
         var request = URLRequest(url: parts.url!, timeoutInterval: timeout)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body { request.httpMethod = "POST"; request.httpBody = body; request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         request.setValue("Yingxia (danmaku; https://www.getmegaportal.com)", forHTTPHeaderField: "User-Agent")
         if DandanplayCredentials.isOfficial(request.url!) {
             guard let credentials else {

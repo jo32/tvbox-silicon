@@ -157,3 +157,21 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     model = nil
     #expect(store.counts() == (0, 0))
 }
+
+@Test func aRepeatedSearchReadsOnlyTheFirstPageBack() throws {
+    let store = try temporaryStore()
+    defer { Database.remove(store.url) }
+    let run = try #require(store.begin(owner: "a", keyword: "k", identity: "s"))
+    store.append(run: run, source: "one", page: 1, videos: cards("p1", 2), answer: (1, nil, 3))
+    store.append(run: run, source: "one", page: 2, videos: cards("p2", 2))
+    store.finish(run: run)
+    // The repeated search takes the first page alone, and the spilled second page goes, so
+    // paging can ask for it again instead of finding it already read.
+    #expect(store.videos(run: run, source: "one", through: 1).map(\.id) == ["p1-0", "p1-1"])
+    store.discardPages(run: run, source: "one", after: 1)
+    #expect(store.videos(run: run, source: "one").map(\.id) == ["p1-0", "p1-1"])
+    // Rewriting a page with fewer cards leaves none of the old page behind.
+    store.append(run: run, source: "one", page: 2, videos: cards("p2", 2))
+    store.append(run: run, source: "one", page: 2, videos: cards("new", 1))
+    #expect(store.videos(run: run, source: "one", from: 2).map(\.id) == ["new-0"])
+}

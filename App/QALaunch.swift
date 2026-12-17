@@ -161,10 +161,12 @@ enum QALaunch {
         // `sampleConfig`, in the Keychain of the simulator it runs in. Never on the user's own Mac or phone.
         if UserDefaults.standard.bool(forKey: "qaSourceVariables") { await seedSourceVariables() }
         // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks;
-        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys).
-        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), prompt == "1" || prompt == "account" {
+        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys);
+        // `-qaDriveAccessPrompt music`: the one about a music extension (MusicExtensionAccess).
+        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), ["1", "account", "music"].contains(prompt) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
+                if prompt == "music" { DriveAccessPrompt.shared.showSample(name: "Fake FM", source: "Fake FM", drives: [], musicExtension: true); return }
                 DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: prompt == "account" ? [.yingxia] : [.quark, .uc])
             }
         }
@@ -236,11 +238,23 @@ enum QALaunch {
                 let parts = seed.split(separator: ":", maxSplits: 1).map(String.init)
                 guard parts.count == 2, let site = config.sites.first(where: { $0.key == parts[0] }) else { continue }
                 let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-                if let video = try? await client.detail(parts[1]), let episode = video.episodes.first {
+                // `-qaSeedEpisode N` seeds the line's Nth episode (from 0) instead, for the episode tiles' watched marks.
+                let place = UserDefaults.standard.integer(forKey: "qaSeedEpisode")
+                if let video = try? await client.detail(parts[1]), let episode = video.episodes.indices.contains(place) ? video.episodes[place] : video.episodes.first {
                     store.playbackHistory.record(PlaybackHistoryContext(origin: config.origin, site: site, video: video, episode: episode),
                                                  position: 30 + Double(index * 11 % 80), duration: 120)
                 }
             }
+        }
+        // `-qaNovelImport <file>` puts that TXT, EPUB or PDF on an empty bookshelf, with a one-source list so Novels shows;
+        // `-qaNovelShelfTap 1` then taps the shelf's first book, which opens the reader (#7132).
+        if let path = UserDefaults.standard.string(forKey: "qaNovelImport") {
+            let novels = NovelStore.shared
+            if novels.lists.isEmpty {
+                let list = #"[{"bookSourceUrl":"https://qa.invalid","bookSourceName":"QA","searchUrl":"https://qa.invalid/s?k={{key}}","ruleSearch":{"bookList":"a","name":"a","bookUrl":"a@href"}}]"#
+                try? novels.addList(URL(string: "https://qa.invalid/novel-sources.json")!, data: Data(list.utf8), name: "QA")
+            }
+            if novels.shelf.isEmpty { _ = await novels.importLocalBooks(urls: [URL(fileURLWithPath: path)]) }
         }
         // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
         // Continue Watching's covers.
@@ -272,6 +286,14 @@ enum QALaunch {
                 if !store.favorites.contains(item) { store.favorites.toggle(item) }
             }
         }
+        // `-qaFavoriteFolder <name>` files the two oldest favorites in a new folder (`-qaFavoriteFolderOpen 1` opens it on
+        // the Favorites page); `-qaFavoritePin 1` pins the oldest one (#1540, #7190).
+        if let name = UserDefaults.standard.string(forKey: "qaFavoriteFolder"), store.favorites.folders.isEmpty,
+           let id = store.favorites.createFolder(named: name, with: Array(store.favorites.items.suffix(2))),
+           UserDefaults.standard.bool(forKey: "qaFavoriteFolderOpen") {
+            UserDefaults.standard.set("folder:" + id, forKey: "favoritesFilter")
+        }
+        if UserDefaults.standard.bool(forKey: "qaFavoritePin"), let oldest = store.favorites.items.last { store.favorites.pin(oldest) }
         #if os(iOS)
         // `-qaAutoScroll <delay>` scrolls the open page's biggest list up and down for 20 s after that many seconds and
         // writes the late frames to Library/Caches/qa-scroll.txt (the Novels meter, `QAScroller`, for any page).
@@ -319,6 +341,11 @@ enum QALaunch {
             if cloudLength > 0 {
                 let source = CloudStreams.Source(url: url, headers: [:], length: cloudLength, name: url.lastPathComponent)
                 url = CloudStreams.register(source) { source }
+                // `-qaDriveCopy <drive's answer>`: and it plays as a drive's transcoded copy, the original refused with
+                // that answer ("download file size limit"), for the player's notice and Playback Info.
+                if let answer = UserDefaults.standard.string(forKey: "qaDriveCopy") {
+                    url = CloudStreams.markCopy(url, CloudStreams.DriveCopy(drive: L10n.text("Quark"), refusal: answer))
+                }
             }
             let resume = UserDefaults.standard.double(forKey: "qaResume")
             let subtitles = (UserDefaults.standard.string(forKey: "qaSubtitleURLs") ?? "").split(separator: ",").compactMap { URL(string: String($0)) }
@@ -541,10 +568,9 @@ enum QALaunch {
                   let drive = CloudDriveQRLogin.Drive(rawValue: String(page.dropFirst("cloud-login:".count))) {
             CloudQRLoginView(drive: drive) {}
         } else if section == self.section, store.subscription == nil, let page, page.hasPrefix("folder:"),
-                  case let parts = page.split(separator: ":", maxSplits: 2).map(String.init), parts.count == 3,
-                  let drive = filesDrive(parts[1]) {
+                  case let parts = page.split(separator: ":", maxSplits: 2).map(String.init), parts.count == 3 {
             // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
-            CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
+            QAFolderPage(spec: parts[1], folder: parts[2])
         } else if section == self.section, page == "source-variables" {
             // Sources › Manage › Source Variables, with `-qaSourceVariables 1` for something to list.
             SourceVariablesView()
@@ -571,6 +597,9 @@ enum QALaunch {
             LoadingAnimationSettingsView()
         } else if section == self.section, page == "subtitle-style" {
             SubtitleStyleView()
+        } else if section == self.section, page == "subtitle-languages" {
+            // Settings › Playback › Subtitle Languages (#6262).
+            SubtitleLanguagesView()
         } else if section == self.section, page == "tag-style" {
             // Settings › Playback › Video Tag Style (#3935).
             PlaybackTagStyleView()
@@ -620,6 +649,10 @@ enum QALaunch {
             // build with TRAKT_CLIENT_ID set; `-qaTraktSignIn 1` opens the sign-in sheet.
             // `-qaTraktItem movie:<tmdb id>` makes a played video count as that movie, for scrobbles without a TMDB match.
             TraktAccountView()
+        } else if section == self.section, page == "leaderboard" {
+            // `-qaPage leaderboard`: Settings › Points Leaderboard (#6855), with `-qaAccounts` (yingxia-accounts test/serve.mjs)
+            // and `-qaAccountToken` for the viewer's own rank; `-qaLeaderboardPeriod 30d` opens the last 30 days.
+            PointsLeaderboardView()
         } else if section == self.section, page == "points" {
             // `-qaPage points`: How Points Work.
             PointsGuideView()
@@ -647,6 +680,11 @@ enum QALaunch {
         } else if section == self.section, let page, page.hasPrefix("title:") {
             // `-qaPage title:<movie|tv>:<TMDB id>`: the title's page; `-qaRecommend 1` opens Recommend on it.
             QATitlePage(work: String(page.dropFirst("title:".count)))
+        } else if section == self.section, page == "tv-sidebar" {
+            // `-qaPage tv-sidebar` (Apple TV): Settings › Sidebar (#5975), with or without a subscription.
+            #if os(tvOS)
+            TVSidebarSettingsView()
+            #endif
         } else if section == self.section, page == "feedback" {
             // `-qaPage feedback`: Send Feedback, with or without a subscription.
             FeedbackView()
@@ -778,13 +816,16 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
-            // `-qaPage music-sources:<lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            // `-qaPage music-sources:<channels|lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
             case "music-sources":
                 if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
             #if !os(tvOS)
             // `-qaPage music-lx-detail`: the first LX Music source's own page.
             case "music-lx-detail":
                 if let first = LXSourceLibrary.shared.sources.first { MusicLXSourceDetail(model: MusicLXSourcesModel(), id: first.id) }
+            // `-qaPage music-extension-detail`: the first music extension's own page.
+            case "music-extension-detail":
+                if let first = MusicExtensionLibrary.shared.extensions.first { MusicExtensionDetail(model: MusicExtensionsModel(), id: first.id) }
             #endif
             case "danmaku-list": QADanmakuList()
             case "danmaku-settings": QADanmakuSettings()
@@ -836,7 +877,22 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+    }
+}
+
+/// `-qaPage folder:<drive>:<folder>` once its drive is there: a server a launch flag adds (`-qaEmbyServer`) is saved a moment
+/// after the first page is drawn.
+private struct QAFolderPage: View {
+    let spec: String
+    let folder: String
+    @State private var drive: CloudFilesDrive?
+    var body: some View {
+        Group {
+            if let drive { CloudFolderView(drive: drive, folder: folder, name: QALaunch.folderName(folder, drive)) } else { ProgressView() }
+        }
+        .task { drive = QALaunch.filesDrive(spec) }
+        .onReceive(NotificationCenter.default.publisher(for: CloudFiles.drivesChanged)) { _ in drive = drive ?? QALaunch.filesDrive(spec) }
     }
 }
 

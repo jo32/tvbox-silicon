@@ -62,6 +62,8 @@ public enum NovelLibrary {
         public var bookmarks: [NovelBookmark]
         /// Chapters added since the reader last saw this book; clears once they read up to the latest chapter.
         public var newChapters: Int
+        /// When `newChapters` last grew: until another book is read after that, the book leads the shelf.
+        public var newSince: Date?
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
@@ -83,11 +85,21 @@ public enum NovelLibrary {
             updated = ((try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? nil) ?? added
             bookmarks = ((try? c.decodeIfPresent([NovelBookmark].self, forKey: .bookmarks)) ?? nil) ?? []
             newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
+            newSince = (try? c.decodeIfPresent(Date.self, forKey: .newSince)) ?? nil
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
         /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
         public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
             max(0, min(new, count - chapterIndex - 1))
+        }
+        /// A fresh table of contents has `count` chapters. One that grew since the last open means new chapters, but
+        /// only when a count was known before, so the first open of a book doesn't badge every chapter as new.
+        public mutating func found(chapters count: Int, at date: Date = Date()) {
+            let grew = chapterCount > 0 && count > chapterCount
+            // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
+            newChapters = Self.unreadNew(newChapters + (grew ? count - chapterCount : 0), count: count, chapterIndex: chapterIndex)
+            if grew { newSince = date }
+            chapterCount = count
         }
 
         /// Adds a bookmark, keeping them in reading order.
@@ -136,6 +148,24 @@ public enum NovelLibrary {
     public static func looseIndex(_ shelf: [ShelfBook], for book: NovelBook) -> Int? {
         let matches = shelf.indices.filter { shelf[$0].book.sameBook(as: book) }
         return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// The shelf as it is shown: a book whose new chapters were found after the books beside it were last read goes
+    /// before them, and the rest keep their saved order, most recently read first. Once another book is read it goes
+    /// first again, or a book without new chapters (an imported file never has any) would stay behind every serial
+    /// (#7270). Only the display is reordered, so nothing here touches sync or backup.
+    public static func shown(_ shelf: [ShelfBook]) -> [ShelfBook] {
+        func since(_ entry: ShelfBook) -> Date? {
+            guard entry.newChapters > 0, let date = entry.newSince, date > entry.updated else { return nil }
+            return date
+        }
+        var updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }[...]
+        var order: [ShelfBook] = []
+        for entry in shelf where since(entry) == nil {
+            while let next = updated.first, next.date > entry.updated { order.append(next.entry); updated.removeFirst() }
+            order.append(entry)
+        }
+        return order + updated.map(\.entry)
     }
 
     /// The shelf as saved, without the second entry of a book saved twice under two spellings of its author, which
@@ -273,6 +303,9 @@ public actor NovelBooks {
 
     static func source(_ key: String) async throws -> NovelSource {
         await NovelSources.shared.loaded()
+        if let source = NovelSources.shared.source(key) { return source }
+        // Its list may be here without its sources: synced from another device, and not downloaded yet (#7294).
+        await NovelSources.shared.downloadMissing()
         guard let source = NovelSources.shared.source(key) else {
             throw TVError.unsupported(L10n.text("This book's source is no longer in your book source lists."))
         }
@@ -371,8 +404,13 @@ public actor NovelBooks {
     public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
         let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
+        // OPF language/identifier are kept as book variables: the detail page already shows intro/cover, and
+        // overloading intro with metadata would push the book's own description aside.
+        var variables: [String: String] = [:]
+        if !parsed.language.isEmpty { variables["epub.language"] = parsed.language }
+        if !parsed.identifier.isEmpty { variables["epub.identifier"] = parsed.identifier }
         let book = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: url, name: parsed.title, author: parsed.author,
-                             kind: parsed.format.rawValue.uppercased())
+                             kind: parsed.format.rawValue.uppercased(), variables: variables)
         let folder = Self.localFolder(book)
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -385,8 +423,25 @@ public actor NovelBooks {
         }
         try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
 
+        // Illustrations live beside the chapter JSON so the reader can draw them offline, and so clearing the
+        // network cache never removes them. One folder per book, shared by all its chapters.
+        let imageFolder = folder.appendingPathComponent("Images", isDirectory: true)
+        if !parsed.images.isEmpty { try? manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
+        // One picture in memory at a time: read from the book file, written, let go (#6931).
+        var written = Set<String>()
+        for image in parsed.images where !written.contains(image.file) {
+            written.insert(image.file)
+            autoreleasepool {
+                guard let bytes = parsed.imageData(image) else { return }
+                try? bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
+            }
+        }
+
         for (index, chapter) in parsed.chapters.enumerated() {
-            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs)
+            let refs = chapter.images.map {
+                NovelContentImage(file: $0.file, source: $0.source, alt: $0.alt)
+            }
+            let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs, images: refs.isEmpty ? nil : refs)
             if let data = try? JSONEncoder().encode(content) {
                 try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
             }
@@ -596,5 +651,16 @@ public actor NovelBooks {
     private static func size(of folder: URL) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+}
+
+extension NovelLibrary {
+    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
+    /// are accepted, so a crafted content file can't point outside the local copy.
+    public static func imageData(_ book: NovelBook, file: String) -> Data? {
+        guard isLocal(book), !file.isEmpty,
+              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
+        let url = NovelBooks.localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
+        return try? Data(contentsOf: url)
     }
 }

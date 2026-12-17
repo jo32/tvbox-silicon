@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.52'
-    CURRENT_PROJECT_VERSION: '91'
+    MARKETING_VERSION: '1.8.55'
+    CURRENT_PROJECT_VERSION: '94'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -28,7 +28,8 @@ settings:
     ICLOUD_ENTITLEMENTS: ''
     # YES once the App IDs and profiles have Sign in with Apple, with an entitlements file that has it
     # (Config/AppleSignIn.entitlements or Config/iCloud-AppleSignIn.entitlements as ICLOUD_ENTITLEMENTS). Info.plist's
-    # YingxiaAppleSignIn tells the app (App/AccountStore.swift); Telegram sign-in works without it.
+    # YingxiaAppleSignIn tells the app (App/AccountStore.swift). Without it the app signs in with Apple on Apple's web page
+    # (yingxia-accounts src/appleweb.ts), and with Telegram.
     APPLE_SIGN_IN: 'NO'
     # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
@@ -59,6 +60,48 @@ targetTemplates:
         buildPhase: resources
     dependencies:
       - package: TVCore
+      # AetherEngine, the third player engine (Docs/aether-engine.md): embedded, never linked. The app loads YXAether
+      # at run time (App/AetherEngineLoader.swift); the AetherLib frameworks are its own FFmpeg.
+      # Scripts/build-apple-aether.sh makes them. AETHER=0 leaves them out (the settings below).
+      - framework: Vendor/Aether/Frameworks/YXAether.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavcodec.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavfilter.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavformat.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibavutil.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibdav1d.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswresample.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibswscale.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzimg.xcframework
+        embed: true
+        link: false
+      - framework: Vendor/Aether/Frameworks/AetherLibzvbi.xcframework
+        embed: true
+        link: false
+    settings:
+      # AETHER=0, in the environment or as a build setting: an app without AetherEngine (Docs/aether-engine.md). Its
+      # frameworks stay out of the app, and NO_AETHER compiles it out of the Player Engine choices and the loader.
+      # Xcode still checks that the xcframeworks exist: with AETHER=0, Scripts/build-apple-aether.sh puts empty
+      # stand-ins there when they were never built. Unset or 1: AetherEngine is in, as always.
+      AETHER_LEFT_OUT_0: YXAether* AetherLib*
+      AETHER_CONDITION_0: NO_AETHER
+      EXCLUDED_SOURCE_FILE_NAMES: $(inherited) $(AETHER_LEFT_OUT_$(AETHER))
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(AETHER_CONDITION_$(AETHER))
     info:
       path: Config/Info-${target_name}.plist
       properties:

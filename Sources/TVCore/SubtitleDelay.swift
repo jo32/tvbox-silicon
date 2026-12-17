@@ -1,14 +1,15 @@
 import Foundation
 
-/// How late subtitles show, in seconds (#599). A source's subtitle file can sit ahead of its picture, and the
-/// player has no other way to pull it back: the delay waits before a line AVPlayer hands over is drawn. Zero
-/// keeps AVPlayer's own timing, so a viewer who never sets it sees no change.
+/// How late (positive) or early (negative) the video's own subtitles show, in seconds (#599, #6030): Settings' Primary
+/// Subtitle Delay, the starting point of every show the player's Sync panel hasn't adjusted (`PlaybackSyncStore`).
+/// AVPlayer's lines wait before they are drawn, or are handed over early enough to show ahead of their time
+/// (`SubtitleCues.ahead`); mpv and AetherEngine shift them themselves. Zero keeps the player's own timing.
 public enum SubtitleDelay {
     public static let key = "subtitleDelay"
     /// Posted on the main thread when `save` stores a new delay, so a video playing takes it at once.
     public static let changed = Notification.Name("SubtitleDelayChanged")
-    /// A subtitle running far ahead of the picture is a mismatched file, not a timing to correct by a minute.
-    public static let range: ClosedRange<Double> = 0...30
+    /// Either way (#6030): early subtitles used to have no fix. Beyond half a minute it's a mismatched file, not timing.
+    public static let range: ClosedRange<Double> = -30...30
     /// A tenth of a second: half-second steps overshot often enough that one tap was too little and two too much (#6303).
     public static let step: Double = 0.1
 

@@ -159,12 +159,20 @@ public enum Remux {
                           dolbyVision: plan.isDolbyVision || session.variant?.contains("dvh1.") == true)
     }
 
+    /// The source's Dolby Vision, whatever plays it: its profile, and for profile 7 whether its enhancement layer is full
+    /// (FEL) or minimal (MEL), as its first RPU says. Nil when the picture behind `url` has none, or the repackager
+    /// doesn't serve it. Read it before `handOff`, which forgets the file.
+    public static func dolbyVisionSource(_ url: URL) -> DolbyVisionSource? {
+        guard let track = session(url)?.plan.tracks.first, track.kind == .video, track.stream.dolbyVisionProfile > 0 else { return nil }
+        return DolbyVisionSource(profile: track.stream.dolbyVisionProfile, enhancement: track.stream.doviEnhancement)
+    }
+
     /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile
     /// (profile 7 as 8.1).
     public static func droppedDolbyVision(_ url: URL) -> Int? {
         guard let track = session(url)?.plan.tracks.first, track.kind == .video, [.drop, .profile81].contains(track.dolbyVision),
-              track.stream.doviProfile > 0 else { return nil }
-        return track.stream.doviProfile
+              track.stream.dolbyVisionProfile > 0 else { return nil }
+        return track.stream.dolbyVisionProfile
     }
 
     /// Set once AVPlayer refused an HDR stream although the device reported HDR playback (an Apple TV can):
@@ -239,26 +247,35 @@ public enum Remux {
         public var errorDescription: String? { "no byte ranges" }
     }
 
-    /// A file behind an HTTP(S) link that answers byte ranges. One that sends the bytes asked for is read
-    /// like a cloud drive's file, in parallel chunks. One that answers every range with the rest of the file
-    /// (a plugin's drive proxy, which downloads it with its own threads) is read through one connection.
+    /// A file behind an HTTP(S) link that answers byte ranges, read the way a player reads a link: through one
+    /// response at a time (`StreamingRemuxSource`), never in parallel chunks. The link is what the source returned to
+    /// be played, and the source chose how: a plugin's proxy downloads with the threads and pieces its config set for
+    /// the drive, and some drives allow one connection. Read on 6 to 10 at once, a jar's proxy ran out of threads and
+    /// answered 502 (#7455), and an Emby server serving 115 refused all but two with HTTP 500 (#7471).
     /// `renewal` gives a fresh link to the same file once this one is refused (an expired signed link): the episode
     /// resolved again (`LinkRenewal`). Without it a refused link ended playback for good (`read offset=… HTTP 403`).
     public static func httpSource(_ url: URL, headers: [String: String], renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async throws -> RemuxSource {
-        try await httpSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, renewal: renewal)
+        try await httpSource(url, headers: headers, configuration: RangeConnection.configuration, renewal: renewal)
     }
 
-    static func httpSource(_ url: URL, headers: [String: String], chunks: URLSession, configuration: URLSessionConfiguration,
+    static func httpSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
                            renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async throws -> RemuxSource {
         let counter = CloudCounter()
         let probe = try await RangeConnection.open(url, headers: headers, from: 0, through: 1, configuration: configuration, counter: counter)
-        if probe.last > 1 {
-            Diagnostics.shared.record(.info, "remux", "link sends the rest of the file host=\(url.host() ?? "-") length=\(probe.length)")
-            return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: probe, renewal: renewal)
+        return try await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal)
+    }
+
+    /// `StreamingRemuxSource` for a link whose first response is `probe`. A link that sent only the bytes asked for
+    /// is asked again for the rest of the file, as a player asks; one that sends the rest whatever is asked goes on.
+    private static func streaming(_ url: URL, headers: [String: String], probe: RangeConnection, configuration: URLSessionConfiguration,
+                                  counter: CloudCounter, renewal: (@Sendable () async -> CloudStreams.Source?)?) async throws -> RemuxSource {
+        var first = probe
+        if probe.last < probe.length - 1 {
+            probe.close()
+            first = try await RangeConnection.open(url, headers: headers, from: 0, configuration: configuration, counter: counter)
         }
-        probe.close()
-        let source = CloudStreams.Source(url: url, headers: headers, length: Int(probe.length), name: url.lastPathComponent)
-        return CloudRemuxSource(stream: CloudByteStream(source: source, session: chunks, rewritesSampleEntries: false, refresh: { nil }, renewal: renewal))
+        Diagnostics.shared.record(.info, "remux", "link read through one connection host=\(url.host() ?? "-") length=\(first.length) restOfFile=\(first === probe)")
+        return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: first, renewal: renewal)
     }
 
     /// Whether an address is a server inside this app that doesn't name the file it sends: a plugin's own
@@ -271,23 +288,17 @@ public enum Remux {
     /// (`handles`, or what `accepting` takes); nil for anything else, and for a link that answers no byte ranges.
     public static func sniffedSource(_ url: URL, headers: [String: String], accepting: (Data) -> Bool = handles(_:),
                                      renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
-        await sniffedSource(url, headers: headers, chunks: CloudByteStream.session, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
+        await sniffedSource(url, headers: headers, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
     }
 
-    static func sniffedSource(_ url: URL, headers: [String: String], chunks: URLSession, configuration: URLSessionConfiguration,
+    static func sniffedSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
                               accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
         let counter = CloudCounter()
         guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
         while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
         guard accepting(head) else { probe.close(); return nil }
-        if probe.last > 15 {
-            Diagnostics.shared.record(.info, "remux", "link sends the rest of the file host=\(url.host() ?? "-") length=\(probe.length)")
-            return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: probe, renewal: renewal)
-        }
-        probe.close()
-        let source = CloudStreams.Source(url: url, headers: headers, length: Int(probe.length), name: url.lastPathComponent)
-        return CloudRemuxSource(stream: CloudByteStream(source: source, session: chunks, rewritesSampleEntries: false, refresh: { nil }, renewal: renewal))
+        return try? await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal)
     }
 
     /// A file on this device.

@@ -1,6 +1,8 @@
 import Foundation
 import CoreFoundation
-#if canImport(PDFKit)
+// The tvOS SDK has a PDFKit stub, so canImport is true there, but Apple TVs don't have the framework: linking it
+// made 1.8.52 (91) quit at launch on every Apple TV (dyld "Library not loaded: PDFKit").
+#if canImport(PDFKit) && !os(tvOS)
 import PDFKit
 #endif
 
@@ -25,7 +27,38 @@ public enum NovelLocalBook {
     public struct Chapter: Sendable {
         public var title: String
         public var paragraphs: [String]
-        public init(title: String, paragraphs: [String]) { self.title = title; self.paragraphs = paragraphs }
+        /// Illustrations in the same order as the markers in `paragraphs`.
+        public var images: [ImageResource]
+        public init(title: String, paragraphs: [String], images: [ImageResource] = []) {
+            self.title = title; self.paragraphs = paragraphs; self.images = images
+        }
+    }
+
+    /// An image found in an EPUB chapter. Only where it is: its bytes are read from the archive at import, one
+    /// picture at a time, and written straight to the book's folder (`ParsedBook.imageData`).
+    public struct ImageResource: Sendable {
+        /// Safe file name inside the book's `Images` folder.
+        public var file: String
+        /// The archive path the chapter referred to, after normalisation.
+        public var source: String
+        public var alt: String
+        public init(file: String, source: String, alt: String) {
+            self.file = file; self.source = source; self.alt = alt
+        }
+    }
+
+    /// Reads one picture out of the EPUB when asked, so a book's pictures never sit in memory together.
+    final class ArchivePictures: @unchecked Sendable {
+        private let data: Data
+        private let entries: [SubtitleArchive.Entry]
+        private let limits: SubtitleArchive.Limits
+        init(data: Data, entries: [SubtitleArchive.Entry], limits: SubtitleArchive.Limits) {
+            self.data = data; self.entries = entries; self.limits = limits
+        }
+        func read(_ path: String) -> Data? {
+            guard let entry = entries.first(where: { $0.path == path }), entry.size <= Limits.epubImage else { return nil }
+            return try? SubtitleArchive.extract(entry, from: data, limits: limits)
+        }
     }
 
     /// What a file yielded: the metadata for the shelf and the chapters for the reader.
@@ -35,8 +68,19 @@ public enum NovelLocalBook {
         public var title: String
         public var author: String
         public var chapters: [Chapter]
-        public init(format: Format, title: String, author: String, chapters: [Chapter]) {
+        /// Illustrations collected across all chapters, written to the book's folder at import.
+        public var images: [ImageResource]
+        /// Where their bytes are read from, one picture at a time; nil for formats without pictures.
+        var pictures: ArchivePictures?
+        /// One picture's bytes, read from the book file now. Call it per picture and let each go before the next.
+        public func imageData(_ image: ImageResource) -> Data? { pictures?.read(image.source) }
+        /// OPF metadata: language and identifier, kept as the book's variables `epub.language` and `epub.identifier`.
+        public var language: String
+        public var identifier: String
+        public init(format: Format, title: String, author: String, chapters: [Chapter],
+                    images: [ImageResource] = [], language: String = "", identifier: String = "") {
             self.format = format; self.title = title; self.author = author; self.chapters = chapters
+            self.images = images; self.language = language; self.identifier = identifier
         }
     }
 
@@ -81,6 +125,10 @@ public enum NovelLocalBook {
         public static let epubEntries = 2_000
         public static let epubMember = 32 * 1024 * 1024
         public static let epubTotal = 128 * 1024 * 1024
+        /// A single illustration and the total bytes extracted for pictures. Books ship huge scanned covers;
+        /// these bounds keep an imported book from filling the device while still allowing normal illustrations.
+        public static let epubImage = 16 * 1024 * 1024
+        public static let epubImageTotal = 96 * 1024 * 1024
         /// Below this a chapter cut isn't worth making; the whole book becomes one chapter.
         public static let minimumChapterLength = 200
     }
@@ -247,6 +295,8 @@ public enum NovelLocalBook {
         }
         var title = firstText("title") ?? name
         let author = firstText("creator") ?? ""
+        let language = firstText("language") ?? ""
+        let identifier = firstText("identifier") ?? ""
 
         // Manifest id → href, then spine order. Books with no spine fall back to manifest HTML order.
         var hrefById: [String: String] = [:]
@@ -278,27 +328,119 @@ public enum NovelLocalBook {
         guard !ordered.isEmpty else { throw Failure.damaged }
 
         var chapters: [Chapter] = []
+        var images: [ImageResource] = []
+        var imageBytes = 0
+        var counted = Set<String>()
+        func safeFileName(for path: String) -> String {
+            let ext = (path as NSString).pathExtension.lowercased()
+            let allowed = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "avif"]
+            let suffix = allowed.contains(ext) ? ext : "png"
+            let digest = PluginChecksum.sha256(Data(path.utf8)).prefix(12)
+            return "\(digest).\(suffix)"
+        }
+
         for path in ordered {
             // Each chapter's markup and the strings stripped from it are let go before the next one is read.
-            let chapter: Chapter? = autoreleasepool {
+            let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource])? in
                 guard let html = text(path) else { return nil }
-                var paragraphs = plainText(fromHTML: html)
+                let chapterBase = (path as NSString).deletingLastPathComponent
+                let found = imageReferences(in: html)
+                var chapterImages: [ImageResource] = []
+                var keep: [Bool] = []
+                // Resolve against the XHTML's own folder: "Images/a.jpg" in Text/ch1.xhtml is Text/Images/a.jpg,
+                // not OEBPS/Images/a.jpg. Fall back to the OPF base for loose books. Only tags whose bytes were
+                // actually extracted get a marker, so marker order always matches the `images` array.
+                for reference in found {
+                    // Sized from the archive's directory: nothing is inflated here, the pictures are read at import.
+                    let candidates = [Self.resolve(reference.src, relativeTo: chapterBase), resolve(reference.src)]
+                    guard let resolved = candidates.first(where: { path in entries.contains { $0.path == path } }),
+                          let entry = entries.first(where: { $0.path == resolved }), entry.size > 0,
+                          entry.size <= Limits.epubImage,
+                          counted.contains(resolved) || imageBytes + entry.size <= Limits.epubImageTotal
+                    else { keep.append(false); continue }
+                    if counted.insert(resolved).inserted { imageBytes += entry.size }
+                    chapterImages.append(ImageResource(file: safeFileName(for: resolved), source: resolved, alt: reference.alt))
+                    keep.append(true)
+                }
+                // Put one marker paragraph where each extracted image was, then strip tags as before.
+                let marked = replacingImages(in: html, keep: keep)
+                var paragraphs = plainText(fromHTML: marked)
                 guard !paragraphs.isEmpty else { return nil }
                 let chapterTitle: String
-                if let heading = firstParagraphTitle(in: paragraphs) {
+                // An image marker is one character and must never be taken for the chapter's title.
+                if let first = paragraphs.first, !NovelContent.isImageMarker(first),
+                   let heading = firstParagraphTitle(in: paragraphs) {
                     chapterTitle = heading
                     paragraphs.removeFirst()
                 } else {
                     chapterTitle = (path as NSString).lastPathComponent
                 }
                 guard !paragraphs.isEmpty else { return nil }
-                return Chapter(title: chapterTitle, paragraphs: paragraphs)
+                return (Chapter(title: chapterTitle, paragraphs: paragraphs, images: chapterImages), chapterImages)
             }
-            if let chapter { chapters.append(chapter) }
+            guard let result else { continue }
+            if let chapter = result.chapter { chapters.append(chapter) }
+            images.append(contentsOf: result.images)
         }
         guard !chapters.isEmpty else { throw Failure.noText }
         if title.isEmpty { title = name }
-        return ParsedBook(format: .epub, title: title, author: author, chapters: chapters)
+        var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
+                                images: images, language: language, identifier: identifier)
+        if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
+        return parsed
+    }
+
+    /// An `<img>` / `<image>` reference, with the raw `src` and its `alt` text.
+    struct ImageReference {
+        var src: String
+        var alt: String
+    }
+
+    /// Finds image tags in XHTML text. EPUBs use `src` on `<img>` and `xlink:href` on SVG `<image>`; both are
+    /// accepted, with either quote style and either attribute order. Simple markup never needs a full HTML parser.
+    static func imageReferences(in html: String) -> [ImageReference] {
+        guard let tag = try? NSRegularExpression(pattern: #"<(?:img|image)\b[^>]*>"#, options: .caseInsensitive),
+              let source = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*"([^"]*)""#, options: .caseInsensitive),
+              let single = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*'([^']*)'"#, options: .caseInsensitive),
+              let alt = try? NSRegularExpression(pattern: #"alt\s*=\s*"([^"]*)""#, options: .caseInsensitive) else { return [] }
+        var result: [ImageReference] = []
+        let whole = NSRange(html.startIndex..., in: html)
+        for match in tag.matches(in: html, options: [], range: whole) {
+            guard let tagRange = Range(match.range, in: html) else { continue }
+            let text = String(html[tagRange])
+            let tagNS = NSRange(text.startIndex..., in: text)
+            let src = source.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+                ?? single.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+            guard let src, !src.isEmpty else { continue }
+            let description = alt.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+            result.append(ImageReference(src: String(text[src]), alt: description.map { String(text[$0]) } ?? ""))
+        }
+        return result
+    }
+
+    /// Resolves an image href against the chapter's folder. Kept separate from the OPF `resolve` because an
+    /// XHTML page's relative URLs are relative to that page, not to the package document.
+    static func resolve(_ href: String, relativeTo base: String) -> String {
+        let cleaned = (href.removingPercentEncoding ?? href).components(separatedBy: "#")[0]
+        if cleaned.contains("://") { return cleaned }
+        var parts: [Substring] = []
+        for part in ((base.isEmpty ? "" : base + "/") + cleaned).split(separator: "/") {
+            if part == ".." { _ = parts.popLast() } else if part != "." && !part.isEmpty { parts.append(part) }
+        }
+        return parts.joined(separator: "/")
+    }
+
+    /// Replaces each image tag with a marker paragraph when its bytes were extracted, and drops the tag otherwise.
+    static func replacingImages(in html: String, keep: [Bool]) -> String {
+        var result = html
+        let pattern = #"<(?:img|image)\b[^>]*>"#
+        var index = 0
+        while let range = result.range(of: pattern, options: .regularExpression) {
+            let replacement = index < keep.count && keep[index] ? "\n\(NovelContent.imageMarker)\n" : ""
+            result.replaceSubrange(range, with: replacement)
+            index += 1
+        }
+        return result
     }
 
     /// Strips tags, scripts and entities from one XHTML document into readable paragraphs. A small, dependency-free
@@ -335,7 +477,7 @@ public enum NovelLocalBook {
 
     /// PDFKit is available on iOS and macOS but not tvOS, so the format is only imported where it exists.
     static func parsePdf(name: String, data: Data) throws -> ParsedBook {
-        #if canImport(PDFKit)
+        #if canImport(PDFKit) && !os(tvOS)
         guard let document = PDFDocument(data: data) else { throw Failure.damaged }
         if document.isEncrypted { throw Failure.encrypted }
         let count = document.pageCount

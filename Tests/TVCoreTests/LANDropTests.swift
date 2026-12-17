@@ -236,3 +236,98 @@ private func exchange(_ port: UInt16, _ bytes: Data) async throws -> String {
     try await Task.sleep(for: .milliseconds(800))
     #expect(received.stopped == [.expired])
 }
+
+// Copy from iPhone or iPad: the same server takes one backup that Yingxia on another device posts.
+
+private func backupBody(servers: Int = 1) throws -> Data {
+    var document = BackupDocument(device: "Jo's iPhone", appVersion: "1.9.0")
+    document.danmakuServers = (0..<servers).map { "https://danmaku\($0).example/api" }
+    return try document.encoded()
+}
+
+@Test func backupTransferLinksStayOnTheLocalNetwork() throws {
+    let link = try #require(BackupTransferLink(host: "192.168.1.5:51234", code: "012345"))
+    #expect(link.url.absoluteString == "yingxia://transfer?to=http://192.168.1.5:51234/012345")
+    #expect(BackupTransferLink(link.url) == link)
+    #expect(link.upload.absoluteString == "http://192.168.1.5:51234/012345/backup" && link.host == "192.168.1.5")
+    #expect(BackupTransferLink(URL(string: "yingxia://transfer?to=http%3A%2F%2F10.0.0.2%3A80%2F999999")!)?.host == "10.0.0.2")
+    #expect(BackupTransferLink(host: "[fe80::1]:8080", code: "123456") != nil)
+    for page in ["http://8.8.8.8:80/123456", "http://evil.example:80/123456", "https://192.168.1.5:80/123456", "http://192.168.1.5/123456",
+                 "http://192.168.1.5:80/12345", "http://192.168.1.5:80/123456/backup", "http://192.168.1.5:80/123456?x=1",
+                 "http://u@192.168.1.5:80/123456", "http://192.168.1:80/123456", "http://[2001:db8::1]:80/123456"] {
+        #expect(BackupTransferLink(page: URL(string: page)!) == nil, "\(page)")
+    }
+    #expect(BackupTransferLink(URL(string: "yingxia://import?to=http://192.168.1.5:80/123456")!) == nil)
+    #expect(BackupTransferLink(URL(string: "other://transfer?to=http://192.168.1.5:80/123456")!) == nil)
+    #expect(BackupTransferLink(host: "192.168.1.5:80/x?", code: "123456") == nil)
+}
+
+@Test func lanDropTakesOneBackupWithTheCode() throws {
+    let code = "482913", body = try backupBody()
+    func backup(_ data: Data, type: String = "application/json", path: String = "/482913/backup") -> LANDrop.Request {
+        LANDrop.Request(method: "POST", path: path, query: [:], headers: ["content-type": type], body: data)
+    }
+    // The page links to Yingxia with this device's address, from the Host header the browser used.
+    var request = get("/482913")
+    request.headers["host"] = "192.168.1.5:51234"
+    var (response, event) = LANDrop.respond(to: request, code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 200 && event == nil)
+    #expect(page(response).contains("href=\"yingxia://transfer?to=http://192.168.1.5:51234/482913\""))
+    #expect(!page(response).contains("name=\"address\""))
+    // A Host header that isn't a local address gets no link.
+    request.headers["host"] = "evil.example"
+    (response, _) = LANDrop.respond(to: request, code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 200 && !page(response).contains("yingxia://"))
+    (response, event) = LANDrop.respond(to: backup(body), code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 200)
+    guard case .backup(let document, nil) = event else { Issue.record("no backup: \(String(describing: event))"); return }
+    #expect(document.device == "Jo's iPhone" && document.danmakuServers == ["https://danmaku0.example/api"])
+    // Anything else is refused, and so is a second backup once one came.
+    (response, event) = LANDrop.respond(to: backup(body), code: code, status: .waiting, purpose: .backup)
+    #expect(response.status == 409 && event == nil)
+    (response, event) = LANDrop.respond(to: backup(Data("{\"sites\":[]}".utf8)), code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 400 && event == nil)
+    (response, event) = LANDrop.respond(to: backup(body, type: "application/x-www-form-urlencoded"), code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 415 && event == nil)
+    (response, event) = LANDrop.respond(to: backup(body, path: "/482914/backup"), code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 404 && event == .wrongCode)
+    // A subscription form isn't taken by this page, nor a backup by Add from Another Device.
+    (response, event) = LANDrop.respond(to: post("/482913", "address=https%3A%2F%2Fa.example%2Ftv.json"), code: code, status: .idle, purpose: .backup)
+    #expect(response.status == 404 && event == nil)
+    (response, event) = LANDrop.respond(to: backup(body), code: code, status: .idle)
+    #expect(response.status == 404 && event == nil)
+    // After a send, the page says to finish on the screen.
+    request.headers["host"] = "192.168.1.5:51234"
+    (response, _) = LANDrop.respond(to: request, code: code, status: .waiting, purpose: .backup)
+    #expect(page(response).contains("Choose Merge or Replace") && !page(response).contains("yingxia://"))
+}
+
+@Test func lanDropTakesALargeBodyOnlyForTheBackup() {
+    func limit(_ path: Substring) -> Int { path == "/482913/backup" ? LANDrop.backupLimit : LANDrop.bodyLimit }
+    #expect(LANDrop.parse(request("POST /482913/backup HTTP/1.1\r\nContent-Length: 5000000"), limit: limit) == .incomplete)
+    #expect(LANDrop.parse(request("POST /482913/backup?x=1 HTTP/1.1\r\nContent-Length: 5000000"), limit: limit) == .incomplete)
+    #expect(LANDrop.parse(request("POST /482913/backup HTTP/1.1\r\nContent-Length: \(LANDrop.backupLimit + 1)"), limit: limit) == .rejected(413))
+    #expect(LANDrop.parse(request("POST /482914/backup HTTP/1.1\r\nContent-Length: 5000000"), limit: limit) == .rejected(413))
+    #expect(LANDrop.parse(request("POST /482913 HTTP/1.1\r\nContent-Length: 70000"), limit: limit) == .rejected(413))
+}
+
+@Test func lanDropServerTakesABackupLargerThanAForm() async throws {
+    let received = ReceivedBackups()
+    let server = LANDropServer(code: "975310", onBackup: { document, _ in received.add(document) }, onStop: { _ in })
+    let port = try await server.start()
+    let body = try backupBody(servers: 5000)
+    #expect(body.count > LANDrop.bodyLimit)
+    let sent = try await exchange(port, request("POST /975310/backup HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: \(body.count)", body: "") + body)
+    #expect(sent.hasPrefix("HTTP/1.1 200"))
+    #expect(received.all.map(\.danmakuServers.count) == [5000])
+    let again = try await exchange(port, request("POST /975310/backup HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: \(body.count)", body: "") + body)
+    #expect(again.hasPrefix("HTTP/1.1 409") && received.all.count == 1)
+    server.stop()
+}
+
+private final class ReceivedBackups: @unchecked Sendable {
+    private let lock = NSLock()
+    private var backups: [BackupDocument] = []
+    func add(_ backup: BackupDocument) { lock.withLock { backups.append(backup) } }
+    var all: [BackupDocument] { lock.withLock { backups } }
+}

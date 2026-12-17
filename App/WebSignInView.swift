@@ -92,7 +92,8 @@ struct WebSignInView<Code: View>: View {
             let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
             var stored: String?
             if let storage = service.storage, let host = webView.url?.host, storage.hosts.contains(host) {
-                stored = try? await webView.evaluateJavaScript("localStorage.getItem('\(storage.key)')") as? String
+                // Aliyun keeps the sign-in for this session only when "remember me" is off.
+                stored = try? await webView.evaluateJavaScript("localStorage.getItem('\(storage.key)') || sessionStorage.getItem('\(storage.key)')") as? String
             }
             if let result = service.result(cookies: cookies, stored: stored) {
                 // Quark sets its cookie as the ticket reaches the page; give the ticket a moment.

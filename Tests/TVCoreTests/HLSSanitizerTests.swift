@@ -128,6 +128,20 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(HLSSanitizer.text(chinese.data(using: gb18030)!) == chinese)
 }
 
+@Test func aLongNoticeBeforeThePlaylistIsStillReadAsText() {
+    // A PHP notice stack past a kilobyte: `sanitize` could always repair it, but `text` used to
+    // refuse the bytes before it got the chance.
+    let notice = String(repeating: "<br />\n<b>Warning</b>: Undefined variable in <b>/www/player.php</b><br />\n", count: 30)
+    let bytes = Data((notice + media(["s0.ts"])).utf8)
+    let text = HLSSanitizer.text(bytes)
+    #expect(text != nil)
+    #expect(HLSSanitizer.sanitize(text ?? "").fixes == ["header"])
+    // Binary bytes stay refused however far in the playlist text sits.
+    var binary = Data([0x47, 0x40, 0x11, 0x10]) + Data(repeating: 0, count: 100)
+    binary += Data(media(["s0.ts"]).utf8)
+    #expect(HLSSanitizer.text(binary) == nil)
+}
+
 @Test func addressesInAPlaylistAndWhichArePlaylists() {
     let origin = URL(string: "https://cdn.example/live/master.m3u8")!
     let master = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"x\",URI=\"audio/a.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhi/index.m3u8\n"

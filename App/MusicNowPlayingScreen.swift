@@ -48,7 +48,7 @@ struct MusicNowPlayingScreen: View {
                     .preferredColorScheme(Self.coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
-                    .presentationBackground(.black)
+                    .nowPlayingSheetGround { Color.black }
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
                 MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
@@ -101,7 +101,10 @@ struct MusicNowPlayingScreen: View {
         }
         #endif
         .onChange(of: panel) { _, _ in showsTiming = false }
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
+        #if DEBUG
+        .task { await MusicAudioSourceQA.open($showsChannels) }
+        #endif
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
@@ -276,8 +279,12 @@ struct MusicNowPlayingScreen: View {
                     .matchedGeometryEffect(id: "cover", in: cover)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
-                Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
+                // The title opens the album, the artist their page (#7269).
+                MusicNowPlayingLink(.album, track: music.track) {
+                    Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
+                }
+                MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+                    .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644): the style's other looks print the codec and rate under the
                 // title, and this one said nothing about the quality being played.
                 if let format = MusicSkinParts.format(music) {
@@ -339,7 +346,7 @@ struct MusicNowPlayingScreen: View {
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -728,11 +735,12 @@ extension View {
         }
     }
 
-    /// The sheet's own ground under the standard layout, from iOS 18. On iOS 17 a presentation background of its own,
+    /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,
     /// gradient or plain colour, kept the sheet laying itself out without end as it came up: the app froze at full CPU
     /// with its memory climbing by over 100 MB a second until the system stopped it (#6432, #6375). There the page's
-    /// backdrop, which fills the whole sheet, is all that shows.
-    @ViewBuilder fileprivate func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
+    /// backdrop, which fills the whole sheet, is all that shows. Every style goes through here: the skins set
+    /// their own grounds on the same sheet, and the loop was the sheet's, not the standard layout's.
+    @ViewBuilder func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
         if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
     }
 

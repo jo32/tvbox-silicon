@@ -31,8 +31,13 @@ public enum TrackLabel {
         public var format: String?
         /// The playlist NAME can distinguish renditions with the same source title and codec.
         public var rendition: String?
-        public init(displayName: String, language: String?, title: String?, format: String? = nil, rendition: String? = nil) {
+        /// Forced, SDH or commentary, where the file or its title says so (#6818).
+        public var kind: TrackKind
+        /// `kind`, when not given, is read from the title ("English (SDH)", "Director's Commentary").
+        public init(displayName: String, language: String?, title: String?, format: String? = nil, rendition: String? = nil,
+                    kind: TrackKind? = nil) {
             self.displayName = displayName; self.language = language; self.title = title; self.format = format; self.rendition = rendition
+            self.kind = kind ?? TrackKind.named(title ?? rendition)
         }
     }
 

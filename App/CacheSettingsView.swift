@@ -6,6 +6,7 @@ struct CacheSettingsView: View {
     @State private var confirmsClear = false
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
+    @State private var songs = SongCacheSummary()
     @State private var confirmsPlugins = false
     @State private var clearingPlugins = false
     #if !os(tvOS)
@@ -22,11 +23,12 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "list.bullet", tint: .purple, title: L10n.text("Episode lists: %lld", summary.catalogs))
                 SettingsRow(symbol: "link", tint: .gray, title: L10n.text("Recent work mappings: %lld / 20", summary.lookups))
             }
-            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept.")) {
+            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.")) {
                 SettingsActionRow(symbol: "trash", title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
+            songCache
             pluginCache
             #if !os(tvOS)
             comics
@@ -44,6 +46,44 @@ struct CacheSettingsView: View {
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
         .pluginCacheConfirmation(isPresented: $confirmsPlugins, perform: clearPlugins)
         #endif
+    }
+
+    /// Songs played lately, kept so they play again at once and offline (#7151): their size, how much they may take, and Clear.
+    private var songCache: some View {
+        SettingsGroup(title: L10n.text("Song Cache"), footer: L10n.text("Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.")) {
+            SettingsRow(symbol: "music.note", tint: .pink,
+                        title: [L10n.text("%lld songs", songs.count), ByteCountFormatter.string(fromByteCount: songs.bytes, countStyle: .file)].joined(separator: " · "))
+            #if os(tvOS)
+            // The remote steps through the sizes: no picker page to push.
+            SettingsActionRow(symbol: "internaldrive", title: L10n.text("Song Cache Size: %@", Self.title(songs.megabytes))) {
+                let choices = MusicSongCache.choices
+                setSongLimit(choices[((choices.firstIndex(of: songs.megabytes) ?? 0) + 1) % choices.count])
+            }
+            .accessibilityIdentifier("cache.songCacheSize")
+            #else
+            Picker(selection: Binding(get: { songs.megabytes }, set: setSongLimit)) {
+                ForEach(MusicSongCache.choices, id: \.self) { Text(Self.title($0)).tag($0) }
+            } label: {
+                FormLabel(symbol: "internaldrive", tint: .gray, title: L10n.text("Song Cache Size"))
+            }
+            .accessibilityIdentifier("cache.songCacheSize")
+            #endif
+            SettingsActionRow(symbol: "trash", title: L10n.text("Clear Song Cache"), destructive: true) {
+                MusicSongCache.shared.clear()
+                songs = SongCacheSummary()
+            }
+            .disabled(songs.count == 0).accessibilityIdentifier("cache.clearSongs")
+        }
+    }
+
+    private func setSongLimit(_ megabytes: Int) {
+        MusicSongCache.shared.megabytes = megabytes
+        songs = SongCacheSummary()
+    }
+
+    /// "Off", "512 MB", "1 GB" …
+    private static func title(_ megabytes: Int) -> String {
+        megabytes <= 0 ? L10n.text("Off") : ByteCountFormatter.string(fromByteCount: Int64(megabytes) << 20, countStyle: .memory)
     }
 
     private func clearPlugins() {
@@ -114,9 +154,17 @@ struct CacheSettingsView: View {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
                 MangaImages.clearCache()
             }.value
-            summary = MediaCache.shared.summary(); clearing = false
+            MusicSongCache.shared.clear()
+            summary = MediaCache.shared.summary(); songs = SongCacheSummary(); clearing = false
         }
     }
+}
+
+/// What the song cache holds, read once per change (`MusicSongCache` isn't observed).
+@MainActor private struct SongCacheSummary {
+    var count = MusicSongCache.shared.count
+    var bytes = MusicSongCache.shared.size
+    var megabytes = MusicSongCache.shared.megabytes
 }
 
 private extension View {

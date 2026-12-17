@@ -10,6 +10,8 @@ struct MusicArtworkBackdrop: View {
     let tint: Color
     let playing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The timeline stops while the app is off screen (`ScenePhase.hidesApp`).
+    @Environment(\.scenePhase) private var scenePhase
     /// The cover, shrunk to a few dozen pixels: blurred and stretched, it looks the same, and costs far less to draw.
     @State private var thumbnail: (url: URL, image: CGImage)?
     /// One turn of the layers, in seconds.
@@ -21,7 +23,7 @@ struct MusicArtworkBackdrop: View {
             ZStack {
                 LinearGradient(colors: [tint.blend(with: .black, by: 0.15), tint.blend(with: .black, by: 0.6)], startPoint: .top, endPoint: .bottom)
                 if let thumbnail {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !playing)) { timeline in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !playing || scenePhase.hidesApp)) { timeline in
                         let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period * 360
                         ZStack {
                             layer(thumbnail.image, side: side)

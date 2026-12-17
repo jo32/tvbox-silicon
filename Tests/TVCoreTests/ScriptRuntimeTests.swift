@@ -214,8 +214,8 @@ export default {
     #expect(plain["none"]?.string == "")
 }
 
-/// Answers every request with its Cookie header.
-private final class CookieEchoServer: @unchecked Sendable {
+/// Answers every request with its Cookie header. `/set` also sets the cookie `redirectModes=1`, `/clear` removes it.
+final class CookieEchoServer: @unchecked Sendable {
     private let listener: NWListener
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
     private init(_ listener: NWListener) { self.listener = listener }
@@ -230,7 +230,10 @@ private final class CookieEchoServer: @unchecked Sendable {
                 let lines = String(decoding: request ?? Data(), as: UTF8.self).components(separatedBy: "\r\n")
                 let cookie = lines.first { $0.lowercased().hasPrefix("cookie:") }.map { String($0.dropFirst("cookie:".count)).trimmingCharacters(in: .whitespaces) } ?? ""
                 let body = Data(cookie.utf8)
-                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                let path = lines.first?.split(separator: " ").dropFirst().first ?? ""
+                let setCookie = path.hasPrefix("/set") ? "Set-Cookie: redirectModes=1; Path=/\r\n"
+                    : path.hasPrefix("/clear") ? "Set-Cookie: redirectModes=; Max-Age=0; Path=/\r\n" : ""
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\(setCookie)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(header.utf8) + body, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
             }
         }
@@ -248,4 +251,138 @@ private final class CookieEchoServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+/// `cookies: false` sends only the request's own Cookie header: the viewer's site cookies stay out too.
+@Test func cookiesFalseSendsOnlyTheRequestsOwnCookie() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            return JSON.stringify({ class: [], list: [], checks: {
+                own: req(base + 'a', { headers: { cookie: 'b=source' }, cookies: false }).content,
+                none: req(base + 'b', { cookies: false }).content,
+                usual: req(base + 'c', { headers: { cookie: 'b=source' } }).content
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/cookies-off.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let cookies = #"[["127.0.0.1","b","viewer"]]"#
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString), SourceCookies.payloadKey: .string(cookies)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["own"]?.string == "b=source")
+    #expect(checks["none"]?.string == "")
+    #expect(checks["usual"]?.string == "b=viewer")
+}
+
+/// The prelude's URL follows edits to its searchParams, as a real URL does; a URLSearchParams of its own is unchanged.
+@Test func urlSearchParamsEditsRewriteTheAddress() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const url = new URL('https://example.com/list?a=1&b=2#top');
+            url.searchParams.set('page', '2');
+            url.searchParams.append('q', 'x');
+            url.searchParams.delete('a');
+            const empty = new URL('https://example.com/list?a=1');
+            empty.searchParams.delete('a');
+            const own = new URLSearchParams('k=v');
+            own.set('k', 'w');
+            return JSON.stringify({ class: [], list: [], checks: {
+                href: url.href, search: url.search, text: String(url), empty: empty.href, own: own.toString()
+            } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/url.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:])
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["href"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["search"]?.string == "?b=2&page=2&q=x")
+    #expect(checks["text"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
+    #expect(checks["empty"]?.string == "https://example.com/list")
+    #expect(checks["own"]?.string == "k=w")
+}
+
+@Test func defaultScriptSessionsShareOneCookieStore() {
+    // A cookie set through the redirect-following session must be there for the redirect-stopping one.
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage != nil)
+    #expect(ScriptHTTP.following.configuration.httpCookieStorage === ScriptHTTP.stopping.configuration.httpCookieStorage)
+}
+
+/// A cookie an answer set reaches the next request whichever way either handles redirects: requests that stop at
+/// redirects and requests that follow them share the default cookie store, as a named jar's two sessions do.
+@Test func defaultRequestsShareCookiesAcrossRedirectModes() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = #"""
+    export default {
+        async init(ext) {},
+        async home() {
+            const base = ENV.get('base');
+            req(base + 'set', { redirect: 0 });
+            const followed = req(base + 'echo').content;
+            req(base + 'set');
+            const stopped = req(base + 'echo', { redirect: 0 }).content;
+            req(base + 'clear', { redirect: 0 });
+            req(base + 'clear');
+            return JSON.stringify({ class: [], list: [], checks: { followed, stopped } });
+        }
+    };
+    """#
+    let session = try await ScriptSession.start(api: "https://scripts.example/redirect-modes.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    defer { session.close() }
+    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
+    let result = try #require(envelope["result"]?.string, "\(envelope)")
+    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
+    #expect(checks["followed"]?.string == "redirectModes=1")
+    #expect(checks["stopped"]?.string == "redirectModes=1")
+}
+
+/// Clearing the plugin cache closes the idle JavaScript sessions (`forgetAll`): the next request starts the
+/// source afresh instead of running the code its session started with, which is how an updated script at the
+/// same address kept serving its old version until the app was killed.
+@Test func forgetAllStartsJavaScriptSessionsAfresh() async throws {
+    // Served as an added file: the script hosts load only web and added-file addresses, not file: URLs.
+    let name = "counter-\(UUID().uuidString).js", file = ImportedFiles.directory.appendingPathComponent(name)
+    try FileManager.default.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let script = ImportedFiles.address(named: name), folder = script.deletingLastPathComponent()
+    try Data("""
+    let calls = { n: 0 };
+    export default {
+        async init(ext) {},
+        async home() {
+            calls.n += 1;
+            return JSON.stringify({ class: [], list: [], calls: calls.n });
+        }
+    };
+    """.utf8).write(to: file)
+    let site = Site(key: "counter", name: "Counter", type: 3, api: script.absoluteString, raw: [:])
+    let runtime = ScriptRuntime()
+    func calls() async throws -> Int? {
+        try await runtime.request(site: site, scriptURL: script, params: [:], http: HTTPClient(), origin: folder)["calls"]?.int
+    }
+    #expect(try await calls() == 1)
+    #expect(try await calls() == 2)
+    await runtime.forgetAll()
+    #expect(try await calls() == 1)
 }

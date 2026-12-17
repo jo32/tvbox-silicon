@@ -27,6 +27,11 @@ private actor APITransport: MusicTransport {
     }
 }
 
+private actor LyricsCallbackBox {
+    private(set) var texts: [String] = []
+    func record(_ lyrics: MusicLyrics) { texts.append(lyrics.lines.first?.text ?? "") }
+}
+
 private func query(_ url: URL, _ name: String) -> String? {
     URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
 }
@@ -193,6 +198,10 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     // TTML text.
     let ttml = #"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="3s"><span begin="1s" end="2s">Silver </span><span begin="2s" end="3s">rain</span></p></div></body></tt>"#
     #expect(MusicLyricsAPISource.parse(Data(ttml.utf8), platform: .qq)?.lines.first?.words?.count == 2)
+    // TTML with a translation beside it in JSON keeps the translation, like LRC does.
+    let translatedTTML = #"{"ttml":"<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1s\" end=\"3s\">Silver rain</p></div></body></tt>","tlyric":"[00:01.00]银雨"}"#
+    let withTranslation = try #require(MusicLyricsAPISource.parse(Data(translatedTTML.utf8), platform: .qq))
+    #expect(withTranslation.lines.first?.text == "Silver rain" && withTranslation.lines.first?.translation == "银雨")
     for bad in ["", "{}", "[]", #"{"error":"not found"}"#, "{broken"] {
         #expect(MusicLyricsAPISource.parse(Data(bad.utf8), platform: .qq) == nil, "\(bad)")
     }
@@ -225,6 +234,43 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
                                        apiSettings: MusicLyricsAPISettings(enabled: true, address: "https://lrc.example.com/lyrics"))
         #expect(await loader.lyrics(for: apiTrack, playing: .netease)?.lines.first?.text == "Catalog")
     }
+}
+
+@Test func lyricsAPIUntimedTextIsTheFallbackWhenCatalogsHaveNothing() async throws {
+    // LRCLIB answers plainLyrics with no syncedLyrics; the parser keeps it, so the loader must not drop it.
+    let transport = APITransport { url in
+        if url.host == "lrc.example.com" {
+            return MusicHTTPResponse(status: 200, body: Data(#"{"plainLyrics":"First plain\nSecond plain","syncedLyrics":null}"#.utf8))
+        }
+        return MusicHTTPResponse(status: 404, body: Data())
+    }
+    let loader = MusicLyricsLoader(transport: transport, onlineSettings: MusicOnlineTTMLSettings(), onlineCache: MusicOnlineTTMLCache(),
+                                   apiSettings: MusicLyricsAPISettings(enabled: true, address: "https://lrc.example.com/lyrics"))
+    let lyrics = try #require(await loader.lyrics(for: apiTrack, playing: .netease))
+    #expect(!lyrics.synced && lyrics.lines.map(\.text) == ["First plain", "Second plain"])
+    #expect(lyrics.sourceName == "lrc.example.com")
+    // The callback path returns it too, without reporting it as catalog lyrics.
+    let box = LyricsCallbackBox()
+    let viaCallback = await loader.lyrics(for: apiTrack, playing: .netease, onCatalogLyrics: { await box.record($0) })
+    #expect(viaCallback?.lines.first?.text == "First plain")
+    #expect(await box.texts.isEmpty)
+}
+
+@Test func lyricsAPIUntimedTextDoesNotCancelOrReplaceCatalogLyrics() async throws {
+    // The untimed answer lands first; the slower timed catalog load must still run and win.
+    let transport = APITransport { url in
+        if url.host == "lrc.example.com" {
+            return MusicHTTPResponse(status: 200, body: Data("just words".utf8))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        return MusicHTTPResponse(status: 200, body: Data(#"{"code":200,"lrc":{"lyric":"[00:01.00]Catalog"}}"#.utf8))
+    }
+    let loader = MusicLyricsLoader(transport: transport, onlineSettings: MusicOnlineTTMLSettings(), onlineCache: MusicOnlineTTMLCache(),
+                                   apiSettings: MusicLyricsAPISettings(enabled: true, address: "https://lrc.example.com/lyrics"))
+    let box = LyricsCallbackBox()
+    let lyrics = await loader.lyrics(for: apiTrack, playing: .netease, onCatalogLyrics: { await box.record($0) })
+    #expect(lyrics?.synced == true && lyrics?.lines.first?.text == "Catalog")
+    #expect(await box.texts == ["Catalog"])
 }
 
 @Test func lyricsAPIOffOrInvalidSendsNothing() async throws {

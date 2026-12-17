@@ -79,6 +79,13 @@ struct PlayerEpisodesSheet: View {
         } ?? channel
     }
 
+    /// The episodes' watched marks (#7263), from the playing title's history entry, once per list.
+    private func watchMarks(_ items: [Episode]) -> EpisodeWatchMarks {
+        let context = playing.historyContext
+        let entry = context.flatMap { context in store.playbackHistory.entries.first { $0.id == context.id } }
+        return EpisodeWatchMarks(entry: entry, in: items, playing: context)
+    }
+
     private var cachedEpisodes: [DownloadItem] {
         guard playing.url.scheme == DownloadLibrary.scheme else { return [] }
         return DownloadLibrary.shared.completedEpisodes(inShowOf: playing.url)
@@ -281,6 +288,7 @@ struct PlayerEpisodesSheet: View {
         let current = playing.historyContext?.episode(in: episodes)
         let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
         let items = episodes.filter { $0.flag == flag }
+        let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -308,7 +316,8 @@ struct PlayerEpisodesSheet: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id)
+                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
+                     marks: marks)
             }
             .padding(16)
         }
@@ -353,7 +362,7 @@ struct PlayerEpisodesSheet: View {
     }
 
     private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
-                      current: Episode.ID?) -> some View {
+                      current: Episode.ID?, marks: EpisodeWatchMarks) -> some View {
         let stills = tmdb.episodes(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
@@ -382,9 +391,10 @@ struct PlayerEpisodesSheet: View {
                 } label: {
                     if showsStills {
                         TMDBEpisodeTile(name: title, info: stills[episode.id], detail: details[episode.id], current: isCurrent, loading: loading, width: nil,
-                                        backdrops: tmdb.episodeBackdrops)
+                                        backdrops: tmdb.episodeBackdrops, watch: marks.state(episode.id))
                     } else {
-                        EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows)
+                        EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows,
+                                    watch: marks.state(episode.id))
                     }
                 }
                 .buttonStyle(.plain)
@@ -513,6 +523,8 @@ private struct EpisodeCell: View {
     let compact: Bool
     /// A row of its own with the whole name, however many lines that takes (within reason), for file names.
     var whole = false
+    /// Watched, or how far it got (#7263): a checkmark and a dimmed name, or a line along the foot.
+    var watch: EpisodeWatchState = .unwatched
     /// A file name that wraps where its parts end. Left alone, Movie.2025.2160p.WEB-DL.H265 is one word that breaks
     /// only at its hyphen, leaving most of a line empty: a line may end after a dot or an underscore, and not at a hyphen.
     static func breakable(_ name: String) -> String {
@@ -523,18 +535,26 @@ private struct EpisodeCell: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: 6) {
             if loading { ProgressView().appControlSize(.small) }
+            else if watch.isWatched { WatchedCheck() }
             VStack(alignment: compact ? .center : .leading, spacing: whole ? 3 : 1) {
                 Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact || detail != nil ? 1 : 2)
                     .multilineTextAlignment(compact ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: whole)
                 if let detail { EpisodeFileDetail(detail: detail) }
             }
+            .opacity(watch.isWatched && !current ? 0.6 : 1)
         }
         .font(.subheadline.weight(current ? .semibold : .regular))
         .foregroundStyle(current ? Brand.onAccent : Color.primary)
         .tint(current ? Brand.onAccent : nil)
         .padding(.horizontal, compact ? 8 : 12).padding(.vertical, whole ? 10 : 0)
         .frame(maxWidth: .infinity, minHeight: compact ? 44 : 54, alignment: compact ? .center : .leading)
+        .overlay(alignment: .bottom) {
+            if let progress = watch.progress {
+                EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
+                    .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+            }
+        }
         .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
                      current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
         .contentShape(shape)

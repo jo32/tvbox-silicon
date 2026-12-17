@@ -19,8 +19,12 @@ public enum HLSSanitizer {
         var bytes = data
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes = bytes.dropFirst(3) }
         let head = bytes.prefix(1024)
-        // A playlist is text: a NUL among its first bytes is a video or an image.
-        guard !head.isEmpty, !head.contains(0), head.range(of: Data("#EXT".utf8)) != nil else { return nil }
+        // A playlist is text: a NUL among its first bytes is a video or an image. The `#EXT`
+        // search reaches further than that first kilobyte — a script's notice before the playlist
+        // can run past it, and `sanitize` can only repair what this lets through — but stays
+        // bounded, so a segment's bytes are never scanned whole.
+        guard !head.isEmpty, !head.contains(0),
+              bytes.prefix(64 * 1024).range(of: Data("#EXT".utf8)) != nil else { return nil }
         let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         guard let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: gb18030) else { return nil }
         return text.contains("#EXTM3U") || text.contains("#EXTINF") || text.contains("#EXT-X-STREAM-INF") ? text : nil

@@ -72,7 +72,7 @@ struct SubtitleChoiceTests {
         let main = Track(displayName: "中文", language: "zh", title: "简体")
         let secondary = Track(displayName: "English", language: "en", title: "English SDH")
         SubtitleChoice.remember(main, for: "show", in: defaults)
-        SubtitleChoice.remember(secondary, for: "show", key: SubtitleChoice.secondaryKey, in: defaults)
+        SubtitleChoice.remember(secondary, for: "show", source: "site", key: SubtitleChoice.secondaryKey, in: defaults)
         guard case let .track(keptMain) = SubtitleChoice.preference(for: "show", in: defaults),
               case let .track(keptSecondary) = SubtitleChoice.preference(for: "show",
                                                                            key: SubtitleChoice.secondaryKey,
@@ -81,17 +81,14 @@ struct SubtitleChoiceTests {
         }
         #expect(keptMain.name == "简体")
         #expect(keptSecondary.name == "English SDH")
-        // Turning the secondary off for this title leaves the main choice, and the next title still
-        // inherits the secondary's last language.
-        SubtitleChoice.remember(nil, for: "show", key: SubtitleChoice.secondaryKey, in: defaults)
+        // Turning the secondary off leaves the main choice, and forgets the secondary's source and last
+        // records, so the next title does not turn it back on (#7296).
+        SubtitleChoice.remember(nil, for: "show", source: "site", key: SubtitleChoice.secondaryKey, in: defaults)
         #expect(SubtitleChoice.preference(for: "show", key: SubtitleChoice.secondaryKey, in: defaults) == .off)
         #expect(SubtitleChoice.preference(for: "show", in: defaults) == .track(keptMain))
-        guard case let .track(inherited) = SubtitleChoice.preference(for: "new",
-                                                                       key: SubtitleChoice.secondaryKey,
-                                                                       in: defaults) else {
-            Issue.record("Expected secondary language fallback"); return
-        }
-        #expect(inherited.language == "en")
+        #expect(SubtitleChoice.preference(for: "new", source: "site",
+                                          key: SubtitleChoice.secondaryKey, in: defaults) == nil)
+        #expect(SubtitleChoice.preference(for: "new", key: SubtitleChoice.secondaryKey, in: defaults) == nil)
     }
 
     @Test func theChoiceIsKeptAcrossLaunches() throws {

@@ -12,21 +12,37 @@ import TVCore
         case stopped(String)
     }
 
+    /// A subscription address pasted in a browser, or a whole backup from Yingxia on another device (Copy from iPhone or iPad).
+    let purpose: LANDrop.Purpose
     private(set) var phase = Phase.starting
     private(set) var deadline: Date?
     /// The address a phone sent, waiting for Add or Don't Add.
     private(set) var received: LANDrop.Submission?
     private(set) var adding = false
+    /// The backup another device sent, for Copy from iPhone or iPad; the server stops once one comes.
+    private(set) var backup: BackupDocument?
+    /// The sign-ins that came with it, opened with this screen's key (`SignInTransfer`), until Merge or Replace saves them.
+    private(set) var signIns: [TransferSignIn] = []
+    /// Sign-ins came but didn't open (a changed byte, or a code from before Start Again).
+    private(set) var signInsUnreadable = false
     /// What became of the last address received.
     private(set) var outcome: String?
     @ObservationIgnored private var server: LANDropServer?
     @ObservationIgnored private var serverID = UUID()
+    /// The one-time key the backup code carries for the phone to seal its sign-ins with: made with each code, and dropped
+    /// once a backup came or the page stopped, so nothing sent later can be opened.
+    @ObservationIgnored private var transferKey: Data?
+
+    init(purpose: LANDrop.Purpose = .subscription) { self.purpose = purpose }
 
     var address: URL? { if case .listening(let url) = phase { url } else { nil } }
+    /// What the QR code holds: the web page, or for a backup the link that opens Yingxia on the phone straight away.
+    var code: URL? { purpose == .backup ? address.flatMap { BackupTransferLink(page: $0, key: transferKey) }?.url : address }
     var isStopped: Bool { if case .stopped = phase { true } else { false } }
 
     func start() {
-        guard server == nil else { return }
+        // A backup already came: the page is restoring it, and a page's `.task` may run again as its view changes.
+        guard server == nil, backup == nil else { return }
         outcome = nil; deadline = nil
         guard let host = LANDrop.networkAddress() else {
             phase = .stopped(L10n.text("Connect this device to Wi-Fi or Ethernet first."))
@@ -40,11 +56,17 @@ import TVCore
         #endif
         let id = UUID()
         serverID = id
-        let server = LANDropServer(code: code, onSubmit: { [weak self] submission in
-            Task { @MainActor in self?.receive(submission) }
-        }, onStop: { [weak self] reason in
+        transferKey = purpose == .backup ? SignInTransfer.newKey() : nil
+        let onStop: @Sendable (LANDropServer.Stop) -> Void = { [weak self] reason in
             Task { @MainActor in self?.stopped(reason, id: id) }
-        })
+        }
+        let server = switch purpose {
+        case .subscription:
+            LANDropServer(code: code, onSubmit: { [weak self] submission in Task { @MainActor in self?.receive(submission) } }, onStop: onStop)
+        case .backup:
+            LANDropServer(code: code, onBackup: { [weak self] backup, sealed in Task { @MainActor in self?.receive(backup, sealed: sealed, id: id) } },
+                          onStop: onStop)
+        }
         self.server = server
         Task {
             do {
@@ -66,6 +88,7 @@ import TVCore
         server?.stop()
         server = nil
         serverID = UUID()
+        transferKey = nil
         received = nil
         phase = .stopped(reason)
     }
@@ -73,12 +96,30 @@ import TVCore
     private func stopped(_ reason: LANDropServer.Stop, id: UUID) {
         guard id == serverID, server != nil else { return }
         server = nil
+        transferKey = nil
         switch reason {
         case .closed: phase = .stopped("")
         case .expired: phase = .stopped(L10n.text("Stopped after %lld minutes.", Int(LANDrop.lifetime / 60)))
         case .wrongCodes: phase = .stopped(L10n.text("Stopped after too many wrong codes."))
         case .failed(let message): phase = .stopped(L10n.text("Couldn't start: %@", message))
         }
+    }
+
+    /// One backup is all a session takes: the server stops, and the page asks Merge or Replace.
+    private func receive(_ backup: BackupDocument, sealed: String?, id: UUID) {
+        guard id == serverID, server != nil else { return }
+        if let sealed {
+            if let key = transferKey, let link = address.flatMap({ BackupTransferLink(page: $0, key: key) }),
+               let opened = try? SignInTransfer.open(sealed, key: key, link: link) {
+                signIns = opened
+            } else {
+                signInsUnreadable = true
+                Diagnostics.shared.record(.warning, "lan-drop", "sign-ins with the backup didn't open")
+            }
+        }
+        transferKey = nil
+        self.backup = backup
+        stop()
     }
 
     private func receive(_ submission: LANDrop.Submission) {
@@ -213,6 +254,77 @@ struct LANAddView: View {
             .padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
         }
         .navigationTitle(L10n.text("Add from Another Device"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+    #endif
+}
+
+/// Copy from iPhone or iPad: an Apple TV has no Files app and often no iCloud (a sideloaded build), so setting it up meant
+/// typing every subscription with the remote. This page shows a QR code that opens Yingxia on the phone, which sends its
+/// backup over the local network (`BackupSendView`); the page then becomes the usual restore page, Merge or Replace, so
+/// nothing changes here until the viewer chooses. The backup never holds accounts, passwords or cookies.
+struct BackupReceiveView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @State private var session = LANAddSession(purpose: .backup)
+
+    var body: some View {
+        Group {
+            if let backup = session.backup {
+                RestoreBackupView(source: .file(backup), signIns: session.signIns, signInsUnreadable: session.signInsUnreadable)
+            } else { page }
+        }
+        .task { session.start() }
+        .onDisappear { session.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, session.backup == nil, !session.isStopped {
+                session.stop(L10n.text("Stopped while Yingxia was in the background."))
+            }
+        }
+    }
+
+    private static var instructions: String {
+        L10n.text("Scan with the Camera on an iPhone or iPad that has Yingxia, then tap Send. Nothing changes until you choose Merge or Replace.")
+    }
+
+    #if os(tvOS)
+    private var page: some View {
+        TVSettingsSubpage(title: L10n.text("Copy from iPhone or iPad"), subtitle: Self.instructions, hero: {
+            // Nothing to focus while waiting: the code takes focus and Back leaves the page, as on Add from Another Device.
+            LANQRCode(address: session.code, side: 400)
+                .loadingFocus(takeFocus: true) { dismiss() }
+        }) {
+            TVSettingsSection(title: L10n.text("Address"), footer: session.note) {
+                if let address = session.address {
+                    LANFieldText(title: nil, value: LANAddSession.shown(address), large: true)
+                }
+                if session.isStopped { TVSettingsAction(title: L10n.text("Start Again")) { session.start() } }
+            }
+        }
+    }
+    #else
+    private var page: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                LANQRCode(address: session.code, side: 220)
+                if let address = session.address {
+                    Text(LANAddSession.shown(address)).font(.title3.monospaced().weight(.semibold))
+                        .textSelection(.enabled).multilineTextAlignment(.center)
+                }
+                Text(Self.instructions)
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if !session.note.isEmpty {
+                    Text(session.note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                if session.isStopped {
+                    Button(L10n.text("Start Again")) { session.start() }.buttonStyle(.bordered)
+                }
+            }
+            .padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
+        }
+        .navigationTitle(L10n.text("Copy from iPhone or iPad"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

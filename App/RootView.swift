@@ -74,6 +74,11 @@ struct RootView: View {
     private var moreStack: RoutePath { sectionPaths.path(for: .more) }
     @State private var moreSection: AppSection = .settings
     #if os(iOS)
+    /// The tab a search kept in More was opened from (Search Sources on a Discover title in the Discover tab, a Watch Now
+    /// card): Back that empties More's stack returns there, to the page that searched, not to the More list (#6852).
+    @State private var moreReturnsTo: AppSection?
+    #endif
+    #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
@@ -119,8 +124,13 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
+        #if os(tvOS)
+        // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
+        let sections = store.sidebarLayout.shown(hiding: store.hiddenSections)
+        #else
         let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
+        #endif
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
         // Only in the sidebar (tvOS 26; tvOS 27 uses the sidebar header): on tvOS 17 and 18's classic top tab
@@ -323,6 +333,8 @@ struct RootView: View {
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
+                // Any other tab or section: More's Back has no other tab to return to.
+                if section != .more { moreReturnsTo = nil }
                 guard phoneTabs, section != .incognito, inMore.contains(section) else { return }
                 if previous == .more {
                     // From a page of More's own (Search Sources on a Discover detail, say), the section
@@ -330,7 +342,11 @@ struct RootView: View {
                     moreSection = section
                     moreStack.path.append(section)
                 } else {
+                    // A search from a tab's page: opening it in More makes the section `.more`, which clears
+                    // `sectionBeforeSearch`, so the tab it came from is kept here for Back (#6852).
+                    let origin = section == .search ? store.sectionBeforeSearch : nil
                     openInMore(section)
+                    if let origin, origin != .more, tabs.contains(origin) { moreReturnsTo = origin }
                 }
             }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
@@ -375,9 +391,11 @@ struct RootView: View {
                 if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
             }
         }
-        return store.section == .home ? nil : {
+        // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
+        let home = sections.contains(.home) ? AppSection.home : store.openingSection
+        return store.section == home ? nil : {
             let stack = paths.path(for: store.section)
-            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = .home }
+            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
         }
     }
     #endif
@@ -451,7 +469,18 @@ struct RootView: View {
     @ViewBuilder private func tabPage(_ item: AppSection) -> some View {
         if item == .more {
             @Bindable var moreStack = moreStack
-            NavigationStack(path: $moreStack.path) {
+            NavigationStack(path: Binding(get: { moreStack.path }, set: { path in
+                #if os(iOS)
+                // Back from a search hosted in More returns to the tab it came from (#6852). Change the section in
+                // the path's setter, before SwiftUI draws: observing the emptied path afterwards let one update draw
+                // More's root first, so the detail page flashed back through the More list on its way home.
+                if path.isEmpty, !moreStack.path.isEmpty, let origin = moreReturnsTo {
+                    moreReturnsTo = nil
+                    if store.section == .more { store.section = origin }
+                }
+                #endif
+                moreStack.path = path
+            })) {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
@@ -1100,6 +1129,14 @@ private struct MacSwipeBack: NSViewRepresentable {
     final class AreaView: NSView {
         // The page above takes every click; this view only sizes the area a swipe counts in.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MacSwipeBackController.shared.remember(self)
+        }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            MacSwipeBackController.shared.remember(self)
+        }
     }
 }
 
@@ -1135,10 +1172,7 @@ private struct MacSwipeBack: NSViewRepresentable {
         // SwiftUI takes the background view out of its window while navigating. It is held strongly, and its window
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
-        if let area, let attached = area.window {
-            window = attached
-            frame = area.convert(area.bounds, to: nil)
-        }
+        if let area { remember(area) }
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
@@ -1158,6 +1192,15 @@ private struct MacSwipeBack: NSViewRepresentable {
             goBack()
             return false
         }
+    }
+
+    /// The area's window and frame, while it is in one. Also when it joins a window or changes size, not only on a
+    /// scroll event: a folder opened before any scroll took the area out of its window with nothing remembered, so
+    /// every swipe on the page it opened passed through (#6075, from 1.8.52).
+    func remember(_ view: NSView) {
+        guard view === area, let attached = view.window else { return }
+        window = attached
+        frame = view.convert(view.bounds, to: nil)
     }
 
     /// A sideways strip (a row of posters) or a text field under the pointer keeps its own swipe.

@@ -132,18 +132,27 @@ public enum MusicExtensionItems {
                                artwork: url(item["cover"] ?? item["avatar"]))
     }
 
-    /// The first address `getSongInfo` gave, with the headers to send, if it gave any.
+    /// The first usable address `getSongInfo` gave, with the headers to send, if it gave any. An extension
+    /// may list a dead or non-HTTP address first (a `file:` path, an empty string, a placeholder) and a
+    /// playable one after it, so every candidate is tried in order instead of only the first.
     public static func stream(_ text: String) -> (url: URL, headers: [String: String])? {
         guard let value = json(text) else { return nil }
-        let first = value["urls"]?.array?.first ?? value["url"]
-        guard let address = first?.string ?? first?["url"]?.string, let url = URL(string: address),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil else { return nil }
-        var headers: [String: String] = [:]
-        let fields = value["headers"]?.array?.first ?? value["headers"] ?? first?["headers"]
-        for (field, entry) in fields?.object ?? [:] {
-            if let text = entry.string, !(field + text).contains(where: \.isNewline) { headers[field] = text }
+        let listed = value["urls"]?.array ?? []
+        let candidates = listed.isEmpty ? value["url"].map { [$0] } ?? [] : listed
+        // A `headers` list runs beside `urls`: the entry at the chosen address's place is its headers.
+        let headerList = value["headers"]?.array
+        for (index, candidate) in candidates.enumerated() {
+            guard let address = candidate.string ?? candidate["url"]?.string, let url = URL(string: address),
+                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil else { continue }
+            var headers: [String: String] = [:]
+            let fields = headerList.flatMap { index < $0.count ? $0[index] : nil }
+                ?? (headerList == nil ? value["headers"] : nil) ?? candidate["headers"]
+            for (field, entry) in fields?.object ?? [:] {
+                if let text = entry.string, !(field + text).contains(where: \.isNewline) { headers[field] = text }
+            }
+            return (url, headers)
         }
-        return (url, headers)
+        return nil
     }
 
     private static func url(_ value: JSONValue?) -> URL? {
@@ -266,6 +275,7 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         update { $0.removeAll { $0.id == id } }
         try? FileManager.default.removeItem(at: file(id))
         Task { await MusicExtensionRuntime.shared.close(id) }
+        Task { await MusicExtensionAccess.shared.forget(id) }
     }
 
     /// The script, fetched again from its origin when the system cleared the copy.
@@ -330,15 +340,20 @@ public actor MusicExtensionRuntime {
     private let library: MusicExtensionLibrary
     private let lx: any MusicExtensionLXBridge
     private let python: any MusicPythonServing
+    private let access: MusicExtensionAccess
     private var pythonIDs = Set<String>()
     static let maximumSessions = 3
 
     public init(library: MusicExtensionLibrary = .shared, lx: any MusicExtensionLXBridge = MusicExtensionLX()) {
-        self.library = library; self.lx = lx; self.python = MusicPythonHost.shared
+        self.library = library; self.lx = lx; self.python = MusicPythonHost.shared; self.access = .shared
+    }
+
+    init(library: MusicExtensionLibrary, lx: any MusicExtensionLXBridge, access: MusicExtensionAccess) {
+        self.library = library; self.lx = lx; self.python = MusicPythonHost.shared; self.access = access
     }
 
     init(library: MusicExtensionLibrary, python: any MusicPythonServing) {
-        self.library = library; self.lx = MusicExtensionNoLX(); self.python = python
+        self.library = library; self.lx = MusicExtensionNoLX(); self.python = python; self.access = .shared
     }
 
     func describeMusicDL(_ item: MusicExtension, script: String) async throws -> String {
@@ -355,7 +370,8 @@ public actor MusicExtensionRuntime {
     func start(_ item: MusicExtension, script: String) async throws -> [String] {
         await close(item.id)
         let profile = ScriptAssets.profiles.appendingPathComponent("music-" + item.id, isDirectory: true)
-        let (session, functions) = try await MusicExtensionSession.start(script: script, profile: profile, label: "music " + item.name)
+        let (session, functions) = try await MusicExtensionSession.start(script: script, profile: profile, label: "music " + item.name,
+                                                                          grant: await access.grant(for: item.id))
         keep(session, for: item.id)
         return functions
     }
@@ -368,11 +384,29 @@ public actor MusicExtensionRuntime {
             pythonIDs.insert(item.id)
             return try await python.request(id: item.id, script: script, function: function, argument: argument, seconds: seconds)
         }
-        let session = try await session(for: item)
+        // The viewer's Source Variables and cookies go only to an extension they allowed (MusicExtensionAccess). One that
+        // asked for them unanswered brings up the question; after an Allow the call runs again with them.
+        let grant = await access.grant(for: item.id)
+        var asked = Set<String>(), hosts = Set<String>()
+        let outcome: Result<String, Error>
+        do { outcome = .success(try await run(item, function, argument, seconds: seconds, grant: grant, asked: &asked, hosts: &hosts)) }
+        catch { outcome = .failure(error) }
+        if grant.isEmpty, await access.askIfNeeded(id: item.id, name: item.name, keys: asked, hosts: hosts) {
+            var more = Set<String>(), others = Set<String>()
+            return try await run(item, function, argument, seconds: seconds, grant: await access.grant(for: item.id), asked: &more, hosts: &others)
+        }
+        return try outcome.get()
+    }
+
+    private func run(_ item: MusicExtension, _ function: String, _ argument: String, seconds: Double, grant: MusicExtensionGrant,
+                     asked: inout Set<String>, hosts: inout Set<String>) async throws -> String {
+        let session = try await session(for: item, grant: grant)
         var answered = 0
         var lxFailure: Error?
         while true {
-            let reply = await session.call(function, argument, seconds: seconds)
+            let reply = await session.call(function, argument, seconds: seconds, grant: grant)
+            for case .string(let key) in reply["envAsked"]?.array ?? [] { asked.insert(key) }
+            hosts.formUnion(session.askedHosts())
             if let request = reply["lx"]?.object, let key = request["key"]?.string, answered < 2 {
                 answered += 1
                 do {
@@ -405,14 +439,17 @@ public actor MusicExtensionRuntime {
         recent.removeAll { $0 == id }
     }
 
-    private func session(for item: MusicExtension) async throws -> MusicExtensionSession {
+    /// The extension's runtime, started again when what the viewer allows it changed since it started: values its
+    /// top-level code read stay only as long as the viewer allows them.
+    private func session(for item: MusicExtension, grant: MusicExtensionGrant) async throws -> MusicExtensionSession {
+        if let running = sessions[item.id], running.grant != grant { closeJavaScript(item.id) }
         if let running = sessions[item.id] {
             recent.removeAll { $0 == item.id }; recent.append(item.id)
             return running
         }
         let script = try await library.script(for: item)
         // Another call may have started it meanwhile.
-        if let running = sessions[item.id] { return running }
+        if let running = sessions[item.id], running.grant == grant { return running }
         _ = try await start(item, script: script)
         guard let started = sessions[item.id] else { throw MusicProviderError.noResource }
         return started
@@ -428,22 +465,33 @@ public actor MusicExtensionRuntime {
 /// One extension's QuickJS runtime (ScriptSession's own thread): the TVBox prelude, the music prelude, then the script.
 final class MusicExtensionSession: @unchecked Sendable {
     private let session: ScriptSession
-    private init(_ session: ScriptSession) { self.session = session }
+    private let host: MusicExtensionHost
+    /// What the viewer allowed the extension when it started.
+    let grant: MusicExtensionGrant
+    private init(_ session: ScriptSession, host: MusicExtensionHost, grant: MusicExtensionGrant) {
+        self.session = session; self.host = host; self.grant = grant
+    }
 
-    static func start(script source: String, profile: URL, label: String, config: String = "{}") async throws -> (MusicExtensionSession, [String]) {
-        let session = try await ScriptSession.start(module: "assets://music/prelude.js", supplied: ["music://extension": source], profile: profile, label: label)
-        let envelope = await session.evaluate("__music.load(\(literal(config)))", within: 30)
+    static func start(script source: String, profile: URL, label: String, config: String = "{}",
+                      grant: MusicExtensionGrant = MusicExtensionGrant()) async throws -> (MusicExtensionSession, [String]) {
+        let host = MusicExtensionHost()
+        let session = try await ScriptSession.start(module: "assets://music/prelude.js", supplied: ["music://extension": source], profile: profile,
+                                                    label: label, extension: host)
+        host.begin(grant.cookies)
+        let envelope = await session.evaluate("__music.load(\(literal(config)), \(grant.payload))", within: 30)
         guard let functions = envelope["value"]?["functions"]?.array else {
             session.close()
             let reason = envelope["error"]?.string ?? "The script did not start"
             throw TVError.unsupported(L10n.text("The music extension failed: %@", String(reason.prefix(200))))
         }
-        return (MusicExtensionSession(session), functions.compactMap(\.string))
+        return (MusicExtensionSession(session, host: host, grant: grant), functions.compactMap(\.string))
     }
 
-    /// `{"result": json, "lx": request?}` or `{"error": message, "lx": request?}`.
-    func call(_ function: String, _ argument: String, seconds: Double) async -> [String: JSONValue] {
-        let reply = await session.evaluate("__music.call(\(Self.literal(function)), \(Self.literal(argument)))", within: seconds)
+    /// `{"result": json, "lx": request?}` or `{"error": message, "lx": request?}`, with `envAsked` (the `ENV` keys it
+    /// read without a value). `grant`: what the viewer allows it now.
+    func call(_ function: String, _ argument: String, seconds: Double, grant: MusicExtensionGrant = MusicExtensionGrant()) async -> [String: JSONValue] {
+        host.begin(grant.cookies)
+        let reply = await session.evaluate("__music.call(\(Self.literal(function)), \(Self.literal(argument)), \(grant.payload))", within: seconds)
         if let value = reply["value"]?.object { return value }
         return ["error": .string(reply["error"]?.string ?? "The script failed")]
     }
@@ -452,6 +500,9 @@ final class MusicExtensionSession: @unchecked Sendable {
         let json = String(decoding: (try? JSONEncoder().encode(value)) ?? Data("null".utf8), as: UTF8.self)
         _ = await session.evaluate("__music.answer(\(Self.literal(key)), \(json), \(error.map(Self.literal) ?? "null"))", within: 5)
     }
+
+    /// The hosts its requests went to since the last call began.
+    func askedHosts() -> Set<String> { host.askedHosts() }
 
     func close() { session.close() }
 
@@ -510,10 +561,14 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     public var mayBeEmpty: Bool { true }
 
     public func search(_ query: String, page: Int) async throws -> [MusicTrack] {
-        try await each("search") { item in
-            let answer = try await runtime.call(item, "search", MusicExtensionItems.text(.object(["text": .string(query), "type": .string("song"), "page": .number(Double(page))])), seconds: Self.seconds)
-            return MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }
-        }
+        try await each("search") { item in try await songs(item, query: query, page: page) }
+    }
+
+    /// One extension's songs for `query`; none from one that can't search.
+    func songs(_ item: MusicExtension, query: String, page: Int = 1) async throws -> [MusicTrack] {
+        guard item.has("search") else { return [] }
+        let answer = try await runtime.call(item, "search", MusicExtensionItems.text(.object(["text": .string(query), "type": .string("song"), "page": .number(Double(page))])), seconds: Self.seconds)
+        return MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }
     }
 
     public func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection] {
@@ -558,7 +613,8 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
         return sections
     }
 
-    func sections(_ item: MusicExtension) async throws -> [MusicBrowseSection] {
+    /// `named` puts the extension's name before each shelf's title, for a page that shows several.
+    func sections(_ item: MusicExtension, named: Bool = true) async throws -> [MusicBrowseSection] {
         let groups = MusicExtensionItems.groups(try await runtime.call(item, "getConfig", "{}", seconds: Self.seconds))
         var sections: [MusicBrowseSection] = []
         // One group after another: the extension's runtime does one thing at a time anyway.
@@ -581,7 +637,7 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
                 }
             }
             guard !collections.isEmpty else { continue }
-            sections.append(MusicBrowseSection(id: "ext:\(item.id):\(index)", title: item.name + " · " + group.name, collections: collections))
+            sections.append(MusicBrowseSection(id: "ext:\(item.id):\(index)", title: (named ? item.name + " · " : "") + group.name, collections: collections))
         }
         return sections
     }

@@ -190,11 +190,8 @@ struct SearchSourcesEditor: View {
         let all = groups.flatMap(\.sites)
         let onCount = all.count(where: included)
         let needle = query.trimmingCharacters(in: .whitespaces)
-        let shown = needle.isEmpty ? groups : groups.compactMap { group -> SourceGroup? in
-            var group = group
-            group.sites = group.sites.filter { $0.name.localizedCaseInsensitiveContains(needle) }
-            return group.sites.isEmpty ? nil : group
-        }
+        // By name, pinyin or initials, as on the Sources page (#4801).
+        let shown = groups.matching(needle)
         return VStack(spacing: 0) {
             header
             ScrollView {

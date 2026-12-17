@@ -92,12 +92,12 @@ class URLSearchParams {
         else if (Array.isArray(init)) this._list = init.map(([k, v]) => [String(k), String(v)]);
         else if (init) for (const key of Object.keys(init)) this._list.push([key, String(init[key])]);
     }
-    append(key, value) { this._list.push([String(key), String(value)]); }
-    delete(key) { this._list = this._list.filter(([k]) => k !== key); }
+    append(key, value) { this._list.push([String(key), String(value)]); this._onchange?.(); }
+    delete(key) { this._list = this._list.filter(([k]) => k !== key); this._onchange?.(); }
     get(key) { const found = this._list.find(([k]) => k === key); return found ? found[1] : null; }
     getAll(key) { return this._list.filter(([k]) => k === key).map(([, v]) => v); }
     has(key) { return this._list.some(([k]) => k === key); }
-    set(key, value) { const at = this._list.findIndex(([k]) => k === key); this.delete(key); this._list.splice(at < 0 ? this._list.length : at, 0, [String(key), String(value)]); }
+    set(key, value) { const at = this._list.findIndex(([k]) => k === key); this.delete(key); this._list.splice(at < 0 ? this._list.length : at, 0, [String(key), String(value)]); this._onchange?.(); }
     forEach(callback, self) { for (const [k, v] of this._list) callback.call(self, v, k, this); }
     keys() { return this._list.map(([k]) => k)[Symbol.iterator](); }
     values() { return this._list.map(([, v]) => v)[Symbol.iterator](); }
@@ -105,14 +105,56 @@ class URLSearchParams {
     [Symbol.iterator]() { return this.entries(); }
     toString() { return this._list.map(([k, v]) => formEncode(k) + '=' + formEncode(v)).join('&'); }
 }
+const parseURL = (href, base) => JSON.parse(host('url', JSON.stringify({ href: String(href), base: base == null ? null : String(base) })));
+// Like a real URL: setting a part rewrites href and the parts that follow from it, and so does editing searchParams.
 class URL {
     constructor(href, base) {
-        const parts = JSON.parse(host('url', JSON.stringify({ href: String(href), base: base == null ? null : String(base) })));
-        Object.assign(this, parts);
-        this.searchParams = new URLSearchParams(this.search);
+        const parts = parseURL(href, base), params = new URLSearchParams(parts.search);
+        Object.defineProperty(this, '_parts', { value: parts });
+        Object.defineProperty(this, 'searchParams', { value: params, enumerable: true });
+        params._onchange = () => {
+            const query = params.toString();
+            parts.search = query ? '?' + query : '';
+            parts.href = this._head() + parts.search + parts.hash;
+        };
     }
+    // Everything before the query. An address without a host (data:, assets:) has no parts to put it together from.
+    _head(p = this._parts) {
+        if (!p.hostname) return p.href.slice(0, p.href.length - p.hash.length).split('?')[0];
+        const signIn = p.username ? p.username + (p.password ? ':' + p.password : '') + '@' : '';
+        return `${p.protocol}//${signIn}${p.hostname}${p.port ? ':' + p.port : ''}${p.pathname}`;
+    }
+    _change(changes) {
+        const next = { ...this._parts, ...changes };
+        this._take(parseURL(this._head({ ...next, href: this._parts.href, hash: this._parts.hash }) + next.search + next.hash));
+    }
+    _take(parts) {
+        Object.assign(this._parts, parts);
+        this.searchParams._list = new URLSearchParams(parts.search)._list;
+    }
+    get href() { return this._parts.href; }
+    set href(value) { this._take(parseURL(value)); }
+    get origin() { return this._parts.origin; }
     toString() { return this.href; }
     toJSON() { return this.href; }
+}
+const led = mark => value => value && value !== mark ? (value.startsWith(mark) ? value : mark + value) : '';
+for (const [name, read] of Object.entries({
+    protocol: value => ({ protocol: value.replace(/:.*$/s, '') + ':' }),
+    username: value => ({ username: encodeURIComponent(value) }),
+    password: value => ({ password: encodeURIComponent(value) }),
+    host: value => { const [, hostname, port] = /^([^:\/?#]+|\[[^\]]*\])(?::(\d*))?/.exec(value) ?? []; return hostname ? { hostname, ...(port === undefined ? {} : { port }) } : {}; },
+    hostname: value => { const hostname = /^([^:\/?#]+|\[[^\]]*\])(?:$|[\/?#])/.exec(value)?.[1]; return hostname ? { hostname } : {}; },
+    port: value => value === '' ? { port: '' } : /^\d/.test(value) ? { port: String(parseInt(value, 10)) } : {},
+    pathname: value => ({ pathname: (value.startsWith('/') ? value : '/' + value).replace(/\?/g, '%3F').replace(/#/g, '%23') }),
+    search: value => ({ search: led('?')(value).replace(/#/g, '%23') }),
+    hash: value => ({ hash: led('#')(value) }),
+})) {
+    Object.defineProperty(URL.prototype, name, {
+        get() { return this._parts[name]; },
+        // A part that makes no address is ignored, as in a browser.
+        set(value) { try { this._change(read(String(value))); } catch {} },
+    });
 }
 
 // --- Network and storage --------------------------------------------------------------------
@@ -142,13 +184,29 @@ function withSiteCookies(address, headers) {
     headers.Cookie = [...own, ...[...mine].map(([name, value]) => `${name}=${value}`)].join('; ');
     return headers;
 }
-function request(address, options = {}) {
-    const headers = withSiteCookies(address, { ...(options.headers || options.header || {}) });
-    let body = options.body;
-    if (options.data != null) {
-        if (options.postType === 'json') { body = JSON.stringify(options.data); headers['Content-Type'] ||= 'application/json'; }
-        else { body = new URLSearchParams(options.data).toString(); headers['Content-Type'] ||= 'application/x-www-form-urlencoded'; }
+// `data` as a request body: in the format `postType` names (json, form, form-data), else in the one the request's own
+// Content-Type names, else as a form. Text a script already wrote in that format goes as it is. Mirrored in Runtime/ScriptHost/host.mjs.
+function dataBody(data, postType, headers) {
+    const name = Object.keys(headers).find(key => key.toLowerCase() === 'content-type') ?? 'Content-Type';
+    const declared = String(headers[name] || '').toLowerCase();
+    const kind = postType || (/^[^;]*[/+]json\b/.test(declared) ? 'json' : declared.startsWith('multipart/form-data') ? 'form-data' : 'form');
+    if (!postType && kind !== 'form' && typeof data === 'string') return data;
+    if (kind === 'json') { headers[name] ||= 'application/json'; return JSON.stringify(data); }
+    if (kind === 'form-data') {
+        const boundary = '----YingxiaFormBoundary' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        headers[name] = 'multipart/form-data; boundary=' + boundary;
+        const quoted = key => key.replace(/\r?\n|\r/g, '%0D%0A').replace(/"/g, '%22');
+        return [...new URLSearchParams(data)].map(([key, value]) =>
+            `--${boundary}\r\nContent-Disposition: form-data; name="${quoted(key)}"\r\n\r\n${value}\r\n`).join('') + `--${boundary}--\r\n`;
     }
+    headers[name] ||= 'application/x-www-form-urlencoded';
+    return new URLSearchParams(data).toString();
+}
+function request(address, options = {}) {
+    const headers = options.cookies === false ? { ...(options.headers || options.header || {}) }
+        : withSiteCookies(address, { ...(options.headers || options.header || {}) });
+    let body = options.body;
+    if (options.data != null) body = dataBody(options.data, options.postType, headers);
     const payload = { url: String(address), method: String(options.method || 'GET').toUpperCase(), headers,
         body: body == null ? null : String(body), bodyBase64: options.bodyBase64 == null ? null : String(options.bodyBase64),
         timeout: Number(options.timeout || 20000),
@@ -299,8 +357,12 @@ globalThis.pdfa = function (html, expression) {
     const { $, node } = selectNodes(html, expression, false);
     return node.toArray().map(element => $.html(element));
 };
+// An address, as TVBox's pd: nothing found is an empty string, not the page's own address, and a style gives the
+// picture in its url(...). Mirrored in host.mjs.
 globalThis.pd = function (html, expression, base) {
-    const value = globalThis.pdfh(html, expression);
+    let value = globalThis.pdfh(html, expression);
+    if (/(^|&&)\s*style$/i.test(expression)) value = /url\(\s*(["']?)(.*?)\1\s*\)/is.exec(value)?.[2] ?? '';
+    if (!value) return '';
     try { return new URL(value, base).href; } catch { return value; }
 };
 
@@ -380,9 +442,15 @@ globalThis.__tvbox = {
             }
             if (method === 'home' && typeof spider.homeVod === 'function') {
                 const home = typeof result === 'string' ? JSON.parse(result) : result;
-                const raw = await spider.homeVod();
-                const videos = typeof raw === 'string' && raw ? JSON.parse(raw) : raw;
-                if (videos?.list?.length) home.list = videos.list;
+                // Recommendations are optional: when only they fail, the home page keeps its categories.
+                try {
+                    const raw = await spider.homeVod();
+                    const videos = typeof raw === 'string' && raw ? JSON.parse(raw) : raw;
+                    if (videos?.list?.length) home.list = videos.list;
+                } catch (error) {
+                    if (!home?.class?.length && !home?.list?.length) throw error;
+                    log('warn', `homeVod failed: ${error?.message ?? error}`);
+                }
                 result = home;
             }
             return { result: typeof result === 'string' ? result : JSON.stringify(result) };

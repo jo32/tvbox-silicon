@@ -46,7 +46,10 @@ struct MusicMacBar: View {
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
         .frame(maxWidth: 720)
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
+        #if DEBUG
+        .task { await MusicAudioSourceQA.open($showsChannels) }
+        #endif
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
@@ -342,7 +345,7 @@ struct MusicMacMenu: View {
             if music.sourceStream != nil {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
-                Button { showsChannels = true } label: { Label(L10n.text("Channels"), menuIcon: "antenna.radiowaves.left.and.right") }
+                Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
@@ -473,7 +476,7 @@ struct MusicMacNowPlaying: View {
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
         }
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
-        .sheet(isPresented: $showsChannels) { MusicChannelsView() }
+        .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: store.music, book: true) }
@@ -535,7 +538,7 @@ struct MusicMacNowPlaying: View {
                 // Blurred small and drawn once, then scaled up: a full-window blur redrawn every
                 // frame made opening the player and scrolling the lyrics stutter.
                 GeometryReader { proxy in
-                    PosterImage(url: artwork, symbol: "music.note")
+                    PosterImage(url: artwork, symbol: nil)
                         .frame(width: 48, height: 48)
                         .blur(radius: 7, opaque: true)
                         .saturation(1.25)
@@ -557,8 +560,11 @@ struct MusicMacNowPlaying: View {
     private func header(_ music: MusicPlaybackSession) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(music.track?.title ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
-                Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                MusicNowPlayingLink(.album, track: music.track) {
+                    Text(music.track?.title ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
+                }
+                MusicNowPlayingLink(.artist, track: music.track) { Text(Self.byline(music.track)).lineLimit(1) }
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             MusicLikeCurrentButton(size: 13, frame: 30, off: .white) { Circle().fill(.white.opacity(0.14)) }

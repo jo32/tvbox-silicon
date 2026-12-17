@@ -32,16 +32,10 @@ struct NovelView: View {
                         .tvFocusSection()
                         #endif
                         if !store.shelf.isEmpty {
-                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(novelOrderedShelf(store.shelf).prefix(20)),
+                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
-                                NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
-                                    // The same removal the full Bookshelf offers: long press on iOS/tvOS, right click
-                                    // on the Mac. Without it this shelf could only open a book, never remove one.
-                                    .contextMenu {
-                                        Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) {
-                                            store.remove(entry)
-                                        }
-                                    }
+                                // Straight into the reader; its page and removal on a long press (right click on the Mac).
+                                NovelShelfBookLink(entry: entry)
                             }
                         }
                         if let source = store.currentExplore {
@@ -673,10 +667,21 @@ struct NovelShelfView: View {
     @State private var editing = false
     @State private var selected: Set<String> = []
     @State private var confirming = false
+    /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
+    @State private var query = ""
+    private var shown: [NovelLibrary.ShelfBook] {
+        let shelf = NovelLibrary.shown(store.shelf)
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return shelf }
+        SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
+        return shelf.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
+    }
     var body: some View {
+        let shown = shown
         ScrollView {
+            if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(novelOrderedShelf(store.shelf)) { entry in
+                ForEach(shown) { entry in
                     if editing {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
@@ -693,16 +698,14 @@ struct NovelShelfView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("novel.shelf.select." + entry.id)
                     } else {
-                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
-                            .contextMenu {
-                                Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
-                            }
+                        NovelShelfBookLink(entry: entry)
                     }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
+        .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text("Bookshelf"))
         #if !os(tvOS)
@@ -730,16 +733,4 @@ struct NovelShelfView: View {
         }
         #endif
     }
-}
-
-
-/// Books with new chapters first, keeping the recent-reading order inside each group. The shelf array itself stays
-/// in its saved order; only the display is reordered, so nothing here touches sync or backup.
-private func novelOrderedShelf(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] {
-    shelf.enumerated()
-        .sorted { a, b in
-            if (a.element.newChapters > 0) != (b.element.newChapters > 0) { return a.element.newChapters > 0 }
-            return a.offset < b.offset
-        }
-        .map(\.element)
 }

@@ -118,6 +118,17 @@ sets itself; the request's other cookies stay. So a source that sends a guest or
 signed-in one instead. `ENV` doesn't show them. Not covered: CatPaw bundles, JAR sources, and Python requests made with
 `urllib` or another HTTP library.
 
+### Music extensions
+
+An imported music extension (Listenify / XPTV format) belongs to no subscription, so the answers above don't cover
+it. It gets nothing until the viewer allows that extension: the first time it reads an `ENV` key the viewer has a
+value for, or requests a site they kept cookies for, Yingxia asks "Allow “<extension>” to Use Your Source Variables
+and Cookies?" and, after Allow, runs the call again. Once allowed, `ENV.get` returns the viewer's values for All
+Subscriptions (never one subscription's own, never the `yingxia_*` keys, never a drive sign-in), and Yingxia adds the
+viewer's cookies for All Subscriptions to the extension's requests (`$fetch`, `req`) to their own site and its
+subdomains, over the request's own cookie of the same name. The extension can't read the cookies. Other keys are its
+own storage, as for sources. Not covered: musicdl (Python) extensions.
+
 ### Testing
 
 - The CLI (`yingxia run`, `yingxia check`) has `ENV`, but holds no sign-ins and no Source Variables: drive keys
@@ -146,7 +157,11 @@ signed-in one instead. `ENV` doesn't show them. Not covered: CatPaw bundles, JAR
   same site and name takes the new value, the others stay. A site's page lists its cookies by name (values masked);
   each opens to edit or delete, and Delete All Cookies clears the site. A subscription's own cookie replaces the same
   one for all subscriptions. Kept in the Keychain.
-- Yingxia's own sources and JAR sources don't read these answers or values.
+- **Music extensions** ask on their own (see [Music extensions](#music-extensions)); the answer is on the extension's
+  page under Source Variables and Cookies (Allow, Don't Allow or Ask First), kept per extension, and forgotten when
+  the extension is removed. Apple TV doesn't ask (it has no extension page).
+- Yingxia's own sources (the recommended music channels included) and JAR sources don't read these answers or
+  values.
 
 ## How it works (app code)
 
@@ -173,10 +188,21 @@ signed-in one instead. `ENV` doesn't show them. Not covered: CatPaw bundles, JAR
   subdomains; `@` keeps it apart from variable names). The hosts take it out before `ENV` and add the cookies to
   requests: `with_site_cookies` in `Runtime/PythonHost/host.py` (its `requests.Session.send` hook), `withSiteCookies`
   in `Runtime/ScriptHost/host.mjs` and `Sources/TVCore/ScriptAssets/tvbox/prelude.js`.
+- Music extensions: `Sources/TVCore/MusicExtensionAccess.swift` keeps the answers (UserDefaults
+  `musicExtensionAccess`, extension ID → allowed) and builds each call's `MusicExtensionGrant`. Unlike
+  `driveAccessGrants`, the answers travel with their extension: backups keep each one on the extension
+  (`BackupScript.access`, backup version 5; Replace takes Ask First too, Merge keeps an answer given on the device), and
+  iCloud sync has them in their own ledger `sync.musicExtensionAccess`, keyed like the `musicExtensions` ledger (address,
+  else script checksum), so older builds never see them (`MusicExtensionLibrary.accessSyncValues`/`adoptAccess` in
+  `SourceSync.swift`). Apple TV takes none. `MusicExtensionRuntime.call` passes its values to `__music.call` (the music prelude's `ENV`
+  reads them first and reports keys read without one as `envAsked`), and `MusicExtensionHost` adds the cookies in
+  `ScriptBridge` (`withHostCookies`) to `http`/`httpStart` requests, noting the hosts asked. A runtime started under
+  other values is started again, so revoking takes back what its top-level code read. The question is
+  `DriveAccessRequest.isMusicExtension`; the row is `MusicExtensionAccessRow` in `App/MusicSourcePages.swift`.
 - JAR (`CloudDriveBridge`) and CatPaw (its config center and `yingxia-accounts.json`) keep reading the accounts as
   they did before `ENV`, so existing sources keep working.
-- Tests: `swift test --filter "DriveAccessTests|viewersCookiesGoWithRequestsToTheirSite"`, `Scripts/test-python-env.py`,
+- Tests: `swift test --filter "DriveAccessTests|viewersCookiesGoWithRequestsToTheirSite|MusicExtension"`, `Scripts/test-python-env.py`,
   `Scripts/test-script-host.py`.
 - QA in debug builds: `-qaSourceVariables 1` seeds sample values and sign-ins, `-qaDriveAccessPrompt 1` shows the
-  question, `-qaPage source-variables`, `source-variables-sub`, `source-variable-new`, `source-cookies-site` or
+  question (`music` shows a music extension's), `-qaPage source-variables`, `source-variables-sub`, `source-variable-new`, `source-cookies-site` or
   `source-cookies-new` opens those pages.

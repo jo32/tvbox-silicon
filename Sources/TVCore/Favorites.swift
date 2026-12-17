@@ -174,6 +174,20 @@ extension FavoriteItem {
     /// case would make an older build, or another device on one, fail to read the whole list.
     public private(set) var musicCollections: [MusicCollection] = []
     private static let collectionsKey = "favoriteMusicCollections"
+    /// The order the viewer gave Liked Albums & Playlists by moving some to the top (#6938), by id. Kept apart from
+    /// `musicCollections`, whose order is when each was liked: iCloud merges that list newest first.
+    private var collectionOrder: [String] = []
+    private static let collectionOrderKey = "favoriteMusicCollectionsOrder"
+    /// The favorites pinned to the top of the Favorites page (#7190), by key, the latest pinned first. Kept apart from
+    /// `items`, whose saved and synced shape older builds read whole: a new field there would cost them the list.
+    public internal(set) var pins: [String] = []
+    static let pinsKey = "favoritePins"
+    /// The viewer's own folders of favorites (#1540, #1884), kept apart from `items` for the same reason.
+    public internal(set) var folders: [FavoriteFolder] = []
+    static let foldersKey = "favoriteFolders"
+    /// Called after the viewer pins or unpins a favorite, and after a folder changes, for their own iCloud keys.
+    @ObservationIgnored public var onPinsChange: (@MainActor () -> Void)?
+    @ObservationIgnored public var onFoldersChange: (@MainActor () -> Void)?
     /// Artists liked from their pages, newest first (#5389). Kept apart from `items` for the same reason as the albums.
     public private(set) var musicArtists: [MusicLikedArtist] = []
     private static let artistsKey = "favoriteMusicArtists"
@@ -194,7 +208,8 @@ extension FavoriteItem {
     @ObservationIgnored public var onArtistsChange: (@MainActor () -> Void)?
     /// Called after liked songs of the listener's own servers and folders change, for their own iCloud key.
     @ObservationIgnored public var onOwnSongsChange: (@MainActor () -> Void)?
-    /// How the favorites, own songs and fuller copies are saved: as JSON, or (Apple TV) compressed: see `Storage`.
+    /// How the favorites, own songs, fuller copies, liked albums and artists are saved: as JSON, or (Apple TV)
+    /// compressed: see `Storage`.
     private let compresses: Bool
 
     #if os(tvOS)
@@ -206,17 +221,28 @@ extension FavoriteItem {
     public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault) {
         self.defaults = defaults
         self.compresses = compresses
-        if let data = defaults.data(forKey: Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
+        if let data = Storage.data(defaults, Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
         }
-        if let data = defaults.data(forKey: Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
+        if let data = Storage.data(defaults, Self.collectionOrderKey),
+           let saved = try? JSONDecoder().decode([String].self, from: data) {
+            collectionOrder = saved
+        } else {
+            collectionOrder = defaults.stringArray(forKey: Self.collectionOrderKey) ?? []
+        }
+        if let data = Storage.data(defaults, Self.artistsKey), let saved = try? JSONDecoder().decode([MusicLikedArtist].self, from: data) {
             musicArtists = saved
         }
         if let data = Storage.data(defaults, Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
         }
+        pins = defaults.stringArray(forKey: Self.pinsKey) ?? []
+        if let data = Storage.data(defaults, Self.foldersKey), let saved = try? JSONDecoder().decode([FavoriteFolder].self, from: data) {
+            folders = saved
+        }
         // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
-        var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey])
+        var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey,
+                                                                Self.collectionsKey, Self.collectionOrderKey, Self.artistsKey])
         if let data = Storage.data(defaults, Self.storageKey) {
             if let document = try? JSONDecoder().decode(FavoriteDocument.self, from: data), document.version == 2 {
                 items = document.items
@@ -231,7 +257,10 @@ extension FavoriteItem {
             items = Self.interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
         }
         if adoptVideoFavorites() { migrated = true }
-        if migrated { persist(); if compresses { persistWidened() } }
+        if migrated {
+            persist()
+            if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
+        }
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -278,10 +307,12 @@ extension FavoriteItem {
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
-        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index); removed = true }
+        var removedKey: String?
+        if let index = items.firstIndex(where: { $0.matches(item) }) { removedKey = items.remove(at: index).key; removed = true }
         else { items.insert(item, at: 0); removed = false }
         persist()
         notifyChange()
+        if let removedKey { forgetShelves(removedKey) }
         if case .music(let track) = item { Self.musicToggled?(track, !removed) }
     }
 
@@ -365,8 +396,10 @@ extension FavoriteItem {
             }
         }
         guard changed else { return }
+        let moved = Dictionary(zip(items, next).compactMap { $0.key != $1.key ? ($0.key, $1.key) : nil }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         items = next.filter { seen.insert($0.key).inserted }
+        rekeyShelves(moved)
         persist()
         notifyChange()
     }
@@ -432,11 +465,36 @@ extension FavoriteItem {
         if kept.count != widened.count { widened = kept; persistWidened() }
     }
 
+    func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
+
+    func saveFolders() {
+        if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }
+    }
+
     private func persistWidened() {
         if let data = try? JSONEncoder().encode(widened) { Storage.save(data, defaults, Self.widenedKey, compressed: compresses) }
     }
 
     public func contains(_ collection: MusicCollection) -> Bool { musicCollections.contains { $0.id == collection.id } }
+
+    /// Liked Albums & Playlists as the page shows them: the ones moved to the top in that order, then the rest
+    /// newest first (#6938). An album liked since goes to the top, as it always has.
+    public var orderedMusicCollections: [MusicCollection] {
+        let liked = Set(musicCollections.map(\.id))
+        let placed = collectionOrder.filter { liked.contains($0) }
+        let rank = Dictionary(placed.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        let fresh = musicCollections.filter { rank[$0.id] == nil }
+        let moved = musicCollections.filter { rank[$0.id] != nil }.sorted { rank[$0.id]! < rank[$1.id]! }
+        return fresh + moved
+    }
+
+    /// Moves a liked album or playlist to the top of Liked Albums & Playlists (#6938).
+    public func moveMusicCollectionToTop(_ collection: MusicCollection) {
+        guard musicCollections.contains(where: { $0.id == collection.id }) else { return }
+        let ids = orderedMusicCollections.map(\.id).filter { $0 != collection.id }
+        collectionOrder = [collection.id] + ids
+        persistCollectionOrder()
+    }
 
     /// Likes an album or playlist, to the top, or unlikes it.
     public func toggle(_ collection: MusicCollection) {
@@ -447,11 +505,21 @@ extension FavoriteItem {
     }
 
     private func persistCollections() {
-        if let data = try? JSONEncoder().encode(musicCollections) { defaults.set(data, forKey: Self.collectionsKey) }
+        if let data = try? JSONEncoder().encode(musicCollections) {
+            Storage.save(data, defaults, Self.collectionsKey, compressed: compresses)
+        }
+    }
+
+    private func persistCollectionOrder() {
+        if let data = try? JSONEncoder().encode(collectionOrder) {
+            Storage.save(data, defaults, Self.collectionOrderKey, compressed: compresses)
+        }
     }
 
     private func persistArtists() {
-        if let data = try? JSONEncoder().encode(musicArtists) { defaults.set(data, forKey: Self.artistsKey) }
+        if let data = try? JSONEncoder().encode(musicArtists) {
+            Storage.save(data, defaults, Self.artistsKey, compressed: compresses)
+        }
     }
 
     // MARK: Several songs at once (#2022, #4486)

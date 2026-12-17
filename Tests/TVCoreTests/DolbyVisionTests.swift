@@ -145,6 +145,41 @@ struct DolbyVisionTests {
         #expect(profile81(Array(lengths([slice]).dropLast()), lengthSize: 4) == nil)
     }
 
+    /// Dolby Vision 7 whole: a full enhancement layer's RPU says how its residual is added to the base layer, and the
+    /// layer's NAL units come out of the access unit unwrapped. A minimal layer and profile 8.1 have nothing to add.
+    @Test func aFullEnhancementLayerIsReadAndAdded() throws {
+        var mapping = TVMEnhancement()
+        let fel = try rpu("fel-p7")
+        #expect(tvm_dovi_enhancement(fel, fel.count, &mapping) == 1)
+        #expect(mapping.blDepth == 10 && mapping.elDepth == 10 && mapping.vdrDepth == 12 && mapping.pivots.0 >= 2)
+        var other = TVMEnhancement()
+        for name in ["mel-p7", "mel-p81", "fel-p81"] {
+            let unit = try rpu(name)
+            #expect(tvm_dovi_enhancement(unit, unit.count, &other) == 0, "\(name)")
+        }
+        var broken = fel
+        broken[20] ^= 0x10
+        #expect(tvm_dovi_enhancement(broken, broken.count, &other) == -1)
+        // The layer's code for zero adds nothing; codes either side of it add the same, with opposite signs, and never
+        // more than the RPU's maximum (in 16 bits here).
+        let zero = mapping.offset.0, limit = Int32(mapping.maximum.0 >> Int64(mapping.denom - 16)) + 1
+        #expect(tvm_enhancement_residual(&mapping, 0, zero) == 0)
+        for step in [Int32(1), 7, 100, 511] {
+            let above = tvm_enhancement_residual(&mapping, 0, zero + step), below = tvm_enhancement_residual(&mapping, 0, zero - step)
+            #expect(above > 0 && abs(above + below) <= 1 && above <= limit, "step \(step): \(above), \(below)")
+        }
+        for code in [Int32(64), 300, 512, 940] {
+            let predicted = tvm_enhancement_predict(&mapping, 0, code, code, 512, 512)
+            #expect(tvm_enhancement_sample(&mapping, 0, code, zero, code, 512, 512) == min((predicted + 8) >> 4, 4095), "code \(code)")
+        }
+        // The access unit's layer, unwrapped (the two bytes that made it type 63 gone), and where its RPU is.
+        let slice: [UInt8] = [0x02, 0x01, 0xd0, 0x2a, 0x80], layer: [UInt8] = [0x7e, 0x01, 0x40, 0x01, 0x0c, 0x01, 0xff, 0xff]
+        let unit: [UInt8] = [slice, layer, fel].flatMap { [0, 0, UInt8($0.count >> 8), UInt8($0.count & 0xff)] + $0 }
+        var out = [UInt8](repeating: 0, count: 64), found: UnsafePointer<UInt8>?, size = 0
+        let written = unit.withUnsafeBufferPointer { tvm_dovi_layers($0.baseAddress, unit.count, 4, &out, out.count, &found, &size) }
+        #expect(written == 10 && Array(out.prefix(max(written, 0))) == [0, 0, 0, 6] + layer.dropFirst(2) && size == fel.count, "\(written), \(size)")
+    }
+
     /// Hands `body` the 10-bit codes of Y at (x, y) and of chroma `component` (0 Cb, 1 Cr) at its own (x, y).
     private func read(_ buffer: CVPixelBuffer, _ body: ((Int, Int) -> Int, (Int, Int, Int) -> Int) -> Void) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)

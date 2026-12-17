@@ -19,6 +19,10 @@ public actor ScriptRuntime {
     /// cancel its call. A search wider than `maximumSessions` (`SearchWidths`) holds more for a while; they close as
     /// their calls end.
     private var busy: [String: Int] = [:]
+    /// Folded into every session key and bumped by `forgetAll`, so a session still answering a call when the
+    /// plugin cache is cleared is never handed out again; it closes when that call ends (`retired`).
+    private var generation = 0
+    private var retired: Set<String> = []
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
     /// are kept by address, not content, except that a local file's session key also folds in its modification date
@@ -30,6 +34,7 @@ public actor ScriptRuntime {
             sessions.removeValue(forKey: key)?.close()
             recent.removeAll { $0 == key }
             scripts[key] = nil
+            retired.remove(key)
         }
     }
 
@@ -39,7 +44,28 @@ public actor ScriptRuntime {
             sessions.removeValue(forKey: key)?.close()
             recent.removeAll { $0 == key }
             scripts[key] = nil
+            retired.remove(key)
         }
+    }
+
+    /// Closes every idle session, so the next request to any JavaScript source loads its script again: clearing
+    /// the plugin cache (`PluginCache`) while sessions kept running the code they started with left an updated
+    /// source at the same address serving its old version until the app was killed. A session still answering a
+    /// call is not cancelled; the generation bump keeps it from being handed out again, and it closes when the
+    /// call ends.
+    public func forgetAll() {
+        generation += 1
+        for key in Array(sessions.keys) {
+            recent.removeAll { $0 == key }
+            scripts[key] = nil
+            if busy[key] == nil {
+                sessions.removeValue(forKey: key)?.close()
+                retired.remove(key)
+            } else {
+                retired.insert(key)
+            }
+        }
+        fingerprints.removeAll()
     }
 
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
@@ -88,7 +114,7 @@ public actor ScriptRuntime {
            let modified = values.contentModificationDate {
             fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
         }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
+        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint + "\n\(generation)").utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             busy[key, default: 0] += 1
@@ -115,6 +141,10 @@ public actor ScriptRuntime {
     private func release(_ key: String) {
         let left = busy[key, default: 1] - 1
         busy[key] = left > 0 ? left : nil
+        if left <= 0, retired.remove(key) != nil {
+            sessions.removeValue(forKey: key)?.close()
+            scripts[key] = nil
+        }
         trim()
     }
 
@@ -127,6 +157,7 @@ public actor ScriptRuntime {
             recent.remove(at: index)
             sessions.removeValue(forKey: key)?.close()
             scripts[key] = nil
+            retired.remove(key)
         }
     }
 }
@@ -198,6 +229,11 @@ enum ScriptModuleCache {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data(source.utf8).write(to: file, options: .atomic)
         trim(folder)
+    }
+    /// Deletes every stored copy (`PluginCache`): the next load of each module downloads it again. Only the
+    /// Modules folder goes; the profiles beside it hold the sources' sign-ins and stay.
+    static func clear(_ folder: URL = folder) {
+        try? FileManager.default.removeItem(at: folder)
     }
     /// Deletes the least recently downloaded or used copies beyond `fileLimit` files or `byteLimit` bytes.
     static func trim(_ folder: URL, fileLimit: Int = fileLimit, byteLimit: Int = byteLimit) {
@@ -403,7 +439,10 @@ final class ScriptThread: Thread, @unchecked Sendable {
             while work.isEmpty && !isCancelled { condition.wait() }
             let next = work.isEmpty ? nil : work.removeFirst()
             condition.unlock()
-            next?()
+            // A pool per job: this thread lives as long as its source's session, and the pool `Thread` gives `main` only
+            // drains when it returns. Everything Foundation autoreleased for a job stayed until then, the JSON of every
+            // answer `__host` gave the script among it: a JavaScript source's session grew by each page it loaded.
+            autoreleasepool { next?() }
         }
     }
 
@@ -477,12 +516,12 @@ final class ScriptBridge: @unchecked Sendable {
             guard parts.count == 2, let resolved = ScriptAssets.resolve(parts[1], from: parts[0]) else { throw ScriptHostError("invalid module specifier") }
             return resolved
         case "module": return try module(argument)
-        case "http": return try ScriptHTTP.perform(argument, scope: request)
+        case "http": return try ScriptHTTP.perform(withHostCookies(argument), scope: request)
         // Requests that don't block the script: start one, then poll for its answer from a timer.
         case "httpStart":
             let id = pending.add()
             do {
-                let cancel = try ScriptHTTP.start(argument, scope: request) { [pending] answer in pending.finish(id, answer) }
+                let cancel = try ScriptHTTP.start(withHostCookies(argument), scope: request) { [pending] answer in pending.finish(id, answer) }
                 pending.setCancel(id, cancel)
             } catch { pending.finish(id, ""); throw error }
             return String(id)
@@ -511,6 +550,29 @@ final class ScriptBridge: @unchecked Sendable {
             if let handled = try handler?.answer(operation, argument) { return handled }
             throw ScriptHostError("unsupported host operation \(operation)")
         }
+    }
+
+    /// A request with the handler's cookies for its address (an allowed music extension's, `MusicExtensionHost`) in
+    /// place of the request's own of the same name, as the TVBox prelude's `withSiteCookies` sends a source's. Unchanged
+    /// for every other script, and for a request with `cookies: false`.
+    private func withHostCookies(_ argument: String) -> String {
+        guard let handler, handler.addsCookies,
+              var options = try? JSONDecoder().decode([String: JSONValue].self, from: Data(argument.utf8)),
+              let address = options["url"]?.string, let url = try? WebAddress.resolve(address) else { return argument }
+        if case .bool(false)? = options["cookies"] { return argument }
+        let mine = handler.cookies(for: url)
+        guard !mine.isEmpty else { return argument }
+        var headers = options["headers"]?.object ?? [:]
+        let names = Set(mine.map(\.name))
+        let field = headers.keys.first { $0.lowercased() == "cookie" }
+        let own = (field.flatMap { headers[$0]?.string } ?? "").split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !names.contains(($0.split(separator: "=", maxSplits: 1).first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces)) }
+        if let field { headers.removeValue(forKey: field) }
+        headers["Cookie"] = .string((own + mine.map { "\($0.name)=\($0.value)" }).joined(separator: "; "))
+        options["headers"] = .object(headers)
+        guard let data = try? JSONEncoder().encode(options) else { return argument }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
@@ -552,11 +614,17 @@ protocol ScriptHostExtension: AnyObject, Sendable {
     func cancelPending()
     /// Whether the script may load modules from the network or the device's files.
     var allowsRemoteModules: Bool { get }
+    /// Whether `cookies(for:)` adds cookies to the script's requests.
+    var addsCookies: Bool { get }
+    /// The cookies the app sends with the script's request to `url`, over the request's own of the same name.
+    func cookies(for url: URL) -> [(name: String, value: String)]
 }
 
 extension ScriptHostExtension {
     func cancelPending() {}
     var allowsRemoteModules: Bool { true }
+    var addsCookies: Bool { false }
+    func cookies(for url: URL) -> [(name: String, value: String)] { [] }
 }
 
 /// Requests started with `httpStart`, until their answers are taken.
@@ -657,12 +725,16 @@ final class ScriptRequestScope: @unchecked Sendable {
 private let scriptHost: TVScriptHost = { opaque, operation, argument in
     guard let opaque, let operation else { return nil }
     let bridge = Unmanaged<ScriptBridge>.fromOpaque(opaque).takeUnretainedValue()
-    let answer: String?
-    do { answer = try bridge.answer(String(cString: operation), argument.map { String(cString: $0) } ?? "") }
-    catch let error as ScriptHostError { answer = "\u{1}" + error.message }
-    catch { answer = "\u{1}" + error.localizedDescription }
-    guard let answer else { return nil }
-    return strdup(answer)
+    // Its own pool: one script call can ask the host hundreds of times (a page's requests), and each answer's
+    // autoreleased JSON would otherwise stay until the call ends.
+    return autoreleasepool {
+        let answer: String?
+        do { answer = try bridge.answer(String(cString: operation), argument.map { String(cString: $0) } ?? "") }
+        catch let error as ScriptHostError { answer = "\u{1}" + error.message }
+        catch { answer = "\u{1}" + error.localizedDescription }
+        guard let answer else { return nil }
+        return strdup(answer)
+    }
 }
 
 /// Synchronous HTTP for scripts, which call `req` without awaiting. Runs on a session thread.
@@ -672,8 +744,18 @@ enum ScriptHTTP {
             completionHandler(nil)
         }
     }
-    private static let following = URLSession(configuration: .ephemeral)
-    private static let stopping = URLSession(configuration: .ephemeral, delegate: Redirects(), delegateQueue: nil)
+    /// The default jar, built like a named one below: one ephemeral configuration, so both sessions share
+    /// its cookie store. Two configurations would each have a store of their own, and a cookie a
+    /// redirect-following request was set would be missing from the next redirect-stopping one (and back).
+    /// This does not separate sources from each other — unnamed requests still share this one jar, so one
+    /// source's cookies can still reach another's requests to the same host; `jar` is the way to isolate.
+    private static let configuration: URLSessionConfiguration = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieAcceptPolicy = .always
+        return configuration
+    }()
+    static let following = URLSession(configuration: configuration)
+    static let stopping = URLSession(configuration: configuration, delegate: Redirects(), delegateQueue: nil)
 
     /// Cookie jars a script names (`jar`): requests naming the same jar share its cookies and no others, so a
     /// sign-in's cookies neither leak into a source's other requests nor pick theirs up. In memory only.

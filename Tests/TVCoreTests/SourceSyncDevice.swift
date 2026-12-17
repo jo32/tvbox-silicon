@@ -4,6 +4,7 @@ import Foundation
 /// iCloud key-value storage in memory, shared by the devices of a test.
 @MainActor final class SourceSyncCloud: CloudValueStore {
     var values: [String: Data] = [:]
+    var dictionaryRepresentation: [String: Any] { values }
     func data(forKey key: String) -> Data? { values[key] }
     func set(_ data: Data?, forKey key: String) { values[key] = data }
     func synchronize() -> Bool { true }
@@ -16,6 +17,8 @@ import Foundation
     let suite = "source-sync." + UUID().uuidString
     let lx: LXSourceLibrary
     let extensions: MusicExtensionLibrary
+    /// The extensions' Allow answers (#7304), in this device's defaults.
+    let access: MusicExtensionAccess
     let manga: MangaSources
     let novels: NovelSources
     let plugins: LivePlugins
@@ -28,13 +31,15 @@ import Foundation
         let defaults = UserDefaults(suiteName: suite)!
         lx = LXSourceLibrary(folder: folder.appending(path: "LX"), defaults: defaults)
         extensions = MusicExtensionLibrary(folder: folder.appending(path: "Extensions"), defaults: defaults)
+        access = MusicExtensionAccess(defaults: UserDefaults(suiteName: suite + ".access")!, ask: { _ in nil }, loadVariables: { [] }, loadCookies: { [] })
         manga = MangaSources(root: folder.appending(path: "Manga"))
         novels = NovelSources(root: folder.appending(path: "Novels"))
         plugins = LivePlugins(defaults: defaults, folder: folder.appending(path: "LivePlugins"))
         sync = CloudSync(cloud: cloud, directory: folder.appending(path: "icloud-sync"), defaults: defaults)
-        let lx = lx, extensions = extensions, manga = manga, novels = novels, plugins = plugins
+        let lx = lx, extensions = extensions, manga = manga, novels = novels, plugins = plugins, access = access
         sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
         sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
+        sync.register("musicExtensionAccess", current: { extensions.accessSyncValues(access) }, apply: { extensions.adoptAccess($0, access: access) })
         sync.register("mangaRepositories", current: { manga.syncRepositories }, apply: { manga.adoptRepositories($0) })
         sync.register("mangaSources", current: { manga.syncValues }, apply: { manga.adopt($0) })
         sync.register("novelLists", current: { novels.syncLists }, apply: { novels.adoptLists($0, downloads: false) })
@@ -52,6 +57,7 @@ import Foundation
     func clean() {
         try? FileManager.default.removeItem(at: folder)
         UserDefaults.standard.removePersistentDomain(forName: suite)
+        UserDefaults.standard.removePersistentDomain(forName: suite + ".access")
     }
 
     // MARK: Adding things as the app does, without running scripts or downloading

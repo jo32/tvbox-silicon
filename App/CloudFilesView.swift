@@ -117,6 +117,15 @@ struct CloudFolderView: View {
     #endif
 
     var body: some View {
+        // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
+        if case .alist(let server) = drive, server.isEmby, folder == "/" {
+            MediaServerHome(server: server)
+        } else {
+            folderPage
+        }
+    }
+
+    private var folderPage: some View {
         Group {
             if let files, !files.isEmpty, showsPosters, Self.hasTitles(files, drive) {
                 posterGrid(files, shown: CloudPins.shared.arrange(files, drive: drive))
@@ -1085,6 +1094,8 @@ extension CloudFilesDrive {
         case .pan123: CloudProvider.pan123.symbol
         case .guangya: CloudProvider.guangya.symbol
         case .yun139: CloudProvider.yun139.symbol
+        case .aliyun: CloudProvider.aliyun.symbol
+        case .xunlei: CloudProvider.xunlei.symbol
         case .alist(let server): server.isEmby || server.isFnOS ? "play.tv" : server.isWebDAV || server.isSMB ? "externaldrive.connected.to.line.below" : "server.rack"
         case .local(let folder): folder.bookmark == nil ? "internaldrive.fill" : folder.isFile ? "doc.fill" : "folder.fill"
         }
@@ -1099,6 +1110,8 @@ extension CloudFilesDrive {
         case .pan123: CloudProvider.pan123.tint
         case .guangya: CloudProvider.guangya.tint
         case .yun139: CloudProvider.yun139.tint
+        case .aliyun: CloudProvider.aliyun.tint
+        case .xunlei: CloudProvider.xunlei.tint
         case .alist: .teal
         case .local: .blue
         }

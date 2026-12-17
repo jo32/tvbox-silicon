@@ -121,11 +121,15 @@ struct MusicSpiderSourcesSection: View {
         HStack(spacing: 12) {
             MonogramIcon(seed: row.site.name, label: SourceLabel(row.site.name), size: MusicSourceMetrics.tile)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                    if store.music.preferences.lossyFirst.contains(.spiderSource(row.id)) { MusicLossyFirst.Pin() }
+                }
                 MusicSourceTags(tags: [L10n.text("Search"), L10n.text("Charts"), L10n.text("Plays Songs")], tint: MusicSourceKind.spiders.tint)
             }
             Spacer(minLength: 8)
             Menu {
+                MusicLossyFirst.MenuItem(source: .spiderSource(row.id), music: store.music)
                 Button { store.setMediaKind(.video, for: row.site, origin: row.origin) } label: { Label(L10n.text("Use As Video Source"), menuIcon: "film") }
                 Button(role: .destructive) { store.setMediaKind(.automatic, for: row.site, origin: row.origin) } label: {
                     Label(L10n.text("Remove from Music"), menuIcon: "minus.circle")
@@ -227,7 +231,7 @@ struct MusicSourceEmptyState: View {
     /// Bumps when one was added, so the sheet closes.
     var addedCount: Int { get }
     func add(address text: String)
-    func add(file: URL)
+    func add(files: [URL])
 }
 
 extension MusicLXSourcesModel: MusicSourceAdding {}
@@ -315,8 +319,10 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         .frame(minWidth: 420, minHeight: 300)
         #endif
         .presentationDetents([.medium, .large])
-        .fileImporter(isPresented: $importing, allowedContentTypes: fileTypes) { result in
-            if case .success(let file) = result { model.add(file: file) }
+        // The copying picker, as subscription imports use: in a sideloaded app run inside another one
+        // (LiveContainer) the plain picker greys local files out, so an LX script can't be chosen (#7051).
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: fileTypes, allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { model.add(files: files) }
         }
         .onAppear { startCount = model.addedCount; focused = true }
         .onChange(of: model.addedCount) { _, count in if count > startCount { dismiss() } }
@@ -356,6 +362,7 @@ struct MusicLXSourcesPageContent: View {
                                                message: MusicLXSourcesModel.note, action: (L10n.text("Add Source…"), { adding = true })))
             }
         } else {
+                MusicPlayOrderLink()
                 SettingsGroup(title: L10n.text("Asked in This Order"), footer: orderNote) {
                     ForEach(Array(model.sources.enumerated()), id: \.element.id) { index, source in
                         card(source, order: index + 1)
@@ -481,6 +488,7 @@ struct MusicLXSourceDetail: View {
                             .textSelection(.enabled)
                     }
                 }
+                MusicLossyFirst.SourceGroup(source: .lxSource(source.id))
                 SettingsGroup {
                     Button(role: .destructive) { confirmsRemove = true } label: {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Source")).frame(maxWidth: .infinity, alignment: .leading)
@@ -557,7 +565,7 @@ struct MusicExtensionsPageContent: View {
                                     hint: L10n.text("The address of a Listenify extension (.js) or a musicdl source (.py), or choose the file."), tint: kind.tint,
                                     fileTypes: [.javaScript, .pythonScript, .plainText, .data], model: model)
             }
-            .onAppear { model.changed = { [store] in Task { await store.musicBrowse.reload(.ext) } } }
+            .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 
     private func card(_ item: MusicExtension) -> some View {
@@ -628,6 +636,12 @@ struct MusicExtensionDetail: View {
                             .textSelection(.enabled)
                     }
                 }
+                // musicdl (Python) extensions have no `ENV` path.
+                if item.format != .musicdl {
+                    SettingsGroup(footer: L10n.text("The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them.")) {
+                        MusicExtensionAccessRow(id: item.id)
+                    }
+                }
                 SettingsGroup {
                     Button(role: .destructive) { confirmsRemove = true } label: {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Extension")).frame(maxWidth: .infinity, alignment: .leading)
@@ -638,6 +652,51 @@ struct MusicExtensionDetail: View {
             .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
                 Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
             }
+        }
+    }
+}
+
+/// Whether the extension may read the viewer's Source Variables and cookies for all subscriptions
+/// (`MusicExtensionAccess`): Allow, Don't Allow, or Ask First (the extension asks the first time it needs them).
+private struct MusicExtensionAccessRow: View {
+    let id: String
+    @State private var answer: DriveAnswer = .asks
+
+    var body: some View {
+        SettingsRow(symbol: "key.fill", tint: .orange, title: L10n.text("Source Variables and Cookies"), subtitle: subtitle) {
+            Picker(L10n.text("Source Variables and Cookies"), selection: Binding(get: { answer }, set: { set($0) })) {
+                ForEach(DriveAnswer.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("music.extension.access")
+        }
+        .task { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionAccess.changed).receive(on: RunLoop.main)) { _ in
+            Task { await reload() }
+        }
+    }
+
+    private var subtitle: String {
+        switch answer {
+        case .allowed: L10n.text("Gets your values and cookies for all subscriptions")
+        case .denied: L10n.text("Gets no values or cookies")
+        case .asks: L10n.text("Asks the first time it needs them")
+        }
+    }
+
+    private func reload() async { answer = await MusicExtensionAccess.shared.answer(for: id) }
+
+    private func set(_ new: DriveAnswer) {
+        answer = new
+        Task { await MusicExtensionAccess.shared.set(id, to: new) }
+    }
+
+    static func title(_ answer: DriveAnswer) -> String {
+        switch answer {
+        case .allowed: L10n.text("Allow")
+        case .denied: L10n.text("Don't Allow")
+        case .asks: L10n.text("Ask First")
         }
     }
 }

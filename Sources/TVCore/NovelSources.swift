@@ -62,6 +62,48 @@ public final class NovelSources: @unchecked Sendable {
     /// Returns once the saved lists are read.
     public func loaded() async { await loading?.value }
 
+    private var downloading: Task<Void, Never>?
+    private var lastDownload = Date.distantPast
+
+    /// Downloads the lists whose sources this device doesn't have, one after another: a list another device added syncs as
+    /// its address alone, and one that didn't download then (or whose file the system cleared, as Apple TV may) stayed
+    /// empty until it was refreshed by hand, its books "no longer in your book source lists" (#7294). Callers that ask
+    /// while a pass runs wait for it. A pass that ended less than `interval` seconds ago isn't repeated, so books of a
+    /// list whose address is down don't each wait for it.
+    public func downloadMissing(after interval: TimeInterval = 30) async {
+        await loaded()
+        let pass: Task<Void, Never>? = lock.withLock {
+            if let downloading { return downloading }
+            guard nextMissing(tried: []) != nil, Date().timeIntervalSince(lastDownload) >= interval else { return nil }
+            let task = Task.detached(priority: .utility) { [weak self] in
+                var tried = Set<URL>()
+                while let self, let address = self.takeMissing(&tried) {
+                    // A list removed while it downloaded stays removed.
+                    guard let data = try? await Self.download(address), self.lists.contains(where: { $0.address == address }) else { continue }
+                    _ = try? self.add(address, data: data)
+                }
+            }
+            downloading = task
+            return task
+        }
+        await pass?.value
+    }
+    /// The next list to download in a pass; with none left, the pass ends.
+    private func takeMissing(_ tried: inout Set<URL>) -> URL? {
+        lock.withLock {
+            guard let address = nextMissing(tried: tried) else {
+                downloading = nil; lastDownload = Date()
+                return nil
+            }
+            tried.insert(address)
+            return address
+        }
+    }
+    /// Callers hold `lock`.
+    private func nextMissing(tried: Set<URL>) -> URL? {
+        listed.first { sourcesByList[$0.address] == nil && SourceSync.fetchable($0.address) != nil && !tried.contains($0.address) }?.address
+    }
+
     public var lists: [NovelSourceList] { lock.withLock { listed } }
     public var isEmpty: Bool { lock.withLock { listed.isEmpty } }
 
@@ -119,8 +161,10 @@ public final class NovelSources: @unchecked Sendable {
     /// Downloads a list again.
     @discardableResult
     public func refresh(_ address: URL, name: String? = nil) async throws -> NovelSourceList {
-        let (data, _) = try await HTTPClient().get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], limit: HTTPClient.subscriptionLimit)
-        return try add(address, data: data, name: name)
+        try add(address, data: try await Self.download(address), name: name)
+    }
+    private static func download(_ address: URL) async throws -> Data {
+        try await HTTPClient().get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], limit: HTTPClient.subscriptionLimit).0
     }
 
     /// Names a list (#1099); an empty name goes back to the one its address gives. Only the list's row changes, so no

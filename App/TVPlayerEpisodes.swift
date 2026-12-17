@@ -75,7 +75,9 @@ struct TVPlayerEpisodesPanel: View {
                                 store.playing = store.savedChannel(item)
                             } label: {
                                 TMDBEpisodeTile(name: EpisodeLabels.displayLabel(EpisodeRow.title(item.episode)), info: nil, detail: nil,
-                                                current: isCurrent, loading: false, width: 250, backdrops: [], oneLine: true)
+                                                current: isCurrent, loading: false, width: 250,
+                                                backdrops: [item.poster].compactMap { $0 },
+                                                backdropHeaders: item.posterHeaders, oneLine: true)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .tmdbCardButton()
@@ -129,6 +131,13 @@ struct TVPlayerEpisodesPanel: View {
         }
     }
 
+    /// The episodes' watched marks (#7263), from the playing title's history entry, once per list.
+    private func watchMarks(_ items: [Episode]) -> EpisodeWatchMarks {
+        let context = playing.historyContext
+        let entry = context.flatMap { context in store.playbackHistory.entries.first { $0.id == context.id } }
+        return EpisodeWatchMarks(entry: entry, in: items, playing: context)
+    }
+
     private func content(_ catalog: PlaybackCatalog) -> some View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
@@ -136,12 +145,14 @@ struct TVPlayerEpisodesPanel: View {
         let current = playing.historyContext?.episode(in: episodes)
         let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
         let items = episodes.filter { $0.flag == flag }
+        let marks = watchMarks(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
         // Pictures, as on the details page: TMDB's stills, else the show's backdrops (or the cover) with the number.
         let stills = tmdb.episodes(items)
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [catalog.video.poster].compactMap { $0 } : tmdb.episodeBackdrops
+        let backdropHeaders = tmdb.episodeBackdrops.isEmpty ? catalog.video.posterHeaders : [:]
         return VStack(alignment: .leading, spacing: 14) {
             // The lines (线路), when there are several, beside the title: the tab is a compact strip, as in other players.
             if flags.count > 1 || store.episodeError != nil {
@@ -192,7 +203,7 @@ struct TVPlayerEpisodesPanel: View {
                             } label: {
                                 TMDBEpisodeTile(name: titles[episode.id] ?? episode.name, info: stills[episode.id], detail: catalog.details[episode.id],
                                                 current: isCurrent, loading: store.resolvingEpisode?.id == episode.id, width: 250,
-                                                backdrops: backdrops, oneLine: true)
+                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true, watch: marks.state(episode.id))
                                     // Its whole 16:9 picture: the panel's height otherwise squeezed it to a stamp.
                                     .fixedSize(horizontal: false, vertical: true)
                             }

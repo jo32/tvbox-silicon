@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { layout, dataDir, ensureDir } from './paths.mjs';
 import { download } from './download.mjs';
+import { redact } from './fetch.mjs';
 import { runtimeOf, kindOf, scriptURL, extString, pluginURL } from './subscription.mjs';
 import { wrap } from './sandbox.mjs';
 import { Failure } from './errors.mjs';
@@ -80,10 +81,10 @@ export class HostSession {
             const url = scriptURL(site, this.origin);
             const data = await download(url);
             const python = this.runtime === 'python';
-            if (python && /^\s*<(!doctype|html)/i.test(data.subarray(0, 512).toString())) throw new Failure(`${url.href} is a web page, not a Python spider`);
+            if (python && /^\s*<(!doctype|html)/i.test(data.subarray(0, 512).toString())) throw new Failure(`${redact(url)} is a web page, not a Python spider`);
             const script = path.join(this.job, python ? 'plugin.py' : 'plugin.js');
             fs.writeFileSync(script, data);
-            request = { script, cache: this.job, profile, api: url.href, key: site.key, ext: extString(site, this.origin, url),
+            request = { script, cache: this.job, profile, api: url.href, key: site.key, ext: extString(site, this.origin),
                 subscription: this.subscription, catPawOpen: this.kind === 'catpaw' };
             if (python) {
                 if (!L.python) throw new Failure('the Python runtime is missing (run `yingxia doctor`)');

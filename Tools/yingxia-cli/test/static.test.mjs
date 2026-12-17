@@ -90,3 +90,38 @@ test('encoded traversal cannot serve a sibling directory with the same root pref
         assert.deepEqual(await valid.json(), { inside: true });
     }
 });
+
+test('a symlink inside the root pointing outside it is not served', async t => {
+    const root = fixture(t);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-static-outside-'));
+    t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside the served folder');
+    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(root, 'link.txt'));
+    const { server, port } = await startStatic(root);
+    t.after(() => server.close());
+    const linked = await fetch(`http://127.0.0.1:${port}/link.txt`);
+    assert.equal(linked.status, 404);
+    const inside = await fetch(`http://127.0.0.1:${port}/tvbox.json`);
+    assert.equal(inside.status, 200);
+});
+
+test('virtual files use a case-insensitive content type, like real files', async t => {
+    // The on-disk branch lowercases the extension before the MIME lookup, but the virtual branch
+    // did not. A virtual resource named e.g. SUB.JS was served as application/octet-stream,
+    // so spiders loaded from an uppercase-named virtual file were not recognised as scripts.
+    const { server, port } = await startStatic(fixture(t), {
+        virtual: {
+            '/spider.JS': '// spider',
+            '/config.JSON': '{}',
+            '/normal.js': '// spider',
+        },
+    });
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = `http://127.0.0.1:${port}`;
+    const expected = { '/spider.JS': 'text/javascript', '/config.JSON': 'application/json', '/normal.js': 'text/javascript' };
+    for (const [pathname, type] of Object.entries(expected)) {
+        const response = await fetch(base + pathname);
+        assert.equal(response.status, 200, pathname);
+        assert.match(response.headers.get('content-type'), new RegExp('^' + type), pathname);
+    }
+});

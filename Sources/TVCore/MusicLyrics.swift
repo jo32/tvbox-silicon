@@ -240,8 +240,11 @@ extension MusicLyrics {
                 result.lines[index].text = text
                 guard var words = lines[index].words else { continue }
                 // Convert the whole phrase first (头发 → 頭髮), then retain its syllable boundaries.
-                // A transform that changes the character count falls back to the readable whole line.
-                guard words.map(\.text).joined() == lines[index].text, text.count == lines[index].text.count else {
+                // A transform that changes the character count falls back to the readable whole line, and so do
+                // words that merge where they join ("\r" + "\n", a word starting with a combining mark): their
+                // counts add up to more than the line's, and cutting by them would run past its end.
+                guard words.map(\.text).joined() == lines[index].text, text.count == lines[index].text.count,
+                      words.reduce(0, { $0 + $1.text.count }) == text.count else {
                     result.lines[index].words = nil
                     continue
                 }
@@ -341,6 +344,17 @@ extension NeteaseMusicCatalog: MusicLyricsSource {
     }
 }
 
+extension MusicTrack {
+    /// A spider may list only the title and artist. Use the stream length to identify the recording (#6744).
+    public func forLyrics(playbackDuration: Double?) -> MusicTrack {
+        guard ids[.spider] != nil, duration == nil, let playbackDuration,
+              playbackDuration.isFinite, playbackDuration > 0 else { return self }
+        var copy = self
+        copy.duration = playbackDuration
+        return copy
+    }
+}
+
 /// Finds a track's lyrics: optional community TTML first, then the catalog whose recording is playing,
 /// and finally the other catalog that lists the same recording.
 public struct MusicLyricsLoader: Sendable {
@@ -365,43 +379,47 @@ public struct MusicLyricsLoader: Sendable {
     }
 
     /// With a callback, catalog lyrics are reported while online TTML loads. The callback runs at most once,
-    /// before the final online result, and is not called if online lyrics finish first.
+    /// before the final online result, and is not called if timed online lyrics finish first. Untimed lyrics
+    /// from the listener's own server are only a fallback: they neither cancel the catalog load nor replace
+    /// what it finds, and are returned only when the catalogs have nothing.
     public func lyrics(for track: MusicTrack, playing platform: MusicPlatform?,
                        onCatalogLyrics: (@Sendable (MusicLyrics) async -> Void)? = nil) async -> MusicLyrics? {
         if let onCatalogLyrics {
             return await withTaskGroup(of: LoadResult.self, returning: MusicLyrics?.self) { group in
                 group.addTask { .online(await self.onlineLyrics(for: track, playing: platform)) }
                 group.addTask { .catalog(await self.catalogLyrics(for: track, playing: platform)) }
-                var baseline: MusicLyrics?
+                var baseline: MusicLyrics?, untimed: MusicLyrics?
                 for await result in group {
                     guard !Task.isCancelled else { group.cancelAll(); return nil }
                     switch result {
                     case .online(let found):
-                        if let found { group.cancelAll(); return found }
+                        if let found, found.synced { group.cancelAll(); return found }
+                        untimed = untimed ?? found
                     case .catalog(let found):
                         baseline = found
                         if let found { await onCatalogLyrics(found) }
                     }
                 }
-                return Task.isCancelled ? nil : baseline
+                return Task.isCancelled ? nil : baseline ?? untimed
             }
         }
-        if let found = await onlineLyrics(for: track, playing: platform) { return found }
+        let online = await onlineLyrics(for: track, playing: platform)
+        if let online, online.synced { return online }
         guard !Task.isCancelled else { return nil }
-        return await catalogLyrics(for: track, playing: platform)
+        return await catalogLyrics(for: track, playing: platform) ?? online
     }
 
     private enum LoadResult: Sendable { case online(MusicLyrics?), catalog(MusicLyrics?) }
 
     /// Separate from the catalog load so the player can show catalog lyrics while the optional TTML is fetched.
     /// Word-timed TTML wins; the listener's own lyrics server (#2026) is asked at the same time and comes next,
-    /// ahead of the catalogs' lyrics, which its timed lyrics replace once it answers. Untimed text from it never
-    /// replaces timed lyrics, so it is left out here.
+    /// ahead of the catalogs' lyrics, which its timed lyrics replace once it answers. Its untimed text is
+    /// returned as well, but only as a fallback: callers must not let it replace or cancel timed lyrics.
     public func onlineLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {
         guard let api else { return await online?.lyrics(for: track, playing: platform) }
         async let own = api.lyrics(for: track, playing: platform)
         if let ttml = await online?.lyrics(for: track, playing: platform) { return ttml }
-        return await own.flatMap { $0.synced ? $0 : nil }
+        return await own
     }
 
     public func catalogLyrics(for track: MusicTrack, playing platform: MusicPlatform?) async -> MusicLyrics? {

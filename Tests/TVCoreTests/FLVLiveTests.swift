@@ -248,7 +248,13 @@ extension FLVLiveTests {
         #expect(playlist.contains("#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"0-1.mp4\""))
         let expected = try HLSRemux.repackage(secondBytes, device: .init(), requireSourceAudio: true, audioNotBeforeTS: 135_000)
         let audio = try await session.segment(track: 1, index: 1)
-        #expect(audio == expected.media[1])
+        // The MPEG-1 Layer II sound is converted to AAC, so the samples' times are compared and not their bytes: given
+        // the very same sound, AudioToolbox's AAC encoder shares its bits between frames a little differently with the
+        // alignment of the stack it is called on (every 64 bytes it repeats), and the session calls it on another path
+        // than this test. Where the sound starts and how many frames it has is what the alignment is about.
+        let duration = MP4Boxes(try #require(expected.initializations[1])).defaultDuration
+        let times = try #require(MP4Boxes(audio).sampleTimes(defaultDuration: duration))
+        #expect(times == MP4Boxes(try #require(expected.media[1])).sampleTimes(defaultDuration: duration))
     }
 
     @Test func cancellingRepeatedTransportOpensKeepsTheExistingSession() async throws {
@@ -317,6 +323,26 @@ extension FLVLiveTests {
         #expect(playlist.contains("0.m3u8"))
     }
 
+    /// A stream that arrives in real time and sends no backlog (an IPTV relay's `/udp/` channel) has one segment when the
+    /// first is ready. The session opens once it has the segments a live start wants, so AVPlayer's first media playlist
+    /// request is answered at once: held until they came, AVPlayer on iOS asked again and never loaded the picture (#6984).
+    @Test func aRealTimeStreamOpensWithTheSegmentsALiveStartWants() async throws {
+        let resource = try #require(Bundle.module.url(forResource: "live-h264-aac", withExtension: "flv", subdirectory: "Fixtures"))
+        var cutter = FLVCutter()
+        let run = try #require(cutter.feed(Data(contentsOf: resource)).first)
+        let server = try await LiveServer.start([:])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/drip?udp"))
+        let session = FLVLiveSession(url: url, headers: [:], device: RemuxSession.device(), cutter: OneCutPerRead(run: run))
+        defer { session.close() }
+
+        try await session.start()
+        let asked = ContinuousClock.now
+        let playlist = try #require(await session.playlist(0))
+        #expect(ContinuousClock.now - asked < .milliseconds(500))
+        #expect(playlist.split(separator: "\n").filter { $0.hasSuffix(".m4s") }.count >= 3)
+    }
+
     /// A TS stream whose program lists an audio track that never comes plays its picture without sound, as before
     /// audio was checked, instead of refusing every cut.
     @Test func aListedAudioTrackThatNeverComesPlaysWithoutSound() async throws {
@@ -343,6 +369,14 @@ extension FLVLiveTests {
         #expect(await session.playlist(1) == nil)
         #expect(!session.master.contains("AUDIO="))
     }
+}
+
+/// One run for each piece of the stream that arrives.
+private struct OneCutPerRead: LiveCutter {
+    let run: FLVSegmenter.Run
+    var name: String { "ts" }
+    mutating func feed(_ data: Data) throws -> [FLVSegmenter.Run] { [run] }
+    mutating func resume() -> FLVSegmenter.Run? { nil }
 }
 
 private struct FixedCuts: LiveCutter {
@@ -386,6 +420,18 @@ private final class LiveServer: @unchecked Sendable {
                     return connection.send(content: response, isComplete: false, completion: .contentProcessed { _ in
                         queue.asyncAfter(deadline: .now() + 5) { connection.cancel() }
                     })
+                }
+                if path.hasPrefix("/drip?") {
+                    // A byte every 0.4 s for 8 s, as a stream that arrives in real time.
+                    let response = Data("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n".utf8)
+                    connection.send(content: response, isComplete: false, completion: .idempotent)
+                    for tick in 1...20 {
+                        queue.asyncAfter(deadline: .now() + 0.4 * Double(tick)) {
+                            connection.send(content: Data([0x47]), isComplete: false, completion: .idempotent)
+                            if tick == 20 { connection.cancel() }
+                        }
+                    }
+                    return
                 }
                 guard let body = bodies[path] else {
                     return connection.send(content: Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8), isComplete: true,

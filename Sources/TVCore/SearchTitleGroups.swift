@@ -170,7 +170,7 @@ public enum SearchTitleGroups {
 public enum VideoQualityHint {
     private static let tiers: [(rank: Int, label: String, pattern: NSRegularExpression)] = [
         (8, "4K", try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(4k|2160p?|uhd)(?![0-9a-z])"#)),
-        (6, "1080P", try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(1080[pi]?|fhd)(?![0-9a-z])|蓝光|藍光|原盘|原盤"#)),
+        (6, "1080P", try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(1080[pi]?|fhd|bd(rip)?|blu-?ray)(?![0-9a-z])|蓝光|藍光|原盘|原盤"#)),
         (4, "720P", try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])720p?(?![0-9a-z])"#)),
         (2, "SD", try! NSRegularExpression(pattern: #"(?i)(?<![0-9a-z])(480p?|360p?)(?![0-9a-z])|标清|標清"#)),
     ]
@@ -181,6 +181,30 @@ public enum VideoQualityHint {
         let range = NSRange(text.startIndex..., in: text)
         let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range) != nil }?.rank ?? 0
         return tier + (hdr.firstMatch(in: text, range: range) != nil ? 1 : 0)
+    }
+
+    /// The tier Search's Quality sort (#2841, #2181) puts a result in: 3 for 4K, 2160P, UHD, HDR or Dolby Vision; 2 for
+    /// 1080P, 蓝光 or BD; 1 for 720P; 0 for the rest (SD or nothing said).
+    public static func tier(_ text: String) -> Int {
+        let rank = rank(text)
+        // HDR or Dolby Vision ranks with 4K whatever resolution goes with it (odd ranks carry it).
+        if rank >= 8 || rank % 2 == 1 { return 3 }
+        return rank >= 6 ? 2 : rank >= 4 ? 1 : 0
+    }
+
+    /// `items` sharpest first by `tier`, for Search's Quality sort. Only words the results already carry are read
+    /// (their titles and notes, then their sources' names): nothing is asked of any site. A result whose own title or
+    /// note names the picture leads one whose source's name merely claims it; otherwise the order is kept, so later
+    /// answers land at the end of their tier.
+    /// `tier` stands in for `tier(_:)`, so a caller can keep what each text came to between calls.
+    public static func sorted<Item>(_ items: [Item], titles: (Item) -> [String], sources: (Item) -> [String],
+                                    tier: (String) -> Int = tier) -> [Item] {
+        let keyed = items.enumerated().map { offset, item in
+            let own = titles(item).map(tier).max() ?? 0
+            let claimed = sources(item).map(tier).max() ?? 0
+            return (item: item, key: (-max(own, claimed), -own, offset))
+        }
+        return keyed.sorted { $0.key < $1.key }.map(\.item)
     }
 
     /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).

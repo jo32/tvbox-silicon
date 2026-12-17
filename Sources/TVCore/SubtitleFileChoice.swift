@@ -3,7 +3,7 @@ import Foundation
 /// A subtitle file the viewer picked from a source's results, kept for the episode it was picked for (#6044): the
 /// next time that episode plays, the file is fetched again instead of looked for again. What the source said about
 /// the file is kept, not the file: a source's address is often signed and short-lived, so the file is asked for
-/// once more, as the search would have.
+/// once more, as the search would.
 public enum SubtitleFileChoiceStore {
     /// The episodes remembered. These are the viewer's own picks, so a handful is plenty, and the record stays
     /// small next to the library it is kept in.
@@ -16,27 +16,31 @@ public enum SubtitleFileChoiceStore {
         var at: Date
     }
 
-    /// The file picked for `scope` last, if one was.
-    public static func choice(for scope: String?, _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
-        guard let scope, !scope.isEmpty else { return nil }
-        return entries(defaults)[scope]?.candidate
+    /// The file picked for `episode` of `scope` last, if one was. A pick saved before episodes were kept apart is
+    /// keyed by the title alone and serves only a video without an episode: which episode it was picked for is not
+    /// known, and bringing it back on every episode was the fault this key fixes.
+    public static func choice(for scope: String?, episode: String? = nil, _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
+        guard let key = entryKey(scope, episode: episode) else { return nil }
+        return entries(defaults)[key]?.candidate
     }
 
-    /// Keeps `candidate` for `scope`, or forgets the one kept when it is nil. `scope` is the episode's own, the one
-    /// its skip times are kept under.
-    public static func remember(_ candidate: SubtitleCandidate?, for scope: String?, _ defaults: UserDefaults = .standard) {
-        guard let scope, !scope.isEmpty else { return }
+    /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil. `scope` is the title's
+    /// own, the one its skip times are kept under; `episode` tells the files of a folder or the episodes of a show
+    /// apart.
+    public static func remember(_ candidate: SubtitleCandidate?, for scope: String?, episode: String? = nil,
+                                _ defaults: UserDefaults = .standard) {
+        guard let key = entryKey(scope, episode: episode) else { return }
         var kept = entries(defaults)
         if let candidate {
-            kept[scope] = Entry(candidate: candidate, at: Date())
-            // The oldest go first: a viewer picking one per episode for months keeps the recent ones.
-            if kept.count > limit {
-                for key in kept.sorted(by: { $0.value.at < $1.value.at }).prefix(kept.count - limit).map(\.key) {
-                    kept.removeValue(forKey: key)
-                }
-            }
+            kept[key] = Entry(candidate: candidate, at: Date())
         } else {
-            guard kept.removeValue(forKey: scope) != nil else { return }
+            guard kept.removeValue(forKey: key) != nil else { return }
+        }
+        // The oldest go first: a viewer picking one per episode for months keeps the recent ones.
+        if kept.count > limit {
+            for key in kept.sorted(by: { $0.value.at < $1.value.at }).prefix(kept.count - limit).map(\.key) {
+                kept.removeValue(forKey: key)
+            }
         }
         save(kept, defaults)
     }
@@ -47,8 +51,15 @@ public enum SubtitleFileChoiceStore {
         return kept
     }
 
+    /// The title's scope alone, or with the episode as JSON (as skip settings are keyed), so identifiers containing
+    /// delimiters cannot collide.
+    private static func entryKey(_ scope: String?, episode: String?) -> String? {
+        guard let scope, !scope.isEmpty else { return nil }
+        guard let episode, !episode.isEmpty else { return scope }
+        return String(data: try! JSONEncoder().encode([scope, episode]), encoding: .utf8)!
+    }
+
     private static func save(_ kept: [String: Entry], _ defaults: UserDefaults) {
-        guard let data = try? JSONEncoder().encode(kept) else { return }
-        defaults.set(data, forKey: key)
+        if let data = try? JSONEncoder().encode(kept) { defaults.set(data, forKey: key) }
     }
 }

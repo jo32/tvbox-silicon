@@ -43,7 +43,14 @@ public struct SubtitleDocument: Sendable, Identifiable, Equatable {
         }
         guard !cues.isEmpty else { throw SubtitleLoadError.empty }
         self.id = id; self.name = name; self.data = data; self.encoding = encoding; self.format = format
-        self.language = language.isEmpty ? SubtitleMatch.language(name) : language
+        let named = language.isEmpty ? SubtitleMatch.language(name) : language
+        // Chinese, or nothing said: the text tells Simplified from Traditional, which sources often leave out or get
+        // wrong (#6262).
+        if named.isEmpty || named.hasPrefix("zh"), let script = SubtitleLanguageGuess.script(inText: cues.prefix(400).map(\.text).joined()) {
+            self.language = script
+        } else {
+            self.language = named
+        }
         self.cues = cues
         var latest = Int64.min
         reach = cues.map { latest = max(latest, $0.end); return latest }
@@ -121,7 +128,7 @@ public enum SubtitleLoadError: Error, Equatable, LocalizedError {
 }
 
 /// The text encodings a subtitle file can be read with. `automatic` goes by the byte order mark, then UTF-8, then
-/// Shift-JIS when the text reads as Japanese, then GB 18030 and Big5.
+/// Shift-JIS when the text reads as Japanese, then GB 18030 or Big5, whichever reads as Chinese.
 public enum SubtitleEncoding: String, Sendable, CaseIterable, Identifiable, Codable {
     case automatic, utf8, gb18030, big5, shiftJIS, utf16LE, utf16BE
     public var id: String { rawValue }

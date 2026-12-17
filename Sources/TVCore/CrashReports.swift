@@ -3,7 +3,8 @@ import Foundation
 import MetricKit
 #endif
 
-/// Crashes and hangs on iPhone, iPad and Mac, from MetricKit, which hands them over on a later launch.
+/// Crashes and hangs on iPhone, iPad and Mac, from MetricKit, which hands them over on a later launch; on iPhone and
+/// iPad also how often the system ended the app, on screen and in the background (`exits`).
 /// (tvOS has no MetricKit; ErrorReports notices an exit while on screen there instead.) Each becomes one
 /// error for ErrorReports: what happened, then the crashed thread's frames as binary+offset, which
 /// `atos` turns into code lines with that release's dSYM (build/release-*/<version>/dSYMs).
@@ -111,11 +112,45 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         return found
     }
 
-    /// How iOS ended the app while it was on screen over a day (MetricKit's foreground exits), one message for
-    /// each way other than a normal exit. A kill for memory and an `exit()` leave no crash diagnostic, so these
-    /// counts are what tell them apart behind "Quit unexpectedly while on screen" (issue #159).
-    static func exits(_ counts: [(kind: String, count: Int)], origin: String) -> [String] {
-        counts.filter { $0.count > 0 }.map { "Ended on screen: \($0.kind) (MetricKit)\ncount=\($0.count) \(origin)" }
+    /// How iOS ended the app over a day (MetricKit's exit counts), one message for each way other than a normal exit.
+    /// A kill for memory and an `exit()` leave no crash diagnostic, so these counts are what tell them apart behind
+    /// "Quit unexpectedly while on screen" (issue #159); in the background (music playing on, a download finishing),
+    /// a kill by the watchdog, for CPU or memory, or for a file lock held while suspended leaves nothing else at all.
+    /// The first line names the group (one per way and place, whatever the count or version); the second has the count
+    /// and the build MetricKit says it was measured on. Only counts and the app's version: nothing about the person.
+    static func exits(_ counts: [(kind: String, count: Int)], origin: String, background: Bool = false) -> [String] {
+        let place = background ? "Ended in the background" : "Ended on screen"
+        return counts.filter { $0.count > 0 }.map { "\(place): \($0.kind) (MetricKit)\ncount=\($0.count) \(origin)" }
+    }
+
+    /// One MetricKit metric payload's exit counts (a day, usually), on screen and in the background, by way.
+    struct ExitCounts {
+        var origin: String
+        var onScreen: [(kind: String, count: Int)]
+        var background: [(kind: String, count: Int)]
+    }
+
+    /// The exit messages for one delivery of payloads. A delivery can hold several days; the same way on the same build
+    /// is summed into one message, as the reports keep only the last message of a group they count again.
+    static func exits(_ days: [ExitCounts]) -> [String] {
+        var origins: [String] = []
+        var summed: [String: ExitCounts] = [:]
+        func add(_ counts: [(kind: String, count: Int)], to total: [(kind: String, count: Int)]) -> [(kind: String, count: Int)] {
+            var total = total
+            for (kind, count) in counts {
+                if let index = total.firstIndex(where: { $0.kind == kind }) { total[index].count += count } else { total.append((kind, count)) }
+            }
+            return total
+        }
+        for day in days {
+            guard var total = summed[day.origin] else { origins.append(day.origin); summed[day.origin] = day; continue }
+            total.onScreen = add(day.onScreen, to: total.onScreen)
+            total.background = add(day.background, to: total.background)
+            summed[day.origin] = total
+        }
+        return origins.compactMap { summed[$0] }.flatMap {
+            exits($0.onScreen, origin: $0.origin) + exits($0.background, origin: $0.origin, background: true)
+        }
     }
 
     /// The version that crashed: payloads arrive on a later launch, maybe after an update.
@@ -358,16 +393,27 @@ extension CrashReports: MXMetricManagerSubscriber {
 
     #if os(iOS)
     public func didReceive(_ payloads: [MXMetricPayload]) {
-        for payload in payloads {
-            guard let exits = payload.applicationExitMetrics?.foregroundExitData else { continue }
-            let counts: [(kind: String, count: Int)] = [
-                ("memory limit", exits.cumulativeMemoryResourceLimitExitCount), ("abnormal exit", exits.cumulativeAbnormalExitCount),
-                ("watchdog", exits.cumulativeAppWatchdogExitCount), ("bad access", exits.cumulativeBadAccessExitCount),
-                ("illegal instruction", exits.cumulativeIllegalInstructionExitCount)]
-            let origin = "app=\(payload.latestApplicationVersion) (\(payload.metaData?.applicationBuildVersion ?? "-"))"
-            for message in Self.exits(counts, origin: origin) {
-                Diagnostics.shared.record(.error, "app", message)
-            }
+        let days = payloads.compactMap { payload -> ExitCounts? in
+            guard let exits = payload.applicationExitMetrics else { return nil }
+            let screen = exits.foregroundExitData, back = exits.backgroundExitData
+            return ExitCounts(
+                origin: "app=\(payload.latestApplicationVersion) (\(payload.metaData?.applicationBuildVersion ?? "-"))",
+                onScreen: [
+                    ("memory limit", screen.cumulativeMemoryResourceLimitExitCount), ("abnormal exit", screen.cumulativeAbnormalExitCount),
+                    ("watchdog", screen.cumulativeAppWatchdogExitCount), ("bad access", screen.cumulativeBadAccessExitCount),
+                    ("illegal instruction", screen.cumulativeIllegalInstructionExitCount)],
+                // Memory pressure: the system reclaimed the app in the background, as it does suspended apps. Kept, as one
+                // playing music isn't suspended, and a larger footprint makes it come sooner.
+                background: [
+                    ("memory limit", back.cumulativeMemoryResourceLimitExitCount), ("memory pressure", back.cumulativeMemoryPressureExitCount),
+                    ("CPU limit", back.cumulativeCPUResourceLimitExitCount), ("watchdog", back.cumulativeAppWatchdogExitCount),
+                    ("abnormal exit", back.cumulativeAbnormalExitCount), ("bad access", back.cumulativeBadAccessExitCount),
+                    ("illegal instruction", back.cumulativeIllegalInstructionExitCount),
+                    ("suspended with locked file", back.cumulativeSuspendedWithLockedFileExitCount),
+                    ("background task timeout", back.cumulativeBackgroundTaskAssertionTimeoutExitCount)])
+        }
+        for message in Self.exits(days) {
+            Diagnostics.shared.record(.error, "app", message)
         }
     }
     #endif

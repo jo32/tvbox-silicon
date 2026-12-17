@@ -1,6 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSite } from '../src/pipeline.mjs';
+import { checkSite, playHeaders } from '../src/pipeline.mjs';
+
+test('playHeaders only merges a real header object, never a JSON string/number/array/null', () => {
+    const site = { header: { 'X-Base': '1' } };
+    // A JSON string literal used to be spread into "0":"s","1":"o"… — bogus headers a server may reject.
+    for (const malformed of ['"sometext"', '123', 'null', '[]', ['a', 'b']]) {
+        assert.deepEqual(playHeaders(site, { header: malformed }), { 'X-Base': '1' });
+    }
+    // Valid header sets, from an object or a JSON string, still merge over the site's headers.
+    assert.deepEqual(playHeaders(site, { header: { Referer: 'http://y' } }), { 'X-Base': '1', Referer: 'http://y' });
+    assert.deepEqual(playHeaders(site, { header: '{"Referer":"http://x"}' }), { 'X-Base': '1', Referer: 'http://x' });
+    assert.deepEqual(playHeaders(site, { header: 'not json', UA: 'MyUA' }), { 'X-Base': '1', 'User-Agent': 'MyUA' });
+});
 
 test('sniff-type checks probe the target page for a media link (#4922)', async () => {
     const { createServer } = await import('node:http');
@@ -397,4 +409,43 @@ test('a search-only source that finds videos is unaffected (#R2)', async () => {
     assert.equal(result.ok, true);
     assert.equal(result.failed, undefined);
     assert.equal(result.stages.search, '1 results for 爱 (no home page: search-only source)');
+});
+
+test('lines without a vod_play_from are still checked one by one', async () => {
+    // Some sources give several "$$$" play groups but no vod_play_from, so every episode's
+    // flag is "". Keying by flag alone collapsed them into one line and hid the rest: a dead
+    // first line wrongly failed a source whose other line plays. Each group must be its own line.
+    const server = await mediaServer();
+    try {
+        const plays = [];
+        const factory = async () => ({
+            async call(params) {
+                if (params.ac === 'detail') return { result: { list: [{
+                    vod_play_url: 'Ep 1$dead$$$Ep 1$hls/index.m3u8$$$Ep 1$hls/index.m3u8',
+                }] }, ms: 1, log: '' };
+                if (params.play !== undefined) {
+                    plays.push(params.play);
+                    return { result: { url: `${server.base}/${params.play}` }, ms: 1, log: '' };
+                }
+                return { result: { list: [{ vod_id: 'show-1', vod_name: 'Test Show' }] }, ms: 1, log: '' };
+            },
+            close() { },
+        });
+        const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+        assert.equal(result.ok, true);
+        assert.equal(result.partial, undefined);
+        // All three unnamed groups were played, not just the first one.
+        assert.deepEqual(plays, ['dead', 'hls/index.m3u8', 'hls/index.m3u8']);
+        assert.equal(result.lines.length, 3);
+        assert.deepEqual(result.lines.map(l => l.flag), ['#1', '#2', '#3']);
+        assert.deepEqual(result.lines.map(l => l.ok), [false, true, true]);
+    } finally { server.close(); }
+});
+
+test('a single unnamed line still fails and reports #1', async () => {
+    const { factory } = linesCaller([''], () => ({ url: 'not-a-url' }));
+    const result = await checkSite(multiSite, multiContext, { callerFactory: factory });
+    assert.equal(result.ok, false);
+    assert.equal(result.lines.length, 1);
+    assert.equal(result.lines[0].flag, '#1');
 });

@@ -13,9 +13,12 @@ import TVCore
     private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.distinct(NovelLibrary.load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
     /// What the last search found, kept while the app runs so Back to the search shows it again.
     var lastSearch: (keyword: String, hits: [NovelSearchHit]) = ("", [])
-    /// What a change-source search found for each book title, kept while the app runs so reopening the picker after
-    /// picking an unusable source reuses it instead of searching again (#2971).
-    var sourceAlternatives: [String: [NovelBook]] = [:]
+    /// What a change-source search found for each book title, so reopening the picker after picking an unusable source
+    /// reuses it instead of searching again (#2971); a Global Search's other copies seed it (#6703). The shelf's books keep
+    /// theirs between launches (#4600): Change Source lists them at once, and Search All Sources looks again.
+    var sourceAlternatives: [String: [NovelBook]] = NovelLibrary.load("found-sources.json", as: [String: [NovelBook]].self) ?? [:] {
+        didSet { saveAlternatives() }
+    }
     /// The group search is limited to (nil: every source that is on). Big lists hold thousands of sources.
     var searchGroup: String? {
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
@@ -175,6 +178,8 @@ import TVCore
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
         }
+        // Lists that didn't download the last time the app ran.
+        Task.detached(priority: .utility) { await NovelSources.shared.downloadMissing() }
     }
 
     func reloadSources() {
@@ -352,14 +357,7 @@ import TVCore
     /// without moving the book or touching where reading stopped.
     func syncChapterCount(_ count: Int, for book: NovelBook) {
         guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
-        // A table of contents that grew since the last open means new chapters. Only count it when we had a
-        // known non-zero count before, so the first open of a book doesn't badge every chapter as new.
-        let previous = shelf[index].chapterCount
-        var added = shelf[index].newChapters
-        if previous > 0 && count > previous { added += count - previous }
-        // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
-        shelf[index].newChapters = NovelLibrary.ShelfBook.unreadNew(added, count: count, chapterIndex: shelf[index].chapterIndex)
-        shelf[index].chapterCount = count
+        shelf[index].found(chapters: count)
         saveShelf()
     }
 
@@ -389,6 +387,21 @@ import TVCore
     }
 
     private static let shelfWriter = DispatchQueue(label: "novel.shelf", qos: .utility)
+
+    /// The search's other copies of `book` start its Change Source list, unless that list already has its own.
+    func keepAlternatives(_ books: [NovelBook], for book: NovelBook) {
+        guard books.count > 1, sourceAlternatives[book.name] == nil else { return }
+        sourceAlternatives[book.name] = books
+    }
+
+    /// Only the shelf's books, at most 60 sources each and without their intros (a source's page fills it again), so
+    /// the file stays small.
+    private func saveAlternatives() {
+        let names = Set(shelf.map(\.book.name))
+        let kept = sourceAlternatives.filter { names.contains($0.key) }
+            .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
+        Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
+    }
 
     private func writeShelf(deferred: Bool = false) {
         let snapshot = shelf
@@ -663,6 +676,86 @@ struct NovelBookLink: View {
             NovelCard(book: book, caption: caption, newChapters: newChapters)
         }
         .cardButton()
+    }
+}
+
+/// A book on the bookshelf (#7132, #7391, #2276): a tap opens the reader where reading stopped, as the book page's
+/// Continue does, from the contents saved with the book (or its source's, when it has new chapters). A long press (a
+/// right click on the Mac) offers the book's page and removal; a book that can't be opened here goes to its page,
+/// which says why and offers other sources.
+struct NovelShelfBookLink: View {
+    let entry: NovelLibrary.ShelfBook
+    @State private var store = NovelStore.shared
+    @State private var opening = false
+    @State private var reading: NovelReading?
+    @Environment(\.openRoute) private var openRoute
+    @Environment(Store.self) private var appStore
+
+    var body: some View {
+        Button { Task { await open() } } label: {
+            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
+                .overlay {
+                    if opening {
+                        ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: opening)
+        }
+        .cardButton()
+        .contextMenu {
+            Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
+            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
+        }
+        .accessibilityIdentifier("novel.shelf.book." + entry.id)
+        #if DEBUG
+        .task {
+            guard UserDefaults.standard.bool(forKey: "qaNovelShelfTap"), !Self.qaTapped else { return }
+            Self.qaTapped = true
+            try? await Task.sleep(for: .seconds(2))
+            await open()
+        }
+        #endif
+        #if !os(macOS)
+        .fullScreenCover(item: $reading) { NovelReaderView(reading: $0) }
+        #endif
+    }
+
+    #if DEBUG
+    private static var qaTapped = false
+    #endif
+
+    private func showDetails() { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
+
+    private func open() async {
+        guard !opening else { return }
+        opening = true
+        defer { opening = false }
+        let book = entry.book
+        let chapters: [NovelChapter]
+        do {
+            if entry.newChapters > 0, let fresh = try? await NovelBooks.shared.chapters(book, refresh: true), !fresh.isEmpty {
+                chapters = fresh
+                store.syncChapterCount(fresh.count, for: book)
+            } else {
+                chapters = try await NovelBooks.shared.chapters(book)
+            }
+        } catch {
+            chapters = []
+        }
+        guard !chapters.isEmpty else { showDetails(); return }
+        let start = NovelReading.start(entry, in: chapters)
+        // An audiobook's chapters play in the music player (#1130), from the second it stopped.
+        if book.isAudio {
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && entry.chapterIndex == start.chapter ? entry.seconds : nil)
+            return
+        }
+        let next = NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
+        #if os(macOS)
+        openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
+        #else
+        reading = next
+        #endif
     }
 }
 

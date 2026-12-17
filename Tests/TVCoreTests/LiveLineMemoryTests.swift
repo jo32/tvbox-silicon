@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+private func line(_ name: String, _ group: String, _ address: String) -> Channel {
+    Channel(name: name, group: group, url: URL(string: address)!)
+}
+
+@Test func liveLineRemembersExplicitChoice() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let flv = line("News", "TV", "https://a.example/live.flv")
+    let hls = line("News", "TV", "https://a.example/live.m3u8")
+    let lines = [flv, hls]
+    let scope = LiveLineMemory.scope(sourceID: nil, group: "TV", name: "News")
+
+    // Nothing remembered: start on the first line.
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == nil)
+    LiveLineMemory.remember(1, of: lines, scope: scope, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+}
+
+@Test func liveLineMatchesByAddressAcrossReorderAndByIndexAcrossRenewal() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "Sports", name: "Game")
+    let original = [line("Game", "Sports", "https://a.example/main.flv"), line("Game", "Sports", "https://a.example/backup.m3u8")]
+    LiveLineMemory.remember(1, of: original, scope: scope, defaults: defaults)
+
+    // Lines reordered: the remembered HLS address is found at a new position.
+    let reordered = [original[1], original[0]]
+    #expect(LiveLineMemory.startIndex(for: scope, lines: reordered, defaults: defaults) == 0)
+
+    // Host renewed and order kept: no address matches, so the saved position is used.
+    let renewed = [line("Game", "Sports", "https://cdn2.example/main.flv"), line("Game", "Sports", "https://cdn2.example/backup.m3u8")]
+    #expect(LiveLineMemory.startIndex(for: scope, lines: renewed, defaults: defaults) == 1)
+}
+
+@Test func liveLineScopeSeparatesChannelsAndIgnoresSingleLine() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let news = line("News", "TV", "https://a.example/n.flv")
+    let newsHLS = line("News", "TV", "https://a.example/n.m3u8")
+    let sports = line("Sports", "TV", "https://a.example/s.flv")
+    let sportsHLS = line("Sports", "TV", "https://a.example/s.m3u8")
+    let newsScope = LiveLineMemory.scope(sourceID: nil, group: "TV", name: "News")
+    let sportsScope = LiveLineMemory.scope(sourceID: nil, group: "TV", name: "Sports")
+
+    LiveLineMemory.remember(1, of: [news, newsHLS], scope: newsScope, defaults: defaults)
+    // A different channel with the same line does not inherit the choice.
+    #expect(LiveLineMemory.startIndex(for: sportsScope, lines: [sports, sportsHLS], defaults: defaults) == nil)
+    // A single-line channel is never remembered.
+    LiveLineMemory.remember(0, of: [news], scope: newsScope, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: newsScope, lines: [news], defaults: defaults) == nil)
+}

@@ -1,6 +1,11 @@
 import Foundation
 
 /// An explicit subtitle choice. Older records contain only AVPlayer's display name and language.
+///
+/// A pick is remembered three ways: for the title it was made in, for the source the title plays from (#6818), and as
+/// the last one anywhere. A new episode takes the title's, a new title from the same source takes the source's, and
+/// any other video the last one. Off belongs only to the title where it was picked, except the secondary
+/// subtitle's, which is forgotten everywhere (#7296).
 public struct SubtitleChoice: Equatable, Sendable, Codable {
     /// The title it was picked for (`Channel.skipScope`).
     public var scope: String
@@ -8,9 +13,17 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     public var language: String?
     public var format: String?
     public var rendition: String?
+    /// Forced, SDH or commentary (#6818); nil for a plain track and in older records.
+    public var kind: TrackKind?
 
-    public init(scope: String, name: String, language: String?, format: String? = nil, rendition: String? = nil) {
+    public init(scope: String, name: String, language: String?, format: String? = nil, rendition: String? = nil, kind: TrackKind? = nil) {
         self.scope = scope; self.name = name; self.language = language; self.format = format; self.rendition = rendition
+        self.kind = kind?.isEmpty == true ? nil : kind
+    }
+
+    init(scope: String, track: TrackLabel.Option) {
+        self.init(scope: scope, name: track.title ?? track.displayName, language: track.language, format: track.format,
+                  rendition: track.rendition, kind: track.kind)
     }
 
     /// Which of an episode's tracks is the picked one: the track with its name and language, else the first in its
@@ -24,7 +37,7 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     }
 
     public func match(_ tracks: [TrackLabel.Option], in other: String?) -> Int? {
-        let candidates = tracks.indices.filter { tracks[$0].language == language }
+        let candidates = TrackLanguage.candidates(language, among: tracks.map(\.language))
         if scope == other {
             let named = candidates.filter { (tracks[$0].title ?? tracks[$0].displayName) == name }
             let exact = named.filter { tracks[$0].format == format }
@@ -35,7 +48,8 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
             // A pre-upgrade record may have AVPlayer's display name instead of the rendition title.
             if let legacy = candidates.first(where: { tracks[$0].displayName == name }) { return legacy }
         }
-        return language == nil ? nil : candidates.first
+        // In its language, of the same kind where there is one: the plain subtitle, not the forced one listed first.
+        return language == nil ? nil : TrackLanguage.closest(candidates, kinds: tracks.map(\.kind), wanted: kind ?? [])
     }
 
     public enum Preference: Equatable, Codable, Sendable {
@@ -44,32 +58,62 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     }
 
     private static func titleKey(_ scope: String, key: String) -> String { key + ".title." + scope }
+    private static func sourceKey(_ source: String, key: String) -> String { key + ".source." + source }
 
-    /// For a new series the last language still applies. Off belongs only to the series where it was picked.
-    /// `key` is the slot's record: the main subtitle's, or the secondary's (`secondaryKey`), kept apart so
-    /// picking one never overwrites the other (#4168).
-    public static func preference(for scope: String?, key: String? = nil, in defaults: UserDefaults = .standard) -> Preference? {
+    /// The title's own pick, else the last one from its source (#6818), else the last language anywhere. Off belongs
+    /// only to the title where it was picked — except the secondary's: turning it off forgets the source's and the
+    /// last records too, so the next title does not turn it back on (#7296). `key` is the slot's record: the main
+    /// subtitle's, or the secondary's (`secondaryKey`), kept apart so picking one never overwrites the other (#4168).
+    public static func preference(for scope: String?, source: String? = nil, key: String? = nil,
+                                  in defaults: UserDefaults = .standard) -> Preference? {
         let key = key ?? Self.key
         if let scope, let data = defaults.data(forKey: titleKey(scope, key: key)),
            let local = try? JSONDecoder().decode(Preference.self, from: data) { return local }
+        if let source, !source.isEmpty, let data = defaults.data(forKey: sourceKey(source, key: key)),
+           let choice = try? JSONDecoder().decode(SubtitleChoice.self, from: data) { return .track(choice) }
         return saved(key: key, in: defaults).map(Preference.track)
     }
 
-    public static func remember(_ track: TrackLabel.Option?, for scope: String?, key: String? = nil,
+    public static func remember(_ track: TrackLabel.Option?, for scope: String?, source: String? = nil, key: String? = nil,
                                 in defaults: UserDefaults = .standard) {
         let key = key ?? Self.key
-        // Preserve the old single-slot record for its series before replacing the last language.
-        if let old = saved(key: key, in: defaults), !old.scope.isEmpty,
-           defaults.object(forKey: titleKey(old.scope, key: key)) == nil {
-            defaults.set(try? JSONEncoder().encode(Preference.track(old)), forKey: titleKey(old.scope, key: key))
-        }
-        let choice = track.map { SubtitleChoice(scope: scope ?? "", name: $0.title ?? $0.displayName, language: $0.language,
-                                                format: $0.format, rendition: $0.rendition) }
+        keepOldTitleRecord(key: key, in: defaults)
+        let choice = track.map { SubtitleChoice(scope: scope ?? "", track: $0) }
         if let scope {
             defaults.set(try? JSONEncoder().encode(choice.map(Preference.track) ?? .off),
                          forKey: titleKey(scope, key: key))
         }
-        if choice?.language != nil || scope == nil { save(choice, key: key, in: defaults) }
+        if let choice, choice.language != nil, let source, !source.isEmpty {
+            defaults.set(try? JSONEncoder().encode(choice), forKey: sourceKey(source, key: key))
+        }
+        // The secondary subtitle is off unless picked, so turning it off is the lasting choice: forget the
+        // source's and the last records, or the next title turns it back on (#7296). The main subtitle's Off
+        // stays with its title (#6818).
+        if choice == nil, key == secondaryKey {
+            if let source, !source.isEmpty { defaults.removeObject(forKey: sourceKey(source, key: key)) }
+            save(nil, key: key, in: defaults)
+        } else if choice?.language != nil || scope == nil { save(choice, key: key, in: defaults) }
+    }
+
+    /// A subtitle file picked in the player (#6818): its language becomes the source's and the last one, so the next
+    /// title picks the same language among its own tracks or files. The title's own record stays as it was: a file
+    /// shown over the title's tracks turned off must not turn one of them on in its next episode.
+    public static func rememberLanguage(of track: TrackLabel.Option, source: String?, key: String? = nil,
+                                        in defaults: UserDefaults = .standard) {
+        guard track.language?.isEmpty == false else { return }
+        let key = key ?? Self.key
+        keepOldTitleRecord(key: key, in: defaults)
+        let choice = SubtitleChoice(scope: "", track: track)
+        if let source, !source.isEmpty { defaults.set(try? JSONEncoder().encode(choice), forKey: sourceKey(source, key: key)) }
+        save(choice, key: key, in: defaults)
+    }
+
+    /// Preserve the old single-slot record for its series before replacing the last language.
+    private static func keepOldTitleRecord(key: String, in defaults: UserDefaults) {
+        if let old = saved(key: key, in: defaults), !old.scope.isEmpty,
+           defaults.object(forKey: titleKey(old.scope, key: key)) == nil {
+            defaults.set(try? JSONEncoder().encode(Preference.track(old)), forKey: titleKey(old.scope, key: key))
+        }
     }
 
     public static let key = "player.subtitleChoice"
@@ -85,5 +129,13 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
         let key = key ?? Self.key
         if let data = choice.flatMap({ try? JSONEncoder().encode($0) }) { defaults.set(data, forKey: key) }
         else { defaults.removeObject(forKey: key) }
+    }
+
+    /// The language the viewer last chose for subtitles here: the title's pick, the source's, or the last anywhere;
+    /// nil after Off or without one.
+    public static func language(for scope: String?, source: String?, in defaults: UserDefaults = .standard) -> (language: String, kind: TrackKind)? {
+        guard case .track(let choice)? = preference(for: scope, source: source, in: defaults), let language = choice.language,
+              !language.isEmpty else { return nil }
+        return (language, choice.kind ?? [])
     }
 }

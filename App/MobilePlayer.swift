@@ -46,6 +46,8 @@ struct MobilePlayerView: View {
     @State private var importsSubtitleFile = false
     @State private var asksSubtitleAddress = false
     @State private var searchesSubtitles = false
+    /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
+    @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
     @State private var nowPlaying = VideoNowPlaying()
     /// Save Frame in the options (#1342).
@@ -78,6 +80,9 @@ struct MobilePlayerView: View {
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
+    /// Subtitle & Sound Sync (`SyncPanel`): over the picture at the top in full screen, a sheet under a watch page's player.
+    @State private var showsSync = false
+    @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
@@ -88,6 +93,8 @@ struct MobilePlayerView: View {
         guard var content = waiting else { return nil }
         let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
         content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        // A stall's words keep off the controls' bottom rows while they show (`PlaybackWaitContent.controlsTop`).
+        if chromeVisible && !locked && showsTransport && topRowBottom > 0 { content.controlsTop = topRowBottom }
         return content
     }
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
@@ -103,7 +110,8 @@ struct MobilePlayerView: View {
         var qualities: Bool
         var audioChoices: Bool
         var trackAudio: Bool
-        var subtitleDelay: Bool
+        var sync: Bool
+        var syncSubtitles: Bool
         var speed: Bool
         var skips: Bool
     }
@@ -113,7 +121,8 @@ struct MobilePlayerView: View {
             qualities: PlayerQualityItems.offered(channel, session),
             audioChoices: session.audioChoices.count > 1,
             trackAudio: hasTrackAudio,
-            subtitleDelay: session.externalSubtitles.selected == nil && hasOwnSubtitles,
+            sync: SyncPanel.offered(session),
+            syncSubtitles: !session.isLive && session.syncSubtitles != .none,
             speed: !session.isLive && !session.hasTimeline,
             skips: session.canSkip && !session.isLive)
         frozenFontSize = session.catalogDanmaku.fontSize
@@ -153,8 +162,11 @@ struct MobilePlayerView: View {
     @State private var scrubbingBar = false
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
+    /// Where the full-screen top row ends, from the top of the screen (the wait's words go under it).
+    @State private var topRowBottom: CGFloat = 0
     /// Double taps on a side skip (YouTube); the run's total shows on that side for a moment.
     @State private var taps = PictureTaps()
     @State private var skipped: (forward: Bool, total: Double)?
@@ -185,10 +197,12 @@ struct MobilePlayerView: View {
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -244,13 +258,14 @@ struct MobilePlayerView: View {
                 }
                 // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
                 // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
-                // carries on, and a video the viewer had already paused stays paused on return.
+                // carries on, and a video the viewer had already paused stays paused on return. Through
+                // `pausePlayback`, so the mpv engine pauses too, not only AVPlayer.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
                               !session.player.isExternalPlaybackActive, !session.paused else { return }
                         pausedWhenLeft = true
-                        session.player.pause()
+                        session.pausePlayback()
                     } else if phase == .active, pausedWhenLeft {
                         pausedWhenLeft = false
                         if session.paused { session.togglePlayback() }
@@ -259,7 +274,7 @@ struct MobilePlayerView: View {
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
             // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
             if let mpv = session.mpv {
-                MPVSurface(playback: mpv)
+                MPVSurface(playback: mpv, gravity: picture.gravity)
                     .pictureFrame(picture)
                     .pictureZoom(zoom).playerBleed(!inline)
                     .allowsHitTesting(false)
@@ -282,6 +297,9 @@ struct MobilePlayerView: View {
             SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: presentation.stretchesToScreen,
                             keepsFitSize: true, zoom: zoom, aspectRatio: pictureAspect.ratio)
                 .playerBleed(!inline)
+            if pip.supported {
+                PictureInPictureFeedChoice(session: session, pip: pip, showsDanmaku: showsDanmaku)
+            }
             // The artwork, and the video coming in through its dots (PlaybackWaitLayer).
             if inline {
                 // On a watch page: the cover across the player, blurred, as before it started; the full-screen
@@ -352,6 +370,22 @@ struct MobilePlayerView: View {
                     .padding(.top, inline ? 0 : topRowHeight + 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
+            } else if !pip.active && playingOn == nil {
+                // The drive gave its transcoded copy, not the file: said once, as it starts. Not over the info panel,
+                // which has the same line.
+                DriveCopyNotice(session: session, top: inline ? 8 : topRowHeight + 12)
+                    .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+            }
+            // The network speed line (#2261): the top corner across from the info panel, under the top row while the
+            // controls show, and up in the corner while they don't, so it stays while the picture plays.
+            if showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
+                PlaybackSpeedReadout(session: session)
+                    .padding(inline ? 8 : 16)
+                    // Under the time and battery when Always Show keeps them in that corner.
+                    .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
+                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
@@ -361,19 +395,36 @@ struct MobilePlayerView: View {
                 .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
             if !inline { lockButton }
             if !inline && showsSaveFrameButton { saveFrameButton }
+            // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
+            Group {
+                if showsSync && !inline {
+                    SyncPanel(session: session, start: syncStart) { showsSync = false }
+                        .syncPanelPlacement(top: chromeVisible && !locked ? topRowHeight + 8 : 10)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.3), value: showsSync)
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
         .playerControlsStyle())
         // In with a fade; out at once, so the first frame replaces the wait with no pause or crossfade.
         .animation(waiting == nil ? nil : .easeInOut(duration: 0.7), value: waiting == nil)
         .animation(waiting?.starting == true ? .easeInOut(duration: 0.4) : nil, value: waiting?.starting)
+        // A player of its own screen turns once, when its picture's size is known: a download to its picture's shape, as
+        // before, and with Settings' Full Screen Orientation on Landscape or Portrait (#6813) any video that way.
+        // Portrait Playback for Offline Downloads has turned a download upright already; the rotate button, once
+        // pressed, decides for the rest of the player.
         .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
-            guard !decidedCacheOrientation, layout == .screen, channel.url.scheme == DownloadLibrary.scheme,
+            let orientation = FullScreenOrientation.current()
+            let download = channel.url.scheme == DownloadLibrary.scheme
+            guard !decidedCacheOrientation, layout == .screen, download || orientation != .automatic,
                   !DownloadPortraitPlayback.startsPortrait(for: channel.url),
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact,
                   size.width > 0, size.height > 0 else { return }
             decidedCacheOrientation = true
-            if size.width != size.height { PlayerOrientation.set(landscape: size.width > size.height) }
+            if let landscape = orientation.screenPlayerLandscape(pictureSize: size, download: download) {
+                PlayerOrientation.set(landscape: landscape)
+            }
         }
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
@@ -463,6 +514,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { showsGuide = true }
         }
+        // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
+        .task {
+            let delay = SyncPanel.qaOpenAfter
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
+        }
         // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
         .task {
             let delay = UserDefaults.standard.double(forKey: "qaPlayerSkip")
@@ -480,6 +538,15 @@ struct MobilePlayerView: View {
         }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).playerSheet().environment(store) }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
+        // A watch page's player is too small to hold the panel: it sits in a sheet under the picture instead.
+        .sheet(isPresented: Binding(get: { showsSync && inline }, set: { if !$0 { showsSync = false } })) {
+            SyncPanel(session: session, start: syncStart) { showsSync = false }
+                .padding(12)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled)
+                .presentationBackground(.clear)
+        }
+        .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
         .onChange(of: presentationOpen) { _, open in hold(open) }
     }
@@ -489,7 +556,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip
+            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).
@@ -498,7 +565,7 @@ struct MobilePlayerView: View {
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
         showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
-            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles
+            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil
     }
 
     private func keyboardAction(_ action: PlaybackKeyboard.Action) {
@@ -1224,6 +1291,7 @@ struct MobilePlayerView: View {
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topRowBottom = $0 }
     }
 
     /// Which picture shortcuts fit beside Back in upright full screen without overflowing the top row.
@@ -1241,7 +1309,8 @@ struct MobilePlayerView: View {
             && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { base += 1 }
         if session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) { base += 1 }
         let sizeExtra = showsPictureSizeButton ? 1 : 0
-        if base + sizeExtra + 1 <= maxButtons { return .both }
+        let aspectExtra = showsPictureAspectButton ? 1 : 0
+        if base + sizeExtra + aspectExtra <= maxButtons { return .both }
         if base + sizeExtra <= maxButtons { return .size }
         return .none
     }
@@ -1315,7 +1384,7 @@ struct MobilePlayerView: View {
             }
             // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
             // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if session.isLive {
+            if session.isLive && showsFavoriteButton {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)
@@ -1330,7 +1399,7 @@ struct MobilePlayerView: View {
                     Image(systemName: pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
                 }
                 .chromeButton()
-                .disabled(!pip.possible && !pip.active)
+                .disabled(!pip.canStart)
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
@@ -1347,7 +1416,7 @@ struct MobilePlayerView: View {
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
                 }
-                if shortcuts == .both {
+                if shortcuts == .both && showsPictureAspectButton {
                     Menu {
                         pictureAspectPicker
                     } label: {
@@ -1463,6 +1532,13 @@ struct MobilePlayerView: View {
                 }
                 .accessibilityIdentifier("player.qualityOptions")
             }
+            // A Quark or UC file playing as the drive's compressed copy: its TV sign-in plays the original.
+            if session.playsDriveCopy, let drive = DriveTVSignIn.offered(for: channel) {
+                Section(L10n.text("Playing a compressed copy")) {
+                    Button { tvSignIn = drive } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
+                        .accessibilityIdentifier("player.tvSignIn")
+                }
+            }
             if pictureSwitches {
                 Section(L10n.text("Picture")) {
                     if VideoEnhancement.canSmooth { Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), systemImage: "film.stack") } }
@@ -1512,8 +1588,9 @@ struct MobilePlayerView: View {
             // While their own button is off (#3650), the subtitles are here as before.
             if !showsSubtitlesButton {
                 Menu { subtitleItems } label: { Label(L10n.text("Subtitles"), menuIcon: "captions.bubble") }
-                if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
             }
+            // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
+            if menuFreeze?.sync ?? SyncPanel.offered(session) { PlayerSyncButton { openSync(nil) } }
             // With a seek bar the speed has its own button beside it (`speedButton`).
             if !session.isLive { PlayerEngineMenu(session: session) }
             if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
@@ -1551,6 +1628,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.saveFrame")
             Group {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }
+                Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
@@ -1579,15 +1657,14 @@ struct MobilePlayerView: View {
                             asksAddress: $asksSubtitleAddress, searches: $searchesSubtitles, showsSettings: $showsSubtitleSettings)
     }
 
-    /// The delay applies to the item's own subtitles; a file's has its own (#599).
-    private var subtitleDelayOffered: Bool {
-        menuFreeze?.subtitleDelay ?? (session.externalSubtitles.selected == nil && hasOwnSubtitles)
+    /// Subtitles showing that the Sync panel can move: a file, or the video's own (#599, #6030).
+    private var syncSubtitlesOffered: Bool {
+        menuFreeze?.syncSubtitles ?? (!session.isLive && session.syncSubtitles != .none)
     }
 
-    /// The file has subtitles of its own: AVPlayer's legible options, or mpv's tracks.
-    private var hasOwnSubtitles: Bool {
-        if let mpv = session.mpv { return !mpv.subtitleTracks.isEmpty }
-        return !(tracks.legible?.options.isEmpty ?? true)
+    private func openSync(_ kind: SyncKind?) {
+        syncStart = kind
+        showsSync = true
     }
 
     /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
@@ -1604,7 +1681,7 @@ struct MobilePlayerView: View {
         return Menu {
             Group {
                 subtitleItems
-                if subtitleDelayOffered { PlayerSubtitleDelayMenu(session: session) }
+                if syncSubtitlesOffered { PlayerSyncButton { openSync(.subtitles) } }
             }
             .onAppear { freezeMenus() }
             .onDisappear { menuFreeze = nil }
@@ -1859,6 +1936,32 @@ private struct PlayerDanmakuLayer: View {
     }
 }
 
+/// Chooses what Picture in Picture shows (`PictureInPictureSource`). In a view of its own, as the comments are read here
+/// too: a live room's chat runs only this small body again, not the player's.
+private struct PictureInPictureFeedChoice: View {
+    let session: PlaybackSession
+    let pip: PictureInPicture
+    let showsDanmaku: Bool
+
+    private struct Choice: Equatable {
+        let source: PictureInPictureSource
+        let mpv: ObjectIdentifier?
+        let showsDanmaku: Bool
+    }
+
+    var body: some View {
+        let source = PictureInPictureSource.choose(mpv: session.mpv != nil,
+                                                   appSubtitles: session.subtitles.needsClock || session.secondarySubtitles.needsClock,
+                                                   danmaku: showsDanmaku && !session.danmaku.isEmpty)
+        Color.clear.frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: Choice(source: source, mpv: session.mpv.map(ObjectIdentifier.init), showsDanmaku: showsDanmaku), initial: true) { _, choice in
+                pip.show(choice.source, session: session, showsDanmaku: choice.showsDanmaku)
+            }
+    }
+}
+
 /// Danmaku List, off while there are no comments: whether there are any is read here rather than in the player's body,
 /// and not at all while the menu is open, when the value frozen as it opened stands (`PlayerMenuFreeze`).
 private struct PlayerDanmakuListButton: View {
@@ -1895,35 +1998,20 @@ private struct PlayerSubtitleItems: View {
                                  searchOnline: { slot = .secondary; searches = true })
         }
         Divider()
-        Button(L10n.text("Subtitle Settings")) { showsSettings = true }
-            .accessibilityIdentifier("player.subtitleSettings")
+        // Size, place and opacity on the playing video (#6578); More… opens the whole editor, as Subtitle Settings did.
+        PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
+            showsSettings = true
+        }
         if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
     }
 }
 
-/// A subtitle track that runs ahead of its picture (#599): each step holds it back a tenth of a second.
-/// Stepping usually takes several taps, so the menu stays open (#6243), as the options switches do.
-private struct PlayerSubtitleDelayMenu: View {
-    let session: PlaybackSession
-
+/// Opens Subtitle & Sound Sync (`SyncPanel`, #6030, #6819, #6620), which took the place of the Subtitle Delay steps.
+private struct PlayerSyncButton: View {
+    let action: () -> Void
     var body: some View {
-        Menu {
-            Text(SubtitleDelay.title(session.subtitles.delay))
-            Button(String(format: "%+.1f s", -SubtitleDelay.step)) {
-                SubtitleDelay.save(session.subtitles.delay - SubtitleDelay.step)
-            }
-            .disabled(session.subtitles.delay <= SubtitleDelay.range.lowerBound)
-            .menuActionDismissBehavior(.disabled)
-            Button(String(format: "%+.1f s", SubtitleDelay.step)) {
-                SubtitleDelay.save(session.subtitles.delay + SubtitleDelay.step)
-            }
-            .disabled(session.subtitles.delay >= SubtitleDelay.range.upperBound)
-            .menuActionDismissBehavior(.disabled)
-            if session.subtitles.delay != 0 {
-                Button(L10n.text("Reset")) { SubtitleDelay.save(0) }
-                    .menuActionDismissBehavior(.disabled)
-            }
-        } label: { Label(L10n.text("Subtitle Delay"), menuIcon: "clock.arrow.2.circlepath") }
+        Button(action: action) { Label(L10n.text("Subtitle & Sound Sync"), menuIcon: "arrow.left.and.right") }
+            .accessibilityIdentifier("player.sync.open")
     }
 }
 
@@ -1940,7 +2028,7 @@ struct WatchCoverBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: poster, headers: headers)
+            PosterImage(url: poster, headers: headers, symbol: nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 .blur(radius: 24).scaleEffect(1.2)
                 .overlay(Color.black.opacity(0.35))
@@ -2636,6 +2724,22 @@ private struct PictureGestures: UIViewRepresentable {
 final class PlayerLayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    /// The picture Picture in Picture shows with the app's subtitles and danmaku drawn in (`OverlayPictureInPictureFeed`).
+    /// A window's source must be in the window: it lies over the player's picture, empty and clear until the window opens.
+    var overlayLayer: CALayer? {
+        didSet {
+            guard overlayLayer !== oldValue else { return }
+            oldValue?.removeFromSuperlayer()
+            if let overlayLayer { layer.addSublayer(overlayLayer); setNeedsLayout() }
+        }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let overlayLayer, overlayLayer.frame != bounds else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        overlayLayer.frame = bounds
+        CATransaction.commit()
+    }
 }
 
 /// The picture in an AVPlayerLayer, which Picture in Picture takes over while it runs. A player screen opened again
@@ -2926,6 +3030,16 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     var active: Bool { state.active }
     /// The window is up over the app (started from the player's button): the player screen can go while it floats.
     var floating: Bool { state.floating }
+    /// Whether the manual button can open the window. AVKit reports a sample-buffer source as impossible until its
+    /// first frame has been drawn, but that frame is drawn only once a start is asked for (#7338, #7368): let the tap
+    /// ask for it instead of leaving an enabled-looking button dead while danmaku is on.
+    var canStart: Bool {
+        guard let controller else { return false }
+        if controller.isPictureInPictureActive { return true }
+        if possible { return true }
+        guard let feed = feed as? OverlayPictureInPictureFeed, feed.session?.player.currentItem != nil else { return false }
+        return true
+    }
     /// The view of the layer the window shows, kept for a player screen opened again while it floats.
     private(set) var layerView: PlayerLayerUIView? {
         get { avKit.layerView }
@@ -2939,7 +3053,22 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         get { avKit.observation }
         set { avKit.observation = newValue }
     }
+    /// What the window shows now instead of the player's layer (`PictureInPictureSource`): mpv's picture, or AVPlayer's
+    /// with the app's subtitles and danmaku. Nil: the layer.
+    private var feed: PictureInPictureFeed? {
+        get { avKit.feed }
+        set { avKit.feed = newValue }
+    }
+    /// The source asked for last (`show`). The window's source can't change while it is up, so it waits for it to close.
+    private var wanted: PictureInPictureFeed? {
+        get { avKit.wanted }
+        set { avKit.wanted = newValue }
+    }
     @ObservationIgnored private let avKit = AVKitParts()
+    /// The last refusal to open the window, logged once (`failedToStartPictureInPictureWithError`).
+    @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
+    /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
+    @ObservationIgnored private var primed = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
         didSet {
@@ -2956,6 +3085,28 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // The setting is read once more as the app is about to leave (#3554): however a stale flag got
         // here, a start decision must not float the window over another app with Picture in Picture off.
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(leaving), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    /// A window that opens on its own as the app goes opens at once, and fails on a layer with no picture yet
+    /// (PGPegasusErrorDomain -1003, #7127): the layer with the subtitles and danmaku drawn in starts its frames now.
+    @objc nonisolated private func leaving() {
+        MainActor.assumeIsolated {
+            guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
+                  let feed, !feed.hasPicture else { return }
+            primed = true
+            feed.willStart()
+        }
+    }
+
+    /// Back without a window (Control Center, a notification, the app switcher): the frames started for it stop.
+    @objc nonisolated private func back() {
+        MainActor.assumeIsolated {
+            guard primed else { return }
+            primed = false
+            if controller?.isPictureInPictureActive != true { feed?.didStop() }
+        }
     }
 
     deinit {
@@ -2965,7 +3116,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // its controller and observation, and doing that off the main thread aborts the app. Hand them to the
         // main thread to let go of there.
         let avKit = self.avKit
-        guard !Thread.isMainThread, avKit.controller != nil || avKit.layerView != nil else { return }
+        guard !Thread.isMainThread, avKit.controller != nil || avKit.layerView != nil || avKit.wanted != nil else { return }
         DispatchQueue.main.async { withExtendedLifetime(avKit) {} }
     }
 
@@ -2998,15 +3149,12 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard PictureInPicturePreference.isOn() || controller?.isPictureInPictureActive == true else { return applyPreference() }
         if let controller {
             // A new layer for the same player: Picture in Picture follows the one on screen.
-            if controller.contentSource?.playerLayer !== layer, !controller.isPictureInPictureActive {
-                controller.contentSource = .init(playerLayer: layer)
-                // A new content source: state the setting again, so the layer now shown starts only
-                // as it is allowed to (#3554).
-                controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
-            }
+            if !controller.isPictureInPictureActive { install() }
             return
         }
-        let controller = AVPictureInPictureController(contentSource: .init(playerLayer: layer))
+        view.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
+        let controller = AVPictureInPictureController(contentSource: wanted?.contentSource ?? .init(playerLayer: layer))
+        use(wanted)
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
         // Settings turned Picture in Picture off (#1731) or chose Background Sound (#2968). Read live, not from a flag an
@@ -3019,12 +3167,98 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         self.controller = controller
     }
 
+    /// What the window shows from its next start (`PictureInPictureSource`): the player's layer, mpv's picture, or
+    /// AVPlayer's with the app's subtitles and danmaku drawn in. A window already up keeps its source until it closes.
+    func show(_ source: PictureInPictureSource, session: PlaybackSession, showsDanmaku: Bool) {
+        switch source {
+        case .player:
+            wanted = nil
+        case .mpv:
+            guard let mpv = session.mpv else { wanted = nil; break }
+            // AetherEngine plays in the same slot, with a picture of its own (`AetherPictureInPictureFeed`).
+            if mpv.engine == .aether {
+                if (wanted as? AetherPictureInPictureFeed)?.playback !== mpv { wanted = AetherPictureInPictureFeed(session: session, playback: mpv) }
+            } else if (wanted as? MPVPictureInPictureFeed)?.playback !== mpv {
+                wanted = MPVPictureInPictureFeed(session: session, playback: mpv)
+            }
+        case .overlays:
+            if let same = wanted as? OverlayPictureInPictureFeed, same.session === session {
+                same.showsDanmaku = showsDanmaku
+            } else {
+                let made = OverlayPictureInPictureFeed(session: session)
+                made.showsDanmaku = showsDanmaku
+                wanted = made
+            }
+        }
+        install()
+    }
+
+    /// Points the window at `wanted`, or at the player's layer, while it is down.
+    private func install() {
+        guard let controller, !controller.isPictureInPictureActive else { return }
+        let current = controller.contentSource
+        if let wanted {
+            guard !wanted.shows(current) else { return use(wanted) }
+            layerView?.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
+            if let content = wanted.contentSource {
+                controller.contentSource = content
+            } else if let layer = layerView?.playerLayer, current?.playerLayer !== layer {
+                // No picture yet (AetherEngine still loading): the player's layer until it has one (`onSourceChange`).
+                controller.contentSource = .init(playerLayer: layer)
+            }
+        } else {
+            layerView?.overlayLayer = nil
+            guard let layer = layerView?.playerLayer, current?.playerLayer !== layer else { return use(nil) }
+            controller.contentSource = .init(playerLayer: layer)
+        }
+        // A new content source: state the setting again, so the picture now shown starts only as it is allowed to (#3554).
+        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
+        use(wanted)
+    }
+
+    private func use(_ next: PictureInPictureFeed?) {
+        guard next !== feed else { return }
+        feed?.onPlaybackChange = nil
+        feed?.onSourceChange = nil
+        feed = next
+        next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
+        next?.onSourceChange = { [weak self] in self?.install() }
+    }
+
     func toggle() {
         guard let controller else { return }
         if controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
-        } else {
-            state.beginManualStart()
+            return
+        }
+        state.beginManualStart()
+        guard let feed else {
+            // The player's layer already carries AVKit's picture: no frame to prime.
+            controller.startPictureInPicture()
+            return
+        }
+        // Frames with the subtitles and danmaku drawn in are on their way before the window asks for its first.
+        feed.willStart()
+        // A window can't open on a source with no picture yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
+        // #7127). The overlay feed draws its first frame after `willStart`, and the controller flips
+        // `isPictureInPicturePossible` once that frame is in the layer. Wait for both, or the tap dies (#7338, #7368).
+        Task { [weak self] in
+            for _ in 0..<20 where !feed.hasPicture || !controller.isPictureInPicturePossible {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            guard let self else { return }
+            guard self.feed === feed else {
+                // The source changed while waiting: this feed is no longer used, give its priming back.
+                feed.didStop()
+                return
+            }
+            guard !controller.isPictureInPictureActive else { return }
+            guard feed.hasPicture, controller.isPictureInPicturePossible else {
+                // Nothing opened: undo the priming so a later start doesn't keep its background policy or queue.
+                feed.didStop()
+                self.state.didFailToStart()
+                return
+            }
             controller.startPictureInPicture()
         }
     }
@@ -3042,7 +3276,11 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     }
 
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor [weak self] in self?.state.willStart() }
+        Task { @MainActor [weak self] in
+            self?.state.willStart()
+            // The picture the window opens on starts coming now (mpv's clock, or frames with the subtitles drawn in).
+            self?.feed?.willStart()
+        }
     }
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
@@ -3059,6 +3297,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         Task { @MainActor [weak self] in
             guard let self else { return }
             state.didStop()
+            feed?.didStop()
+            // A source asked for while the window was up takes over now.
+            install()
             Diagnostics.shared.record(.info, "player", "Picture in Picture stopped")
             FloatingPlayback.shared.stopped(self)
         }
@@ -3076,6 +3317,11 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         let detail = Diagnostics.describe(error)
         Task { @MainActor [weak self] in
             self?.state.didFailToStart()
+            self?.feed?.didStop()
+            self?.install()
+            // Once per failure, not once per tap on the button: the same refusal again within a minute says nothing new.
+            guard let self, self.lastFailure?.detail != detail || Date().timeIntervalSince(self.lastFailure?.at ?? .distantPast) > 60 else { return }
+            self.lastFailure = (detail, Date())
             Diagnostics.shared.record(.warning, "player", "Picture in Picture failed: \(detail)")
         }
     }
@@ -3085,6 +3331,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
 /// them to the main thread when the last reference to their owner goes elsewhere.
 private final class AVKitParts: @unchecked Sendable {
     var layerView: PlayerLayerUIView?
+    var feed: PictureInPictureFeed?
+    var wanted: PictureInPictureFeed?
     var controller: AVPictureInPictureController?
     var observation: NSKeyValueObservation?
 }

@@ -8,9 +8,10 @@ extension View {
     /// Hosts the device's subtitle translation (`OnDeviceSubtitleTranslator`) while the player is up: Apple's
     /// Translation only translates inside a view, and it asks there to download a language the first time. Nothing
     /// runs until a translated subtitle is chosen.
-    @ViewBuilder func subtitleTranslation() -> some View {
+    /// `active` false holds no session: a video page hosts one only while its title and synopsis are translated.
+    @ViewBuilder func subtitleTranslation(active: Bool = true) -> some View {
         #if canImport(Translation) && !os(tvOS)
-        if #available(iOS 18.0, macOS 15.0, *) { modifier(SubtitleTranslationHost()) } else { self }
+        if #available(iOS 18.0, macOS 15.0, *) { modifier(SubtitleTranslationHost(active: active)) } else { self }
         #else
         self
         #endif
@@ -184,9 +185,109 @@ struct OnDeviceSubtitleTranslator: SubtitleTranslating {
 
 @available(iOS 18.0, macOS 15.0, *)
 private struct SubtitleTranslationHost: ViewModifier {
+    let active: Bool
     @State private var queue = SubtitleTranslationQueue.shared
     func body(content: Content) -> some View {
-        content.translationTask(queue.configuration) { @Sendable [queue] session in await queue.serve(session) }
+        content.translationTask(active ? queue.configuration : nil) { @Sendable [queue] session in await queue.serve(session) }
     }
 }
 #endif
+
+/// A video page's title and synopsis in the app's language, on request (#6673): Translate under the synopsis. The
+/// device translates them, as it translates subtitles (`LiveSubtitleTranslator`), and they are kept with its
+/// subtitle lines (`SubtitleTranslationMemory`), so the page opened again shows them at once and asks nothing.
+/// Offered only where the device translates (iPhone and iPad from iOS 18, Mac from macOS 15; not Apple TV), and only
+/// for words in another language than the app's.
+@MainActor @Observable final class DetailTranslation {
+    enum Phase: Equatable { case original, translating, translated, failed(String) }
+    private(set) var phase: Phase = .original
+    /// What the page shows instead of each original, once translated.
+    private var translations: [String: String] = [:]
+    @ObservationIgnored private var originals: [String] = []
+    @ObservationIgnored private var translator: LiveSubtitleTranslator?
+    /// The last words `offers` read, and what it found: the page asks while it draws.
+    @ObservationIgnored private var offered: (texts: [String], offers: Bool)?
+
+    /// Whether Translate is offered for these words: the device translates, and they aren't in the app's language.
+    func offers(_ texts: [String]) -> Bool {
+        if let offered, offered.texts == texts { return offered.offers }
+        var offers = false
+        if SubtitleTranslation.translator != nil, let language = SubtitleAITranslation.language(ofTexts: texts) {
+            offers = language.languageCode != Locale.Language(identifier: AssistantSubtitles.target).languageCode
+        }
+        offered = (texts, offers)
+        return offers
+    }
+
+    /// The translation the page shows instead of `original`, while Translate is on.
+    func text(for original: String) -> String? { phase == .original ? nil : translations[original] }
+    /// The device's translation session is wanted (`subtitleTranslation(active:)`).
+    var needsSession: Bool { phase == .translating }
+
+    func translate(_ texts: [String]) {
+        guard let device = SubtitleTranslation.translator else { return }
+        let cues = SubtitleAITranslation.cues(texts)
+        guard !cues.isEmpty else { return }
+        translator?.stop()
+        originals = cues.map(\.text)
+        translations = [:]
+        SubtitleTranslationSetup.askAgain()
+        let translator = LiveSubtitleTranslator(target: AssistantSubtitles.target, title: nil, cues: { _, _ in cues }, device: device)
+        translator.linesChanged = { [weak self] in self?.update() }
+        translator.stateChanged = { [weak self] in self?.update() }
+        self.translator = translator
+        phase = .translating
+        Diagnostics.shared.record(.info, "translate", "page texts=\(cues.count) target=\(translator.target)")
+        translator.advance(to: 0)
+        update()
+    }
+
+    func showOriginal() {
+        translator?.stop()
+        translator = nil
+        phase = .original
+    }
+
+    private func update() {
+        guard let translator else { return }
+        for (original, line) in zip(originals, translator.lines(originals)) where line != original { translations[original] = line }
+        switch translator.state {
+        case .translating: phase = .translating
+        case .failed(let message): phase = .failed(message)
+        case .ready, .sameLanguage: phase = translations.isEmpty ? .original : .translated
+        }
+    }
+}
+
+/// Translate (or Show Original) under a video page's synopsis (#6673), with what the translation is doing.
+struct DetailTranslateButton: View {
+    let translation: DetailTranslation
+    /// The title and synopsis as the source gave them.
+    let texts: [String]
+    var body: some View {
+        #if !os(tvOS)
+        if translation.phase != .original || translation.offers(texts) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Button(L10n.text(translation.phase == .original ? "Translate" : "Show Original")) {
+                        if translation.phase == .original { translation.translate(texts) } else { translation.showOriginal() }
+                    }
+                    .buttonStyle(.plain).font(.subheadline.weight(.semibold))
+                    #if os(iOS)
+                    .frame(minHeight: 44, alignment: .leading)
+                    #endif
+                    .accessibilityIdentifier("detail.translate")
+                    if translation.phase == .translating { ProgressView().controlSize(.small) }
+                }
+                if case .failed(let message) = translation.phase {
+                    Text(message).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            #if DEBUG
+            // `-qaTranslatePage 1`: Translate tapped once the page offers it, for its QA.
+            .task { if UserDefaults.standard.bool(forKey: "qaTranslatePage"), translation.phase == .original { translation.translate(texts) } }
+            #endif
+        }
+        #endif
+    }
+}

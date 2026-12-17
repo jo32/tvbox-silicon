@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '../args.mjs';
 import { DEFAULT_KEY, PUBLIC_KEYS, header, languageOf, seal } from '../private-script.mjs';
-import { parseConfig, sniffRuntime } from '../subscription.mjs';
+import { normalizeSites, parseConfig, sniffRuntime } from '../subscription.mjs';
 import { download } from '../download.mjs';
 import { redact, toURL } from '../fetch.mjs';
+import { rebaseSubscription } from '../rebase.mjs';
 import { bold, dim, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia encrypt <file.py|file.js>... [-o <out>] [--key ${DEFAULT_KEY}] [--check]
@@ -25,7 +26,7 @@ Point the source's "api" at the new file; nothing else in the subscription chang
   --check               show what private scripts hold (language, key) without encrypting
 
 With --subscription, local .py/.js files are sealed beside the output subscription (or in --out-dir), and remote
-script addresses are downloaded and sealed there too; native, JAR, CatPaw and already-private sources are left out.
+script addresses are downloaded and sealed there too; native, JAR (including bare csp_ class names), CatPaw, Venera and already-private sources are left out.
 Upload the encrypted files with the new subscription; keep the plain sources, since a private script can't be opened
 again. Test the plain files first (yingxia run, yingxia check): the CLI can't run private scripts.
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
@@ -76,9 +77,15 @@ function sourceOf(site, origin) {
     if (!api || /\.yx(py|js)(\?|$)/i.test(api)) return null;
     let reference = api;
     if (/^py_/i.test(api) && typeof site.ext === 'string' && site.ext.trim()) reference = site.ext.trim();
-    let url;
-    try { url = toURL(reference, origin); } catch { return null; }
-    const name = decodeURIComponent(url.pathname);
+    // A bare class name (`csp_X`, no path and no suffix) names a class inside a JAR, not a script file:
+    // resolving it as a file beside the subscription crashes the whole run with ENOENT. Leave it as it is.
+    // (`py_` above is the one bare name that does name a script, through `ext`.)
+    else if (/^[A-Za-z_$][\w$]*$/.test(api)) return null;
+    let url, name;
+    // A malformed percent escape (e.g. `%ZZ`) survives toURL in the pathname but makes
+    // decodeURIComponent throw. Treat it like an unresolvable address and skip the source:
+    // one bad address must not abort encrypting the rest of the subscription.
+    try { url = toURL(reference, origin); name = decodeURIComponent(url.pathname); } catch { return null; }
     if (/\.(jar|yxpy|yxjs)(\?|$)/i.test(name)) return null;
     return { url, language: languageOf(name), legacyPython: /^py_/i.test(api) };
 }
@@ -99,19 +106,26 @@ async function encryptSubscription(options, keyId) {
     if (!fs.existsSync(input)) throw new Error(`no such subscription: ${options.subscription}`);
     const config = parseConfig(fs.readFileSync(input, 'utf8'));
     if (!Array.isArray(config.sites)) throw new Error('the subscription has no "sites" list');
+    config.sites = normalizeSites(config.sites);
     const output = options.output ? path.resolve(options.output)
         : path.join(path.dirname(input), path.basename(input, path.extname(input)) + '.private.json');
     if (output === input) throw new Error('the output would replace the subscription');
     const directory = options['out-dir'] ? path.resolve(options['out-dir']) : path.dirname(output);
     fs.mkdirSync(directory, { recursive: true });
 
-    const origin = toURL(input), used = new Set(), changed = [], skipped = [];
+    const origin = toURL(input), used = new Set(), changed = [], skipped = [], sealed = new Map();
     for (const site of config.sites) {
         const source = sourceOf(site, origin);
         if (!source) continue;
         const data = source.url.protocol === 'file:'
             ? fs.readFileSync(fileURLToPath(source.url))
             : await download(source.url);
+        // A Venera comic source and a CatPaw bundle both look like a JavaScript spider by address, but neither
+        // is one: the docs promise they are left unchanged, so the text decides before anything is sealed.
+        if (sniffRuntime(data) === 'comic' || data.includes('catServerFactory')) {
+            skipped.push(String(site.key ?? site.name ?? '?'));
+            continue;
+        }
         let language = source.language;
         if (!language) {
             // An address with no file suffix can still be a spider; let the source text decide (#4703's sniffing).
@@ -128,10 +142,13 @@ async function encryptSubscription(options, keyId) {
         // Relative to the new subscription, where the app resolves "./" from; --out-dir may be another folder.
         const relative = path.relative(path.dirname(output), path.join(directory, target)).split(path.sep)
             .map(part => part === '..' ? part : encodeURIComponent(part)).join('/');
-        site.api = relative.startsWith('../') ? relative : './' + relative;
+        sealed.set(site, relative.startsWith('../') ? relative : './' + relative);
         if (source.legacyPython) delete site.ext;
     }
     if (!changed.length) throw new Error('no Python or JavaScript sources found in the subscription');
+    // The addresses left as they were (JAR files, rules in `ext`, other sources) must work from the copy's folder too.
+    rebaseSubscription(config, origin, path.dirname(output));
+    for (const [site, api] of sealed) site.api = api;
     fs.writeFileSync(output, JSON.stringify(config, null, 2) + '\n');
     out(bold(output) + dim(` · ${changed.length} private ${changed.length === 1 ? 'script' : 'scripts'} · key ${keyId}`));
     for (const item of changed) out(`  ${item.key}: ${dim(item.from)} → ${item.to}`);

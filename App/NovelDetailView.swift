@@ -9,6 +9,24 @@ struct NovelReading: Identifiable {
     /// How far into that chapter, 0–1.
     var position: Double
     var id: String { book.id }
+
+    /// Where a book opens: where reading stopped, else its first chapter that isn't a volume's heading. The shelf stores
+    /// where reading stopped, but the contents are refreshed on every open: a source that renumbers or drops chapters
+    /// can leave that index outside the new list, which used to drop the reader back at chapter 1 (#4672), or on another
+    /// chapter. When the saved index no longer holds the saved chapter, it is found again by its title (else the
+    /// nearest chapter to the saved number).
+    static func start(_ entry: NovelLibrary.ShelfBook?, in chapters: [NovelChapter]) -> (chapter: Int, position: Double) {
+        if let entry, entry.started {
+            var index = entry.chapterIndex
+            let moved = !chapters.indices.contains(index)
+                || (!entry.chapterTitle.isEmpty && NovelChapterMatch.key(chapters[index].title) != NovelChapterMatch.key(entry.chapterTitle))
+            if moved, let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
+                index = matched
+            }
+            if chapters.indices.contains(index) { return (index, entry.position) }
+        }
+        return (chapters.first { !$0.isVolume }?.index ?? 0, 0)
+    }
 }
 
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
@@ -51,6 +69,8 @@ struct NovelDetailView: View {
         page
             .task(id: book.id) { await load() }
             .task(id: current.cover) { await loadHeroCover() }
+            // What the search found on other sources stays the book's Change Source list, here and in the reader (#6703).
+            .onAppear { store.keepAlternatives(alternatives, for: book) }
             // The reader changed the source (#1450): the page follows, so Continue opens the copy the place belongs to.
             .onChange(of: entry?.book.id) { _, _ in
                 guard let saved = entry?.book, saved.sourceKey != book.sourceKey else { return }
@@ -96,23 +116,8 @@ struct NovelDetailView: View {
 
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
-        if let entry, entry.started {
-            // The shelf stores where reading stopped, but the catalogue is refreshed on every open: a source that
-            // renumbers or drops chapters can leave that index outside the new list, which used to drop the reader
-            // back at chapter 1 (#4672), or on another chapter. When the saved index no longer holds the saved
-            // chapter, find it again by its title (else the nearest chapter to the saved number).
-            var index = entry.chapterIndex
-            let moved = !chapters.indices.contains(index)
-                || (!entry.chapterTitle.isEmpty && NovelChapterMatch.key(chapters[index].title) != NovelChapterMatch.key(entry.chapterTitle))
-            if moved, let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
-                index = matched
-            }
-            if chapters.indices.contains(index) {
-                read(at: index, position: entry.position)
-                return
-            }
-        }
-        read(at: readable.first?.index ?? 0, position: 0)
+        let start = NovelReading.start(entry, in: chapters)
+        read(at: start.chapter, position: start.position)
     }
 
     private func read(at index: Int, position: Double) {
@@ -569,6 +574,9 @@ extension View {
         #else
         buttonStyle(.plain)
             .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // The whole card takes the tap, not just the name on it (#6974): the glass is on the button, so the
+            // hit shape has to be stated after it, as the episode cells state theirs.
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         #endif
     }
 }

@@ -17,6 +17,31 @@ public actor StreamPrecache {
     public static let defaultMegabytes = 100
     /// The sizes the player's menu offers.
     public static let sizes = [50, 100, 200, 500]
+    /// The prefix as the player's menu sets it, in minutes of video (#4166): 100 MB was a minute of one 4K episode and ten
+    /// of another. The next episode's own bitrate is unknown before its bytes come, so the episode playing sizes it.
+    public static let minutesKey = "precacheNextMinutes"
+    public static let minuteChoices = [1, 2, 3, 5]
+    public static let defaultMinutes = 2
+    /// The most one prefix takes, whatever the bitrate: Apple TV has little storage.
+    #if os(tvOS)
+    static let largestMegabytes = 300
+    #else
+    static let largestMegabytes = 600
+    #endif
+
+    public static func minutes(_ defaults: UserDefaults) -> Int {
+        let saved = defaults.integer(forKey: minutesKey)
+        return minuteChoices.contains(saved) ? saved : defaultMinutes
+    }
+
+    /// The megabytes `minutes` of video take at `bytesPerSecond`; without a rate, 50 MB a minute (about 6.7 Mb/s, the
+    /// old 100 MB default for the default two minutes). Never under 20 MB, which probing a file needs, nor over
+    /// `largestMegabytes`.
+    public static func megabytes(minutes: Int, bytesPerSecond: Double?) -> Int {
+        let perMinute = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 * 60 / Double(1 << 20) : nil } ?? 50
+        return min(largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
+    }
+
     /// Playback reaches this percentage before the next episode is fetched, as Senplayer's precache does.
     public static let defaultProgress = 70
     /// The progress percentages the player's menu offers.
@@ -50,6 +75,7 @@ public actor StreamPrecache {
     /// file's format when its address doesn't (a song's `?id=` link); otherwise the address's own extension is used.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes,
                      fileExtension: String? = nil) async {
+        guard !Task.isCancelled else { return }
         if let entry {
             if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
@@ -74,6 +100,9 @@ public actor StreamPrecache {
                     return
                 }
             }
+            // A queue edit can cancel this warm while the connection opens. Its late answer must not replace the
+            // new successor's copy; copies already handed to a player stay alive as before.
+            try Task.checkCancellation()
             entry = Entry(url: url, session: session, local: local, at: Date())
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
