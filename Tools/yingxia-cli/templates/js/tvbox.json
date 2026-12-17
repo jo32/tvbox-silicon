@@ -4,7 +4,7 @@
       "key": "{{key}}",
       "name": {{nameJSON}},
       "type": 3,
-      "api": "./{{key}}.js",
+      "api": "./{{file}}.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1
