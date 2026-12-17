@@ -3371,7 +3371,8 @@ private struct DesktopPlaybackView: View {
             if UserDefaults.standard.bool(forKey: "qaPlayerFullScreen") { fullScreen = true }
             window.pressVolumeKeysForQA()
             #endif
-            clock.attach(session.player)
+            // As on iOS: attach to the engine already playing, not always AVPlayer.
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
             pip.subtitles = session.subtitles
             pip.enhancer = session.enhancer
         }
