@@ -4,3 +4,12 @@
 "Resume music in ${applicationName}" = "${applicationName}繼續播放";
 "Shuffle my liked songs in ${applicationName}" = "用${applicationName}隨機播放我喜歡的歌曲";
 "Play my liked songs in ${applicationName}" = "用${applicationName}播放我喜歡的歌曲";
+
+/* Deep-link actions (#6550, #3142): Search, Open Source, Play Link, Continue Watching. */
+"Search in ${applicationName}" = "在${applicationName}中搜尋";
+"Search ${applicationName}" = "搜尋${applicationName}";
+"Open a source in ${applicationName}" = "在${applicationName}中打開隨選來源";
+"Play a link in ${applicationName}" = "用${applicationName}播放連結";
+"Play a link with ${applicationName}" = "${applicationName}播放連結";
+"Continue watching in ${applicationName}" = "在${applicationName}繼續觀看";
+"Resume watching in ${applicationName}" = "${applicationName}繼續觀看";
