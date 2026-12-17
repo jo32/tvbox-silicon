@@ -78,6 +78,8 @@ public enum CloudFilesSource {
         // China Mobile Cloud's search wants more of the web page's state than its sign-in; browse instead.
         case .yun139: return ([], 1)
         case .aliyun: found = try await AliyunFiles.shared.search(query, page: page, size: pageSize)
+        // Xunlei's app API has no name search to ask; browse instead.
+        case .xunlei: return ([], 1)
         case .alist(let server) where server.isWebDAV || server.isSMB: return ([], 1)
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
