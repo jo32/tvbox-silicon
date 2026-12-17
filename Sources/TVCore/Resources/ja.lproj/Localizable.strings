@@ -686,7 +686,6 @@
 "Episode danmaku: %lld" = "各話のコメント：%lld";
 "Episode lists: %lld" = "エピソード一覧：%lld";
 "Recent work mappings: %lld / 20" = "最近の作品アドレス：%lld / 20";
-"Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept." = "画像・エピソード一覧・コメント・アドレス対応を削除します。視聴履歴・購読・固定ソース・スキップ設定は保持します。";
 "Clearing…" = "削除中…";
 "Clear local cache" = "ローカルキャッシュを削除";
 "Clear all local cached content?" = "すべてのローカルキャッシュを削除しますか？";
@@ -4332,6 +4331,12 @@
 "Play a voice's sample to hear it before you choose it." = "声を選ぶ前に、サンプルを再生して聴いてみましょう。";
 "Play Sample" = "サンプルを再生";
 "Stop Sample" = "サンプルを停止";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "画像・エピソード一覧・コメント・アドレス対応・曲のキャッシュを削除します。視聴履歴・購読・固定ソース・スキップ設定は保持します。";
+"Song Cache" = "曲のキャッシュ";
+"Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "しばらく再生した曲はこのデバイスに保存され、次回はすぐに再生が始まり、オフラインでも再生できます。取得は Wi-Fi のみで、容量を超えると最も長く再生していない曲から削除されます。オフライン用にダウンロードした曲は含まれません。";
+"Song Cache Size" = "曲のキャッシュサイズ";
+"Song Cache Size: %@" = "曲のキャッシュサイズ：%@";
+"Clear Song Cache" = "曲のキャッシュを消去";
 "Sort by Quality" = "画質順に並べる";
 "Translate" = "翻訳";
 "Show Original" = "原文を表示";

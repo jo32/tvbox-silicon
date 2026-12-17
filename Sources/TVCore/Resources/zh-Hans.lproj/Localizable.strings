@@ -686,7 +686,6 @@
 "Episode danmaku: %lld" = "单集弹幕：%lld";
 "Episode lists: %lld" = "剧集目录：%lld";
 "Recent work mappings: %lld / 20" = "最近剧集地址映射：%lld / 20";
-"Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、剧集目录、弹幕和地址映射，保留播放历史、订阅、置顶源及跳过设置。";
 "Clearing…" = "正在清理…";
 "Clear local cache" = "清理本地缓存";
 "Clear all local cached content?" = "清理所有本地内容缓存？";
@@ -4332,6 +4331,12 @@
 "Play a voice's sample to hear it before you choose it." = "先播放试听，听过再选择声音。";
 "Play Sample" = "试听";
 "Stop Sample" = "停止试听";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、剧集目录、弹幕、地址映射和歌曲缓存，保留播放历史、订阅、置顶源及跳过设置。";
+"Song Cache" = "歌曲缓存";
+"Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "播放过一会儿的歌曲会保存在本机，下次播放立即开始，没有网络也能播放。仅在 Wi-Fi 下获取，空间不够时先移除最久没播放的歌曲。下载到离线的歌曲不计在内。";
+"Song Cache Size" = "歌曲缓存大小";
+"Song Cache Size: %@" = "歌曲缓存大小：%@";
+"Clear Song Cache" = "清除歌曲缓存";
 "Sort by Quality" = "按画质排序";
 "Translate" = "翻译";
 "Show Original" = "显示原文";
