@@ -244,6 +244,16 @@ enum QALaunch {
                 }
             }
         }
+        // `-qaNovelImport <file>` puts that TXT, EPUB or PDF on an empty bookshelf, with a one-source list so Novels shows;
+        // `-qaNovelShelfTap 1` then taps the shelf's first book, which opens the reader (#7132).
+        if let path = UserDefaults.standard.string(forKey: "qaNovelImport") {
+            let novels = NovelStore.shared
+            if novels.lists.isEmpty {
+                let list = #"[{"bookSourceUrl":"https://qa.invalid","bookSourceName":"QA","searchUrl":"https://qa.invalid/s?k={{key}}","ruleSearch":{"bookList":"a","name":"a","bookUrl":"a@href"}}]"#
+                try? novels.addList(URL(string: "https://qa.invalid/novel-sources.json")!, data: Data(list.utf8), name: "QA")
+            }
+            if novels.shelf.isEmpty { _ = await novels.importLocalBooks(urls: [URL(fileURLWithPath: path)]) }
+        }
         // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
         // Continue Watching's covers.
         if UserDefaults.standard.bool(forKey: "qaFakeHistory") {
