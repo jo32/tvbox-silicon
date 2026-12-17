@@ -392,7 +392,10 @@ struct SourcesLibraryView: View {
     private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
 
     private var filterChips: some View {
-        ChipRow {
+        // Keep the selected chip in view: arriving here with a filter already chosen (Music settings › Music
+        // Sources lands on the music filter, seventh in the row) otherwise shows a filtered list with no
+        // visible selected chip on a phone (#6976).
+        ChipRow(scrollTo: filter.rawValue) {
             HStack(spacing: LibraryMetrics.chipSpacing) {
                 ForEach(filters) { kind in
                     Group {
@@ -406,6 +409,7 @@ struct SourcesLibraryView: View {
                         }
                         #endif
                     }
+                    .id(kind.rawValue)
                     .accessibilityIdentifier("sources.filter." + kind.rawValue)
                 }
             }
