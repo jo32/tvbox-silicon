@@ -8,6 +8,7 @@ import WidgetData
     /// Connects the intents in Widgets/Shared/WidgetIntents.swift to this store. Called at launch, before an intent
     /// that started the app in the background runs.
     static func connect(_ store: Store) {
+        AppLinkBridge.store = store
         WidgetCommands.music = { [weak store] command in
             guard let store else { return }
             music(command, store: store)
@@ -141,6 +142,89 @@ import WidgetData
         do { try await AgentNavigator.push(route, in: section, store: store) } catch {
             try? await AgentNavigator.push(route, in: .home, store: store)
         }
+    }
+}
+#endif
+
+#if os(iOS) || os(macOS)
+/// The app's own deep links (`AppLink`, #6550, #3142) and the Shortcuts actions built on them (App/MusicIntents.swift):
+/// Global Search, a source's page, Play a URL and Continue Watching, reached from other apps and Shortcuts.
+@MainActor enum AppLinkBridge {
+    /// What a link did, for a shortcut to say when it couldn't.
+    enum Outcome { case done, noSource, noHistory, searchOff }
+
+    /// The app's store, for the Shortcuts actions, which run outside any view. Set at launch (`WidgetBridge.connect`),
+    /// before an action that opened the app runs.
+    static weak var store: Store?
+
+    /// Handles one of the app's links; false for any other URL.
+    static func handle(_ url: URL, store: Store) -> Bool {
+        guard let link = AppLink(url: url) else { return false }
+        Task { await perform(link, store: store) }
+        return true
+    }
+
+    @discardableResult static func perform(_ link: AppLink, store: Store) async -> Outcome {
+        switch link {
+        case let .search(text):
+            guard (try? AgentNavigator.open(.search, in: store)) != nil else { return .searchOff }
+            // Just launched: the page shows at once, the search once the subscription has loaded.
+            guard let config = await subscription(store) else { return .done }
+            let model = store.searchModel
+            model.draft = text
+            model.search(text, config: config) { [store] site in store.leftOutOfSearch(site, origin: config.origin) }
+            return .done
+        case let .source(key):
+            guard let config = await subscription(store), let site = site(key, in: config, store: store) else {
+                show(.sites, store)
+                return .noSource
+            }
+            let route = Route { AnyView(SiteView(site: site, origin: config.origin, jarURL: config.spiderURL)) }
+            do { try await AgentNavigator.push(route, in: .sites, store: store) } catch {
+                try? await AgentNavigator.push(route, in: .home, store: store)
+            }
+            return .done
+        case let .play(url):
+            // As Settings › Play a URL: `AppLink` let only an http or https address through.
+            store.playing = Channel(name: L10n.text("URL Playback"), url: url)
+            return .done
+        case .continueWatching:
+            _ = await subscription(store)
+            guard let entry = store.visibleHistory.first else {
+                show(.home, store)
+                return .noHistory
+            }
+            store.resume(entry)
+            return .done
+        }
+    }
+
+    /// The sources a shortcut offers: those of the subscriptions that are on, without the ones hidden in Sources.
+    static func sources(_ store: Store) async -> [(key: String, name: String)] {
+        guard let config = await subscription(store) else { return [] }
+        var seen = Set<String>()
+        return config.sites.compactMap { site in
+            guard !store.hiddenSources.contains(site, origin: config.origin), seen.insert(site.key).inserted else { return nil }
+            return (site.key, site.name)
+        }
+    }
+
+    /// A source by its key, else by its name; never one the viewer hid in Sources.
+    private static func site(_ key: String, in config: Subscription, store: Store) -> Site? {
+        let shown = config.sites.filter { !store.hiddenSources.contains($0, origin: config.origin) }
+        return shown.first { $0.key == key } ?? shown.first { $0.sourceKey == key }
+            ?? shown.first { $0.name.compare(key, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }
+    }
+
+    /// The subscription, waiting up to 10 s for it right after launch.
+    private static func subscription(_ store: Store) async -> Subscription? {
+        for _ in 0..<40 where store.subscription == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        return store.subscription
+    }
+
+    /// A section, or Watch Now when this build hides it.
+    private static func show(_ section: AppSection, _ store: Store) {
+        if (try? AgentNavigator.open(section, in: store)) == nil { store.section = .home }
     }
 }
 #endif
