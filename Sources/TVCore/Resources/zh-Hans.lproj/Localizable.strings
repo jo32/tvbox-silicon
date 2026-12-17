@@ -4231,6 +4231,11 @@
 "More…" = "更多…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。拖动语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。按住语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
+"Top Songs" = "热门歌曲";
+"All Songs" = "全部歌曲";
+"%@ · All Songs" = "%@ · 全部歌曲";
+"EPs & Singles" = "EP 与单曲";
+"More by %@" = "%@的更多作品";
 "Choose it when you add a source, or move sources into it from their menus." = "添加来源时可以选它，也可以从来源的菜单把来源移进来。";
 "No Sources in This Group" = "这个分组里还没有来源";
 "Choose this group when you add a source, or move a source in from its menu." = "添加来源时选择这个分组，或从来源的菜单把它移进来。";

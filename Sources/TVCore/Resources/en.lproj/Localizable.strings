@@ -4231,6 +4231,11 @@
 "More…" = "More…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";
+"Top Songs" = "Top Songs";
+"All Songs" = "All Songs";
+"%@ · All Songs" = "%@ · All Songs";
+"EPs & Singles" = "EPs & Singles";
+"More by %@" = "More by %@";
 "Choose it when you add a source, or move sources into it from their menus." = "Choose it when you add a source, or move sources into it from their menus.";
 "No Sources in This Group" = "No Sources in This Group";
 "Choose this group when you add a source, or move a source in from its menu." = "Choose this group when you add a source, or move a source in from its menu.";

@@ -4231,6 +4231,11 @@
 "More…" = "더 보기…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 드래그해 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 길게 눌러 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";
+"Top Songs" = "인기곡";
+"All Songs" = "모든 노래";
+"%@ · All Songs" = "%@ · 모든 노래";
+"EPs & Singles" = "EP 및 싱글";
+"More by %@" = "%@의 다른 작품";
 "Choose it when you add a source, or move sources into it from their menus." = "소스를 추가할 때 고를 수 있고, 소스 메뉴에서 옮겨 넣을 수도 있습니다.";
 "No Sources in This Group" = "이 그룹에 아직 소스가 없습니다";
 "Choose this group when you add a source, or move a source in from its menu." = "소스를 추가할 때 이 그룹을 고르거나, 소스 메뉴에서 옮겨 넣으세요.";
