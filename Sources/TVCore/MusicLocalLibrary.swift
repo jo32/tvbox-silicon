@@ -229,10 +229,10 @@ public final class MusicLocalLibrary: @unchecked Sendable {
         guard let database else { return false }
         let root = try url(of: folder).resolvingSymlinksInPath()
         let started = Date()
-        let known: [String: (size: Int, modified: Double)] = try database.read { db in
-            var rows: [String: (Int, Double)] = [:]
-            _ = try db.query("SELECT path, size, modified FROM local_tracks WHERE folder = ?", [.text(folder.id)]) { row in
-                if let path = row.string(0) { rows[path] = (row.int(1), row.double(2)) }
+        let known: [String: (size: Int, modified: Double, artwork: Bool)] = try database.read { db in
+            var rows: [String: (size: Int, modified: Double, artwork: Bool)] = [:]
+            _ = try db.query("SELECT path, size, modified, artwork FROM local_tracks WHERE folder = ?", [.text(folder.id)]) { row in
+                if let path = row.string(0) { rows[path] = (row.int(1), row.double(2), row.int(3) != 0) }
             }
             return rows
         }
@@ -240,7 +240,14 @@ public final class MusicLocalLibrary: @unchecked Sendable {
         var pending: [MusicLocalFile] = []
         for file in listing.files {
             state.found += 1
-            if let old = known[file.path], old.size == file.size, abs(old.modified - file.modified) < 1 { continue }
+            if let old = known[file.path], old.size == file.size, abs(old.modified - file.modified) < 1 {
+                // A cover image dropped into the folder after the first scan changes no audio
+                // file, so size and date alone would skip these songs for good and their
+                // artwork flag would stay off. Read a coverless song again once its folder
+                // has a cover, so the flag (and the album's cover) catches up.
+                let directory = (file.path as NSString).deletingLastPathComponent
+                if old.artwork || listing.covers[directory] == nil { continue }
+            }
             pending.append(file)
         }
         let gone = Set(known.keys).subtracting(listing.files.map(\.path))

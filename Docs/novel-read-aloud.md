@@ -74,6 +74,8 @@ the simulator (MLX has no simulator GPU) and not on Intel Macs; `YINGXIA_KOKORO_
   read by the system voice (cached under the system voice), and Kokoro takes over again for the first sentence made
   once the app is in front. The same MLX model on the CPU is no substitute: RTF about 6 on an M5 (fp16 or fp32), far
   slower than speech. Devices on the CPU (sherpa-onnx) model read with Kokoro in the background as before.
+- Failure: when Kokoro can't load or speak a sentence (an iPhone short of memory, #7007), the system voice reads that
+  sentence and the rest of the reading, and the panel says so. Starting, resuming or picking a voice tries Kokoro again.
 - Memory: MLX's buffer cache is capped at 64 MB. The generator evaluates stage by stage, Snake is one compiled kernel,
   and the upsampling transposed convolutions are a matrix multiply plus an overlap-add (MLX convolves a zero-stuffed
   input, 620 MB for ten seconds of speech). `KOKORO_PEAK=1` prints MLX's peak per sentence.

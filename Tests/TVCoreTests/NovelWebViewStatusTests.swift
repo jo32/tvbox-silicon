@@ -27,7 +27,9 @@ import Testing
     #expect(books.isEmpty, "found \(books.map(\.name))")
 }
 
-@Test func novelSignInButtonStillReceivesTheBackgroundBrowserResponse() async throws {
+/// A sign-in button's script that reads the page it opened (#6975): the viewer sees the page first, and the script gets it
+/// when they are done there.
+@Test func novelSignInButtonReceivesThePageOnceTheViewerIsDone() async throws {
     if NovelRuntime.profilesRoot == nil {
         NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-webview-tests-\(UUID().uuidString)")
     }
@@ -39,8 +41,11 @@ import Testing
         "loginUrl": "function checkPage() { const response = java.startBrowserAwait('\(site)/login'); java.toast(response.body().includes('login-response')); }",
     ]))
     let outcome = try await NovelRuntime.shared.signInAction(source, values: [:], action: "checkPage()")
-    #expect(outcome.browser == nil)
-    #expect(outcome.said == ["true"])
+    #expect(outcome.browser == site + "/login")
+    #expect(outcome.said.isEmpty)
+    let done = try await NovelRuntime.shared.keepSignInCookies(source, page: site + "/login", cookies: "")
+    #expect(done.browser == nil)
+    #expect(done.said == ["true"])
 }
 
 /// Answers every request with one status and page.

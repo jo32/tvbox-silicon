@@ -686,7 +686,6 @@
 "Episode danmaku: %lld" = "单集弹幕：%lld";
 "Episode lists: %lld" = "剧集目录：%lld";
 "Recent work mappings: %lld / 20" = "最近剧集地址映射：%lld / 20";
-"Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、剧集目录、弹幕和地址映射，保留播放历史、订阅、置顶源及跳过设置。";
 "Clearing…" = "正在清理…";
 "Clear local cache" = "清理本地缓存";
 "Clear all local cached content?" = "清理所有本地内容缓存？";
@@ -1890,6 +1889,7 @@
 "The source gave no file." = "此来源没有给出文件。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "这是 RAR 或 7z 压缩包，只能显示 ZIP 压缩包和 SRT、WebVTT、ASS 文件。";
 "The script didn't download: %@" = "脚本未能下载：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "这个地址是网页，不是来源脚本。字幕网站需要有专门为它编写的脚本，请填写那个脚本的地址。";
 "It has the same name as a recommended source." = "它与推荐来源同名。";
 "Update the app to use the recommended sources." = "请更新 App 以使用推荐来源。";
 "The source's script is missing." = "找不到此来源的脚本。";
@@ -4052,6 +4052,7 @@
 "Download Voice" = "下载语音";
 "The voice model isn't downloaded." = "语音模型尚未下载。";
 "The voice model couldn't be loaded." = "无法加载语音模型。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "语音模型无法运行，现在由系统语音朗读。如果是内存不足，可以关闭其他应用后重新开始朗读。";
 "The voice model isn't available." = "语音模型暂不可用。";
 "Simultaneous Searches" = "同时搜索数";
 "%@ (Default)" = "%@（默认）";
@@ -4327,4 +4328,24 @@
 "New Folder" = "新建收藏夹";
 "Rename Folder" = "重命名收藏夹";
 "Put favorites in it from their menus, then pick it above the list." = "在收藏内容的菜单里把它们放进来，再在列表上方选中这个收藏夹即可。";
+
+/* Buffer Ahead (#7218) */
+"Buffer Ahead" = "预缓冲";
+"With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "预缓冲设为几分钟时，会把正在播放的视频提前下载这么多到存储空间，而不占内存：小幅快进或后退可立即播放，慢的片源也更少卡顿。最多占用 %@ 存储空间，停止播放后删除。";
+
+"Play a voice's sample to hear it before you choose it." = "先播放试听，听过再选择声音。";
+"Play Sample" = "试听";
+"Stop Sample" = "停止试听";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、剧集目录、弹幕、地址映射和歌曲缓存，保留播放历史、订阅、置顶源及跳过设置。";
+"Song Cache" = "歌曲缓存";
+"Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "播放过一会儿的歌曲会保存在本机，下次播放立即开始，没有网络也能播放。仅在 Wi-Fi 下获取，空间不够时先移除最久没播放的歌曲。下载到离线的歌曲不计在内。";
+"Song Cache Size" = "歌曲缓存大小";
+"Song Cache Size: %@" = "歌曲缓存大小：%@";
+"Clear Song Cache" = "清除歌曲缓存";
 "Sort by Quality" = "按画质排序";
+"Translate" = "翻译";
+"Show Original" = "显示原文";
+"Add Details" = "补充说明";
+"What would you like to add?" = "还想补充什么？";
+"Added to issue #%lld." = "已补充到 #%lld。";
+"Add Pictures" = "添加图片";

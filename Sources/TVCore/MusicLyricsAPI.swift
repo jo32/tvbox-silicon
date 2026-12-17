@@ -155,7 +155,9 @@ public struct MusicLyricsAPISource: Sendable {
     }
 
     private static func lyrics(inText text: String, translation: String?, platform: MusicPlatform) -> MusicLyrics? {
-        if text.contains("<tt"), let ttml = MusicLyrics.parseTTML(text, platform: platform) { return ttml }
+        // TTML from the listener's server can still arrive with a separate translation (a JSON
+        // `tlyric` beside a `ttml` field); attach it the way the LRC branch below does.
+        if text.contains("<tt"), let ttml = MusicLyrics.parseTTML(text, platform: platform) { return ttml.addingTranslation(translation) }
         return MusicLyrics.parse(text, translation: translation, platform: platform)
     }
 }

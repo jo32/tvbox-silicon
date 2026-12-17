@@ -326,7 +326,10 @@ struct MusicPlayerStyleSection: View {
     var body: some View {
         Section {
             Picker(L10n.text("Player Style"), selection: $skin.animation(.smooth)) {
-                ForEach(MusicPlayerSkin.offered) { Text($0.name).tag($0) }
+                // The same rows as the Player Style menus, with a lock on the styles Pro brings: here they looked
+                // like any other style, so a Pro skin could be picked without a sign and only Now Playing said why
+                // (#7411).
+                MusicPlayerStyleChoices()
             }
             .accessibilityIdentifier("music.playerSkin")
             if skin == .glass {

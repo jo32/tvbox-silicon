@@ -93,9 +93,11 @@ public actor NovelRuntime {
         try decode(NovelSignInOutcome.self, try await readingCall(source, "loginAction", [values, action], budget: 60))
     }
 
-    /// The cookies a sign-in on the source's website left (`name=value; …`), for its requests from now on.
-    public func keepSignInCookies(_ source: NovelSource, page: String, cookies: String) async throws {
-        _ = try await readingCall(source, "keepCookies", [page, cookies], budget: 10)
+    /// The cookies a sign-in on the source's website left (`name=value; …`), for its requests from now on. A script that
+    /// opened the page and waits for it then goes on: what that came to.
+    @discardableResult
+    public func keepSignInCookies(_ source: NovelSource, page: String, cookies: String) async throws -> NovelSignInOutcome {
+        try decode(NovelSignInOutcome.self, try await readingCall(source, "keepCookies", [page, cookies], budget: 60))
     }
 
     public func signOut(_ source: NovelSource) async throws {
