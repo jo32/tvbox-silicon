@@ -44,6 +44,10 @@ struct FeedbackView: View {
     #if os(tvOS)
     /// The issue whose latest reply the section's footer shows.
     @State private var reading: Int?
+    /// Add Details for `reading`, typed on the TV (text only: it has no pictures to pick).
+    @State private var detailsDraft = ""
+    @State private var addingDetails = false
+    @State private var detailsNote: String?
     #endif
 
     static var note: String {
@@ -134,7 +138,7 @@ struct FeedbackView: View {
                 TVSettingsToggle(title: L10n.text("Attach Diagnostic Log"), isOn: $attachLog)
             }
             if !history.isEmpty {
-                TVSettingsSection(title: L10n.text("Your Feedback"), footer: latestReply) {
+                TVSettingsSection(title: L10n.text("Your Feedback"), footer: [detailsNote, latestReply].compactMap { $0 }.joined(separator: "\n\n")) {
                     ForEach(history.prefix(Feedback.checked)) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
@@ -143,9 +147,19 @@ struct FeedbackView: View {
                         TVSettingsAction(title: "#\(item.number) \(item.title)",
                                          value: [tag?.title, state].compactMap { $0 }.joined(separator: " · "),
                                          busy: checking && status == nil) {
+                            if reading != item.number { detailsDraft = ""; detailsNote = nil }
                             reading = item.number
                             read(item)
                         }
+                    }
+                    // Add Details to the chosen issue, when it is one this app can add to (#7234).
+                    if let item = history.first(where: { $0.number == reading }), item.key != nil {
+                        TVSettingsField(title: L10n.text("Add Details"), text: $detailsDraft, prose: true,
+                                        placeholder: L10n.text("What would you like to add?"))
+                        TVSettingsAction(title: addingDetails ? L10n.text("Sending…") : L10n.text("Send"), value: "#\(item.number)", busy: addingDetails) {
+                            addDetails(to: item)
+                        }
+                        .disabled(addingDetails || detailsDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
             }
@@ -153,7 +167,8 @@ struct FeedbackView: View {
         #else
         FeedbackPage(kind: $kind, message: $message, context: $context, includeDetails: $includeDetails, freshContext: freshContext,
                      sending: sending, sent: $sent, duplicate: alreadySent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
-                     progress: progress, history: history, statuses: statuses, checking: checking, checkFailed: checkFailed, read: read)
+                     progress: progress, history: history, statuses: statuses, checking: checking, checkFailed: checkFailed, read: read,
+                     refresh: { await check() })
         #endif
     }
 
@@ -182,6 +197,24 @@ struct FeedbackView: View {
             if !Task.isCancelled { checkFailed = true }
         }
     }
+
+    #if os(tvOS)
+    private func addDetails(to item: Feedback.Sent) {
+        let text = detailsDraft
+        addingDetails = true; detailsNote = nil
+        Task {
+            defer { addingDetails = false }
+            do {
+                try await Feedback.addDetails(text, to: item)
+                detailsDraft = ""
+                detailsNote = L10n.text("Added to issue #%lld.", item.number)
+                await check()
+            } catch {
+                detailsNote = error.localizedDescription
+            }
+        }
+    }
+    #endif
 
     /// The viewer opened an issue: its replies so far are read.
     private func read(_ item: Feedback.Sent) {
@@ -230,7 +263,13 @@ struct FeedbackView: View {
 private extension Feedback.Status {
     /// How the issue is doing, as a word and its color.
     var progress: (title: String, tint: Color) {
-        switch state {
+        // The developer's label says more than open or closed: fixed (also before the update ships) or adopted.
+        switch resolution {
+        case "fixed": return (L10n.text("Fixed"), .green)
+        case "adopted": return (L10n.text("Adopted"), .green)
+        default: break
+        }
+        return switch state {
         case .closed: (L10n.text("Resolved"), .green)
         case .declined: (L10n.text("Closed"), .secondary)
         case .open: replies.isEmpty ? (L10n.text("Received"), Brand.indigo) : (L10n.text("Replied"), Brand.cyan)
@@ -266,6 +305,8 @@ private struct FeedbackPage: View {
     let checking: Bool
     let checkFailed: Bool
     let read: (Feedback.Sent) -> Void
+    /// Asks again how the issues are doing, after something was added to one.
+    let refresh: () async -> Void
     /// Chosen files still being prepared.
     @State private var adding = 0
     @State private var attachError: String?
@@ -312,7 +353,8 @@ private struct FeedbackPage: View {
                     form.transition(.opacity)
                 }
                 if !history.isEmpty {
-                    FeedbackHistory(history: history, statuses: statuses, checking: checking, failed: checkFailed, compact: compact, read: read)
+                    FeedbackHistory(history: history, statuses: statuses, checking: checking, failed: checkFailed, compact: compact, read: read,
+                                    refresh: refresh)
                 }
             }
             .padding(.horizontal, compact ? Layout.gutter : 32).padding(.top, compact ? 20 : 32).padding(.bottom, 40)
@@ -858,6 +900,7 @@ private struct FeedbackHistory: View {
     let failed: Bool
     let compact: Bool
     let read: (Feedback.Sent) -> Void
+    let refresh: () async -> Void
     @State private var open: Int?
     @Environment(\.openURL) private var openURL
     private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -952,10 +995,197 @@ private struct FeedbackHistory: View {
             } else {
                 Text(L10n.text("No replies yet. They'll appear here.")).font(.callout).foregroundStyle(.secondary)
             }
+            // What the viewer added later (Add Details), as it was posted.
+            ForEach(status?.details ?? [], id: \.self) { detail in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "\(L10n.text("You")) · \(detail.date.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(Feedback.reply(detail.text)).font(compact ? .callout : .body)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(compact ? 10 : 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(systemAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            if item.key != nil {
+                FeedbackDetailsComposer(item: item, compact: compact, refresh: refresh)
+            }
             Button { openURL(item.url) } label: { Label(L10n.text("View on GitHub"), systemImage: "arrow.up.right") }
                 .buttonStyle(.borderless).font(.callout)
         }
         .padding(.leading, compact ? 0 : 26)
+    }
+}
+
+/// Add Details (#7234, #6980): more words and pictures for an issue already sent, posted under it as a comment. Folded
+/// into one button until asked for; the editor and its pictures stay in the row, with no sheet over the page.
+private struct FeedbackDetailsComposer: View {
+    let item: Feedback.Sent
+    let compact: Bool
+    let refresh: () async -> Void
+    @State private var editing = false
+    @State private var text = ""
+    @State private var pictures: [Feedback.Attachment] = []
+    @State private var adding = 0
+    @State private var sending = false
+    @State private var progress: Double?
+    @State private var error: String?
+    @State private var added = false
+    #if os(iOS)
+    @State private var picked: [PhotosPickerItem] = []
+    #else
+    @State private var importing = false
+    #endif
+    @FocusState private var focused: Bool
+    private static let card = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var room: Int { Feedback.attachmentLimit - pictures.count - adding }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if editing {
+                editor
+            } else {
+                Button { editing = true; added = false; focused = true } label: {
+                    Label(L10n.text("Add Details"), menuIcon: "square.and.pencil")
+                }
+                .buttonStyle(.borderless).font(.callout)
+                .accessibilityIdentifier("feedback.details.add")
+                if added {
+                    Label(L10n.text("Added to issue #%lld.", item.number), systemImage: "checkmark.circle.fill")
+                        .font(.footnote).foregroundStyle(.green)
+                }
+            }
+            if let error {
+                Text(error).font(.footnote).foregroundStyle(Brand.rose).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onDisappear { if !sending { Feedback.discard(pictures) } }
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextEditor(text: $text)
+                .focused($focused)
+                .font(compact ? .callout : .body)
+                .scrollContentBackground(.hidden)
+                .frame(height: compact ? 96 : 110)
+                .padding(8)
+                .background { Self.card.fill(Color.primary.opacity(0.05)) }
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text(L10n.text("What would you like to add?")).font(compact ? .callout : .body).foregroundStyle(.tertiary)
+                            .padding(.horizontal, 13).padding(.vertical, 16).allowsHitTesting(false)
+                    }
+                }
+                .disabled(sending)
+                .accessibilityIdentifier("feedback.details.text")
+            if !pictures.isEmpty || adding > 0 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(pictures) { picture in
+                            FeedbackAttachmentTile(attachment: picture, side: 56, removable: !sending, preview: nil) {
+                                Feedback.discard([picture])
+                                pictures.removeAll { $0.id == picture.id }
+                            }
+                        }
+                        ForEach(0..<adding, id: \.self) { _ in ProgressView().frame(width: 56, height: 56) }
+                    }
+                    .padding(.top, 6).padding(.trailing, 6)
+                }
+            }
+            HStack(spacing: 12) {
+                pictureButton
+                Spacer(minLength: 8)
+                Button(L10n.text("Cancel")) {
+                    Feedback.discard(pictures)
+                    pictures = []; text = ""; error = nil; editing = false
+                }
+                .buttonStyle(.borderless).disabled(sending)
+                Button(action: send) {
+                    if sending {
+                        Text(progress.map { L10n.text("Uploading… %@", $0.formatted(.percent.precision(.fractionLength(0)))) } ?? L10n.text("Sending…"))
+                    } else {
+                        Text(L10n.text("Send"))
+                    }
+                }
+                .buttonStyle(.borderedProminent).tint(systemAccent).appControlSize(.small)
+                .disabled(sending || empty || adding > 0)
+                .accessibilityIdentifier("feedback.details.send")
+            }
+            .font(.callout)
+            Text(FeedbackView.mediaNote).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Pictures only: from Photos on iPhone and iPad, from files on the Mac. Each is made at most 2000 px a side
+    /// (`Feedback.attachment`).
+    @ViewBuilder private var pictureButton: some View {
+        let label = Label(L10n.text("Add Pictures"), menuIcon: "photo")
+        #if os(iOS)
+        PhotosPicker(selection: $picked, maxSelectionCount: max(room, 1), selectionBehavior: .ordered, matching: .images,
+                     preferredItemEncoding: .current) { label }
+            .buttonStyle(.borderless)
+            .disabled(room <= 0 || sending)
+            .onChange(of: picked) { _, items in
+                guard !items.isEmpty else { return }
+                picked = []
+                add(items.map { item -> @Sendable () async throws -> URL? in { try await item.loadTransferable(type: PickedFile.self)?.url } })
+            }
+        #else
+        Button { importing = true } label: { label }
+            .buttonStyle(.borderless)
+            .disabled(room <= 0 || sending)
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                add(urls.map { url -> @Sendable () async throws -> URL? in { url } })
+            }
+        #endif
+    }
+
+    private func add(_ sources: [@Sendable () async throws -> URL?]) {
+        error = sources.count > room ? L10n.text("You can add up to %lld pictures or videos.", Feedback.attachmentLimit) : nil
+        let chosen = Array(sources.prefix(max(room, 0)))
+        adding += chosen.count
+        Task {
+            for source in chosen {
+                do {
+                    guard let url = try await source() else { throw Feedback.Failure.unsupportedAttachment }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer {
+                        if scoped { url.stopAccessingSecurityScopedResource() }
+                        #if os(iOS)
+                        PickedFile.remove(url)
+                        #endif
+                    }
+                    let picture = try await Feedback.attachment(from: url)
+                    guard picture.kind == .image else { Feedback.discard([picture]); throw Feedback.Failure.unsupportedAttachment }
+                    pictures.append(picture)
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                adding -= 1
+            }
+        }
+    }
+
+    private func send() {
+        guard !sending, !empty else { return }
+        sending = true; error = nil; progress = nil
+        let show: @MainActor (Double) -> Void = { progress = $0 }
+        Task {
+            defer { sending = false; progress = nil }
+            do {
+                try await Feedback.addDetails(text, to: item, pictures: pictures) { value in
+                    Task { @MainActor in show(value) }
+                }
+                Feedback.discard(pictures)
+                pictures = []; text = ""; editing = false; added = true
+                await refresh()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
     }
 }
 
