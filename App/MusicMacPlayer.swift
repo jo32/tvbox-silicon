@@ -538,7 +538,7 @@ struct MusicMacNowPlaying: View {
                 // Blurred small and drawn once, then scaled up: a full-window blur redrawn every
                 // frame made opening the player and scrolling the lyrics stutter.
                 GeometryReader { proxy in
-                    PosterImage(url: artwork, symbol: "music.note")
+                    PosterImage(url: artwork, symbol: nil)
                         .frame(width: 48, height: 48)
                         .blur(radius: 7, opaque: true)
                         .saturation(1.25)

@@ -108,6 +108,7 @@ import TVCore
         liveGuide = guide
         liveLineupSource = source?.id
         playing = channel
+        refreshLiveLineIndex()
     }
     /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
     @ObservationIgnored private var liveLineupSource: String?
@@ -1484,7 +1485,8 @@ import TVCore
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
         "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "videoSDRToHDRStrength": .string,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
-        "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string,
+        "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
+        "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string,
         // Controls, gestures and player buttons
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool,
@@ -1494,6 +1496,7 @@ import TVCore
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
         "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
+        "danmakuOfficialLookup": .bool,
     ]
     /// The keys every backup before `settingsKeys` (#6342) held. Replace clears only these when such a backup lacks one;
     /// a key added to the list since is left as this device has it.
