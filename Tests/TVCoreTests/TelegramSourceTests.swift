@@ -98,10 +98,16 @@ import Testing
     """#
     let post = try #require(TelegramSource.posts(in: html, channel: "Aliyun_4K_Movies").first)
     let videos = [QuarkFiles.SharedVideo(fid: "v1", token: "t1", name: "S01E01.mkv"), QuarkFiles.SharedVideo(fid: "v2", token: "t2", name: "S01E02 $#.mkv")]
-    let fields = try TelegramSource.details(post, channel: "Aliyun_4K_Movies", shares: ["https://pan.quark.cn/s/520498521b86": videos])
+    let fields = try TelegramSource.details(post, channel: "Aliyun_4K_Movies",
+                                            shares: ["https://pan.quark.cn/s/520498521b86": [QuarkFiles.SharedFolder(name: "", videos: videos)]])
     #expect(fields["vod_play_from"]?.string == "\(L10n.text("Quark"))$$$Telegram")
     #expect(fields["vod_play_url"]?.string == "S01E01$https://pan.quark.cn/s/520498521b86?fid=v1#S01E02 ＄＃$https://pan.quark.cn/s/520498521b86?fid=v2"
             + "$$$https://www.alipan.com/s/abcDEF$https://www.alipan.com/s/abcDEF")
+    // Two folders are two line groups, so picking the group picks the folder.
+    let seasons = try TelegramSource.details(post, channel: "Aliyun_4K_Movies", shares: ["https://pan.quark.cn/s/520498521b86": [
+        QuarkFiles.SharedFolder(name: "Season 1", videos: videos),
+        QuarkFiles.SharedFolder(name: "Season 2", videos: [QuarkFiles.SharedVideo(fid: "w1", token: "tw1", name: "S02E01.mkv")])]])
+    #expect(seasons["vod_play_from"]?.string == "\(L10n.text("Quark")) · Season 1$$$\(L10n.text("Quark")) · Season 2$$$Telegram")
     // Unread, the share stays one line, which plays its first video.
     #expect(try TelegramSource.details(post, channel: "Aliyun_4K_Movies")["vod_play_from"]?.string == "Telegram")
     // Only Quark's own share addresses, with values shaped like Quark's, are opened.
