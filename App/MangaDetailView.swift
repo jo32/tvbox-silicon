@@ -117,7 +117,11 @@ struct MangaDetailView: View {
             #endif
             if UserDefaults.standard.bool(forKey: "qaMangaRead"), reading == nil { read(at: max(0, UserDefaults.standard.integer(forKey: "qaMangaChapter")), page: UserDefaults.standard.integer(forKey: "qaMangaStartPage")) }
             #endif
-        } catch { failure = error.mangaMessage }
+        } catch {
+            // A refresh that fails keeps the chapter list already shown and says so, instead of replacing it
+            // with the error page (#7169).
+            if details == nil { failure = error.mangaMessage } else { store.notice = error.mangaMessage }
+        }
     }
 
     /// Read from the start, or Continue where the viewer stopped.
@@ -508,6 +512,9 @@ struct MangaDetailView: View {
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            // Pull to re-ask the source: chapters are kept for 30 minutes, so a just-updated comic otherwise
+            // shows its old chapter list with no way to sync it (#7169).
+            .refreshable { await load(fresh: true) }
             .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
         }
         .background { MangaPageBackground(image: heroCover) }
@@ -614,6 +621,7 @@ struct MangaDetailView: View {
                 }
                 .padding(.bottom, 40)
             }
+            .refreshable { await load(fresh: true) }
             // From the window's top edge: the picture runs on under the toolbar, as the video page's.
             .ignoresSafeArea(edges: .top)
             .macHeroScroll(heroHeight: height, past: $macPastHero)
