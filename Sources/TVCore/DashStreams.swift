@@ -48,7 +48,11 @@ public enum DashStreams {
     static func stream(_ dash: [String: JSONValue], headers: [String: String], danmaku: String?, session: URLSession = .shared) async throws -> URL? {
         let videos = choose((dash["video"]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) })
         guard !videos.isEmpty else { return nil }
-        let audio = (dash["audio"]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) }.max { $0.bandwidth < $1.bandwidth }
+        // Best first. Only the best is indexed with the videos; the rest are fallbacks (below), so
+        // a healthy stream costs no extra requests.
+        let audios = (dash["audio"]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) }
+            .enumerated().sorted { ($0.element.bandwidth, -$0.offset) > ($1.element.bandwidth, -$1.offset) }.map(\.element)
+        let audio = audios.first
 
         // Each index is a small range request; a quality whose files are unreachable is left out.
         let indexed = await withTaskGroup(of: (Int, SegmentIndex?).self) { group in
@@ -63,7 +67,18 @@ public enum DashStreams {
         }
         let video = videos.indices.compactMap { position in indexed[position].map { (videos[position], $0) } }
         guard !video.isEmpty else { throw TVError.unsupported(L10n.text("The video servers could not be reached. Try again later.")) }
-        let sound = audio.flatMap { audio in indexed[videos.count].map { (audio, $0) } }
+        var sound = audio.flatMap { audio in indexed[videos.count].map { (audio, $0) } }
+        // The best audio's index failing used to leave the whole stream silent, however many lower
+        // renditions the result named. Try them in descending order; the first that answers is used.
+        if sound == nil {
+            for candidate in audios.dropFirst() {
+                if let index = try? await index(candidate, headers: headers, session: session) {
+                    Diagnostics.shared.record(.info, "dash", "audio fallback codecs=\(candidate.codecs) bandwidth=\(candidate.bandwidth)")
+                    sound = (candidate, index)
+                    break
+                }
+            }
+        }
 
         // Absolute addresses: AVFoundation resolves nothing relative to a custom scheme.
         let token = PlaylistStore.token()
