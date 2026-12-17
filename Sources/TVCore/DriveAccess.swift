@@ -386,7 +386,10 @@ public actor DriveAccess {
     private func keep(_ updates: [String: String], allowed: Set<DriveKind>, accounts: CloudDriveAccounts) {
         var changed = accounts, renewed = false
         for (name, value) in updates.sorted(by: { $0.key < $1.key }) {
-            let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Fold repeated names the way the cookie jars that use the value do (the last one wins,
+            // `CookieJar`): checked as written, "UID=<held>; UID=<someone else>" passed on the first
+            // UID and was then used as the second, switching the account a renewal may never switch.
+            let value = Self.folded(value.trimmingCharacters(in: .whitespacesAndNewlines))
             guard let key = Self.key(name), allowed.contains(key.drive), let write = key.write, let account = key.account,
                   !value.isEmpty, value != key.read(changed) else { continue }
             let held = Self.cookie(account, in: key.read(changed))
@@ -401,6 +404,18 @@ public actor DriveAccess {
         do { try saveAccounts(changed) } catch {
             Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
         }
+    }
+
+    /// A Cookie header with repeated names folded to their last value, in first-seen order.
+    static func folded(_ header: String) -> String {
+        var names: [String] = [], values: [String: String] = [:]
+        for part in header.split(separator: ";") {
+            let pair = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard pair.count == 2, !pair[0].isEmpty else { continue }
+            if values[pair[0]] == nil { names.append(pair[0]) }
+            values[pair[0]] = pair[1]
+        }
+        return names.map { "\($0)=\(values[$0]!)" }.joined(separator: "; ")
     }
 
     /// One cookie's value in a Cookie header's text; nil when absent or empty.

@@ -151,6 +151,13 @@ struct DriveAccessTests {
         _ = await access.finish(renewed, source: "Spider")
         #expect(accounts.value.quarkCookie == "__pus=account; __puus=new")
 
+        // A repeated account cookie is folded last-wins before the check, as the jars that use it
+        // fold it: naming the held account first and someone else second is a switch, not a renewal.
+        let folded = await access.begin(config: config)
+        folded.absorb(["driveUpdates": .object(["quark_cookie": .string("__pus=account; __pus=someone-else; __puus=x")])])
+        _ = await access.finish(folded, source: "Spider")
+        #expect(accounts.value.quarkCookie == "__pus=account; __puus=new")
+
         // A drive the subscription may not read can't be written either.
         let uc = await access.begin(config: config)
         uc.absorb(["driveUpdates": .object(["uc_cookie": .string("__pus=uc; extra=1")])])
