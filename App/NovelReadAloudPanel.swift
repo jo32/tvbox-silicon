@@ -29,6 +29,10 @@ struct NovelReadAloudPanel: View {
             rates
             if let failure = reading.failure {
                 Text(failure).font(.caption).opacity(0.75).multilineTextAlignment(.center)
+            } else if active, reading.kokoroFailed {
+                Text(L10n.text("The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help."))
+                    .font(.caption).opacity(0.75).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("novel.readAloud.standIn")
             }
             #if !os(tvOS)
             Text(L10n.text("Press and hold a sentence to read from there."))

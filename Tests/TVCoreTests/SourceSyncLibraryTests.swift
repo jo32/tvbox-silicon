@@ -46,6 +46,22 @@ private let bookList = Data("""
     #expect(phone.manga.installed.map(\.key) == ["sync_test_copy"])
 }
 
+/// A comic source that came through iCloud downloads its script on first use. A host that answers with a web page then
+/// (a sign-in page on a hotel's Wi-Fi, an offline notice) must not have the page kept as the script for good.
+@Test @MainActor func aWebPageIsNotKeptAsAComicSource() async throws {
+    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), pad = SourceSyncDevice(cloud)
+    let name = "comic-\(UUID().uuidString).js", file = ImportedFiles.directory.appending(path: name)
+    defer { phone.clean(); pad.clean(); try? FileManager.default.removeItem(at: file) }
+    phone.installComic("sync_test_page", origin: ImportedFiles.address(name).absoluteString, code: "class Page {}")
+    phone.sync.flush()
+    pad.sync.flush()
+    pad.write("<!DOCTYPE html><html><body>Sign in to Wi-Fi</body></html>", to: file)
+    await #expect(throws: TVError.self) { try await pad.manga.fetchedCode("sync_test_page") }
+    #expect(!FileManager.default.fileExists(atPath: pad.manga.file("sync_test_page").path))
+    pad.write("class Page {}", to: file)
+    #expect(try await pad.manga.fetchedCode("sync_test_page") == "class Page {}")
+}
+
 @Test @MainActor func bookSourceListsNamesAndSwitchesFollow() throws {
     let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), mac = SourceSyncDevice(cloud)
     defer { phone.clean(); mac.clean() }
@@ -74,6 +90,47 @@ private let bookList = Data("""
     #expect(phone.novels.lists.first?.name == "我的书源")
     #expect(phone.novels.syncSwitches == ["https://b.example": true])
     #expect(mac.novels.lists.map(\.address) == [second])
+}
+
+/// #7294: a list synced to an Apple TV that couldn't download it there stayed empty, launch after launch, and its books
+/// said their source is no longer in the book source lists.
+@Test func bookSourceListsThatDidNotDownloadAreTriedAgain() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "novel-lists-" + UUID().uuidString, directoryHint: .isDirectory)
+    // Addresses the app answers from its own folder, so the test needs no network: one has its file only later.
+    let late = "late-\(UUID().uuidString).json", gone = "gone-\(UUID().uuidString).json"
+    let file = ImportedFiles.directory.appending(path: late)
+    defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: file) }
+    let address = ImportedFiles.address(late), other = ImportedFiles.address(gone)
+    let items = [other, address].enumerated().map { rank, url in
+        CloudSyncItem(id: url.absoluteString, value: SyncedNovelList(name: nil, rank: rank), stamp: .now)
+    }
+
+    let first = NovelSources(root: root)
+    first.adoptLists(items, downloads: false)
+    await first.downloadMissing(after: 0)
+    #expect(first.lists.count == 2 && first.all.isEmpty)
+
+    try FileManager.default.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+    try bookList.write(to: file)
+    // Not again right away, for a list whose address stays down.
+    await first.downloadMissing(after: 3600)
+    #expect(first.all.isEmpty)
+    // The list that still fails, first in order, doesn't keep the next one from downloading.
+    await first.downloadMissing(after: 0)
+    #expect(first.source("https://a.example")?.name == "A")
+    #expect(first.lists.map(\.address) == [other, address])
+    #expect(first.lists.last?.count == 2)
+
+    // The next launch reads it from disk, and downloads it again when the system cleared the file.
+    let second = NovelSources(root: root)
+    await second.loaded()
+    #expect(second.all.count == 2)
+    try FileManager.default.removeItem(at: second.file(address))
+    let third = NovelSources(root: root)
+    await third.loaded()
+    #expect(third.all.isEmpty)
+    await third.downloadMissing()
+    #expect(third.all.count == 2)
 }
 
 @Test @MainActor func livePluginsAndTheirSourcesFollow() {

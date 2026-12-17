@@ -342,6 +342,9 @@ private enum SystemSpeech {
     private(set) var currentStarted = Date()
     /// Why reading stopped by itself, until reading starts again.
     private(set) var failure: String?
+    /// Kokoro couldn't load or speak during this reading (#7007: the phone was out of memory), so the system voice reads
+    /// the rest of it. Starting or resuming, or picking a voice, tries Kokoro again.
+    private(set) var kokoroFailed = false
     /// A reading asked for before the voice was downloaded: it starts once the download finishes.
     private(set) var waitsForModel = false
     var sleepTimer: NovelSleepTimer? {
@@ -353,6 +356,7 @@ private enum SystemSpeech {
         didSet {
             guard voice != oldValue, !restoringBook else { return }
             UserDefaults.standard.set(voice.id, forKey: Self.voiceKey)
+            kokoroFailed = false
             rememberForBook()
             // The sentence being read again in the new voice.
             if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
@@ -441,6 +445,7 @@ private enum SystemSpeech {
     /// page on screen), else the one running into it.
     func start(_ model: NovelReaderModel, chapter: Int, location: Int, containing: Bool) {
         failure = nil
+        kokoroFailed = false
         // The book's own voice and speed (#6825), before asking whether that voice needs the download.
         if reader !== model { useSettings(of: model.book.id) }
         startGeneration += 1
@@ -528,6 +533,7 @@ private enum SystemSpeech {
 
     func resume() {
         guard phase == .paused else { return }
+        kokoroFailed = false
         activateSession()
         do { try output.resume() } catch { return fail(error) }
         phase = scheduled.isEmpty ? .buffering : .playing
@@ -549,6 +555,7 @@ private enum SystemSpeech {
         madeOutput?.close()
         scheduled = []
         phase = .idle
+        kokoroFailed = false
         current = nil
         sleepTimer = nil
         sleepTask?.cancel(); sleepTask = nil
@@ -764,6 +771,9 @@ private enum SystemSpeech {
         if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
             return cached
         }
+        // Not tried again for each sentence: loading the model takes time, and more of the memory it ran out of.
+        if voice.isKokoro, kokoroFailed { return try await sound(for: utterance, voice: .system) }
+        let run = generation
         do {
             let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
             if systemVoiceStandsIn {
@@ -781,6 +791,12 @@ private enum SystemSpeech {
                 systemVoiceStandsIn = true
                 Diagnostics.shared.record(.debug, "readaloud", "in the background: the system voice reads until the app is in front")
             }
+            return try await sound(for: utterance, voice: .system)
+        } catch let error as KokoroError where voice.isKokoro {
+            // Reading stopped here, two or three sentences in, on a phone short of memory (#7007).
+            guard run == generation else { throw error }
+            kokoroFailed = true
+            Diagnostics.shared.record(.warning, "readaloud", "the system voice reads on")
             return try await sound(for: utterance, voice: .system)
         }
     }
