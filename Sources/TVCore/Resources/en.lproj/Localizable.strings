@@ -4349,3 +4349,12 @@
 "What would you like to add?" = "What would you like to add?";
 "Added to issue #%lld." = "Added to issue #%lld.";
 "Add Pictures" = "Add Pictures";
+"Merge Channels Across Playlists" = "Merge Channels Across Playlists";
+"With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
+"Check Lines" = "Check Lines";
+"Show Hidden Lines" = "Show Hidden Lines";
+"Checking lines…" = "Checking lines…";
+"All %lld lines answered." = "All %lld lines answered.";
+"No line answered, so none was hidden. Try again later." = "No line answered, so none was hidden. Try again later.";
+"%lld of %lld lines answered. The others are hidden for this channel." = "%lld of %lld lines answered. The others are hidden for this channel.";
+"Hidden lines are shown again." = "Hidden lines are shown again.";

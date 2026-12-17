@@ -1089,6 +1089,7 @@ struct FormSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
@@ -1391,6 +1392,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
+                Toggle(isOn: $mergesPlaylists) {
+                    FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
+                }
+                .settingsSwitch()
+                .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
+                .settingsAnchor(.playbackRow("liveMergePlaylists"))
                 // Optional 0.1× steps for people who find the standard speeds too far apart (#4032).
                 Toggle(isOn: $fineSpeedControl) {
                     FormLabel(symbol: "slider.horizontal.3", tint: .orange, title: L10n.text("Fine Playback Speed"),
@@ -2731,6 +2739,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
@@ -2933,7 +2942,8 @@ struct PlaybackSettingsView: View {
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
-            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")) {
+            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                          + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
                 }
@@ -2947,6 +2957,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveOnAirBadges")
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
+                Toggle(isOn: $mergesPlaylists) {
+                    FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"))
+                }
+                .settingsSwitch()
+                .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
+                .accessibilityIdentifier("settings.liveMergePlaylists")
+                .settingsAnchor(.playbackRow("liveMergePlaylists"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
@@ -4246,6 +4264,7 @@ struct TVSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
@@ -4364,9 +4383,12 @@ struct TVSettingsView: View {
                 }
             }
             // Live TV opens on the channel watched last (#3985).
-            TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")) {
+            TVSettingsSection(footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
+                TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)
+                    .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
             }
             // What plays when a source offers several qualities (#2609, #1708). Selecting the row moves to the next choice.
             TVSettingsSection(footer: QualityDefault.note) {
