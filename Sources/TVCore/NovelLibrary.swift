@@ -62,6 +62,8 @@ public enum NovelLibrary {
         public var bookmarks: [NovelBookmark]
         /// Chapters added since the reader last saw this book; clears once they read up to the latest chapter.
         public var newChapters: Int
+        /// When `newChapters` last grew: until another book is read after that, the book leads the shelf.
+        public var newSince: Date?
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
@@ -83,11 +85,21 @@ public enum NovelLibrary {
             updated = ((try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? nil) ?? added
             bookmarks = ((try? c.decodeIfPresent([NovelBookmark].self, forKey: .bookmarks)) ?? nil) ?? []
             newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
+            newSince = (try? c.decodeIfPresent(Date.self, forKey: .newSince)) ?? nil
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
         /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
         public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
             max(0, min(new, count - chapterIndex - 1))
+        }
+        /// A fresh table of contents has `count` chapters. One that grew since the last open means new chapters, but
+        /// only when a count was known before, so the first open of a book doesn't badge every chapter as new.
+        public mutating func found(chapters count: Int, at date: Date = Date()) {
+            let grew = chapterCount > 0 && count > chapterCount
+            // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
+            newChapters = Self.unreadNew(newChapters + (grew ? count - chapterCount : 0), count: count, chapterIndex: chapterIndex)
+            if grew { newSince = date }
+            chapterCount = count
         }
 
         /// Adds a bookmark, keeping them in reading order.
@@ -136,6 +148,24 @@ public enum NovelLibrary {
     public static func looseIndex(_ shelf: [ShelfBook], for book: NovelBook) -> Int? {
         let matches = shelf.indices.filter { shelf[$0].book.sameBook(as: book) }
         return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// The shelf as it is shown: a book whose new chapters were found after the books beside it were last read goes
+    /// before them, and the rest keep their saved order, most recently read first. Once another book is read it goes
+    /// first again, or a book without new chapters (an imported file never has any) would stay behind every serial
+    /// (#7270). Only the display is reordered, so nothing here touches sync or backup.
+    public static func shown(_ shelf: [ShelfBook]) -> [ShelfBook] {
+        func since(_ entry: ShelfBook) -> Date? {
+            guard entry.newChapters > 0, let date = entry.newSince, date > entry.updated else { return nil }
+            return date
+        }
+        var updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }[...]
+        var order: [ShelfBook] = []
+        for entry in shelf where since(entry) == nil {
+            while let next = updated.first, next.date > entry.updated { order.append(next.entry); updated.removeFirst() }
+            order.append(entry)
+        }
+        return order + updated.map(\.entry)
     }
 
     /// The shelf as saved, without the second entry of a book saved twice under two spellings of its author, which

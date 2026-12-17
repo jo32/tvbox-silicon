@@ -355,14 +355,7 @@ import TVCore
     /// without moving the book or touching where reading stopped.
     func syncChapterCount(_ count: Int, for book: NovelBook) {
         guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
-        // A table of contents that grew since the last open means new chapters. Only count it when we had a
-        // known non-zero count before, so the first open of a book doesn't badge every chapter as new.
-        let previous = shelf[index].chapterCount
-        var added = shelf[index].newChapters
-        if previous > 0 && count > previous { added += count - previous }
-        // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
-        shelf[index].newChapters = NovelLibrary.ShelfBook.unreadNew(added, count: count, chapterIndex: shelf[index].chapterIndex)
-        shelf[index].chapterCount = count
+        shelf[index].found(chapters: count)
         saveShelf()
     }
 
