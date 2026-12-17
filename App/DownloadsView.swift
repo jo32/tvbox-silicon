@@ -1089,11 +1089,14 @@ extension View {
         return result
     }
 
-    /// The show's own pictures, for the episodes TMDB has no still for.
-    func backdrops(for show: DownloadShow) -> [URL] {
-        guard let details = details(for: show) else { return [] }
-        if let stills = details.stills, !stills.isEmpty { return stills }
-        return details.backdrop.map { [$0] } ?? []
+    /// The show's own pictures, for the episodes TMDB has no still for: TMDB's, else the cover the download
+    /// kept, with the headers it wants — a show TMDB doesn't know still has its cover.
+    func backdrops(for show: DownloadShow) -> (urls: [URL], headers: [String: String]) {
+        if let details = details(for: show) {
+            if let stills = details.stills, !stills.isEmpty { return (stills, [:]) }
+            if let backdrop = details.backdrop { return ([backdrop], [:]) }
+        }
+        return ([show.poster].compactMap { $0 }, show.posterHeaders)
     }
 
     func load(_ shows: [DownloadShow]) async {
@@ -1411,7 +1414,8 @@ struct DownloadShowPage: View {
         }
     }
 
-    private func tile(_ item: DownloadItem, info: TMDBMatch.EpisodeInfo?, backdrops: [URL]) -> some View {
+    private func tile(_ item: DownloadItem, info: TMDBMatch.EpisodeInfo?,
+                      backdrops: (urls: [URL], headers: [String: String])) -> some View {
         let watched = store.cachedProgress(item)
         let progress = watched?.label
         let detail = [progress, item.quality, DownloadFormat.size(item.size)].compactMap { $0 }.joined(separator: " · ")
@@ -1424,7 +1428,7 @@ struct DownloadShowPage: View {
             }
         } label: {
             TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: EpisodeFileInfo.Detail(text: detail), width: nil,
-                            backdrops: backdrops)
+                            backdrops: backdrops.urls, backdropHeaders: backdrops.headers)
                 #if !os(tvOS)
                 // In the picture's top corner: its foot holds TMDB's running time.
                 .overlay(alignment: .topTrailing) { if let watched, picked == nil { watched.badge.padding(6) } }
