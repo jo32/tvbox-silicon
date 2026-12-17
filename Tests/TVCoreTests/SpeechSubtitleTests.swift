@@ -248,3 +248,20 @@ import Testing
         #expect(audio.lock.withLock { audio.reads } > 0)
     }
 }
+
+/// Generate Subtitles is offered only when the CDN's models.json lists the speech model (owner 12-17: hidden until the
+/// model is published, then on without an app update).
+@Suite struct SpeechModelCatalogTests {
+    @Test func theCatalogListingTheSpeechModelOffersIt() {
+        let listed = #"{"models":[{"id":"kokoro-zh-v1_1","kind":"tts","files":[]},{"id":"sense-voice-small-int8","kind":"speech","files":[{"path":"a","name":"a","size":1,"sha256":"x"}]}]}"#
+        #expect(SpeechModel.lists(Data(listed.utf8)))
+    }
+
+    @Test func aCatalogWithoutItOrUnreadableKeepsItHidden() {
+        let without = #"{"models":[{"id":"anime4k-upscale-S","kind":"upscale","files":[]},{"id":"kokoro-zh-v1_1","files":[]}]}"#
+        #expect(!SpeechModel.lists(Data(without.utf8)))
+        #expect(!SpeechModel.lists(Data(#"{"models":[{"id":"sense-voice-small-int8","kind":"tts"}]}"#.utf8)))
+        #expect(!SpeechModel.lists(Data("not json".utf8)))
+        #expect(!SpeechModel.lists(Data()))
+    }
+}

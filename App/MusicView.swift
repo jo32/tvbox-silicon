@@ -54,7 +54,7 @@ struct MusicView: View {
     /// Downloaded Songs.
     @State private var qaDownloaded = false
     @State private var qaDownloads = UserDefaults.standard.bool(forKey: "qaMusicDownloads")
-    /// `-qaMusicPage liked|artists|playlists|playlist` opens that page of the library, for screenshots.
+    /// `-qaMusicPage liked|artists|playlists|playlist|artist:<name>|album:<artist>/<album>` opens that page, for screenshots.
     @State private var qaPage = UserDefaults.standard.string(forKey: "qaMusicPage")
     /// `-qaMusicOwnPage` (App/MusicOwnQA.swift) opens a server's or the local library's page.
     @State private var qaOwnPage = false
@@ -180,6 +180,11 @@ struct MusicView: View {
                 case "artists": MusicLikedArtistsView()
                 case "playlists": MusicPlaylistsView()
                 case "playlist": MusicPlaylistView(id: store.playlists.playlists.last?.id ?? "")
+                // `artist:<name>` an artist's page; `album:<artist>/<album>` an album's, found as Go to Album finds it.
+                case let page where page.hasPrefix("artist:"): MusicArtistView(name: String(page.dropFirst(7)))
+                case let page where page.hasPrefix("album:"):
+                    let parts = page.dropFirst(6).split(separator: "/", maxSplits: 1).map(String.init)
+                    MusicTrackAlbumView(track: MusicTrack(platform: .qq, songID: "qa", title: parts.last ?? "", artists: [parts.first ?? ""], album: parts.last))
                 default: MusicLikedView()
                 }
             }
@@ -639,6 +644,9 @@ struct MusicTrackRow: View {
     var removeFromPlaylist: (() -> Void)?
     /// In Cached Songs: exports the saved copy from the row's menu.
     var export: (() -> Void)?
+    /// On an artist's page (#7269): that artist, left out of the line under a song only they sing, which then names
+    /// just its album, as every row would otherwise start with the page's own name.
+    var pageArtist: String?
     let action: () -> Void
 
     var body: some View {
@@ -707,7 +715,7 @@ struct MusicTrackRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.displayTitle).font(.headline).lineLimit(1)
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                Text([track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([soloOnPage ? nil : track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -737,6 +745,13 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+    }
+
+    /// The song is the page's artist's alone and names an album to show instead.
+    private var soloOnPage: Bool {
+        let artists = track.separateArtists
+        guard let pageArtist, number == nil, track.displayAlbum?.isEmpty == false, artists.count == 1 else { return false }
+        return MusicMatching.normalize(artists[0]) == MusicMatching.normalize(pageArtist)
     }
 
     @ViewBuilder private var menu: some View {
@@ -816,7 +831,8 @@ struct MusicArtistMenu: View {
     let track: MusicTrack
 
     var body: some View {
-        let artists = track.artists.filter { !$0.isEmpty }
+        // Each singer of a duet the catalog named as one ("古巨基&周慧敏") on their own (#7269).
+        let artists = track.separateArtists
         if let openRoute, let first = artists.first {
             if artists.count == 1 {
                 button(first, label: L10n.text("Go to Artist"), openRoute)
@@ -831,9 +847,13 @@ struct MusicArtistMenu: View {
     }
 
     private func button(_ artist: String, label: String, _ openRoute: RouteOpener) -> some View {
-        // A song of the listener's own server or folder goes to the artist there.
-        let own = MusicOwnArtistPage.view(for: track, artist: artist)
-        return Button { openRoute(Route { own ?? AnyView(MusicArtistView(name: artist)) }) } label: { Label(label, menuIcon: "music.mic") }
+        let track = track
+        return Button { openRoute(Route { Self.page(track, artist) }) } label: { Label(label, menuIcon: "music.mic") }
+    }
+
+    /// The artist's page; for a song of the listener's own server or folder, the artist there.
+    @MainActor static func page(_ track: MusicTrack, _ artist: String) -> AnyView {
+        MusicOwnArtistPage.view(for: track, artist: artist) ?? AnyView(MusicArtistView(name: artist))
     }
 }
 
@@ -853,6 +873,82 @@ struct MusicAlbumMenu: View {
         }
     }
 }
+
+#if DEBUG
+extension View {
+    /// `-qaMusicScrollEnd 1` keeps a music page scrolled to its end as it fills, for screenshots of what's at the bottom.
+    @ViewBuilder func qaScrollsToEnd() -> some View {
+        if UserDefaults.standard.bool(forKey: "qaMusicScrollEnd") { defaultScrollAnchor(.bottom) } else { self }
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Now Playing's title and artist as ways to the song's album and artist (#7269), which were only in the song's menu:
+/// the title opens the album, the artist their page (a menu of each singer when several sing it, however the catalog
+/// joined their names). No chevron or underline, as in Music's own Now Playing: a press dims either, the pointer lifts
+/// it on iPad and turns to a hand on the Mac. Plain text where there is nowhere to go: a chapter of a source, a song
+/// naming no album. Callers style it from outside.
+struct MusicNowPlayingLink<Face: View>: View {
+    enum Target { case album, artist }
+    @Environment(Store.self) private var store
+    let target: Target
+    let track: MusicTrack?
+    @ViewBuilder let face: () -> Face
+
+    init(_ target: Target, track: MusicTrack?, @ViewBuilder face: @escaping () -> Face) {
+        self.target = target; self.track = track; self.face = face
+    }
+
+    var body: some View {
+        let artists = track?.source == nil ? track?.separateArtists ?? [] : []
+        if let track, target == .album, MusicAlbumLookup.canLook(track) {
+            Button { open { AnyView(MusicTrackAlbumView(track: track)) } } label: { face() }
+                .buttonStyle(.plain)
+                .linkLift()
+                .accessibilityHint(L10n.text("Go to Album"))
+        } else if let track, target == .artist, let first = artists.first {
+            if artists.count == 1 {
+                Button { open { MusicArtistMenu.page(track, first) } } label: { face() }
+                    .buttonStyle(.plain)
+                    .linkLift()
+                    .accessibilityHint(L10n.text("Go to Artist"))
+            } else {
+                Menu {
+                    ForEach(artists, id: \.self) { artist in
+                        Button { open { MusicArtistMenu.page(track, artist) } } label: { Label(artist, menuIcon: "music.mic") }
+                    }
+                } label: { face() }
+                    // In the order the song credits them, also when the menu opens above the line.
+                    .menuOrder(.fixed)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .linkLift()
+                    .accessibilityHint(L10n.text("Go to Artist"))
+            }
+        } else {
+            face()
+        }
+    }
+
+    private func open(_ page: @escaping @MainActor () -> AnyView) {
+        RouteOpener.underNowPlaying(store)(Route(build: page))
+    }
+}
+
+private extension View {
+    /// The pointer's lift on iPad, a pointing hand on the Mac.
+    @ViewBuilder func linkLift() -> some View {
+        #if os(iOS)
+        contentShape(.hoverEffect, .rect(cornerRadius: 6)).hoverEffect(.highlight)
+        #else
+        pointerStyle(.link)
+        #endif
+    }
+}
+#endif
 
 extension RouteOpener {
     /// Go to Artist and Go to Album in Now Playing's menu (#3862). Now Playing is over every stack, with none of its
@@ -1030,25 +1126,35 @@ struct MusicLikedCollectionsView: View {
     }
 }
 
-/// An artist's songs (#1755): what searching the catalogs by the artist's name finds, the best known first.
+/// An artist's page (#1755, #7269): who they are, their best known songs, then their albums and their EPs and singles,
+/// as Music lays an artist out. The songs are what searching the catalogs by the artist's name finds, the best known
+/// first; every one of them is on All Songs. The albums are what an album search finds (`MusicDiscography`).
 struct MusicArtistView: View {
     let name: String
     @Environment(Store.self) private var store
+    #if DEBUG
+    @Environment(\.openRoute) private var openRoute
+    #endif
     /// Its own search, so the Music page keeps what was searched there. Made when the page first shows.
     @State private var search: MusicSearchModel?
     /// The artist in Apple Music's catalog: picture, notes, and which songs are their best known.
     @State private var apple: AppleMusicCatalog.Artist?
+    @State private var releases: MusicDiscography?
     @State private var picker = MusicSongPicker(.list)
+
+    /// The songs the page lists; All Songs has the rest.
+    static let topCount = 20
 
     var body: some View {
         let tracks = AppleMusicCatalog.ranked(search?.results ?? [], top: apple?.topSongs ?? [])
+        let top = Array(tracks.prefix(Self.topCount))
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
                 #endif
                 #if os(tvOS)
-                if picker.active { MusicPickerBar(picker: picker, tracks: tracks).padding(.bottom, 20) } else { header(tracks).padding(.bottom, 20) }
+                if picker.active { MusicPickerBar(picker: picker, tracks: top).padding(.bottom, 20) } else { header(tracks).padding(.bottom, 20) }
                 #else
                 header(tracks).padding(.bottom, 20)
                 #endif
@@ -1066,20 +1172,24 @@ struct MusicArtistView: View {
                         EmptyResults(symbol: "music.mic", title: L10n.text("No Matching Songs"))
                     }
                 }
+                if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
+                // A song plays the whole list on from it, as it did before All Songs took the rest.
                 #if os(macOS)
-                MusicSongTable(tracks: tracks, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
+                MusicSongTable(tracks: top, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
                 #else
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+                ForEach(Array(top.enumerated()), id: \.element.id) { index, track in
+                    MusicTrackRow(track: track, picker: picker, pickable: top, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
                 }
                 #endif
+                if let releases { MusicDiscographyShelves(discography: releases) }
+                if let apple, MusicAppleArtistAbout.shows(apple) { MusicAppleArtistAbout(artist: apple) }
             }
             .glassRowInsets()
             .pageContainer()
         }
         .screenBackdrop()
         .screenTitle(name)
-        .musicPickerBar(picker, tracks: tracks)
+        .musicPickerBar(picker, tracks: top)
         #if os(macOS)
         .toolbar(removing: .title)
         #endif
@@ -1096,15 +1206,35 @@ struct MusicArtistView: View {
             // A liked artist keeps the picture found here for Liked Artists.
             if let url = AppleMusicCatalog.artwork(apple?.artwork, side: 300) { store.favorites.setArtwork(url, forArtist: name) }
         }
+        .task {
+            if releases == nil { releases = await MusicArtistReleases.load(name, store: store) }
+        }
+        #if DEBUG
+        // `-qaMusicAllSongs popular|latest` opens All Songs in that order once the songs are in.
+        .onChange(of: search?.busy) { _, busy in
+            guard busy == false, let search, let order = UserDefaults.standard.string(forKey: "qaMusicAllSongs").flatMap(MusicArtistSongOrder.init(rawValue:)),
+                  let openRoute else { return }
+            let name = name, top = apple?.topSongs ?? [], releases = releases
+            openRoute(Route { AnyView(MusicArtistSongsView(name: name, search: search, top: top, releases: releases, order: order)) })
+        }
+        .qaScrollsToEnd()
+        #endif
     }
 
     private func header(_ tracks: [MusicTrack]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.text("Artist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-            #if os(macOS)
-            Text(name).font(.largeTitle.weight(.bold))
-            #endif
-            if let apple { MusicAppleArtistSummary(artist: apple) }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) {
+                MusicArtwork(url: AppleMusicCatalog.artwork(apple?.artwork, side: Int(MusicLayout.header * 3)), size: MusicLayout.header, symbol: "music.mic")
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.text("Artist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+                    // The name in the page itself (#7269), beside the photo.
+                    Text(name).font(Self.nameFont).lineLimit(2)
+                    if let counts = counts(tracks) {
+                        Text(counts).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
                     Group {
@@ -1128,6 +1258,185 @@ struct MusicArtistView: View {
             .tvFocusSection()
         }
     }
+
+    /// "401 songs · 70 albums": the songs once every catalog has answered, the albums once found. Albums only, as the
+    /// shelf below is titled: the EPs and singles are counted apart there, not as albums.
+    private func counts(_ tracks: [MusicTrack]) -> String? {
+        let songs: String? = search?.busy == false && !tracks.isEmpty ? MusicCount.songs(tracks.count) : nil
+        let albums = releases.flatMap { $0.albums.isEmpty ? nil : MusicCount.albums($0.albums.count) }
+        let parts = [songs, albums].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Top Songs, with the way to All Songs at its end when the page doesn't list them all.
+    private func topSongsHeading(more: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            SectionHeader(title: L10n.text("Top Songs"))
+            Spacer(minLength: 12)
+            if more, let search {
+                RouteLink { MusicArtistSongsView(name: name, search: search, top: apple?.topSongs ?? [], releases: releases) } label: {
+                    HStack(spacing: 3) {
+                        Text(L10n.text("All Songs"))
+                        Image(systemName: "chevron.right").imageScale(.small)
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .contentShape(.rect)
+                }
+                #if !os(tvOS)
+                .buttonStyle(.plain)
+                #endif
+                .accessibilityIdentifier("music.artist.allSongs")
+            }
+        }
+        .padding(.bottom, 6)
+        .tvFocusSection()
+    }
+
+    #if os(macOS)
+    private static let nameFont = Font.largeTitle.weight(.bold)
+    #else
+    private static let nameFont = Font.title2.weight(.bold)
+    #endif
+}
+
+/// Every song the artist page found (#7269), the best known or the newest first, to play as one list.
+struct MusicArtistSongsView: View {
+    let name: String
+    let search: MusicSearchModel
+    let top: [AppleMusicCatalog.Song]
+    /// The artist's releases, which date the songs no catalog dated.
+    let releases: MusicDiscography?
+    @Environment(Store.self) private var store
+    @State private var order: MusicArtistSongOrder
+    @State private var picker = MusicSongPicker(.list)
+
+    init(name: String, search: MusicSearchModel, top: [AppleMusicCatalog.Song], releases: MusicDiscography?, order: MusicArtistSongOrder = .popular) {
+        self.name = name; self.search = search; self.top = top; self.releases = releases
+        _order = State(initialValue: order)
+    }
+
+    var body: some View {
+        let popular = AppleMusicCatalog.ranked(search.results, top: top)
+        // Latest only where it can order anything.
+        let datable = MusicArtistSongOrder.canDate(popular, releases: releases)
+        let tracks = datable ? order.sorted(popular, releases: releases) : popular
+        let title = L10n.text("%@ · All Songs", name)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                #if os(tvOS)
+                MusicNowPlayingButton()
+                if picker.active { MusicPickerBar(picker: picker, tracks: tracks).padding(.bottom, 20) } else { header(tracks, datable: datable).padding(.bottom, 20) }
+                #else
+                #if os(macOS)
+                Text(title).font(.largeTitle.weight(.bold)).lineLimit(2)
+                #endif
+                header(tracks, datable: datable).padding(.bottom, 20)
+                #endif
+                #if os(macOS)
+                MusicSongTable(tracks: tracks, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
+                #else
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                    MusicTrackRow(track: track, picker: picker, pickable: tracks, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+                }
+                #endif
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(title)
+        .musicPickerBar(picker, tracks: tracks)
+        #if os(macOS)
+        .toolbar(removing: .title)
+        #endif
+        .musicPlayerInset()
+        #if os(tvOS)
+        .onPlayPauseCommand { store.music.toggle() }
+        #endif
+    }
+
+    private func header(_ tracks: [MusicTrack], datable: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if datable {
+                Picker(L10n.text("Sort By"), selection: $order.animation(.smooth)) {
+                    ForEach(MusicArtistSongOrder.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                // As wide as its two words, not a stretched bar (#7292).
+                .fixedSize()
+                .accessibilityIdentifier("music.artist.order")
+            }
+            HStack(spacing: 10) {
+                Group {
+                    Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: name)) } label: {
+                        Label(L10n.text("Play"), systemImage: "play.fill")
+                    }
+                    .controlButton(prominent: true)
+                    Button { store.music.play(MusicQueue.shuffled(tracks, source: name)) } label: {
+                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                    }
+                    .controlButton()
+                }
+                .disabled(tracks.isEmpty)
+                if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+            }
+            .fixedSize()
+        }
+        .tvFocusSection()
+    }
+}
+
+/// An artist's releases found this run, by name: an album's More by This Artist and the artist's page ask once. An
+/// empty answer (offline, say) isn't kept, so the next page asks again.
+@MainActor enum MusicArtistReleases {
+    private static var found: [String: MusicDiscography] = [:]
+
+    static func load(_ artist: String, store: Store) async -> MusicDiscography {
+        let key = MusicMatching.normalize(artist)
+        if let known = found[key] { return known }
+        let sources = MusicAlbumLookup.platforms.compactMap { store.musicSearch.source(for: $0) }
+        let releases = await MusicDiscography.load(artist, from: sources)
+        if !releases.isEmpty { found[key] = releases }
+        return releases
+    }
+}
+
+/// An artist's albums, then their EPs and singles, each a row of covers with its year (#7269).
+struct MusicDiscographyShelves: View {
+    let discography: MusicDiscography
+    var body: some View {
+        if !discography.albums.isEmpty { MusicReleaseShelf(title: L10n.text("Albums"), releases: discography.albums) }
+        if !discography.singles.isEmpty { MusicReleaseShelf(title: L10n.text("EPs & Singles"), releases: discography.singles) }
+    }
+}
+
+/// A row of albums under the songs of an artist's or an album's page, scrolling sideways, each cover with its year; the
+/// title opens them all as a grid, as the Music page's shelves do.
+struct MusicReleaseShelf: View {
+    let title: String
+    let releases: [MusicCollection]
+
+    var body: some View {
+        #if os(tvOS)
+        let all = Route { AnyView(MusicCollectionsPage(title: title, collections: releases)) }
+        WatchNowTVRail(title: title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.width, route: all), gutter: MusicBrowseMetrics.inset) {
+            ForEach(releases) { MusicCollectionTile(collection: $0, detail: $0.year ?? "") }
+        }
+        .padding(.horizontal, -MusicBrowseMetrics.inset)
+        .padding(.top, 24)
+        #else
+        VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
+            MusicSectionLink(title: title) { MusicCollectionsPage(title: title, collections: releases) }
+            ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) {
+                LazyHStack(alignment: .top, spacing: MusicBrowseMetrics.tileSpacing) {
+                    ForEach(releases) { MusicCollectionTile(collection: $0, size: MusicBrowseMetrics.cover, detail: $0.year ?? "") }
+                }
+            }
+        }
+        .padding(.top, 28)
+        #endif
+    }
 }
 
 /// An album or playlist: its tracks, Play and Shuffle. Playing a track queues the whole list from it.
@@ -1141,6 +1450,8 @@ struct MusicCollectionView: View {
     @State private var apple: AppleMusicCatalog.Album?
     /// Several songs at once (#4486): a chart's songs added to a playlist together.
     @State private var picker = MusicSongPicker(.list)
+    /// The artist's other releases, for More by This Artist under an album's songs (#7269).
+    @State private var more: [MusicCollection] = []
 
     static func details(_ collection: MusicCollection) -> String {
         [collection.subtitle.map { ContentText.display($0) }, collection.trackCount.map { MusicCount.songs($0) }, collection.year, collection.platform.name]
@@ -1179,6 +1490,9 @@ struct MusicCollectionView: View {
                 }
                 #endif
                 if let apple, MusicAppleAlbumAbout.shows(apple) { MusicAppleAlbumAbout(album: apple) }
+                if !more.isEmpty, let artist = Self.artist(of: collection) {
+                    MusicReleaseShelf(title: L10n.text("More by %@", ContentText.display(artist)), releases: more)
+                }
             }
             .glassRowInsets()
             .pageContainer()
@@ -1217,6 +1531,22 @@ struct MusicCollectionView: View {
             }
             #endif
         }
+        .task {
+            // A catalog's album: one of the listener's own server or folder has no catalog releases to show.
+            guard more.isEmpty, collection.kind == .album, collection.platform != .server, collection.platform != .local,
+                  let artist = Self.artist(of: collection) else { return }
+            let here = MusicMatching.baseTitle(collection.title)
+            more = await MusicArtistReleases.load(artist, store: store).all
+                .filter { $0.id != collection.id && MusicMatching.baseTitle($0.title) != here }
+        }
+        #if DEBUG
+        .qaScrollsToEnd()
+        #endif
+    }
+
+    /// The album's artist, the first of several ("A / B").
+    static func artist(of collection: MusicCollection) -> String? {
+        collection.subtitle?.components(separatedBy: " / ").first.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private var header: some View {

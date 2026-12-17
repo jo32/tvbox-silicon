@@ -643,14 +643,15 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 Spacer()
                 menu.glassInk(ink).offset(y: -6)
             }
-            Text(music.track?.title ?? "")
-                .font(.system(size: 34, weight: .bold))
-                .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
-                .glassInk(ink)
-                .padding(.top, 6)
-            Text(music.track?.artistLine ?? "")
+            MusicNowPlayingLink(.album, track: music.track) {
+                Text(music.track?.title ?? "")
+                    .font(.system(size: 34, weight: .bold))
+                    .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
+                    .glassInk(ink)
+            }
+            .padding(.top, 6)
+            MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                 .font(.system(size: 19))
-                .lineLimit(1)
                 .glassInk(ink, secondary: true)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 10) {
@@ -1087,13 +1088,14 @@ struct MusicGlassPhone<Menu: View>: View {
                 Spacer()
                 menu.glassInk(ink).frame(width: 34, height: 34).contentShape(.rect).offset(y: -8)
             }
-            Text(music.track?.title ?? "")
-                .font(.system(size: 26, weight: .bold))
-                .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
-                .glassInk(ink)
-            Text(music.track?.artistLine ?? "")
+            MusicNowPlayingLink(.album, track: music.track) {
+                Text(music.track?.title ?? "")
+                    .font(.system(size: 26, weight: .bold))
+                    .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
+                    .glassInk(ink)
+            }
+            MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                 .font(.system(size: 16))
-                .lineLimit(1)
                 .glassInk(ink, secondary: true)
                 .padding(.top, 4)
             VStack(alignment: .leading, spacing: 7) {

@@ -291,6 +291,10 @@ import TVCore
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
+        list.append(numbers("buffer_ahead_minutes", BufferAhead.key, "Buffer Ahead", page: playback, standard: 0,
+                            choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
+                            anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",
+                            keywords: ["buffer", "cache", "preload", "seek", "stall", "缓冲", "预加载", "卡顿"]))
         // The Live TV rows: whether favorited live rooms show if they are on the air.
         list.append(flag("live_on_air_badges", LiveStatusProbe.enabledKey, "On-Air Badges", page: playback, standard: true,
                          anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",

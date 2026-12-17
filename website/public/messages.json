@@ -1,6 +1,58 @@
 {
   "messages": [
     {
+      "id": "2026-12-17-beta-invitations-free",
+      "title": {
+        "en": "Yingxia Beta invitations are free",
+        "zh-Hans": "提醒：映匣 Beta 的 TestFlight 邀请是免费的",
+        "zh-Hant": "提醒：映匣 Beta 的 TestFlight 邀請是免費的",
+        "ja": "お知らせ：映匣 Beta の TestFlight 招待は無料です"
+      },
+      "body": {
+        "en": "We've found someone reselling Yingxia Beta's free TestFlight invitations. These invitations are free, and we have never allowed anyone to sell them. If you paid someone for one, you may have been scammed; ask the seller for a refund.\n\nGet them only from the official website, yingxia.getmegaportal.com (new places open every day at 20:00 UTC+8), or send /tf to @yingxia_sup_bot on Telegram.\n\nYingxia Pro is a paid membership, sold only on the official website and by @yingxia_sup_bot.",
+        "zh-Hans": "我们发现有人在倒卖映匣 Beta 的免费 TestFlight 邀请。这些邀请是免费的，我们从未授权任何人出售。如果你是花钱买到的，你可能是受害者，建议找卖家退款。\n\n请只在官网 yingxia.getmegaportal.com 领取（每天 20:00 放出新名额，UTC+8），或在 Telegram 给 @yingxia_sup_bot 发送 /tf。\n\n映匣 Pro 是付费会员，只在官网和 @yingxia_sup_bot 出售。",
+        "zh-Hant": "我們發現有人在轉賣映匣 Beta 的免費 TestFlight 邀請。這些邀請是免費的，我們從未授權任何人出售。如果你是花錢買到的，你可能是受害者，建議找賣家退款。\n\n請只在官網 yingxia.getmegaportal.com 領取（每天 20:00 開放新名額，UTC+8），或在 Telegram 給 @yingxia_sup_bot 發送 /tf。\n\n映匣 Pro 是付費會員，只在官網和 @yingxia_sup_bot 出售。",
+        "ja": "映匣 Beta の無料の TestFlight 招待を転売している人が見つかりました。この招待は無料で、販売を許可したことは一度もありません。お金を払って入手した場合は被害に遭った可能性があります。販売者に返金を求めてください。\n\n招待は公式サイト yingxia.getmegaportal.com（毎日 20:00 UTC+8 に新しい枠が開きます）か、Telegram で @yingxia_sup_bot に /tf を送って受け取ってください。\n\n映匣 Pro は有料メンバーシップで、公式サイトと @yingxia_sup_bot でのみ販売しています。"
+      },
+      "channels": [
+        "direct"
+      ],
+      "link": "https://yingxia.getmegaportal.com/#install-ios",
+      "linkTitle": {
+        "en": "Official Website",
+        "zh-Hans": "前往官网",
+        "zh-Hant": "前往官網",
+        "ja": "公式サイト"
+      },
+      "end": "2027-01-17"
+    },
+    {
+      "id": "2026-12-17-beta-invitations-free-tf",
+      "title": {
+        "en": "Yingxia Beta invitations are free",
+        "zh-Hans": "提醒：映匣 Beta 的 TestFlight 邀请是免费的",
+        "zh-Hant": "提醒：映匣 Beta 的 TestFlight 邀請是免費的",
+        "ja": "お知らせ：映匣 Beta の TestFlight 招待は無料です"
+      },
+      "body": {
+        "en": "We've found someone reselling Yingxia Beta's free TestFlight invitations. These invitations are free, and we have never allowed anyone to sell them. If you paid someone for one, you may have been scammed; ask the seller for a refund.\n\nGet them only from the official website, yingxia.getmegaportal.com (new places open every day at 20:00 UTC+8), or send /tf to @yingxia_sup_bot on Telegram.",
+        "zh-Hans": "我们发现有人在倒卖映匣 Beta 的免费 TestFlight 邀请。这些邀请是免费的，我们从未授权任何人出售。如果你是花钱买到的，你可能是受害者，建议找卖家退款。\n\n请只在官网 yingxia.getmegaportal.com 领取（每天 20:00 放出新名额，UTC+8），或在 Telegram 给 @yingxia_sup_bot 发送 /tf。",
+        "zh-Hant": "我們發現有人在轉賣映匣 Beta 的免費 TestFlight 邀請。這些邀請是免費的，我們從未授權任何人出售。如果你是花錢買到的，你可能是受害者，建議找賣家退款。\n\n請只在官網 yingxia.getmegaportal.com 領取（每天 20:00 開放新名額，UTC+8），或在 Telegram 給 @yingxia_sup_bot 發送 /tf。",
+        "ja": "映匣 Beta の無料の TestFlight 招待を転売している人が見つかりました。この招待は無料で、販売を許可したことは一度もありません。お金を払って入手した場合は被害に遭った可能性があります。販売者に返金を求めてください。\n\n招待は公式サイト yingxia.getmegaportal.com（毎日 20:00 UTC+8 に新しい枠が開きます）か、Telegram で @yingxia_sup_bot に /tf を送って受け取ってください。"
+      },
+      "channels": [
+        "appstore"
+      ],
+      "link": "https://yingxia.getmegaportal.com/#install-ios",
+      "linkTitle": {
+        "en": "Official Website",
+        "zh-Hans": "前往官网",
+        "zh-Hant": "前往官網",
+        "ja": "公式サイト"
+      },
+      "end": "2027-01-17"
+    },
+    {
       "id": "2026-11-13-recommended-sources-subscription",
       "title": {
         "en": "Recommended sources are now a subscription",

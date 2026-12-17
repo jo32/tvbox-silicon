@@ -6,6 +6,7 @@ import { DEFAULT_KEY, PUBLIC_KEYS, header, languageOf, seal } from '../private-s
 import { normalizeSites, parseConfig, sniffRuntime } from '../subscription.mjs';
 import { download } from '../download.mjs';
 import { redact, toURL } from '../fetch.mjs';
+import { rebaseSubscription } from '../rebase.mjs';
 import { bold, dim, yellow, out, err } from '../log.mjs';
 
 export const help = `yingxia encrypt <file.py|file.js>... [-o <out>] [--key ${DEFAULT_KEY}] [--check]
@@ -112,7 +113,7 @@ async function encryptSubscription(options, keyId) {
     const directory = options['out-dir'] ? path.resolve(options['out-dir']) : path.dirname(output);
     fs.mkdirSync(directory, { recursive: true });
 
-    const origin = toURL(input), used = new Set(), changed = [], skipped = [];
+    const origin = toURL(input), used = new Set(), changed = [], skipped = [], sealed = new Map();
     for (const site of config.sites) {
         const source = sourceOf(site, origin);
         if (!source) continue;
@@ -141,10 +142,13 @@ async function encryptSubscription(options, keyId) {
         // Relative to the new subscription, where the app resolves "./" from; --out-dir may be another folder.
         const relative = path.relative(path.dirname(output), path.join(directory, target)).split(path.sep)
             .map(part => part === '..' ? part : encodeURIComponent(part)).join('/');
-        site.api = relative.startsWith('../') ? relative : './' + relative;
+        sealed.set(site, relative.startsWith('../') ? relative : './' + relative);
         if (source.legacyPython) delete site.ext;
     }
     if (!changed.length) throw new Error('no Python or JavaScript sources found in the subscription');
+    // The addresses left as they were (JAR files, rules in `ext`, other sources) must work from the copy's folder too.
+    rebaseSubscription(config, origin, path.dirname(output));
+    for (const [site, api] of sealed) site.api = api;
     fs.writeFileSync(output, JSON.stringify(config, null, 2) + '\n');
     out(bold(output) + dim(` · ${changed.length} private ${changed.length === 1 ? 'script' : 'scripts'} · key ${keyId}`));
     for (const item of changed) out(`  ${item.key}: ${dim(item.from)} → ${item.to}`);

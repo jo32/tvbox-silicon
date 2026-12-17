@@ -95,6 +95,29 @@ enum NovelVoice: Hashable, Identifiable {
     static var kokoroEnglish: [NovelVoice] { Kokoro.speakers.indices.filter { !Kokoro.speakers[$0].hasPrefix("z") }.map(NovelVoice.kokoro) }
 }
 
+/// A voice's sample in the voice list (#6424): a sentence of a book in that voice, kept with the book's sounds (so a
+/// new book clears them like the rest, `NovelSpeechCache.prune`). The system voice's is made each time.
+private enum NovelVoiceSample {
+    static let chinese = "你好，我会用这个声音为你朗读。夜深了，窗外下起了小雨。"
+    static let english = "Hello, this is the voice that will read your book to you."
+
+    static func text(for voice: NovelVoice) -> String {
+        if case .kokoro(let speaker) = voice, Kokoro.speakers.indices.contains(speaker), !Kokoro.speakers[speaker].hasPrefix("z") { return english }
+        return chinese
+    }
+
+    static func samples(for voice: NovelVoice) async throws -> [Float] {
+        let file = NovelSpeechCache.root.appending(path: "samples/" + voice.id.replacingOccurrences(of: ":", with: "-") + ".pcm")
+        if voice.isKokoro, let kept = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !kept.isEmpty {
+            return kept
+        }
+        let made = NovelReadAloud.trimmed(try await NovelSpeechMaker.shared.audio(text(for: voice), voice: voice))
+        guard !made.isEmpty else { throw KokoroError.load }
+        if voice.isKokoro { Task.detached(priority: .utility) { NovelSpeechCache.write(made, to: file) } }
+        return made
+    }
+}
+
 /// When reading stops by itself.
 enum NovelSleepTimer: Hashable {
     case minutes(Int)
@@ -319,6 +342,9 @@ private enum SystemSpeech {
     private(set) var currentStarted = Date()
     /// Why reading stopped by itself, until reading starts again.
     private(set) var failure: String?
+    /// Kokoro couldn't load or speak during this reading (#7007: the phone was out of memory), so the system voice reads
+    /// the rest of it. Starting or resuming, or picking a voice, tries Kokoro again.
+    private(set) var kokoroFailed = false
     /// A reading asked for before the voice was downloaded: it starts once the download finishes.
     private(set) var waitsForModel = false
     var sleepTimer: NovelSleepTimer? {
@@ -328,8 +354,10 @@ private enum SystemSpeech {
 
     var voice: NovelVoice {
         didSet {
-            guard voice != oldValue else { return }
+            guard voice != oldValue, !restoringBook else { return }
             UserDefaults.standard.set(voice.id, forKey: Self.voiceKey)
+            kokoroFailed = false
+            rememberForBook()
             // The sentence being read again in the new voice.
             if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
         }
@@ -337,11 +365,24 @@ private enum SystemSpeech {
     /// 0.5–2.5, applied while playing (the sounds are made at normal speed, so the cache holds for every speed).
     var rate: Double {
         didSet {
-            UserDefaults.standard.set(rate, forKey: Self.rateKey)
             madeOutput?.rate = Float(rate)
+            previewOutput?.rate = Float(rate)
+            guard !restoringBook else { return }
+            UserDefaults.standard.set(rate, forKey: Self.rateKey)
+            rememberForBook()
             updateNowPlaying()
         }
     }
+    /// The book `voice` and `rate` belong to (#6825): each book keeps its own (`NovelReadAloudMemory`), and the panel
+    /// shows a book's as soon as it opens. The keys above hold the ones chosen last, for a book never read aloud.
+    @ObservationIgnored private var settingsBook: String?
+    /// Set while a book's own voice and speed are put back: that is no choice to keep or to restart reading for.
+    @ObservationIgnored private var restoringBook = false
+    /// The voice whose sample plays (or is being made) in the voice list (#6424).
+    private(set) var previewing: NovelVoice?
+    private(set) var previewLoading = false
+    @ObservationIgnored private var previewOutput: NovelSpeechOutput?
+    @ObservationIgnored private var previewRun = 0
 
     @ObservationIgnored private(set) weak var reader: NovelReaderModel?
     /// The audio engine, made the first time something is read (#6746). Made with the reader at launch, where Now
@@ -368,6 +409,10 @@ private enum SystemSpeech {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     #if os(iOS)
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    /// The book's cover for Now Playing, by book: what the Lock Screen and the Dynamic Island show while it is read
+    /// (#7212). One book's at a time; nil while it loads or when the book has none.
+    @ObservationIgnored private var cover: (book: String, artwork: MPMediaItemArtwork?)?
+    @ObservationIgnored private var coverTask: Task<Void, Never>?
     #endif
 
     static let voiceKey = "novel.readAloud.voice"
@@ -404,6 +449,9 @@ private enum SystemSpeech {
     /// page on screen), else the one running into it.
     func start(_ model: NovelReaderModel, chapter: Int, location: Int, containing: Bool) {
         failure = nil
+        kokoroFailed = false
+        // The book's own voice and speed (#6825), before asking whether that voice needs the download.
+        if reader !== model { useSettings(of: model.book.id) }
         startGeneration += 1
         let attempt = startGeneration
         if needsModel {
@@ -414,12 +462,14 @@ private enum SystemSpeech {
             return
         }
         pending = nil; waitsForModel = false
+        stopPreview()
         if reader !== model {
             chapters = [:]
             let book = model.book.id
             Task.detached(priority: .utility) { NovelSpeechCache.prune(keeping: book) }
         }
         reader = model
+        rememberForBook()
         // Active while the chapter loads, so the panel shows it preparing and stopping (or closing the book)
         // reaches `stop()`; a reading already under way keeps its phase, paused included.
         let ownsPhase = producer == nil && phase != .playing && phase != .buffering
@@ -487,6 +537,7 @@ private enum SystemSpeech {
 
     func resume() {
         guard phase == .paused else { return }
+        kokoroFailed = false
         activateSession()
         do { try output.resume() } catch { return fail(error) }
         phase = scheduled.isEmpty ? .buffering : .playing
@@ -508,6 +559,7 @@ private enum SystemSpeech {
         madeOutput?.close()
         scheduled = []
         phase = .idle
+        kokoroFailed = false
         current = nil
         sleepTimer = nil
         sleepTask?.cancel(); sleepTask = nil
@@ -544,6 +596,81 @@ private enum SystemSpeech {
         guard isActive, let current, let reader,
               let chapter = forward ? reader.next(current.chapter) : reader.previous(current.chapter) else { return }
         restart(at: Cursor(chapter: chapter, index: 0))
+    }
+
+    // MARK: Each book's voice and speed (#6825)
+
+    /// The panel opened for `book`: it shows the voice and speed the book was read with last, unless another book is
+    /// being read, whose they stay.
+    func showSettings(for book: String) {
+        guard !isActive || reader?.book.id == book else { return }
+        useSettings(of: book)
+    }
+
+    /// `book`'s own voice and speed, or the ones chosen last for a book never read aloud.
+    private func useSettings(of book: String) {
+        guard settingsBook != book else { return }
+        settingsBook = book
+        let kept = NovelReadAloudMemory().settings(for: book)
+        let voiceID = kept?.voice ?? UserDefaults.standard.string(forKey: Self.voiceKey)
+        let savedRate = kept?.rate ?? UserDefaults.standard.double(forKey: Self.rateKey)
+        restoringBook = true
+        if let chosen = voiceID.flatMap(NovelVoice.init(id:)) { voice = chosen }
+        if savedRate > 0 { rate = min(2.5, max(0.5, savedRate)) }
+        restoringBook = false
+    }
+
+    private func rememberForBook() {
+        guard let settingsBook else { return }
+        NovelReadAloudMemory().remember(settingsBook, voice: voice.id, rate: rate)
+    }
+
+    // MARK: Voice samples (#6424)
+
+    /// Plays a sentence in `voice`, or stops it when it is the one playing. Reading pauses meanwhile.
+    func preview(_ voice: NovelVoice) {
+        if previewing == voice { return stopPreview() }
+        stopPreview()
+        // The model couldn't run during this reading (#7007): no sample asks for its memory again.
+        if voice.isKokoro, kokoroFailed { return }
+        previewRun += 1
+        let run = previewRun
+        previewing = voice
+        previewLoading = true
+        if isPlaying { pause() }
+        Task {
+            do {
+                let samples = try await NovelVoiceSample.samples(for: voice)
+                guard run == previewRun else { return }
+                previewLoading = false
+                activateSession()
+                let output = previewOutput ?? NovelSpeechOutput()
+                previewOutput = output
+                output.rate = Float(rate)
+                try output.start(paused: false)
+                output.schedule(samples, pause: 0.2) {
+                    Task { @MainActor in if run == NovelReadAloud.shared.previewRun { NovelReadAloud.shared.stopPreview() } }
+                }
+            } catch {
+                guard run == previewRun else { return }
+                Diagnostics.shared.record(.debug, "readaloud", "voice sample failed: \(Diagnostics.describe(error))")
+                stopPreview()
+            }
+        }
+    }
+
+    func stopPreview() {
+        previewRun += 1
+        guard previewing != nil || previewOutput != nil else { return }
+        previewing = nil
+        previewLoading = false
+        previewOutput?.close()
+        previewOutput = nil
+        guard !isActive else { return }
+        #if os(iOS) || os(tvOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
+        Task { await NovelSpeechMaker.shared.release(after: 60) }
     }
 
     // MARK: Producing and playing
@@ -650,6 +777,9 @@ private enum SystemSpeech {
         if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
             return cached
         }
+        // Not tried again for each sentence: loading the model takes time, and more of the memory it ran out of.
+        if voice.isKokoro, kokoroFailed { return try await sound(for: utterance, voice: .system) }
+        let run = generation
         do {
             let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
             if systemVoiceStandsIn {
@@ -667,6 +797,12 @@ private enum SystemSpeech {
                 systemVoiceStandsIn = true
                 Diagnostics.shared.record(.debug, "readaloud", "in the background: the system voice reads until the app is in front")
             }
+            return try await sound(for: utterance, voice: .system)
+        } catch let error as KokoroError where voice.isKokoro {
+            // Reading stopped here, two or three sentences in, on a phone short of memory (#7007).
+            guard run == generation else { throw error }
+            kokoroFailed = true
+            Diagnostics.shared.record(.warning, "readaloud", "the system voice reads on")
             return try await sound(for: utterance, voice: .system)
         }
     }
@@ -866,16 +1002,43 @@ private enum SystemSpeech {
         guard !remoteTargets.isEmpty, let reader else { return }
         let chapter = current?.chapter ?? reader.currentChapter
         let center = MPNowPlayingInfoCenter.default()
-        center.nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: reader.title(of: chapter),
             MPMediaItemPropertyArtist: ContentText.display(reader.book.name),
             MPMediaItemPropertyAlbumTitle: voice.title,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyPlaybackRate: phase == .paused ? 0.0 : rate,
         ]
+        if cover?.book == reader.book.id {
+            if let artwork = cover?.artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        } else {
+            loadCover(of: reader.book)
+        }
+        center.nowPlayingInfo = info
         center.playbackState = phase == .paused ? .paused : .playing
         #endif
     }
+
+    #if os(iOS)
+    /// The book's cover, from its source with the headers it asks for, at the size the Lock Screen shows; Now Playing
+    /// is written again once it is in.
+    private func loadCover(of book: NovelBook) {
+        cover = (book.id, nil)
+        coverTask?.cancel()
+        guard let request = book.coverRequest else { return }
+        coverTask = Task { [weak self] in
+            guard let image = await PosterPalette.image(request.url, headers: request.headers, pixels: 600), !Task.isCancelled,
+                  let self, self.cover?.book == book.id else { return }
+            self.cover = (book.id, Self.artwork(UIImage(cgImage: image)))
+            self.updateNowPlaying()
+        }
+    }
+
+    /// MediaPlayer asks for the picture on its own queue: a closure made on the main actor would trap there.
+    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+    #endif
 }
 
 /// The audio engine reading plays through: sentence after sentence, at the chosen speed with the pitch kept.
@@ -890,6 +1053,10 @@ private enum SystemSpeech {
         engine.attach(speed)
         engine.connect(player, to: speed, format: format)
         engine.connect(speed, to: engine.mainMixerNode, format: format)
+        #if DEBUG
+        // `-qaMute 1`: QA runs on a shared Mac make no sound.
+        if UserDefaults.standard.bool(forKey: "qaMute") { engine.mainMixerNode.outputVolume = 0 }
+        #endif
     }
 
     var rate: Float {

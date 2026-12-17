@@ -46,14 +46,6 @@ sources.
 改动是怎样解决问题的：思路、主要改了哪些部分，以及审阅者可能会质疑的取舍（和这样选的原因）。
 也写清楚刻意没有做的事，以及对现有用户或片源可能有的影响。
 
-### Screenshots · 截图
-
-**Required when the change touches anything on screen**: layout, wording, icons, colors, animation, new pages or
-settings. Leave the section out only when nothing visible changes. See section 3.
-
-**只要改动影响屏幕上能看到的东西就必须附截图**：布局、文字、图标、颜色、动画、新页面或新设置。
-只有完全没有可见变化时才省略这一节。见第 3 节。
-
 ### Checks · 测试
 
 What you ran and what happened: `Scripts/verify.sh`, focused tests, the devices or simulators you tried. Say plainly
@@ -62,46 +54,12 @@ if something failed or was not checked.
 跑了什么、结果如何：`Scripts/verify.sh`、针对性的测试、在哪些设备或模拟器上试过。
 有失败或没测到的地方要直接写明。
 
-## 3. Screenshots · 截图
+No screenshots are needed. If you add a picture anyway, leave out personal data (real account names, cookies,
+tokens, private subscription addresses, watch history), and never commit it to the pull request's own branch.
 
-- Show every platform whose screen changed (iPhone, iPad, Mac, Apple TV). Show **before and after** when you change
-  something that already exists.
-- Shoot the exact state the change is about (the error, the empty list, the long title), not just the page.
-- No personal data: no real account names, cookies, tokens, private subscription addresses or watch history. Use QA
-  data or throwaway accounts.
-- JPEG or PNG, at most 2000 px on the long side.
-- Each picture gets a short caption in both languages. The picture itself appears once.
-- Screen recordings (`.mp4`, `.mov`) are welcome for animations and gestures, in addition to a still picture.
+不需要截图。如果仍想附图，不要出现个人信息（真实账号名、cookie、token、私人订阅地址、观看记录），也不要提交到 PR 本身的分支里。
 
-- 每个界面有变化的平台都要截（iPhone、iPad、Mac、Apple TV）。改动已有界面时，给出**改动前和改动后**的对比。
-- 截改动针对的具体状态（报错、空列表、超长标题等），而不只是整个页面。
-- 不要出现个人信息：真实账号名、cookie、token、私人订阅地址、观看记录。用测试数据或临时账号。
-- JPEG 或 PNG，长边不超过 2000 px。
-- 每张图配一句中英双语说明，图片本身只放一次。
-- 动画和手势欢迎附录屏（`.mp4`、`.mov`），但同时也要有静态截图。
-
-**Where to put them · 图片放在哪里**
-
-- From a fork (most contributors): drag the files into the description box on GitHub. 从 fork 提交（大多数贡献者）：
-  直接把文件拖进 GitHub 的描述框。
-- From this repository (maintainers and agents): push them to an orphan branch `pr-assets/<topic>`, then link each
-  file. 在本仓库提交（维护者和 agent）：推到孤立分支 `pr-assets/<topic>`，再引用每个文件：
-
-```sh
-git worktree add --orphan -b pr-assets/<topic> ../pr-assets-<topic>
-cp shots/*.jpg ../pr-assets-<topic>/
-git -C ../pr-assets-<topic> add . && git -C ../pr-assets-<topic> commit -m "Screenshots for <topic>"
-git -C ../pr-assets-<topic> push -u origin pr-assets/<topic>
-git worktree remove ../pr-assets-<topic>
-```
-
-```markdown
-![](https://github.com/jo32/tvbox-silicon/blob/pr-assets/<topic>/after-iphone.jpg?raw=true)
-```
-
-Never commit screenshots to the pull request's own branch. 不要把截图提交到 PR 本身的分支里。
-
-## 4. Example · 示例
+## 3. Example · 示例
 
 ```markdown
 Fixes #4321
@@ -117,14 +75,6 @@ Apple TV 播放器的选集列表里，较长的剧集标题会被截断，用�
 Titles now wrap to two lines, and the row grows to fit. Rows keep one height per page so focus doesn't jump.
 
 标题改为最多两行显示，行高随之增加。同一页的行高保持一致，避免焦点跳动。
-
-## Screenshots · 截图
-
-Before · 改动前
-![](https://github.com/jo32/tvbox-silicon/blob/pr-assets/tv-episode-titles/before.jpg?raw=true)
-
-After · 改动后
-![](https://github.com/jo32/tvbox-silicon/blob/pr-assets/tv-episode-titles/after.jpg?raw=true)
 
 ## Checks · 测试
 

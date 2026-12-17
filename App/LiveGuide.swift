@@ -473,6 +473,8 @@ struct ChannelPreviewMenu: ViewModifier {
         if enabled && LiveChannelPreview.previews(channel.url) {
             content.contextMenu {
                 Button(action: play) { Label(L10n.text("Play"), menuIcon: "play.fill") }
+                // On the Favorites page: Pin to Top and the folders.
+                FavoriteShelfMenuItems(item: .live(channel))
                 let favorite = store.isFavorite(channel)
                 Button { store.toggleFavorite(channel) } label: {
                     Label(favorite ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),

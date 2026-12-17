@@ -91,6 +91,30 @@ private func groups(_ hits: [Hit]) -> [SearchTitleGroups.Group<Hit>] {
     #expect(VideoQualityHint.rank("720P") < VideoQualityHint.rank("1080P"))
 }
 
+@Test func qualityTiersFollowTheSortOrder() {
+    // 4K/2160P/UHD/HDR/DV > 1080P/蓝光/BD > 720P > the rest (#2841, #2181).
+    for text in ["X 4K", "X.2160p.WEB-DL", "X UHD", "X HDR", "X 1080P HDR10", "X DV", "杜比视界"] {
+        #expect(VideoQualityHint.tier(text) == 3, "\(text)")
+    }
+    for text in ["X 1080P", "X 蓝光", "X BD中字", "X.BluRay.x264", "X [BDRip]"] {
+        #expect(VideoQualityHint.tier(text) == 2, "\(text)")
+    }
+    #expect(VideoQualityHint.tier("X 720P") == 1)
+    for text in ["X", "更新至20集", "X 480P", "DVD", "Mask4K", "BDSM"] {
+        #expect(VideoQualityHint.tier(text) == 0, "\(text)")
+    }
+}
+
+@Test func qualitySortIsStableAndPrefersTheResultsOwnWords() {
+    struct R { let name: String; let source: String }
+    let items = [R(name: "A", source: "S"), R(name: "B 720P", source: "S"), R(name: "C", source: "玩偶|4K"),
+                 R(name: "D 1080P", source: "S"), R(name: "E 4K", source: "S"), R(name: "F", source: "S"),
+                 R(name: "G 1080P", source: "S")]
+    let sorted = VideoQualityHint.sorted(items, titles: { [$0.name] }, sources: { [$0.source] }).map(\.name)
+    // E says 4K itself, so it leads C, whose source only claims it; ties keep the order they came in.
+    #expect(sorted == ["E 4K", "C", "D 1080P", "G 1080P", "B 720P", "A", "F"])
+}
+
 @Test func aiRankingReadsTheReplyAndKeepsWhatItLeftOut() throws {
     let ids = ["1", "2", "3", "4"]
     let reply = "Sure!\n```json\n{\"order\": [\"3\", 1, \"3\", \"9\"], \"unrelated\": [\"4\", \"8\"]}\n```"
