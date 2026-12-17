@@ -64,18 +64,91 @@ function unescapeHtml(text) {
 
 // --- Java regular expressions -------------------------------------------------------------
 const regexCache = new Map();
+// Android's classes know every script: `第\w+章` finds 第十二章. They are written for JavaScript's v flag.
+const WORD = '\\p{Alphabetic}\\p{M}\\p{Nd}\\p{Pc}\\u200c\\u200d', BLANK = ' \\t\\xa0\\u1680\\u180e\\u2000-\\u200a\\u202f\\u205f\\u3000', LINE = '\\n\\v\\f\\r\\x85\\u2028\\u2029';
+const JAVA_CLASSES = { w: `[${WORD}]`, W: `[^${WORD}]`, d: '\\p{Nd}', D: '\\P{Nd}', h: `[${BLANK}]`, H: `[^${BLANK}]`, v: `[${LINE}]`, V: `[^${LINE}]`, s: '\\s', S: '\\S' };
+const JAVA_PROPERTIES = { Punct: '\\p{P}', Han: '\\p{Script=Han}', Alpha: '\\p{Alphabetic}', Digit: '\\p{Nd}', Alnum: '\\p{Alphabetic}\\p{Nd}', Space: '\\s', Upper: '\\p{Uppercase}', Lower: '\\p{Lowercase}', ASCII: '\\x00-\\x7f' };
+const JAVA_ASSERTIONS = { A: '^', z: '$', Z: `(?=(?:\\r\\n|[${LINE}])?$)`, b: `(?:(?<=[${WORD}])(?![${WORD}])|(?<![${WORD}])(?=[${WORD}]))`, B: `(?:(?<=[${WORD}])(?=[${WORD}])|(?<![${WORD}])(?![${WORD}]))`, R: `(?:\\r\\n|[${LINE}])` };
+/// What the backslash at `i` stands for: one character or a set of them, and where it ends. Null for anything else.
+function javaEscape(text, i) {
+    const rest = text.slice(i, i + 60), c = text[i + 1] ?? '';
+    let m;
+    if ((m = /^\\([pP])(?:\{(\^?)(?:Is|In)?([\w =]+)\}|([A-Z]))/.exec(rest))) {
+        const name = m[3] ?? m[4], set = JAVA_PROPERTIES[name] ?? `\\p{${name}}`;
+        return { set: (m[1] === 'P') !== !!m[2] ? `[^${set}]` : `[${set}]`, end: i + m[0].length };
+    }
+    if (Object.hasOwn(JAVA_CLASSES, c)) return { set: JAVA_CLASSES[c], end: i + 2 };
+    if ((m = /^\\(?:u[\da-fA-F]{4}|x[\da-fA-F]{2}|[tnrf])/.exec(rest))) return { char: m[0], end: i + m[0].length };
+    if ((m = /^\\x\{([\da-fA-F]+)\}/.exec(rest))) return { char: `\\u{${m[1]}}`, end: i + m[0].length };
+    if (c === 'a' || c === 'e') return { char: c === 'a' ? '\\x07' : '\\x1b', end: i + 2 };
+    const sign = String.fromCodePoint(text.codePointAt(i + 1) ?? 92);
+    return /[\da-zA-Z]/.test(c) ? null : { char: sign, literal: true, end: i + 1 + sign.length };
+}
+/// A class from its `[` on. Java joins classes inside it, and `&&` keeps what both sides have.
+function javaClass(text, i) {
+    const sides = [[]];
+    const quoted = c => /[()[\]{}\/\-\\|&!#%,:;<=>@`~$*+.?^]/.test(c) ? '\\' + c : c;
+    let negated = '', first = true;
+    if (text[++i] === '^') { negated = '^'; i++; }
+    for (; i < text.length; first = false) {
+        const side = sides.at(-1), c = text[i];
+        if (c === ']' && !first) {
+            const write = items => {
+                let out = '';
+                for (let n = 0; n < items.length; n++) {
+                    if (items[n].char && items[n + 1]?.dash && items[n + 2]?.char) { out += `${items[n].char}-${items[n + 2].char}`; n += 2; } else out += items[n].char ?? items[n].set;
+                }
+                return out;
+            };
+            return { out: `[${negated}${sides.length > 1 ? sides.map(items => `[${write(items)}]`).join('&&') : write(side)}]`, end: i + 1 };
+        }
+        if (c === '[') { const inner = javaClass(text, i); if (!inner) return null; side.push({ set: inner.out }); i = inner.end; continue; }
+        if (text.startsWith('&&', i)) { sides.push([]); i += 2; continue; }
+        if (text.startsWith('\\Q', i)) { const end = text.indexOf('\\E', i); if (end < 0) return null; for (const sign of text.slice(i + 2, end)) side.push({ char: quoted(sign) }); i = end + 2; continue; }
+        if (c === '\\') { const e = javaEscape(text, i); if (!e) return null; side.push(e.literal ? { char: quoted(e.char) } : e); i = e.end; continue; }
+        const sign = String.fromCodePoint(text.codePointAt(i));
+        side.push({ char: quoted(sign), dash: sign === '-' }); i += sign.length;
+    }
+    return null;
+}
+/// A Java pattern as JavaScript's v flag reads it, or null. Read piece by piece, so that a sign that stands for itself
+/// (`\++`, `[*+]`) isn't taken for syntax. `setFlags` gets the letters of `(?i)`.
+function jsRegexSource(text, setFlags) {
+    // Without `(?m)`, `$` is also before a line end that closes the text.
+    const end = /\(\?[a-zA-Z]*m/.test(text) ? '$' : JAVA_ASSERTIONS.Z;
+    let out = '', i = 0, quantified = false;
+    while (i < text.length) {
+        const rest = text.slice(i, i + 40), c = text[i], next = text[i + 1], wasQuantified = quantified;
+        let m;
+        quantified = false;
+        if (c === '\\') {
+            if (next === 'Q') { const close = text.indexOf('\\E', i), stop = close < 0 ? text.length : close; out += text.slice(i + 2, stop).replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); i = close < 0 ? stop : close + 2; continue; }
+            if (Object.hasOwn(JAVA_ASSERTIONS, next)) { out += JAVA_ASSERTIONS[next]; i += 2; continue; }
+            if ((m = /^\\(?:[1-9]\d*|k<\w+>)/.exec(rest))) { out += m[0]; i += m[0].length; continue; }
+            const e = javaEscape(text, i);
+            if (!e) return null;
+            out += e.set ?? (e.literal && /[.*+?^${}()|[\]\\\/]/.test(e.char) ? '\\' + e.char : e.char); i = e.end; continue;
+        }
+        if (c === '[') { const set = javaClass(text, i); if (!set) return null; out += set.out; i = set.end; continue; }
+        // JavaScript has no flag for a part of a pattern: `(?i)` further on, or `(?i:…)`, counts for all of it.
+        if ((m = /^\(\?([a-zA-Z]+)([:)])/.exec(rest))) { setFlags(m[1]); out += m[2] === ':' ? '(?:' : ''; i += m[0].length; continue; }
+        if (rest.startsWith('(?>')) { out += '(?:'; i += 3; continue; }
+        if ((m = /^\(\?(?:<?[=!]|:|<\w+>)/.exec(rest))) { out += m[0]; i += m[0].length; continue; }
+        if (c === '+' && wasQuantified) { i++; continue; } // `a*+` never gives back; JavaScript's `a*` does
+        if (c === '?' && wasQuantified) { out += c; i++; continue; }
+        if ((m = /^(?:[*+?]|\{\d+(?:,\d*)?\})/.exec(rest))) { out += m[0]; i += m[0].length; quantified = true; continue; }
+        out += c === '$' ? end : /[{}\]\/]/.test(c) ? '\\' + c : c; i++;
+    }
+    return out;
+}
 function javaRegex(source, flags = '') {
     const key = flags + '\u0000' + source;
     if (regexCache.has(key)) return regexCache.get(key);
-    let src = String(source), f = flags;
-    const inline = /^\(\?([imsux]+)\)/.exec(src);
-    if (inline) { src = src.slice(inline[0].length); for (const c of inline[1]) if ('ims'.includes(c) && !f.includes(c)) f += c; }
-    src = src.replace(/\\Q([\s\S]*?)(\\E|$)/g, (_, text) => text.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'))
-        .replace(/\\A/g, '^').replace(/\\[zZ]/g, '$')
-        .replace(/\\p\{(?:Is)?Han\}/g, '一-鿿').replace(/\\p\{(?:Is)?(?:Punct|P)\}/g, '!-/:-@\\[-`{-~　-〿＀-￯')
-        .replace(/([*+?}])\+/g, '$1');
-    let regex = null;
-    try { regex = new RegExp(src, f); } catch { regex = null; }
+    let f = flags, regex = null;
+    const src = jsRegexSource(String(source), letters => { for (const c of letters) if ('ims'.includes(c) && !f.includes(c)) f += c; });
+    if (src != null) try { regex = new RegExp(src, f + 'v'); } catch { }
+    // What Java refuses too, or only JavaScript's looser reading takes.
+    if (!regex) try { regex = new RegExp(source, f); } catch { }
     regexCache.set(key, regex);
     if (regexCache.size > 500) regexCache.delete(regexCache.keys().next().value);
     return regex;

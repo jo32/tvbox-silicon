@@ -82,3 +82,45 @@ for (const [what, rules] of Object.entries({
         for (const [rule, want] of rules) assert.deepEqual(await read(rule, PAGE), want, rule);
     });
 }
+
+// Rules are written for Android, whose patterns know every script (\w, \d and \b) and have syntax JavaScript lacks.
+const cleaned = {
+    'characters of every script': [
+        ['第\\w+章', '第十二章 少年', ' 少年'],
+        ['\\W', '第 12 章！', '第12章'],
+        ['第\\d+章', '第１２章 少年', ' 少年'],
+        ['完\\b', '完结 完', '完结 '],
+        ['[☆★😀]', '☆书😀名★', '书名'],
+        ['[\\p{So}+]', '◆书+名▲', '书名'],
+        ['\\p{Han}+', '第12章', '12'],
+        ['[^\\p{L}\\n]', '书，12名', '书名'],
+    ],
+    'Java syntax': [
+        ['\\h[\\d:]+$', '更新 12:30', '更新'],
+        ['\\h+', 'the　hh  end', 'thehhend'],
+        ['作者：(?i)abc', '作者：ABC 甲', ' 甲'],
+        ['(?i:vip)章节', 'VIP章节一', '一'],
+        ['[*+]+', 'a*+b', 'ab'],
+        ['\\++', 'a++b', 'ab'],
+        ['a*+b', 'caab', 'c'],
+        ['(?>广告|推广).', '广告！正文', '正文'],
+        ['[a-z&&[^b]]', 'abc', 'b'],
+        ['[]\\[]', '[书]', '书'],
+        ['\\Q(1/2)\\E', '正文(1/2)', '正文'],
+        ['（完）$', '正文（完）', '正文'],
+    ],
+    'patterns as before': [
+        ['第(\\d+)章##$1', '第12章', '12'],
+        ['[\\u4e00-\\u9fa5]+', '第12章', '12'],
+        ['\\s*\\/\\s*', '仙侠 / 连载', '仙侠连载'],
+        ['\\、|\\-', '甲、乙-丙', '甲乙丙'],
+        ['{x}', 'a{x}b', 'ab'],
+        ['[', 'a[b', 'ab'],
+    ],
+};
+for (const [what, rules] of Object.entries(cleaned)) {
+    test(`book source rules clean text with ${what}`, { skip }, async t => {
+        const read = await engine(t);
+        for (const [pattern, text, want] of rules) assert.deepEqual(await read(`tag.p@text##${pattern}`, `<p>${text}</p>`), [want], pattern);
+    });
+}
