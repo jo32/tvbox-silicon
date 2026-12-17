@@ -12,6 +12,13 @@ struct CloudStreamsTests {
         return (RangeServer.add(name, bytes), bytes)
     }
 
+    /// A zero-byte drive file (an interrupted upload, a save that left a shell) is reported empty,
+    /// not crashed on: reading its first chunk built the range 0...-1.
+    @Test func aZeroByteFileIsReportedEmptyNotCrashedOn() async {
+        let stream = CloudByteStream(source: .init(url: URL(string: "https://example.com/empty.mkv")!, headers: [:], length: 0, name: "empty.mkv")) { nil }
+        await #expect(throws: TVError.self) { try await stream.contentType() }
+    }
+
     @Test func hevcThatPlaysOnlyItsSoundIsRetagged() {
         func entry(_ tag: String, size: UInt32 = 120, reference: UInt8 = 1) -> Data {
             Data([UInt8(size >> 24), UInt8(size >> 16 & 0xff), UInt8(size >> 8 & 0xff), UInt8(size & 0xff)])
