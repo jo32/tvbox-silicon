@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
 import weakref
 import builtins
@@ -814,6 +815,60 @@ class Session:
             except Exception as error:
                 log('PY_POOL_SHUTDOWN_FAILED', error)
 
+    # A cached dependency is trusted for a day, then revalidated with its ETag/Last-Modified: a helper the
+    # author fixed upstream must not stay broken (or stale) in the profile forever.
+    DEPENDENCY_TTL = 24 * 60 * 60
+
+    @staticmethod
+    def write_atomically(path, content):
+        """Write via a sibling temp file and rename, so a crash mid-write never leaves a torn module behind."""
+        temporary = path + '.tmp-' + uuid4().hex
+        try:
+            with open(temporary, 'wb') as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+
+    def refresh_dependency(self, address, path):
+        meta_path = path + '.meta.json'
+        meta = {}
+        try:
+            with open(meta_path, encoding='utf-8') as stream:
+                meta = json.load(stream)
+        except (OSError, ValueError):
+            meta = {}
+        cached = os.path.exists(path)
+        if cached and meta and time.time() - float(meta.get('fetched_at') or 0) < self.DEPENDENCY_TTL:
+            return
+        headers = {'User-Agent': 'Mozilla/5.0'}
+        if cached and meta.get('etag'):
+            headers['If-None-Match'] = meta['etag']
+        elif cached and meta.get('last_modified'):
+            headers['If-Modified-Since'] = meta['last_modified']
+        try:
+            response = requests.get(address, headers=headers, timeout=20)
+        except requests.RequestException:
+            if cached:
+                log('PY_DEPENDENCY_STALE', address)  # offline: the last good copy beats no module at all
+                return
+            raise
+        if response.status_code == 304 and cached:
+            meta['fetched_at'] = time.time()
+            self.write_atomically(meta_path, json.dumps(meta).encode('utf-8'))
+            return
+        if cached and response.status_code >= 500:
+            log('PY_DEPENDENCY_STALE', address, response.status_code)
+            return
+        response.raise_for_status()
+        self.write_atomically(path, response.content)
+        meta = {'fetched_at': time.time(), 'etag': response.headers.get('ETag'),
+                'last_modified': response.headers.get('Last-Modified')}
+        self.write_atomically(meta_path, json.dumps(meta).encode('utf-8'))
+
     def load_dependency(self, name):
         """`Spider.loadModule(name)`: a sibling `<name>.py` of the spider, cached in the profile. Each source loads its own:
         one interpreter runs many sources on iOS and tvOS."""
@@ -838,11 +893,7 @@ class Session:
             os.makedirs(folder, exist_ok=True)
             address = urljoin(self.request['api'], name + '.py')
             path = os.path.join(folder, sha256(address.encode()).hexdigest() + '.py')
-            if not os.path.exists(path):
-                response = requests.get(address, headers={'User-Agent': 'Mozilla/5.0'}, timeout=20)
-                response.raise_for_status()
-                with open(path, 'wb') as stream:
-                    stream.write(response.content)
+            self.refresh_dependency(address, path)
             qualified = self.module_name + '_dependency_' + sha256(name.encode()).hexdigest()[:16]
             module = load_source(qualified, path, self, name)
             module.__tvbox_source__ = self.request['api']

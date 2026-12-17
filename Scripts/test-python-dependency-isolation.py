@@ -31,19 +31,30 @@ class DependencyIsolationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.files = {}
         cls.fetched = []
+        cls.etags = {}
+        cls.conditions = []
         cls.fetch_gates = {}
 
         class Origin(BaseHTTPRequestHandler):
             def do_GET(self):
                 cls.fetched.append(self.path)
+                cls.conditions.append(self.headers.get('If-None-Match'))
                 if self.path in cls.fetch_gates:
                     entered, release = cls.fetch_gates[self.path]
                     entered.set()
                     release.wait(5)
                 content = cls.files.get(self.path)
+                etag = cls.etags.get(self.path)
+                if content is not None and etag and self.headers.get('If-None-Match') == etag:
+                    self.send_response(304)
+                    self.send_header('ETag', etag)
+                    self.end_headers()
+                    return
                 self.send_response(200 if content is not None else 404)
                 data = (content or '').encode()
                 self.send_header('Content-Length', str(len(data)))
+                if etag:
+                    self.send_header('ETag', etag)
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -67,6 +78,8 @@ class DependencyIsolationTests(unittest.TestCase):
         self.sessions = []
         self.files.clear()
         self.fetched.clear()
+        self.etags.clear()
+        self.conditions.clear()
         self.fetch_gates.clear()
         self.saved_modules = dict(sys.modules)
 
@@ -500,6 +513,40 @@ return {{'same': requests is other and BeautifulSoup is soup, 'text': soup('<b>o
         with self.assertRaises(ModuleNotFoundError):
             self.answer(a)
         self.assertEqual(self.fetched, [f'/a/{HELPER}.py'])
+
+    def test_cached_dependency_revalidates_after_its_ttl(self):
+        path = f'/a/{HELPER}.py'
+        self.helper('a', 'A')
+        self.etags[path] = '"v1"'
+        a = self.session('a')
+        self.assertEqual(self.answer(a), {'value': 'A'})
+        a.close()
+        # Inside the TTL the cached copy is used as-is, even though upstream moved on.
+        self.helper('a', 'B')
+        self.etags[path] = '"v2"'
+        a = self.session('a')
+        self.assertEqual(self.answer(a), {'value': 'A'})
+        self.assertEqual(self.fetched.count(path), 1)
+        a.close()
+        # Past the TTL it revalidates with the stored ETag and picks up the new helper.
+        meta = next(self.folder.rglob('*.meta.json'))
+        aged = json.loads(meta.read_text())
+        aged['fetched_at'] = 0
+        meta.write_text(json.dumps(aged))
+        a = self.session('a')
+        self.assertEqual(self.answer(a), {'value': 'B'})
+        self.assertIn('"v1"', self.conditions)
+        a.close()
+        # Unchanged upstream answers 304: the same copy is kept and its TTL restarts.
+        aged = json.loads(meta.read_text())
+        aged['fetched_at'] = 0
+        meta.write_text(json.dumps(aged))
+        a = self.session('a')
+        self.assertEqual(self.answer(a), {'value': 'B'})
+        self.assertEqual(self.conditions[-1], '"v2"')
+        self.assertGreater(json.loads(meta.read_text())['fetched_at'], 0)
+        # Atomic writes leave no temp files behind.
+        self.assertEqual(list(self.folder.rglob('*.tmp-*')), [])
 
 
 if __name__ == '__main__':
