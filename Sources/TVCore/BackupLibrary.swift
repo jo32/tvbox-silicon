@@ -196,9 +196,9 @@ public enum BackupSources {
         document.musicSources = lx.sources.map { source in
             BackupScript(name: source.info.name, origin: source.origin, enabled: source.enabled, script: text(lx.file(source.id)))
         }
-        let extensions = MusicExtensionLibrary.shared
+        let extensions = MusicExtensionLibrary.shared, answers = MusicExtensionAccess.shared.answers()
         document.musicExtensions = extensions.extensions.map { item in
-            BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)))
+            BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)), access: answers[item.id])
         }
         let books = NovelSources.shared
         document.bookLists = bookLists(of: books)
@@ -292,18 +292,34 @@ public enum BackupSources {
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = extensions.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
+                await restoreAccess(item.access, to: existing.id, mode: mode, version: document.version)
                 continue
             }
             do {
                 let added = try await extensions.add(script: script, origin: item.origin)
                 if !item.enabled { extensions.setEnabled(added.id, false) }
                 kept.insert(added.id)
+                await restoreAccess(item.access, to: added.id, mode: mode, version: document.version)
                 report.sources += 1
             } catch {
                 report.failed.append(item.name)
             }
         }
         if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
+    }
+
+    /// A music extension's Allow answer from a backup (#7304). Merge keeps an answer given on this device; Replace takes
+    /// the backup's, Ask First included, unless the backup is from before answers were kept. Apple TV never asks, and
+    /// takes none.
+    static func restoreAccess(_ answer: Bool?, to id: String, mode: BackupMode, version: Int,
+                              access: MusicExtensionAccess = .shared) async {
+        #if !os(tvOS)
+        if let answer {
+            if mode == .replace || access.answers()[id] == nil { await access.set(id, to: answer ? .allowed : .denied) }
+        } else if mode == .replace, version >= BackupDocument.extensionAccessVersion, access.answers()[id] != nil {
+            await access.set(id, to: .asks)
+        }
+        #endif
     }
 
     /// The book source lists for a backup: each list's address and name, and the text of a list added from a file.

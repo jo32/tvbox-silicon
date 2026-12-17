@@ -4333,3 +4333,9 @@
 "Play Sample" = "샘플 재생";
 "Stop Sample" = "샘플 정지";
 "Sort by Quality" = "화질순 정렬";
+"Translate" = "번역";
+"Show Original" = "원문 보기";
+"Add Details" = "내용 추가";
+"What would you like to add?" = "추가할 내용을 입력하세요";
+"Added to issue #%lld." = "#%lld에 추가했습니다.";
+"Add Pictures" = "사진 추가";

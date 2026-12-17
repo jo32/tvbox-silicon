@@ -4333,3 +4333,9 @@
 "Play Sample" = "サンプルを再生";
 "Stop Sample" = "サンプルを停止";
 "Sort by Quality" = "画質順に並べる";
+"Translate" = "翻訳";
+"Show Original" = "原文を表示";
+"Add Details" = "詳細を追加";
+"What would you like to add?" = "追加したい内容を入力してください";
+"Added to issue #%lld." = "#%lld に追加しました。";
+"Add Pictures" = "画像を追加";

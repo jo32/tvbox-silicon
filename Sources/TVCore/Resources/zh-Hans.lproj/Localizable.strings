@@ -4333,3 +4333,9 @@
 "Play Sample" = "试听";
 "Stop Sample" = "停止试听";
 "Sort by Quality" = "按画质排序";
+"Translate" = "翻译";
+"Show Original" = "显示原文";
+"Add Details" = "补充说明";
+"What would you like to add?" = "还想补充什么？";
+"Added to issue #%lld." = "已补充到 #%lld。";
+"Add Pictures" = "添加图片";
