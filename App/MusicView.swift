@@ -749,8 +749,9 @@ struct MusicTrackRow: View {
 
     /// The song is the page's artist's alone and names an album to show instead.
     private var soloOnPage: Bool {
-        guard let pageArtist, number == nil, track.displayAlbum?.isEmpty == false, track.artists.count == 1 else { return false }
-        return MusicMatching.normalize(track.artists[0]) == MusicMatching.normalize(pageArtist)
+        let artists = track.separateArtists
+        guard let pageArtist, number == nil, track.displayAlbum?.isEmpty == false, artists.count == 1 else { return false }
+        return MusicMatching.normalize(artists[0]) == MusicMatching.normalize(pageArtist)
     }
 
     @ViewBuilder private var menu: some View {
@@ -830,7 +831,8 @@ struct MusicArtistMenu: View {
     let track: MusicTrack
 
     var body: some View {
-        let artists = track.artists.filter { !$0.isEmpty }
+        // Each singer of a duet the catalog named as one ("古巨基&周慧敏") on their own (#7269).
+        let artists = track.separateArtists
         if let openRoute, let first = artists.first {
             if artists.count == 1 {
                 button(first, label: L10n.text("Go to Artist"), openRoute)
@@ -883,9 +885,10 @@ extension View {
 
 #if !os(tvOS)
 /// Now Playing's title and artist as ways to the song's album and artist (#7269), which were only in the song's menu:
-/// the title opens the album, the artist their page (a menu of them when several sing it). A small chevron after the
-/// artist shows the line goes somewhere; a press dims either, and the pointer lifts it on iPad. Plain text where there is
-/// nowhere to go: a chapter of a source, a song naming no album. Callers style it from outside, chevron and all.
+/// the title opens the album, the artist their page (a menu of each singer when several sing it, however the catalog
+/// joined their names). No chevron or underline, as in Music's own Now Playing: a press dims either, the pointer lifts
+/// it on iPad and turns to a hand on the Mac. Plain text where there is nowhere to go: a chapter of a source, a song
+/// naming no album. Callers style it from outside.
 struct MusicNowPlayingLink<Face: View>: View {
     enum Target { case album, artist }
     @Environment(Store.self) private var store
@@ -898,20 +901,15 @@ struct MusicNowPlayingLink<Face: View>: View {
     }
 
     var body: some View {
-        let artists = track?.source == nil ? (track?.artists ?? []).filter { !$0.isEmpty } : []
+        let artists = track?.source == nil ? track?.separateArtists ?? [] : []
         if let track, target == .album, MusicAlbumLookup.canLook(track) {
             Button { open { AnyView(MusicTrackAlbumView(track: track)) } } label: { face() }
                 .buttonStyle(.plain)
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
         } else if let track, target == .artist, let first = artists.first {
-            let pointed = HStack(spacing: 4) {
-                face()
-                Image(systemName: "chevron.forward").imageScale(.small).fontWeight(.semibold).opacity(0.75)
-                    .accessibilityHidden(true)
-            }
             if artists.count == 1 {
-                Button { open { MusicArtistMenu.page(track, first) } } label: { pointed }
+                Button { open { MusicArtistMenu.page(track, first) } } label: { face() }
                     .buttonStyle(.plain)
                     .linkLift()
                     .accessibilityHint(L10n.text("Go to Artist"))
@@ -920,7 +918,7 @@ struct MusicNowPlayingLink<Face: View>: View {
                     ForEach(artists, id: \.self) { artist in
                         Button { open { MusicArtistMenu.page(track, artist) } } label: { Label(artist, menuIcon: "music.mic") }
                     }
-                } label: { pointed }
+                } label: { face() }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
@@ -939,12 +937,12 @@ struct MusicNowPlayingLink<Face: View>: View {
 }
 
 private extension View {
-    /// The pointer's lift on iPad; nothing elsewhere.
+    /// The pointer's lift on iPad, a pointing hand on the Mac.
     @ViewBuilder func linkLift() -> some View {
         #if os(iOS)
         contentShape(.hoverEffect, .rect(cornerRadius: 6)).hoverEffect(.highlight)
         #else
-        self
+        pointerStyle(.link)
         #endif
     }
 }
@@ -1363,7 +1361,8 @@ struct MusicArtistSongsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 280)
+                // As wide as its two words, not a stretched bar (#7292).
+                .fixedSize()
                 .accessibilityIdentifier("music.artist.order")
             }
             HStack(spacing: 10) {
