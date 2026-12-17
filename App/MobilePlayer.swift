@@ -1287,39 +1287,46 @@ struct MobilePlayerView: View {
             // Back: computed from the known 44pt button width rather than `ViewThatFits`, which evaluated three copies
             // of `toolbar` (including `AVRoutePickerView`, `Menu`, and glass effects) inside a custom `Layout` and
             // froze the main thread when entering full screen on iOS 27 (#5636, #5787, #5857).
-            screenButtons(upright ? uprightShortcuts : .both)
+            screenButtons(upright ? uprightButtons : .all)
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topRowBottom = $0 }
     }
 
-    /// Which picture shortcuts fit beside Back in upright full screen without overflowing the top row.
-    private var uprightShortcuts: PictureShortcuts {
+    /// Which of the optional buttons an upright full screen has room for. The picture shortcuts stay only while the row
+    /// fits beside Back. A live room has the most buttons: where even a row of their own is too short, Quality and then
+    /// Favorite go to the options menu, or the first button was cut off at the screen's edge (#7266).
+    private var uprightButtons: OptionalButtons {
         let rowWidth = pictureArea.width > 0 ? pictureArea.width - 32 : 358
         // Back button (44pt) + bar spacing (12pt) + capsule padding (~8pt).
-        let maxButtons = max(1, Int((rowWidth - 64) / 44))
-        var base = 1 // optionsMenu
-        if showsAirPlayButton || !tvBrowser.receivers.isEmpty || !CastController.shared.devices.isEmpty { base += 1 }
-        if session.isLive { base += 1 }
-        if pip.supported && allowsPictureInPicture { base += 1 }
-        if showsDanmakuButton { base += 1 }
-        if showsSubtitlesButton { base += 1 }
+        let besideBack = max(1, Int((rowWidth - 64) / 44)), ownRow = max(1, Int(rowWidth / 44))
+        var count = 1 // optionsMenu
+        if showsAirPlayButton || !tvBrowser.receivers.isEmpty || !CastController.shared.devices.isEmpty { count += 1 }
+        if session.isLive { count += 1 }
+        if showsFavorite { count += 1 }
+        if pip.supported && allowsPictureInPicture { count += 1 }
+        if showsDanmakuButton { count += 1 }
+        if showsSubtitlesButton { count += 1 }
         if !inline && showsRotateButton && PlayerOrientation.available
-            && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { base += 1 }
-        if session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) { base += 1 }
-        let sizeExtra = showsPictureSizeButton ? 1 : 0
-        let aspectExtra = showsPictureAspectButton ? 1 : 0
-        if base + sizeExtra + aspectExtra <= maxButtons { return .both }
-        if base + sizeExtra <= maxButtons { return .size }
-        return .none
+            && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { count += 1 }
+        if showsQuality { count += 1 }
+        var buttons = OptionalButtons.all
+        let pictures = (showsPictureSizeButton ? 1 : 0, showsPictureAspectButton ? 1 : 0)
+        buttons.pictureAspect = count + pictures.0 + pictures.1 <= besideBack
+        buttons.pictureSize = count + pictures.0 <= besideBack
+        if count > ownRow, showsQuality { buttons.quality = false; count -= 1 }
+        if count > ownRow, showsFavorite { buttons.favorite = false }
+        return buttons
     }
+    private var showsFavorite: Bool { session.isLive && showsFavoriteButton }
+    private var showsQuality: Bool { session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) }
 
-    /// The full-screen buttons in their capsule, with these picture shortcuts among them.
-    private func screenButtons(_ shortcuts: PictureShortcuts) -> some View {
+    /// The full-screen buttons in their capsule, with these optional ones among them.
+    private func screenButtons(_ optional: OptionalButtons) -> some View {
         HStack(spacing: 0) {
             if statusBadge { PlayerStatusBadge() }
-            toolbar(shortcuts); optionsMenu
+            toolbar(optional); optionsMenu
         }
         .chromeGroup()
     }
@@ -1345,14 +1352,18 @@ struct MobilePlayerView: View {
         .padding(.bottom, 2)
     }
 
-    /// The one-tap Picture Size button and the Picture Aspect Ratio menu among the full-screen buttons.
-    private enum PictureShortcuts { case none, size, both }
+    /// The buttons that give way when an upright row is full: the one-tap Picture Size, the Picture Aspect Ratio menu,
+    /// and a live room's Favorite and Quality. All of them are in the options menu then.
+    private struct OptionalButtons {
+        var pictureSize = true, pictureAspect = true, favorite = true, quality = true
+        static let all = OptionalButtons()
+    }
 
     /// The buttons share one glass capsule with the options menu (`chromeGroup`), so none has glass of its own.
     ///
     /// Boxed, with its larger groups boxed inside: as one type, the row's buttons made a generic type deep enough that a
     /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
-    private func toolbar(_ shortcuts: PictureShortcuts = .both) -> AnyView {
+    private func toolbar(_ optional: OptionalButtons = .all) -> AnyView {
         AnyView(HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
@@ -1384,7 +1395,7 @@ struct MobilePlayerView: View {
             }
             // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
             // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if session.isLive && showsFavoriteButton {
+            if showsFavorite, optional.favorite {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)
@@ -1406,8 +1417,8 @@ struct MobilePlayerView: View {
             // Keep the shortcuts on full-screen players, upright included: a portrait short left in Fill is
             // cropped, and the one-tap switch back to Fit was only reachable after turning the phone sideways.
             // Both menus stay available in Options too. Upright they give way when the row is full (`screenTopRow`).
-            if !inline, shortcuts != .none { AnyView(Group {
-                if showsPictureSizeButton {
+            if !inline { AnyView(Group {
+                if showsPictureSizeButton, optional.pictureSize {
                     Button { videoFill = videoFill.nextSize } label: {
                         Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
@@ -1416,7 +1427,7 @@ struct MobilePlayerView: View {
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
                 }
-                if shortcuts == .both && showsPictureAspectButton {
+                if showsPictureAspectButton, optional.pictureAspect {
                     Menu {
                         pictureAspectPicker
                     } label: {
@@ -1473,7 +1484,7 @@ struct MobilePlayerView: View {
             // them often — a menu dug out of the options each time wears thin (#3269). One button beside the rest,
             // the way a TV player already has one (`PlayerView`). A video's qualities stay in the options menu,
             // where they change once and stay.
-            if session.isLive, menuFreeze?.qualities ?? (session.qualities.count > 1) { AnyView(Group {
+            if showsQuality, optional.quality { AnyView(Group {
                 Menu {
                     QualityPicker(session: session)
                 } label: {
@@ -1520,6 +1531,13 @@ struct MobilePlayerView: View {
             // Change Source (Search's results) did not.
             if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerFavoriteButton(channel: channel); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
             else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
+            // A live channel's heart when an upright phone has no room for its button.
+            if !inline, upright, showsFavorite, !uprightButtons.favorite {
+                let on = store.isFavorite(channel)
+                Button { store.toggleFavorite(channel) } label: { Label(L10n.text(on ? "Unlike" : "Like"), menuIcon: on ? "heart.slash" : "heart") }
+                    .accessibilityLabel(L10n.text(on ? "Remove %@ from favorites" : "Add %@ to favorites", channel.name))
+                    .accessibilityIdentifier("player.favoriteOption")
+            }
             // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
             if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
                 Menu {
