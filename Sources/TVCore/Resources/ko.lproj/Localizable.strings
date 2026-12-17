@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "노래 캐시 크기: %@";
 "Clear Song Cache" = "노래 캐시 지우기";
 "Sort by Quality" = "화질순 정렬";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "사이드바에 표시할 섹션을 선택합니다. 섹션을 길게 눌러 이동할 수 있습니다. 설정은 항상 표시됩니다.";
 "Translate" = "번역";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";

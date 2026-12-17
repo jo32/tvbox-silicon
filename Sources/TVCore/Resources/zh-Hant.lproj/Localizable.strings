@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "歌曲快取大小：%@";
 "Clear Song Cache" = "清除歌曲快取";
 "Sort by Quality" = "依畫質排序";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "選擇側邊欄顯示哪些欄目。按住欄目可以移動它。設定始終保留。";
 "Translate" = "翻譯";
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";

@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "曲のキャッシュサイズ：%@";
 "Clear Song Cache" = "曲のキャッシュを消去";
 "Sort by Quality" = "画質順に並べる";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";

@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "Song Cache Size: %@";
 "Clear Song Cache" = "Clear Song Cache";
 "Sort by Quality" = "Sort by Quality";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
