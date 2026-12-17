@@ -162,7 +162,11 @@ struct MangaDetailView: View {
             let info = try await MangaRuntime.shared.info(source.key)
             let page = try await MangaRuntime.shared.search(source.key, keyword: current.title,
                                                             options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-            guard let match = page.comics.first else {
+            // Search on most sources is fuzzy: the first hit for a title with a spin-off or sequel can be that
+            // other comic. Open only a same-title hit, as the novel detail's source switch does; anything else
+            // is the "no match" notice below rather than silently opening a different comic.
+            let wanted = Self.titleKey(current.title)
+            guard !wanted.isEmpty, let match = page.comics.first(where: { Self.titleKey($0.title) == wanted }) else {
                 store.notice = L10n.text("No match for %@ in %@", current.title, source.name)
                 return
             }
@@ -170,6 +174,11 @@ struct MangaDetailView: View {
         } catch {
             store.notice = error.mangaMessage
         }
+    }
+
+    /// A title without spaces, punctuation or case, so the same comic spelled slightly differently still matches.
+    private static func titleKey(_ title: String) -> String {
+        String(title.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
     #if os(tvOS)
