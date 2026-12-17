@@ -4349,3 +4349,8 @@
 "What would you like to add?" = "還想補充什麼？";
 "Added to issue #%lld." = "已補充到 #%lld。";
 "Add Pictures" = "新增圖片";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "顯示網速";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "在播放器一角用一小行顯示下載速度和影片位元率。";
+"Hide Video Info After" = "影片資訊自動隱藏";

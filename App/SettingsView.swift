@@ -1092,6 +1092,8 @@ struct FormSettingsView: View {
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1354,6 +1356,22 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.showVideoInfo)
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    Picker(selection: $infoHideAfter) {
+                        Text(L10n.text("Never")).tag(0.0)
+                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                    }
+                    .settingsAnchor(.playbackRow("infoHideAfter"))
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                Toggle(isOn: $showsNetworkSpeed) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("networkSpeed"))
                 // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
@@ -2465,6 +2483,11 @@ private extension FormSettingsView {
         }
         add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
+        add(.playbackRow("infoHideAfter"), title: L10n.text("Hide Video Info After"), section: secPlayback,
+            keywords: ["info", "hide", "timer", "视频信息", "隐藏", "自动"])
+        add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
+            subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."),
+            keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
@@ -2728,6 +2751,8 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3064,7 +3089,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.button.favorite")
                 .settingsAnchor(.playbackRow("buttonFavorite"))
             }
-            SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
+            SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                     .settingsAnchor(.playbackRow("subtitleStyle"))
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
@@ -3076,6 +3101,24 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("videoInfo"))
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    Picker(selection: $infoHideAfter) {
+                        Text(L10n.text("Never")).tag(0.0)
+                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                    }
+                    .accessibilityIdentifier("settings.infoHideAfter")
+                    .settingsAnchor(.playbackRow("infoHideAfter"))
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                Toggle(isOn: $showsNetworkSpeed) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.networkSpeed")
+                .settingsAnchor(.playbackRow("networkSpeed"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4243,6 +4286,8 @@ struct TVSettingsView: View {
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -4395,10 +4440,22 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
-            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
+            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    TVSettingsAction(title: L10n.text("Hide Video Info After"),
+                                     value: infoHideAfter > 0 ? L10n.text("%g s", infoHideAfter) : L10n.text("Never")) {
+                        let all = [0.0] + PlaybackInfoHide.choices
+                        infoHideAfter = all[((all.firstIndex(of: infoHideAfter) ?? 0) + 1) % all.count]
+                    }
+                    .accessibilityIdentifier("settings.infoHideAfter")
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                TVSettingsToggle(title: L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
+                    .accessibilityIdentifier("settings.networkSpeed")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

@@ -4349,3 +4349,8 @@
 "What would you like to add?" = "추가할 내용을 입력하세요";
 "Added to issue #%lld." = "#%lld에 추가했습니다.";
 "Add Pictures" = "사진 추가";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "네트워크 속도 표시";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "플레이어 모서리에 다운로드 속도와 비디오의 비트레이트를 작은 한 줄로 표시합니다.";
+"Hide Video Info After" = "비디오 정보 자동 숨김";

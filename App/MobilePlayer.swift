@@ -162,6 +162,7 @@ struct MobilePlayerView: View {
     @State private var scrubbingBar = false
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
     /// Where the full-screen top row ends, from the top of the screen (the wait's words go under it).
@@ -374,6 +375,17 @@ struct MobilePlayerView: View {
                 // which has the same line.
                 DriveCopyNotice(session: session, top: inline ? 8 : topRowHeight + 12)
                     .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+            }
+            // The network speed line (#2261): the top corner across from the info panel, under the top row while the
+            // controls show, and up in the corner while they don't, so it stays while the picture plays.
+            if showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
+                PlaybackSpeedReadout(session: session)
+                    .padding(inline ? 8 : 16)
+                    // Under the time and battery when Always Show keeps them in that corner.
+                    .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
+                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
@@ -1616,6 +1628,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.saveFrame")
             Group {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }
+                Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
