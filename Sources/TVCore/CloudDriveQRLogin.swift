@@ -88,10 +88,23 @@ public struct CloudDriveQRLogin: Sendable {
         var components = URLComponents(string: drive.authHost + "/cas/ajax/" + action)!
         components.queryItems = (["client_id": drive.clientID, "v": "1.2", "request_id": UUID().uuidString.lowercased()].merging(query) { $1 })
             .sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, _) = try await URLSession.shared.data(for: request(components.url!, drive))
-        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let status = (object?["status"] as? NSNumber)?.intValue ?? 0
-        return (status, (object?["data"] as? [String: Any])?["members"] as? [String: Any])
+        let (data, response) = try await URLSession.shared.data(for: request(components.url!, drive))
+        // Polling asks every two seconds for minutes, so a gateway's passing 502 is a matter of when,
+        // not if. It used to read as status 0 (or throw a JSON error): either way the still-good code
+        // was reported expired and the viewer had to scan again. A transport failure is a `URLError`,
+        // which the polling view already tolerates a few of in a row before giving up.
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        return try answer(data)
+    }
+
+    /// One `cas/ajax` answer's status and members; anything that isn't that shape is a passing
+    /// failure to ask again through, never a status of its own.
+    static func answer(_ data: Data) throws -> (Int, [String: Any]?) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = (object["status"] as? NSNumber)?.intValue else { throw URLError(.cannotParseResponse) }
+        return (status, (object["data"] as? [String: Any])?["members"] as? [String: Any])
     }
 
     /// The account page sets the drive cookies for the ticket; keep only those the plugins send.
@@ -185,12 +198,23 @@ public struct CloudDriveQRLogin: Sendable {
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         let (_, response) = try await session.data(for: Self.baiduRequest(components.url!))
         try Self.check(response)
-        var fields: [String: String] = [:]
-        for cookie in session.configuration.httpCookieStorage?.cookies ?? [] where cookie.domain.hasSuffix("baidu.com") {
-            if ["BDUSS", "STOKEN", "PTOKEN"].contains(cookie.name), !cookie.value.isEmpty { fields[cookie.name] = cookie.value }
+        // The drive's own STOKEN is the one its API takes, and Baidu issues it only when the drive
+        // asks (`WebSignIn.followUp`, which the web sign-in already opens before accepting a login).
+        // The scan used to save whatever arrived — passport STOKEN, or none — so the account showed
+        // signed in and every Baidu line asked to scan again.
+        func fields() -> [String: String] {
+            WebSignIn.fields(session.configuration.httpCookieStorage?.cookies ?? [], domain: "baidu.com", preferring: "pan.baidu.com")
         }
-        guard fields["BDUSS"] != nil else { throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again.")) }
-        return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: nil)
+        var held = fields()
+        if held["STOKEN"] == nil, let followUp = WebSignIn.baidu.followUp {
+            let (_, followResponse) = try await session.data(for: Self.baiduRequest(followUp))
+            try Self.check(followResponse)
+            held = fields()
+        }
+        guard held["BDUSS"] != nil, held["STOKEN"] != nil else {
+            throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
+        }
+        return Credentials(cookie: WebSignIn.join(held, only: ["BDUSS", "STOKEN", "PTOKEN"]), serviceTicket: nil)
     }
 
     private static func jsonp(_ session: URLSession, _ url: URL) async throws -> [String: Any] {

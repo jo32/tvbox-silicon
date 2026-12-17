@@ -29,6 +29,14 @@ private func cloudLoginSession(_ domain: String) -> URLSession {
     return URLSession(configuration: config)
 }
 
+/// A gateway's error page during Quark/UC code polling is a passing failure to ask again through
+/// (the view tolerates a few `URLError`s in a row), not an expired code.
+@Test func aGatewayErrorPageIsNotAnExpiredCode() throws {
+    #expect(throws: URLError.self) { try CloudDriveQRLogin.answer(Data("<html>502 Bad Gateway</html>".utf8)) }
+    #expect(throws: URLError.self) { try CloudDriveQRLogin.answer(Data(#"{"data":{}}"#.utf8)) }
+    #expect(try CloudDriveQRLogin.answer(Data(#"{"status":50004001,"data":{"members":{}}}"#.utf8)).0 == 50_004_001)
+}
+
 @Test func quarkScanPreservesWebCookieAndMobileServiceTicket() async throws {
     let session = cloudLoginSession("quark.cn")
     defer { session.invalidateAndCancel() }
