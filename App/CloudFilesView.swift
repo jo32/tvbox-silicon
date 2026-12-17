@@ -963,7 +963,9 @@ private struct FileBrowserRow: View {
         HStack(spacing: 14) {
             icon
             VStack(alignment: .leading, spacing: 3) {
-                Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                // Two lines, as the tvOS row already allows: a long release name's telling part
+                // (resolution, codec, group) sits in the middle a single middle-truncated line cuts (#7037).
+                Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(2).truncationMode(.middle)
                 let badges = showsMediaBadges ? MediaTags(file.name).badges : []
                 if !badges.isEmpty {
                     // The date and size keep their room; the badges give way from the end.
