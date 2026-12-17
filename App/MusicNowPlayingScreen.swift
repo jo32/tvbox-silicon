@@ -279,8 +279,12 @@ struct MusicNowPlayingScreen: View {
                     .matchedGeometryEffect(id: "cover", in: cover)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
-                Text(music.track?.artistLine ?? "").font(compact ? .subheadline : .title3).foregroundStyle(.secondary).lineLimit(1)
+                // The title opens the album, the artist their page (#7269).
+                MusicNowPlayingLink(.album, track: music.track) {
+                    Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
+                }
+                MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+                    .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644): the style's other looks print the codec and rate under the
                 // title, and this one said nothing about the quality being played.
                 if let format = MusicSkinParts.format(music) {

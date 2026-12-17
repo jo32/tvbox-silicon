@@ -4231,6 +4231,11 @@
 "More…" = "更多…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。拖动语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "在线搜索字幕时，按这个顺序列出这些语言的结果。按住语言可调整顺序；取消勾选后，它的结果会收在“显示所有语言”里。";
+"Top Songs" = "热门歌曲";
+"All Songs" = "全部歌曲";
+"%@ · All Songs" = "%@ · 全部歌曲";
+"EPs & Singles" = "EP 与单曲";
+"More by %@" = "%@的更多作品";
 "Choose it when you add a source, or move sources into it from their menus." = "添加来源时可以选它，也可以从来源的菜单把来源移进来。";
 "No Sources in This Group" = "这个分组里还没有来源";
 "Choose this group when you add a source, or move a source in from its menu." = "添加来源时选择这个分组，或从来源的菜单把它移进来。";
@@ -4279,3 +4284,47 @@
 "UC TV Sign-In" = "UC TV 登录";
 "Full Dolby Vision (FEL)" = "完整杜比视界（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比视界 Profile 7 的完整增强层（FEL，UHD 蓝光原盘的双层格式）会在 AetherEngine 中合成两层播放，呈现原本的调色；播放内核为“自动”时也是如此。关闭后只播放基础层。";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "允许“%@”使用你的插件源变量和 Cookie 吗？";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "此音乐扩展请求使用你在插件源变量中为所有订阅保存的值或某个网站的 Cookie。允许后，它可以读取这些值，App 只会把你的 Cookie 发送给对应的网站。你可以在该扩展的页面中更改。";
+"Source Variables and Cookies" = "插件源变量和 Cookie";
+"Gets your values and cookies for all subscriptions" = "获得你为所有订阅保存的值和 Cookie";
+"Gets no values or cookies" = "不获得任何值或 Cookie";
+"Asks the first time it needs them" = "首次需要时询问";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "你在插件源变量中为“所有订阅”保存的值和 Cookie。App 只会把 Cookie 发送给对应的网站，扩展无法读取它们。";
+"Search Off" = "关闭搜索";
+"Name & Note" = "名称与备注";
+"Name in Subscription" = "订阅中的名称";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "App 中所有显示这个源名称的地方都会改用它。留空则沿用订阅中的名称。";
+"Shown under the source's name. Finding a source searches its note too." = "显示在源名称下方。查找源时也会搜索备注。";
+"Use the Subscription's Name" = "恢复订阅中的名称";
+"Rating" = "评分";
+"Latest Episode" = "最近更新";
+"Ascending" = "升序";
+"Descending" = "降序";
+"No Libraries" = "没有媒体库";
+"This account sees no libraries on the server." = "这个账号在服务器上看不到任何媒体库。";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "删除（%lld）";
+"Delete the selected item?" = "删除所选的这一项？";
+"Delete %lld selected items?" = "删除所选的 %lld 项？";
+"Frees %@ on this device." = "将释放本机 %@ 空间。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "将释放本机 %@ 空间。这些剧正在缓存的剧集也会一并取消。";
+"Show Caching List" = "展开缓存列表";
+"Hide Caching List" = "收起缓存列表";
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "搜索收藏";
+"No Favorites in This Folder" = "这个收藏夹还是空的";
+"Add favorites to this folder from their menus." = "在收藏内容的菜单里，可以把它添加到这个收藏夹。";
+"New Folder…" = "新建收藏夹…";
+"Rename Folder…" = "重命名收藏夹…";
+"Delete Folder" = "删除收藏夹";
+"Add to Folder" = "添加到收藏夹";
+"Add to “%@”" = "添加到“%@”";
+"Remove from “%@”" = "从“%@”移除";
+"New Folder" = "新建收藏夹";
+"Rename Folder" = "重命名收藏夹";
+"Put favorites in it from their menus, then pick it above the list." = "在收藏内容的菜单里把它们放进来，再在列表上方选中这个收藏夹即可。";
+"Sort by Quality" = "按画质排序";

@@ -1189,6 +1189,32 @@ extension View {
     }
 }
 
+/// How far the episode watched last got, on its tile in an episode picker (#7263, #4391): a thin line in the tile's text
+/// colour over a faint track, or white over the picture of a tile with one, like Continue Watching's bar.
+struct EpisodeProgressLine: View {
+    let progress: Double
+    var onPicture = false
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
+                Capsule().fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                    .frame(width: max(3, proxy.size.width * min(1, max(0, progress))))
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The checkmark before a watched episode's name (#7263), as a read comic chapter has.
+struct WatchedCheck: View {
+    var font: Font = .caption.weight(.bold)
+    var body: some View {
+        Image(systemName: "checkmark").font(font).accessibilityLabel(L10n.text("Watched"))
+    }
+}
+
 struct Chip: View {
     let title: String
     var selected = false
@@ -1203,8 +1229,15 @@ struct Chip: View {
     var subtitle: EpisodeFileInfo.Detail? = nil
     /// Finished, such as a comic chapter read to the end: a small checkmark, and a dimmed title unless selected.
     var read = false
+    /// Started and stopped partway, such as the episode watched last (#7263): a thin line under the title.
+    var progress: Double? = nil
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
+    #if os(tvOS)
+    private static let progressDrop: CGFloat = 8
+    #else
+    private static let progressDrop: CGFloat = 5
+    #endif
     var body: some View {
         let button = Button { if drag?.active != true { action() } } label: {
             HStack(spacing: 5) {
@@ -1218,6 +1251,8 @@ struct Chip: View {
                 }
                 if let dot { Image(systemName: "circle.fill").font(.system(size: 12)).foregroundStyle(dot) }
             }.padding(.horizontal, 4).frame(maxWidth: fill ? .infinity : nil)
+            // In the chip's bottom padding, in its text colour (the accent's text on the selection, black on focus).
+            .overlay(alignment: .bottom) { if let progress { EpisodeProgressLine(progress: progress).offset(y: Self.progressDrop) } }
         }.accessibilityAddTraits(selected ? [.isSelected] : [])
         #if os(tvOS)
         button.buttonStyle(TVChipStyle(selected: selected))

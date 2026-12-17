@@ -51,7 +51,7 @@ public enum AudioSources {
         switch SourceMediaKinds.kind(site, origin: origin) {
         case .music: true
         case .video: false
-        case .automatic: isCandidate(name: site.name, api: site.api)
+        case .automatic: isCandidate(name: site.subscriptionName, api: site.api)
         }
     }
 

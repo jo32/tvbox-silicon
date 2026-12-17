@@ -65,6 +65,8 @@ import TVCore
                 .background { MacWindowFrameAutosave() }
                 #endif
                 .task { await ErrorReports.shared.start() }
+                // Discover's kept lists, read in the background now so the page opens complete, not built up under the viewer.
+                .task { if !store.hiddenSections.contains(.discover) { DiscoverPreload.start() } }
                 #if os(iOS) || os(macOS)
                 // Home Screen and desktop widgets (Docs/widgets.md): their buttons and links, and the snapshots they show.
                 .task {
@@ -133,6 +135,8 @@ import TVCore
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://search, source, play and continue (#6550, #3142).
+                    if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
                     // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
                     // adds a subscription (the document types in project.yml).
@@ -149,6 +153,8 @@ import TVCore
                 #elseif os(macOS)
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://search, source, play and continue (#6550, #3142).
+                    if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
                     // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }

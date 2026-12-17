@@ -131,12 +131,8 @@ struct SourceFolderPicker: View {
 
     private var shown: [SourceGroup] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return groups }
-        return groups.compactMap { group in
-            var group = group
-            group.sites = group.sites.filter { $0.name.localizedCaseInsensitiveContains(needle) }
-            return group.sites.isEmpty ? nil : group
-        }
+        // By name, pinyin or initials, as on the Sources page (#4801).
+        return groups.matching(needle)
     }
 
     var body: some View {

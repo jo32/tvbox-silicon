@@ -20,9 +20,13 @@ const MODES: { id: Mode; icon: string }[] = [
   { id: "app", icon: "laptopcomputer.and.iphone" },
 ];
 
-// Links like /#install-tv open a specific tab; /#pro opens iPhone & iPad at the Pro card (the bot links there).
+// Links like /#install-tv open a specific tab; /#pro opens iPhone & iPad at the Pro card (the bot links there), and
+// /#redeem at its ifdian claim card, /#redeem=<order> with the order number filled in (the ifdian message links there).
+const REDEEM = /^#redeem(?:=(\d{10,40}))?$/;
+const proHash = () => location.hash === "#pro" || REDEEM.test(location.hash);
+
 function hashPlatform(): Platform | null {
-  if (location.hash === "#pro") return "ios";
+  if (proHash()) return "ios";
   const match = /^#install-(mac|ios|tv)$/.exec(location.hash);
   return match ? (match[1] as Platform) : null;
 }
@@ -73,10 +77,15 @@ export function Install() {
   const sideload = platform !== "mac";
   const testflight = sideload && mode === "testflight";
 
-  // /#pro: once the iPhone & iPad tab shows the Pro card, bring it into view.
+  // Bumped by each #pro or #redeem link followed on the page, to scroll there again.
+  const [hashed, setHashed] = useState(0);
+
+  // /#pro and /#redeem: once the iPhone & iPad tab shows the Pro card, bring it (or its claim card) into view.
   useEffect(() => {
-    if (testflight && platform === "ios" && location.hash === "#pro") requestAnimationFrame(() => document.getElementById("pro")?.scrollIntoView({ block: "start" }));
-  }, [testflight, platform]);
+    if (!testflight || platform !== "ios" || !proHash()) return;
+    const redeem = REDEEM.test(location.hash);
+    requestAnimationFrame(() => document.getElementById(redeem ? "redeem" : "pro")?.scrollIntoView({ block: redeem ? "center" : "start" }));
+  }, [testflight, platform, hashed]);
 
   useEffect(() => {
     setPlatform(initialPlatform());
@@ -84,6 +93,8 @@ export function Install() {
     const onHash = () => {
       const next = hashPlatform();
       if (next) setPlatform(next);
+      // The Pro card is on the TestFlight mode.
+      if (proHash()) { setMode("testflight"); setHashed((n) => n + 1); }
     };
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
@@ -669,7 +680,25 @@ function ProClaim({ copy }: { copy: InstallCopy }) {
   useEffect(() => {
     let saved = "";
     try { saved = sessionStorage.getItem(PRO_KEY) ?? ""; } catch {}
-    if (saved) { setOrder(saved); void claim(saved, true); }
+    // /#redeem=<order> (the ifdian message): that order, ready to claim; a different saved one gives way.
+    const linked = REDEEM.exec(location.hash)?.[1];
+    if (linked && linked !== saved) {
+      try { sessionStorage.removeItem(PRO_KEY); } catch {}
+      setOrder(linked);
+    } else if (saved) {
+      setOrder(saved);
+      void claim(saved, true);
+    } else if (REDEEM.test(location.hash)) {
+      focus("pro-order");
+    }
+    const onHash = () => {
+      const next = REDEEM.exec(location.hash);
+      if (!next) return;
+      if (next[1]) { setView({ step: "order" }); setOrder(next[1]); }
+      focus("pro-order");
+    };
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
   }, []);
 
   const submitOrder = (event: FormEvent) => {
@@ -701,7 +730,7 @@ function ProClaim({ copy }: { copy: InstallCopy }) {
 
   if (view.step === "order") {
     return (
-      <div className="pro-claim" aria-live="polite">
+      <div className="pro-claim" id="redeem" aria-live="polite">
         <h4 className="pro-claim-t">{p.t}</h4>
         <p className="tf-claim-hint">{p.b}</p>
         <form className="tf-claim-form" onSubmit={submitOrder} noValidate>
@@ -719,7 +748,7 @@ function ProClaim({ copy }: { copy: InstallCopy }) {
   const invited = state.testflight.invite;
   const asking = view.step === "email" && (!invited || view.change);
   return (
-    <div className="pro-claim" aria-live="polite">
+    <div className="pro-claim" id="redeem" aria-live="polite">
       {state.pro ? (
         <>
           <span className="tf-claim-ok"><SFSymbol name="checkmark" /></span>

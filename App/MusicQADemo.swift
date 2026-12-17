@@ -78,9 +78,12 @@ import UniformTypeIdentifiers
         for name in artists.prefix(3).reversed() { store.favorites.toggle(artist: MusicLikedArtist(name: name)) }
     }
 
+    /// `-qaMusicDemoArtist <name>`: every demo song's artist entry, as a catalog names it ("A&B" for a duet, #7269).
+    private static var artistOverride: String? { UserDefaults.standard.string(forKey: "qaMusicDemoArtist") }
+
     private static func track(_ index: Int) -> MusicTrack {
         MusicTrack(platform: .qq, songID: prefix + String(index), title: titles[index % titles.count] + (index >= titles.count ? " \(index / titles.count + 1)" : ""),
-                   artists: [artists[index % artists.count]], album: "QA Demo", duration: Double(seconds),
+                   artists: [artistOverride ?? artists[index % artists.count]], album: "QA Demo", duration: Double(seconds),
                    artwork: URL(string: "https://qa.invalid/music-demo/\(index).png"))
     }
 

@@ -636,6 +636,12 @@ struct MusicExtensionDetail: View {
                             .textSelection(.enabled)
                     }
                 }
+                // musicdl (Python) extensions have no `ENV` path.
+                if item.format != .musicdl {
+                    SettingsGroup(footer: L10n.text("The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them.")) {
+                        MusicExtensionAccessRow(id: item.id)
+                    }
+                }
                 SettingsGroup {
                     Button(role: .destructive) { confirmsRemove = true } label: {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Extension")).frame(maxWidth: .infinity, alignment: .leading)
@@ -646,6 +652,51 @@ struct MusicExtensionDetail: View {
             .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
                 Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
             }
+        }
+    }
+}
+
+/// Whether the extension may read the viewer's Source Variables and cookies for all subscriptions
+/// (`MusicExtensionAccess`): Allow, Don't Allow, or Ask First (the extension asks the first time it needs them).
+private struct MusicExtensionAccessRow: View {
+    let id: String
+    @State private var answer: DriveAnswer = .asks
+
+    var body: some View {
+        SettingsRow(symbol: "key.fill", tint: .orange, title: L10n.text("Source Variables and Cookies"), subtitle: subtitle) {
+            Picker(L10n.text("Source Variables and Cookies"), selection: Binding(get: { answer }, set: { set($0) })) {
+                ForEach(DriveAnswer.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("music.extension.access")
+        }
+        .task { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionAccess.changed).receive(on: RunLoop.main)) { _ in
+            Task { await reload() }
+        }
+    }
+
+    private var subtitle: String {
+        switch answer {
+        case .allowed: L10n.text("Gets your values and cookies for all subscriptions")
+        case .denied: L10n.text("Gets no values or cookies")
+        case .asks: L10n.text("Asks the first time it needs them")
+        }
+    }
+
+    private func reload() async { answer = await MusicExtensionAccess.shared.answer(for: id) }
+
+    private func set(_ new: DriveAnswer) {
+        answer = new
+        Task { await MusicExtensionAccess.shared.set(id, to: new) }
+    }
+
+    static func title(_ answer: DriveAnswer) -> String {
+        switch answer {
+        case .allowed: L10n.text("Allow")
+        case .denied: L10n.text("Don't Allow")
+        case .asks: L10n.text("Ask First")
         }
     }
 }

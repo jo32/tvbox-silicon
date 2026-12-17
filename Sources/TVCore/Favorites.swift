@@ -178,6 +178,16 @@ extension FavoriteItem {
     /// `musicCollections`, whose order is when each was liked: iCloud merges that list newest first.
     private var collectionOrder: [String] = []
     private static let collectionOrderKey = "favoriteMusicCollectionsOrder"
+    /// The favorites pinned to the top of the Favorites page (#7190), by key, the latest pinned first. Kept apart from
+    /// `items`, whose saved and synced shape older builds read whole: a new field there would cost them the list.
+    public internal(set) var pins: [String] = []
+    static let pinsKey = "favoritePins"
+    /// The viewer's own folders of favorites (#1540, #1884), kept apart from `items` for the same reason.
+    public internal(set) var folders: [FavoriteFolder] = []
+    static let foldersKey = "favoriteFolders"
+    /// Called after the viewer pins or unpins a favorite, and after a folder changes, for their own iCloud keys.
+    @ObservationIgnored public var onPinsChange: (@MainActor () -> Void)?
+    @ObservationIgnored public var onFoldersChange: (@MainActor () -> Void)?
     /// Artists liked from their pages, newest first (#5389). Kept apart from `items` for the same reason as the albums.
     public private(set) var musicArtists: [MusicLikedArtist] = []
     private static let artistsKey = "favoriteMusicArtists"
@@ -219,6 +229,10 @@ extension FavoriteItem {
         }
         if let data = Storage.data(defaults, Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
+        }
+        pins = defaults.stringArray(forKey: Self.pinsKey) ?? []
+        if let data = Storage.data(defaults, Self.foldersKey), let saved = try? JSONDecoder().decode([FavoriteFolder].self, from: data) {
+            folders = saved
         }
         // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
         var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey])
@@ -283,10 +297,12 @@ extension FavoriteItem {
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
-        if let index = items.firstIndex(where: { $0.matches(item) }) { items.remove(at: index); removed = true }
+        var removedKey: String?
+        if let index = items.firstIndex(where: { $0.matches(item) }) { removedKey = items.remove(at: index).key; removed = true }
         else { items.insert(item, at: 0); removed = false }
         persist()
         notifyChange()
+        if let removedKey { forgetShelves(removedKey) }
         if case .music(let track) = item { Self.musicToggled?(track, !removed) }
     }
 
@@ -370,8 +386,10 @@ extension FavoriteItem {
             }
         }
         guard changed else { return }
+        let moved = Dictionary(zip(items, next).compactMap { $0.key != $1.key ? ($0.key, $1.key) : nil }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         items = next.filter { seen.insert($0.key).inserted }
+        rekeyShelves(moved)
         persist()
         notifyChange()
     }
@@ -435,6 +453,12 @@ extension FavoriteItem {
         let liked = Set(items.compactMap { if case .music(let track) = $0 { track.id } else { nil } })
         let kept = widened.filter { liked.contains($0.key) }
         if kept.count != widened.count { widened = kept; persistWidened() }
+    }
+
+    func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
+
+    func saveFolders() {
+        if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }
     }
 
     private func persistWidened() {

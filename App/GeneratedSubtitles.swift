@@ -52,8 +52,9 @@ import UIKit
     /// The newest track, for the status.
     @ObservationIgnored private var latest: SpeechTrack?
 
-    /// There is a video on demand to listen to, and this device runs the model.
-    var isOffered: Bool { SpeechRecognition.isAvailable && channel != nil && !isLive() }
+    /// There is a video on demand to listen to, this device runs the model, and the model is installed or published
+    /// (the CDN's models.json lists it), so the item never offers a download that can't happen.
+    var isOffered: Bool { SpeechRecognition.isAvailable && channel != nil && !isLive() && SpeechModel.shared.isOffered }
     var isRunning: Bool { generator != nil }
 
     static let languageKey = "subtitles.generateLanguage"
@@ -82,6 +83,7 @@ import UIKit
         let video = Self.videoKey(channel)
         self.video = video
         guard SpeechRecognition.isAvailable else { return }
+        Task { await SpeechModel.shared.checkPublished() }
         let current = generation
         #if DEBUG
         // `-qaGenerateSubtitles <auto|zh|en|ja|ko|yue>` starts listening as each episode starts; `-qaGenerateSheet 1`

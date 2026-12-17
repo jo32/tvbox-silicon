@@ -4231,6 +4231,11 @@
 "More…" = "More…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages.";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages.";
+"Top Songs" = "Top Songs";
+"All Songs" = "All Songs";
+"%@ · All Songs" = "%@ · All Songs";
+"EPs & Singles" = "EPs & Singles";
+"More by %@" = "More by %@";
 "Choose it when you add a source, or move sources into it from their menus." = "Choose it when you add a source, or move sources into it from their menus.";
 "No Sources in This Group" = "No Sources in This Group";
 "Choose this group when you add a source, or move a source in from its menu." = "Choose this group when you add a source, or move a source in from its menu.";
@@ -4279,3 +4284,47 @@
 "UC TV Sign-In" = "UC TV Sign-In";
 "Full Dolby Vision (FEL)" = "Full Dolby Vision (FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "Allow “%@” to Use Your Source Variables and Cookies?";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page.";
+"Source Variables and Cookies" = "Source Variables and Cookies";
+"Gets your values and cookies for all subscriptions" = "Gets your values and cookies for all subscriptions";
+"Gets no values or cookies" = "Gets no values or cookies";
+"Asks the first time it needs them" = "Asks the first time it needs them";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them.";
+"Search Off" = "Search Off";
+"Name & Note" = "Name & Note";
+"Name in Subscription" = "Name in Subscription";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's.";
+"Shown under the source's name. Finding a source searches its note too." = "Shown under the source's name. Finding a source searches its note too.";
+"Use the Subscription's Name" = "Use the Subscription's Name";
+"Rating" = "Rating";
+"Latest Episode" = "Latest Episode";
+"Ascending" = "Ascending";
+"Descending" = "Descending";
+"No Libraries" = "No Libraries";
+"This account sees no libraries on the server." = "This account sees no libraries on the server.";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "Delete (%lld)";
+"Delete the selected item?" = "Delete the selected item?";
+"Delete %lld selected items?" = "Delete %lld selected items?";
+"Frees %@ on this device." = "Frees %@ on this device.";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "Frees %@ on this device. Their episodes still caching are cancelled too.";
+"Show Caching List" = "Show Caching List";
+"Hide Caching List" = "Hide Caching List";
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "Search Favorites";
+"No Favorites in This Folder" = "No Favorites in This Folder";
+"Add favorites to this folder from their menus." = "Add favorites to this folder from their menus.";
+"New Folder…" = "New Folder…";
+"Rename Folder…" = "Rename Folder…";
+"Delete Folder" = "Delete Folder";
+"Add to Folder" = "Add to Folder";
+"Add to “%@”" = "Add to “%@”";
+"Remove from “%@”" = "Remove from “%@”";
+"New Folder" = "New Folder";
+"Rename Folder" = "Rename Folder";
+"Put favorites in it from their menus, then pick it above the list." = "Put favorites in it from their menus, then pick it above the list.";
+"Sort by Quality" = "Sort by Quality";

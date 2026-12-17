@@ -74,15 +74,40 @@ const $lx = {
 
 Object.assign(globalThis, { argsify, jsonify, $fetch, $cache, $print, $utils, $lx, $config_str: '{}' });
 
+// `ENV`: the viewer's Source Variables for all subscriptions once they allowed this extension (MusicExtensionAccess.swift),
+// brought by each call; nothing before. Then the extension's own values, kept like `local`. A key read without a value
+// is reported with the answer, so the app knows to ask. The viewer's cookies never come here: the app adds them to the
+// requests to their own sites.
+let allowedValues = {}, envAsked = new Set();
+const ownENV = globalThis.ENV;
+function takeValues(values) { allowedValues = values && typeof values === 'object' ? { ...values } : {}; }
+function withEnvReport(answer) {
+    if (envAsked.size) answer.envAsked = [...envAsked].sort();
+    envAsked = new Set();
+    return answer;
+}
+globalThis.ENV = Object.freeze({
+    get(key, fallback = '') {
+        key = String(key);
+        if (typeof allowedValues[key] === 'string' && allowedValues[key]) return allowedValues[key];
+        if (envAsked.size < 64) envAsked.add(key);
+        return ownENV.get(key, fallback);
+    },
+    set(key, value) { ownENV.set(key, value); },
+    delete(key) { ownENV.delete(key); },
+});
+
 const functions = ['getConfig', 'getSongs', 'getPlaylists', 'getAlbums', 'getArtists', 'search', 'getSongInfo'];
 globalThis.__music = {
     // Runs the extension as a classic script, so its function declarations become globals.
-    load(config) {
+    load(config, values) {
+        takeValues(values);
         globalThis.$config_str = typeof config === 'string' && config ? config : '{}';
         (0, eval)(host('module', 'music://extension'));
         return { functions: functions.filter(name => typeof globalThis[name] === 'function') };
     },
-    async call(name, argument) {
+    async call(name, argument, values) {
+        takeValues(values);
         // Swift answers, then calls again: that retry keeps the answers. A call with no answer since the
         // last one is a new request, so answers from the previous request are dropped first.
         if (!lxAnswered) lxAnswers.clear();
@@ -91,9 +116,9 @@ globalThis.__music = {
         try {
             if (!functions.includes(name) || typeof globalThis[name] !== 'function') throw new Error(`The extension has no ${name}`);
             const result = await globalThis[name](argument);
-            return { result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending };
+            return withEnvReport({ result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending });
         } catch (error) {
-            return { error: String(error?.message || error), lx: lxPending };
+            return withEnvReport({ error: String(error?.message || error), lx: lxPending });
         }
     },
     answer(key, value, error) {
