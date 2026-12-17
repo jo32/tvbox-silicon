@@ -6,9 +6,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { helperPath } from '../src/device/quickjs.mjs';
-import { VeneraCaller } from '../src/device/venera.mjs';
+import { CALLS, VeneraCaller } from '../src/device/venera.mjs';
 import { openSubscription } from '../src/local.mjs';
-import { chapterIds, checkComicSource } from '../src/comic.mjs';
+import { chapterIds, checkComicSource, exploreComics } from '../src/comic.mjs';
 import { lintScript } from '../src/commands/lint.mjs';
 import { kindOf } from '../src/subscription.mjs';
 
@@ -114,6 +114,92 @@ for (const [shape, chapters, episode] of [
         });
     });
 }
+
+// Every explore page the app opens, each strict about its argument as the real ones are ("page is null").
+const comics = '[{ id: "c1", title: "Comic One", cover: "" }]';
+const first = 'if (page !== 1) throw new Error("page is " + page);';
+for (const [shape, page] of [
+    ['a numbered list', `type: "multiPageComicList", load: async page => { ${first} return { comics: ${comics}, maxPage: 3 } }`],
+    ['a list without a type', `load: async page => { ${first} return { comics: ${comics}, maxPage: 3 } }`],
+    ['a list that goes on from `next`', `type: "multiPageComicList", loadNext: async next => { if (next !== null) throw new Error("next is " + next); return { comics: ${comics}, next: "2" } }`],
+    ['shelves by title', `type: "singlePageWithMultiPart", load: async () => ({ "Hot": ${comics}, "New": [] })`],
+    ['shelves and loose comics', `type: "mixed", load: async page => { ${first} return { data: [{ title: "Hot", comics: [] }, ${comics}], maxPage: 1 } }`],
+]) {
+    test(`check opens an explore page as the app does: ${shape}`, { skip }, async () => {
+        await withPages(async base => {
+            const code = comicSource({ chapters: 'null', episode: null, pages: `{ images: ["${base}/page.png"] }` })
+                .replace(/explore = \[.*\]$/m, () => `explore = [{ title: "Page", ${page} }]`);
+            const record = await checked(code);
+            assert.equal(record.ok, true, JSON.stringify(record));
+            assert.equal(record.stages.explore.pages, 1);
+        });
+    });
+}
+
+test('explore comics come only from where the app reads them', () => {
+    const list = [{ id: 'c1', title: 'One' }];
+    assert.equal(exploreComics('multiPageComicList', { comics: list }).length, 1);
+    assert.equal(exploreComics('multiPageComicList', { data: list }).length, 0);
+    assert.equal(exploreComics('mixed', { data: [list, { title: 'Shelf', comics: [{ id: 'c2' }] }] }).length, 2);
+    assert.equal(exploreComics('multiPartPage', [{ title: 'Shelf', comics: list }]).length, 1);
+    for (const type of ['multiPageComicList', 'mixed', 'multiPartPage', 'singlePageWithMultiPart']) assert.deepEqual(exploreComics(type, null), []);
+});
+
+test('run explore asks for the first page, or the one given', () => {
+    const info = { explore: [{ type: 'multiPageComicList', paged: true }, { type: 'multiPageComicList', paged: false }, { type: 'multiPartPage', paged: true }] };
+    assert.deepEqual(CALLS.explore(info), { path: 'explore.0.load', args: [1] });
+    assert.deepEqual(CALLS.explore(info, '0', '3'), { path: 'explore.0.load', args: [3] });
+    assert.deepEqual(CALLS.explore(info, '1'), { path: 'explore.1.loadNext', args: [null] });
+    assert.deepEqual(CALLS.explore(info, '1', 'abc'), { path: 'explore.1.loadNext', args: ['abc'] });
+    assert.deepEqual(CALLS.explore(info, '2', '3'), { path: 'explore.2.load', args: [null] });
+});
+
+test('check opens categories with the options they start on, and search categories as a search', { skip }, async () => {
+    await withPages(async base => {
+        const code = comicSource({ chapters: 'null', episode: null, pages: `{ images: ["${base}/page.png"] }` }).replace(/\}$/, `
+    category = { title: "C", parts: [
+        { name: "Genre", type: "fixed", itemType: "category", categories: ["Action"], categoryParams: [7] },
+        { name: "Author", type: "fixed", itemType: "search", categories: ["Someone"] }
+    ] }
+    categoryComics = {
+        optionList: [{ options: ["new-Newest", "hot-Most-read"] }, { options: [] }, { options: ["0-All", "1-Ended"], default: "1" }],
+        load: async (name, param, options, page) => {
+            const got = JSON.stringify([name, param, options, page])
+            if (got !== '["Action","7",["new","1"],1]') throw new Error("category got " + got)
+            return { comics: ${comics}, maxPage: 1 }
+        }
+    }
+    search = {
+        optionList: [{ label: "Sort", options: ["a-A"] }],
+        load: async (keyword, options, page) => {
+            const got = JSON.stringify([keyword, options, page])
+            if (got !== '["Someone",["a"],1]') throw new Error("search got " + got)
+            return { comics: ${comics}, maxPage: 1 }
+        }
+    }
+}`);
+        const record = await checked(code);
+        assert.equal(record.ok, true, JSON.stringify(record));
+        assert.equal(record.stages.category.comics, 2);
+        await withSource(code, async (sub, site) => {
+            const caller = new VeneraCaller({ site, origin: sub.origin, device: 'iphone' });
+            try {
+                assert.equal((await caller.call({ method: 'category', args: ['Action', '7'] })).result.comics[0].id, 'c1');
+                assert.equal((await caller.call({ method: 'search', args: ['Someone'] })).result.comics[0].id, 'c1');
+            } finally { caller.close(); }
+        });
+    });
+});
+
+test('check accepts a setting with a callback, the app\'s button', { skip }, async () => {
+    await withPages(async base => {
+        const code = comicSource({ chapters: 'null', episode: null, pages: `{ images: ["${base}/page.png"] }` })
+            .replace(/\}$/, '    settings = { clear: { title: "Clear", type: "callback", buttonText: "Clear", callback: () => {} } }\n}');
+        const record = await checked(code);
+        assert.equal(record.ok, true, JSON.stringify(record));
+        assert.equal(record.stages.settings.settings, 1);
+    });
+});
 
 test('check decrypts a page with the source\'s onResponse before judging its bytes', { skip }, async () => {
     await withPages(async base => {

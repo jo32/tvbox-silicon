@@ -103,6 +103,10 @@ public actor SubtitleSourceLibrary {
         let data: Data
         do { data = try await SubtitleFile.download(address, headers: [:], session: session, limit: Self.largestScript) }
         catch { throw SubtitleProviderError.failed(L10n.text("The script didn't download: %@", error.localizedDescription)) }
+        // A subtitle site's own address, which people try first: running its page only said "SyntaxError" (#6695, #5954).
+        guard !PluginDownloads.isWebPage(data) else {
+            throw SubtitleProviderError.failed(L10n.text("This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address."))
+        }
         return try await add(script: String(decoding: data, as: UTF8.self), origin: address)
     }
 
@@ -169,7 +173,8 @@ public actor SubtitleSourceLibrary {
 
     /// An added script whose kept copy is gone (tvOS clears Caches when it needs room), fetched again from its address.
     private func refetched(_ id: String) async -> String? {
-        guard let origin = saved.first(where: { $0.id == id })?.origin, let data = try? await fetch(origin) else { return nil }
+        guard let origin = saved.first(where: { $0.id == id })?.origin, let data = try? await fetch(origin),
+              !PluginDownloads.isWebPage(data) else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? data.write(to: file(id), options: .atomic)
         return String(decoding: data, as: UTF8.self)

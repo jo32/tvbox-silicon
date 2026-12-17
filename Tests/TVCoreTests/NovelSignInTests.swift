@@ -103,6 +103,26 @@ import Testing
     #expect(try await runtime.signInAction(source, values: [:], action: cookieCheck).said == ["none"])
 }
 
+/// A sign-in button that opens the page, waits for it and then reads its cookies (#6975): the page is shown, and the rest
+/// of the script runs after Done there, without repeating what came before it.
+@Test func novelSourceSignInScriptGoesOnAfterItsPage() async throws {
+    prepareNovelSignInTests()
+    let host = "waits-\(UUID().uuidString.prefix(8).lowercased()).example"
+    let page = "https://\(host)/login"
+    let source = try #require(NovelSource(object: [
+        "bookSourceUrl": "https://\(host)", "loginUi": #"[{"name":"登录","type":"button","action":"webLogin()"}]"#,
+        "loginUrl": "function webLogin() {\n  source.put('taps', String(Number(source.get('taps') || 0) + 1));\n  java.toast('请登录');\n"
+            + "  java.startBrowserAwait('\(page)', '登录', false);\n  source.putLoginHeader(JSON.stringify({ Cookie: cookie.getCookie('\(page)') }));\n"
+            + "  java.toast('登录成功 ' + source.get('taps'));\n}",
+    ]))
+    let runtime = NovelRuntime.shared
+    let tapped = try await runtime.signInAction(source, values: [:], action: "webLogin()")
+    #expect(tapped.browser == page && tapped.said == ["请登录"])
+    let done = try await runtime.keepSignInCookies(source, page: page, cookies: "sid=1")
+    #expect(done.browser == nil && done.said == ["登录成功 1"])
+    #expect(try await runtime.signInAction(source, values: [:], action: "java.toast(source.getHeaderMap(true).Cookie)").said == ["sid=1"])
+}
+
 /// An explore list built by script may fetch a URL with `{{page}}` in it before any page is asked for: as in Legado,
 /// `page` is there (null, so empty in the URL), not a "page is not defined" error that left the source with no lists (#6616).
 @Test func novelExploreScriptFetchesAPageTemplateWithoutAPage() async throws {
