@@ -4334,3 +4334,9 @@
 "What would you like to add?" = "還想補充什麼？";
 "Added to issue #%lld." = "已補充到 #%lld。";
 "Add Pictures" = "新增圖片";
+"Next Song" = "下一首";
+"Previous Song" = "上一首";
+"Go to Current Song" = "前往目前歌曲";
+"Quit %@" = "結束%@";
+"Hold ⌘Q to Quit" = "按住 ⌘Q 結束";
+"A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "輕按 ⌘Q 只會提示按住，按住片刻才會結束。在選單列選擇「結束」會立即結束。";

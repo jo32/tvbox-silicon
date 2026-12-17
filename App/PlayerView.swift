@@ -356,6 +356,7 @@ struct PlaybackView: View {
         #endif
         .onAppear {
             #if os(macOS)
+            macRemote.step = { [store, session, channel] back in store.step(back: back, from: channel, session: session) }
             macRemote.start(session, title: channel.name)
             #endif
             #if os(iOS)
@@ -467,7 +468,10 @@ struct PlaybackView: View {
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
         #if os(macOS)
         .onChange(of: session.paused) { _, _ in macRemote.refresh(session, title: nil) }
-        .onChange(of: channel) { _, channel in macRemote.refresh(session, title: channel.name) }
+        .onChange(of: channel) { _, channel in
+            macRemote.step = { [store, session] back in store.step(back: back, from: channel, session: session) }
+            macRemote.refresh(session, title: channel.name)
+        }
         #endif
         .onDisappear {
             #if os(macOS)
@@ -5201,6 +5205,9 @@ private extension View {
 @MainActor final class MacNowPlaying {
     private var targets: [(MPRemoteCommand, Any)] = []
     private var jumps: NSObjectProtocol?
+    /// The player's Previous and Next (`Store.step`) for the channel on screen, for the keyboard's previous and next
+    /// keys (#5412); set again whenever the channel changes.
+    var step: ((_ back: Bool) -> PlayerStep?)?
 
     func start(_ session: PlaybackSession, title: String) {
         guard targets.isEmpty else { return }
@@ -5224,6 +5231,19 @@ private extension View {
         commands.skipBackwardCommand.preferredIntervals = [10]
         on(commands.skipForwardCommand) { $0.skip(10) }
         on(commands.skipBackwardCommand) { $0.skip(-10) }
+        // ⏮ and ⏭ on the keyboard: the previous or next episode, file or channel, as the player's own buttons.
+        for back in [true, false] {
+            let command = back ? commands.previousTrackCommand : commands.nextTrackCommand
+            command.isEnabled = true
+            let target = command.addTarget { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let step = self?.step?(back), !step.busy else { return .noSuchContent }
+                    step.go()
+                    return .success
+                }
+            }
+            targets.append((command, target))
+        }
         // A seek from the scrubber or the keyboard moves the clock the system extrapolates from the last rate.
         jumps = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self, weak session] note in
             let jumped = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
