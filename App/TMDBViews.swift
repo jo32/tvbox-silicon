@@ -1169,6 +1169,8 @@ struct TMDBEpisodeTile: View {
     /// The show's pictures (`TMDBLookup.episodeBackdrops`), for an episode without a still: taken in turn by episode
     /// number, so a show with several doesn't repeat one picture down the row.
     var backdrops: [URL] = []
+    /// The headers `backdrops` want, when they are the source's own cover rather than TMDB's pictures.
+    var backdropHeaders: [String: String] = [:]
     /// One line under the picture, TMDB's title then the name: the player's compact Episodes tab.
     var oneLine = false
     var showsOverview = false
@@ -1189,7 +1191,7 @@ struct TMDBEpisodeTile: View {
                         // Fitted to the tile: a backdrop fills it as before, and a portrait cover standing in for one
                         // (the player's, for a video TMDB doesn't know) shows whole over a blur of itself, not cut
                         // to its middle band.
-                        PosterImage(url: backdrop, symbol: "play.rectangle", shape: 16.0 / 9.0).coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
+                        PosterImage(url: backdrop, headers: backdropHeaders, symbol: "play.rectangle", shape: 16.0 / 9.0).coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
                     } else {
                         EpisodeNumberArt(name: shownName).overlay { CoverOverlayStack() }
                     }
