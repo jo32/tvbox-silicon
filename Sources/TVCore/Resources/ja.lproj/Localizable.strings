@@ -1887,6 +1887,7 @@
 "The source gave no file." = "ソースがファイルを返しませんでした。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "RAR または 7z アーカイブです。表示できるのは ZIP アーカイブと SRT、WebVTT、ASS ファイルだけです。";
 "The script didn't download: %@" = "スクリプトをダウンロードできませんでした：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "このアドレスはウェブページで、ソースのスクリプトではありません。字幕サイトには専用のスクリプトが必要です。そのスクリプトのアドレスを入力してください。";
 "It has the same name as a recommended source." = "おすすめのソースと同じ名前です。";
 "Update the app to use the recommended sources." = "おすすめのソースを使うには App をアップデートしてください。";
 "The source's script is missing." = "ソースのスクリプトが見つかりません。";
