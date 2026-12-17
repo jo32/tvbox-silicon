@@ -3532,7 +3532,10 @@ struct VideoDetailView: View {
     private var fullPage: some View {
         Group {
             #if os(iOS)
-            if watchLayout { watchBody } else { pageBody }
+            // Boxed, as `watchEpisodes` below: unoptimized, each modifier under this Group kept a copy of the whole page's
+            // type on the stack (290 KB for this getter alone), and turning the phone (which swaps these two) or opening a
+            // title ran a Debug build past the iPhone's 1 MB main-thread stack (12-18; #3849, #4241).
+            if watchLayout { AnyView(watchBody) } else { AnyView(pageBody) }
             #elseif os(tvOS)
             if showsBilibiliTVPage { bilibiliTVPage } else if showsTVLoadingHero { tvLoadingHero } else { tvDetailPage }
             #else
@@ -4933,7 +4936,8 @@ struct VideoDetailView: View {
             if !fullScreen {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: playerHeight)
-                    ScrollView { watchDetails.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24) }
+                    // Boxed: the details' deep type, copied by each of the page's modifiers below, made this getter 140 KB.
+                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)) }
                         .scrollIndicators(.never)
                         #if DEBUG
                         .modifier(QAScrollToFoot())
