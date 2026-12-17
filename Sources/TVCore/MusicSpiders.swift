@@ -136,10 +136,57 @@ enum MusicSpiderItems {
                           title: title, artists: parts.count == 2 ? artists(parts[1]) : [], artwork: video.poster)
     }
 
+    /// How many songs a video says it holds, when its remarks are that count alone ("歌曲9997首", "共 30 首", "120集"): a
+    /// singer, a podcaster or a playlist among a search's songs, not a song by "歌曲9997首" (#6709).
+    static func songCount(_ remarks: String) -> Int? {
+        let names = "歌曲|单曲|單曲|曲目|音乐|音樂|声音|聲音|节目|節目|作品"
+        let pattern = "^(?:共|\(names))?\\s*[:：]?\\s*\\d{1,7}\\s*(?:首|集|期)(?:\(names)|歌)?$"
+        let text = remarks.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = text.range(of: pattern, options: .regularExpression) else { return nil }
+        return Int(text[match].filter { $0.isASCII && $0.isNumber })
+    }
+
+    /// The video as a playlist to open, when it says it holds songs; nil for a song.
+    static func playlist(_ video: Video, spider: MusicSpider) -> MusicCollection? {
+        guard !video.isFolder, let count = songCount(video.remarks) else { return nil }
+        return MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["vod", spider.id, video.id]),
+                               title: video.displayName, subtitle: spider.name, artwork: video.poster, trackCount: count)
+    }
+
     /// The episodes of a video's first line.
     static func firstLine(_ video: Video) -> [Episode] {
         guard let flag = video.episodes.first?.flag else { return [] }
         return video.episodes.filter { $0.flag == flag }
+    }
+}
+
+/// A source's answer to a search, asked for once while songs and playlists are looked for side by side.
+actor MusicSpiderSearches {
+    static let shared = MusicSpiderSearches()
+    private struct Search {
+        let id = UUID()
+        let task: Task<[Video], Error>
+        var waiting = 0
+    }
+    private var running: [String: Search] = [:]
+
+    func videos(_ spider: MusicSpider, query: String, page: Int) async throws -> [Video] {
+        let key = MusicSpiderReference.encode([spider.id, String(page), query])
+        var search = running[key] ?? Search(task: Task {
+            try await MusicHTTP.withTimeout(MusicSpiderCatalog.seconds) { try await spider.client.list(category: nil, query: query, page: page) }.videos
+        })
+        search.waiting += 1
+        running[key] = search
+        let id = search.id, task = search.task
+        defer { if running[key]?.id == id { running[key] = nil } }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { Task { await self.leave(key, id) } }
+    }
+
+    /// The source stops once nobody waits for its answer.
+    private func leave(_ key: String, _ id: UUID) {
+        guard running[key]?.id == id else { return }
+        running[key]?.waiting -= 1
+        if running[key]?.waiting == 0 { running.removeValue(forKey: key)?.task.cancel() }
     }
 }
 
@@ -165,12 +212,17 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
 
     /// One source's songs for `query`: its search, as on its video page.
     static func songs(_ spider: MusicSpider, query: String, page: Int = 1) async throws -> [MusicTrack] {
-        let found = try await MusicHTTP.withTimeout(seconds) { try await spider.client.list(category: nil, query: query, page: page) }
-        return found.videos.filter { !$0.isFolder }.map { MusicSpiderItems.track($0, spider: spider) }
+        try await MusicSpiderSearches.shared.videos(spider, query: query, page: page)
+            .filter { !$0.isFolder && MusicSpiderItems.songCount($0.remarks) == nil }.map { MusicSpiderItems.track($0, spider: spider) }
     }
 
-    /// Sources list songs, not albums or playlists, when searched.
-    public func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection] { [] }
+    /// Sources list songs when searched, and some a singer, a podcaster or a playlist among them, which open as one.
+    public func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection] {
+        guard kind == .playlist else { return [] }
+        return try await each { spider in
+            try await MusicSpiderSearches.shared.videos(spider, query: query, page: page).compactMap { MusicSpiderItems.playlist($0, spider: spider) }
+        }
+    }
 
     public func tracks(of collection: MusicCollection) async throws -> [MusicTrack] {
         guard let parts = MusicSpiderReference.decode(collection.collectionID), let spider = registry.item(parts[1]) else {
