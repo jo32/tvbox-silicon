@@ -38,6 +38,11 @@ struct PlayerChannelsSheet: View {
     @State private var group: String?
     /// The viewer chose a channel here: the sheet closes once it plays.
     @State private var picked = false
+    /// Where the channel list is scrolled to, and whether it has finished opening there: while the anchor stays
+    /// active, every row crossing it is pulled back to it as the viewer scrolls (#2561).
+    @State private var position: String?
+    @State private var openingAnchor: UnitPoint = .center
+    @State private var settled = false
 
     static let symbol = "list.bullet.rectangle"
 
@@ -114,18 +119,25 @@ struct PlayerChannelsSheet: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 4)
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
                 }
-                .onAppear { proxy.scrollTo(playing.id, anchor: .center) }
-                .onChange(of: shown) { _, _ in
-                    if items.contains(where: { $0.id == playing.id }) { proxy.scrollTo(playing.id, anchor: .center) }
-                    else if let first = items.first { proxy.scrollTo(first.id, anchor: .top) }
-                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 4)
+            }
+            .scrollPosition(id: $position, anchor: settled ? nil : openingAnchor)
+            // Opens on the channel playing now (#7401), or on a picked group's first channel. `scrollTo` from
+            // onAppear came before the sheet had laid out its lazy stack and left a long list at the top, as the
+            // episode sheet found (#1173); the position is set once the list appears instead, and the anchor is
+            // let go once the lazy stack has placed it, so scrolling afterwards is the viewer's.
+            .task(id: shown) {
+                let target = items.first { $0.id == playing.id } ?? items.first
+                openingAnchor = target?.id == playing.id ? .center : .top
+                settled = false
+                position = target?.id
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { settled = true }
             }
         }
     }

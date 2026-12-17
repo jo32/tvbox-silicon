@@ -480,15 +480,19 @@ struct ChannelPreviewMenu: ViewModifier {
                     Label(favorite ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),
                           systemImage: favorite ? "heart.slash" : "heart")
                 }
+                ChannelLineMenuItems(channel: channel)
             } preview: {
                 ZStack {
                     ChannelLogo(channel: channel, size: 64)
-                    LiveChannelPreview(channel: channel)
+                    // The line the player would start on: Check Lines may have hidden the channel's own.
+                    LiveChannelPreview(channel: LiveLineCheck.firstLine(of: channel))
                 }
                 .frame(width: 320, height: 180)
                 .background(Color.black)
                 .environment(\.colorScheme, .dark)
             }
+        } else if enabled {
+            content.contextMenu { ChannelLineMenuItems(channel: channel) }
         } else {
             content
         }

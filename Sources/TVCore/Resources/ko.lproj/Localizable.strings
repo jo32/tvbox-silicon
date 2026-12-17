@@ -4355,3 +4355,12 @@
 "Quit %@" = "%@ 종료";
 "Hold ⌘Q to Quit" = "⌘Q를 길게 눌러 종료";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "⌘Q를 짧게 누르면 길게 누르라는 안내만 나오고, 잠시 길게 누르면 종료됩니다. 메뉴 막대의 종료는 바로 종료됩니다.";
+"Merge Channels Across Playlists" = "재생목록 간 채널 합치기";
+"With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
+"Check Lines" = "라인 확인";
+"Show Hidden Lines" = "숨긴 라인 보기";
+"Checking lines…" = "라인 확인 중…";
+"All %lld lines answered." = "라인 %lld개가 모두 응답했습니다.";
+"No line answered, so none was hidden. Try again later." = "응답한 라인이 없어 아무것도 숨기지 않았습니다. 나중에 다시 시도하세요.";
+"%lld of %lld lines answered. The others are hidden for this channel." = "라인 %lld/%lld개가 응답했습니다. 나머지는 이 채널에서 숨겼습니다.";
+"Hidden lines are shown again." = "숨긴 라인을 다시 표시합니다.";
