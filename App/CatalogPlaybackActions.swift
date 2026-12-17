@@ -74,12 +74,13 @@ struct CatalogPlaybackItems<Middle: View>: View {
                     // "50%" rows with nothing saying what they were (12-02).
                     if store.precacheNext {
                         Menu {
-                            Picker(L10n.text("Precache Size"), selection: Binding(get: { store.precacheSize }, set: { store.precacheSize = $0 })) {
-                                ForEach(StreamPrecache.sizes, id: \.self) { size in Text("\(size) MB").tag(size) }
+                            // In minutes of video (#4166), as the episode playing reads them; its own size isn't known yet.
+                            Picker(L10n.text("Precache Size"), selection: Binding(get: { store.precacheMinutes }, set: { store.precacheMinutes = $0 })) {
+                                ForEach(StreamPrecache.minuteChoices, id: \.self) { minutes in Text(L10n.text("%lld min", minutes)).tag(minutes) }
                             }
                             .pickerStyle(.inline)
                         } label: {
-                            Label { Text(L10n.text("Precache Size")); Text("\(store.precacheSize) MB") } icon: { MenuIcon.image("internaldrive") }
+                            Label { Text(L10n.text("Precache Size")); Text(L10n.text("%lld min", store.precacheMinutes)) } icon: { MenuIcon.image("internaldrive") }
                         }
                         Menu {
                             Picker(L10n.text("Start Precaching"), selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {

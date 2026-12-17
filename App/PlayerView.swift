@@ -4223,7 +4223,8 @@ extension Store {
     Task { [weak store, weak session] in
         while let store, let session, store.playing == channel, store.precacheNext, store.autoPlayNext {
             if session.duration > 0, session.position >= session.duration * Double(store.precacheProgress) / 100 {
-                store.precacheNextAhead(after: channel, position: session.position, duration: session.duration)
+                store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
+                                        bytesPerSecond: session.transfer.required)
             }
             try? await Task.sleep(for: .seconds(5))
         }

@@ -4319,3 +4319,7 @@
 "New Folder" = "新增收藏夾";
 "Rename Folder" = "重新命名收藏夾";
 "Put favorites in it from their menus, then pick it above the list." = "在收藏內容的選單裡把它們放進來，再在列表上方選取這個收藏夾即可。";
+
+/* Buffer Ahead (#7218) */
+"Buffer Ahead" = "預先緩衝";
+"With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "預先緩衝設為幾分鐘時，會把正在播放的影片提前下載這麼多到儲存空間，而不佔記憶體：小幅快轉或倒轉可立即播放，慢的片源也更少卡頓。最多佔用 %@ 儲存空間，停止播放後刪除。";

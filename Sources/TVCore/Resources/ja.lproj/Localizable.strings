@@ -4319,3 +4319,7 @@
 "New Folder" = "新規フォルダ";
 "Rename Folder" = "フォルダ名を変更";
 "Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
+
+/* Buffer Ahead (#7218) */
+"Buffer Ahead" = "先読みバッファ";
+"With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "先読みバッファを分数に設定すると、再生中のビデオをその分だけ、メモリではなくストレージに先にダウンロードします。少し早送りや巻き戻しをしてもすぐ再生され、遅いソースでも止まりにくくなります。ストレージを最大 %@ 使い、ビデオを止めると削除されます。";

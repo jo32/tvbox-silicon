@@ -4319,3 +4319,7 @@
 "New Folder" = "새 폴더";
 "Rename Folder" = "폴더 이름 변경";
 "Put favorites in it from their menus, then pick it above the list." = "즐겨찾기 메뉴에서 이 폴더에 넣은 뒤, 목록 위에서 이 폴더를 고르면 볼 수 있습니다.";
+
+/* Buffer Ahead (#7218) */
+"Buffer Ahead" = "미리 버퍼링";
+"With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "미리 버퍼링을 분 단위로 설정하면 재생 중인 비디오를 그만큼 메모리가 아닌 저장 공간에 미리 다운로드합니다. 조금 앞뒤로 건너뛰어도 바로 재생되고, 느린 소스에서도 덜 멈춥니다. 저장 공간을 최대 %@ 사용하며 비디오를 멈추면 삭제됩니다.";
