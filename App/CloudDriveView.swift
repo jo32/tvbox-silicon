@@ -463,8 +463,8 @@ enum CloudProvider: String, Identifiable, CaseIterable {
         case .xunlei: .cyan
         }
     }
-    /// Xunlei only serves plugins (Aliyun Drive is browsed too), so an App Store build lists both once a subscription is added;
-    /// Quark, UC, 115, Baidu Netdisk, Tianyi Cloud, 123pan and Guangya are browsed in Cloud Files too.
+    /// Aliyun Drive and Xunlei came for plugins, so an App Store build lists them once a subscription is added; every
+    /// drive, these two included, is browsed in Cloud Files too.
     /// China Mobile Cloud signs in only on its own page, which Apple TV has no browser for.
     @MainActor static func shown(_ store: Store) -> [CloudProvider] {
         let shown: [CloudProvider] = store.extrasUnlocked ? allCases : [.quark, .uc, .pan115, .baidu, .tianyi, .pan123, .guangya, .yun139]

@@ -665,8 +665,9 @@ struct SourcesLibraryView: View {
                 ForEach(shownDrives) { provider in
                     let signedIn = provider.isSignedIn(accounts)
                     Group {
-                        // A signed-in drive opens its files; Xunlei only lends its sign-in to plugins.
-                        if signedIn, let drive = provider.filesDrive {
+                        // A signed-in drive opens its files.
+                        if signedIn {
+                            let drive = provider.filesDrive
                             RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
                                 DriveTile(provider: provider, signedIn: true)
                             }
@@ -2350,8 +2351,8 @@ extension CloudProvider {
         case .xunlei: "k-zap-cyan"
         }
     }
-    /// The drive whose files a signed-in tile opens; nil for one only plugins use (Xunlei).
-    var filesDrive: CloudFilesDrive? {
+    /// The drive whose files a signed-in tile opens. Every drive has one (XunleiFilesTests.everyCloudDriveCardBrowses).
+    var filesDrive: CloudFilesDrive {
         switch self {
         case .quark: .quark
         case .uc: .uc
@@ -2362,7 +2363,7 @@ extension CloudProvider {
         case .yun139: .yun139
         case .baidu: .baidu
         case .aliyun: .aliyun
-        case .xunlei: nil
+        case .xunlei: .xunlei
         }
     }
 }
