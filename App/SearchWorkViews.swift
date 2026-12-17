@@ -200,4 +200,15 @@ final class SearchCardCache {
     var value: (cards: [SearchCard], others: Int) = ([], 0)
     let titles = TitleMatch.Memo()
     let works = SearchTitleGroups.Memo()
+    /// What each title, note and source name came to for the Quality sort (`VideoQualityHint.tier`): it runs regular
+    /// expressions, and a streaming search re-sorts on every batch. Let go now and then, as the memos above are.
+    private var tiers: [String: Int] = [:]
+
+    func tier(_ text: String) -> Int {
+        if let known = tiers[text] { return known }
+        if tiers.count > 20_000 { tiers = [:] }
+        let found = VideoQualityHint.tier(text)
+        tiers[text] = found
+        return found
+    }
 }
