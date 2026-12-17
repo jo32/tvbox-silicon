@@ -4305,3 +4305,17 @@
 "Descending" = "降順";
 "No Libraries" = "ライブラリがありません";
 "This account sees no libraries on the server." = "このアカウントからはサーバー上のライブラリが見えません。";
+
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "お気に入りを検索";
+"No Favorites in This Folder" = "このフォルダは空です";
+"Add favorites to this folder from their menus." = "お気に入りのメニューから、このフォルダに追加できます。";
+"New Folder…" = "新規フォルダ…";
+"Rename Folder…" = "フォルダ名を変更…";
+"Delete Folder" = "フォルダを削除";
+"Add to Folder" = "フォルダに追加";
+"Add to “%@”" = "「%@」に追加";
+"Remove from “%@”" = "「%@」から外す";
+"New Folder" = "新規フォルダ";
+"Rename Folder" = "フォルダ名を変更";
+"Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
