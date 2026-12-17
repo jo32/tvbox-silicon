@@ -1091,7 +1091,7 @@ struct PosterBanner<Actions: View>: View {
             let artWidth = min(max(size.height - inset * 2, 60) * ratio, size.width * 0.4)
             ZStack(alignment: .bottomLeading) {
                 Color(white: 0.12)
-                PosterImage(url: poster, headers: headers)
+                PosterImage(url: poster, headers: headers, symbol: nil)
                     .frame(width: size.width, height: size.height).clipped()
                     .blur(radius: 40).scaleEffect(1.35)
                     .overlay(Color.black.opacity(0.35))

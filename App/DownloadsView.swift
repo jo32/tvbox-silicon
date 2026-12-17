@@ -1113,7 +1113,7 @@ private struct DownloadShowArt: View {
             ZStack(alignment: .bottomLeading) {
                 Color(white: 0.12)
                 if !hasBackdrop {
-                    PosterImage(url: show.poster, headers: show.posterHeaders)
+                    PosterImage(url: show.poster, headers: show.posterHeaders, symbol: nil)
                         .frame(width: size.width, height: size.height).clipped()
                         .blur(radius: 30, opaque: true).scaleEffect(1.3)
                         .overlay(Color.black.opacity(0.3))
