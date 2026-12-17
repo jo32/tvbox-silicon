@@ -4299,6 +4299,12 @@
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "앱에서 이 소스 이름이 표시되는 모든 곳에 구독의 이름 대신 표시됩니다. 비워 두면 구독의 이름을 그대로 씁니다.";
 "Shown under the source's name. Finding a source searches its note too." = "소스 이름 아래에 표시됩니다. 소스를 찾을 때 메모도 함께 검색합니다.";
 "Use the Subscription's Name" = "구독의 이름으로 되돌리기";
+"Rating" = "평점";
+"Latest Episode" = "최신 에피소드";
+"Ascending" = "오름차순";
+"Descending" = "내림차순";
+"No Libraries" = "라이브러리 없음";
+"This account sees no libraries on the server." = "이 계정으로는 서버의 라이브러리가 보이지 않습니다.";
 
 /* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
 "Delete (%lld)" = "삭제(%lld)";

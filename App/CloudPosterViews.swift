@@ -103,3 +103,341 @@ enum CloudFilesLayout {
         defaults.set(choices, forKey: key)
     }
 }
+
+// MARK: Emby and Jellyfin libraries (#7237, #6322, #5154, #3448)
+
+/// An Emby or Jellyfin server's home, as the server's own apps open: its libraries as tiles with their pictures, and the
+/// server's own search over all of them, on Apple TV too (#6797). A film or series library opens as a poster wall
+/// (`MediaLibraryView`); another kind (home videos, mixed folders) as its folders, as before.
+struct MediaServerHome: View {
+    @State var server: AListServer
+    @State private var libraries: [MediaLibrary]?
+    @State private var failure: Error?
+    @State private var query = ""
+    /// The server being edited from the failure screen, as a folder's failure offers (#3426).
+    @State private var editing: AListServer?
+    #if DEBUG
+    @Environment(\.openRoute) private var openRoute
+    #endif
+
+    /// Libraries' pictures are wide, as the servers make them.
+    static let tileShape = 16.0 / 9.0
+
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        Group {
+            if !term.isEmpty {
+                MediaTitleWall(server: server, library: nil, term: term)
+            } else if let libraries, !libraries.isEmpty {
+                ScrollView {
+                    LazyVGrid(columns: Layout.coverColumns(Self.tileShape), spacing: Layout.gridRowSpacing) {
+                        ForEach(libraries) { MediaLibraryLink(server: server, library: $0) }
+                    }
+                    .levelsPosterTitles()
+                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
+                }
+                #if os(iOS)
+                .refreshable { await load() }
+                #endif
+            } else if let failure {
+                EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Open This Folder"), message: failure.localizedDescription,
+                             fills: true) {
+                    Button(L10n.text("Retry")) { Task { await load() } }.controlButton(prominent: true)
+                    Button(L10n.text("Edit Server")) { editing = server }.controlButton()
+                }
+            } else if libraries != nil {
+                // A button all the same: on Apple TV a page with nothing to focus can't be left with the remote.
+                EmptyResults(symbol: "film", title: L10n.text("No Libraries"), message: L10n.text("This account sees no libraries on the server."),
+                             action: L10n.text("Retry"), fills: true) { Task { await load() } }
+            } else {
+                ProgressView().appControlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    #if os(tvOS)
+                    .focusable()
+                    #endif
+            }
+        }
+        .screenBackdrop()
+        .screenTitle(server.name)
+        .catalogSearchable(text: $query, prompt: L10n.text("Search %@", server.name))
+        .task { if libraries == nil { await load() } }
+        .filesModal(item: $editing) { edited in
+            AListServerForm(server: edited, saved: {
+                // The saved server carries what the form changed: list with it, not with this page's copy.
+                if case .alist(let saved) = CloudFiles.drives().first(where: { $0.id == CloudFilesDrive.alist(server).id }) { server = saved }
+                Task { await load() }
+            })
+        }
+    }
+
+    private func load() async {
+        do {
+            libraries = try await Emby.shared.mediaLibraries(server)
+            failure = nil
+            #if DEBUG
+            // `-qaLibrarySearch <text>` searches the server, which Apple TV's keyboard can't be typed into from a test;
+            // `-qaOpenLibrary <name>` opens that library's wall.
+            let defaults = UserDefaults.standard
+            if let text = defaults.string(forKey: "qaLibrarySearch"), query.isEmpty { query = text }
+            if let name = defaults.string(forKey: "qaOpenLibrary"), let library = libraries?.first(where: { $0.name == name }) {
+                let server = server
+                openRoute?(Route { AnyView(MediaLibraryView(server: server, library: library)) })
+            }
+            #endif
+        } catch {
+            guard !(error is CancellationError) else { return }
+            Diagnostics.shared.failure("files", "emby libraries", error)
+            if libraries == nil { failure = error }
+        }
+    }
+}
+
+/// A library's tile: its picture and name.
+private struct MediaLibraryLink: View {
+    let server: AListServer
+    let library: MediaLibrary
+    var body: some View {
+        let label = PosterCard(name: library.name, poster: library.artwork, symbol: Self.symbol(library.kind), shape: MediaServerHome.tileShape)
+        Group {
+            if library.listsTitles {
+                RouteLink { MediaLibraryView(server: server, library: library) } label: { label }
+            } else {
+                RouteLink { CloudFolderView(drive: .alist(server), folder: library.id, name: library.name) } label: { label }
+            }
+        }
+        .cardButton()
+        .accessibilityIdentifier("files.library." + library.name)
+    }
+
+    /// Shown while the library has no picture.
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "movies": "film"
+        case "tvshows": "tv"
+        case "musicvideos": "music.note.tv"
+        case "homevideos": "video"
+        default: "folder"
+        }
+    }
+}
+
+/// A film or series library as a poster wall (#7237, #6322, #5154, #3448), a page at a time, in the order the viewer picks:
+/// name, date added, the latest episode's date (series), release date, year or rating, either way (#7118, #6014, #2336,
+/// #4303). Each library keeps its order. A title opens the app's own title page, where it plays.
+struct MediaLibraryView: View {
+    let server: AListServer
+    let library: MediaLibrary
+    @State private var order: MediaLibraryOrder
+    #if !os(tvOS)
+    /// The server's search, in this library.
+    @State private var query = ""
+    #endif
+
+    init(server: AListServer, library: MediaLibrary) {
+        self.server = server; self.library = library
+        _order = State(initialValue: MediaLibraryOrders.order(server: server.id, library: library.id))
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        // Menus as chips above the wall, as Discover's filters are: the remote moves up to them from the first row.
+        MediaTitleWall(server: server, library: library, order: order) {
+            HStack(spacing: 24) {
+                chip(L10n.text("Sort By"), value: sortChoice, options: library.sorts.map { ($0, L10n.text($0.title)) })
+                chip(L10n.text("Order"), value: ascendingChoice, options: [(true, L10n.text("Ascending")), (false, L10n.text("Descending"))])
+            }
+            .focusSection()
+        }
+        .screenBackdrop()
+        .screenTitle(library.name)
+        #else
+        MediaTitleWall(server: server, library: library, term: query, order: order)
+            .screenBackdrop()
+            .screenTitle(library.name)
+            .catalogSearchable(text: $query, prompt: L10n.text("Search %@", library.name))
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker(L10n.text("Sort By"), selection: sortChoice) {
+                            ForEach(library.sorts, id: \.self) { Text(L10n.text($0.title)).tag($0) }
+                        }
+                        Picker(L10n.text("Order"), selection: ascendingChoice) {
+                            Text(L10n.text("Ascending")).tag(true)
+                            Text(L10n.text("Descending")).tag(false)
+                        }
+                    } label: {
+                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+                    }
+                    .accessibilityIdentifier("files.library.sort")
+                }
+            }
+        #endif
+    }
+
+    /// Picking another sort starts it the way it reads best: names from A, the others newest or highest first.
+    private var sortChoice: Binding<MediaLibrarySort> {
+        Binding(get: { order.sort }, set: { sort in
+            guard sort != order.sort else { return }
+            pick(MediaLibraryOrder(sort: sort, ascending: sort.ascendsFirst))
+        })
+    }
+
+    private var ascendingChoice: Binding<Bool> {
+        Binding(get: { order.ascending }, set: { pick(MediaLibraryOrder(sort: order.sort, ascending: $0)) })
+    }
+
+    private func pick(_ choice: MediaLibraryOrder) {
+        guard choice != order else { return }
+        order = choice
+        MediaLibraryOrders.set(choice, server: server.id, library: library.id)
+    }
+
+    #if os(tvOS)
+    /// A choice as a chip that opens its menu, as Discover's are.
+    private func chip<Value: Hashable>(_ title: String, value: Binding<Value>, options: [(Value, String)]) -> some View {
+        Menu {
+            Picker(title, selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
+        } label: {
+            let shown = options.first { $0.0 == value.wrappedValue }?.1 ?? ""
+            Text(TMDBMatch.language.hasPrefix("zh") ? "\(title)：\(shown)" : "\(title): \(shown)")
+        }
+        .menuStyle(.button)
+        .buttonStyle(DiscoverTVChipStyle(active: false))
+    }
+    #endif
+}
+
+/// An Emby or Jellyfin server's titles as posters, a page at a time as the wall scrolls: a library's in its order, or what
+/// the server's search finds. Posters load at the wall's size from the server (`Emby.wallPosterHeight`) through the poster
+/// loader, whose memory keeps a bounded few, so a library of thousands scrolls without holding them all.
+private struct MediaTitleWall<Header: View>: View {
+    @Environment(Store.self) private var store
+    #if os(tvOS)
+    @Environment(\.dismiss) private var dismiss
+    #endif
+    let server: AListServer
+    let library: MediaLibrary?
+    var term = ""
+    var order = MediaLibraryOrder.standard
+    @ViewBuilder var header: Header
+    @State private var titles: [MediaLibraryTitle] = []
+    @State private var total = 0
+    @State private var loading = false
+    @State private var failure: Error?
+    /// The request the wall on screen is for. `.task` runs again when the page comes back from a title: the same request
+    /// keeps its wall and where it was scrolled to.
+    @State private var shown: Request?
+    @State private var generation = 0
+
+    struct Request: Hashable {
+        var term: String
+        var order: MediaLibraryOrder
+    }
+
+    private var request: Request { Request(term: term.trimmingCharacters(in: .whitespacesAndNewlines), order: order) }
+
+    var body: some View {
+        let drive = CloudFilesDrive.alist(server)
+        let client = CloudFilesSource.client(drive, origin: store.subscription?.origin ?? URL(string: "\(CloudFiles.scheme)://\(drive.key)")!)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                header
+                if titles.isEmpty, let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Load Results"), message: failure.localizedDescription,
+                                 action: L10n.text("Try Again")) { Task { await load(reset: true) } }
+                } else if titles.isEmpty, shown == request, !loading {
+                    if request.term.isEmpty {
+                        EmptyResults(symbol: "film", title: L10n.text("No Videos"))
+                    } else {
+                        EmptyResults.search(request.term)
+                    }
+                } else if titles.isEmpty {
+                    PosterSkeletonGrid().loadingFocus { dismissPage() }
+                }
+                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                    ForEach(titles) { title in
+                        RouteLink { VideoDetailView(video: CloudFilesSource.titleVideo(title.file), client: client) } label: {
+                            PosterCard(name: title.name, poster: title.file.artwork, remarks: remarks(title), symbol: title.file.isFolder ? "tv" : "film")
+                        }
+                        .cardButton()
+                        .accessibilityIdentifier("files.title." + title.name)
+                        // The last poster coming on screen appends the next page.
+                        .onAppear { if title.id == titles.last?.id { Task { await load(reset: false) } } }
+                    }
+                }
+                .levelsPosterTitles()
+                if !titles.isEmpty, let failure {
+                    VStack(spacing: 12) {
+                        Text(failure.localizedDescription).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button(L10n.text("Try Again")) { self.failure = nil; Task { await load(reset: false) } }.controlButton()
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 16)
+                    .tvFocusSection()
+                } else if !titles.isEmpty, loading {
+                    ProgressView().appControlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 24)
+                }
+            }
+            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
+        }
+        .task(id: request) { await reload() }
+    }
+
+    /// The year under a poster; its rating when the wall is ordered by rating.
+    private func remarks(_ title: MediaLibraryTitle) -> String {
+        if order.sort == .rating, let rating = title.rating { return String(format: "%.1f", rating) }
+        return title.year.map(String.init) ?? ""
+    }
+
+    private func dismissPage() {
+        #if os(tvOS)
+        dismiss()
+        #endif
+    }
+
+    private func reload() async {
+        guard shown != request else { return }
+        // A search asks once typing pauses, not at every letter.
+        if !request.term.isEmpty {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+        }
+        await load(reset: true)
+    }
+
+    private func load(reset: Bool) async {
+        let request = request
+        if reset {
+            generation &+= 1
+            titles = []; total = 0; failure = nil; shown = request
+        } else {
+            guard !loading, failure == nil, shown == request, titles.count < total else { return }
+        }
+        let token = generation
+        loading = true
+        defer { if token == generation { loading = false } }
+        do {
+            let page = try await Emby.shared.titles(server, library: library, term: request.term, order: request.order, start: titles.count)
+            guard token == generation else { return }
+            var seen = Set(titles.map(\.id))
+            titles += page.titles.filter { seen.insert($0.id).inserted }
+            // A page that brings nothing new ends the wall, whatever count the server gave.
+            total = page.titles.isEmpty ? titles.count : max(page.total, titles.count)
+        } catch {
+            guard token == generation else { return }
+            // Left before the first page came: ask again when the page is back.
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                if titles.isEmpty { shown = nil }
+                return
+            }
+            Diagnostics.shared.failure("files", "emby titles", error)
+            failure = error
+        }
+    }
+}
+
+extension MediaTitleWall where Header == EmptyView {
+    init(server: AListServer, library: MediaLibrary?, term: String = "", order: MediaLibraryOrder = .standard) {
+        self.init(server: server, library: library, term: term, order: order) { EmptyView() }
+    }
+}
