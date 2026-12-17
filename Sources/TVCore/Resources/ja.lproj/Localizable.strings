@@ -4306,6 +4306,14 @@
 "No Libraries" = "ライブラリがありません";
 "This account sees no libraries on the server." = "このアカウントからはサーバー上のライブラリが見えません。";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "削除（%lld）";
+"Delete the selected item?" = "選択した項目を削除しますか？";
+"Delete %lld selected items?" = "選択した %lld 件を削除しますか？";
+"Frees %@ on this device." = "このデバイスの空き容量が %@ 増えます。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "このデバイスの空き容量が %@ 増えます。キャッシュ中のエピソードもキャンセルされます。";
+"Show Caching List" = "キャッシュ中の一覧を表示";
+"Hide Caching List" = "キャッシュ中の一覧をたたむ";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "お気に入りを検索";
 "No Favorites in This Folder" = "このフォルダは空です";
@@ -4319,3 +4327,4 @@
 "New Folder" = "新規フォルダ";
 "Rename Folder" = "フォルダ名を変更";
 "Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
+"Sort by Quality" = "画質順に並べる";

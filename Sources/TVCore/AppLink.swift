@@ -1,0 +1,90 @@
+import Foundation
+
+/// The app's own deep links (#6550, #3142), for other apps, Shortcuts and the web:
+///
+/// - `yingxia://search?q=<text>`: Global Search for the text.
+/// - `yingxia://source/<key>`: a source's page, by its key in the subscription (or its name).
+/// - `yingxia://play?url=<http(s) address>`: plays the address, as Settings › Play a URL does.
+/// - `yingxia://continue`: carries on with the latest title in Playback History.
+///
+/// Every part is checked here, so a link from anywhere can't reach more than these: text is trimmed and capped, a
+/// play link must be http or https with a host (never a file or another scheme). Anything else is nil and is left
+/// to the scheme's other links (widgets, imports).
+public enum AppLink: Equatable, Sendable {
+    case search(String)
+    case source(String)
+    case play(URL)
+    case continueWatching
+
+    public static let scheme = "yingxia"
+    /// Longer than any title or key a person types; past it the link is refused rather than cut.
+    static let maxText = 200
+    static let maxAddress = 4096
+
+    public init?(url: URL) {
+        guard url.scheme?.lowercased() == Self.scheme,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let items = components.queryItems ?? []
+        func value(_ names: String...) -> String? {
+            items.first { names.contains($0.name.lowercased()) }?.value
+        }
+        let path = components.path.split(separator: "/").map(String.init)
+        switch components.host?.lowercased() ?? "" {
+        case "search":
+            guard path.isEmpty, let text = Self.text(value("q", "query", "keyword")) else { return nil }
+            self = .search(text)
+        case "source":
+            // `source/<key>`, or `source?key=<key>` for keys with a slash.
+            let key = path.count == 1 ? path[0] : (path.isEmpty ? value("key") : nil)
+            guard let key = Self.text(key) else { return nil }
+            self = .source(key)
+        case "play":
+            guard path.isEmpty, let address = value("url"), let url = Self.playable(address) else { return nil }
+            self = .play(url)
+        case "continue", "continue-watching":
+            guard path.isEmpty else { return nil }
+            self = .continueWatching
+        default:
+            return nil
+        }
+    }
+
+    /// The link for this action, `yingxia://…` with its parts escaped.
+    public var url: URL {
+        var components = URLComponents()
+        components.scheme = Self.scheme
+        switch self {
+        case let .search(text):
+            components.host = "search"
+            components.queryItems = [URLQueryItem(name: "q", value: text)]
+        case let .source(key):
+            components.host = "source"
+            components.queryItems = [URLQueryItem(name: "key", value: key)]
+        case let .play(address):
+            components.host = "play"
+            components.queryItems = [URLQueryItem(name: "url", value: address.absoluteString)]
+        case .continueWatching:
+            components.host = "continue"
+        }
+        return components.url!
+    }
+
+    /// Text from a link: control characters and runs of spaces become one space; empty or over-long is nil.
+    public static func text(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let words = raw.components(separatedBy: CharacterSet.controlCharacters.union(.whitespacesAndNewlines))
+            .filter { !$0.isEmpty }
+        let text = words.joined(separator: " ")
+        guard !text.isEmpty, text.count <= maxText else { return nil }
+        return text
+    }
+
+    /// An address to play: http or https with a host, read as Play a URL reads a typed one; nil for anything else.
+    public static func playable(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= maxAddress,
+              let url = try? WebAddress.resolve(typed: trimmed),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host?.isEmpty == false else { return nil }
+        return url
+    }
+}

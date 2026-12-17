@@ -4,3 +4,23 @@
 "Shuffle Liked Songs" = "随机播放我喜欢的歌曲";
 "Shuffles the songs you liked." = "随机播放你点了喜欢的歌曲。";
 "You have no liked songs yet. Like a song from its menu first." = "还没有喜欢的歌曲。先在歌曲的菜单里点“喜欢”。";
+
+/* Deep-link actions for Shortcuts (App/MusicIntents.swift, #6550, #3142). */
+"Search Yingxia" = "在映匣中搜索";
+"Opens Global Search and searches your sources for the words." = "打开全局搜索，在点播源中搜索这些文字。";
+"Search For" = "搜索内容";
+"Search" = "搜索";
+"Open Source" = "打开点播源";
+"Opens one of your sources." = "打开你的一个点播源。";
+"Source" = "点播源";
+"Play Link" = "播放链接";
+"Plays a video link, as Play a URL in Settings does." = "播放一个视频链接，和设置里的“播放链接”一样。";
+"Link" = "链接";
+"Continue Watching" = "继续观看";
+"Carries on with the latest title in your playback history." = "接着播放播放历史里最近看的那部。";
+"Enter the words to search for." = "请输入要搜索的文字。";
+"Global Search isn't available right now." = "全局搜索暂时不可用。";
+"That source isn't in your subscriptions, or it's hidden in Sources." = "订阅里没有这个点播源，或者它已在“点播源”里隐藏。";
+"Only http and https links can be played." = "只能播放 http 和 https 链接。";
+"Nothing to continue yet: your playback history is empty." = "还没有可以继续的内容：播放历史是空的。";
+"Yingxia is still starting. Try again in a moment." = "映匣还在启动，请稍后再试。";

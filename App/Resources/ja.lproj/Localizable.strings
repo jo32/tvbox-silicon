@@ -4,3 +4,23 @@
 "Shuffle Liked Songs" = "お気に入りの曲をシャッフル";
 "Shuffles the songs you liked." = "「いいね」した曲をシャッフル再生します。";
 "You have no liked songs yet. Like a song from its menu first." = "お気に入りの曲はまだありません。曲のメニューから「いいね」してください。";
+
+/* Deep-link actions for Shortcuts (App/MusicIntents.swift, #6550, #3142). */
+"Search Yingxia" = "映匣で検索";
+"Opens Global Search and searches your sources for the words." = "横断検索を開き、配信ソースでその言葉を検索します。";
+"Search For" = "検索する言葉";
+"Search" = "検索";
+"Open Source" = "配信ソースを開く";
+"Opens one of your sources." = "配信ソースをひとつ開きます。";
+"Source" = "配信ソース";
+"Play Link" = "リンクを再生";
+"Plays a video link, as Play a URL in Settings does." = "設定の「URL を再生」と同じように、動画のリンクを再生します。";
+"Link" = "リンク";
+"Continue Watching" = "視聴を続ける";
+"Carries on with the latest title in your playback history." = "再生履歴でいちばん新しい作品の続きを再生します。";
+"Enter the words to search for." = "検索する言葉を入力してください。";
+"Global Search isn't available right now." = "横断検索は現在使えません。";
+"That source isn't in your subscriptions, or it's hidden in Sources." = "その配信ソースはサブスクリプションにないか、「配信ソース」で非表示になっています。";
+"Only http and https links can be played." = "再生できるのは http と https のリンクだけです。";
+"Nothing to continue yet: your playback history is empty." = "続きはまだありません。再生履歴が空です。";
+"Yingxia is still starting. Try again in a moment." = "映匣を起動しています。少し待ってからもう一度お試しください。";
