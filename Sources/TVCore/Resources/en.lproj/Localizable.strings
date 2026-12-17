@@ -4349,6 +4349,12 @@
 "What would you like to add?" = "What would you like to add?";
 "Added to issue #%lld." = "Added to issue #%lld.";
 "Add Pictures" = "Add Pictures";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "Show Network Speed";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "Shows the download speed and the video's bitrate on one small line in a corner of the player.";
+"Hide Video Info After" = "Hide Video Info After";
+
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";

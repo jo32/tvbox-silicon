@@ -4349,6 +4349,12 @@
 "What would you like to add?" = "追加したい内容を入力してください";
 "Added to issue #%lld." = "#%lld に追加しました。";
 "Add Pictures" = "画像を追加";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "ネットワーク速度を表示";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "プレーヤーの隅に、ダウンロード速度とビデオのビットレートを小さな1行で表示します。";
+"Hide Video Info After" = "ビデオ情報を隠すまで";
+
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";
