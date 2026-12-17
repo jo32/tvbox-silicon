@@ -2350,7 +2350,11 @@ import CoreAudio
         if let advanced, advanced == channel, error == nil { self.advanced = nil; return }
         startsFromLivePlaylist = livePlaylist && channel.replay == nil
         lines = channel.alternates.isEmpty ? [] : channel.lines
-        line = 0; triedLines = [0]; slowLines = []
+        // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325).
+        // A first FLV line can buffer without a picture for its whole life while a later HLS line plays fine.
+        let scope = LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name)
+        let start = LiveLineMemory.startIndex(for: scope, lines: lines, defaults: skipDefaults)
+        line = start ?? 0; triedLines = [line]; slowLines = []
         open(channel)
     }
 
@@ -2359,6 +2363,12 @@ import CoreAudio
         guard lines.indices.contains(index), index != line else { return }
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []
+        // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
+        // Every entry in `lines` shares the channel's identity, so use one of them regardless of `playing`'s timing.
+        if let channel = lines.first {
+            let scope = LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name)
+            LiveLineMemory.remember(index, of: lines, scope: scope, defaults: skipDefaults)
+        }
         open(lines[index])
     }
 
