@@ -347,6 +347,8 @@ private enum SystemSpeech {
     private(set) var kokoroFailed = false
     /// A reading asked for before the voice was downloaded: it starts once the download finishes.
     private(set) var waitsForModel = false
+    /// Music this reading (or a voice preview) paused, to hand back when it stops (#3465, #7426).
+    @ObservationIgnored private var pausedMusic = false
     var sleepTimer: NovelSleepTimer? {
         didSet { sleepDeadline = sleepTimer.flatMap { if case .minutes(let m) = $0 { Date().addingTimeInterval(Double(m) * 60) } else { nil } } }
     }
@@ -546,6 +548,17 @@ private enum SystemSpeech {
         updateNowPlaying()
     }
 
+    /// Hands music back after reading or a preview paused it: only the music this paused, and only while it is
+    /// still paused, so music the reader started or stopped in the meantime is left alone.
+    private func resumePausedMusic() {
+        #if os(iOS)
+        guard pausedMusic else { return }
+        pausedMusic = false
+        let music = Store.shared.music
+        if music.phase == .paused, music.track != nil { music.toggle() }
+        #endif
+    }
+
     func stop() {
         startGeneration += 1
         generation += 1
@@ -568,6 +581,7 @@ private enum SystemSpeech {
         #if os(iOS) || os(tvOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
+        resumePausedMusic()
         Task { await NovelSpeechMaker.shared.release(after: 60) }
     }
 
@@ -670,6 +684,7 @@ private enum SystemSpeech {
         #if os(iOS) || os(tvOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
+        resumePausedMusic()
         Task { await NovelSpeechMaker.shared.release(after: 60) }
     }
 
@@ -915,7 +930,7 @@ private enum SystemSpeech {
         #endif
         #if os(iOS)
         // Music and the reader's voice don't talk over each other.
-        if Store.shared.music.phase == .playing { Store.shared.music.pause() }
+        if Store.shared.music.phase == .playing { Store.shared.music.pause(); pausedMusic = true }
         #endif
     }
 
