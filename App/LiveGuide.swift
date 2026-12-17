@@ -473,20 +473,26 @@ struct ChannelPreviewMenu: ViewModifier {
         if enabled && LiveChannelPreview.previews(channel.url) {
             content.contextMenu {
                 Button(action: play) { Label(L10n.text("Play"), menuIcon: "play.fill") }
+                // On the Favorites page: Pin to Top and the folders.
+                FavoriteShelfMenuItems(item: .live(channel))
                 let favorite = store.isFavorite(channel)
                 Button { store.toggleFavorite(channel) } label: {
                     Label(favorite ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),
                           systemImage: favorite ? "heart.slash" : "heart")
                 }
+                ChannelLineMenuItems(channel: channel)
             } preview: {
                 ZStack {
                     ChannelLogo(channel: channel, size: 64)
-                    LiveChannelPreview(channel: channel)
+                    // The line the player would start on: Check Lines may have hidden the channel's own.
+                    LiveChannelPreview(channel: LiveLineCheck.firstLine(of: channel))
                 }
                 .frame(width: 320, height: 180)
                 .background(Color.black)
                 .environment(\.colorScheme, .dark)
             }
+        } else if enabled {
+            content.contextMenu { ChannelLineMenuItems(channel: channel) }
         } else {
             content
         }

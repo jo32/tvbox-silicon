@@ -543,14 +543,25 @@ extension MangaShelfRow where Content == MangaComicLink {
 struct MangaShelfPage: View {
     let title: String
     let comics: [MangaComic]
+    /// Saved comics pile up: a search finds one by its title or author, as typed or by pinyin (#7271).
+    @State private var query = ""
+    private var shown: [MangaComic] {
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return comics }
+        SourceNameMatch.warm(comics.flatMap { [$0.title, $0.subtitle] })
+        return comics.filter { SourceNameMatch.matches(typed, $0.title) || SourceNameMatch.matches(typed, $0.subtitle) }
+    }
     var body: some View {
+        let shown = shown
         ScrollView {
+            if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(comics) { MangaComicLink(comic: $0) }
+                ForEach(shown) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
+        .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .background { Backdrop() }
         .screenTitle(title)
     }

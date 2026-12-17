@@ -15,6 +15,10 @@ struct AccountView: View {
     @State private var notice: String?
     @State private var code = ""
     @State private var confirmsDeletion = false
+    #if os(tvOS)
+    /// Moving off Delete Account takes the second press's question back, as Offline Cache's Delete All does.
+    @FocusState private var deletionFocused: Bool
+    #endif
     @State private var showsAllPullRequests = false
     @State private var appleRequest = AppleSignInRequest()
     #if DEBUG
@@ -886,20 +890,37 @@ struct AccountView: View {
     }
 
     @ViewBuilder private var endSection: some View {
-        SettingsGroup {
+        SettingsGroup(footer: deletionWarning) {
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out")) {
                 Task { await accounts.signOut() }
             }
             #if os(tvOS)
-            // A second press confirms: dialogs on pushed tvOS pages can hang (#272).
-            TVSettingsAction(title: L10n.text(confirmsDeletion ? "Press Again to Delete Account" : "Delete Account"),
-                             busy: accounts.busy, destructive: true) {
+            // A second press confirms: dialogs on pushed tvOS pages can hang (#272). While it waits for that press, the
+            // note under the row says what goes with the account, as the dialog on iPhone, iPad and Mac does.
+            // TVSettingsAction's row, with the focus watched on the button itself.
+            Button {
                 if confirmsDeletion { deleteAccount() } else { confirmsDeletion = true }
+            } label: {
+                TVSettingsRowLabel(title: L10n.text(confirmsDeletion ? "Press Again to Delete Account" : "Delete Account"), busy: accounts.busy)
+                    .foregroundStyle(Brand.rose)
             }
+            .glassRow()
+            .focused($deletionFocused)
+            .onChange(of: deletionFocused) { _, focused in if !focused { confirmsDeletion = false } }
+            .accessibilityIdentifier("account.delete")
             #else
             SettingsActionRow(symbol: "person.crop.circle.badge.xmark", title: L10n.text("Delete Account"), destructive: true) { confirmsDeletion = true }
             #endif
         }
+    }
+
+    /// Apple TV's note under Delete Account while it waits for the second press; the other platforms say it in the dialog.
+    private var deletionWarning: String? {
+        #if os(tvOS)
+        confirmsDeletion ? L10n.text("Your feedback points and Pro time are deleted with it, and can't be brought back.") : nil
+        #else
+        nil
+        #endif
     }
 
     private func deleteAccount() {

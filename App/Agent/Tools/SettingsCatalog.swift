@@ -227,6 +227,10 @@ import TVCore
                          available: { _ in ContentText.offered }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
+        #if os(macOS)
+        list.append(flag("hold_to_quit", MacHoldToQuit.key, "Hold ⌘Q to Quit", page: general, standard: false,
+                         keywords: ["quit", "command q", "cmd q", "退出", "长按"]))
+        #endif
         #if os(tvOS)
         list.append(flag("back_stays_in_app", TVBack.staysInAppKey, "Back Stays in the App", page: general, standard: false,
                          anchor: "backStaysInApp", keywords: ["back", "exit", "返回", "退出"]))
@@ -291,6 +295,18 @@ import TVCore
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
+        list.append(numbers("video_info_hide_after", PlaybackInfoHide.key, "Hide Video Info After", page: playback, standard: 0,
+                            choices: { [0] + PlaybackInfoHide.choices },
+                            label: { $0 == 0 ? L10n.text("Never") : L10n.text("%g s", $0) },
+                            anchor: AppTools.platform == "macOS" ? "playback.infoHideAfter" : "playback",
+                            keywords: ["info", "hide", "timer", "信息", "隐藏"]))
+        list.append(flag("show_network_speed", NetworkSpeedReadout.key, "Show Network Speed", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.networkSpeed" : "playback",
+                         keywords: ["network", "speed", "bitrate", "download", "网速", "码率"]))
+        list.append(numbers("buffer_ahead_minutes", BufferAhead.key, "Buffer Ahead", page: playback, standard: 0,
+                            choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
+                            anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",
+                            keywords: ["buffer", "cache", "preload", "seek", "stall", "缓冲", "预加载", "卡顿"]))
         // The Live TV rows: whether favorited live rooms show if they are on the air.
         list.append(flag("live_on_air_badges", LiveStatusProbe.enabledKey, "On-Air Badges", page: playback, standard: true,
                          anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",
@@ -298,6 +314,10 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        // Same-named channels of different playlists as one channel with all their lines (#5947).
+        list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
+                         keywords: ["live", "merge", "playlists", "lines", "backup", "直播", "合并", "线路", "播放列表", "备用"]))
         #if !os(tvOS)
         // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.
         list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,

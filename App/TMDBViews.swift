@@ -192,6 +192,7 @@ struct CatalogRatings: View {
     var facts: [String]? = nil
     var firstFactOnly = false
     var factsColor = Color.primary.opacity(0.56)
+    var badgeColor = Color.primary.opacity(0.8)
     /// The facts are cut short rather than given up for a badge (`CardFactsLine.keepsFacts`).
     var keepsFacts = false
     /// Bangumi's score, for the airing calendar's anime.
@@ -207,7 +208,7 @@ struct CatalogRatings: View {
         Group {
             if let facts {
                 CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                              factsColor: factsColor, keepsFacts: keepsFacts)
+                              factsColor: factsColor, badgeColor: badgeColor, keepsFacts: keepsFacts)
             } else {
                 RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
@@ -1091,7 +1092,7 @@ struct PosterBanner<Actions: View>: View {
             let artWidth = min(max(size.height - inset * 2, 60) * ratio, size.width * 0.4)
             ZStack(alignment: .bottomLeading) {
                 Color(white: 0.12)
-                PosterImage(url: poster, headers: headers)
+                PosterImage(url: poster, headers: headers, symbol: nil)
                     .frame(width: size.width, height: size.height).clipped()
                     .blur(radius: 40).scaleEffect(1.35)
                     .overlay(Color.black.opacity(0.35))
@@ -1172,6 +1173,8 @@ struct TMDBEpisodeTile: View {
     /// One line under the picture, TMDB's title then the name: the player's compact Episodes tab.
     var oneLine = false
     var showsOverview = false
+    /// Watched, or how far it got (#7263): a checkmark before the name, or a line along the picture's foot.
+    var watch: EpisodeWatchState = .unwatched
     private var backdrop: URL? {
         guard !backdrops.isEmpty else { return nil }
         let number = max(info?.number ?? TMDBMatch.episodeNumber(name) ?? 1, 1)
@@ -1212,8 +1215,11 @@ struct TMDBEpisodeTile: View {
                                     .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
                             }
                         }
-                        .padding(6)
+                        .padding(6).padding(.bottom, watch.progress == nil ? 0 : 6)
                     }
+                }
+                .coverOverlay(alignment: .bottom) {
+                    if let progress = watch.progress { EpisodeProgressLine(progress: progress, onPicture: true).padding(.horizontal, 8).padding(.bottom, 5) }
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 // The accent ring alone vanishes against a dark still in light mode, where the classic accent is
@@ -1229,12 +1235,18 @@ struct TMDBEpisodeTile: View {
             let primary = episodeTitle ?? shownName
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
-                Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
-                    .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
-                    .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
+                HStack(spacing: 4) {
+                    if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
+                    Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
+                        .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
+                }
+                .foregroundStyle(current ? Brand.accent : watch.isWatched ? .secondary : .primary).cardCaption()
             } else {
-                Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
-                    .foregroundStyle(current ? Brand.accent : .primary).cardCaption()
+                HStack(spacing: 4) {
+                    if watch.isWatched { WatchedCheck() }
+                    Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
+                }
+                .foregroundStyle(current ? Brand.accent : watch.isWatched ? .secondary : .primary).cardCaption()
                 // Always a second line, so tiles in a row stay one height.
                 // The source's name first: with a still there is no number on the picture, and a long detail
                 // ("4K · 5.2G") mustn't push it off the line.
@@ -1276,6 +1288,8 @@ struct EpisodePickerCard: View {
     var current = false
     var loading = false
     var downloaded = false
+    /// Watched, or how far it got (#7263), as on `TMDBEpisodeTile`.
+    var watch: EpisodeWatchState = .unwatched
     /// The show's pictures (`TMDBLookup.episodeBackdrops`), taken in turn by episode number as on `TMDBEpisodeTile`.
     var backdrops: [URL] = []
     /// The video's own cover, for a show TMDB doesn't know: drawn whole over a blurred fill of itself.
@@ -1299,13 +1313,16 @@ struct EpisodePickerCard: View {
                 }
                 .hidden()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tmdbTitle ?? title)
-                        .font(titleFont)
-                        .foregroundStyle(current ? Brand.accent : Color.primary)
-                        .lineLimit(2)
-                        // With the number on the cover the end can go; without one, the end may tell episodes apart.
-                        .truncationMode(key == nil ? .middle : .tail)
-                        .multilineTextAlignment(.leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        if watch.isWatched { WatchedCheck() }
+                        Text(tmdbTitle ?? title)
+                            .font(titleFont)
+                            .lineLimit(2)
+                            // With the number on the cover the end can go; without one, the end may tell episodes apart.
+                            .truncationMode(key == nil ? .middle : .tail)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .foregroundStyle(current ? Brand.accent : watch.isWatched ? Color.secondary : Color.primary)
                     caption(resource: tmdbTitle == nil || title == key ? nil : title)
                 }
             }
@@ -1357,8 +1374,11 @@ struct EpisodePickerCard: View {
                         Spacer(minLength: 0)
                         if runtime > 0 { coverTag(L10n.text("%lld min", Int(runtime))) }
                     }
-                    .padding(6)
+                    .padding(6).padding(.bottom, watch.progress == nil ? 0 : 6)
                 }
+            }
+            .overlay(alignment: .bottom) {
+                if let progress = watch.progress { EpisodeProgressLine(progress: progress, onPicture: true).padding(.horizontal, 8).padding(.bottom, 5) }
             }
             .overlay { if loading { ProgressView().padding(8).background(.black.opacity(0.45), in: Circle()) } }
             .clipShape(shape)

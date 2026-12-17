@@ -2344,18 +2344,27 @@ import CoreAudio
     /// The session on screen, which casts from the Bilibili app control.
     static weak var current: PlaybackSession?
     private var startsFromLivePlaylist = false
+    /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
+    private var lineScope: String?
     func start(_ channel: Channel, livePlaylist: Bool = false) {
         Self.current = self
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
         if let advanced, advanced == channel, error == nil { self.advanced = nil; return }
         startsFromLivePlaylist = livePlaylist && channel.replay == nil
-        lines = channel.alternates.isEmpty ? [] : channel.lines
-        // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325).
-        // A first FLV line can buffer without a picture for its whole life while a later HLS line plays fine.
-        let scope = LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name)
-        let start = LiveLineMemory.startIndex(for: scope, lines: lines, defaults: skipDefaults)
-        line = start ?? 0; triedLines = [line]; slowLines = []
-        open(channel)
+        // A playlist's channel: its own lines, then (Merge Channels Across Playlists) the other playlists' lines of the
+        // same name, less the ones Check Lines hid (`LiveLineIndex`). A live room's are its own.
+        let all = startsFromLivePlaylist && !LiveCatalog.isRoom(channel.url)
+            ? LiveLineIndex.shared.lines(for: channel, merging: LiveLineIndex.isOn, hidden: HiddenChannelLines().hidden(for: channel))
+            : channel.lines
+        lines = all.count > 1 ? all : []
+        // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325): a first
+        // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
+        // merged lines from other playlists carry their own source; a replay starts on its first line.
+        lineScope = channel.replay == nil ? LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name) : nil
+        let start = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) } ?? 0
+        line = start; triedLines = [start]; slowLines = []
+        // The remembered line, else the channel itself, unless Check Lines hid its first line.
+        open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -2364,11 +2373,7 @@ import CoreAudio
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []
         // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
-        // Every entry in `lines` shares the channel's identity, so use one of them regardless of `playing`'s timing.
-        if let channel = lines.first {
-            let scope = LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name)
-            LiveLineMemory.remember(index, of: lines, scope: scope, defaults: skipDefaults)
-        }
+        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults) }
         open(lines[index])
     }
 
@@ -3917,12 +3922,14 @@ import CoreAudio
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
-        // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can
-        // rematch the playing episode. A drive's folder and file names still do not identify a show automatically.
+        // Keep the context even when native comments win, so an explicit platform chosen in Settings can rematch the
+        // playing episode. A drive's files are matched by their names too (`DanmakuQuery`), and the video page's TMDB
+        // match names the work when it has one.
         let source = channel.historyContext?.sourceKey
+        let matchKey = skipMatchKey?(channel)
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
-            allowsAutomatic: source != CloudFiles.sourceKey)
+            hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {

@@ -96,16 +96,83 @@ public actor Emby {
 
     /// The user's libraries, remembering which list their films or series as a whole.
     private func views(_ server: AListServer) async throws -> [CloudFile] {
+        try await viewItems(server).compactMap { Self.file($0, server: server) }
+    }
+
+    /// The user's libraries as the server lists them, remembering which list their films or series as a whole.
+    private func viewItems(_ server: AListServer) async throws -> [[String: Any]] {
         let answer = try await call(server) { "/Users/\($0)/Views" }
         let items = (answer as? [String: Any])?["Items"] as? [[String: Any]] ?? []
         libraries[server.id] = items.reduce(into: [:]) { kinds, item in
             if let id = item["Id"] as? String, let types = Self.itemTypes[(item["CollectionType"] as? String ?? "").lowercased()] { kinds[id] = types }
         }
-        return items.compactMap { Self.file($0, server: server) }
+        return items
     }
 
     /// What a library of each type lists, by its `CollectionType`.
     static let itemTypes = ["movies": "Movie", "tvshows": "Series", "musicvideos": "MusicVideo"]
+
+    // MARK: Libraries as poster walls (#7237, #6322, #5154)
+
+    /// The user's libraries with their pictures, for the server's home. Live TV, which doesn't list here, is left out.
+    public func mediaLibraries(_ server: AListServer) async throws -> [MediaLibrary] {
+        try await viewItems(server).compactMap { Self.library($0, server: server) }
+    }
+
+    static func library(_ item: [String: Any], server: AListServer) -> MediaLibrary? {
+        guard let id = item["Id"] as? String, let name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        let kind = (item["CollectionType"] as? String ?? "").lowercased()
+        guard kind != "livetv" else { return nil }
+        let tag = (item["ImageTags"] as? [String: Any])?["Primary"] as? String
+        return MediaLibrary(id: id, name: name, kind: kind, artwork: image(id, tag: tag, server: server, size: ("maxWidth", 640)))
+    }
+
+    /// An item's picture at the size it is drawn, not the original the server keeps: the server scales it. No token in the
+    /// address: the poster loader sends the sign-in's (`MediaServerArtwork`), so history and backups never keep it.
+    static func image(_ id: String, tag: String?, server: AListServer, size: (name: String, pixels: Int)) -> URL? {
+        guard let tag, var image = URLComponents(string: server.address + "/Items/\(id)/Images/Primary") else { return nil }
+        image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: size.name, value: String(size.pixels))]
+        return image.url
+    }
+
+    /// The height a wall's posters load at: sharp in a phone's three columns and on a TV's wall, and a fraction of the
+    /// originals, which run to several thousand pixels.
+    static let wallPosterHeight = 540
+    /// Titles a wall asks for at a time.
+    public static let wallPageSize = 60
+
+    /// A page of titles and how many there are in all: a library's films or series in `order`; with a `term`, the titles
+    /// whose names hold it, in `library` or, without one, in all of the user's libraries in the server's order of relevance.
+    public func titles(_ server: AListServer, library: MediaLibrary?, term: String = "", order: MediaLibraryOrder = .standard,
+                       start: Int, limit: Int = wallPageSize) async throws -> (titles: [MediaLibraryTitle], total: Int) {
+        let query = Self.titlesQuery(library: library, term: term, order: order, start: start, limit: limit)
+        let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
+        let titles = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.title($0, server: server) }
+        return (titles, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? titles.count)
+    }
+
+    static func titlesQuery(library: MediaLibrary?, term: String, order: MediaLibraryOrder, start: Int, limit: Int) -> [String: String] {
+        // Only the poster: the rest of an item's pictures would make a page of sixty much larger.
+        var query = ["Recursive": "true", "IncludeItemTypes": library.flatMap { itemTypes[$0.kind] } ?? "Movie,Series,Video,MusicVideo",
+                     "Fields": "Path,Container,ProductionYear", "EnableImageTypes": "Primary", "ImageTypeLimit": "1",
+                     "StartIndex": String(start), "Limit": String(limit)]
+        if let library { query["ParentId"] = library.id }
+        let term = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !term.isEmpty { query["SearchTerm"] = term }
+        if term.isEmpty || library != nil {
+            query["SortBy"] = order.sort.field
+            query["SortOrder"] = order.ascending ? "Ascending" : "Descending"
+        }
+        return query
+    }
+
+    /// A film or series as a wall's poster: the file it opens as, with its poster at the wall's size.
+    static func title(_ item: [String: Any], server: AListServer) -> MediaLibraryTitle? {
+        guard let file = file(item, server: server, posterHeight: wallPosterHeight) else { return nil }
+        let name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces) ?? file.name
+        return MediaLibraryTitle(file: file, name: name, year: (item["ProductionYear"] as? NSNumber)?.intValue,
+                                 rating: (item["CommunityRating"] as? NSNumber)?.doubleValue)
+    }
 
     /// Films, series and videos in the user's libraries whose names hold `term`.
     func search(_ server: AListServer, _ term: String, page: Int, size: Int) async throws -> (files: [CloudFile], total: Int) {
@@ -175,8 +242,9 @@ public actor Emby {
     /// An item as a file: folders by their name, and media by a name ending in the extension of
     /// the file the server keeps, which says how it plays. A video whose file the server doesn't show
     /// (a `.strm` naming an address, or a path kept from this user) still plays: the player reads its
-    /// container from its first bytes. Episodes lead with their number so the season lists in order.
-    static func file(_ item: [String: Any], server: AListServer) -> CloudFile? {
+    /// container from its first bytes. Episodes lead with their number so the season lists in order. Its poster loads at
+    /// `posterHeight`: a list row's thumbnail, or a wall's poster.
+    static func file(_ item: [String: Any], server: AListServer, posterHeight: Int = 240) -> CloudFile? {
         guard let id = item["Id"] as? String, var name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces),
               !name.isEmpty, item["CollectionType"] as? String != "livetv" else { return nil }
         let isFolder = item["IsFolder"] as? Bool ?? false
@@ -188,13 +256,7 @@ public actor Emby {
                                     container: source?["Container"] as? String ?? item["Container"] as? String)
                 ?? (item["MediaType"] as? String == "Video" ? "mp4" : nil) { name += "." + type }
         }
-        var artwork: URL?
-        if let tag = (item["ImageTags"] as? [String: Any])?["Primary"] as? String,
-           var image = URLComponents(string: server.address + "/Items/\(id)/Images/Primary") {
-            // No token in it: the poster loader sends the sign-in's (MediaServerArtwork), so history and backups never keep it.
-            image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: "maxHeight", value: "240")]
-            artwork = image.url
-        }
+        let artwork = image(id, tag: (item["ImageTags"] as? [String: Any])?["Primary"] as? String, server: server, size: ("maxHeight", posterHeight))
         // Derive a human-readable title for history / Continue Watching:
         //   Episode  → series name (e.g. "Breaking Bad")
         //   Movie    → movie name without the year suffix we just appended

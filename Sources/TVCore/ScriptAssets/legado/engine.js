@@ -18,7 +18,7 @@ const fail = message => { throw new LegadoError(message); };
 
 // --- Storage (the source's own profile, NovelRuntime) ------------------------------------------
 // Per source (NovelStore), whichever runtime runs it.
-const storeCall = (op, ns, key, value) => host('novel.store', JSON.stringify({ op, source: S?.bookSourceUrl ?? '', key: ns + ':' + String(key), value: value == null ? '' : String(value) }));
+const storeCall = (op, ns, key, value) => journalled('store', () => host('novel.store', JSON.stringify({ op, source: S?.bookSourceUrl ?? '', key: ns + ':' + String(key), value: value == null ? '' : String(value) })));
 const store = {
     get(ns, key) { try { return storeCall('get', ns, key) ?? ''; } catch { return ''; } },
     set(ns, key, value) { try { storeCall('set', ns, key, value); } catch { } },
@@ -64,18 +64,91 @@ function unescapeHtml(text) {
 
 // --- Java regular expressions -------------------------------------------------------------
 const regexCache = new Map();
+// Android's classes know every script: `第\w+章` finds 第十二章. They are written for JavaScript's v flag.
+const WORD = '\\p{Alphabetic}\\p{M}\\p{Nd}\\p{Pc}\\u200c\\u200d', BLANK = ' \\t\\xa0\\u1680\\u180e\\u2000-\\u200a\\u202f\\u205f\\u3000', LINE = '\\n\\v\\f\\r\\x85\\u2028\\u2029';
+const JAVA_CLASSES = { w: `[${WORD}]`, W: `[^${WORD}]`, d: '\\p{Nd}', D: '\\P{Nd}', h: `[${BLANK}]`, H: `[^${BLANK}]`, v: `[${LINE}]`, V: `[^${LINE}]`, s: '\\s', S: '\\S' };
+const JAVA_PROPERTIES = { Punct: '\\p{P}', Han: '\\p{Script=Han}', Alpha: '\\p{Alphabetic}', Digit: '\\p{Nd}', Alnum: '\\p{Alphabetic}\\p{Nd}', Space: '\\s', Upper: '\\p{Uppercase}', Lower: '\\p{Lowercase}', ASCII: '\\x00-\\x7f' };
+const JAVA_ASSERTIONS = { A: '^', z: '$', Z: `(?=(?:\\r\\n|[${LINE}])?$)`, b: `(?:(?<=[${WORD}])(?![${WORD}])|(?<![${WORD}])(?=[${WORD}]))`, B: `(?:(?<=[${WORD}])(?=[${WORD}])|(?<![${WORD}])(?![${WORD}]))`, R: `(?:\\r\\n|[${LINE}])` };
+/// What the backslash at `i` stands for: one character or a set of them, and where it ends. Null for anything else.
+function javaEscape(text, i) {
+    const rest = text.slice(i, i + 60), c = text[i + 1] ?? '';
+    let m;
+    if ((m = /^\\([pP])(?:\{(\^?)(?:Is|In)?([\w =]+)\}|([A-Z]))/.exec(rest))) {
+        const name = m[3] ?? m[4], set = JAVA_PROPERTIES[name] ?? `\\p{${name}}`;
+        return { set: (m[1] === 'P') !== !!m[2] ? `[^${set}]` : `[${set}]`, end: i + m[0].length };
+    }
+    if (Object.hasOwn(JAVA_CLASSES, c)) return { set: JAVA_CLASSES[c], end: i + 2 };
+    if ((m = /^\\(?:u[\da-fA-F]{4}|x[\da-fA-F]{2}|[tnrf])/.exec(rest))) return { char: m[0], end: i + m[0].length };
+    if ((m = /^\\x\{([\da-fA-F]+)\}/.exec(rest))) return { char: `\\u{${m[1]}}`, end: i + m[0].length };
+    if (c === 'a' || c === 'e') return { char: c === 'a' ? '\\x07' : '\\x1b', end: i + 2 };
+    const sign = String.fromCodePoint(text.codePointAt(i + 1) ?? 92);
+    return /[\da-zA-Z]/.test(c) ? null : { char: sign, literal: true, end: i + 1 + sign.length };
+}
+/// A class from its `[` on. Java joins classes inside it, and `&&` keeps what both sides have.
+function javaClass(text, i) {
+    const sides = [[]];
+    const quoted = c => /[()[\]{}\/\-\\|&!#%,:;<=>@`~$*+.?^]/.test(c) ? '\\' + c : c;
+    let negated = '', first = true;
+    if (text[++i] === '^') { negated = '^'; i++; }
+    for (; i < text.length; first = false) {
+        const side = sides.at(-1), c = text[i];
+        if (c === ']' && !first) {
+            const write = items => {
+                let out = '';
+                for (let n = 0; n < items.length; n++) {
+                    if (items[n].char && items[n + 1]?.dash && items[n + 2]?.char) { out += `${items[n].char}-${items[n + 2].char}`; n += 2; } else out += items[n].char ?? items[n].set;
+                }
+                return out;
+            };
+            return { out: `[${negated}${sides.length > 1 ? sides.map(items => `[${write(items)}]`).join('&&') : write(side)}]`, end: i + 1 };
+        }
+        if (c === '[') { const inner = javaClass(text, i); if (!inner) return null; side.push({ set: inner.out }); i = inner.end; continue; }
+        if (text.startsWith('&&', i)) { sides.push([]); i += 2; continue; }
+        if (text.startsWith('\\Q', i)) { const end = text.indexOf('\\E', i); if (end < 0) return null; for (const sign of text.slice(i + 2, end)) side.push({ char: quoted(sign) }); i = end + 2; continue; }
+        if (c === '\\') { const e = javaEscape(text, i); if (!e) return null; side.push(e.literal ? { char: quoted(e.char) } : e); i = e.end; continue; }
+        const sign = String.fromCodePoint(text.codePointAt(i));
+        side.push({ char: quoted(sign), dash: sign === '-' }); i += sign.length;
+    }
+    return null;
+}
+/// A Java pattern as JavaScript's v flag reads it, or null. Read piece by piece, so that a sign that stands for itself
+/// (`\++`, `[*+]`) isn't taken for syntax. `setFlags` gets the letters of `(?i)`.
+function jsRegexSource(text, setFlags) {
+    // Without `(?m)`, `$` is also before a line end that closes the text.
+    const end = /\(\?[a-zA-Z]*m/.test(text) ? '$' : JAVA_ASSERTIONS.Z;
+    let out = '', i = 0, quantified = false;
+    while (i < text.length) {
+        const rest = text.slice(i, i + 40), c = text[i], next = text[i + 1], wasQuantified = quantified;
+        let m;
+        quantified = false;
+        if (c === '\\') {
+            if (next === 'Q') { const close = text.indexOf('\\E', i), stop = close < 0 ? text.length : close; out += text.slice(i + 2, stop).replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); i = close < 0 ? stop : close + 2; continue; }
+            if (Object.hasOwn(JAVA_ASSERTIONS, next)) { out += JAVA_ASSERTIONS[next]; i += 2; continue; }
+            if ((m = /^\\(?:[1-9]\d*|k<\w+>)/.exec(rest))) { out += m[0]; i += m[0].length; continue; }
+            const e = javaEscape(text, i);
+            if (!e) return null;
+            out += e.set ?? (e.literal && /[.*+?^${}()|[\]\\\/]/.test(e.char) ? '\\' + e.char : e.char); i = e.end; continue;
+        }
+        if (c === '[') { const set = javaClass(text, i); if (!set) return null; out += set.out; i = set.end; continue; }
+        // JavaScript has no flag for a part of a pattern: `(?i)` further on, or `(?i:…)`, counts for all of it.
+        if ((m = /^\(\?([a-zA-Z]+)([:)])/.exec(rest))) { setFlags(m[1]); out += m[2] === ':' ? '(?:' : ''; i += m[0].length; continue; }
+        if (rest.startsWith('(?>')) { out += '(?:'; i += 3; continue; }
+        if ((m = /^\(\?(?:<?[=!]|:|<\w+>)/.exec(rest))) { out += m[0]; i += m[0].length; continue; }
+        if (c === '+' && wasQuantified) { i++; continue; } // `a*+` never gives back; JavaScript's `a*` does
+        if (c === '?' && wasQuantified) { out += c; i++; continue; }
+        if ((m = /^(?:[*+?]|\{\d+(?:,\d*)?\})/.exec(rest))) { out += m[0]; i += m[0].length; quantified = true; continue; }
+        out += c === '$' ? end : /[{}\]\/]/.test(c) ? '\\' + c : c; i++;
+    }
+    return out;
+}
 function javaRegex(source, flags = '') {
     const key = flags + '\u0000' + source;
     if (regexCache.has(key)) return regexCache.get(key);
-    let src = String(source), f = flags;
-    const inline = /^\(\?([imsux]+)\)/.exec(src);
-    if (inline) { src = src.slice(inline[0].length); for (const c of inline[1]) if ('ims'.includes(c) && !f.includes(c)) f += c; }
-    src = src.replace(/\\Q([\s\S]*?)(\\E|$)/g, (_, text) => text.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'))
-        .replace(/\\A/g, '^').replace(/\\[zZ]/g, '$')
-        .replace(/\\p\{(?:Is)?Han\}/g, '一-鿿').replace(/\\p\{(?:Is)?(?:Punct|P)\}/g, '!-/:-@\\[-`{-~　-〿＀-￯')
-        .replace(/([*+?}])\+/g, '$1');
-    let regex = null;
-    try { regex = new RegExp(src, f); } catch { regex = null; }
+    let f = flags, regex = null;
+    const src = jsRegexSource(String(source), letters => { for (const c of letters) if ('ims'.includes(c) && !f.includes(c)) f += c; });
+    if (src != null) try { regex = new RegExp(src, f + 'v'); } catch { }
+    // What Java refuses too, or only JavaScript's looser reading takes.
+    if (!regex) try { regex = new RegExp(source, f); } catch { }
     regexCache.set(key, regex);
     if (regexCache.size > 500) regexCache.delete(regexCache.keys().next().value);
     return regex;
@@ -384,7 +457,7 @@ function sendHTTP({ url, method = 'GET', headers = {}, body = null, timeout = 15
     if (!hasHeader(request.headers, 'User-Agent')) request.headers['User-Agent'] = UA;
     if (!hasHeader(request.headers, 'Cookie')) { const manual = cookie.manual(url); if (manual) request.headers.Cookie = manual; }
     if (body != null && method !== 'GET' && method !== 'HEAD') request.body = body;
-    const answer = JSON.parse(host('novel.http', JSON.stringify(request)));
+    const answer = JSON.parse(journalled('http', () => host('novel.http', JSON.stringify(request))));
     if (tracing) log(`http ${method} ${url} ${body ? 'body=' + String(body).slice(0, 200) + ' ' : ''}→ ${answer.code} ${answer.failed ?? ''} ${(answer.base64 ?? '').length * 3 / 4 | 0}B ${answer.url !== url ? '→ ' + answer.url : ''}`);
     if (answer.cookies) cookie.absorb(answer.url || url, answer.cookies);
     if (answer.failed) fail(answer.failed);
@@ -475,7 +548,7 @@ function webView({ url = null, html = null, js = null, headers = {}, challenge =
     if (left < 4000) fail('The book source took too long to answer.');
     const agent = Object.entries(headers).find(([k]) => k.toLowerCase() === 'user-agent')?.[1] ?? Object.entries(headerMap(false)).find(([k]) => k.toLowerCase() === 'user-agent')?.[1] ?? UA;
     if (tracing) log(`webview ${url ?? '(html)'}${js ? ' js' : ''}${challenge ? ' (check)' : ''}`);
-    const answer = JSON.parse(host('novel.webview', JSON.stringify({ url, html, js, ua: agent, headers, jar: String(S?.bookSourceUrl ?? ''), timeout: Math.min(25, left / 1000 - 2), challenge })));
+    const answer = JSON.parse(journalled('webview', () => host('novel.webview', JSON.stringify({ url, html, js, ua: agent, headers, jar: String(S?.bookSourceUrl ?? ''), timeout: Math.min(25, left / 1000 - 2), challenge }))));
     if (answer.failed) fail(answer.failed);
     return { content: String(answer.content ?? ''), url: String(answer.url || url || ''), code: Number(answer.code) || 0 };
 }
@@ -582,14 +655,55 @@ function collect(root, test) {
 const classesOf = el => String(el.attribs?.class ?? '').split(/\s+/).filter(Boolean);
 /// Jsoup's hasClass: one of the classes, or the whole class attribute (`class.a b` finds class="a b").
 const hasClass = (el, name) => { const want = String(name).toLowerCase(); const all = String(el.attribs?.class ?? ''); return all.toLowerCase() === want || classesOf(el).some(c => c.toLowerCase() === want); };
-function cssSelect(root, selector) {
-    let sel = String(selector).trim();
-    if (!sel) return [];
-    sel = sel.replace(/:containsOwn\(/g, ':contains(').replace(/:matchesOwn\(/g, ':matches(')
+// Jsoup's selectors that CSS lacks or reads differently: `[name~=regex]` (CSS: one whole word), `[^prefix]`, `:eq(n)`,
+// `:lt(n)` and `:gt(n)` by the element's place among its siblings (jQuery: in the results), and text tests that ignore
+// case or take a regex. They reach css-select as `:jsoup-…(arguments)`, percent-encoded so that it never parses them.
+// How many elements stand before this one, counted no further than `n + 1`: chapter lists have thousands.
+const before = (el, n) => { let count = 0; for (let node = el.prev; node && count <= n; node = node.prev) if (isElement(node)) count++; return count; };
+const findsIn = (regex, text) => { const r = javaRegex(regex); return !!r && r.test(text); };
+const hasText = (text, want) => text.toLowerCase().includes(want.toLowerCase());
+const JSOUP = {
+    eq: (el, n) => before(el, +n) === +n, lt: (el, n) => before(el, +n) < +n, gt: (el, n) => before(el, +n) > +n,
+    contains: (el, text) => hasText(XPath.jsoupText(el), text), containsown: (el, text) => hasText(XPath.ownText(el), text),
+    matches: (el, regex) => findsIn(regex, XPath.jsoupText(el)), matchesown: (el, regex) => findsIn(regex, XPath.ownText(el)),
+    attribute: (el, name, regex) => Object.entries(el.attribs ?? {}).some(([key, value]) => key.toLowerCase() === name.toLowerCase() && findsIn(regex, String(value))),
+    prefix: (el, text) => Object.keys(el.attribs ?? {}).some(key => key.toLowerCase().startsWith(text.toLowerCase())),
+};
+const $S = cheerio.load('', { pseudos: Object.fromEntries(Object.entries(JSOUP).map(([name, test]) => ['jsoup-' + name, (el, values) => test(el, ...values.split(',').map(decodeURIComponent))])) });
+const jsoupPseudo = (name, ...values) => `:jsoup-${name}(${values.map(value => encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16))).join(',')})`;
+const cssCache = new Map();
+function cssFromJsoup(selector) {
+    if (cssCache.has(selector)) return cssCache.get(selector);
+    let out = '', i = 0;
+    while (i < selector.length) {
+        const c = selector[i];
+        if (c === '\\') { out += selector.slice(i, i += 2); continue; }
+        const pseudo = c === ':' && /^:(eq|lt|gt|contains|containsOwn|matches|matchesOwn)\(/i.exec(selector.slice(i, i + 14));
+        const open = pseudo ? i + pseudo[0].length - 1 : i, end = pseudo || c === '[' ? balanced(selector, open, selector[open], pseudo ? ')' : ']') : -1;
+        if (end < 0) { out += c; i++; continue; }
+        const inner = selector.slice(open + 1, end - 1), name = pseudo ? pseudo[1].toLowerCase() : '';
+        i = end;
+        if (pseudo) {
+            const place = /^(eq|lt|gt)$/.test(name);
+            out += place && !/^\s*\d+\s*$/.test(inner) ? pseudo[0] + inner + ')' : jsoupPseudo(name, name.startsWith('contains') ? inner.trim().replace(/\\(.)/g, '$1') : inner.trim());
+            continue;
+        }
+        const [, attribute, op, value] = /^\s*([^\s~|^$*!=]+)\s*([~|^$*!]?=)\s*([\s\S]*?)\s*$/.exec(inner) ?? [];
+        const quoted = /^(["'])[\s\S]*\1$/.test(value ?? '');
+        if (/^\s*\^[^=]+$/.test(inner)) out += jsoupPseudo('prefix', inner.trim().slice(1));
+        else if (op === '~=') out += jsoupPseudo('attribute', attribute, quoted ? value.slice(1, -1) : value);
         // Jsoup takes unquoted attribute values with spaces: div[class=a b].
-        .replace(/\[\s*([\w-]+)\s*([~|^$*]?=)\s*([^\]"']*?)\s*\]/g, (all, name, op, value) => /^[\w-]+$/.test(value) ? all : `[${name}${op}${JSON.stringify(value)}]`);
+        else out += !op || quoted || /^[\w-]+$/.test(value) ? `[${inner}]` : `[${attribute}${op}${JSON.stringify(value)}]`;
+    }
+    cssCache.set(selector, out);
+    if (cssCache.size > 500) cssCache.delete(cssCache.keys().next().value);
+    return out;
+}
+function cssSelect(root, selector) {
+    const sel = cssFromJsoup(String(selector).trim());
+    if (!sel) return [];
     try {
-        const $r = $E(root);
+        const $r = $S(root);
         const found = $r.find(sel).toArray();
         if (isElement(root)) { try { if ($r.is(sel)) found.unshift(root); } catch { } }
         return found;
@@ -1344,9 +1458,9 @@ Object.assign(Analyzer.prototype, {
     s2t(text) { try { return host('novel.convert', JSON.stringify({ text: String(text ?? ''), to: 'hant' })) ?? String(text); } catch { return String(text ?? ''); } },
     log(message) { log(isNode(message) ? outerHTML(message) : jsString(message)); return message; },
     logType(value) { log(value == null ? 'null' : Array.isArray(value) ? 'Array' : typeof value); },
-    toast(message) { log('toast', jsString(message)); signInSaid?.push(jsString(message)); }, longToast(message) { this.toast(message); },
+    toast(message) { log('toast', jsString(message)); signInNow?.say(jsString(message)); }, longToast(message) { this.toast(message); },
     // The sign-in form's script calls (Legado's SourceLoginJsExtensions).
-    upLoginData(data) { if (signInValues) Object.assign(signInValues, stringMap(data instanceof JavaMap ? data.toJSON() : data)); }, reLoginView() { }, copyText(text) { log('copyText', jsString(text)); },
+    upLoginData(data) { if (signInNow && !signInNow.page) Object.assign(signInNow.values, stringMap(data instanceof JavaMap ? data.toJSON() : data)); }, reLoginView() { }, copyText(text) { log('copyText', jsString(text)); },
     randomUUID() { const h = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`; },
     androidId() { let id = store.get('device', 'androidId'); if (!id) { id = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); store.set('device', 'androidId', id); } return id; },
     getCookie(tag, key) { return key ? cookie.getKey(tag, key) : cookie.getCookie(tag); },
@@ -1371,8 +1485,8 @@ Object.assign(Analyzer.prototype, {
     webView(html, url, js) { return webView({ html: html == null ? null : String(html), url: url == null ? null : absoluteURL(this.baseUrl ?? S.bookSourceUrl, String(url)), js: js == null ? null : String(js) }).content; },
     webViewGetSource() { fail('This source needs a web view, which Yingxia does not have.'); },
     webViewGetOverrideUrl() { fail('This source needs a web view, which Yingxia does not have.'); },
-    startBrowser(url) { openBrowser(this, url); },
-    startBrowserAwait(url) { const page = openBrowser(this, url); return new StrResponse(page.url, page.content, 200, {}); },
+    startBrowser(url) { openBrowser(this, url, false); },
+    startBrowserAwait(url) { return openBrowser(this, url, true); },
     showBrowser() { fail('This source needs a browser, which Yingxia does not offer.'); }, openUrl() { }, openVideoPlayer() { },
     getVerificationCode() { fail('This source needs a verification code, which Yingxia cannot show.'); },
     queryTTF() { return null; }, queryBase64TTF() { return null; }, replaceFont(text) { return text; },
@@ -2020,63 +2134,97 @@ for (const [name, fn] of Object.entries({
 // A source signs in with a form (`loginUi`: text, password, select and toggle fields, labels and buttons). What the
 // form holds is the source's login info, which the `loginUrl` script's login() reads (source.getLoginInfoMap()) to
 // sign in, usually keeping a token with source.putLoginHeader(). A source with no form signs in on its website.
-let signInSaid = null, signInValues = null;
 const inlineJS = rule => { const t = String(rule ?? '').trim(); const m = /^<js>([\s\S]*?)<\/js>$/i.exec(t) ?? /^@js:([\s\S]*)$/i.exec(t); return m ? m[1].trim() : null; };
 const isWebAddress = text => /^https?:\/\/\S+$/i.test(String(text ?? '').trim());
-const browserArgument = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
-const browserStatement = new RegExp(String.raw`^\s*(?:return\s+)?java\.(?:startBrowser|startBrowserAwait)\s*\(\s*${browserArgument}(?:\s*,\s*${browserArgument})?\s*\)\s*;?\s*$`);
-class SignInBrowser extends LegadoError {
-    constructor(url) { super(); this.url = url; }
-}
-function openBrowser(analyzer, url) {
-    const page = absoluteURL(analyzer.baseUrl ?? S.bookSourceUrl, String(url));
-    if (analyzer.interactiveSignIn) {
-        if (!isWebAddress(page)) fail('This source has no valid sign-in page.');
-        // Hand the page to SwiftUI without returning a fabricated response to the login script.
-        throw new SignInBrowser(page);
+// A sign-in script may open a page and go on once the viewer has signed in there: `startBrowserAwait(page)`, then
+// reading the cookies. Legado's script thread waits in the call. Here the script stops at it, the app shows the page
+// (`browser` in the outcome), and Done there (`keepCookies`) runs the script again from the start, with what the app
+// answered the first time (requests, stored values) from the journal, so that nothing is asked for or changed twice.
+class SignInStop extends LegadoError { constructor() { super('The sign-in page is open.'); } }
+class SignInRun {
+    constructor(code, values, earlier = null) {
+        this.code = code; this.given = values; this.values = { ...values }; this.said = [];
+        this.journal = earlier?.journal ?? []; this.at = 0;
+        this.visited = earlier ? earlier.visited + 1 : 0; // pages the viewer has been to and come back from
+        this.shown = earlier ? earlier.shown + earlier.said.length : 0; // messages the viewer has seen
+        this.opened = this.spoken = 0; // how many of each this run has come to
+        this.page = null; // the page the script waits for
+        this.later = null; // a page it opened without waiting
     }
-    return webView({ url: page, challenge: true });
+    say(message) { if (!this.page && ++this.spoken > this.shown) this.said.push(message); }
+}
+let signInNow = null, signInWaiting = null;
+function journalled(kind, call) {
+    const run = signInNow;
+    if (!run) return call();
+    // A script's own `catch` around the browser call runs on: it is to change nothing.
+    if (run.page) { if (kind === 'store') return ''; throw new SignInStop(); }
+    const kept = run.journal[run.at];
+    if (kept && kept.kind !== kind) run.journal.length = run.at; // it took another way this time
+    if (run.at === run.journal.length) run.journal.push({ kind, answer: call() });
+    return run.journal[run.at++].answer;
+}
+function openBrowser(analyzer, url, wait) {
+    const address = absoluteURL(analyzer.baseUrl ?? S.bookSourceUrl, String(url));
+    const [page] = splitOptions(address);
+    const run = signInNow;
+    if (!run) { const shown = webView({ url: page, challenge: true }); return new StrResponse(shown.url, shown.content, 200, {}); }
+    if (run.page) throw new SignInStop();
+    if (!isWebAddress(page)) fail('This source has no valid sign-in page.');
+    if (!wait) { if (run.opened >= run.visited) run.later ??= page; return; } // else shown before the page it waited for
+    if (++run.opened <= run.visited) return new PageAnswer(address, () => analyzer.connect(address));
+    run.page = page;
+    throw new SignInStop();
+}
+/// The page as the source's requests get it once the viewer has signed in, asked for only when the script reads it.
+class PageAnswer extends StrResponse {
+    constructor(url, ask) {
+        super(url, '');
+        let answer;
+        for (const name of ['_url', '_body', '_code', '_headers', '_message']) Object.defineProperty(this, name, { get() { answer ??= ask(); return answer[name]; } });
+    }
 }
 /// The `loginUrl` script, or '' when there is none or it is a web page.
 const loginScript = () => { const t = String(S.loginUrl ?? '').trim(); const code = inlineJS(t) ?? t; return isWebAddress(code) ? '' : code; };
-/// Runs `code` after the login script, with the form's values as `result`; answers what it said and the values it set.
-function signInRun(code, values, button = false) {
-    signInSaid = []; signInValues = { ...values };
-    try {
-        const an = new Analyzer({}); an.baseUrl = S.bookSourceUrl;
-        let extraScope;
-        if (button) {
-            an.interactiveSignIn = browserStatement.test(code);
-            const named = /^([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?$/.exec(code);
-            if (named) {
-                // Hand off only functions consisting of the browser call. Other scripts can use the
-                // returned response or rely on the background browser having finished before they continue.
-                const invoke = action => {
-                    if (typeof action === 'function') {
-                        const text = Function.prototype.toString.call(action);
-                        an.interactiveSignIn = browserStatement.test(/^[^{]*\{([\s\S]*)\}$/.exec(text)?.[1] ?? '');
-                    }
-                    return action();
-                };
-                extraScope = { __novelSignInButton: invoke };
-                code = `__novelSignInButton(${named[1]})`;
-            }
-        }
-        const value = an.evalJS((loginScript() ? loginScript() + '\n' : '') + code, mapView(values), extraScope);
-        return { value, said: signInSaid, values: signInValues };
-    } catch (error) {
-        if (error instanceof SignInBrowser) return { said: signInSaid, values: signInValues, browser: error.url };
-        // A script's own message (`throw '密码错误'`) as it wrote it.
-        if (error instanceof LegadoError) throw error;
-        fail(String(error?.message ?? error));
-    } finally { signInSaid = null; signInValues = null; }
+const signInScript = code => { const login = loginScript(); return (login ? login + '\n' : '') + code; };
+function signInEval(code, values) {
+    const an = new Analyzer({}); an.baseUrl = S.bookSourceUrl;
+    try { return an.evalJS(signInScript(code), mapView(values)); }
+    // A script's own message (`throw '密码错误'`) as it wrote it.
+    catch (error) { if (error instanceof LegadoError) throw error; fail(String(error?.message ?? error)); }
+}
+/// Runs `code` after the login script, with the form's values as `result`; answers what it said, the values it set and
+/// the page to sign in on.
+function signInRun(code, values, earlier = null) {
+    const run = signInNow = new SignInRun(code, values, earlier);
+    signInWaiting = null;
+    const outcome = value => {
+        if (run.page) signInWaiting = run;
+        return { value, said: run.said, values: run.values, browser: run.page ?? run.later ?? undefined };
+    };
+    try { return outcome(signInEval(code, values)); }
+    catch (error) {
+        if (run.page) return outcome(true);
+        // The page it opened without waiting is shown all the same, with the script's message.
+        if (run.later) { run.said.push(error.message); return outcome(true); }
+        throw error;
+    }
+    finally { signInNow = null; }
+}
+/// The viewer is back from the page a script waits for (Done): the rest of that script.
+function signInResumed(page) {
+    const run = signInWaiting;
+    signInWaiting = null;
+    if (!run || hostOf(run.page) !== hostOf(page)) return { said: [], values: null };
+    const { said, values, browser } = signInRun(run.code, run.given, run);
+    return { said, values, browser };
 }
 function signInRows(stored) {
     const rule = String(S.loginUi ?? '').trim();
     if (!rule || rule.replace(/\s/g, '') === '[]') return [];
     if (rule.startsWith('{') && Number(lenientJSON(rule)?.version) === 2) fail("This source's sign-in form isn't supported yet.");
     const js = inlineJS(rule);
-    let rows = js != null ? signInRun(js, stored).value : rule;
+    let rows = js != null ? signInEval(js, stored) : rule;
     if (typeof rows === 'string' || rows instanceof String) rows = lenientJSON(String(rows));
     if (!Array.isArray(rows)) fail("This source's sign-in form couldn't be read.");
     return Array.from(rows).filter(r => r && typeof r === 'object').map(r => ({
@@ -2122,14 +2270,14 @@ function signIn(values) {
 function signInAction(values, action) {
     const text = String(action ?? '').trim();
     if (isWebAddress(text)) return { said: [], values: null, open: text };
-    const { said, values: changed, browser } = signInRun(text, stringMap(values), true);
+    const { said, values: changed, browser } = signInRun(text, stringMap(values));
     return { said, values: changed, browser };
 }
 
 // --- Entry points (NovelRuntime.swift) --------------------------------------------------------
 const baselineGlobals = new Set([...Object.getOwnPropertyNames(globalThis), '__legado', '__cryptoJS', 'CryptoJS']);
 function resetSourceState() {
-    infoHtml.clear(); tocHtml.clear(); memoryCache.clear(); seenCookies.clear(); exploreKindsKept = null;
+    infoHtml.clear(); tocHtml.clear(); memoryCache.clear(); seenCookies.clear(); exploreKindsKept = null; signInWaiting = null;
     // What the last source's jsLib and scripts left in the global scope.
     for (const name of Object.getOwnPropertyNames(globalThis)) if (!baselineGlobals.has(name)) { try { delete globalThis[name]; } catch { } }
 }
@@ -2225,7 +2373,7 @@ globalThis.__legado = {
     loginAction: (values, action, budget) => run(() => signInAction(values, action), budget),
     logout: budget => run(() => signOut(), budget),
     // The cookies of a sign-in on the website, for the source's requests (Legado's WebViewLoginFragment).
-    keepCookies: (url, text, budget) => run(() => { cookie.replaceCookie(String(url), String(text)); store.set('login', 'web', url); return true; }, budget),
+    keepCookies: (url, text, budget) => run(() => { cookie.replaceCookie(String(url), String(text)); store.set('login', 'web', url); return signInResumed(String(url)); }, budget),
     // Debugging: a rule run on a text.
     rule: (rule, content, base) => run(() => new Analyzer({}).setContent(String(content), base).getStringList(String(rule))),
 };

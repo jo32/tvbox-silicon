@@ -282,7 +282,7 @@ private struct MusicTVBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: artwork, symbol: "music.note")
+            PosterImage(url: artwork, symbol: nil)
                 .scaleEffect(1.8)
                 .blur(radius: 140)
                 .saturation(1.6)

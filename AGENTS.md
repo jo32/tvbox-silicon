@@ -24,7 +24,6 @@
   - Title and description in **English and Simplified Chinese**: English first, then Chinese, in every section.
   - **Why**: the problem or need, and the issue it fixes.
   - **How**: how the change solves it, the choices a reviewer might question, and what it leaves out.
-  - **Screenshots**: required for any change people can see. Before and after, on every platform that changed. Push
-    them to an orphan `pr-assets/<topic>` branch, never to the pull request's branch.
+  - No screenshots are needed.
   - **Checks**: what you ran and the results, including anything that failed or wasn't checked.
 - Start from `.github/pull_request_template.md`. Keep its Yingxia points block at the end.

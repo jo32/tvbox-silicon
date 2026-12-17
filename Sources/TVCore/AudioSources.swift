@@ -45,13 +45,15 @@ public enum AudioSources {
     /// Episodes queued at once: a long book is played from a window of its chapters around the one chosen, so the
     /// saved queue stays the size of a playlist.
     public static let queueLimit = 200
+    /// File extensions of sound alone: a saved file with one plays in the music player (#6585).
+    public static let soundExtensions: Set<String> = ["m4a", "m4b", "mp3", "aac", "flac", "wav", "aiff", "aif"]
 
     /// What the listener marked the source (`SourceMediaKinds`), or else what its name says.
     public static func isCandidate(_ site: Site, origin: URL) -> Bool {
         switch SourceMediaKinds.kind(site, origin: origin) {
         case .music: true
         case .video: false
-        case .automatic: isCandidate(name: site.name, api: site.api)
+        case .automatic: isCandidate(name: site.subscriptionName, api: site.api)
         }
     }
 

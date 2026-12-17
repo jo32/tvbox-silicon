@@ -28,16 +28,22 @@ Options:
   --keyword <text>             search keyword (repeatable; default 爱, 我的): search-only sources try each in turn,
                                the others search once with the first
   --output <dir>               write results.json and each call's log there
-  --json                       print results as JSON
+  --json                       print results as JSON (one object per source)
+  --summary                    print a machine-readable summary (counts, failed stages, seconds)
   --verbose                    print each stage as it passes
   --exact                      iPhone JAR/Python sources on the app's real Apple runtime in an iOS simulator (macOS + Xcode)
   --simulator <udid|name>      which booted simulator --exact uses
-  --sandbox auto|on|off        run spiders in a sandbox (auto: when the OS has one)`;
+  --sandbox auto|on|off        run spiders in a sandbox (auto: when the OS has one)
+
+With --json each result has an explicit verdict (PASS / FAIL / SNIF) and stage (where a failed source stopped).
+--summary adds verdict / stage to the same rows and wraps them with a summary block:
+{ summary: { total, passed, failed, partial, searchFailed, seconds, failedStages, exitCode }, results: [...] }.
+seconds is the slowest source, not wall-clock time (sources run together); exitCode is what the command returns.`;
 
 const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api', comic: 'comic' };
 
 export default async function check(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
+    const { options, positional } = parse(argv, { boolean: ['json', 'summary', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
@@ -55,7 +61,7 @@ export default async function check(argv) {
     await sniffSites(sites, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
-    if (!options.json) {
+    if (!options.json && !options.summary) {
         out(bold(`Checking ${chosen.length} source${chosen.length === 1 ? '' : 's'}`) + dim(` · device ${dev} · ${workers} at a time`));
         warnUnsandboxed(sandboxKind(), sandbox);
     }
@@ -72,20 +78,35 @@ export default async function check(argv) {
             else if (kindOf(site) === 'comic') record = await checkComicSource(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             else record = await checkSite(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             results[index] = record;
-            if (!options.json) report(record, options.verbose);
+            if (!options.json && !options.summary) report(record, options.verbose);
         }
     }));
-    if (options.output) writeEvidence(options.output, sub, results);
+    const rows = results.map(({ calls, ...r }) => ({
+        verdict: r.partial === true ? 'SNIF' : r.ok ? 'PASS' : 'FAIL',
+        stage: r.ok ? null : (r.failed ?? null),
+        ...r,
+    }));
+    if (options.output) writeEvidence(options.output, sub, results, rows);
     const passed = results.filter(r => r.ok === true && r.partial !== true).length, sniffed = results.filter(r => r.partial === true).length;
     const searchFailed = results.filter(r => r.search?.ok === false).length;
-    if (options.json) out(JSON.stringify(results.map(({ calls, ...r }) => r), null, 2));
+    const exitCode = passed + sniffed === results.length ? 0 : 1;
+    if (options.summary) {
+        const failedStages = {};
+        for (const r of results) if (r.ok !== true) failedStages[r.failed ?? 'unknown'] = (failedStages[r.failed ?? 'unknown'] ?? 0) + 1;
+        const summary = {
+            total: results.length, passed, failed: results.length - passed - sniffed, partial: sniffed,
+            searchFailed, seconds: results.reduce((max, r) => Math.max(max, r.seconds ?? 0), 0),
+            failedStages, exitCode,
+        };
+        out(JSON.stringify(options.json ? { summary, results: rows } : { summary }, null, 2));
+    } else if (options.json) out(JSON.stringify(rows, null, 2));
     else {
         out('');
-        out((passed + sniffed === results.length ? green : passed ? yellow : red)(`${passed}/${results.length} sources passed the full pipeline`)
+        out((exitCode === 0 ? green : passed ? yellow : red)(`${passed}/${results.length} sources passed the full pipeline`)
             + (sniffed ? yellow(`, ${sniffed} more up to play (they need the app's web sniffer)`) : '')
             + (searchFailed ? yellow(` · search failed on ${searchFailed} (a warning)`) : '') + (options.output ? dim(` · details in ${options.output}`) : ''));
     }
-    return passed + sniffed === results.length ? 0 : 1;
+    return exitCode;
 }
 
 function report(r, verbose) {
@@ -105,10 +126,10 @@ function report(r, verbose) {
     }
 }
 
-function writeEvidence(dir, sub, results) {
+function writeEvidence(dir, sub, results, rows) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'subscription.json'), sub.raw);
-    fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(results.map(({ calls, ...r }) => r), null, 1));
+    fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(rows, null, 1));
     for (const [index, r] of results.entries()) {
         // Keep sanitized keys distinct and leave room for the index in the directory name.
         const folder = path.join(dir, 'evidence', `${index + 1}-${String(r.key).replace(/[^\w.-]/g, '_').slice(0, 200)}`);
