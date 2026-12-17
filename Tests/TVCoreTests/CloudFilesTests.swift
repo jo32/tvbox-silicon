@@ -145,8 +145,14 @@ import Testing
         let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
         let share = try await drive.sharedVideos(link)
         #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv"])
+        // Two season folders are two groups the viewer picks between, never one mixed list; only the
+        // branching level is listed folder by folder.
+        QuarkStub.reset()
+        let folders = try await drive.sharedFolders(link)
+        #expect(folders.folders.map(\.name) == ["Season 1", "Season 2"])
+        #expect(folders.folders.map { $0.videos.map(\.name) } == [["E1.mkv", "E2.mkv", "E10.mkv"], ["S2E1.mkv"]])
         #expect(QuarkStub.calls == ["/1/clouddrive/share/sharepage/token anonymous", "/1/clouddrive/share/sharepage/detail 0 anonymous",
-                                    "/1/clouddrive/share/sharepage/detail s1 anonymous"])
+                                    "/1/clouddrive/share/sharepage/detail s1 anonymous", "/1/clouddrive/share/sharepage/detail s2 anonymous"])
 
         QuarkStub.reset()
         let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
@@ -700,6 +706,9 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "s2":
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
+                ["fid": "w1", "file_name": "S2E1.mkv", "dir": false, "share_fid_token": "tw1"]]]]
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
