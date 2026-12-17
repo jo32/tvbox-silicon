@@ -98,13 +98,15 @@ actor BaiduFiles {
                 throw CloudFilesError.signInRequired(drive)
             } catch {
                 Diagnostics.shared.record(.info, "files", "baidu SVIP original failed, trying the HLS copy: \(error.localizedDescription)")
-                return CloudStreams.registerPlaylist(try await playlist(path), headers: headers)
+                return CloudStreams.markCopy(CloudStreams.registerPlaylist(try await playlist(path), headers: headers),
+                                             CloudStreams.DriveCopy(drive: self.name, refused: true))
             }
         }
         if CloudFile.kind(of: name) == .video {
             do {
                 let copy = try await playlist(path)
-                return CloudStreams.registerPlaylist(copy, headers: headers)
+                return CloudStreams.markCopy(CloudStreams.registerPlaylist(copy, headers: headers),
+                                             CloudStreams.DriveCopy(drive: self.name, refused: false))
             } catch let error as CloudFilesError {
                 throw error
             } catch {

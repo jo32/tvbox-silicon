@@ -82,6 +82,7 @@ import Testing
         let svip = drive("BDUSS=ok; svip=1")
         let url = try await svip.stream("/电影/a.2160p.mkv", name: "a.2160p.mkv")
         #expect(!url.absoluteString.contains("/api/streaming"))
+        #expect(!CloudStreams.isDriveCopy(url))
         #expect(BaiduStub.calls.contains { $0.contains("/api/filemetas?") })
         #expect(!BaiduStub.calls.contains { $0.contains("/api/streaming") })
         _ = try await svip.stream("/电影/b.mp4", name: "b.mp4")
@@ -97,6 +98,8 @@ import Testing
         let copy = try await free.stream("/电影/a.2160p.mkv", name: "a.2160p.mkv")
         let freeIsSVIP = await free.isSVIP()
         #expect(copy.absoluteString.contains("/api/streaming") && !freeIsSVIP)
+        // The copy is marked as one, as Quark's and UC's are, so the player can say so (#1343).
+        #expect(CloudStreams.driveCopy(copy)?.refused == false)
         #expect(!BaiduStub.calls.contains { $0.contains("/api/filemetas?") })
 
         // An answer that gives only `vip_type` 2 counts as SVIP too.
