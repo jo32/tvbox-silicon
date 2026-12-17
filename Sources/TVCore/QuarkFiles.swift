@@ -155,27 +155,68 @@ actor QuarkFiles {
         var size: Int64 = 0
     }
 
-    /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
-    /// down (a series is one folder, often with one folder per season or picture format inside), in episode order.
+    /// One folder of a share the viewer can pick, with its videos in episode order. `name` is empty when the
+    /// share holds its videos directly or behind a single folder, so nothing needs picking.
+    struct SharedFolder: Equatable, Sendable {
+        let name: String
+        let videos: [SharedVideo]
+    }
+
+    /// The videos of a share link, grouped by folder so the viewer picks the folder (a season, a picture
+    /// format) instead of every folder's episodes being mixed into one list. A share whose videos sit in its
+    /// own folder or behind a single folder is one unnamed group, exactly as before. Only the level where the
+    /// share branches is listed folder by folder (at most 16), never the whole tree.
     /// A share is public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
-    func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
+    func sharedFolders(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, folders: [SharedFolder]) {
         let answer = try await call("/share/sharepage/token?\(query)", body: ["pwd_id": link.id, "passcode": link.passcode], signed: signed)
         guard let stoken = (answer["data"] as? [String: Any])?["stoken"] as? String, !stoken.isEmpty else {
             throw TVError.unsupported(L10n.text("%@ didn't open this share. The link may have expired.", name))
         }
-        var folder = "0"
-        for _ in 0..<4 {
-            let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
-            let videos = items.compactMap(Self.sharedVideo)
-            if !videos.isEmpty { return (stoken, videos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
-            let folders = items.compactMap { item -> (fid: String, name: String)? in
-                guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
-                return (fid, name)
+        func videos(in folder: String, depth: Int) async throws -> [SharedVideo] {
+            var folder = folder
+            for _ in 0..<depth {
+                let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
+                let found = items.compactMap(Self.sharedVideo)
+                if !found.isEmpty { return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+                let folders = Self.sharedFolders(in: items)
+                guard folders.count == 1 else { return [] }
+                folder = folders[0].fid
             }
-            guard let next = folders.min(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) else { break }
+            return []
+        }
+        var folder = "0"
+        for depth in 0..<4 {
+            let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
+            let found = items.compactMap(Self.sharedVideo)
+            if !found.isEmpty {
+                return (stoken, [SharedFolder(name: "", videos: found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })])
+            }
+            let folders = Self.sharedFolders(in: items)
+            if folders.count > 1 {
+                var groups: [SharedFolder] = []
+                for choice in folders.prefix(16) {
+                    let picked = try await videos(in: choice.fid, depth: 4 - depth)
+                    if !picked.isEmpty { groups.append(SharedFolder(name: choice.name, videos: picked)) }
+                }
+                return (stoken, groups)
+            }
+            guard let next = folders.first else { break }
             folder = next.fid
         }
         return (stoken, [])
+    }
+
+    private static func sharedFolders(in items: [[String: Any]]) -> [(fid: String, name: String)] {
+        items.compactMap { item -> (fid: String, name: String)? in
+            guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
+            return (fid, name)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The first folder's videos of a share link, for callers that play one video without a folder choice.
+    func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
+        let share = try await sharedFolders(link, signed: signed)
+        return (share.stoken, share.folders.first?.videos ?? [])
     }
 
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
@@ -183,8 +224,9 @@ actor QuarkFiles {
     /// from an earlier tap is reused when name and size both match, so playing a line twice makes no duplicate,
     /// while a same-named different film already in the top folder is never played in its place.
     func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
-        let share = try await sharedVideos(link, signed: true)
-        let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
+        let share = try await sharedFolders(link, signed: true)
+        let videos = share.folders.flatMap(\.videos)
+        let wanted: SharedVideo? = if let fid = link.file { videos.first(where: { $0.fid == fid }) } else { videos.first }
         guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
         if let saved = try? await list("0"), video.size > 0,
            let copy = saved.first(where: { !$0.isFolder && $0.name == video.name && $0.size == video.size }) {
