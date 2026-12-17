@@ -320,7 +320,10 @@ final class MPVPlayback {
                 // `keep-open` holds the last frame at the end instead of unloading the file.
                 if value == 1, started, !ended {
                     ended = true
+                    paused = true
                     Diagnostics.shared.record(.info, "mpv", "end of file at=\(Int(position))s dropped=\(player.int("frame-drop-count") ?? -1)")
+                    // The window's controls read `paused` only when told (`onStateChange`).
+                    onStateChange?()
                     onEnd?()
                 }
             default: break
@@ -489,6 +492,9 @@ final class MPVPlayback {
             ended = true
             paused = true
             Diagnostics.shared.record(.info, "aether", "end of file at=\(Int(position))s")
+            // The window's controls read `paused` only when told (`onStateChange`); the clock loop below can't
+            // tell them either, as the engine already reports paused and the two agree.
+            onStateChange?()
             onEnd?()
         case "failed":
             Diagnostics.shared.record(.error, "aether", "failed started=\(started): \(detail)")
