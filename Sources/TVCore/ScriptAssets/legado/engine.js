@@ -18,7 +18,7 @@ const fail = message => { throw new LegadoError(message); };
 
 // --- Storage (the source's own profile, NovelRuntime) ------------------------------------------
 // Per source (NovelStore), whichever runtime runs it.
-const storeCall = (op, ns, key, value) => host('novel.store', JSON.stringify({ op, source: S?.bookSourceUrl ?? '', key: ns + ':' + String(key), value: value == null ? '' : String(value) }));
+const storeCall = (op, ns, key, value) => journalled('store', () => host('novel.store', JSON.stringify({ op, source: S?.bookSourceUrl ?? '', key: ns + ':' + String(key), value: value == null ? '' : String(value) })));
 const store = {
     get(ns, key) { try { return storeCall('get', ns, key) ?? ''; } catch { return ''; } },
     set(ns, key, value) { try { storeCall('set', ns, key, value); } catch { } },
@@ -384,7 +384,7 @@ function sendHTTP({ url, method = 'GET', headers = {}, body = null, timeout = 15
     if (!hasHeader(request.headers, 'User-Agent')) request.headers['User-Agent'] = UA;
     if (!hasHeader(request.headers, 'Cookie')) { const manual = cookie.manual(url); if (manual) request.headers.Cookie = manual; }
     if (body != null && method !== 'GET' && method !== 'HEAD') request.body = body;
-    const answer = JSON.parse(host('novel.http', JSON.stringify(request)));
+    const answer = JSON.parse(journalled('http', () => host('novel.http', JSON.stringify(request))));
     if (tracing) log(`http ${method} ${url} ${body ? 'body=' + String(body).slice(0, 200) + ' ' : ''}→ ${answer.code} ${answer.failed ?? ''} ${(answer.base64 ?? '').length * 3 / 4 | 0}B ${answer.url !== url ? '→ ' + answer.url : ''}`);
     if (answer.cookies) cookie.absorb(answer.url || url, answer.cookies);
     if (answer.failed) fail(answer.failed);
@@ -475,7 +475,7 @@ function webView({ url = null, html = null, js = null, headers = {}, challenge =
     if (left < 4000) fail('The book source took too long to answer.');
     const agent = Object.entries(headers).find(([k]) => k.toLowerCase() === 'user-agent')?.[1] ?? Object.entries(headerMap(false)).find(([k]) => k.toLowerCase() === 'user-agent')?.[1] ?? UA;
     if (tracing) log(`webview ${url ?? '(html)'}${js ? ' js' : ''}${challenge ? ' (check)' : ''}`);
-    const answer = JSON.parse(host('novel.webview', JSON.stringify({ url, html, js, ua: agent, headers, jar: String(S?.bookSourceUrl ?? ''), timeout: Math.min(25, left / 1000 - 2), challenge })));
+    const answer = JSON.parse(journalled('webview', () => host('novel.webview', JSON.stringify({ url, html, js, ua: agent, headers, jar: String(S?.bookSourceUrl ?? ''), timeout: Math.min(25, left / 1000 - 2), challenge }))));
     if (answer.failed) fail(answer.failed);
     return { content: String(answer.content ?? ''), url: String(answer.url || url || ''), code: Number(answer.code) || 0 };
 }
@@ -1385,9 +1385,9 @@ Object.assign(Analyzer.prototype, {
     s2t(text) { try { return host('novel.convert', JSON.stringify({ text: String(text ?? ''), to: 'hant' })) ?? String(text); } catch { return String(text ?? ''); } },
     log(message) { log(isNode(message) ? outerHTML(message) : jsString(message)); return message; },
     logType(value) { log(value == null ? 'null' : Array.isArray(value) ? 'Array' : typeof value); },
-    toast(message) { log('toast', jsString(message)); signInSaid?.push(jsString(message)); }, longToast(message) { this.toast(message); },
+    toast(message) { log('toast', jsString(message)); signInNow?.say(jsString(message)); }, longToast(message) { this.toast(message); },
     // The sign-in form's script calls (Legado's SourceLoginJsExtensions).
-    upLoginData(data) { if (signInValues) Object.assign(signInValues, stringMap(data instanceof JavaMap ? data.toJSON() : data)); }, reLoginView() { }, copyText(text) { log('copyText', jsString(text)); },
+    upLoginData(data) { if (signInNow && !signInNow.page) Object.assign(signInNow.values, stringMap(data instanceof JavaMap ? data.toJSON() : data)); }, reLoginView() { }, copyText(text) { log('copyText', jsString(text)); },
     randomUUID() { const h = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`; },
     androidId() { let id = store.get('device', 'androidId'); if (!id) { id = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); store.set('device', 'androidId', id); } return id; },
     getCookie(tag, key) { return key ? cookie.getKey(tag, key) : cookie.getCookie(tag); },
@@ -1412,8 +1412,8 @@ Object.assign(Analyzer.prototype, {
     webView(html, url, js) { return webView({ html: html == null ? null : String(html), url: url == null ? null : absoluteURL(this.baseUrl ?? S.bookSourceUrl, String(url)), js: js == null ? null : String(js) }).content; },
     webViewGetSource() { fail('This source needs a web view, which Yingxia does not have.'); },
     webViewGetOverrideUrl() { fail('This source needs a web view, which Yingxia does not have.'); },
-    startBrowser(url) { openBrowser(this, url); },
-    startBrowserAwait(url) { const page = openBrowser(this, url); return new StrResponse(page.url, page.content, 200, {}); },
+    startBrowser(url) { openBrowser(this, url, false); },
+    startBrowserAwait(url) { return openBrowser(this, url, true); },
     showBrowser() { fail('This source needs a browser, which Yingxia does not offer.'); }, openUrl() { }, openVideoPlayer() { },
     getVerificationCode() { fail('This source needs a verification code, which Yingxia cannot show.'); },
     queryTTF() { return null; }, queryBase64TTF() { return null; }, replaceFont(text) { return text; },
@@ -2061,63 +2061,97 @@ for (const [name, fn] of Object.entries({
 // A source signs in with a form (`loginUi`: text, password, select and toggle fields, labels and buttons). What the
 // form holds is the source's login info, which the `loginUrl` script's login() reads (source.getLoginInfoMap()) to
 // sign in, usually keeping a token with source.putLoginHeader(). A source with no form signs in on its website.
-let signInSaid = null, signInValues = null;
 const inlineJS = rule => { const t = String(rule ?? '').trim(); const m = /^<js>([\s\S]*?)<\/js>$/i.exec(t) ?? /^@js:([\s\S]*)$/i.exec(t); return m ? m[1].trim() : null; };
 const isWebAddress = text => /^https?:\/\/\S+$/i.test(String(text ?? '').trim());
-const browserArgument = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
-const browserStatement = new RegExp(String.raw`^\s*(?:return\s+)?java\.(?:startBrowser|startBrowserAwait)\s*\(\s*${browserArgument}(?:\s*,\s*${browserArgument})?\s*\)\s*;?\s*$`);
-class SignInBrowser extends LegadoError {
-    constructor(url) { super(); this.url = url; }
-}
-function openBrowser(analyzer, url) {
-    const page = absoluteURL(analyzer.baseUrl ?? S.bookSourceUrl, String(url));
-    if (analyzer.interactiveSignIn) {
-        if (!isWebAddress(page)) fail('This source has no valid sign-in page.');
-        // Hand the page to SwiftUI without returning a fabricated response to the login script.
-        throw new SignInBrowser(page);
+// A sign-in script may open a page and go on once the viewer has signed in there: `startBrowserAwait(page)`, then
+// reading the cookies. Legado's script thread waits in the call. Here the script stops at it, the app shows the page
+// (`browser` in the outcome), and Done there (`keepCookies`) runs the script again from the start, with what the app
+// answered the first time (requests, stored values) from the journal, so that nothing is asked for or changed twice.
+class SignInStop extends LegadoError { constructor() { super('The sign-in page is open.'); } }
+class SignInRun {
+    constructor(code, values, earlier = null) {
+        this.code = code; this.given = values; this.values = { ...values }; this.said = [];
+        this.journal = earlier?.journal ?? []; this.at = 0;
+        this.visited = earlier ? earlier.visited + 1 : 0; // pages the viewer has been to and come back from
+        this.shown = earlier ? earlier.shown + earlier.said.length : 0; // messages the viewer has seen
+        this.opened = this.spoken = 0; // how many of each this run has come to
+        this.page = null; // the page the script waits for
+        this.later = null; // a page it opened without waiting
     }
-    return webView({ url: page, challenge: true });
+    say(message) { if (!this.page && ++this.spoken > this.shown) this.said.push(message); }
+}
+let signInNow = null, signInWaiting = null;
+function journalled(kind, call) {
+    const run = signInNow;
+    if (!run) return call();
+    // A script's own `catch` around the browser call runs on: it is to change nothing.
+    if (run.page) { if (kind === 'store') return ''; throw new SignInStop(); }
+    const kept = run.journal[run.at];
+    if (kept && kept.kind !== kind) run.journal.length = run.at; // it took another way this time
+    if (run.at === run.journal.length) run.journal.push({ kind, answer: call() });
+    return run.journal[run.at++].answer;
+}
+function openBrowser(analyzer, url, wait) {
+    const address = absoluteURL(analyzer.baseUrl ?? S.bookSourceUrl, String(url));
+    const [page] = splitOptions(address);
+    const run = signInNow;
+    if (!run) { const shown = webView({ url: page, challenge: true }); return new StrResponse(shown.url, shown.content, 200, {}); }
+    if (run.page) throw new SignInStop();
+    if (!isWebAddress(page)) fail('This source has no valid sign-in page.');
+    if (!wait) { if (run.opened >= run.visited) run.later ??= page; return; } // else shown before the page it waited for
+    if (++run.opened <= run.visited) return new PageAnswer(address, () => analyzer.connect(address));
+    run.page = page;
+    throw new SignInStop();
+}
+/// The page as the source's requests get it once the viewer has signed in, asked for only when the script reads it.
+class PageAnswer extends StrResponse {
+    constructor(url, ask) {
+        super(url, '');
+        let answer;
+        for (const name of ['_url', '_body', '_code', '_headers', '_message']) Object.defineProperty(this, name, { get() { answer ??= ask(); return answer[name]; } });
+    }
 }
 /// The `loginUrl` script, or '' when there is none or it is a web page.
 const loginScript = () => { const t = String(S.loginUrl ?? '').trim(); const code = inlineJS(t) ?? t; return isWebAddress(code) ? '' : code; };
-/// Runs `code` after the login script, with the form's values as `result`; answers what it said and the values it set.
-function signInRun(code, values, button = false) {
-    signInSaid = []; signInValues = { ...values };
-    try {
-        const an = new Analyzer({}); an.baseUrl = S.bookSourceUrl;
-        let extraScope;
-        if (button) {
-            an.interactiveSignIn = browserStatement.test(code);
-            const named = /^([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?$/.exec(code);
-            if (named) {
-                // Hand off only functions consisting of the browser call. Other scripts can use the
-                // returned response or rely on the background browser having finished before they continue.
-                const invoke = action => {
-                    if (typeof action === 'function') {
-                        const text = Function.prototype.toString.call(action);
-                        an.interactiveSignIn = browserStatement.test(/^[^{]*\{([\s\S]*)\}$/.exec(text)?.[1] ?? '');
-                    }
-                    return action();
-                };
-                extraScope = { __novelSignInButton: invoke };
-                code = `__novelSignInButton(${named[1]})`;
-            }
-        }
-        const value = an.evalJS((loginScript() ? loginScript() + '\n' : '') + code, mapView(values), extraScope);
-        return { value, said: signInSaid, values: signInValues };
-    } catch (error) {
-        if (error instanceof SignInBrowser) return { said: signInSaid, values: signInValues, browser: error.url };
-        // A script's own message (`throw '密码错误'`) as it wrote it.
-        if (error instanceof LegadoError) throw error;
-        fail(String(error?.message ?? error));
-    } finally { signInSaid = null; signInValues = null; }
+const signInScript = code => { const login = loginScript(); return (login ? login + '\n' : '') + code; };
+function signInEval(code, values) {
+    const an = new Analyzer({}); an.baseUrl = S.bookSourceUrl;
+    try { return an.evalJS(signInScript(code), mapView(values)); }
+    // A script's own message (`throw '密码错误'`) as it wrote it.
+    catch (error) { if (error instanceof LegadoError) throw error; fail(String(error?.message ?? error)); }
+}
+/// Runs `code` after the login script, with the form's values as `result`; answers what it said, the values it set and
+/// the page to sign in on.
+function signInRun(code, values, earlier = null) {
+    const run = signInNow = new SignInRun(code, values, earlier);
+    signInWaiting = null;
+    const outcome = value => {
+        if (run.page) signInWaiting = run;
+        return { value, said: run.said, values: run.values, browser: run.page ?? run.later ?? undefined };
+    };
+    try { return outcome(signInEval(code, values)); }
+    catch (error) {
+        if (run.page) return outcome(true);
+        // The page it opened without waiting is shown all the same, with the script's message.
+        if (run.later) { run.said.push(error.message); return outcome(true); }
+        throw error;
+    }
+    finally { signInNow = null; }
+}
+/// The viewer is back from the page a script waits for (Done): the rest of that script.
+function signInResumed(page) {
+    const run = signInWaiting;
+    signInWaiting = null;
+    if (!run || hostOf(run.page) !== hostOf(page)) return { said: [], values: null };
+    const { said, values, browser } = signInRun(run.code, run.given, run);
+    return { said, values, browser };
 }
 function signInRows(stored) {
     const rule = String(S.loginUi ?? '').trim();
     if (!rule || rule.replace(/\s/g, '') === '[]') return [];
     if (rule.startsWith('{') && Number(lenientJSON(rule)?.version) === 2) fail("This source's sign-in form isn't supported yet.");
     const js = inlineJS(rule);
-    let rows = js != null ? signInRun(js, stored).value : rule;
+    let rows = js != null ? signInEval(js, stored) : rule;
     if (typeof rows === 'string' || rows instanceof String) rows = lenientJSON(String(rows));
     if (!Array.isArray(rows)) fail("This source's sign-in form couldn't be read.");
     return Array.from(rows).filter(r => r && typeof r === 'object').map(r => ({
@@ -2163,14 +2197,14 @@ function signIn(values) {
 function signInAction(values, action) {
     const text = String(action ?? '').trim();
     if (isWebAddress(text)) return { said: [], values: null, open: text };
-    const { said, values: changed, browser } = signInRun(text, stringMap(values), true);
+    const { said, values: changed, browser } = signInRun(text, stringMap(values));
     return { said, values: changed, browser };
 }
 
 // --- Entry points (NovelRuntime.swift) --------------------------------------------------------
 const baselineGlobals = new Set([...Object.getOwnPropertyNames(globalThis), '__legado', '__cryptoJS', 'CryptoJS']);
 function resetSourceState() {
-    infoHtml.clear(); tocHtml.clear(); memoryCache.clear(); seenCookies.clear(); exploreKindsKept = null;
+    infoHtml.clear(); tocHtml.clear(); memoryCache.clear(); seenCookies.clear(); exploreKindsKept = null; signInWaiting = null;
     // What the last source's jsLib and scripts left in the global scope.
     for (const name of Object.getOwnPropertyNames(globalThis)) if (!baselineGlobals.has(name)) { try { delete globalThis[name]; } catch { } }
 }
@@ -2266,7 +2300,7 @@ globalThis.__legado = {
     loginAction: (values, action, budget) => run(() => signInAction(values, action), budget),
     logout: budget => run(() => signOut(), budget),
     // The cookies of a sign-in on the website, for the source's requests (Legado's WebViewLoginFragment).
-    keepCookies: (url, text, budget) => run(() => { cookie.replaceCookie(String(url), String(text)); store.set('login', 'web', url); return true; }, budget),
+    keepCookies: (url, text, budget) => run(() => { cookie.replaceCookie(String(url), String(text)); store.set('login', 'web', url); return signInResumed(String(url)); }, budget),
     // Debugging: a rule run on a text.
     rule: (rule, content, base) => run(() => new Analyzer({}).setContent(String(content), base).getStringList(String(rule))),
 };
