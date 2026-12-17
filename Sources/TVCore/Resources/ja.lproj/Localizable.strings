@@ -4371,3 +4371,8 @@
 "No line answered, so none was hidden. Try again later." = "応答した回線がないため、何も非表示にしていません。しばらくしてからもう一度お試しください。";
 "%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 本の回線が応答しました。ほかの回線はこのチャンネルで非表示にしました。";
 "Hidden lines are shown again." = "非表示の回線をもう一度表示しました。";
+
+/* Aliyun Drive in Cloud Files: its two drives, and a video it has no playable copy of yet. */
+"Resource Library" = "リソースライブラリ";
+"Backup Drive" = "バックアップドライブ";
+"%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@はこの動画の再生用コピーをまだ作成していません。しばらくしてからもう一度お試しください。";

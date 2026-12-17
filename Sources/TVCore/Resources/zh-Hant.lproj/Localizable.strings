@@ -4371,3 +4371,8 @@
 "No line answered, so none was hidden. Try again later." = "沒有線路回應，所以未隱藏任何線路。請稍後再試。";
 "%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 條線路有回應，其餘線路已在此頻道中隱藏。";
 "Hidden lines are shown again." = "已隱藏的線路已重新顯示。";
+
+/* Aliyun Drive in Cloud Files: its two drives, and a video it has no playable copy of yet. */
+"Resource Library" = "資源庫";
+"Backup Drive" = "備份盤";
+"%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@還沒有產生這個影片可播放的轉碼版本，請稍後再試。";

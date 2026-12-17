@@ -4371,3 +4371,8 @@
 "No line answered, so none was hidden. Try again later." = "응답한 라인이 없어 아무것도 숨기지 않았습니다. 나중에 다시 시도하세요.";
 "%lld of %lld lines answered. The others are hidden for this channel." = "라인 %lld/%lld개가 응답했습니다. 나머지는 이 채널에서 숨겼습니다.";
 "Hidden lines are shown again." = "숨긴 라인을 다시 표시합니다.";
+
+/* Aliyun Drive in Cloud Files: its two drives, and a video it has no playable copy of yet. */
+"Resource Library" = "리소스 라이브러리";
+"Backup Drive" = "백업 드라이브";
+"%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@에서 아직 이 동영상의 재생용 사본을 만들지 않았습니다. 나중에 다시 시도하세요.";

@@ -4371,3 +4371,8 @@
 "No line answered, so none was hidden. Try again later." = "No line answered, so none was hidden. Try again later.";
 "%lld of %lld lines answered. The others are hidden for this channel." = "%lld of %lld lines answered. The others are hidden for this channel.";
 "Hidden lines are shown again." = "Hidden lines are shown again.";
+
+/* Aliyun Drive in Cloud Files: its two drives, and a video it has no playable copy of yet. */
+"Resource Library" = "Resource Library";
+"Backup Drive" = "Backup Drive";
+"%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@ hasn't made a copy of this video that plays here yet. Try again later.";
