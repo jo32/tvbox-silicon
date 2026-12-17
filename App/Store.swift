@@ -106,6 +106,7 @@ import TVCore
         liveGuide = guide
         liveLineupSource = source?.id
         playing = channel
+        refreshLiveLineIndex()
     }
     /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
     @ObservationIgnored private var liveLineupSource: String?

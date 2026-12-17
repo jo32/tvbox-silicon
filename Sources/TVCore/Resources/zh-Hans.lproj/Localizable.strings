@@ -4334,3 +4334,12 @@
 "What would you like to add?" = "还想补充什么？";
 "Added to issue #%lld." = "已补充到 #%lld。";
 "Add Pictures" = "添加图片";
+"Merge Channels Across Playlists" = "跨播放列表合并频道";
+"With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "开启“跨播放列表合并频道”后，频道会带上你其他播放列表里同名频道的线路，一条线路播不了时自动换下一条。";
+"Check Lines" = "检测线路";
+"Show Hidden Lines" = "显示已隐藏的线路";
+"Checking lines…" = "正在检测线路…";
+"All %lld lines answered." = "%lld 条线路都有响应。";
+"No line answered, so none was hidden. Try again later." = "没有线路响应，所以未隐藏任何线路。请稍后再试。";
+"%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 条线路有响应，其余线路已在此频道中隐藏。";
+"Hidden lines are shown again." = "已隐藏的线路已重新显示。";
