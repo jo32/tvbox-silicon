@@ -192,6 +192,7 @@ struct CatalogRatings: View {
     var facts: [String]? = nil
     var firstFactOnly = false
     var factsColor = Color.primary.opacity(0.56)
+    var badgeColor = Color.primary.opacity(0.8)
     /// The facts are cut short rather than given up for a badge (`CardFactsLine.keepsFacts`).
     var keepsFacts = false
     /// Bangumi's score, for the airing calendar's anime.
@@ -207,7 +208,7 @@ struct CatalogRatings: View {
         Group {
             if let facts {
                 CardFactsLine(facts: facts, values: values, size: size, firstFactOnly: firstFactOnly,
-                              factsColor: factsColor, keepsFacts: keepsFacts)
+                              factsColor: factsColor, badgeColor: badgeColor, keepsFacts: keepsFacts)
             } else {
                 RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
