@@ -4328,6 +4328,9 @@
 "New Folder" = "New Folder";
 "Rename Folder" = "Rename Folder";
 "Put favorites in it from their menus, then pick it above the list." = "Put favorites in it from their menus, then pick it above the list.";
+"Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
+"Play Sample" = "Play Sample";
+"Stop Sample" = "Stop Sample";
 "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.";
 "Song Cache" = "Song Cache";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.";
@@ -4335,3 +4338,9 @@
 "Song Cache Size: %@" = "Song Cache Size: %@";
 "Clear Song Cache" = "Clear Song Cache";
 "Sort by Quality" = "Sort by Quality";
+"Translate" = "Translate";
+"Show Original" = "Show Original";
+"Add Details" = "Add Details";
+"What would you like to add?" = "What would you like to add?";
+"Added to issue #%lld." = "Added to issue #%lld.";
+"Add Pictures" = "Add Pictures";

@@ -189,8 +189,12 @@ own storage, as for sources. Not covered: musicdl (Python) extensions.
   requests: `with_site_cookies` in `Runtime/PythonHost/host.py` (its `requests.Session.send` hook), `withSiteCookies`
   in `Runtime/ScriptHost/host.mjs` and `Sources/TVCore/ScriptAssets/tvbox/prelude.js`.
 - Music extensions: `Sources/TVCore/MusicExtensionAccess.swift` keeps the answers (UserDefaults
-  `musicExtensionAccess`, extension ID → allowed; on this device only, like `driveAccessGrants`) and builds each call's
-  `MusicExtensionGrant`. `MusicExtensionRuntime.call` passes its values to `__music.call` (the music prelude's `ENV`
+  `musicExtensionAccess`, extension ID → allowed) and builds each call's `MusicExtensionGrant`. Unlike
+  `driveAccessGrants`, the answers travel with their extension: backups keep each one on the extension
+  (`BackupScript.access`, backup version 5; Replace takes Ask First too, Merge keeps an answer given on the device), and
+  iCloud sync has them in their own ledger `sync.musicExtensionAccess`, keyed like the `musicExtensions` ledger (address,
+  else script checksum), so older builds never see them (`MusicExtensionLibrary.accessSyncValues`/`adoptAccess` in
+  `SourceSync.swift`). Apple TV takes none. `MusicExtensionRuntime.call` passes its values to `__music.call` (the music prelude's `ENV`
   reads them first and reports keys read without one as `envAsked`), and `MusicExtensionHost` adds the cookies in
   `ScriptBridge` (`withHostCookies`) to `http`/`httpStart` requests, noting the hosts asked. A runtime started under
   other values is started again, so revoking takes back what its top-level code read. The question is
