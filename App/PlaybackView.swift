@@ -2344,6 +2344,8 @@ import CoreAudio
     /// The session on screen, which casts from the Bilibili app control.
     static weak var current: PlaybackSession?
     private var startsFromLivePlaylist = false
+    /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
+    private var lineScope: String?
     func start(_ channel: Channel, livePlaylist: Bool = false) {
         Self.current = self
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
@@ -2355,9 +2357,14 @@ import CoreAudio
             ? LiveLineIndex.shared.lines(for: channel, merging: LiveLineIndex.isOn, hidden: HiddenChannelLines().hidden(for: channel))
             : channel.lines
         lines = all.count > 1 ? all : []
-        line = 0; triedLines = [0]; slowLines = []
-        // The channel itself, unless Check Lines hid its first line.
-        open(all.first ?? channel)
+        // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325): a first
+        // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
+        // merged lines from other playlists carry their own source; a replay starts on its first line.
+        lineScope = channel.replay == nil ? LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name) : nil
+        let start = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) } ?? 0
+        line = start; triedLines = [start]; slowLines = []
+        // The remembered line, else the channel itself, unless Check Lines hid its first line.
+        open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -2365,6 +2372,8 @@ import CoreAudio
         guard lines.indices.contains(index), index != line else { return }
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []
+        // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
+        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults) }
         open(lines[index])
     }
 
