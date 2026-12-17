@@ -166,6 +166,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// The groups the viewer made on the Sources page (`SourceFolders`), with the sources moved into each; nil in a
     /// version-1 backup, which then leaves this device's groups as they are, even on Replace.
     public var sourceGroups: [SourceFolder]?
+    /// The viewer's names and notes for sources (`SourceAliases`, #7202), by source; nil in a backup from before them.
+    public var sourceAliases: [String: SourceAlias]?
     /// Category chips pinned to the front of their row (`PinnedTabs`), and each row's own order and hidden chips
     /// (`TabLayout`, hidden live groups among them); nil in a backup from before they were kept, which then leaves
     /// this device's as they are, even on Replace.
@@ -182,7 +184,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys
+             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys
     }
 
     public init(from decoder: Decoder) throws {
@@ -210,6 +212,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         watchNowRows = c.lossy(.watchNowRows)
         watchNowHidden = c.contains(.watchNowHidden) ? c.lossy(.watchNowHidden) : nil
         sourceGroups = c.contains(.sourceGroups) ? c.lossy(.sourceGroups) : nil
+        sourceAliases = c.contains(.sourceAliases) ? c.lossyMap(.sourceAliases) : nil
         pinnedTabs = c.contains(.pinnedTabs) ? c.lossy(.pinnedTabs) : nil
         tabOrder = c.contains(.tabOrder) ? c.lossy(.tabOrder) : nil
         hiddenTabs = c.contains(.hiddenTabs) ? c.lossy(.hiddenTabs) : nil

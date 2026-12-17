@@ -4288,3 +4288,9 @@
 "Gets no values or cookies" = "不获得任何值或 Cookie";
 "Asks the first time it needs them" = "首次需要时询问";
 "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "你在插件源变量中为“所有订阅”保存的值和 Cookie。App 只会把 Cookie 发送给对应的网站，扩展无法读取它们。";
+"Search Off" = "关闭搜索";
+"Name & Note" = "名称与备注";
+"Name in Subscription" = "订阅中的名称";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "App 中所有显示这个源名称的地方都会改用它。留空则沿用订阅中的名称。";
+"Shown under the source's name. Finding a source searches its note too." = "显示在源名称下方。查找源时也会搜索备注。";
+"Use the Subscription's Name" = "恢复订阅中的名称";

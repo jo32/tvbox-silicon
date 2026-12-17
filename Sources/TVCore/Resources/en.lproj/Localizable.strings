@@ -4288,3 +4288,9 @@
 "Gets no values or cookies" = "Gets no values or cookies";
 "Asks the first time it needs them" = "Asks the first time it needs them";
 "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them.";
+"Search Off" = "Search Off";
+"Name & Note" = "Name & Note";
+"Name in Subscription" = "Name in Subscription";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's.";
+"Shown under the source's name. Finding a source searches its note too." = "Shown under the source's name. Finding a source searches its note too.";
+"Use the Subscription's Name" = "Use the Subscription's Name";

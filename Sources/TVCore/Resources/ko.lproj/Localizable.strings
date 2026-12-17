@@ -4288,3 +4288,9 @@
 "Gets no values or cookies" = "값이나 쿠키를 받지 않음";
 "Asks the first time it needs them" = "처음 필요할 때 묻기";
 "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "소스 변수에 '모든 구독'용으로 저장한 값과 쿠키입니다. 쿠키는 앱이 해당 사이트에만 보내며, 확장 프로그램은 쿠키를 읽을 수 없습니다.";
+"Search Off" = "검색 끄기";
+"Name & Note" = "이름과 메모";
+"Name in Subscription" = "구독에서의 이름";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "앱에서 이 소스 이름이 표시되는 모든 곳에 구독의 이름 대신 표시됩니다. 비워 두면 구독의 이름을 그대로 씁니다.";
+"Shown under the source's name. Finding a source searches its note too." = "소스 이름 아래에 표시됩니다. 소스를 찾을 때 메모도 함께 검색합니다.";
+"Use the Subscription's Name" = "구독의 이름으로 되돌리기";
