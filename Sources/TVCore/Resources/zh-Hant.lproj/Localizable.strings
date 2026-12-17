@@ -4279,3 +4279,12 @@
 "UC TV Sign-In" = "UC TV 登入";
 "Full Dolby Vision (FEL)" = "完整杜比視界（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比視界 Profile 7 的完整增強層（FEL，UHD 藍光原盤的雙層格式）會在 AetherEngine 中合成兩層播放，呈現原本的調色；播放核心為「自動」時也是如此。關閉後只播放基礎層。";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "允許「%@」使用你的外掛來源變數和 Cookie 嗎？";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "此音樂擴充要求使用你在外掛來源變數中為所有訂閱儲存的值或某個網站的 Cookie。允許後，它可以讀取這些值，App 只會把你的 Cookie 傳送給對應的網站。你可以在該擴充的頁面中更改。";
+"Source Variables and Cookies" = "外掛來源變數和 Cookie";
+"Gets your values and cookies for all subscriptions" = "取得你為所有訂閱儲存的值和 Cookie";
+"Gets no values or cookies" = "不取得任何值或 Cookie";
+"Asks the first time it needs them" = "首次需要時詢問";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "你在外掛來源變數中為「所有訂閱」儲存的值和 Cookie。App 只會把 Cookie 傳送給對應的網站，擴充無法讀取它們。";

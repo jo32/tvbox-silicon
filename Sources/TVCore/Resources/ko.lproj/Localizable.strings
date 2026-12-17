@@ -4279,3 +4279,12 @@
 "UC TV Sign-In" = "UC TV 로그인";
 "Full Dolby Vision (FEL)" = "완전한 돌비 비전(FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”에서 소스 변수와 쿠키를 사용하도록 허용하겠습니까?";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "이 음악 확장 프로그램이 소스 변수에 모든 구독용으로 저장한 값이나 사이트의 쿠키를 요청했습니다. 허용하면 해당 값을 읽을 수 있으며, 쿠키는 앱이 해당 사이트에만 보냅니다. 확장 프로그램 페이지에서 변경할 수 있습니다.";
+"Source Variables and Cookies" = "소스 변수와 쿠키";
+"Gets your values and cookies for all subscriptions" = "모든 구독용 값과 쿠키를 받음";
+"Gets no values or cookies" = "값이나 쿠키를 받지 않음";
+"Asks the first time it needs them" = "처음 필요할 때 묻기";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "소스 변수에 '모든 구독'용으로 저장한 값과 쿠키입니다. 쿠키는 앱이 해당 사이트에만 보내며, 확장 프로그램은 쿠키를 읽을 수 없습니다.";
