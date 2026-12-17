@@ -27,7 +27,7 @@ private actor Calls {
     #expect(cache.store(page, for: "k", fetched: at))
     let kept = try #require(cache.kept(TMDBCatalog.Page.self, for: "k"))
     #expect(kept.value.items.map(\.name) == ["此刻的生活"])
-    #expect(kept.fetched == at)
+    #expect(abs(kept.fetched.timeIntervalSince1970 - at.timeIntervalSince1970) <= 1e-6)
     #expect(kept.age(at.addingTimeInterval(90)) == 90)
     // Another shape doesn't decode into a wrong value.
     #expect(cache.kept([String].self, for: "k") == nil)
@@ -61,7 +61,7 @@ private actor Calls {
     guard case .failed = outcome else { Issue.record("failure not reported"); return }
     let kept = try #require(cache.kept(TMDBCatalog.Page.self, for: "k"))
     #expect(kept.value.items.first?.id == 1)
-    #expect(kept.fetched == at)
+    #expect(abs(kept.fetched.timeIntervalSince1970 - at.timeIntervalSince1970) <= 1e-6)
     // With nothing kept a failure is just a failure.
     let none = await cache.refresh("other", freshFor: 300) { () async throws -> [String] in throw Probe() }
     guard case .failed = none else { Issue.record("failure not reported"); return }

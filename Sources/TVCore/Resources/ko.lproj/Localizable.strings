@@ -4231,6 +4231,11 @@
 "More…" = "더 보기…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 드래그해 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "온라인 자막 검색은 이 언어들의 결과를 이 순서로 보여 줍니다. 언어를 길게 눌러 순서를 바꾸고, 체크를 해제하면 그 언어의 결과는 ‘모든 언어 보기’ 안으로 들어갑니다.";
+"Top Songs" = "인기곡";
+"All Songs" = "모든 노래";
+"%@ · All Songs" = "%@ · 모든 노래";
+"EPs & Singles" = "EP 및 싱글";
+"More by %@" = "%@의 다른 작품";
 "Choose it when you add a source, or move sources into it from their menus." = "소스를 추가할 때 고를 수 있고, 소스 메뉴에서 옮겨 넣을 수도 있습니다.";
 "No Sources in This Group" = "이 그룹에 아직 소스가 없습니다";
 "Choose this group when you add a source, or move a source in from its menu." = "소스를 추가할 때 이 그룹을 고르거나, 소스 메뉴에서 옮겨 넣으세요.";
@@ -4279,3 +4284,47 @@
 "UC TV Sign-In" = "UC TV 로그인";
 "Full Dolby Vision (FEL)" = "완전한 돌비 비전(FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”에서 소스 변수와 쿠키를 사용하도록 허용하겠습니까?";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "이 음악 확장 프로그램이 소스 변수에 모든 구독용으로 저장한 값이나 사이트의 쿠키를 요청했습니다. 허용하면 해당 값을 읽을 수 있으며, 쿠키는 앱이 해당 사이트에만 보냅니다. 확장 프로그램 페이지에서 변경할 수 있습니다.";
+"Source Variables and Cookies" = "소스 변수와 쿠키";
+"Gets your values and cookies for all subscriptions" = "모든 구독용 값과 쿠키를 받음";
+"Gets no values or cookies" = "값이나 쿠키를 받지 않음";
+"Asks the first time it needs them" = "처음 필요할 때 묻기";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "소스 변수에 '모든 구독'용으로 저장한 값과 쿠키입니다. 쿠키는 앱이 해당 사이트에만 보내며, 확장 프로그램은 쿠키를 읽을 수 없습니다.";
+"Search Off" = "검색 끄기";
+"Name & Note" = "이름과 메모";
+"Name in Subscription" = "구독에서의 이름";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "앱에서 이 소스 이름이 표시되는 모든 곳에 구독의 이름 대신 표시됩니다. 비워 두면 구독의 이름을 그대로 씁니다.";
+"Shown under the source's name. Finding a source searches its note too." = "소스 이름 아래에 표시됩니다. 소스를 찾을 때 메모도 함께 검색합니다.";
+"Use the Subscription's Name" = "구독의 이름으로 되돌리기";
+"Rating" = "평점";
+"Latest Episode" = "최신 에피소드";
+"Ascending" = "오름차순";
+"Descending" = "내림차순";
+"No Libraries" = "라이브러리 없음";
+"This account sees no libraries on the server." = "이 계정으로는 서버의 라이브러리가 보이지 않습니다.";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "삭제(%lld)";
+"Delete the selected item?" = "선택한 항목을 삭제할까요?";
+"Delete %lld selected items?" = "선택한 %lld개 항목을 삭제할까요?";
+"Frees %@ on this device." = "이 기기에서 확보되는 공간: %@";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "이 기기에서 확보되는 공간: %@. 캐시 중인 에피소드도 함께 취소됩니다.";
+"Show Caching List" = "캐시 중 목록 펼치기";
+"Hide Caching List" = "캐시 중 목록 접기";
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "즐겨찾기 검색";
+"No Favorites in This Folder" = "이 폴더는 비어 있습니다";
+"Add favorites to this folder from their menus." = "즐겨찾기 메뉴에서 이 폴더에 추가할 수 있습니다.";
+"New Folder…" = "새 폴더…";
+"Rename Folder…" = "폴더 이름 변경…";
+"Delete Folder" = "폴더 삭제";
+"Add to Folder" = "폴더에 추가";
+"Add to “%@”" = "‘%@’에 추가";
+"Remove from “%@”" = "‘%@’에서 빼기";
+"New Folder" = "새 폴더";
+"Rename Folder" = "폴더 이름 변경";
+"Put favorites in it from their menus, then pick it above the list." = "즐겨찾기 메뉴에서 이 폴더에 넣은 뒤, 목록 위에서 이 폴더를 고르면 볼 수 있습니다.";
+"Sort by Quality" = "화질순 정렬";

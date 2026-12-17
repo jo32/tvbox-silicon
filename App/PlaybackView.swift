@@ -3907,12 +3907,14 @@ import CoreAudio
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
-        // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can
-        // rematch the playing episode. A drive's folder and file names still do not identify a show automatically.
+        // Keep the context even when native comments win, so an explicit platform chosen in Settings can rematch the
+        // playing episode. A drive's files are matched by their names too (`DanmakuQuery`), and the video page's TMDB
+        // match names the work when it has one.
         let source = channel.historyContext?.sourceKey
+        let matchKey = skipMatchKey?(channel)
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
-            allowsAutomatic: source != CloudFiles.sourceKey)
+            hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {
@@ -4691,6 +4693,8 @@ extension PlaybackSession {
         if let switchNotice { return PlaybackWait(message: Self.preparing(resume), caption: switchNotice) }
         // A saved download waits only on this device (making its MP4, say): no server, line or connection to blame.
         if savedDownload { return PlaybackWait(message: loading ? Self.preparing(resume) : L10n.text("Buffering…")) }
+        // mpv or AetherEngine reading a file on this device: no server to blame either.
+        if let mpv, mpv.transfer == nil { return PlaybackWait(message: loading ? Self.preparing(resume) : L10n.text("Buffering…")) }
         // AVFoundation retries a failed request by itself; give it a moment before saying so.
         if elapsed >= 4, transfer.httpStatus != nil || transfer.failure != nil {
             return PlaybackWait(message: L10n.text("This line isn't answering right now."), suggestsLines: linesHint)
@@ -5249,8 +5253,10 @@ extension PlaybackSession {
                 Task { @MainActor [weak self] in self?.muted = muted; self?.mpv?.setMuted(muted) }
             },
         ]
+        transfer = Transfer()
         sampler = Task { [weak self] in
             var tick = 0
+            var history: [(date: Date, bytes: Int64)] = []
             while !Task.isCancelled {
                 guard let self, self.generation == active, let mpv = self.mpv else { return }
                 // A wait (a seek landing, the drive slowing) shows within a quarter second; the rest once a second.
@@ -5260,6 +5266,7 @@ extension PlaybackSession {
                     Diagnostics.shared.record(.info, "player", "engine waiting=\(waiting) at=\(Int(mpv.position))s engine=\(mpv.engine.rawValue)")
                 }
                 if tick % 4 == 0 {
+                    self.sampleEngineTransfer(mpv, history: &history)
                     self.position = mpv.position; self.duration = mpv.duration
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
@@ -5271,6 +5278,23 @@ extension PlaybackSession {
             }
         }
         return true
+    }
+
+    /// What the wait says while mpv or AetherEngine waits: the file's bytes as they come in, against the rate its size and
+    /// length need. AVPlayer's logs have nothing while an engine plays, so the wait said the server hadn't answered
+    /// at all, also while the bytes came in or the engine itself stood still (12-17).
+    private func sampleEngineTransfer(_ mpv: MPVPlayback, history: inout [(date: Date, bytes: Int64)]) {
+        guard let bytes = mpv.transfer else { transfer = Transfer(); return }
+        let now = Date()
+        var next = Transfer(received: bytes.received)
+        history.append((now, bytes.received))
+        history.removeAll { now.timeIntervalSince($0.date) > 5 }
+        if let first = history.first, now.timeIntervalSince(first.date) >= 1 {
+            next.bytesPerSecond = Double(bytes.received - first.bytes) / now.timeIntervalSince(first.date)
+        }
+        if mpv.duration > 0, mpv.fileLength > 0 { next.required = Double(mpv.fileLength) / mpv.duration }
+        next.host = bytes.host
+        transfer = next
     }
 
     /// Where playback is now, in whichever engine plays.

@@ -4231,6 +4231,11 @@
 "More…" = "その他…";
 "Online subtitle search lists results in these languages, in this order. Drag a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。ドラッグで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
 "Online subtitle search lists results in these languages, in this order. Press and hold a language to move it; untick it to put its results behind Show All Languages." = "オンラインの字幕検索では、これらの言語の結果をこの順に表示します。長押しで並べ替え、チェックを外すとその言語の結果は「すべての言語を表示」の中にまとめられます。";
+"Top Songs" = "トップソング";
+"All Songs" = "すべての曲";
+"%@ · All Songs" = "%@ · すべての曲";
+"EPs & Singles" = "シングル & EP";
+"More by %@" = "%@のその他の作品";
 "Choose it when you add a source, or move sources into it from their menus." = "ソースを追加するときに選べます。ソースのメニューから移すこともできます。";
 "No Sources in This Group" = "このグループにはまだソースがありません";
 "Choose this group when you add a source, or move a source in from its menu." = "ソースを追加するときにこのグループを選ぶか、ソースのメニューから移してください。";
@@ -4279,3 +4284,47 @@
 "UC TV Sign-In" = "UC TV サインイン";
 "Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
+
+/* Music extension access (MusicExtensionAccess) */
+"Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”にソース変数と Cookie の使用を許可しますか？";
+"This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page." = "この音楽拡張機能が、ソース変数ですべての配信設定用に保存した値またはサイトの Cookie を求めています。許可すると、拡張機能はそれらの値を読み取れるようになり、Cookie はアプリがそれぞれのサイトにだけ送信します。拡張機能のページでいつでも変更できます。";
+"Source Variables and Cookies" = "ソース変数と Cookie";
+"Gets your values and cookies for all subscriptions" = "すべての配信設定用の値と Cookie を使用";
+"Gets no values or cookies" = "値も Cookie も使用しない";
+"Asks the first time it needs them" = "最初に必要になったときに確認";
+"The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "ソース変数で「すべての配信設定」用に保存した値と Cookie です。Cookie はアプリがそれぞれのサイトにだけ送信し、拡張機能からは読み取れません。";
+"Search Off" = "検索をオフ";
+"Name & Note" = "名前とメモ";
+"Name in Subscription" = "配信設定での名前";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "アプリ内でこのソース名が表示されるすべての場所で、配信設定の名前の代わりに表示されます。空欄のままにすると配信設定の名前を使います。";
+"Shown under the source's name. Finding a source searches its note too." = "ソース名の下に表示されます。ソースを検索するときはメモも対象になります。";
+"Use the Subscription's Name" = "配信設定の名前に戻す";
+"Rating" = "評価";
+"Latest Episode" = "最新エピソード";
+"Ascending" = "昇順";
+"Descending" = "降順";
+"No Libraries" = "ライブラリがありません";
+"This account sees no libraries on the server." = "このアカウントからはサーバー上のライブラリが見えません。";
+
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "削除（%lld）";
+"Delete the selected item?" = "選択した項目を削除しますか？";
+"Delete %lld selected items?" = "選択した %lld 件を削除しますか？";
+"Frees %@ on this device." = "このデバイスの空き容量が %@ 増えます。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "このデバイスの空き容量が %@ 増えます。キャッシュ中のエピソードもキャンセルされます。";
+"Show Caching List" = "キャッシュ中の一覧を表示";
+"Hide Caching List" = "キャッシュ中の一覧をたたむ";
+/* Favorites: search, folders (#7271, #1540) */
+"Search Favorites" = "お気に入りを検索";
+"No Favorites in This Folder" = "このフォルダは空です";
+"Add favorites to this folder from their menus." = "お気に入りのメニューから、このフォルダに追加できます。";
+"New Folder…" = "新規フォルダ…";
+"Rename Folder…" = "フォルダ名を変更…";
+"Delete Folder" = "フォルダを削除";
+"Add to Folder" = "フォルダに追加";
+"Add to “%@”" = "「%@」に追加";
+"Remove from “%@”" = "「%@」から外す";
+"New Folder" = "新規フォルダ";
+"Rename Folder" = "フォルダ名を変更";
+"Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
+"Sort by Quality" = "画質順に並べる";

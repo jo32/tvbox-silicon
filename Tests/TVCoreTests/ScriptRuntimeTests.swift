@@ -215,7 +215,7 @@ export default {
 }
 
 /// Answers every request with its Cookie header. `/set` also sets the cookie `redirectModes=1`, `/clear` removes it.
-private final class CookieEchoServer: @unchecked Sendable {
+final class CookieEchoServer: @unchecked Sendable {
     private let listener: NWListener
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")! }
     private init(_ listener: NWListener) { self.listener = listener }

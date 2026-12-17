@@ -93,6 +93,8 @@ struct MobilePlayerView: View {
         guard var content = waiting else { return nil }
         let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
         content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        // A stall's words keep off the controls' bottom rows while they show (`PlaybackWaitContent.controlsTop`).
+        if chromeVisible && !locked && showsTransport && topRowBottom > 0 { content.controlsTop = topRowBottom }
         return content
     }
     /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
@@ -162,6 +164,8 @@ struct MobilePlayerView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
+    /// Where the full-screen top row ends, from the top of the screen (the wait's words go under it).
+    @State private var topRowBottom: CGFloat = 0
     /// Double taps on a side skip (YouTube); the run's total shows on that side for a moment.
     @State private var taps = PictureTaps()
     @State private var skipped: (forward: Bool, total: Double)?
@@ -1275,6 +1279,7 @@ struct MobilePlayerView: View {
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topRowBottom = $0 }
     }
 
     /// Which picture shortcuts fit beside Back in upright full screen without overflowing the top row.
@@ -3037,6 +3042,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         set { avKit.wanted = newValue }
     }
     @ObservationIgnored private let avKit = AVKitParts()
+    /// The last refusal to open the window, logged once (`failedToStartPictureInPictureWithError`).
+    @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
     /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
     @ObservationIgnored private var primed = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
@@ -3123,8 +3130,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             return
         }
         view.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
-        let controller = AVPictureInPictureController(contentSource: wanted.map { .init(sampleBufferDisplayLayer: $0.displayLayer, playbackDelegate: $0) }
-                                                      ?? .init(playerLayer: layer))
+        let controller = AVPictureInPictureController(contentSource: wanted?.contentSource ?? .init(playerLayer: layer))
         use(wanted)
         controller.delegate = self
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
@@ -3146,7 +3152,12 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             wanted = nil
         case .mpv:
             guard let mpv = session.mpv else { wanted = nil; break }
-            if (wanted as? MPVPictureInPictureFeed)?.playback !== mpv { wanted = MPVPictureInPictureFeed(session: session, playback: mpv) }
+            // AetherEngine plays in the same slot, with a picture of its own (`AetherPictureInPictureFeed`).
+            if mpv.engine == .aether {
+                if (wanted as? AetherPictureInPictureFeed)?.playback !== mpv { wanted = AetherPictureInPictureFeed(session: session, playback: mpv) }
+            } else if (wanted as? MPVPictureInPictureFeed)?.playback !== mpv {
+                wanted = MPVPictureInPictureFeed(session: session, playback: mpv)
+            }
         case .overlays:
             if let same = wanted as? OverlayPictureInPictureFeed, same.session === session {
                 same.showsDanmaku = showsDanmaku
@@ -3164,9 +3175,14 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard let controller, !controller.isPictureInPictureActive else { return }
         let current = controller.contentSource
         if let wanted {
-            guard current?.sampleBufferDisplayLayer !== wanted.displayLayer else { return use(wanted) }
+            guard !wanted.shows(current) else { return use(wanted) }
             layerView?.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
-            controller.contentSource = .init(sampleBufferDisplayLayer: wanted.displayLayer, playbackDelegate: wanted)
+            if let content = wanted.contentSource {
+                controller.contentSource = content
+            } else if let layer = layerView?.playerLayer, current?.playerLayer !== layer {
+                // No picture yet (AetherEngine still loading): the player's layer until it has one (`onSourceChange`).
+                controller.contentSource = .init(playerLayer: layer)
+            }
         } else {
             layerView?.overlayLayer = nil
             guard let layer = layerView?.playerLayer, current?.playerLayer !== layer else { return use(nil) }
@@ -3180,8 +3196,10 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     private func use(_ next: PictureInPictureFeed?) {
         guard next !== feed else { return }
         feed?.onPlaybackChange = nil
+        feed?.onSourceChange = nil
         feed = next
         next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
+        next?.onSourceChange = { [weak self] in self?.install() }
     }
 
     func toggle() {
@@ -3259,6 +3277,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             self?.state.didFailToStart()
             self?.feed?.didStop()
             self?.install()
+            // Once per failure, not once per tap on the button: the same refusal again within a minute says nothing new.
+            guard let self, self.lastFailure?.detail != detail || Date().timeIntervalSince(self.lastFailure?.at ?? .distantPast) > 60 else { return }
+            self.lastFailure = (detail, Date())
             Diagnostics.shared.record(.warning, "player", "Picture in Picture failed: \(detail)")
         }
     }

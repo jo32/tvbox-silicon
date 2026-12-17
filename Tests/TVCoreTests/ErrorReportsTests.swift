@@ -361,6 +361,14 @@ import Testing
     #expect(QuitContext.report(squeezed, bootTime: 3_041) == nil)
     #expect(QuitContext.report(nil, bootTime: 3_041) == QuitContext.unknown)
 
+    // Another copy of the app installed over it (an update, Xcode, devicectl) is not a crash; a context from before
+    // installs were noted, or from the same copy, still reports.
+    var installed = squeezed; installed.install = "/Bundle/A/Yingxia.app 100"
+    #expect(QuitContext.replaced(installed, install: "/Bundle/B/Yingxia.app 200"))
+    #expect(!QuitContext.replaced(installed, install: "/Bundle/A/Yingxia.app 100"))
+    #expect(!QuitContext.replaced(squeezed, install: "/Bundle/B/Yingxia.app 200"))
+    #expect(!QuitContext.replaced(nil, install: "/Bundle/B/Yingxia.app 200"))
+
     // One group per cause, whatever the numbers.
     var other = squeezed; other.footprint = 1_500; other.pressure = 9_990; other.saved = 9_999
     #expect(ErrorReports.groupKey("app", report) == ErrorReports.groupKey("app", QuitContext.report(other, bootTime: 0)!))

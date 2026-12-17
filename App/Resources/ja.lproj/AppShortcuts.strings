@@ -4,3 +4,12 @@
 "Resume music in ${applicationName}" = "${applicationName}で再生を再開";
 "Shuffle my liked songs in ${applicationName}" = "${applicationName}でお気に入りの曲をシャッフル";
 "Play my liked songs in ${applicationName}" = "${applicationName}でお気に入りの曲を再生";
+
+/* Deep-link actions (#6550, #3142): Search, Open Source, Play Link, Continue Watching. */
+"Search in ${applicationName}" = "${applicationName}で検索";
+"Search ${applicationName}" = "${applicationName}を検索";
+"Open a source in ${applicationName}" = "${applicationName}で配信ソースを開く";
+"Play a link in ${applicationName}" = "${applicationName}でリンクを再生";
+"Play a link with ${applicationName}" = "${applicationName}でURLを再生";
+"Continue watching in ${applicationName}" = "${applicationName}で視聴を続ける";
+"Resume watching in ${applicationName}" = "${applicationName}で続きを見る";

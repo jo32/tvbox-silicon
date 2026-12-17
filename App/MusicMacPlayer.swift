@@ -560,8 +560,11 @@ struct MusicMacNowPlaying: View {
     private func header(_ music: MusicPlaybackSession) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(music.track?.title ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
-                Text(Self.byline(music.track)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                MusicNowPlayingLink(.album, track: music.track) {
+                    Text(music.track?.title ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
+                }
+                MusicNowPlayingLink(.artist, track: music.track) { Text(Self.byline(music.track)).lineLimit(1) }
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             MusicLikeCurrentButton(size: 13, frame: 30, off: .white) { Circle().fill(.white.opacity(0.14)) }
