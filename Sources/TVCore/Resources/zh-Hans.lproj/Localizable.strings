@@ -4371,3 +4371,8 @@
 "No line answered, so none was hidden. Try again later." = "没有线路响应，所以未隐藏任何线路。请稍后再试。";
 "%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 条线路有响应，其余线路已在此频道中隐藏。";
 "Hidden lines are shown again." = "已隐藏的线路已重新显示。";
+
+/* Aliyun Drive in Cloud Files: its two drives, and a video it has no playable copy of yet. */
+"Resource Library" = "资源库";
+"Backup Drive" = "备份盘";
+"%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@还没有生成这个视频可播放的转码版本，请稍后再试。";

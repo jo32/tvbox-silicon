@@ -665,7 +665,7 @@ struct SourcesLibraryView: View {
                 ForEach(shownDrives) { provider in
                     let signedIn = provider.isSignedIn(accounts)
                     Group {
-                        // A signed-in drive opens its files; Aliyun Drive and Xunlei only lend their sign-ins to plugins.
+                        // A signed-in drive opens its files; Xunlei only lends its sign-in to plugins.
                         if signedIn, let drive = provider.filesDrive {
                             RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
                                 DriveTile(provider: provider, signedIn: true)
@@ -2350,7 +2350,7 @@ extension CloudProvider {
         case .xunlei: "k-zap-cyan"
         }
     }
-    /// The drive whose files a signed-in tile opens; nil for one only plugins use (Aliyun Drive, Xunlei).
+    /// The drive whose files a signed-in tile opens; nil for one only plugins use (Xunlei).
     var filesDrive: CloudFilesDrive? {
         switch self {
         case .quark: .quark
@@ -2361,7 +2361,8 @@ extension CloudProvider {
         case .guangya: .guangya
         case .yun139: .yun139
         case .baidu: .baidu
-        case .aliyun, .xunlei: nil
+        case .aliyun: .aliyun
+        case .xunlei: nil
         }
     }
 }
