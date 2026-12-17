@@ -89,7 +89,16 @@ public enum LiveRepair {
         guard !text.contains("#EXT-X-STREAM-INF"), !text.contains("#EXT-X-ENDLIST") else { return text }
         var lines = text.components(separatedBy: "\n")
         let sequenceTag = "#EXT-X-MEDIA-SEQUENCE:"
-        let first = lines.first { $0.hasPrefix(sequenceTag) }.flatMap { Int($0.dropFirst(sequenceTag.count).trimmingCharacters(in: .whitespaces)) } ?? 0
+        // Without a readable sequence there is nothing to keep steady against: every reload would
+        // count from 0 again, so each new window's segments would be forced back to the first
+        // window's addresses and playback would freeze once that window had played. Hand the
+        // playlist over as the server wrote it, and forget any addresses remembered for it.
+        guard let first = lines.first(where: { $0.hasPrefix(sequenceTag) })
+            .flatMap({ Int($0.dropFirst(sequenceTag.count).trimmingCharacters(in: .whitespaces)) }),
+              first >= 0 else {
+            lock.withLock { segmentNames[playlist] = nil }
+            return text
+        }
         return lock.withLock {
             if segmentNames[playlist] == nil, segmentNames.count >= 16 { segmentNames.removeAll() }
             var names = segmentNames[playlist] ?? [:]
