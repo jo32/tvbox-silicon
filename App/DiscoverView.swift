@@ -1688,6 +1688,10 @@ private struct DiscoverHero: View {
 struct DiscoverTile: View {
     let item: TMDBCatalog.Item
     var landscape = false
+    /// On a page painted dark whatever the appearance (a See All list): the year and the scores' numbers must
+    /// stay white, as Douban's captions do (#3235). `Color.primary` resolves to black when the light scheme
+    /// leaks into the pushed page, leaving the whole line unreadable on the dark canvas (#7392).
+    var onDark = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
@@ -1702,7 +1706,9 @@ struct DiscoverTile: View {
                 // wide card (Trending) shows its genres only without scores, so its row reads the same card to card.
                 CatalogRatings(item: item, size: DiscoverLayout.secondary, compact: true,
                                facts: [item.year.map(String.init) ?? "", landscape ? item.genreNames : ""],
-                               firstFactOnly: true)
+                               firstFactOnly: true,
+                               factsColor: onDark ? .white.opacity(0.56) : .primary.opacity(0.56),
+                               badgeColor: onDark ? .white.opacity(0.8) : .primary.opacity(0.8))
                     .frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading)
                 // Center the caption in its fixed-height box, as DoubanTile does, so the title keeps the same
@@ -2135,7 +2141,7 @@ private struct DiscoverListView: View {
         ScrollView {
             LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 ForEach(items, id: \.key) { item in
-                    RouteLink { DiscoverDetailView(item: item) } label: { DiscoverTile(item: item) }.tmdbCardButton()
+                    RouteLink { DiscoverDetailView(item: item) } label: { DiscoverTile(item: item, onDark: true) }.tmdbCardButton()
                         .accessibilityIdentifier("discover.list.title.\(item.key)")
                         .task {
                             if item.key == items.last?.key { await loadMore() }
@@ -2154,6 +2160,12 @@ private struct DiscoverListView: View {
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .navigationTitle(feed.title)
+        #if os(iOS)
+        // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
+        // back button use the system's light-mode ink, invisible against the dark canvas (#7392), as on the
+        // Douban list page.
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
         .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         .task {
             if items.isEmpty { await loadMore() }

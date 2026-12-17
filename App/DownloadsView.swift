@@ -8,22 +8,23 @@ import UIKit
 import BackgroundTasks
 #endif
 
-/// Cached media a page asked to take out of the app.
+/// Saved songs a page asked to take out of the app. Cached videos never leave it: no export, share sheet, save panel
+/// or Files folder for them.
 struct CachedExportRequest: Identifiable {
     let id = UUID()
     let items: [CachedExport]
 }
 
 extension View {
-    /// Exports cached videos or songs: a save panel on the Mac, the share sheet on iPhone and iPad. Apple TV has no
-    /// Files app or share sheet, so its cache stays where it is.
+    /// Exports saved songs: a save panel on the Mac, the share sheet on iPhone and iPad. Apple TV has no Files app or
+    /// share sheet, so its cache stays where it is.
     func cachedExport(_ request: Binding<CachedExportRequest?>) -> some View {
         modifier(CachedExportPresenter(request: request))
     }
 }
 
 /// Shows the system's save panel or share sheet for a `CachedExportRequest`, and a small progress card while the
-/// files are copied. HLS and DASH are zipped first, which takes as long as the folder is big.
+/// files are copied.
 private struct CachedExportPresenter: ViewModifier {
     @Binding var request: CachedExportRequest?
     @Environment(Store.self) private var store
@@ -147,7 +148,6 @@ private struct CachedExportActivityView: UIViewControllerRepresentable {
 struct DownloadsView: View {
     @Environment(Store.self) private var store
     @State private var action: CachedShowAction?
-    @State private var exportRequest: CachedExportRequest?
     /// Videos or songs, once there are songs; videos first unless only songs are saved.
     @State private var kind = Kind.videos
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
@@ -189,7 +189,6 @@ struct DownloadsView: View {
         }
         #endif
         .cachedShowAction($action)
-        .cachedExport($exportRequest)
         #if !os(tvOS)
         // Select, as Playback History's Manage: the shows get checkmarks and a glass bar floats over the page.
         .toolbar {
@@ -249,7 +248,7 @@ struct DownloadsView: View {
                 DownloadStorageSection()
                 #endif
                 DownloadQueueSection()
-                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, export: $exportRequest, selection: $selection)
+                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, selection: $selection)
             }.pageContainer()
         }
     }
@@ -464,7 +463,6 @@ private struct DownloadedShowsSection: View {
     @Binding var sort: DownloadSort
     @Binding var reversed: Bool
     @Binding var action: CachedShowAction?
-    @Binding var export: CachedExportRequest?
     @Binding var selection: Set<String>?
     @State private var confirmsDeleteAll = false
     #if os(tvOS)
@@ -531,11 +529,6 @@ private struct DownloadedShowsSection: View {
             if let first = show.items.first {
                 Button(L10n.text("Cache More"), menuIcon: "arrow.down.circle") { action = .more(first) }
             }
-            #if !os(tvOS)
-            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
-                export = CachedExportRequest(items: CachedExport.videos(show.items, in: library))
-            }
-            #endif
             #if os(tvOS)
             Button(L10n.text("Delete Cached Items"), menuIcon: "trash", role: .destructive) { action = .remove(show) }
             #else
@@ -1237,7 +1230,7 @@ private struct DownloadShowArt: View {
             ZStack(alignment: .bottomLeading) {
                 Color(white: 0.12)
                 if !hasBackdrop {
-                    PosterImage(url: show.poster, headers: show.posterHeaders)
+                    PosterImage(url: show.poster, headers: show.posterHeaders, symbol: nil)
                         .frame(width: size.width, height: size.height).clipped()
                         .blur(radius: 30, opaque: true).scaleEffect(1.3)
                         .overlay(Color.black.opacity(0.3))
@@ -1280,7 +1273,6 @@ struct DownloadShowPage: View {
     @Environment(\.dismiss) private var dismiss
     @StoredSetting("downloads.episodesReversed") private var reversed = false
     @State private var action: CachedShowAction?
-    @State private var exportRequest: CachedExportRequest?
     @State private var coverAspect: CGFloat?
     /// The episodes picked to delete (#6281); nil while not selecting.
     @State private var selection: Set<String>?
@@ -1298,7 +1290,6 @@ struct DownloadShowPage: View {
         .onChange(of: show == nil) { _, gone in if gone { dismiss() } }
         .task { if let show { await artwork.load([show]) } }
         .cachedShowAction($action)
-        .cachedExport($exportRequest)
         #if !os(tvOS)
         .toolbar {
             if selection != nil {
@@ -1448,11 +1439,6 @@ struct DownloadShowPage: View {
         .accessibilityIdentifier("downloads.play." + item.source.episodeID)
         .contextMenu {
             if selection == nil {
-                #if !os(tvOS)
-                Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
-                    exportRequest = CachedExportRequest(items: CachedExport.videos([item], in: library))
-                }
-                #endif
                 Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove([item.id]) }
             }
         }

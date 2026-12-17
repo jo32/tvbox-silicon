@@ -100,6 +100,7 @@
 		1BF343BD1E1696F46D9983DC /* NovelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74141D324E35BE13394BC0C /* NovelView.swift */; };
 		1C4AAAB453787C73CB199E39 /* PointsGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */; };
 		1C589A22A672DBAF74EF2927 /* PhotosVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF3C217F359440F4177B20FD /* PhotosVideo.swift */; };
+		1C791D062A041B4CCD13A8E6 /* LiveLineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE02205172FA361BA92C01C /* LiveLineCheck.swift */; };
 		1C99DB1723154DB302030CB5 /* MusicLyricsPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E80533BC86D73D3ECBE6741 /* MusicLyricsPicker.swift */; };
 		1CAC69ACFB8224802F9BFF18 /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
 		1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
@@ -433,6 +434,7 @@
 		7142A1BCD94E8F10E0C623B5 /* PlayerEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */; };
 		71706A6B82B42136A797795B /* PlayerSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994C4728439BDA70B59404A5 /* PlayerSources.swift */; };
 		71962BA355CD0877FDDF0EEA /* SearchWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353B70203CD2C927921F44D0 /* SearchWorkViews.swift */; };
+		719F44C3CEE3BF71D2A5917F /* LiveLineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE02205172FA361BA92C01C /* LiveLineCheck.swift */; };
 		72147C7C2F3F0B6D2314D199 /* AgentToolsQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02574C25DDAD2D2EDA76495 /* AgentToolsQA.swift */; };
 		722A5C4D2DC5223EB611AC0A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5938F1806109304A4FB816CF /* Sparkle */; };
 		7234DBBD0E571A0052DA6428 /* PlaybackSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F82C9E22C6F4FD451F22FC84 /* PlaybackSync.swift */; };
@@ -806,6 +808,7 @@
 		DEF4776668E97D190545B4F9 /* MusicLikeCurrentButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D401A19935F932FB027BBC /* MusicLikeCurrentButton.swift */; };
 		DF010807CD40F2180FDE6793 /* QALaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B842401113B0BDFA7B532B4 /* QALaunch.swift */; };
 		DF91C748F93013B4CF944A64 /* MusicMiniPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBED9BDC96E5249DBA0BFDB0 /* MusicMiniPlayer.swift */; };
+		E028423888072C5E0CE90995 /* LiveLineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE02205172FA361BA92C01C /* LiveLineCheck.swift */; };
 		E04C0A8B386E9BF57B1CA56E /* WidgetData in Frameworks */ = {isa = PBXBuildFile; productRef = 76D2C4EF21A168C00CF113AA /* WidgetData */; };
 		E0832AB8995164BECCE1DEDA /* CatPawSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 688641B892E4732AFEB875A3 /* CatPawSignInView.swift */; };
 		E0B7524BAA3500D6675442D7 /* FavoriteControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD8F5818C392424F43FF0C9 /* FavoriteControls.swift */; };
@@ -1166,6 +1169,7 @@
 		6DF44D8C9834F382473436E6 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
 		6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchWidthControls.swift; sourceTree = "<group>"; };
 		6ED191398E2CD8C453477460 /* MusicAudioLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAudioLevels.swift; sourceTree = "<group>"; };
+		6FE02205172FA361BA92C01C /* LiveLineCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveLineCheck.swift; sourceTree = "<group>"; };
 		6FF91FA9A33437C335253F10 /* MangaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaView.swift; sourceTree = "<group>"; };
 		71C97B5632AB71507313100D /* WidgetSamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSamples.swift; sourceTree = "<group>"; };
 		72830F1F2EF52362002EBA43 /* LiveGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuide.swift; sourceTree = "<group>"; };
@@ -1546,6 +1550,7 @@
 				4DA6127E66C51D85A4A29AE3 /* LiquidGlass.metal */,
 				3F42791CA8181C80E90544BA /* LiquidGlass.swift */,
 				72830F1F2EF52362002EBA43 /* LiveGuide.swift */,
+				6FE02205172FA361BA92C01C /* LiveLineCheck.swift */,
 				C3FBB140165AC6F0A60866F5 /* LivePluginQRSignIn.swift */,
 				79ABEF8CC3883B021CEF3CEE /* LivePluginSignIn.swift */,
 				901EDEF85B9BA1B92932FEC1 /* LivePluginsView.swift */,
@@ -2583,6 +2588,7 @@
 				A9FC2AD70FDD142DB7101234 /* LiquidGlass.metal in Sources */,
 				94FF98345D3423414FEB5E73 /* LiquidGlass.swift in Sources */,
 				2E2372AA323482FCF4B01156 /* LiveGuide.swift in Sources */,
+				1C791D062A041B4CCD13A8E6 /* LiveLineCheck.swift in Sources */,
 				12758A07284A42E827217426 /* LivePluginQRSignIn.swift in Sources */,
 				2780772DC63EC57AB830CAD0 /* LivePluginSignIn.swift in Sources */,
 				A9198AFD0F283D907F485E7F /* LivePluginsView.swift in Sources */,
@@ -2877,6 +2883,7 @@
 				3450505C519DEBB2F284EA40 /* LiquidGlass.metal in Sources */,
 				6798E44C96845E16F211D048 /* LiquidGlass.swift in Sources */,
 				985050FA44CEC892F76F3424 /* LiveGuide.swift in Sources */,
+				719F44C3CEE3BF71D2A5917F /* LiveLineCheck.swift in Sources */,
 				E325A2E05D1FC8E659899AF6 /* LivePluginQRSignIn.swift in Sources */,
 				696980CEC13F77DBF7E8B7E8 /* LivePluginSignIn.swift in Sources */,
 				EC7C67386A7AD9F977E42224 /* LivePluginsView.swift in Sources */,
@@ -3134,6 +3141,7 @@
 				BC4B2C79F93126486A5DFE2C /* LiquidGlass.metal in Sources */,
 				294B7029DB72E9DFF2D22F1F /* LiquidGlass.swift in Sources */,
 				82C0C95D669F59F144346401 /* LiveGuide.swift in Sources */,
+				E028423888072C5E0CE90995 /* LiveLineCheck.swift in Sources */,
 				4F9DABA09098C4A53467C128 /* LivePluginQRSignIn.swift in Sources */,
 				4BAF0943739F85C530148F50 /* LivePluginSignIn.swift in Sources */,
 				ADC01607279358ADDDA89A78 /* LivePluginsView.swift in Sources */,

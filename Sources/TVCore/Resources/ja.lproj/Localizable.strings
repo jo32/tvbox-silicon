@@ -4354,3 +4354,13 @@
 "Show Network Speed" = "ネットワーク速度を表示";
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "プレーヤーの隅に、ダウンロード速度とビデオのビットレートを小さな1行で表示します。";
 "Hide Video Info After" = "ビデオ情報を隠すまで";
+
+"Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
+"With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
+"Check Lines" = "回線をチェック";
+"Show Hidden Lines" = "非表示の回線を表示";
+"Checking lines…" = "回線をチェック中…";
+"All %lld lines answered." = "%lld 本の回線すべてが応答しました。";
+"No line answered, so none was hidden. Try again later." = "応答した回線がないため、何も非表示にしていません。しばらくしてからもう一度お試しください。";
+"%lld of %lld lines answered. The others are hidden for this channel." = "%lld/%lld 本の回線が応答しました。ほかの回線はこのチャンネルで非表示にしました。";
+"Hidden lines are shown again." = "非表示の回線をもう一度表示しました。";

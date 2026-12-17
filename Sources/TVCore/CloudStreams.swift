@@ -710,7 +710,7 @@ actor CloudByteStream {
                 switch event {
                 case .response(let response):
                     status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/)
+                    let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                     flowing = status == 206 && answer.flatMap { Int($0.1) } == range.lowerBound && answer.flatMap { Int($0.2) } == range.upperBound - 1
                     if !flowing { task.cancel() }
                 case .data(let data):
@@ -808,19 +808,27 @@ actor CloudByteStream {
                 let (events, sink) = AsyncStream.makeStream(of: CloudFetch.Event.self)
                 let task = session.dataTask(with: request)
                 task.delegate = CloudFetch(sink)
-                var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false
+                var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false, rejected = false
                 try await withTaskCancellationHandler {
                     task.resume()
                     for await event in events {
                         switch event {
                         case .response(let response):
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/)
+                            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                             end = range.flatMap { Int($0.2) }
                             flowing = status == 206 && range.flatMap { Int($0.1) } == from && (end ?? .max) <= stop
                             if flowing { served = true; firstBytes = firstBytes ?? Date() }
+                            // A CDN that ignores Range answers 200 with the whole file: judged dead at the
+                            // headers, so cancel now instead of downloading gigabytes to throw them away.
+                            // Error answers keep flowing only until the diagnostic body cap below.
+                            else if status == 200 || status == 206 { rejected = true; task.cancel() }
                         case .data(let data):
-                            guard flowing else { if body.count < 4096 { body.append(data) }; continue }
+                            guard flowing else {
+                                if body.count < 4096 { body.append(data.prefix(4096 - body.count)) }
+                                if body.count >= 4096, !rejected { rejected = true; task.cancel() }
+                                continue
+                            }
                             guard partial[index]?.download == id else { task.cancel(); continue }
                             partial[index]?.bytes.append(data)
                             counter.add(data.count)
@@ -831,7 +839,7 @@ actor CloudByteStream {
                     }
                     try Task.checkCancellation()
                 } onCancel: { task.cancel() }
-                if let failure { throw failure }
+                if let failure, !rejected { throw failure }  // our own cancel of a rejected answer isn't a failure
                 // The signed address expired, or the drive wants a fresh session: resolve once more.
                 if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
                 // 115 answers 403 to connections past a few at once on a link it is serving (issue #312). Failing the

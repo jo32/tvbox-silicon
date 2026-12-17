@@ -52,6 +52,8 @@ struct LiveView: View {
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
                 .onSearchSubmit { remember(query) }
+                // Merge Channels Across Playlists reads the playlists while the viewer picks one.
+                .task { store.refreshLiveLineIndex() }
                 #if os(macOS)
                 .searchBackButton(!trimmed.isEmpty) { query = "" }
                 #endif
@@ -415,6 +417,7 @@ struct ChannelListView: View {
             }
             Text(L10n.text("Channels: %lld", filtered.count)).font(.caption).foregroundStyle(.secondary)
             if let guideNote { Text(guideNote).font(.caption).foregroundStyle(Brand.amber) }
+            LineCheckNote().font(.caption).foregroundStyle(.secondary)
         }
     }
     /// Plays a channel with the whole playlist to switch through in the player (#1010), and its guide (#802).
@@ -595,6 +598,7 @@ private struct TVChannelGuide: View {
                         Spacer()
                         Text(L10n.text("Live TV"))
                     }.font(.system(size: 20)).foregroundStyle(.secondary)
+                    LineCheckNote().font(.system(size: 20)).foregroundStyle(.secondary)
                     ScrollView {
                         LazyVStack(spacing: 8) {
                             ForEach(filtered) { channel in
@@ -711,6 +715,7 @@ private struct TVChannelGuide: View {
                 Label(store.isFavorite(channel) ? L10n.text("Remove %@ from favorites", channel.name) : L10n.text("Add %@ to favorites", channel.name),
                       systemImage: store.isFavorite(channel) ? "heart.slash" : "heart")
             }
+            ChannelLineMenuItems(channel: channel)
         }
         .accessibilityLabel("\(channel.name), \(channel.displayGroup), \(L10n.text("Play"))")
     }
@@ -1383,6 +1388,8 @@ struct ChannelCard: View {
         .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
             if let play { play(channel) } else { store.playing = channel }
         })
+        #elseif os(macOS)
+        .contextMenu { ChannelLineMenuItems(channel: channel) }
         #endif
     }
 }
