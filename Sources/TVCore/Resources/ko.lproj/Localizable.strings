@@ -4052,6 +4052,7 @@
 "Download Voice" = "음성 내려받기";
 "The voice model isn't downloaded." = "음성 모델을 아직 내려받지 않았습니다.";
 "The voice model couldn't be loaded." = "음성 모델을 불러올 수 없습니다.";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "음성 모델을 실행할 수 없어 시스템 음성으로 읽고 있습니다. 메모리가 부족하다면 다른 앱을 닫고 다시 시작해 보세요.";
 "The voice model isn't available." = "음성 모델을 사용할 수 없습니다.";
 "Simultaneous Searches" = "동시 검색 수";
 "%@ (Default)" = "%@ (기본값)";

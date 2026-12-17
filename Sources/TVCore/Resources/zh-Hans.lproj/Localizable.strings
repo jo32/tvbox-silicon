@@ -4052,6 +4052,7 @@
 "Download Voice" = "下载语音";
 "The voice model isn't downloaded." = "语音模型尚未下载。";
 "The voice model couldn't be loaded." = "无法加载语音模型。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "语音模型无法运行，现在由系统语音朗读。如果是内存不足，可以关闭其他应用后重新开始朗读。";
 "The voice model isn't available." = "语音模型暂不可用。";
 "Simultaneous Searches" = "同时搜索数";
 "%@ (Default)" = "%@（默认）";

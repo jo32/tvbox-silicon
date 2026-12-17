@@ -4052,6 +4052,7 @@
 "Download Voice" = "音声をダウンロード";
 "The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
 "The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "音声モデルを実行できなかったため、システムの音声で読み上げています。メモリが不足している場合は、ほかのアプリを閉じてからもう一度開始してください。";
 "The voice model isn't available." = "音声モデルを利用できません。";
 "Simultaneous Searches" = "同時検索数";
 "%@ (Default)" = "%@（デフォルト）";
