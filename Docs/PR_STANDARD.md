@@ -64,8 +64,8 @@ if something failed or was not checked.
 
 ## 3. Screenshots · 截图
 
-- Show every platform whose screen changed (iPhone, iPad, Mac, Apple TV). Show **before and after** when you change
-  something that already exists.
+- Show the result on every platform whose screen changed (iPhone, iPad, Mac, Apple TV). A before-and-after
+  comparison isn't needed.
 - Shoot the exact state the change is about (the error, the empty list, the long title), not just the page.
 - No personal data: no real account names, cookies, tokens, private subscription addresses or watch history. Use QA
   data or throwaway accounts.
@@ -73,7 +73,7 @@ if something failed or was not checked.
 - Each picture gets a short caption in both languages. The picture itself appears once.
 - Screen recordings (`.mp4`, `.mov`) are welcome for animations and gestures, in addition to a still picture.
 
-- 每个界面有变化的平台都要截（iPhone、iPad、Mac、Apple TV）。改动已有界面时，给出**改动前和改动后**的对比。
+- 每个界面有变化的平台都要截改动后的效果（iPhone、iPad、Mac、Apple TV），不需要改动前后的对比。
 - 截改动针对的具体状态（报错、空列表、超长标题等），而不只是整个页面。
 - 不要出现个人信息：真实账号名、cookie、token、私人订阅地址、观看记录。用测试数据或临时账号。
 - JPEG 或 PNG，长边不超过 2000 px。
