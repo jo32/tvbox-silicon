@@ -178,6 +178,8 @@ import TVCore
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
         }
+        // Lists that didn't download the last time the app ran.
+        Task.detached(priority: .utility) { await NovelSources.shared.downloadMissing() }
     }
 
     func reloadSources() {

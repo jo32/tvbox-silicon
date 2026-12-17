@@ -1890,6 +1890,7 @@
 "The source gave no file." = "The source gave no file.";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown.";
 "The script didn't download: %@" = "The script didn't download: %@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address.";
 "It has the same name as a recommended source." = "It has the same name as a recommended source.";
 "Update the app to use the recommended sources." = "Update the app to use the recommended sources.";
 "The source's script is missing." = "The source's script is missing.";
@@ -4052,6 +4053,7 @@
 "Download Voice" = "Download Voice";
 "The voice model isn't downloaded." = "The voice model isn't downloaded.";
 "The voice model couldn't be loaded." = "The voice model couldn't be loaded.";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help.";
 "The voice model isn't available." = "The voice model isn't available.";
 "Simultaneous Searches" = "Simultaneous Searches";
 "%@ (Default)" = "%@ (Default)";
@@ -4306,6 +4308,14 @@
 "No Libraries" = "No Libraries";
 "This account sees no libraries on the server." = "This account sees no libraries on the server.";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "Delete (%lld)";
+"Delete the selected item?" = "Delete the selected item?";
+"Delete %lld selected items?" = "Delete %lld selected items?";
+"Frees %@ on this device." = "Frees %@ on this device.";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "Frees %@ on this device. Their episodes still caching are cancelled too.";
+"Show Caching List" = "Show Caching List";
+"Hide Caching List" = "Hide Caching List";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "Search Favorites";
 "No Favorites in This Folder" = "No Favorites in This Folder";
@@ -4323,3 +4333,5 @@
 /* Buffer Ahead (#7218) */
 "Buffer Ahead" = "Buffer Ahead";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops.";
+
+"Sort by Quality" = "Sort by Quality";

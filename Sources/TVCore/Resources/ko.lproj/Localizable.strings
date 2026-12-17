@@ -1887,6 +1887,7 @@
 "The source gave no file." = "소스에서 파일을 제공하지 않았습니다.";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "RAR 또는 7z 압축 파일입니다. ZIP 압축 파일과 SRT, WebVTT, ASS 파일만 표시할 수 있습니다.";
 "The script didn't download: %@" = "스크립트를 다운로드하지 못했습니다: %@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "이 주소는 소스 스크립트가 아니라 웹 페이지입니다. 자막 사이트에는 전용 스크립트가 필요합니다. 그 스크립트의 주소를 입력하세요.";
 "It has the same name as a recommended source." = "추천 소스와 이름이 같습니다.";
 "Update the app to use the recommended sources." = "추천 소스를 사용하려면 앱을 업데이트하세요.";
 "The source's script is missing." = "소스의 스크립트가 없습니다.";
@@ -4052,6 +4053,7 @@
 "Download Voice" = "음성 내려받기";
 "The voice model isn't downloaded." = "음성 모델을 아직 내려받지 않았습니다.";
 "The voice model couldn't be loaded." = "음성 모델을 불러올 수 없습니다.";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "음성 모델을 실행할 수 없어 시스템 음성으로 읽고 있습니다. 메모리가 부족하다면 다른 앱을 닫고 다시 시작해 보세요.";
 "The voice model isn't available." = "음성 모델을 사용할 수 없습니다.";
 "Simultaneous Searches" = "동시 검색 수";
 "%@ (Default)" = "%@ (기본값)";
@@ -4306,6 +4308,14 @@
 "No Libraries" = "라이브러리 없음";
 "This account sees no libraries on the server." = "이 계정으로는 서버의 라이브러리가 보이지 않습니다.";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "삭제(%lld)";
+"Delete the selected item?" = "선택한 항목을 삭제할까요?";
+"Delete %lld selected items?" = "선택한 %lld개 항목을 삭제할까요?";
+"Frees %@ on this device." = "이 기기에서 확보되는 공간: %@";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "이 기기에서 확보되는 공간: %@. 캐시 중인 에피소드도 함께 취소됩니다.";
+"Show Caching List" = "캐시 중 목록 펼치기";
+"Hide Caching List" = "캐시 중 목록 접기";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "즐겨찾기 검색";
 "No Favorites in This Folder" = "이 폴더는 비어 있습니다";
@@ -4323,3 +4333,5 @@
 /* Buffer Ahead (#7218) */
 "Buffer Ahead" = "미리 버퍼링";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "미리 버퍼링을 분 단위로 설정하면 재생 중인 비디오를 그만큼 메모리가 아닌 저장 공간에 미리 다운로드합니다. 조금 앞뒤로 건너뛰어도 바로 재생되고, 느린 소스에서도 덜 멈춥니다. 저장 공간을 최대 %@ 사용하며 비디오를 멈추면 삭제됩니다.";
+
+"Sort by Quality" = "화질순 정렬";

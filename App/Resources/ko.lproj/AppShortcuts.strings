@@ -4,3 +4,12 @@
 "Resume music in ${applicationName}" = "${applicationName}에서 음악 이어서 재생";
 "Shuffle my liked songs in ${applicationName}" = "${applicationName}에서 좋아하는 노래 셔플";
 "Play my liked songs in ${applicationName}" = "${applicationName}에서 좋아하는 노래 재생";
+
+/* Deep-link actions (#6550, #3142): Search, Open Source, Play Link, Continue Watching. */
+"Search in ${applicationName}" = "${applicationName}에서 검색";
+"Search ${applicationName}" = "${applicationName} 검색";
+"Open a source in ${applicationName}" = "${applicationName}에서 소스 열기";
+"Play a link in ${applicationName}" = "${applicationName}에서 링크 재생";
+"Play a link with ${applicationName}" = "${applicationName}로 링크 재생";
+"Continue watching in ${applicationName}" = "${applicationName}에서 이어서 보기";
+"Resume watching in ${applicationName}" = "${applicationName}에서 계속 보기";

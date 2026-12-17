@@ -1887,6 +1887,7 @@
 "The source gave no file." = "ソースがファイルを返しませんでした。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "RAR または 7z アーカイブです。表示できるのは ZIP アーカイブと SRT、WebVTT、ASS ファイルだけです。";
 "The script didn't download: %@" = "スクリプトをダウンロードできませんでした：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "このアドレスはウェブページで、ソースのスクリプトではありません。字幕サイトには専用のスクリプトが必要です。そのスクリプトのアドレスを入力してください。";
 "It has the same name as a recommended source." = "おすすめのソースと同じ名前です。";
 "Update the app to use the recommended sources." = "おすすめのソースを使うには App をアップデートしてください。";
 "The source's script is missing." = "ソースのスクリプトが見つかりません。";
@@ -4052,6 +4053,7 @@
 "Download Voice" = "音声をダウンロード";
 "The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
 "The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "音声モデルを実行できなかったため、システムの音声で読み上げています。メモリが不足している場合は、ほかのアプリを閉じてからもう一度開始してください。";
 "The voice model isn't available." = "音声モデルを利用できません。";
 "Simultaneous Searches" = "同時検索数";
 "%@ (Default)" = "%@（デフォルト）";
@@ -4306,6 +4308,14 @@
 "No Libraries" = "ライブラリがありません";
 "This account sees no libraries on the server." = "このアカウントからはサーバー上のライブラリが見えません。";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "削除（%lld）";
+"Delete the selected item?" = "選択した項目を削除しますか？";
+"Delete %lld selected items?" = "選択した %lld 件を削除しますか？";
+"Frees %@ on this device." = "このデバイスの空き容量が %@ 増えます。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "このデバイスの空き容量が %@ 増えます。キャッシュ中のエピソードもキャンセルされます。";
+"Show Caching List" = "キャッシュ中の一覧を表示";
+"Hide Caching List" = "キャッシュ中の一覧をたたむ";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "お気に入りを検索";
 "No Favorites in This Folder" = "このフォルダは空です";
@@ -4323,3 +4333,5 @@
 /* Buffer Ahead (#7218) */
 "Buffer Ahead" = "先読みバッファ";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "先読みバッファを分数に設定すると、再生中のビデオをその分だけ、メモリではなくストレージに先にダウンロードします。少し早送りや巻き戻しをしてもすぐ再生され、遅いソースでも止まりにくくなります。ストレージを最大 %@ 使い、ビデオを止めると削除されます。";
+
+"Sort by Quality" = "画質順に並べる";

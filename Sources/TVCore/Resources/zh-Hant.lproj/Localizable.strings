@@ -1887,6 +1887,7 @@
 "The source gave no file." = "此來源沒有提供檔案。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "這是 RAR 或 7z 壓縮檔，只能顯示 ZIP 壓縮檔和 SRT、WebVTT、ASS 檔案。";
 "The script didn't download: %@" = "腳本未能下載：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "這個網址是網頁，不是來源腳本。字幕網站需要有專門為它編寫的腳本，請填寫那個腳本的網址。";
 "It has the same name as a recommended source." = "它與推薦來源同名。";
 "Update the app to use the recommended sources." = "請更新 App 以使用推薦來源。";
 "The source's script is missing." = "找不到此來源的腳本。";
@@ -4052,6 +4053,7 @@
 "Download Voice" = "下載語音";
 "The voice model isn't downloaded." = "語音模型尚未下載。";
 "The voice model couldn't be loaded." = "無法載入語音模型。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "語音模型無法執行，現在由系統語音朗讀。如果是記憶體不足，可以關閉其他 App 後重新開始朗讀。";
 "The voice model isn't available." = "語音模型暫不可用。";
 "Simultaneous Searches" = "同時搜尋數";
 "%@ (Default)" = "%@（預設）";
@@ -4306,6 +4308,14 @@
 "No Libraries" = "沒有媒體庫";
 "This account sees no libraries on the server." = "這個帳號在伺服器上看不到任何媒體庫。";
 
+/* Offline Cache: select and delete, fold the queue (#6281, #6401, #1693). */
+"Delete (%lld)" = "刪除（%lld）";
+"Delete the selected item?" = "刪除所選的這一項？";
+"Delete %lld selected items?" = "刪除所選的 %lld 項？";
+"Frees %@ on this device." = "將釋放本機 %@ 空間。";
+"Frees %@ on this device. Their episodes still caching are cancelled too." = "將釋放本機 %@ 空間。這些劇正在快取的劇集也會一併取消。";
+"Show Caching List" = "展開快取列表";
+"Hide Caching List" = "收合快取列表";
 /* Favorites: search, folders (#7271, #1540) */
 "Search Favorites" = "搜尋收藏";
 "No Favorites in This Folder" = "這個收藏夾還是空的";
@@ -4323,3 +4333,5 @@
 /* Buffer Ahead (#7218) */
 "Buffer Ahead" = "預先緩衝";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "預先緩衝設為幾分鐘時，會把正在播放的影片提前下載這麼多到儲存空間，而不佔記憶體：小幅快轉或倒轉可立即播放，慢的片源也更少卡頓。最多佔用 %@ 儲存空間，停止播放後刪除。";
+
+"Sort by Quality" = "依畫質排序";

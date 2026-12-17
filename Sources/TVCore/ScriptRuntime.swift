@@ -19,6 +19,10 @@ public actor ScriptRuntime {
     /// cancel its call. A search wider than `maximumSessions` (`SearchWidths`) holds more for a while; they close as
     /// their calls end.
     private var busy: [String: Int] = [:]
+    /// Folded into every session key and bumped by `forgetAll`, so a session still answering a call when the
+    /// plugin cache is cleared is never handed out again; it closes when that call ends (`retired`).
+    private var generation = 0
+    private var retired: Set<String> = []
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
     /// are kept by address, not content, except that a local file's session key also folds in its modification date
@@ -30,6 +34,7 @@ public actor ScriptRuntime {
             sessions.removeValue(forKey: key)?.close()
             recent.removeAll { $0 == key }
             scripts[key] = nil
+            retired.remove(key)
         }
     }
 
@@ -39,7 +44,28 @@ public actor ScriptRuntime {
             sessions.removeValue(forKey: key)?.close()
             recent.removeAll { $0 == key }
             scripts[key] = nil
+            retired.remove(key)
         }
+    }
+
+    /// Closes every idle session, so the next request to any JavaScript source loads its script again: clearing
+    /// the plugin cache (`PluginCache`) while sessions kept running the code they started with left an updated
+    /// source at the same address serving its old version until the app was killed. A session still answering a
+    /// call is not cancelled; the generation bump keeps it from being handed out again, and it closes when the
+    /// call ends.
+    public func forgetAll() {
+        generation += 1
+        for key in Array(sessions.keys) {
+            recent.removeAll { $0 == key }
+            scripts[key] = nil
+            if busy[key] == nil {
+                sessions.removeValue(forKey: key)?.close()
+                retired.remove(key)
+            } else {
+                retired.insert(key)
+            }
+        }
+        fingerprints.removeAll()
     }
 
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
@@ -88,7 +114,7 @@ public actor ScriptRuntime {
            let modified = values.contentModificationDate {
             fingerprint = "\n\(modified.timeIntervalSinceReferenceDate)\n\(values.fileSize ?? 0)"
         }
-        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint).utf8))
+        let key = PluginChecksum.sha256(Data((scriptURL.absoluteString + "\n" + site.key + "\n" + ext + fingerprint + "\n\(generation)").utf8))
         if let existing = sessions[key] {
             recent.removeAll { $0 == key }; recent.append(key)
             busy[key, default: 0] += 1
@@ -115,6 +141,10 @@ public actor ScriptRuntime {
     private func release(_ key: String) {
         let left = busy[key, default: 1] - 1
         busy[key] = left > 0 ? left : nil
+        if left <= 0, retired.remove(key) != nil {
+            sessions.removeValue(forKey: key)?.close()
+            scripts[key] = nil
+        }
         trim()
     }
 
@@ -127,6 +157,7 @@ public actor ScriptRuntime {
             recent.remove(at: index)
             sessions.removeValue(forKey: key)?.close()
             scripts[key] = nil
+            retired.remove(key)
         }
     }
 }
@@ -198,6 +229,11 @@ enum ScriptModuleCache {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data(source.utf8).write(to: file, options: .atomic)
         trim(folder)
+    }
+    /// Deletes every stored copy (`PluginCache`): the next load of each module downloads it again. Only the
+    /// Modules folder goes; the profiles beside it hold the sources' sign-ins and stay.
+    static func clear(_ folder: URL = folder) {
+        try? FileManager.default.removeItem(at: folder)
     }
     /// Deletes the least recently downloaded or used copies beyond `fileLimit` files or `byteLimit` bytes.
     static func trim(_ folder: URL, fileLimit: Int = fileLimit, byteLimit: Int = byteLimit) {

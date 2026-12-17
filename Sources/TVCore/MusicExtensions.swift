@@ -132,18 +132,27 @@ public enum MusicExtensionItems {
                                artwork: url(item["cover"] ?? item["avatar"]))
     }
 
-    /// The first address `getSongInfo` gave, with the headers to send, if it gave any.
+    /// The first usable address `getSongInfo` gave, with the headers to send, if it gave any. An extension
+    /// may list a dead or non-HTTP address first (a `file:` path, an empty string, a placeholder) and a
+    /// playable one after it, so every candidate is tried in order instead of only the first.
     public static func stream(_ text: String) -> (url: URL, headers: [String: String])? {
         guard let value = json(text) else { return nil }
-        let first = value["urls"]?.array?.first ?? value["url"]
-        guard let address = first?.string ?? first?["url"]?.string, let url = URL(string: address),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil else { return nil }
-        var headers: [String: String] = [:]
-        let fields = value["headers"]?.array?.first ?? value["headers"] ?? first?["headers"]
-        for (field, entry) in fields?.object ?? [:] {
-            if let text = entry.string, !(field + text).contains(where: \.isNewline) { headers[field] = text }
+        let listed = value["urls"]?.array ?? []
+        let candidates = listed.isEmpty ? value["url"].map { [$0] } ?? [] : listed
+        // A `headers` list runs beside `urls`: the entry at the chosen address's place is its headers.
+        let headerList = value["headers"]?.array
+        for (index, candidate) in candidates.enumerated() {
+            guard let address = candidate.string ?? candidate["url"]?.string, let url = URL(string: address),
+                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil else { continue }
+            var headers: [String: String] = [:]
+            let fields = headerList.flatMap { index < $0.count ? $0[index] : nil }
+                ?? (headerList == nil ? value["headers"] : nil) ?? candidate["headers"]
+            for (field, entry) in fields?.object ?? [:] {
+                if let text = entry.string, !(field + text).contains(where: \.isNewline) { headers[field] = text }
+            }
+            return (url, headers)
         }
-        return (url, headers)
+        return nil
     }
 
     private static func url(_ value: JSONValue?) -> URL? {
