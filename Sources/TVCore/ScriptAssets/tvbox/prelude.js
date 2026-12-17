@@ -105,24 +105,56 @@ class URLSearchParams {
     [Symbol.iterator]() { return this.entries(); }
     toString() { return this._list.map(([k, v]) => formEncode(k) + '=' + formEncode(v)).join('&'); }
 }
+const parseURL = (href, base) => JSON.parse(host('url', JSON.stringify({ href: String(href), base: base == null ? null : String(base) })));
+// Like a real URL: setting a part rewrites href and the parts that follow from it, and so does editing searchParams.
 class URL {
     constructor(href, base) {
-        const parts = JSON.parse(host('url', JSON.stringify({ href: String(href), base: base == null ? null : String(base) })));
-        Object.assign(this, parts);
-        this.searchParams = new URLSearchParams(this.search);
-        // Like a real URL, editing searchParams rewrites search and href in place.
-        this.searchParams._onchange = () => {
-            const query = this.searchParams.toString();
-            let base = String(this.href ?? '');
-            if (this.hash && base.endsWith(this.hash)) base = base.slice(0, -this.hash.length);
-            if (this.search && base.endsWith(this.search)) base = base.slice(0, -this.search.length);
-            else { const at = base.indexOf('?'); if (at >= 0) base = base.slice(0, at); }
-            this.search = query ? '?' + query : '';
-            this.href = base + this.search + (this.hash || '');
+        const parts = parseURL(href, base), params = new URLSearchParams(parts.search);
+        Object.defineProperty(this, '_parts', { value: parts });
+        Object.defineProperty(this, 'searchParams', { value: params, enumerable: true });
+        params._onchange = () => {
+            const query = params.toString();
+            parts.search = query ? '?' + query : '';
+            parts.href = this._head() + parts.search + parts.hash;
         };
     }
+    // Everything before the query. An address without a host (data:, assets:) has no parts to put it together from.
+    _head(p = this._parts) {
+        if (!p.hostname) return p.href.slice(0, p.href.length - p.hash.length).split('?')[0];
+        const signIn = p.username ? p.username + (p.password ? ':' + p.password : '') + '@' : '';
+        return `${p.protocol}//${signIn}${p.hostname}${p.port ? ':' + p.port : ''}${p.pathname}`;
+    }
+    _change(changes) {
+        const next = { ...this._parts, ...changes };
+        this._take(parseURL(this._head({ ...next, href: this._parts.href, hash: this._parts.hash }) + next.search + next.hash));
+    }
+    _take(parts) {
+        Object.assign(this._parts, parts);
+        this.searchParams._list = new URLSearchParams(parts.search)._list;
+    }
+    get href() { return this._parts.href; }
+    set href(value) { this._take(parseURL(value)); }
+    get origin() { return this._parts.origin; }
     toString() { return this.href; }
     toJSON() { return this.href; }
+}
+const led = mark => value => value && value !== mark ? (value.startsWith(mark) ? value : mark + value) : '';
+for (const [name, read] of Object.entries({
+    protocol: value => ({ protocol: value.replace(/:.*$/s, '') + ':' }),
+    username: value => ({ username: encodeURIComponent(value) }),
+    password: value => ({ password: encodeURIComponent(value) }),
+    host: value => { const [, hostname, port] = /^([^:\/?#]+|\[[^\]]*\])(?::(\d*))?/.exec(value) ?? []; return hostname ? { hostname, ...(port === undefined ? {} : { port }) } : {}; },
+    hostname: value => { const hostname = /^([^:\/?#]+|\[[^\]]*\])(?:$|[\/?#])/.exec(value)?.[1]; return hostname ? { hostname } : {}; },
+    port: value => value === '' ? { port: '' } : /^\d/.test(value) ? { port: String(parseInt(value, 10)) } : {},
+    pathname: value => ({ pathname: (value.startsWith('/') ? value : '/' + value).replace(/\?/g, '%3F').replace(/#/g, '%23') }),
+    search: value => ({ search: led('?')(value).replace(/#/g, '%23') }),
+    hash: value => ({ hash: led('#')(value) }),
+})) {
+    Object.defineProperty(URL.prototype, name, {
+        get() { return this._parts[name]; },
+        // A part that makes no address is ignored, as in a browser.
+        set(value) { try { this._change(read(String(value))); } catch {} },
+    });
 }
 
 // --- Network and storage --------------------------------------------------------------------
