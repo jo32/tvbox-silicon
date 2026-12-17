@@ -104,6 +104,29 @@ import Testing
         #expect(library.songs().isEmpty)
     }
 
+    @Test func coverAddedAfterFirstScanIsPickedUpOnRescan() async throws {
+        let (library, folder, scratch) = try Self.library()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        // Scan once with no folder cover: the FLAC, which has no embedded artwork, is coverless.
+        let albumFolder = folder.appending(path: "Tone Band/First Album")
+        let cover = try Data(contentsOf: albumFolder.appending(path: "cover.png"))
+        try FileManager.default.removeItem(at: albumFolder.appending(path: "cover.png"))
+        let added = try library.add(folder)
+        await library.scan([added.id])
+        let before = try #require(library.songs().first { $0.title == "Second Tone" })
+        #expect(before.artwork == nil)
+        // The cover arrives later; no audio file changes. A rescan must still pick it up,
+        // reading only the songs that were coverless.
+        try cover.write(to: albumFolder.appending(path: "cover.jpg"))
+        let seen = ProgressLog()
+        await library.scan([added.id]) { seen.last = $0 }
+        #expect(seen.last?.read == 1)
+        let after = try #require(library.songs().first { $0.title == "Second Tone" })
+        #expect(after.artwork != nil)
+        let secondID = try #require(after.ids[.local])
+        #expect(await library.artworkData(id: secondID) != nil)
+    }
+
     /// `TVBOX_MUSIC_SCAN_BENCH=10000 swift test --filter MusicLocalLibraryTests/largeLibrary`: indexes that many files
     /// (copies of the fixtures) and prints the time and the process's peak memory footprint.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_MUSIC_SCAN_BENCH"] != nil))
