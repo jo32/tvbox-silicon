@@ -1002,11 +1002,30 @@ extension View {
             #else
             let extra = (proxy.size.width - Layout.settingsWidth) / 2
             // Only when there is room to spare: a zero margin would replace the system's own insets.
+            #if os(macOS)
+            // The toolbar's title has nothing behind it: macOS 26 blurs what scrolls under the toolbar's buttons, not
+            // under the title, and a grouped form takes no scroll edge style. In a window narrow enough that the rows
+            // pass under the title, the toolbar leaves the title out (the window keeps it, and the sidebar or the
+            // back button says where you are), so rows never run through it (#7403).
+            Group { if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form } }
+                .toolbarTitleLeftOut(extra < Self.titleRoom(title))
+            #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
+            #endif
             #endif
         }
         .screenTitle(title, width: Layout.settingsWidth)
     }
+    #if os(macOS)
+    @ViewBuilder fileprivate func toolbarTitleLeftOut(_ leftOut: Bool) -> some View {
+        if leftOut { toolbar(removing: .title) } else { self }
+    }
+    /// How far from the page's leading edge its toolbar title reaches: the title in the toolbar's bold face, after a
+    /// back button on pages under Settings. Wider side margins keep the rows clear of it.
+    fileprivate static func titleRoom(_ title: String) -> CGFloat {
+        (title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15, weight: .bold)]).width + 70
+    }
+    #endif
     /// Rows in the app's fill on iPhone and iPad; the Mac keeps System Settings' own.
     /// `glass`: rows on frosted glass, as on the main Settings page over its glow and pages drawn as cards (#4506).
     @ViewBuilder func settingsRows(glass: Bool = false) -> some View {
@@ -1097,6 +1116,8 @@ struct FormSettingsView: View {
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
     @AppStorage(MacHoldToQuit.key) private var holdsToQuit = false
     #endif
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1368,6 +1389,22 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.showVideoInfo)
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    Picker(selection: $infoHideAfter) {
+                        Text(L10n.text("Never")).tag(0.0)
+                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                    }
+                    .settingsAnchor(.playbackRow("infoHideAfter"))
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                Toggle(isOn: $showsNetworkSpeed) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("networkSpeed"))
                 // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
@@ -2486,6 +2523,11 @@ private extension FormSettingsView {
         }
         add(.playbackRow("videoInfo"), title: L10n.text("Show Video Info"), section: secPlayback,
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
+        add(.playbackRow("infoHideAfter"), title: L10n.text("Hide Video Info After"), section: secPlayback,
+            keywords: ["info", "hide", "timer", "视频信息", "隐藏", "自动"])
+        add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
+            subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."),
+            keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
@@ -2749,6 +2791,8 @@ struct PlaybackSettingsView: View {
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3095,7 +3139,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.button.favorite")
                 .settingsAnchor(.playbackRow("buttonFavorite"))
             }
-            SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
+            SettingsGroup(footer: SettingsNote.playbackInfo + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                     .settingsAnchor(.playbackRow("subtitleStyle"))
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
@@ -3107,6 +3151,24 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("videoInfo"))
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    Picker(selection: $infoHideAfter) {
+                        Text(L10n.text("Never")).tag(0.0)
+                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                    }
+                    .accessibilityIdentifier("settings.infoHideAfter")
+                    .settingsAnchor(.playbackRow("infoHideAfter"))
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                Toggle(isOn: $showsNetworkSpeed) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.networkSpeed")
+                .settingsAnchor(.playbackRow("networkSpeed"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4274,6 +4336,8 @@ struct TVSettingsView: View {
     @AppStorage(BilibiliCastController.key) private var receivesCasts = true
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -4343,6 +4407,8 @@ struct TVSettingsView: View {
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
                     .accessibilityIdentifier("settings.launchPage")
+                TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
+                    .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
@@ -4430,10 +4496,22 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
-            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
+            TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    TVSettingsAction(title: L10n.text("Hide Video Info After"),
+                                     value: infoHideAfter > 0 ? L10n.text("%g s", infoHideAfter) : L10n.text("Never")) {
+                        let all = [0.0] + PlaybackInfoHide.choices
+                        infoHideAfter = all[((all.firstIndex(of: infoHideAfter) ?? 0) + 1) % all.count]
+                    }
+                    .accessibilityIdentifier("settings.infoHideAfter")
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                TVSettingsToggle(title: L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
+                    .accessibilityIdentifier("settings.networkSpeed")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {
@@ -4663,13 +4741,103 @@ struct LaunchPageSettingsView: View {
     var body: some View {
         TVSettingsLayout { TVSettingsHero() } list: {
             TVSettingsSection {
-                let choices = AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }
+                let shown = store.sidebarLayout.shown(hiding: store.hiddenSections)
+                let choices = AppSection.launchChoices.filter(shown.contains)
                 ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
                     TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
                         .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
                 }
             }
         }
+    }
+}
+
+/// Apple TV's sidebar as the viewer arranged it in Settings › Sidebar (#5975, #5359, #1633): every section in their
+/// order, and the ones switched off. Stored as "order|hidden", each half a comma-separated list of `AppSection` raw
+/// values, as the phone's tab bar is stored as "bar|more". Settings is never switched off, so this page stays reachable.
+/// Sections the app hides by itself (Manga with no comic sources, say) stay hidden whatever is set here.
+struct TVSidebarLayout: Equatable {
+    static let storageKey = "tvSidebarSections"
+    static let standard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+    var order: [AppSection]
+    var hidden: Set<AppSection>
+
+    init(order: [AppSection] = standard, hidden: Set<AppSection> = []) {
+        self.order = order
+        self.hidden = hidden.subtracting([.settings])
+    }
+
+    init(stored: String) {
+        let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map { $0.split(separator: ",").map(String.init) }
+        // A section a newer version adds goes after the one before it in the standard order, as Watch Now's rows do.
+        let order = RowOrder.arrange(halves.first ?? [], defaults: Self.standard.map(\.rawValue)).compactMap(AppSection.init(rawValue:))
+        let hidden = (halves.count > 1 ? halves[1] : []).compactMap(AppSection.init(rawValue:)).filter(Self.standard.contains)
+        self.init(order: order, hidden: Set(hidden))
+    }
+
+    var stored: String {
+        order.map(\.rawValue).joined(separator: ",") + "|" + order.filter(hidden.contains).map(\.rawValue).joined(separator: ",")
+    }
+
+    /// The sidebar's sections, without those switched off here and those the app hides (`automatic`).
+    func shown(hiding automatic: [AppSection]) -> [AppSection] {
+        order.filter { !hidden.contains($0) && !automatic.contains($0) }
+    }
+
+    /// `section` one place up (-1) or down (1) among `listed`, the sections the editor shows.
+    func moving(_ section: AppSection, by step: Int, among listed: [AppSection]) -> TVSidebarLayout {
+        let moved = RowOrder.step(listed.map(\.rawValue), section.rawValue, by: step)
+        // The sections the editor doesn't list keep their places next to the ones they follow.
+        let order = RowOrder.arrange(moved, defaults: self.order.map(\.rawValue)).compactMap(AppSection.init(rawValue:))
+        return TVSidebarLayout(order: order, hidden: hidden)
+    }
+
+    func showing(_ section: AppSection, _ shown: Bool) -> TVSidebarLayout {
+        var hidden = hidden
+        if shown { hidden.remove(section) } else { hidden.insert(section) }
+        return TVSidebarLayout(order: order, hidden: hidden)
+    }
+}
+
+/// Settings › Sidebar on Apple TV (#5975, #5359, #1633): each section with On / Off, in the sidebar's order. Press and
+/// hold a section to move it, as Discover's Edit Layout does on Apple TV; no dialog, which hangs on pushed tvOS pages.
+struct TVSidebarSettingsView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let layout = store.sidebarLayout
+        let listed = layout.order.filter { !store.hiddenSections.contains($0) }
+        TVSettingsSubpage(symbol: "sidebar.left", title: L10n.text("Sidebar")) {
+            TVSettingsSection(footer: L10n.text("Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.")) {
+                ForEach(listed) { section in
+                    row(section, layout: layout, listed: listed)
+                }
+            }
+            TVSettingsSection {
+                TVSettingsAction(title: L10n.text("Reset")) { store.sidebarLayout = TVSidebarLayout() }
+                    .disabled(layout == TVSidebarLayout())
+                    .accessibilityIdentifier("settings.sidebar.reset")
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ section: AppSection, layout: TVSidebarLayout, listed: [AppSection]) -> some View {
+        let index = listed.firstIndex(of: section) ?? 0
+        Group {
+            if section == .settings {
+                // Always on: a row all the same, so it can be moved.
+                TVSettingsAction(title: section.title, value: L10n.text("On")) {}
+            } else {
+                TVSettingsToggle(title: section.title, isOn: Binding(get: { !layout.hidden.contains(section) },
+                                                                     set: { store.sidebarLayout = store.sidebarLayout.showing(section, $0) }))
+            }
+        }
+        .contextMenu {
+            Button { store.sidebarLayout = layout.moving(section, by: -1, among: listed) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                .disabled(index == 0)
+            Button { store.sidebarLayout = layout.moving(section, by: 1, among: listed) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                .disabled(index == listed.count - 1)
+        }
+        .accessibilityIdentifier("settings.sidebar." + section.rawValue)
     }
 }
 

@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "歌曲快取大小：%@";
 "Clear Song Cache" = "清除歌曲快取";
 "Sort by Quality" = "依畫質排序";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "選擇側邊欄顯示哪些欄目。按住欄目可以移動它。設定始終保留。";
 "Translate" = "翻譯";
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";
@@ -4355,6 +4356,12 @@
 "Quit %@" = "結束%@";
 "Hold ⌘Q to Quit" = "按住 ⌘Q 結束";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "輕按 ⌘Q 只會提示按住，按住片刻才會結束。在選單列選擇「結束」會立即結束。";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "顯示網速";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "在播放器一角用一小行顯示下載速度和影片位元率。";
+"Hide Video Info After" = "影片資訊自動隱藏";
+
 "Merge Channels Across Playlists" = "跨播放列表合併頻道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "開啟「跨播放列表合併頻道」後，頻道會帶上你其他播放列表裡同名頻道的線路，一條線路播不了時自動換下一條。";
 "Check Lines" = "檢測線路";

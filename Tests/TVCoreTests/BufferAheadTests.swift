@@ -124,4 +124,12 @@ struct BufferAheadTests {
         defaults.set(5, forKey: StreamPrecache.minutesKey)
         #expect(StreamPrecache.minutes(defaults) == 5)
     }
+
+    /// The network speed line (#2261): the info panel's wording, nothing before anything is measured.
+    @Test func theSpeedLineSaysBitrateAndDownload() {
+        #expect(NetworkSpeedReadout.text(bitrate: nil, download: nil, language: "en") == nil)
+        let line = NetworkSpeedReadout.text(bitrate: 4_200_000, download: 1_300_000, language: "en")
+        #expect(line?.hasPrefix("Bitrate ") == true)
+        #expect(line?.contains("Download ") == true)
+    }
 }

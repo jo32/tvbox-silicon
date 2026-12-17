@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "노래 캐시 크기: %@";
 "Clear Song Cache" = "노래 캐시 지우기";
 "Sort by Quality" = "화질순 정렬";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "사이드바에 표시할 섹션을 선택합니다. 섹션을 길게 눌러 이동할 수 있습니다. 설정은 항상 표시됩니다.";
 "Translate" = "번역";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
@@ -4355,6 +4356,12 @@
 "Quit %@" = "%@ 종료";
 "Hold ⌘Q to Quit" = "⌘Q를 길게 눌러 종료";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "⌘Q를 짧게 누르면 길게 누르라는 안내만 나오고, 잠시 길게 누르면 종료됩니다. 메뉴 막대의 종료는 바로 종료됩니다.";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "네트워크 속도 표시";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "플레이어 모서리에 다운로드 속도와 비디오의 비트레이트를 작은 한 줄로 표시합니다.";
+"Hide Video Info After" = "비디오 정보 자동 숨김";
+
 "Merge Channels Across Playlists" = "재생목록 간 채널 합치기";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
 "Check Lines" = "라인 확인";

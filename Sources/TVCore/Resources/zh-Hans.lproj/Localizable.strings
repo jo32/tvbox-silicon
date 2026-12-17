@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "歌曲缓存大小：%@";
 "Clear Song Cache" = "清除歌曲缓存";
 "Sort by Quality" = "按画质排序";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "选择侧边栏显示哪些栏目。按住栏目可以移动它。设置始终保留。";
 "Translate" = "翻译";
 "Show Original" = "显示原文";
 "Add Details" = "补充说明";
@@ -4355,6 +4356,12 @@
 "Quit %@" = "退出%@";
 "Hold ⌘Q to Quit" = "按住 ⌘Q 退出";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "轻按 ⌘Q 只会提示按住，按住片刻才会退出。在菜单栏选择“退出”会立即退出。";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "显示网速";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "在播放器一角用一小行显示下载速度和视频码率。";
+"Hide Video Info After" = "视频信息自动隐藏";
+
 "Merge Channels Across Playlists" = "跨播放列表合并频道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "开启“跨播放列表合并频道”后，频道会带上你其他播放列表里同名频道的线路，一条线路播不了时自动换下一条。";
 "Check Lines" = "检测线路";

@@ -295,6 +295,14 @@ import TVCore
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
+        list.append(numbers("video_info_hide_after", PlaybackInfoHide.key, "Hide Video Info After", page: playback, standard: 0,
+                            choices: { [0] + PlaybackInfoHide.choices },
+                            label: { $0 == 0 ? L10n.text("Never") : L10n.text("%g s", $0) },
+                            anchor: AppTools.platform == "macOS" ? "playback.infoHideAfter" : "playback",
+                            keywords: ["info", "hide", "timer", "信息", "隐藏"]))
+        list.append(flag("show_network_speed", NetworkSpeedReadout.key, "Show Network Speed", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.networkSpeed" : "playback",
+                         keywords: ["network", "speed", "bitrate", "download", "网速", "码率"]))
         list.append(numbers("buffer_ahead_minutes", BufferAhead.key, "Buffer Ahead", page: playback, standard: 0,
                             choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
                             anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",

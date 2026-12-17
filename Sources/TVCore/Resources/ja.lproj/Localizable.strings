@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "曲のキャッシュサイズ：%@";
 "Clear Song Cache" = "曲のキャッシュを消去";
 "Sort by Quality" = "画質順に並べる";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
@@ -4355,6 +4356,12 @@
 "Quit %@" = "%@を終了";
 "Hold ⌘Q to Quit" = "⌘Q を長押しして終了";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "⌘Q を軽く押すと長押しするよう表示され、しばらく押し続けると終了します。メニューバーの「終了」ではすぐに終了します。";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "ネットワーク速度を表示";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "プレーヤーの隅に、ダウンロード速度とビデオのビットレートを小さな1行で表示します。";
+"Hide Video Info After" = "ビデオ情報を隠すまで";
+
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";

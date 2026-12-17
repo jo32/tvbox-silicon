@@ -4343,6 +4343,7 @@
 "Song Cache Size: %@" = "Song Cache Size: %@";
 "Clear Song Cache" = "Clear Song Cache";
 "Sort by Quality" = "Sort by Quality";
+"Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
@@ -4355,6 +4356,12 @@
 "Quit %@" = "Quit %@";
 "Hold ⌘Q to Quit" = "Hold ⌘Q to Quit";
 "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once." = "A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once.";
+
+/* Show Network Speed, Hide Video Info After (#2261, #3035) */
+"Show Network Speed" = "Show Network Speed";
+"Shows the download speed and the video's bitrate on one small line in a corner of the player." = "Shows the download speed and the video's bitrate on one small line in a corner of the player.";
+"Hide Video Info After" = "Hide Video Info After";
+
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";
