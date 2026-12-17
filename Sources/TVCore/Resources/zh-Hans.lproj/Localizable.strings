@@ -4376,3 +4376,23 @@
 "Resource Library" = "资源库";
 "Backup Drive" = "备份盘";
 "%@ hasn't made a copy of this video that plays here yet. Try again later." = "%@还没有生成这个视频可播放的转码版本，请稍后再试。";
+
+// Copy from iPhone or iPad: a backup sent over the local network.
+"Send Your Setup" = "发送你的设置";
+"Sent. Choose Merge or Replace on the screen to finish." = "已发送。请在屏幕上选择“合并”或“替换”来完成。";
+"Send from Yingxia" = "用映匣发送";
+"Open this page on an iPhone, iPad or Mac that has Yingxia, then tap the button. It sends its subscriptions, favorites, Continue Watching, sources and settings; accounts, passwords and cookies stay on it." = "在装有映匣的 iPhone、iPad 或 Mac 上打开此页面，然后轻点按钮。它会发送订阅、收藏、继续观看、点播源和设置；账号、密码和 Cookie 不会发送。";
+"Nothing changes on the screen until you choose Merge or Replace there." = "在屏幕上选择“合并”或“替换”之前，那里不会有任何改变。";
+"Scan with the Camera on an iPhone or iPad that has Yingxia, then tap Send. Nothing changes until you choose Merge or Replace." = "用装有映匣的 iPhone 或 iPad 的相机扫码，然后轻点“发送”。在你选择“合并”或“替换”之前不会有任何改变。";
+"Copy from iPhone or iPad" = "从 iPhone 或 iPad 复制";
+"Another Device" = "其他设备";
+"Scan a code with an iPhone or iPad that has Yingxia to copy its setup here." = "用装有映匣的 iPhone 或 iPad 扫码，把它的设置复制到这里。";
+"Send Your Setup?" = "发送你的设置？";
+"Sent. Choose Merge or Replace on the other device to finish." = "已发送。请在另一台设备上选择“合并”或“替换”来完成。";
+"Send to Another Device" = "发送到其他设备";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network)." = "无法连接另一台设备：%@ 请确认两台设备在同一个 Wi-Fi 网络中，并且映匣可以使用本地网络（设置 › 隐私与安全性 › 本地网络）。";
+"Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network." = "无法连接另一台设备：%@ 请确认两台设备在同一个 Wi-Fi 网络中。";
+"The other device already has a setup to restore. Open Copy from iPhone or iPad there again to send another." = "另一台设备已经收到一份设置。要再发送，请在那里重新打开“从 iPhone 或 iPad 复制”。";
+"That code has stopped working. Scan the code on the other device again." = "这个二维码已失效。请重新扫描另一台设备上的二维码。";
+"This setup is too large to send this way. Use a backup file or WebDAV instead." = "设置太大，无法这样发送。请改用备份文件或 WebDAV。";
+"The other device turned it down (HTTP %lld)." = "另一台设备拒绝了（HTTP %lld）。";

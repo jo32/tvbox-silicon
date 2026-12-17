@@ -3033,6 +3033,10 @@ struct TVAddSourcePage: View {
             TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
                 TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }
             }
+            // A new Apple TV takes the whole setup from Yingxia on an iPhone or iPad instead.
+            TVSettingsSection(footer: L10n.text("Scan a code with an iPhone or iPad that has Yingxia to copy its setup here.")) {
+                TVSettingsLink(title: L10n.text("Copy from iPhone or iPad")) { BackupReceiveView() }
+            }
             TVSettingsSection(title: L10n.text("Address"), footer: store.importError ?? L10n.text("Type with the remote, or with your iPhone's keyboard when it offers to help.")) {
                 TVSettingsField(title: L10n.text("Subscription URL (TVBox JSON, M3U or TXT)"), text: $store.subscriptionAddress)
                 TVSettingsField(title: L10n.text("Name (optional)"), text: $store.subscriptionName)

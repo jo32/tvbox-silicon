@@ -27,8 +27,17 @@ public enum LANDrop {
         case failed(String)
     }
 
+    /// What the page is for: pasting one subscription address, or taking a whole backup from Yingxia on another device
+    /// (Copy from iPhone or iPad).
+    public enum Purpose: Sendable, Equatable {
+        case subscription, backup
+    }
+
     /// A request body larger than this is refused unread: a form with three addresses is a few kilobytes.
     public static let bodyLimit = 64 * 1024
+    /// A backup sent to `/<code>/backup` may be this large; no other path takes more than `bodyLimit`, so a wrong code
+    /// never gets a large body read.
+    public static let backupLimit = 32 * 1024 * 1024
     static let headerLimit = 16 * 1024
     /// One field's text is cut here.
     static let fieldLimit = 8 * 1024
@@ -58,9 +67,9 @@ public enum LANDrop {
         case rejected(Int)
     }
 
-    /// The request in the bytes read so far. A body is taken only with a Content-Length within `bodyLimit`; one that
-    /// says it is larger is refused before it is read.
-    public static func parse(_ data: Data) -> Parsed {
+    /// The request in the bytes read so far. A body is taken only with a Content-Length within `bodyLimit`, or what
+    /// `limit` allows for the request's path; one that says it is larger is refused before it is read.
+    public static func parse(_ data: Data, limit: (Substring) -> Int = { _ in bodyLimit }) -> Parsed {
         guard let end = data.range(of: Data("\r\n\r\n".utf8)) else {
             return data.count > headerLimit ? .rejected(431) : .incomplete
         }
@@ -79,7 +88,9 @@ public enum LANDrop {
         var length = 0
         if let text = headers["content-length"] {
             guard let value = Int(text), value >= 0 else { return .rejected(400) }
-            guard value <= bodyLimit else { return .rejected(413) }
+            guard value <= limit(fields[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]) else {
+                return .rejected(413)
+            }
             length = value
         }
         let start = end.upperBound
@@ -175,18 +186,20 @@ public enum LANDrop {
     }
 
     static func reason(_ status: Int) -> String {
-        [200: "OK", 303: "See Other", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
+        [200: "OK", 303: "See Other", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
          411: "Length Required", 413: "Content Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large"][status] ?? "Error"
     }
 
     /// What a request asks of the device.
     public enum Event: Sendable, Equatable {
         case submitted(Submission)
+        /// A backup sent from Yingxia on another device, to restore once the viewer chooses how.
+        case backup(BackupDocument)
         case wrongCode
     }
 
     /// The answer to a request, for a server with `code` whose last send stands at `status`.
-    public static func respond(to request: Request, code: String, status: Status) -> (Response, Event?) {
+    public static func respond(to request: Request, code: String, status: Status, purpose: Purpose = .subscription) -> (Response, Event?) {
         let language = language(request.headers["accept-language"])
         guard ["GET", "HEAD", "POST"].contains(request.method) else { return (.plain(405), nil) }
         let parts = request.path.split(separator: "/", omittingEmptySubsequences: true)
@@ -201,6 +214,7 @@ public enum LANDrop {
             let guess = parts[0].allSatisfy(\.isNumber)
             return (.html(404, Page.code(wrong: guess, language: language)), guess ? .wrongCode : nil)
         }
+        if purpose == .backup { return respondBackup(to: request, parts: parts, code: code, status: status, language: language) }
         switch (parts.count, request.method) {
         case (1, "POST"):
             let type = request.headers["content-type"]?.lowercased() ?? ""
@@ -214,6 +228,23 @@ public enum LANDrop {
         case (2, _) where parts[1] == "status" && request.method != "POST":
             if status == .idle { return (.redirect("/" + code), nil) }
             return (.html(200, Page.status(code: code, status: status, language: language)), nil)
+        default: return (.plain(404), nil)
+        }
+    }
+
+    /// Copy from iPhone or iPad: the page has a button that opens Yingxia, which posts its backup as JSON to
+    /// `/<code>/backup` (the QR code opens Yingxia directly). One backup is taken; the screen then asks Merge or Replace.
+    static func respondBackup(to request: Request, parts: [Substring], code: String, status: Status, language: String) -> (Response, Event?) {
+        switch (parts.count, request.method) {
+        case (1, "GET"), (1, "HEAD"):
+            let link = request.headers["host"].flatMap { BackupTransferLink(host: $0, code: code) }
+            return (.html(200, Page.backup(link: link, sent: status != .idle, language: language)), nil)
+        case (2, "POST") where parts[1] == "backup":
+            guard status == .idle else { return (.plain(409), nil) }
+            let type = request.headers["content-type"]?.lowercased() ?? ""
+            guard type.hasPrefix("application/json") else { return (.plain(415), nil) }
+            guard let document = try? BackupDocument.decode(request.body) else { return (.plain(400), nil) }
+            return (.plain(200), .backup(document))
         default: return (.plain(404), nil)
         }
     }
@@ -298,8 +329,24 @@ public enum LANDrop {
             }
         }
 
-        static func document(language: String, refresh: Bool, _ content: String) -> String {
-            let title = escape(L10n.text("Add to Yingxia", language: language))
+        static func backup(link: BackupTransferLink?, sent: Bool, language l: String) -> String {
+            let title = L10n.text("Send Your Setup", language: l)
+            if sent {
+                return document(language: l, refresh: false, title: title,
+                                "<p class=\"done\">\(escape(L10n.text("Sent. Choose Merge or Replace on the screen to finish.", language: l)))</p>")
+            }
+            let button = link.map {
+                "<p><a class=\"button\" href=\"\(escape($0.url.absoluteString))\">\(escape(L10n.text("Send from Yingxia", language: l)))</a></p>"
+            } ?? ""
+            return document(language: l, refresh: false, title: title, """
+            <p>\(escape(L10n.text("Open this page on an iPhone, iPad or Mac that has Yingxia, then tap the button. It sends its subscriptions, favorites, Continue Watching, sources and settings; accounts, passwords and cookies stay on it.", language: l)))</p>
+            \(button)
+            <p>\(escape(L10n.text("Nothing changes on the screen until you choose Merge or Replace there.", language: l)))</p>
+            """)
+        }
+
+        static func document(language: String, refresh: Bool, title: String? = nil, _ content: String) -> String {
+            let title = escape(title ?? L10n.text("Add to Yingxia", language: language))
             let lang = escape(language)
             return """
             <!doctype html>
@@ -335,8 +382,10 @@ public final class LANDropServer: @unchecked Sendable {
 
     public let code: String
     public let lifetime: TimeInterval
+    public let purpose: LANDrop.Purpose
     private let queue = DispatchQueue(label: "tvbox.lan-drop")
     private let onSubmit: @Sendable (LANDrop.Submission) -> Void
+    private let onBackup: (@Sendable (BackupDocument) -> Void)?
     private let onStop: @Sendable (Stop) -> Void
     private var listener: NWListener?
     private var status = LANDrop.Status.idle
@@ -347,6 +396,15 @@ public final class LANDropServer: @unchecked Sendable {
     public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
                 onSubmit: @escaping @Sendable (LANDrop.Submission) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
         self.code = code; self.lifetime = lifetime; self.onSubmit = onSubmit; self.onStop = onStop
+        purpose = .subscription; onBackup = nil
+    }
+
+    /// A server that takes one backup from Yingxia on another device (Copy from iPhone or iPad); `onBackup` is called on
+    /// the server's own queue.
+    public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
+                onBackup: @escaping @Sendable (BackupDocument) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
+        self.code = code; self.lifetime = lifetime; self.onBackup = onBackup; self.onStop = onStop
+        purpose = .backup; onSubmit = { _ in }
     }
 
     /// Starts listening and returns the port.
@@ -398,19 +456,26 @@ public final class LANDropServer: @unchecked Sendable {
             connection.cancel(); return
         }
         connection.start(queue: queue)
-        // A connection that never finishes its request is dropped.
-        queue.asyncAfter(deadline: .now() + 15) { connection.cancel() }
-        receive(connection, buffer: Data())
+        // A connection that never finishes its request is dropped; a backup of several megabytes gets longer.
+        queue.asyncAfter(deadline: .now() + (purpose == .backup ? 120 : 15)) { connection.cancel() }
+        receive(connection, buffer: Buffer())
     }
 
-    private func receive(_ connection: NWConnection, buffer: Data) {
+    /// The bytes of one request so far, appended in place: copying a growing backup on every read would take seconds.
+    private final class Buffer: @unchecked Sendable { var data = Data() }
+
+    /// The largest body a path may send: only a backup's upload is larger than a form.
+    private func limit(_ path: Substring) -> Int {
+        purpose == .backup && path == "/\(code)/backup" ? LANDrop.backupLimit : LANDrop.bodyLimit
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Buffer) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, complete, error in
             guard let self else { connection.cancel(); return }
-            var bytes = buffer
-            if let data { bytes.append(data) }
-            switch LANDrop.parse(bytes) {
+            if let data { buffer.data.append(data) }
+            switch LANDrop.parse(buffer.data, limit: self.limit) {
             case .incomplete:
-                if error != nil || complete { connection.cancel() } else { self.receive(connection, buffer: bytes) }
+                if error != nil || complete { connection.cancel() } else { self.receive(connection, buffer: buffer) }
             case .rejected(let status): self.send(LANDrop.Response.plain(status), on: connection, head: false)
             case .request(let request): self.handle(request, on: connection)
             }
@@ -419,13 +484,17 @@ public final class LANDropServer: @unchecked Sendable {
 
     private func handle(_ request: LANDrop.Request, on connection: NWConnection) {
         guard !stopped else { connection.cancel(); return }
-        let (response, event) = LANDrop.respond(to: request, code: code, status: status)
+        let (response, event) = LANDrop.respond(to: request, code: code, status: status, purpose: purpose)
         var tooMany = false
         switch event {
         case .submitted(let submission):
             status = .waiting
             Diagnostics.shared.record(.info, "lan-drop", "received an address bytes=\(submission.address.utf8.count)")
             onSubmit(submission)
+        case .backup(let document):
+            status = .waiting
+            Diagnostics.shared.record(.info, "lan-drop", "received a backup bytes=\(request.body.count) version=\(document.version)")
+            onBackup?(document)
         case .wrongCode:
             wrongCodes += 1
             tooMany = wrongCodes >= LANDrop.wrongCodeLimit
@@ -438,5 +507,60 @@ public final class LANDropServer: @unchecked Sendable {
     private func send(_ response: LANDrop.Response, on connection: NWConnection, head: Bool) {
         connection.send(content: response.data(head: head), contentContext: .finalMessage, isComplete: true,
                         completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+/// Copy from iPhone or iPad: the link the receiving screen shows as its QR code,
+/// `yingxia://transfer?to=http://192.168.1.5:51234/123456`. Yingxia on the phone opens it and, once the viewer taps
+/// Send, posts its backup to that page. Only a page on this network (an IP address, not a name) with a six-digit code is
+/// taken, so a link on a web page can't send someone's backup anywhere else.
+public struct BackupTransferLink: Sendable, Equatable, Identifiable {
+    public static let action = "transfer"
+    /// The receiving page: `http://<local address>:<port>/<code>`.
+    public let page: URL
+    public var id: String { page.absoluteString }
+
+    public init?(_ url: URL) {
+        guard url.scheme?.lowercased() == SubscriptionImportLink.scheme, url.host()?.lowercased() == Self.action,
+              let to = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "to" })?.value,
+              let page = URL(string: to) else { return nil }
+        self.init(page: page)
+    }
+
+    public init?(page: URL) {
+        guard page.scheme == "http", page.user == nil, page.password == nil, page.query == nil, page.fragment == nil,
+              let host = page.host(percentEncoded: false), Self.isLocal(host),
+              let port = page.port, (1...65535).contains(port) else { return nil }
+        let parts = page.path(percentEncoded: true).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].isEmpty, parts[1].count == 6, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        self.page = page
+    }
+
+    /// The page on the device at `host` (an address, with the port), as the screen or a request's Host header gives it.
+    public init?(host: String, code: String) {
+        guard let page = URL(string: "http://\(host)/\(code)") else { return nil }
+        self.init(page: page)
+    }
+
+    /// The link a QR code holds.
+    public var url: URL {
+        var components = URLComponents()
+        components.scheme = SubscriptionImportLink.scheme
+        components.host = Self.action
+        components.queryItems = [URLQueryItem(name: "to", value: page.absoluteString)]
+        return components.url!
+    }
+
+    /// Where the backup is posted.
+    public var upload: URL { page.appending(path: "backup") }
+
+    /// The receiving device's address, as the sending one shows it.
+    public var host: String { page.host(percentEncoded: false) ?? "" }
+
+    static func isLocal(_ host: String) -> Bool {
+        let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if let address = IPv4Address(bare), bare.split(separator: ".").count == 4 { return LANDrop.isLocal(address) }
+        if let address = IPv6Address(bare) { return LANDrop.isLocalPeer(.hostPort(host: .ipv6(address), port: 80)) }
+        return false
     }
 }
