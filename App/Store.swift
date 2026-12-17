@@ -14,7 +14,8 @@ import TVCore
     let music = MusicPlaybackSession()
     /// The Music page's charts, playlists and new albums; fetched when that page first shows.
     /// The music extensions' library groups come after the catalogs' shelves.
-    let musicBrowse = MusicBrowseModel(sources: MusicBrowseModel.defaultSources() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
+    /// The Music page's shelves, one source's at a time (`MusicHomeSource`).
+    let musicHomes = MusicHomes()
     let recommendationModel = RecommendationModel()
     /// The profile whose library is open (#1456). Everything below that is a `private(set) var` is that profile's, and
     /// `openProfile(_:)` replaces it with another's.
@@ -36,6 +37,8 @@ import TVCore
     private(set) var sourceOrder: SourceOrder
     /// The viewer's own source groups (#3670).
     private(set) var sourceFolders: SourceFolders
+    /// The viewer's names and notes for sources (#7202), shown in the merged subscription.
+    private(set) var sourceAliases: SourceAliases
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
     let sourceCheck = SourceCheck()
     /// Keeps the viewer's library the same on their other devices; nil for tests and QA's isolated data. Only the main
@@ -419,6 +422,7 @@ import TVCore
         #endif
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
+        sourceAliases = SourceAliases(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         favorites = profileFavorites
@@ -478,6 +482,7 @@ import TVCore
         setUpListening()
         // A liked song keeps the cover and catalogs found for it while it played (#3865).
         music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
+        watchSourceAliases()
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection
@@ -554,6 +559,7 @@ import TVCore
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
+        sourceAliases = SourceAliases(defaults: library.playback)
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -571,6 +577,7 @@ import TVCore
         loadSubscriptions(resetting: true)
         launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
         section = openingSection
+        watchSourceAliases()
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
         Diagnostics.shared.record(.info, "profile", "opened \(profile.isMain ? "main" : "other") profile")
@@ -692,8 +699,8 @@ import TVCore
         let before = MusicSpiders.shared.all.map(\.id)
         MusicSpiders.shared.set(list)
         // Only once the Music page has shown its shelves: at launch they load when the page first opens.
-        guard list.map(\.id) != before, !musicBrowse.sections.isEmpty else { return }
-        Task { await musicBrowse.reload(.spider) }
+        guard list.map(\.id) != before else { return }
+        musicHomes.sourcesChanged(.spider)
     }
 
     /// Marks a source music or video, or leaves it to its name. Marked music, a stream of it that once had a picture no
@@ -817,7 +824,9 @@ import TVCore
     /// adds every subscription it lists, switched off, for the viewer to choose from.
     /// `address` is one typed in Settings, or one a link or a file handed over; `name` labels it the way a
     /// typed name does, and stays empty for a file.
-    func importSubscription(address: String? = nil, name: String? = nil) async {
+    /// `group`: a group of the viewer's own (`SourceFolders`) that every source a subscription brings goes into, as if
+    /// each were moved there from its menu. Chosen in Add a Source; ignored for what is not a subscription of sources.
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -841,6 +850,7 @@ import TVCore
                     if !title.isEmpty { subscriptions[index].name = title }
                 } else { subscriptions.append(entry) }
                 keep(value, for: entry)
+                if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
                 if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
                 notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
             case .directory(let entries):
@@ -905,9 +915,9 @@ import TVCore
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
-    func importSubscriptionFiles(_ result: Result<[URL], Error>) async {
+    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil) async {
         switch result {
-        case .success(let files): await importSubscriptionFiles(files)
+        case .success(let files): await importSubscriptionFiles(files, group: group)
         case .failure(let error as CocoaError) where error.code == .userCancelled: break
         case .failure(let error):
             Diagnostics.shared.failure("subscription", "file picker", error)
@@ -921,7 +931,7 @@ import TVCore
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
-    func importSubscriptionFiles(_ files: [URL]) async {
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil) async {
         guard !files.isEmpty else { return }
         var copied: [URL] = []
         for file in files {
@@ -943,7 +953,7 @@ import TVCore
         var added = 0
         for imported in targets {
             let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-            await importSubscription(address: address)
+            await importSubscription(address: address, group: group)
             if let error = importError {
                 failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
             } else {
@@ -1005,6 +1015,22 @@ import TVCore
         subscriptions[index].enabled = enabled
         saveSubscriptionList()
         if enabled, documents[entry.address] == nil { await restoreSubscription() } else { rebuildSubscription() }
+    }
+    /// Turns several subscriptions on or off with one save and one merge (#6827): a merge per subscription, as turning
+    /// them one by one does, took a while for a list of hundreds.
+    func setSubscriptions(_ addresses: Set<String>, enabled: Bool) async {
+        var changed = false
+        for index in subscriptions.indices where addresses.contains(subscriptions[index].address) && subscriptions[index].enabled != enabled {
+            subscriptions[index].enabled = enabled
+            changed = true
+        }
+        guard changed else { return }
+        saveSubscriptionList()
+        if enabled, subscriptions.contains(where: { addresses.contains($0.address) && documents[$0.address] == nil }) {
+            await restoreSubscription()
+        } else {
+            rebuildSubscription()
+        }
     }
     /// Sets the viewer's own note on a subscription (#6275); empty clears it.
     func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
@@ -1075,6 +1101,7 @@ import TVCore
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
+        sourceAliases.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
@@ -1243,6 +1270,7 @@ import TVCore
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
         let favorites = favorites, history = playbackHistory, pinned = pinnedSources, tabs = pinnedTabs, layout = tabLayout, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
+        let aliases = sourceAliases
         let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
         let titles = followedTitles
@@ -1277,6 +1305,9 @@ import TVCore
         // Only "on" is an item: a new device's default (off) is no change, so it can't switch the order off everywhere.
         sync.register("sourceOrderOn", current: { order.enabled ? ["on": true] : [:] }, apply: { if order.enabled == $0.isEmpty { order.enabled = !$0.isEmpty } })
         sync.register("sourceFolders", current: { folders.syncValues }, apply: { folders.adopt($0.map(\.value)) })
+        // The viewer's names and notes for sources (#7202).
+        sync.register("sourceAliases", current: { aliases.syncValues },
+                      apply: { aliases.adopt(Dictionary($0.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })) })
         // AList, WebDAV and Emby servers, by address only: passwords stay in the local file (#2884).
         sync.register("alistServers", current: { AListServers.syncValues }, apply: { AListServers.adopt($0) })
         // The listener's playlists, liked albums and playlists, and liked artists (#1982, #4851, #5389). Liked songs are
@@ -1304,6 +1335,7 @@ import TVCore
         searched.onChange = { sync.changed("searchSources") }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
         folders.onChange = { sync.changed("sourceFolders") }
+        aliases.onChange = { sync.changed("sourceAliases") }
         if alistServersObserver == nil {
             alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }
@@ -1385,6 +1417,7 @@ import TVCore
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
         VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
+        DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, "content.appScript": .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
@@ -1487,7 +1520,7 @@ import TVCore
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
                       search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
-                      watchNow: watchNowLayout, folders: sourceFolders, pinnedTabs: pinnedTabs, tabLayout: tabLayout)
+                      watchNow: watchNowLayout, folders: sourceFolders, aliases: sourceAliases, pinnedTabs: pinnedTabs, tabLayout: tabLayout)
     }
 
     /// Another profile's library, from what it saved.
@@ -1630,7 +1663,8 @@ import TVCore
         let enabled = subscriptions.filter(\.enabled).compactMap { documents[$0.address] }
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
-        subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins()
+        // Sources under the viewer's own names (#7202), so every place that names one says it.
+        subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins().withAliases(sourceAliases)
         HostRedirects.shared.update(subscription?.hostRedirects ?? [])
         EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
@@ -1655,6 +1689,10 @@ import TVCore
             if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
         }
+    }
+    /// A source renamed here or on another device shows under its new name at once.
+    private func watchSourceAliases() {
+        sourceAliases.onUpdate = { [weak self] in self?.rebuildSubscription(resetting: false) }
     }
     private func refreshCloudFilesSources() {
         guard let subscription, subscription.sites.filter(\.isCloudFiles) != CloudFilesSource.sites() else { return }

@@ -37,6 +37,7 @@ struct CloudDriveView: View {
                     }
                 }
             }
+            DriveTVSignInGroup(accounts: accounts)
             DriveAccessGroup()
             if store.extrasUnlocked {
             SettingsGroup(title: L10n.text("Advanced"),
@@ -364,6 +365,7 @@ struct CloudDriveView: View {
                     }
                 }
             }
+            DriveTVSignInGroup(accounts: accounts)
             DriveAccessGroup()
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
         }
@@ -627,5 +629,110 @@ struct CloudCodeSignIn: View {
             ContentUnavailableView(provider.name, systemImage: provider.symbol,
                                    description: Text(L10n.text("Signing in to %@ isn't available on this device yet.", provider.name)))
         }
+    }
+}
+
+/// Original quality for Quark and UC files (`QuarkTV`): free accounts get only a compressed copy of a large video through
+/// the web sign-in, and the drive's TV sign-in plays the file itself. The words and checks the accounts page, the sign-in
+/// code and the player share.
+enum DriveTVSignIn {
+    static func title(_ drive: CloudDriveQRLogin.Drive) -> String {
+        drive == .ucTV ? L10n.text("Original Quality (UC TV Sign-In)") : L10n.text("Original Quality (Quark TV Sign-In)")
+    }
+    static func drive(_ service: QuarkTV.Service) -> CloudDriveQRLogin.Drive { service == .quark ? .quarkTV : .ucTV }
+    /// The row's name under Original Quality.
+    static func row(_ service: QuarkTV.Service) -> String { service == .quark ? L10n.text("Quark TV Sign-In") : L10n.text("UC TV Sign-In") }
+    static let explanation = "Yingxia signs in as the drive's TV app, which plays original files for free accounts too."
+    static let footer = "Free Quark and UC accounts get only a compressed copy of large videos through the web sign-in: lower resolution, without HDR, extra sound tracks or subtitles. Sign in as the drive's TV app too, and Cloud Files plays the original file. That sign-in goes through the TV app's partner service."
+
+    /// The drives whose TV sign-in is offered: those with a web sign-in or a TV sign-in already.
+    static func shown(_ accounts: CloudDriveAccounts) -> [QuarkTV.Service] {
+        #if DEBUG
+        // `-qaShowDriveTV 1` lists both without a web sign-in, for checking the pages.
+        let every = UserDefaults.standard.bool(forKey: "qaShowDriveTV")
+        #else
+        let every = false
+        #endif
+        return QuarkTV.Service.allCases.filter { service in
+            every || QuarkTV.isSignedIn(service) || !(service == .quark ? accounts.quarkCookie : accounts.ucCookie).isEmpty
+        }
+    }
+
+    /// The TV sign-in that would play `channel`'s original: a Quark or UC file of Cloud Files, without one yet.
+    static func offered(for channel: Channel) -> CloudDriveQRLogin.Drive? {
+        guard let context = channel.historyContext, context.sourceKey == CloudFiles.sourceKey,
+              let service = QuarkTV.Service(rawValue: context.episodeFlag), !QuarkTV.isSignedIn(service) else { return nil }
+        return drive(service)
+    }
+}
+
+/// Settings › Cloud Drive Accounts › Original Quality: the TV sign-ins of Quark and UC, for a drive that has its web
+/// sign-in (or already a TV one). Kept apart from the plugins' accounts: only Cloud Files uses them.
+struct DriveTVSignInGroup: View {
+    let accounts: CloudDriveAccounts
+    @State private var signIn: CloudDriveQRLogin.Drive?
+    @State private var revision = 0
+    @State private var error: String?
+
+    var body: some View {
+        let _ = revision
+        let signedIn = Set(QuarkTV.Service.allCases.filter(QuarkTV.isSignedIn))
+        let shown = DriveTVSignIn.shown(accounts)
+        Group {
+            if !shown.isEmpty {
+                SettingsGroup(title: L10n.text("Original Quality"),
+                              footer: L10n.text(DriveTVSignIn.footer)) {
+                    ForEach(shown, id: \.self) { service in
+                        let on = signedIn.contains(service)
+                        SettingsRow(symbol: "4k.tv.fill", tint: .orange, title: DriveTVSignIn.row(service),
+                                    subtitle: L10n.text(on ? "Signed In" : "Not Signed In")) {
+                            if on {
+                                Button(L10n.text("Sign Out")) { signOut(service) }.settingsButton()
+                            } else {
+                                Button(L10n.text("Sign In")) { signIn = DriveTVSignIn.drive(service) }.settingsButton(prominent: true)
+                                    .accessibilityIdentifier("cloud.tvSignIn.\(service.rawValue)")
+                            }
+                        }
+                    }
+                    if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
+                }
+                .id("cloud.originalQuality") // `-qaScrollTo cloud.originalQuality`
+            }
+        }
+        .driveTVSignIn($signIn) { revision += 1 }
+    }
+
+    private func signOut(_ service: QuarkTV.Service) {
+        do { try QuarkTV.signOut(service); error = nil } catch { self.error = error.localizedDescription }
+        revision += 1
+    }
+}
+
+extension View {
+    /// Shows the code for a drive's TV sign-in (`DriveTVSignIn`): a sheet on iPhone, iPad and Mac, the whole screen on
+    /// Apple TV. `done` runs once it is saved.
+    func driveTVSignIn(_ drive: Binding<CloudDriveQRLogin.Drive?>, done: @escaping () -> Void) -> some View {
+        modifier(DriveTVSignInPresenter(drive: drive, done: done))
+    }
+}
+
+private struct DriveTVSignInPresenter: ViewModifier {
+    @Binding var drive: CloudDriveQRLogin.Drive?
+    let done: () -> Void
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.sheet(item: $drive) { drive in
+            NavigationStack {
+                CloudQRLoginView(drive: drive, signedIn: done)
+                    .navigationTitle(DriveTVSignIn.title(drive))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { self.drive = nil } } }
+            }
+        }
+        #elseif os(tvOS)
+        content.fullScreenCover(item: $drive) { drive in CloudQRLoginView(drive: drive, signedIn: done) }
+        #else
+        content.sheet(item: $drive) { drive in CloudQRLoginView(drive: drive, signedIn: done) }
+        #endif
     }
 }

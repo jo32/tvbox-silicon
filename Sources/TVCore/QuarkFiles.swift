@@ -2,7 +2,8 @@ import Foundation
 
 /// Quark and UC Drive through their web API, signed in with the account saved under Cloud Drive
 /// Accounts. Every API answer refreshes the `__puus` cookie, and the CDN refuses a download
-/// (HTTP 412) without the latest one, so the cookies live here, not only in the saved account.
+/// (HTTP 412) without the latest one, so the cookies live here, not only in the saved account. When the web API won't
+/// hand over an original (a free account and a large file), the drive's TV sign-in, if there is one, gets it (`QuarkTV`).
 actor QuarkFiles {
     enum Service { case quark, uc }
     static let quark = QuarkFiles(.quark)
@@ -15,9 +16,12 @@ actor QuarkFiles {
     /// The saved cookie the jar was built from; signing in again starts a new jar.
     private var signedIn = ""
     private var jar = CookieJar()
+    /// The drive signed in as its TV app, which hands free accounts the originals the web API won't.
+    private let tv: QuarkTV
 
-    init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
+    init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil) {
         self.service = service
+        self.tv = tv ?? QuarkTV.shared(service == .quark ? .quark : .uc)
         self.session = session ?? {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpShouldSetCookies = false
@@ -66,23 +70,49 @@ actor QuarkFiles {
     /// copy, which is smaller and lower in quality. That copy also stands in for a video the drive won't hand
     /// over as it is: free accounts may not download large files ("download file size limit"), but may play it.
     func stream(_ id: String, name: String) async throws -> URL {
+        var copy = CloudStreams.DriveCopy(drive: self.name, refused: false)
         if CloudFile.playsOriginal(name) {
             do {
                 let source = try await original(id, name: name)
                 return CloudStreams.register(source) { [self] in try? await original(id, name: name) }
             } catch TVError.unsupported(let reason) where CloudFile.kind(of: name) == .video {
                 Diagnostics.shared.record(.info, "files", "\(service) original refused, using the transcoded copy: \(reason)")
+                copy = CloudStreams.DriveCopy(drive: self.name, refusal: reason)
             }
         }
         guard CloudFile.kind(of: name) == .video else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
-        let copy = try await transcoded(id, name: name)
-        Diagnostics.shared.record(.info, "files", "\(service) transcoded copy \(copy.source.length) bytes playlist=\(copy.playlist)")
+        let transcode = try await transcoded(id, name: name)
+        Diagnostics.shared.record(.info, "files", "\(service) route=transcoded \(transcode.source.length) bytes playlist=\(transcode.playlist)")
         // Most transcoded copies are HLS (`format: m3u8`): a playlist of segments, not the bytes of one file.
-        if copy.playlist { return CloudStreams.markCopy(CloudStreams.registerPlaylist(copy.source.url, headers: copy.source.headers)) }
-        return CloudStreams.markCopy(CloudStreams.register(copy.source) { [self] in try? await transcoded(id, name: name).source })
+        if transcode.playlist { return CloudStreams.markCopy(CloudStreams.registerPlaylist(transcode.source.url, headers: transcode.source.headers), copy) }
+        return CloudStreams.markCopy(CloudStreams.register(transcode.source) { [self] in try? await transcoded(id, name: name).source }, copy)
     }
 
+    /// The file as it is stored: from the web API, else from the TV sign-in when the web API refuses it (code 23018,
+    /// "download file size limit", for a free account). The diagnostics say which served it, never the file or its link.
     func original(_ id: String, name: String) async throws -> CloudStreams.Source {
+        let refusal: Error
+        do {
+            let source = try await webOriginal(id, name: name)
+            Diagnostics.shared.record(.info, "files", "\(service) route=web-original")
+            return source
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            refusal = error
+        }
+        guard await tv.signedIn else { throw refusal }
+        do {
+            let source = try await tv.original(id, name: name)
+            Diagnostics.shared.record(.info, "files", "\(service) route=tv-original")
+            return source
+        } catch {
+            Diagnostics.shared.record(.warning, "files", "\(service) tv original failed: \(QuarkTV.describe(error))")
+            throw refusal
+        }
+    }
+
+    private func webOriginal(_ id: String, name: String) async throws -> CloudStreams.Source {
         let answer = try await call("/file/download?\(query)", body: ["fids": [id]])
         guard let item = (answer["data"] as? [[String: Any]])?.first, let address = item["download_url"] as? String,
               let url = URL(string: address), let size = (item["size"] as? NSNumber)?.intValue, size > 0 else {

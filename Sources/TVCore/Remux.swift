@@ -159,12 +159,20 @@ public enum Remux {
                           dolbyVision: plan.isDolbyVision || session.variant?.contains("dvh1.") == true)
     }
 
+    /// The source's Dolby Vision, whatever plays it: its profile, and for profile 7 whether its enhancement layer is full
+    /// (FEL) or minimal (MEL), as its first RPU says. Nil when the picture behind `url` has none, or the repackager
+    /// doesn't serve it. Read it before `handOff`, which forgets the file.
+    public static func dolbyVisionSource(_ url: URL) -> DolbyVisionSource? {
+        guard let track = session(url)?.plan.tracks.first, track.kind == .video, track.stream.dolbyVisionProfile > 0 else { return nil }
+        return DolbyVisionSource(profile: track.stream.dolbyVisionProfile, enhancement: track.stream.doviEnhancement)
+    }
+
     /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile
     /// (profile 7 as 8.1).
     public static func droppedDolbyVision(_ url: URL) -> Int? {
         guard let track = session(url)?.plan.tracks.first, track.kind == .video, [.drop, .profile81].contains(track.dolbyVision),
-              track.stream.doviProfile > 0 else { return nil }
-        return track.stream.doviProfile
+              track.stream.dolbyVisionProfile > 0 else { return nil }
+        return track.stream.dolbyVisionProfile
     }
 
     /// Set once AVPlayer refused an HDR stream although the device reported HDR playback (an Apple TV can):

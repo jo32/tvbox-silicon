@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.54",
+          "buildVersion": "93",
+          "date": "2026-12-17",
+          "localizedDescription": "• 「发现」打开即显示\n• 画中画与 AetherEngine 修复\n• 完整杜比视界（FEL）\n• 夸克和 UC 网盘原画播放\n• 自己命名的来源分组\n• 字幕与声音同步\n• 字幕语言与字幕样式\n• 全屏方向与自动播放\n• 音乐：音源与播放顺序\n• 播放器、直播与内存\n• 其他修复\n\n• Discover Opens Instantly\n• Picture in Picture and AetherEngine Fixes\n• Full Dolby Vision (FEL)\n• Original Quality from Quark and UC\n• Source Groups You Name\n• Subtitle & Sound Sync\n• Subtitle Languages and Style\n• Full Screen Orientation and Play Automatically\n• Music: Audio Source and Play Order\n• Player, Live TV and Memory\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.54/Yingxia-1.8.54-ios.ipa",
+          "size": 248719673,
+          "sha256": "00d95029abfc06137ffe5ce4ab86f1f425b6ae817eaeaedb556d50fba38dd9f8",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.53",
           "buildVersion": "92",
           "date": "2026-12-16",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.50/Yingxia-1.8.50-ios.ipa",
           "size": 234214482,
           "sha256": "3ba7072400ffdf8b234323d8b51fe66687874253d0240016beb70dc7d89bca0a",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.49",
-          "buildVersion": "88",
-          "date": "2026-12-13",
-          "localizedDescription": "• 映匣热评\n• RSS 订阅\n• 全局搜索更快\n• 加密脚本\n• 音乐播放器更简洁\n• YouTube 4K 等播放改进\n• 其他修复\n\n• Most Commented on Yingxia\n• RSS Feeds\n• Faster Global Search\n• Encrypt a Script\n• Tidier Music Player\n• YouTube in 4K, and More\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.49/Yingxia-1.8.49-ios.ipa",
-          "size": 217172139,
-          "sha256": "3738f467ee8cd95800be6143def8d5de91d84787563d4c52636ce65e600ee420",
           "minOSVersion": "17.0"
         }
       ],

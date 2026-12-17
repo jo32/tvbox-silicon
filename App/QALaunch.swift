@@ -161,10 +161,12 @@ enum QALaunch {
         // `sampleConfig`, in the Keychain of the simulator it runs in. Never on the user's own Mac or phone.
         if UserDefaults.standard.bool(forKey: "qaSourceVariables") { await seedSourceVariables() }
         // `-qaDriveAccessPrompt 1`: the question a source's first read of a drive sign-in asks;
-        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys).
-        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), prompt == "1" || prompt == "account" {
+        // `-qaDriveAccessPrompt account`: the one about the Yingxia account (`yingxia_*` keys);
+        // `-qaDriveAccessPrompt music`: the one about a music extension (MusicExtensionAccess).
+        if let prompt = UserDefaults.standard.string(forKey: "qaDriveAccessPrompt"), ["1", "account", "music"].contains(prompt) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
+                if prompt == "music" { DriveAccessPrompt.shared.showSample(name: "Fake FM", source: "Fake FM", drives: [], musicExtension: true); return }
                 DriveAccessPrompt.shared.showSample(name: "饺子影视", source: "夸克搜索", drives: prompt == "account" ? [.yingxia] : [.quark, .uc])
             }
         }
@@ -319,6 +321,11 @@ enum QALaunch {
             if cloudLength > 0 {
                 let source = CloudStreams.Source(url: url, headers: [:], length: cloudLength, name: url.lastPathComponent)
                 url = CloudStreams.register(source) { source }
+                // `-qaDriveCopy <drive's answer>`: and it plays as a drive's transcoded copy, the original refused with
+                // that answer ("download file size limit"), for the player's notice and Playback Info.
+                if let answer = UserDefaults.standard.string(forKey: "qaDriveCopy") {
+                    url = CloudStreams.markCopy(url, CloudStreams.DriveCopy(drive: L10n.text("Quark"), refusal: answer))
+                }
             }
             let resume = UserDefaults.standard.double(forKey: "qaResume")
             let subtitles = (UserDefaults.standard.string(forKey: "qaSubtitleURLs") ?? "").split(separator: ",").compactMap { URL(string: String($0)) }
@@ -785,13 +792,16 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
-            // `-qaPage music-sources:<lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            // `-qaPage music-sources:<channels|lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
             case "music-sources":
                 if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
             #if !os(tvOS)
             // `-qaPage music-lx-detail`: the first LX Music source's own page.
             case "music-lx-detail":
                 if let first = LXSourceLibrary.shared.sources.first { MusicLXSourceDetail(model: MusicLXSourcesModel(), id: first.id) }
+            // `-qaPage music-extension-detail`: the first music extension's own page.
+            case "music-extension-detail":
+                if let first = MusicExtensionLibrary.shared.extensions.first { MusicExtensionDetail(model: MusicExtensionsModel(), id: first.id) }
             #endif
             case "danmaku-list": QADanmakuList()
             case "danmaku-settings": QADanmakuSettings()
@@ -843,7 +853,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

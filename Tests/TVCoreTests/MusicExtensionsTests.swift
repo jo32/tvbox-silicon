@@ -284,3 +284,138 @@ private actor TestMusicPython: MusicPythonServing {
     let newer = try await library.add(script: fakeExtension + "\n// v2\n", origin: address, runtime: runtime)
     #expect(newer.id == other.id && library.extensions.map(\.id) == [first.id, other.id])
 }
+
+// MARK: - Source Variables and cookies (MusicExtensionAccess)
+
+/// Reads `ENV` at load and in a call, and echoes the Cookie header its requests carried (`CookieEchoServer`).
+private let accessExtension = #"""
+/*!
+ * @name Cookie FM
+ */
+const atLoad = ENV.get('netease')
+async function getConfig() { return jsonify({}) }
+async function getSongInfo() { return jsonify({}) }
+async function getSongs(ext) {
+  const { base } = argsify(ext)
+  const own = await $fetch.get(base + 'own', { headers: { cookie: 'keep=1; MUSIC_U=script' } })
+  const plain = req(base + 'plain').content
+  const other = await $fetch.get('http://localhost:' + base.split(':')[2] + 'other')
+  return jsonify({ atLoad, env: ENV.get('netease'), scoped: ENV.get('scoped'), tier: ENV.get('yingxia_tier'),
+                   own: own.data, plain, other: other.data })
+}
+"""#
+
+private final class Asked: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+    var all: [String] { lock.withLock { names } }
+    func add(_ name: String) { lock.withLock { names.append(name) } }
+}
+
+private func accessRig(answer: Bool?) throws -> (MusicExtensionAccess, Asked) {
+    let asked = Asked()
+    let access = MusicExtensionAccess(
+        defaults: try #require(UserDefaults(suiteName: "music-access-\(UUID().uuidString)")),
+        ask: { request in
+            asked.add(request.name)
+            return request.isMusicExtension ? answer : nil
+        },
+        loadVariables: { [SourceVariable(key: "netease", value: "shared-value", config: nil),
+                          SourceVariable(key: "scoped", value: "one subscription", config: "https://example.com/tvbox.json"),
+                          SourceVariable(key: "yingxia_tier", value: "pro", config: nil)] },
+        loadCookies: { [SourceCookie(domain: "127.0.0.1", name: "MUSIC_U", value: "viewer", config: nil),
+                        SourceCookie(domain: "127.0.0.1", name: "other", value: "sub-only", config: "https://example.com/tvbox.json"),
+                        SourceCookie(domain: "example.com", name: "x", value: "elsewhere", config: nil)] })
+    return (access, asked)
+}
+
+private func songs(_ runtime: MusicExtensionRuntime, _ item: MusicExtension, _ server: CookieEchoServer) async throws -> [String: JSONValue] {
+    let argument = String(decoding: try JSONEncoder().encode(["base": server.url.absoluteString]), as: UTF8.self)
+    return try #require(MusicExtensionItems.json(try await runtime.call(item, "getSongs", argument, seconds: 15))?.object)
+}
+
+/// Not allowed: none of the viewer's values or cookies reach the extension. Closing the question keeps it unanswered
+/// (asked again next time); Don't Allow is kept and not asked again.
+@Test func musicExtensionGetsNothingUntilAllowed() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for answer in [nil, false] as [Bool?] {
+        let (access, asked) = try accessRig(answer: answer)
+        let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
+        let item = try await library.add(script: accessExtension, origin: nil, runtime: runtime)
+        for _ in 0..<2 {
+            let got = try await songs(runtime, item, server)
+            #expect(got["env"]?.string == "" && got["atLoad"]?.string == "")
+            #expect(got["own"]?.string == "keep=1; MUSIC_U=script")
+            #expect(got["plain"]?.string?.contains("MUSIC_U") == false)
+        }
+        #expect(await access.answer(for: item.id) == (answer == nil ? .asks : .denied))
+        // Asked on each call while unanswered; once after Don't Allow.
+        #expect(asked.all == (answer == nil ? ["Cookie FM", "Cookie FM"] : ["Cookie FM"]))
+    }
+}
+
+/// Allowed: `ENV` gives the viewer's values for all subscriptions (not one subscription's, not the Yingxia account's),
+/// and the app sends their cookies for all subscriptions to the cookie's own site only, over the script's own of the
+/// same name. Revoking takes everything away again, values read at load included; another extension never gets them.
+@Test func allowedMusicExtensionGetsValuesAndSiteCookiesUntilRevoked() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (access, asked) = try accessRig(answer: nil)
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
+    let item = try await library.add(script: accessExtension, origin: nil, runtime: runtime)
+    let other = try await library.add(script: accessExtension + "\n// another one\n", origin: nil, runtime: runtime)
+    #expect(item.id != other.id)
+    await access.set(item.id, to: .allowed)
+
+    let got = try await songs(runtime, item, server)
+    #expect(got["env"]?.string == "shared-value" && got["atLoad"]?.string == "shared-value")
+    #expect(got["scoped"]?.string == "" && got["tier"]?.string == "")
+    #expect(got["own"]?.string == "keep=1; MUSIC_U=viewer")
+    #expect(got["plain"]?.string?.contains("MUSIC_U=viewer") == true)
+    #expect(got["plain"]?.string?.contains("sub-only") == false && got["plain"]?.string?.contains("elsewhere") == false)
+    // localhost is another site than 127.0.0.1.
+    #expect(got["other"]?.string?.contains("MUSIC_U") == false)
+
+    let unrelated = try await songs(runtime, other, server)
+    #expect(unrelated["env"]?.string == "" && unrelated["plain"]?.string?.contains("MUSIC_U") == false)
+    #expect(await access.answer(for: other.id) == .asks)
+
+    await access.set(item.id, to: .asks)
+    let revoked = try await songs(runtime, item, server)
+    #expect(revoked["env"]?.string == "" && revoked["atLoad"]?.string == "")
+    #expect(revoked["own"]?.string == "keep=1; MUSIC_U=script")
+    #expect(revoked["plain"]?.string?.contains("MUSIC_U") == false)
+    #expect(asked.all.count == 2)
+}
+
+/// Allowed from the question: the call that asked runs again with the values.
+@Test func musicExtensionAllowedWhenAskedRunsAgainWithValues() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (access, asked) = try accessRig(answer: true)
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
+    let item = try await library.add(script: accessExtension, origin: nil, runtime: runtime)
+    let got = try await songs(runtime, item, server)
+    #expect(got["env"]?.string == "shared-value" && got["plain"]?.string?.contains("MUSIC_U=viewer") == true)
+    #expect(asked.all == ["Cookie FM"])
+    #expect(await access.answer(for: item.id) == .allowed)
+}
+
+/// An extension that reads nothing the viewer has, and asks no site they kept cookies for, is never asked about.
+@Test func musicExtensionNotNeedingValuesIsNotAsked() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (access, asked) = try accessRig(answer: true)
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
+    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
+    _ = try await runtime.call(item, "getConfig", "{}", seconds: 10)
+    #expect(asked.all.isEmpty)
+    #expect(await access.answer(for: item.id) == .asks)
+}

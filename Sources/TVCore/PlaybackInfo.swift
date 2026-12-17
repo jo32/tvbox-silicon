@@ -27,6 +27,12 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// profile 7's two layers, which Apple devices don't decode, play as profile 8.1 (the base layer and Dolby's
     /// metadata), or as their HDR10 base when the picture is converted.
     public var droppedDolbyVisionProfile: Int?
+    /// Dolby Vision 7's enhancement layer, "FEL" (full: a residual the base layer lacks) or "MEL" (minimal), as the
+    /// source's first RPU says; nil for other profiles or when unknown.
+    public var dolbyVisionLayer: String?
+    /// Both of Dolby Vision 7's layers are composed into the picture (AetherEngine's dual-layer route), not just its
+    /// base layer played (`droppedDolbyVisionProfile`).
+    public var dolbyVisionComposed = false
     /// Whether this device decodes the video's format in hardware; nil when unknown.
     public var hardwareDecoding: Bool?
     /// The rate frames reach the screen when Smooth Motion adds in-between frames (60), else nil.
@@ -39,20 +45,22 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// The size in bytes of the file the video plays from (#3636), where the app knows it: a file here, a drive's
     /// file, a web server's single file. A stream (HLS) has none.
     public var fileSize: Int64?
+    /// What plays when it isn't the file: a drive's transcoded copy (`CloudStreams.DriveCopy.summary`).
+    public var driveCopy: String?
 
     public init() {}
 
-    public var isEmpty: Bool { video == nil && audio == nil && network() == nil && file() == nil }
+    public var isEmpty: Bool { video == nil && audio == nil && network() == nil && file() == nil && driveCopy == nil }
 
     /// "HEVC · 3840×2160 · 23.98 fps · HDR10"
     public var video: String? {
         var parts: [String] = []
         var codec = videoCodec.map(Self.videoName)
-        // Profile 8 rides on an hvc1 entry: its HDR10 base layer plus Dolby Vision's box.
-        if let dolbyVisionProfile, let name = codec {
-            codec = name.hasPrefix("Dolby Vision")
-                ? name.replacingOccurrences(of: "Dolby Vision", with: "Dolby Vision \(dolbyVisionProfile)")
-                : "Dolby Vision \(dolbyVisionProfile) (\(name))"
+        // Profile 8 rides on an hvc1 entry: its HDR10 base layer plus Dolby Vision's box. Profile 7 says what became
+        // of its two layers: "Dolby Vision 7 FEL (HEVC)" composed, "Dolby Vision 7 FEL→8.1 (HEVC)", "…→HDR10 (HEVC)".
+        if let vision = dolbyVision, let name = codec {
+            let base = name.hasPrefix("Dolby Vision (") ? String(name.dropFirst("Dolby Vision (".count).dropLast()) : name
+            codec = "Dolby Vision \(vision.long) (\(base))"
         }
         if let codec { parts.append(codec) }
         if width > 0, height > 0 { parts.append("\(width)×\(height)") }
@@ -105,13 +113,10 @@ public struct PlaybackInfo: Equatable, Sendable {
         var tags: [Tag] = []
         if let hardwareDecoding, videoCodec != nil { tags.append(Tag(.decoding, hardwareDecoding ? "HW" : "SW")) }
         let code = videoCodec.map(Self.fourCC)
-        if let dolbyVisionProfile, let source = droppedDolbyVisionProfile, source != dolbyVisionProfile {
-            tags.append(Tag(.range, "DV P\(source)→P\(dolbyVisionProfile).1"))
-        } else if let dolbyVisionProfile { tags.append(Tag(.range, "DV P\(dolbyVisionProfile)")) }
+        if let vision = dolbyVision { tags.append(Tag(.range, vision.short)) }
         else if let code, Self.dolbyVision.contains(code) { tags.append(Tag(.range, "DV")) }
-        else if let range = transferFunction.flatMap(Self.dynamicRange) {
-            tags.append(Tag(.range, droppedDolbyVisionProfile.map { "DV P\($0)→" + range } ?? range))
-        } else if convertedToHDR { tags.append(Tag(.range, "SDR→HDR")) }
+        else if let range = transferFunction.flatMap(Self.dynamicRange) { tags.append(Tag(.range, range)) }
+        else if convertedToHDR { tags.append(Tag(.range, "SDR→HDR")) }
         if let code, let short = Self.shortVideoName(code) { tags.append(Tag(.codec, short)) }
         if let size = Self.sizeName(width: width, height: height) { tags.append(Tag(.resolution, size)) }
         if let upscaler, !upscaler.isEmpty { tags.append(Tag(.resolution, upscaler)) }
@@ -127,6 +132,27 @@ public struct PlaybackInfo: Equatable, Sendable {
         // How big the file is (#3636): of two copies of a 4K film, the bigger one is usually the sharper.
         if let fileSize, fileSize > 0 { tags.append(Tag(.fileSize, Self.fileBytes(fileSize, spaced: false))) }
         return tags
+    }
+
+    /// What the tags (`short`) and the panel (`long`, after "Dolby Vision ") say of the picture's Dolby Vision: the
+    /// profile it plays as, and for profile 7 its enhancement layer and what became of it. Both layers composed:
+    /// "DV P7 FEL"; made 8.1 (the base layer and the converted RPU): "DV P7 FEL→P8.1"; the base layer alone:
+    /// "DV P7 FEL→HDR10", or "DV P7 FEL→SDR" converted. Nil without Dolby Vision, or with a Dolby Vision entry that names no profile ("DV").
+    var dolbyVision: (short: String, long: String)? {
+        let layer = dolbyVisionLayer.map { " " + $0 } ?? ""
+        if dolbyVisionComposed, let source = droppedDolbyVisionProfile ?? dolbyVisionProfile {
+            return ("DV P\(source)\(layer)", "\(source)\(layer)")
+        }
+        if let dolbyVisionProfile, let source = droppedDolbyVisionProfile, source != dolbyVisionProfile {
+            return ("DV P\(source)\(layer)→P\(dolbyVisionProfile).1", "\(source)\(layer)→\(dolbyVisionProfile).1")
+        }
+        if let dolbyVisionProfile { return ("DV P\(dolbyVisionProfile)\(layer)", "\(dolbyVisionProfile)\(layer)") }
+        if let source = droppedDolbyVisionProfile, let range = transferFunction.flatMap(Self.dynamicRange) {
+            return ("DV P\(source)\(layer)→" + range, "\(source)\(layer)→" + range)
+        }
+        // Its base layer converted to SDR (a screen without HDR: AVPlayer's H.264 copy, AetherEngine's software decoder).
+        if let source = droppedDolbyVisionProfile, videoCodec != nil { return ("DV P\(source)\(layer)→SDR", "\(source)\(layer)→SDR") }
+        return nil
     }
 
     /// 850 MB, 12.3 GB, 105 GB (decimal units, as the Files app counts); "850MB" in a tag.

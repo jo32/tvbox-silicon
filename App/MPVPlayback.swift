@@ -48,6 +48,11 @@ final class MPVPlayback {
         var channels: Int?
         var sampleRate: Double?
         var fileSize: Int64?
+        /// Dolby Vision (`PlaybackInfo`): the profile the picture plays as, the source's when it plays otherwise
+        /// (7 as 8.1, or its base layer alone), profile 7's enhancement layer, and both of its layers composed.
+        var dolbyVisionProfile: Int?, droppedDolbyVisionProfile: Int?
+        var dolbyVisionLayer: String?
+        var dolbyVisionComposed = false
     }
     private(set) var media = Media()
     /// The file's tracks (`track-list`), with mpv's current picks marked `selected`.
@@ -70,6 +75,13 @@ final class MPVPlayback {
     /// The speed it plays at, for Picture in Picture's clock.
     @ObservationIgnored private(set) var speed: Float = 1
     @ObservationIgnored var onEnd: (() -> Void)?
+    /// Told when AetherEngine's picture for Picture in Picture changes (`AetherPictureInPictureFeed`).
+    @ObservationIgnored var onPictureInPictureChange: (() -> Void)?
+    /// The file's bytes, for the wait's words: how many came so far and from where (nil for a file on this device).
+    @ObservationIgnored private var source: RemuxSource?
+    var transfer: (received: Int64, host: String?)? { source?.transfer }
+    /// The file's size, for the speed it needs: its bytes over its length in seconds.
+    var fileLength: Int64 { source?.length ?? 0 }
     @ObservationIgnored var onFailure: ((String) -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
@@ -88,6 +100,10 @@ final class MPVPlayback {
     @ObservationIgnored private var landing: (since: Date, at: Double?)?
 
     init(engine: PlayerEngine = .mpv) { self.engine = engine == .aether ? .aether : .mpv }
+
+    /// The file's Dolby Vision as the repackager read it, set before `start`: mpv plays only the base layer of profile
+    /// 7 and 8 (its picture goes out as HDR10), and neither engine tells profile 7's FEL from its MEL.
+    @ObservationIgnored var dolbyVision: DolbyVisionSource?
 
     /// Whether files the repackager would convert to SDR play in mpv. `-qaEngine av` keeps them on AVPlayer, to compare.
     static var enabled: Bool {
@@ -109,6 +125,7 @@ final class MPVPlayback {
     func start(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
+        self.source = source
         if engine == .aether { return try startAether(source, name: name, start: start, speed: speed, volume: volume, muted: muted) }
         let player = MPVPlayer(layer: layer)
         player.onEvent = { [weak self] event in Task { @MainActor in self?.handle(event) } }
@@ -166,6 +183,8 @@ final class MPVPlayback {
             self.player = nil
         }
         onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
+        onPictureInPictureChange = nil
+        source = nil
     }
 
     var isPlaying: Bool { (player != nil || aether != nil) && !paused }
@@ -173,6 +192,14 @@ final class MPVPlayback {
     func play() { player?.paused = false; aether?.play(); paused = false; steered = Date(); onStateChange?() }
     func pause() { player?.paused = true; aether?.pause(); paused = true; steered = Date(); onStateChange?() }
     func toggle() { paused ? play() : pause() }
+
+    /// AetherEngine's own picture for the window: AVPlayer's layer, or its sample-buffer layer on the software route.
+    /// The app's `layer` has nothing in it while AetherEngine plays: a window opened on it failed at once (-1003).
+    var pictureInPictureLayer: CALayer? { aether?.pictureInPictureLayer ?? nil }
+    /// The software route's answers to the window's controls, on its frames' clock.
+    var pictureInPictureDelegate: AnyObject? { aether?.pictureInPicturePlaybackDelegate ?? nil }
+    /// The window opened or closed: AetherEngine keeps the picture going with the app away only while it is up.
+    func setPictureInPictureActive(_ active: Bool) { aether?.setPictureInPictureActive?(active) }
 
     func seek(to seconds: Double) {
         guard player != nil || aether != nil else { return }
@@ -341,6 +368,10 @@ final class MPVPlayback {
         next.channels = player.int("audio-params/channel-count").map(Int.init)
         next.sampleRate = player.double("audio-params/samplerate")
         next.fileSize = player.int("file-size")
+        if let dolbyVision, [7, 8].contains(dolbyVision.profile) {
+            next.droppedDolbyVisionProfile = dolbyVision.profile
+            next.dolbyVisionLayer = dolbyVision.layer
+        }
         media = next
     }
 
@@ -373,7 +404,8 @@ final class MPVPlayback {
             let fills = layer.videoGravity == .resizeAspectFill
             Task { @MainActor in self?.aether?.setFills(fills) }
         }
-        var options: [String: Any] = [:]
+        // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
+        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -463,6 +495,10 @@ final class MPVPlayback {
             onFailure?(detail)
         case "log":
             Diagnostics.shared.record(.warning, "aether", detail)
+        case "info":
+            Diagnostics.shared.record(.info, "aether", detail)
+        case "pictureInPicture":
+            onPictureInPictureChange?()
         default:
             break
         }
@@ -482,8 +518,19 @@ final class MPVPlayback {
         next.audioCodec = info["audioCodec"] as? String
         next.channels = (info["channels"] as? Int).flatMap { $0 > 0 ? $0 : nil }
         next.fileSize = aetherSource.map(\.length).flatMap { $0 > 0 ? $0 : nil }
+        // Profile 7 composed from both layers ("dualLayer"), or played as 8.1 ("p81", the FEL folded into its curves);
+        // another profile as it is where the screen shows Dolby Vision, else its base layer.
+        if let profile = info["dvProfile"] as? Int ?? dolbyVision?.profile {
+            switch info["dvConversion"] as? String {
+            case "dualLayer": next.droppedDolbyVisionProfile = profile; next.dolbyVisionComposed = true
+            case "p81": next.droppedDolbyVisionProfile = profile; next.dolbyVisionProfile = 8
+            default:
+                if format == "dolbyVision" { next.dolbyVisionProfile = profile } else { next.droppedDolbyVisionProfile = profile }
+            }
+            next.dolbyVisionLayer = dolbyVision?.layer
+        }
         media = next
-        summary = [decoder ?? (info["route"] as? String ?? ""), format].filter { !$0.isEmpty }.joined(separator: " · ")
+        summary = [decoder ?? (info["route"] as? String ?? ""), format, info["dvConversion"] as? String ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

@@ -35,6 +35,14 @@ import UIKit
     }
 
     var displayLayer: AVSampleBufferDisplayLayer { preconditionFailure("A feed has a layer") }
+    /// What the window shows: this feed's layer, its controls answered here. Nil while there is no picture to show yet.
+    var contentSource: AVPictureInPictureController.ContentSource? {
+        .init(sampleBufferDisplayLayer: displayLayer, playbackDelegate: self)
+    }
+    /// Whether the window's `source` shows this feed's picture already.
+    func shows(_ source: AVPictureInPictureController.ContentSource?) -> Bool { source?.sampleBufferDisplayLayer === displayLayer }
+    /// Told when the picture's layer changed: the window's source is set again while it is down.
+    var onSourceChange: (() -> Void)?
     /// The window is about to open on this feed (or the player's button is about to open it).
     func willStart() {}
     /// The layer has a picture the window can open on.
@@ -134,6 +142,47 @@ import UIKit
         CMTimebaseSetRateAndAnchorTime(timebase, rate: rate, anchorTime: CMTime(seconds: playback.position, preferredTimescale: 600),
                                        immediateSourceTime: CMClockGetTime(CMClockGetHostTimeClock()))
     }
+}
+
+/// Picture in Picture for AetherEngine: the window shows the engine's own picture, AVPlayer's layer on its AVPlayer
+/// routes (the file's subtitles as AVPlayer draws them) or its sample-buffer layer on the software route (subtitles
+/// drawn into the frames while the window is up). mpv's layer, which the window used before, has nothing in it while
+/// AetherEngine plays: every start failed at once (PGPegasusErrorDomain -1003, 12-17). While the window is up the engine
+/// is told, so it keeps the picture going with the app away.
+@MainActor final class AetherPictureInPictureFeed: PictureInPictureFeed {
+    let playback: MPVPlayback
+
+    init(session: PlaybackSession, playback: MPVPlayback) {
+        self.playback = playback
+        super.init(session: session)
+        playback.onStateChange = { [weak self] in self?.playbackChanged() }
+        playback.onPictureInPictureChange = { [weak self] in self?.onSourceChange?() }
+        playbackChanged()
+    }
+
+    override var displayLayer: AVSampleBufferDisplayLayer { playback.layer }
+
+    override var contentSource: AVPictureInPictureController.ContentSource? {
+        switch playback.pictureInPictureLayer {
+        case let layer as AVPlayerLayer:
+            return .init(playerLayer: layer)
+        case let layer as AVSampleBufferDisplayLayer:
+            let answers = playback.pictureInPictureDelegate as? AVPictureInPictureSampleBufferPlaybackDelegate
+            return .init(sampleBufferDisplayLayer: layer, playbackDelegate: answers ?? self)
+        default:
+            return nil
+        }
+    }
+
+    override func shows(_ source: AVPictureInPictureController.ContentSource?) -> Bool {
+        guard let source, let layer = playback.pictureInPictureLayer else { return false }
+        return source.playerLayer === layer || source.sampleBufferDisplayLayer === layer
+    }
+
+    override var hasPicture: Bool { playback.started && playback.pictureInPictureLayer != nil }
+    override func willStart() { playback.setPictureInPictureActive(true) }
+    override func didStop() { playback.setPictureInPictureActive(false) }
+    override func playbackChanged() { report(paused: playback.paused, duration: playback.duration) }
 }
 
 /// Subtitles the app draws and danmaku in Picture in Picture (#6068, #6506, #2733). The window shows one layer's picture,

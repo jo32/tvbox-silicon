@@ -18,6 +18,7 @@ import { d1RatingStore, type RatingSource, readLibraryTitles, rememberingStore, 
 import type { DoubanTitle } from "./douban.ts";
 import { forward, relayTarget } from "./proxy.ts";
 import { doubanTMDB, readItems } from "./douban-tmdb.ts";
+import { answer } from "./answers.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
 interface Env {
@@ -443,7 +444,10 @@ async function sources(request: Request, env: Env): Promise<Response> {
   );
 }
 
-// One work's details, for a candidate the viewer picked.
+// TMDB has no such work: answered 404, and not kept.
+class NotFound extends Error {}
+
+// One work's details, for a candidate the viewer picked, and for Discover's hero and Yingxia shelves (kept, src/answers.ts).
 async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   const url = new URL(request.url);
@@ -452,11 +456,15 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
   const season = url.searchParams.get("season");
   const language = url.searchParams.get("language") ?? "zh-CN";
   if ((type !== "tv" && type !== "movie") || !Number.isInteger(id) || id <= 0 || !LANGUAGES.has(language)) return new Response(null, { status: 400 });
+  const number = season !== null && /^\d{1,3}$/.test(season) ? Number(season) : null;
   try {
-    const value = await details(new TMDB(env.TMDB_TOKEN), type, id, language, season !== null && /^\d{1,3}$/.test(season) ? Number(season) : null);
-    if (!value) return new Response(null, { status: 404 });
-    return Response.json(await rated(value, ratingSource(env, ctx)), { headers: { "cache-control": "public, max-age=3600" } });
+    return await answer(`details/${type}/${id}/${number ?? "-"}/${language}`, async () => {
+      const value = await details(new TMDB(env.TMDB_TOKEN), type, id, language, number);
+      if (!value) throw new NotFound();
+      return rated(value, ratingSource(env, ctx));
+    }, { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
+    if (error instanceof NotFound) return new Response(null, { status: 404 });
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
 }
@@ -468,7 +476,7 @@ export default {
     if (pathname === "/v1/details" && request.method === "GET") return lookup(request, env, ctx);
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
     if (pathname === "/v1/catalog" && request.method === "GET") return browse(request, env, ctx);
-    if (pathname === "/v1/catalog/collections" && request.method === "GET") return browseCollections(request, env);
+    if (pathname === "/v1/catalog/collections" && request.method === "GET") return browseCollections(request, env, ctx);
     if (pathname === "/v1/search" && request.method === "GET") return search(request, env);
     if (pathname === "/v1/sources" && request.method === "GET") return sources(request, env);
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
@@ -533,43 +541,49 @@ async function browse(request: Request, env: Env, ctx: ExecutionContext): Promis
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   if (feed === "featured") return browseFeatured(env, ctx, language);
   try {
-    const value = await catalog(new TMDB(env.TMDB_TOKEN), feed, language, page);
-    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers: { "cache-control": "public, max-age=3600" } });
+    // Kept whole (src/answers.ts): TMDB and the ratings are read for it at most every 30 minutes.
+    return await answer(`catalog/${feed}/${page}/${language}`, async () => {
+      const value = await catalog(new TMDB(env.TMDB_TOKEN), feed, language, page);
+      return { ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) };
+    }, { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
 }
 
 // Discover's featured carousel (src/featured.ts). A build reads IMDb, Douban and about 20 TMDB lookups, so the list
-// is kept per data center: 3 hours, or 15 minutes when one of the charts didn't answer.
+// is kept per data center: 3 hours, or 15 minutes when one of the charts didn't answer. The answer with its ratings is
+// kept as the other rails' are, for 30 minutes (src/answers.ts); an empty list is never kept.
 async function browseFeatured(env: Env, ctx: ExecutionContext, language: string): Promise<Response> {
-  const headers = { "content-type": "application/json", "cache-control": "public, max-age=3600" };
   const key = new Request(`https://yingxia-tmdb.getmegaportal.com/v1/catalog?feed=featured&language=${encodeURIComponent(language)}`);
-  const kept = await caches.default.match(key).catch(() => undefined);
-  // The kept list has no ratings: they are read for each request, so new ones show without waiting for a rebuild.
-  if (kept) {
-    const value = (await kept.json()) as { items?: unknown[] };
-    return Response.json({ ...value, items: await withRatings(value.items ?? [], catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers });
-  }
-  try {
-    const { complete, ...value } = await featured(new TMDB(env.TMDB_TOKEN), language);
-    const body = JSON.stringify(value);
-    if (value.items.length > 0) {
-      const keep = new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${complete ? 3 * 3600 : 900}` } });
-      ctx.waitUntil(caches.default.put(key, keep).catch(() => undefined));
+  const build = async () => {
+    const kept = await caches.default.match(key).catch(() => undefined);
+    let value: { items?: unknown[] };
+    if (kept) value = (await kept.json()) as { items?: unknown[] };
+    else {
+      const { complete, ...built } = await featured(new TMDB(env.TMDB_TOKEN), language);
+      value = built;
+      if (built.items.length > 0) {
+        const keep = new Response(JSON.stringify(built), { headers: { "content-type": "application/json", "cache-control": `max-age=${complete ? 3 * 3600 : 900}` } });
+        ctx.waitUntil(caches.default.put(key, keep).catch(() => undefined));
+      }
     }
-    return Response.json({ ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) }, { headers });
+    return { ...value, items: await withRatings(value.items ?? [], catalogKey, ratingSource(env, ctx), catalogTitle) };
+  };
+  try {
+    return await answer(`catalog/featured/1/${language}`, build,
+      { wait: (job) => ctx.waitUntil(job), keepIf: (value) => ((value as { items?: unknown[] }).items?.length ?? 0) > 0 });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
 }
 
-async function browseCollections(request: Request, env: Env): Promise<Response> {
+async function browseCollections(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const language = new URL(request.url).searchParams.get("language") ?? "zh-CN";
   if (!LANGUAGES.has(language)) return new Response(null, { status: 400 });
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   try {
-    return Response.json(await catalogCollections(new TMDB(env.TMDB_TOKEN), language), { headers: { "cache-control": "public, max-age=3600" } });
+    return await answer(`collections/${language}`, () => catalogCollections(new TMDB(env.TMDB_TOKEN), language), { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }
@@ -610,13 +624,16 @@ async function airing(request: Request, env: Env, ctx: ExecutionContext): Promis
   const region = url.searchParams.get("region") ?? "all";
   if ((kind !== "anime" && kind !== "tv") || !LANGUAGES.has(language) || !isRegion(region)) return new Response(null, { status: 400 });
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
-  const now = Date.now();
   // No Cache API for the builds' TMDB requests: a build runs a few times a day, and every lookup counts as a subrequest.
   const build = () => buildCalendar(kind as CalendarKind, { fetch: (input, init) => fetch(input, init), now: Date.now(), language, region,
     tmdb: env.TMDB_TOKEN ? new TMDB(env.TMDB_TOKEN, undefined, null) : null });
   try {
-    const calendar = await calendarFor(kind, kind === "anime" ? "*" : `${language}|${region}`, calendarStore(env.DB), build, now, (job) => ctx.waitUntil(job));
-    return Response.json(await rateCalendar(servingCovers(calendar, url.origin), ratingSource(env, ctx)), { headers: { "cache-control": "public, max-age=900" } });
+    // Kept whole for 30 minutes (src/answers.ts). Anime doesn't depend on the language; the covers name this host.
+    const scope = kind === "anime" ? "*" : `${language}|${region}`;
+    return await answer(`calendar/${kind}/${encodeURIComponent(scope)}/${url.host}`, async () => {
+      const calendar = await calendarFor(kind, scope, calendarStore(env.DB), build, Date.now(), (job) => ctx.waitUntil(job));
+      return rateCalendar(servingCovers(calendar, url.origin), ratingSource(env, ctx));
+    }, { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 300) }, { status: 502 });
   }

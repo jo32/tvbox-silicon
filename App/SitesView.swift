@@ -51,6 +51,10 @@ struct SitesView: View {
     #if !os(tvOS)
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
     @State private var healthFilter: SourceHealth.Status?
+    /// The sources chosen while the page is selecting, by key, to search or hide together (#6827); nil when it isn't.
+    @State private var chosenSources: Set<String>?
+    /// The source whose name and note are being edited (#7202).
+    @State private var naming: Site?
     /// How tall the health summary above the list is, and for which group (`KeepsScrollPosition`, #5440).
     @State private var summary: KeepsScrollPosition.Lead?
     #endif
@@ -59,6 +63,8 @@ struct SitesView: View {
     /// address, while the pinned, built-in, Telegram and hidden groups share the page but have no
     /// subscription entry, so only a subscription page may leave when its entry goes away (#4036).
     @State private var onlyWasSubscription = false
+    /// The page is already on its way out (its group was deleted, or its subscription has nothing left to show).
+    @State private var leavingEmptyPage = false
     /// A page is pushed over this one (the subscription's own settings, a source). `dismiss()` called from under it went
     /// through on the next Back as well, which then left two pages at once: past the Sources library to More or Settings
     /// (#4631, #4632, #4405). Covered, the page leaves when it shows again instead.
@@ -72,6 +78,7 @@ struct SitesView: View {
     @State private var addingSubscription = false
     /// A group of the viewer's own being named (#3670).
     @State private var namingFolder: SourceFolderNaming?
+    @State private var addingToFolder: SourceFolder?
     @Environment(\.openRoute) private var openRoute
     /// A subscription's page opened from a source's menu, outside a stack that takes `openRoute`.
     @State private var openedSubscription: Route?
@@ -111,17 +118,32 @@ struct SitesView: View {
         store.hiddenSources.setHidden(duplicateSources, origin: config.origin, hidden: true)
     }
 
+    private func noteSectionChange(_ section: AppSection) {
+        if section != .sites { prepared = false }
+    }
+
+    /// The subscription behind this page was switched off or removed (#4036): its group is gone, so the page would come
+    /// back blank. Guarded on the entry, not on the group: an enabled subscription that has not loaded yet has no group
+    /// either, and must stay.
+    private func noteSubscriptionChange() {
+        if !covered, leavesForSubscription { dismiss() }
+        else { updatePageAvailability() }
+    }
+
     var body: some View {
         Group {
             if let config = store.subscription {
                 let all = store.sourceGroups(includeHidden: false)
-                let hiddenCount = all.first { $0.kind == .hidden }?.sites.count ?? 0
-                let groups = all.filtered(by: query)
-                    .limited(to: pick == nil ? nil : Set(pickable.map(\.key)).union(hiddenWhenOpened ?? []))
+                let hiddenGroup = all.first { $0.kind == .hidden }
+                let hiddenCount = hiddenGroup?.sites.count ?? 0
+                let found: [SourceGroup] = all.filtered(by: query)
+                let limit: Set<String>? = pick == nil ? nil : Set(pickable.map(\.key)).union(hiddenWhenOpened ?? [])
+                let groups = found.limited(to: limit)
                     // Sources still hidden stay out of a picker, as before.
                     .filter { pick == nil || $0.kind != .hidden }
                     .filter { only == nil || $0.id == only }
                 let sites = store.orderedSites(config)
+                let visibleGroups = shown(groups)
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
@@ -153,7 +175,11 @@ struct SitesView: View {
                         // A search finds sources by name; the first row looks for the videos instead (#974).
                         if pick == nil, !query.isEmpty { SearchVideosRow(query: query) }
                         #endif
-                        ForEach(shown(groups)) { group in
+                        // A group of the viewer's own with nothing in it yet: it stays until deleted, so say how to fill it.
+                        if pick == nil, query.isEmpty, let folder = openFolder, visibleGroups.isEmpty {
+                            emptyFolder(folder)
+                        }
+                        ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
                                 groupSites(group, config: config, sites: sites, groups: groups)
@@ -200,7 +226,7 @@ struct SitesView: View {
                 // Picking opens on the current choice rather than the top of a long page.
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
-                    if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(all.first { $0.kind == .hidden }?.sites.map(\.key) ?? []) }
+                    if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
                     if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
                 }
                 #if os(iOS)
@@ -211,6 +237,9 @@ struct SitesView: View {
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
                 .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
+                #if !os(tvOS)
+                .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
+                #endif
                 #if os(iOS)
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
@@ -231,18 +260,26 @@ struct SitesView: View {
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
-        .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: only.map { id in
-            store.sourceGroups(includeHidden: false).first { $0.id == id }.map { L10n.text($0.title) } ?? L10n.text("Sources")
-        }))
+        .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: onlyTitle))
         #if DEBUG
         // `-qaSection sites -qaQuery <text>` shows the Sources page's search.
         .task { if pick == nil, QALaunch.section == .sites, let text = UserDefaults.standard.string(forKey: "qaQuery") { query = text } }
         #endif
         #if !os(tvOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let chosen = chosenSources { sourceSelectionBar(chosen) } }
+        .sheet(item: $naming) { site in
+            if let origin = store.subscription?.origin { SourceAliasEditor(site: site, origin: origin) }
+        }
+        .animation(.smooth(duration: 0.25), value: chosenSources != nil)
         .toolbar {
+            // Select, to search or hide many sources at once (#6827): a few sources searched for a while, without
+            // ticking them one by one in Sources to Search.
+            if pick == nil, store.subscription != nil {
+                ToolbarItemGroup(placement: .primaryAction) { selectionButtons }
+            }
             // Edit, where people look first to remove a source that stopped working or to bring back one they hid
             // (#669, #704), and for the search order: things seldom changed, kept off the page (#973, #994).
-            if pick == nil, let only, let entry = store.subscriptions.first(where: { $0.address == only }) {
+            if pick == nil, chosenSources == nil, let only, let entry = store.subscriptions.first(where: { $0.address == only }) {
                 ToolbarItem(placement: .primaryAction) {
                     Button { openSubscription(entry) } label: {
                         Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
@@ -253,15 +290,15 @@ struct SitesView: View {
                     #endif
                 }
             }
-            if pick == nil, let folder = openFolder {
+            if pick == nil, chosenSources == nil, let folder = openFolder {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu { SourceFolderActions(folder: folder) { namingFolder = .rename($0) } } label: {
+                    Menu { SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) } } label: {
                         Label(L10n.text("Group"), systemImage: "ellipsis")
                     }
                     .accessibilityIdentifier("sources.group.actions")
                 }
             }
-            if pick == nil, only == nil, store.subscription != nil {
+            if pick == nil, chosenSources == nil, only == nil, store.subscription != nil {
                 ToolbarItem(placement: .primaryAction) {
                     // Short titles: iPadOS draws this menu at a fixed width and wrapped "Hide or Show Sources" onto two lines.
                     Menu {
@@ -302,35 +339,66 @@ struct SitesView: View {
                 prepared = true
             }
         }
-        .onChange(of: store.section) { _, new in
-            if new != .sites { prepared = false }
-        }
-        .onChange(of: store.subscriptions) { _, _ in
-            // The subscription behind this page was switched off or removed (#4036): its group is
-            // gone, so the page underneath the subscription detail would come back blank, titled
-            // "Sources". Leave for the library instead. Guarded on the entry, not on the group:
-            // an enabled subscription that has not loaded yet has no group either, and must stay.
-            if !covered, leavesForSubscription { dismiss() }
-        }
+        .onChange(of: store.section) { _, new in noteSectionChange(new) }
+        .onChange(of: store.subscriptions) { _, _ in noteSubscriptionChange() }
         .onAppear {
             covered = false
             if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
             if leavesForSubscription { dismiss() }
+            else { updatePageAvailability() }
         }
         .onDisappear { covered = true }
         .onChange(of: query) { _, new in
             if new.isEmpty { searchFold = [] }
         }
-        // A group of the viewer's own, opened on its own, closes once it is deleted or its last source moves out.
-        .onChange(of: store.sourceFolders.revision) {
-            if let only, only.hasPrefix(SourceGroup.folderID("")), openFolder == nil { dismiss() }
-        }
+        // Removing a subscription or hiding sources changes what the page shows without touching the groups themselves.
+        .onChange(of: store.sourceGroups(includeHidden: false)) { _, _ in updatePageAvailability() }
+        .onChange(of: store.sourceFolders.revision) { updatePageAvailability() }
     }
 
     /// The viewer's own group this page shows on its own, if it is one.
     private var openFolder: SourceFolder? {
         guard let only, only.hasPrefix(SourceGroup.folderID("")) else { return nil }
         return store.sourceFolders.folder(id: String(only.dropFirst(SourceGroup.folderID("").count)))
+    }
+
+    /// The page's title when it shows one group: a group of the viewer's own by its current name (it can be renamed
+    /// while open), else the group's or its subscription's.
+    private var onlyTitle: String? {
+        guard let only else { return nil }
+        if let folder = openFolder { return folder.name }
+        return store.sourceGroups(includeHidden: false).first { $0.id == only }.map { L10n.text($0.title) }
+            ?? store.subscriptions.first { $0.address == only }?.name
+    }
+
+    /// Leaves a page that has nothing left to show: a group of the viewer's own once it is deleted (an emptied one stays,
+    /// with a note on how to fill it), or a subscription's page once every source moved out of it or was hidden.
+    private func updatePageAvailability() {
+        guard !leavingEmptyPage, !covered, pick == nil, let only else { return }
+        if only.hasPrefix(SourceGroup.folderID("")) {
+            if store.subscription != nil, openFolder == nil {
+                leavingEmptyPage = true
+                dismiss()
+            }
+        } else if onlyWasSubscription, store.documents[only] != nil,
+                  !store.sourceGroups(includeHidden: true).contains(where: { $0.id == only }) {
+            leavingEmptyPage = true
+            dismiss()
+        }
+    }
+
+    /// A group of the viewer's own with no sources yet: how to fill it, and (not on Apple TV, where a sheet over a pushed
+    /// page never settles, #272) the picker that adds several at once.
+    @ViewBuilder private func emptyFolder(_ folder: SourceFolder) -> some View {
+        #if os(tvOS)
+        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
+                     message: L10n.text("Choose this group when you add a source, or move a source in from its menu."))
+        #else
+        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
+                     message: L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu."),
+                     action: L10n.text("Add Sources…"), actionSymbol: "folder.badge.plus") { addingToFolder = folder }
+            .accessibilityIdentifier("sources.group.empty")
+        #endif
     }
 
     /// A new group for `site`: named in an alert, or on Apple TV, where an alert over a pushed page never settles
@@ -429,6 +497,14 @@ struct SitesView: View {
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
+        } else if let chosen = chosenSourcesOrNil {
+            let selected = chosen.contains(site.key)
+            Button {
+                if selected { chosenSourcesOrNil?.remove(site.key) } else { chosenSourcesOrNil?.insert(site.key) }
+            } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, selection: selected) }
+                .tileButton()
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                .accessibilityIdentifier("source.select." + site.key)
         } else {
             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
                 .contextMenu {
@@ -438,6 +514,9 @@ struct SitesView: View {
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    #if !os(tvOS)
+                    SourceAliasButton(site: site) { naming = $0 }
+                    #endif
                     SourceMediaKindMenu(site: site, origin: config.origin)
                     SourceFolderMenu(site: site, newFolder: newFolder)
                     if site.isTelegram { TelegramPromosButton(site: site) }
@@ -460,7 +539,62 @@ struct SitesView: View {
 
     #if os(tvOS)
     private func shown(_ groups: [SourceGroup]) -> [SourceGroup] { groups }
+    /// Apple TV doesn't select; its Sources to Search page ticks sources.
+    private var chosenSourcesOrNil: Set<String>? { get { nil } nonmutating set {} }
     #else
+    private var chosenSourcesOrNil: Set<String>? {
+        get { chosenSources }
+        nonmutating set { chosenSources = newValue }
+    }
+
+    /// The sources the page shows now: the ones Select All chooses.
+    private var selectableSites: [Site] {
+        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query).filter { only == nil || $0.id == only })
+        var seen = Set<String>()
+        return groups.flatMap { group in
+            group.sites.filter { site in
+                (!query.isEmpty || healthFilter == nil || store.health(of: site) == healthFilter) && seen.insert(site.key).inserted
+            }
+        }
+    }
+
+    /// Select; while selecting, Select All (or Deselect All) and Done.
+    @ViewBuilder private var selectionButtons: some View {
+        if let chosen = chosenSources {
+            let keys = Set(selectableSites.map(\.key))
+            let everything = !keys.isEmpty && chosen.isSuperset(of: keys)
+            Button(L10n.text(everything ? "Deselect All" : "Select All")) { chosenSources = everything ? chosen.subtracting(keys) : chosen.union(keys) }
+                .accessibilityIdentifier("sources.selectAll")
+            Button(L10n.text("Done")) { withAnimation(.smooth(duration: 0.25)) { chosenSources = nil } }
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("sources.done")
+        } else {
+            Button(L10n.text("Select")) { withAnimation(.smooth(duration: 0.25)) { chosenSources = [] } }
+                .accessibilityIdentifier("sources.select")
+        }
+    }
+
+    /// Search On, Search Off and Hide (Show, when every chosen source is hidden) for the chosen sources. Searching
+    /// only a few for a while is turning the rest off (#6827); Sources to Search shows the same ticks.
+    private func sourceSelectionBar(_ chosen: Set<String>) -> some View {
+        let config = store.subscription
+        let sites = config.map { config in config.sites.filter { chosen.contains($0.key) } } ?? []
+        let allHidden = !sites.isEmpty && config.map { config in sites.allSatisfy { store.hiddenSources.contains($0, origin: config.origin) } } == true
+        return SelectionActionBar(actions: [
+            .init(title: L10n.text("Search On"), identifier: "sources.selected.searchOn") {
+                if let origin = config?.origin { store.searchSources.set(sites, origin: origin, included: true) }
+            },
+            .init(title: L10n.text("Search Off"), identifier: "sources.selected.searchOff") {
+                if let origin = config?.origin { store.searchSources.set(sites, origin: origin, included: false) }
+            },
+            .init(title: L10n.text(allHidden ? "Show" : "Hide"), identifier: "sources.selected.hide") {
+                guard let origin = config?.origin else { return }
+                store.hiddenSources.setHidden(sites, origin: origin, hidden: !allHidden)
+                withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+            },
+        ], disabled: sites.isEmpty)
+    }
+
     /// The group the chips have chosen, or every group's matches while searching.
     private func shown(_ groups: [SourceGroup]) -> [SourceGroup] {
         guard query.isEmpty else { return groups }
@@ -482,7 +616,7 @@ struct SitesView: View {
             // A subscription's chip moves it along, as dragging its header did: earlier subscriptions win duplicates.
             let index = subscriptions.firstIndex(of: id)
             if let folder = groups.first(where: { $0.id == id })?.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                return AnyView(SourceFolderActions(folder: folder) { namingFolder = .rename($0) })
+                return AnyView(SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) })
             }
             return AnyView(Group {
                 if let index, index > 0 {
@@ -799,6 +933,8 @@ private struct SearchVideosRow: View {
 struct SourceSearchMatches: View {
     let query: String
     @Environment(Store.self) private var store
+    /// The source whose name and note are being edited (#7202).
+    @State private var naming: Site?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -824,6 +960,9 @@ struct SourceSearchMatches: View {
             }
         }
         .accessibilityIdentifier("sources.matches")
+        .sheet(item: $naming) { site in
+            if let origin = store.subscription?.origin { SourceAliasEditor(site: site, origin: origin) }
+        }
     }
 
     @ViewBuilder private func sites(_ group: SourceGroup, config: Subscription) -> some View {
@@ -854,6 +993,7 @@ struct SourceSearchMatches: View {
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
+            SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
         .accessibilityIdentifier("sources.match." + site.key)
@@ -885,15 +1025,8 @@ private extension Array where Element == SourceGroup {
         }
     }
 
-    /// Sites whose name contains the query, ignoring case; groups left empty drop out.
-    func filtered(by query: String) -> [SourceGroup] {
-        guard !query.isEmpty else { return self }
-        return compactMap { group in
-            var kept = group
-            kept.sites = group.sites.filter { $0.name.localizedCaseInsensitiveContains(query) }
-            return kept.sites.isEmpty ? nil : kept
-        }
-    }
+    /// Sites the query finds by name, pinyin or initials (`SourceNameMatch`, #4801); groups left empty drop out.
+    func filtered(by query: String) -> [SourceGroup] { matching(query) }
 }
 
 extension Store {
@@ -1197,6 +1330,9 @@ struct SiteCard: View {
     var inList = false
     /// A card half a phone wide, in Two Columns (#5792): a smaller icon and no chevron, so the name has room.
     var compact = false
+    /// Whether the card is chosen while the page is selecting (#6827); nil when it isn't. Selecting, a source left out of
+    /// search says so, since that is what the page's actions change.
+    var selection: Bool? = nil
     #if os(tvOS)
     private var focused: Bool { isFocused }
     private let icon: CGFloat = 88, padding: CGFloat = 20, radius: CGFloat = 28
@@ -1211,8 +1347,13 @@ struct SiteCard: View {
         let label = SourceLabel(site.name)
         let pinned = marksPinned && (store.subscription.map { store.pinnedSources.contains(site, origin: $0.origin) } ?? false)
         let runs = site.isBuiltIn || site.canBrowse(jarURL: store.subscription?.spiderURL)
-        let detail = runs ? (label.parts.dropFirst() + [engine].compactMap { $0 }).joined(separator: " · ") : site.compatibility
+        // The viewer's note on it, else the subscription's name for a source they renamed (#7202), before its taglines.
+        let own = [site.note ?? site.ownName].compactMap { $0 }
+        let detail = runs ? (own + label.parts.dropFirst() + [engine].compactMap { $0 }).joined(separator: " · ") : site.compatibility
         HStack(spacing: padding) {
+            #if !os(tvOS)
+            if let selection { SelectionMark(selected: selection, size: compact ? 20 : 24) }
+            #endif
             SourceIcon(site: site, label: label, size: icon)
                 .opacity(runs ? 1 : 0.45)
                 // A badge on the icon, not another line, so pinned cards keep the grid's height.
@@ -1231,6 +1372,9 @@ struct SiteCard: View {
                         .foregroundStyle(focused ? Color.black : runs ? Color.primary : Color.secondary)
                     if runs { SourceHealthDot(status: store.health(of: site)) }
                     if dimmed { Text(L10n.text("Hidden")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    else if selection != nil, let origin = store.subscription?.origin, !store.searchSources.includes(site, origin: origin) {
+                        Text(L10n.text("Not Searched")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 if !detail.isEmpty {
                     Text(detail).font(.subheadline).lineLimit(1)
@@ -1243,7 +1387,7 @@ struct SiteCard: View {
                     .accessibilityHidden(true)
             }
             #if !os(tvOS)
-            if chosen == nil, !compact { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if chosen == nil, selection == nil, !compact { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             #endif
         }
         .padding(.horizontal, inList ? 16 : padding).padding(.vertical, inList ? 11 : padding)
@@ -2065,6 +2209,12 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    #if !os(tvOS)
+    /// The source whose name and note are being edited (#7202).
+    @State private var naming: Site?
+    #endif
+    /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
+    private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
     @State private var query = ""
     #if !os(tvOS)
     /// The Mac's search field has the keyboard: Recent Searches show then (#3854).
@@ -2092,7 +2242,23 @@ struct SiteView: View {
         }
     }
 
+    /// A source the listener marked music opens as music: its charts and playlists in the Music page's design, a search of
+    /// its songs, songs in the music player. A drive folder or a source left to its name keeps the video page.
+    private var musicSource: MusicHomeSource? {
+        guard folder == nil, SourceMediaKinds.kind(site, origin: origin) == .music else { return nil }
+        let source = MusicHomeSource.spider(site, origin: origin)
+        return source.isAvailable ? source : nil
+    }
+
     var body: some View {
+        if let musicSource {
+            MusicSourcePage(source: musicSource)
+        } else {
+            videoBody
+        }
+    }
+
+    private var videoBody: some View {
         Group {
             if !canLoad {
                 EmptyResults(symbol: "puzzlepiece.extension", title: site.compatibility,
@@ -2263,6 +2429,11 @@ struct SiteView: View {
                 Group {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
+                    #if !os(tvOS)
+                    // Its own name and note (#7202), with the subscription's name beside them.
+                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
+                        .accessibilityIdentifier("source.alias." + site.key)
+                    #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
                 }
                 .environment(store)
@@ -2275,7 +2446,11 @@ struct SiteView: View {
             if login != bilibiliLogin { bilibiliLogin = login; query = ""; startRequest { await home(); await browser.loadCategories(client: client) } }
         }
         // An UP主's space names them in its hero; a title over it only repeated it.
-        .screenTitle(isBilibiliSpace ? "" : folder?.name ?? site.name, shown: showsTopTitle).task {
+        #if !os(tvOS)
+        .sheet(item: $naming) { SourceAliasEditor(site: $0, origin: origin) }
+        #endif
+        // Under the viewer's name for it, renamed here too (#7202).
+        .screenTitle(isBilibiliSpace ? "" : folder?.name ?? shownSite.name, shown: showsTopTitle).task {
             store.searchModel.suspend()
             if let preview, folder == nil, initialQuery.isEmpty {
                 if category != nil { browser.seed(categories: preview.categories, hasRecommendations: preview.hasRecommendations) }
@@ -3563,6 +3738,17 @@ struct VideoDetailView: View {
                             .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
                             .focused($playFocused)
                             .accessibilityIdentifier("detail.retry")
+                        // Neither needs the details that failed: the title can still be saved from the list's
+                        // own facts, and another source is what a failed one calls for (#5490, #2434).
+                        let saved = store.favorites.contains(videoFavorite())
+                        Button { store.favorites.toggle(videoFavorite()) } label: {
+                            Label(L10n.text(saved ? "Saved" : "Favorite"), systemImage: saved ? "heart.fill" : "heart")
+                        }
+                        .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
+                        .accessibilityIdentifier("detail.favorite")
+                        Button { changeSource() } label: { Label(L10n.text("Change Source"), systemImage: "magnifyingglass") }
+                            .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
+                            .accessibilityIdentifier("detail.searchOtherSources")
                         Button { dismiss() } label: { Label(L10n.text("Go back"), systemImage: "chevron.backward") }
                             .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28))
                             .accessibilityIdentifier("detail.goBack")
@@ -4085,8 +4271,11 @@ struct VideoDetailView: View {
             // Play button's placeholder holds focus, so Back leaves the page instead of the app.
             SkeletonBlock(cornerRadius: 10).frame(width: 150, height: 40).loadingFocus(takeFocus: true) { dismiss() }
         } else {
+            // The details failed: the title can still be saved and sought on another source, as a Bilibili
+            // page already allows — neither needs the details, and a failed source is when another is wanted
+            // (#5490, #2434). Cache alone stays bound to episodes.
             #if os(tvOS)
-            // The details failed. The error card's buttons are below the full-screen hero, out of the remote's reach,
+            // The error card's buttons are below the full-screen hero, out of the remote's reach,
             // so the hero offers them too; they hold focus, and Back leaves the page again.
             HStack(spacing: 10) {
                 Button { startRequest { await loadDetail() } } label: { Label(L10n.text("Retry"), systemImage: "arrow.clockwise") }
@@ -4095,6 +4284,11 @@ struct VideoDetailView: View {
                     .focused($playFocused)
                     .accessibilityIdentifier("detail.retry")
                 goBackButton(prominent: false)
+            }
+            #else
+            HStack(spacing: 10) {
+                videoFavoriteButton
+                searchOtherSourcesButton()
             }
             #endif
         }
@@ -4896,8 +5090,9 @@ struct VideoDetailView: View {
                     mediaBadgeRow()
                 }
                 sourceExtras
-                // Once the details are in, even with no episodes: the heart and Change Source need none (#5490).
-                if detail != nil { watchPlates }
+                // Once the details are in, even with no episodes — and once they have failed, too: the heart
+                // and Change Source need none, as a Bilibili page already allows (#5490).
+                if detail != nil || error != nil { watchPlates }
                 playbackBanner
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
@@ -6220,7 +6415,9 @@ extension VideoDetailView {
                                 id: "detail.favorite", focus: .favorite) {
                             store.favorites.toggle(videoFavorite())
                         }
-                        .disabled(detail == nil)
+                        // Held only while the details load: once they have failed, the title can still be
+                        // saved from the list's own facts, as on a Bilibili page (#5490).
+                        .disabled(detail == nil && error == nil)
                         // On even when the source gave no episodes: that is when another source is wanted (#2434).
                         tvPlate("magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources", focus: .search) {
                             changeSource()
@@ -6577,7 +6774,9 @@ extension VideoDetailView {
                     MacPlate(symbol: "heart", caption: L10n.text(saved ? "Saved" : "Favorite"), on: saved, id: "detail.favorite") {
                         store.favorites.toggle(videoFavorite())
                     }
-                    .disabled(detail == nil)
+                    // Held only while the details load: once they have failed, the title can still be
+                    // saved from the list's own facts, as on a Bilibili page (#5490).
+                    .disabled(detail == nil && error == nil)
                     // On even when the source gave no episodes: that is when another source is wanted (#2434).
                     MacPlate(symbol: "magnifyingglass", caption: L10n.text("Change Source"), id: "detail.searchOtherSources") { changeSource() }
                 }

@@ -26,6 +26,14 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     private var subtitleDelay = 0.0
     /// What the load read from the file (its video codec).
     private var probe: SourceProbe?
+    /// Dolby Vision 7 with a full enhancement layer: whether the load took the dual-layer route (both layers decoded
+    /// and composed), from the engine's log; nil until it decides.
+    private var dualLayer: Bool?
+    /// What the app last asked for, play or pause: the engine's own pauses (the app leaving the screen) don't count.
+    private var wantsPlaying = true
+    /// The pipeline the engine released in the background is being built again (`restoreAfterBackground`).
+    private var restoring = false
+    private var lifecycle: [NSObjectProtocol] = []
     public var onEvent: ((String, String) -> Void)?
 
     public override init() {
@@ -43,6 +51,18 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         #endif
         // As far as the app's Sync panel moves them, either way (`PlaybackSyncMath.subtitleRange`, #6030).
         engine.maximumSubtitleOffsetSeconds = 30
+        #if os(iOS) || os(tvOS)
+        // Leaving the app without a floating window (or pausing there) makes the engine release the picture's whole
+        // pipeline before the system suspends the app, and it leaves building it again to its host: without that the
+        // player came back to a black picture waiting forever (12-17, a 27 GB Quark MKV).
+        lifecycle.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            // After the engine's own handler, which clears its background flag on the next turn.
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                self?.restoreAfterBackground()
+            }
+        })
+        #endif
     }
 
     public var isReady: Bool { engine != nil }
@@ -55,6 +75,14 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         var load = LoadOptions()
         load.matchContentEnabled = options["matchContent"] as? Bool ?? false
         load.generatesBackgroundScrubPreviews = false
+        // Dolby Vision 7 FEL: both layers composed (the DualLayerDolbyVision component), where the device decodes them
+        // in real time; otherwise the engine plays 8.1 with the layer folded into its curves (DolbyVisionFelCurves).
+        if options["dolbyVisionFEL"] as? Bool == true {
+            load.preferDualLayerDolbyVision = true
+            Task.detached(priority: .userInitiated) { _ = await AetherEngine.prewarmDualLayerDolbyVision() }
+        }
+        load.foldsDolbyVisionFEL = options["dolbyVisionFEL"] as? Bool ?? true
+        dualLayer = nil
         let ext = (name as NSString).pathExtension.lowercased()
         let hint: String? = ["mkv": "matroska", "webm": "matroska", "mka": "matroska"][ext]
         let reader = AetherSourceReader(source)
@@ -73,6 +101,8 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     public func stop() {
         guard !stopped else { return }
         stopped = true
+        lifecycle.forEach(NotificationCenter.default.removeObserver)
+        lifecycle = []
         loading?.cancel(); loading = nil
         subscriptions = []
         engine.stop()
@@ -80,8 +110,39 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         onEvent = nil
     }
 
-    public func play() { engine.play() }
-    public func pause() { engine.pause() }
+    public func play() {
+        wantsPlaying = true
+        // A released pipeline has nothing to play: AVPlayer stood still with no item, and the player waited forever.
+        if engine.needsForegroundVideoRestore || restoring { return restoreAfterBackground() }
+        engine.play()
+    }
+    public func pause() { wantsPlaying = false; engine.pause() }
+
+    /// Builds the pipeline the engine released in the background again, where it stopped, with the same tracks
+    /// (`reloadAtCurrentPosition`), then plays or stays paused as the app last asked.
+    private func restoreAfterBackground() {
+        guard !stopped, !restoring, engine.needsForegroundVideoRestore else { return }
+        #if os(iOS) || os(tvOS)
+        // Still away (a remote's play on the Lock Screen): the engine would release it again at once.
+        guard UIApplication.shared.applicationState != .background else { return }
+        #endif
+        restoring = true
+        send("info", "background restore at=\(Int(engine.clock.currentTime))s playing=\(wantsPlaying)")
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.engine.reloadAtCurrentPosition()
+            } catch is CancellationError {
+            } catch {
+                self.restoring = false
+                return self.fail("reload after the background: \(error)")
+            }
+            self.restoring = false
+            guard !self.stopped else { return }
+            if self.wantsPlaying { self.engine.play() } else { self.engine.pause() }
+            self.send("info", "background restore done at=\(Int(self.engine.clock.currentTime))s state=\(self.engine.state)")
+        }
+    }
     public func seek(to seconds: Double) {
         ended = false
         Task { await engine.seek(to: seconds) }
@@ -142,7 +203,12 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         case .hlg: media["format"] = "hlg"
         }
         if let decoder = engine.activeVideoDecoder { media["decoder"] = decoder }
-        if let codec = probe?.videoCodecName { media["videoCodec"] = codec }
+        if let codec = engine.sourceVideoCodecName ?? probe?.videoCodecName { media["videoCodec"] = codec }
+        // Dolby Vision: the source's profile; 7 played as 8.1 ("p81"), or with both layers composed ("dualLayer").
+        if let profile = engine.sourceDVProfile { media["dvProfile"] = profile }
+        if engine.dolbyVisionConversion == .profile7ToProfile81 { media["dvConversion"] = "p81" }
+        if dualLayer == true { media["dvConversion"] = "dualLayer" }
+        if let fold = engine.dolbyVisionFoldState { media["dvFold"] = "\(fold)" }
         if let rate = engine.sourceVideoFrameRate ?? probe?.videoFrameRate, rate > 0 { media["frameRate"] = rate }
         if let audio = engine.activeAudioDecoder { media["audioDecoder"] = audio }
         if let track = engine.audioTracks.first(where: { $0.id == engine.activeAudioTrackIndex }) {
@@ -150,6 +216,28 @@ public final class YXAetherBridge: NSObject, AetherBridging {
             media["channels"] = track.channels
         }
         return media
+    }
+
+    // MARK: Picture in Picture
+
+    /// AVPlayer's layer on the engine's AVPlayer routes, its own sample-buffer layer on the software route; nil before
+    /// the load has one. The window must show this picture: a layer of the app's own has nothing in it (-1003).
+    public var pictureInPictureLayer: CALayer? {
+        if engine.videoRoute != .software, let layer = engine.nativePlayerLayer { return layer }
+        return engine.softwarePiPSource?.layer
+    }
+    /// The software route's answers to the window's controls, on the clock of the frames it hands the layer.
+    public var pictureInPicturePlaybackDelegate: AnyObject? {
+        #if canImport(AVKit)
+        return engine.softwarePiPSource?.playbackDelegate
+        #else
+        return nil
+        #endif
+    }
+    /// The window opened or closed: while it is up the engine keeps the picture going with the app away.
+    public func setPictureInPictureActive(_ active: Bool) {
+        guard engine.pictureInPictureActive != active else { return }
+        engine.pictureInPictureActive = active
     }
 
     public func setSubtitleStyle(_ style: [String: Any]) { container.subtitles.look = SubtitleLook(style) }
@@ -197,6 +285,12 @@ public final class YXAetherBridge: NSObject, AetherBridging {
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.send("tracks") }
             .store(in: &subscriptions)
+        // The picture's layer for Picture in Picture comes with the load and changes with the route.
+        Publishers.CombineLatest3(engine.$videoRoute.removeDuplicates(), engine.$softwarePiPSource.map { $0 != nil }.removeDuplicates(),
+                                  engine.$hasFirstFrameReadyForDisplay.removeDuplicates())
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.send("pictureInPicture") }
+            .store(in: &subscriptions)
         engine.$subtitleCues.sink { [weak self] cues in self?.container.subtitles.cues = cues }.store(in: &subscriptions)
         engine.clock.$sourceTime.sink { [weak self] time in self?.container.subtitles.time = time }.store(in: &subscriptions)
         Publishers.CombineLatest3(engine.$sourceVideoWidth, engine.$sourceVideoHeight, engine.$activeSubtitleTrackIndex)
@@ -223,6 +317,23 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         guard !logInstalled else { return }
         logInstalled = true
         EngineLog.handler = { line in
+            // Dolby Vision 7's route ("DV P7 dual-layer route: taken (el_type=FEL, ...)" / "not taken (...)"; "no Metal
+            // device for the composer, decoding the base layer alone") and the curve fold's lines, kept in the app's log.
+            if line.contains("dual-layer") || line.contains("[FelCurves]") {
+                let taken = line.contains("dual-layer route: taken") ? true
+                    : line.contains("dual-layer route: not taken") || line.contains("base layer alone") ? false : nil
+                Task { @MainActor in
+                    if let taken { current?.dualLayer = taken }
+                    current?.send("log", line)
+                }
+                return
+            }
+            // Leaving the app and coming back: what the engine released and kept, for a report of a player that
+            // didn't carry on (#597 teardown, #127 grace window, AE#1217 lost port).
+            if line.contains("#597") || line.contains("(#127)") || line.contains("AE#1217") || line.contains("background:") {
+                Task { @MainActor in current?.send("info", line) }
+                return
+            }
             // Its warnings, failures and FFmpeg's own lines; not its routine "error=nil" renderer reports.
             let lower = line.lowercased().replacingOccurrences(of: "error=nil", with: "")
             guard lower.contains("error") || lower.contains("warn") || lower.hasPrefix("[ffmpeg]") || lower.contains("fail") else { return }

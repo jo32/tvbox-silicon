@@ -11,6 +11,8 @@ public protocol MusicStreamProvider: Sendable {
     func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream
     /// The same, for providers that also want the song's title and artist (LX Music sources).
     func resolve(_ songID: String, platform: MusicPlatform, track: MusicTrack?, quality: MusicAudioQuality) async throws -> ResolvedMusicStream
+    /// Whether this provider can play `songID` at all (one source marked music plays only its own songs).
+    func serves(_ songID: String, platform: MusicPlatform) -> Bool
 }
 
 /// A channel that asks several sources in turn (the LX Music sources). The address one source gives can still fail
@@ -22,6 +24,7 @@ protocol MusicStreamAlternatives: MusicStreamProvider {
 }
 
 extension MusicStreamProvider {
+    public func serves(_ songID: String, platform: MusicPlatform) -> Bool { true }
     public func resolve(_ songID: String, platform: MusicPlatform, track: MusicTrack?, quality: MusicAudioQuality) async throws -> ResolvedMusicStream {
         try await resolve(songID, platform: platform, quality: quality)
     }

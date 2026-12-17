@@ -246,8 +246,13 @@ struct PlaybackView: View {
                     PlaybackInfoPanel(session: session)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .transition(.opacity)
+                } else {
+                    // The drive gave its transcoded copy, not the file: said once, as it starts. Not over the info
+                    // panel, which has the same line.
+                    DriveCopyNotice(session: session, top: 0)
                 }
             }
+            .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             // Where the transport bar's title would be: the picture stays clear in the middle.
             Group {
@@ -3141,6 +3146,8 @@ private struct DesktopPlaybackView: View {
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
+    /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
+    @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var showsEpisodes = false
     /// Subtitle & Sound Sync (`SyncPanel`), over the picture at the top.
     @State private var showsSync = false
@@ -3247,9 +3254,14 @@ private struct DesktopPlaybackView: View {
                             .padding(.leading, 16).padding(.top, 60)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .transition(.opacity)
+                    } else if playingOn == nil {
+                        // The drive gave its transcoded copy, not the file: said once, as it starts. Not over the
+                        // info panel, which has the same line.
+                        DriveCopyNotice(session: session, top: showsChrome ? 60 : 16)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
+                .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
                 // Over the picture, clear of the subtitles at the bottom, which the viewer watches while syncing.
                 Group {
                     if showsSync && session.error == nil && playingOn == nil {
@@ -3360,6 +3372,7 @@ private struct DesktopPlaybackView: View {
         }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).environment(store) }
+        .driveTVSignIn($tvSignIn) {}
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
         .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
@@ -3646,14 +3659,14 @@ private struct DesktopPlaybackView: View {
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
                            fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
-                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot)
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
                            fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
-                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot,
+                           importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
     }
@@ -3721,6 +3734,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @Binding var asksSubtitleAddress: Bool
     @Binding var searchesSubtitles: Bool
     @Binding var subtitleSlot: ExternalSubtitles.Slot
+    @Binding var tvSignIn: CloudDriveQRLogin.Drive?
     var asContextMenu = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
@@ -3785,6 +3799,12 @@ private struct DesktopOptionsMenu: View, Equatable {
         // The source's qualities (原画, 代理…, #2371) and the stream's own.
         if PlayerQualityItems.offered(channel, session) {
             Menu(L10n.text("Quality")) { PlayerQualityItems(channel: channel, session: session) }
+        }
+        // A Quark or UC file playing as the drive's compressed copy: its TV sign-in plays the original.
+        if session.playsDriveCopy, let drive = DriveTVSignIn.offered(for: channel) {
+            Section(L10n.text("Playing a compressed copy")) {
+                Button { tvSignIn = drive } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
+            }
         }
         // Audio with full TrackLabel details: AVPlayerView's own menu names tracks by language alone, so several
         // Chinese tracks all read "中文" (#2204).
@@ -4244,6 +4264,8 @@ struct PlaybackInfoPanel: View {
                     Row(id: "speedometer", text: info.network() ?? ""),
                     // The file's size, where it's known (#3636).
                     Row(id: "doc", text: info.file() ?? ""),
+                    // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
+                    Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
                     Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
@@ -4764,7 +4786,10 @@ struct ReplayProgressBar: View {
         next.transferFunction = picture?.transferFunction
         next.hardwareDecoding = picture?.codec.map(Self.decodesInHardware)
         next.dolbyVisionProfile = picture?.dolbyVisionProfile
-        if let asset = item.asset as? AVURLAsset { next.droppedDolbyVisionProfile = Remux.droppedDolbyVision(asset.url) }
+        if let asset = item.asset as? AVURLAsset {
+            next.droppedDolbyVisionProfile = Remux.droppedDolbyVision(asset.url)
+            next.dolbyVisionLayer = Remux.dolbyVisionSource(asset.url)?.layer
+        }
         // The track's own rate; the measured one (a stream that declares none) wanders around it. A streamed MP4 can
         // declare about 1 fps (a 4K drama showed "1FPS"): no video plays that slowly, so then the measured one.
         let held = measuredRate?.item == ObjectIdentifier(item) ? measuredRate?.rate : nil
@@ -4789,6 +4814,7 @@ struct ReplayProgressBar: View {
         let declared = (picture?.dataRate ?? 0) + (sound?.dataRate ?? 0)
         next.bitrate = session.transfer.required.map { $0 * 8 } ?? (declared > 0 ? declared : nil)
         next.download = session.transfer.bytesPerSecond
+        next.driveCopy = session.driveCopy?.summary
         return next
     }
 
@@ -4808,8 +4834,13 @@ struct ReplayProgressBar: View {
         next.channels = media.channels
         next.sampleRate = media.sampleRate
         next.fileSize = media.fileSize
+        next.dolbyVisionProfile = media.dolbyVisionProfile
+        next.droppedDolbyVisionProfile = media.droppedDolbyVisionProfile
+        next.dolbyVisionLayer = media.dolbyVisionLayer
+        next.dolbyVisionComposed = media.dolbyVisionComposed
         next.bitrate = session.transfer.required.map { $0 * 8 }
         next.download = session.transfer.bytesPerSecond
+        next.driveCopy = session.driveCopy?.summary
         return next
     }
 
@@ -5231,3 +5262,33 @@ private extension View {
     }
 }
 #endif
+
+/// Said once as a drive's transcoded copy starts, for a few seconds at the top of the picture: the drive gave its copy,
+/// not the file, and why ("Quark only gave its transcoded copy: it refused the original (download size limit).").
+struct DriveCopyNotice: View {
+    let session: PlaybackSession
+    var top: CGFloat = 16
+    var body: some View {
+        if let notice = session.driveCopyNotice {
+            HStack(spacing: 10) {
+                Image(systemName: "icloud.slash").foregroundStyle(.orange)
+                Text(notice).fixedSize(horizontal: false, vertical: true)
+            }
+            #if os(tvOS)
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 24).padding(.vertical, 14)
+            #else
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            #endif
+            .foregroundStyle(.white)
+            .playerSurface(.regular, in: Capsule(), backed: true)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 20).padding(.top, top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("player.driveCopyNotice")
+        }
+    }
+}

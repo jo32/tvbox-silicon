@@ -47,6 +47,7 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia run <sub> [site] home\|category <id>\|detail <id>\|search <kw>\|play <id> [flag]` | One call; prints the spider's JSON answer and its log (`--verbose`). |
 | `yingxia check [sub]` | Every source through the whole viewer flow (comic sources: load → explore → category → details → first image → settings). `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api\|comic`, `--output <dir>` keeps each call's log. |
 | `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each (comic sources show `QuickJS-ng 0.17 + Venera`). |
+| `yingxia ext <sub>` | View or edit the `ext` settings a spider keeps in a subscription. `--site`, `--json`, `--set key=value`, `--unset`, `-o`; values masked unless `--show`. |
 | `yingxia bundle <folder>` | Writes one subscription pointing at every local spider in a folder (`--name`, `--recursive`, `-o`). |
 | `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
 | `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
@@ -96,6 +97,27 @@ yingxia encrypt --check share/scripts/one.yxpy
 
 Upload the encrypted scripts with the new subscription and test the plain sources first; the CLI cannot run private
 scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
+
+
+## Viewing and editing a source's ext
+
+Some spiders keep their account settings in the subscription's `ext` field (for example a JavDB login), but Yingxia
+has no screen to show or change it. `yingxia ext` reads the decoded subscription — including `py_` legacy sources and
+the image/encrypted configuration formats — and writes a new copy when you edit one:
+
+```sh
+yingxia ext tvbox.json                         # every source, with ext values masked
+yingxia ext tvbox.json --site avdb --show      # reveal just that source's value
+yingxia ext tvbox.json --json                  # machine-readable rows
+yingxia ext tvbox.json --set 'avdb=user=me;pass=pw'
+yingxia ext tvbox.json --set 'cfg={"user":"me","token":"abc"}' -o edited.json
+yingxia ext tvbox.json --unset avdb -o edited.json
+```
+
+`ext` values are masked by default because they often hold a password; `--show` reveals them, so run it somewhere
+private. A JSON object or array passed to `--set` stays structured, other text stays a string. The original
+subscription is never overwritten: the edited copy is written beside it, or to `-o`. If `-o` moves the copy to
+another folder, `api`, `jar`, `spider` and path-like `ext` values are rewritten so they still find the same scripts.
 
 ## Venera comic sources
 

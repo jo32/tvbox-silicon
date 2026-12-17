@@ -39,12 +39,55 @@ public enum CloudStreams {
 
     /// Whether `url` plays a drive's transcoded copy rather than the file (Quark and UC give free accounts no large
     /// originals): lower in resolution, and without the file's subtitles or other sound tracks (#1343, #1345).
-    public static func isDriveCopy(_ url: URL) -> Bool { copies.withLock { $0.contains(url) } }
-    static func markCopy(_ url: URL) -> URL {
-        copies.withLock { _ = $0.insert(url) }
+    public static func isDriveCopy(_ url: URL) -> Bool { driveCopy(url) != nil }
+    /// The drive's transcoded copy that `url` plays, with why the drive didn't hand over the file; nil for the file itself.
+    public static func driveCopy(_ url: URL) -> DriveCopy? { copies.withLock { $0[url] } }
+    public static func markCopy(_ url: URL, _ copy: DriveCopy) -> URL {
+        copies.withLock { $0[url] = copy }
         return url
     }
-    private static let copies = OSAllocatedUnfairLock<Set<URL>>(initialState: [])
+    private static let copies = OSAllocatedUnfairLock<[URL: DriveCopy]>(initialState: [:])
+
+    /// A drive's transcoded copy played in place of the file: which drive, and whether (and why) it refused the original.
+    /// The copy is H.264 at most, so whatever else the file had (Dolby Vision, HDR, its other tracks) is gone.
+    public struct DriveCopy: Sendable, Equatable {
+        /// The drive, as the viewer knows it ("Quark").
+        public var drive: String
+        /// The drive was asked for the original and refused it.
+        public var refused: Bool
+        /// Why, in the viewer's words ("download size limit"), when the drive's answer says so.
+        public var reason: String?
+
+        public init(drive: String, refused: Bool, reason: String? = nil) {
+            self.drive = drive; self.refused = refused; self.reason = reason
+        }
+
+        /// The drive's refusal (`TVError.unsupported`'s text, e.g. "Quark: download file size limit[<file>]") as a copy.
+        public init(drive: String, refusal: String) {
+            self.init(drive: drive, refused: true, reason: Self.reason(refusal))
+        }
+
+        /// The reasons a drive gives that the viewer can act on: free accounts may not download large files.
+        static func reason(_ answer: String) -> String? {
+            let text = answer.lowercased()
+            if text.contains("size limit") || text.contains("23018") { return L10n.text("download size limit") }
+            return nil
+        }
+
+        /// Said once as the copy starts: "Quark only gave its transcoded copy: it refused the original (download size limit)."
+        public var notice: String {
+            guard refused else { return L10n.text("%@ plays its transcoded copy, not the original file.", drive) }
+            if let reason { return L10n.text("%@ only gave its transcoded copy: it refused the original (%@).", drive, reason) }
+            return L10n.text("%@ only gave its transcoded copy: it refused the original.", drive)
+        }
+
+        /// The line in the info panel: "Transcoded copy · original refused (download size limit)".
+        public var summary: String {
+            guard refused else { return L10n.text("Transcoded copy, not the original") }
+            if let reason { return L10n.text("Transcoded copy · original refused (%@)", reason) }
+            return L10n.text("Transcoded copy · original refused")
+        }
+    }
 
     /// A drive's own HLS copy (Quark's and UC's transcoded videos), which AVPlayer reads itself. Its playlist and
     /// segments want the account's headers: without the cookies the CDN refuses every request (HTTP 412).
@@ -115,11 +158,12 @@ public enum CloudStreams {
         CloudStreamStore.shared.stream(url)?.bufferedAhead.withLock { $0 } ?? 0
     }
 
-    /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, ...), judged from its
-    /// first bytes. False when they can't be read: the player reports network failures itself.
+    /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, a Blu-ray's M2TS
+    /// with its 192-byte packets, ...), judged from its first bytes. False when they can't be read: the player reports
+    /// network failures itself.
     public static func needsRemux(_ url: URL) async -> Bool {
         guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
-        return Remux.handles(head)
+        return MediaSniff.kind(head) == .repackage
     }
 
     /// The file's bytes for `Remux`, exactly as stored.
@@ -142,7 +186,7 @@ public enum CloudStreams {
     }
 
     public static func stop(_ url: URL) {
-        copies.withLock { _ = $0.remove(url) }
+        copies.withLock { _ = $0.removeValue(forKey: url) }
         CloudPlaylists.shared.remove(url)
         CloudResourceLoader.shared.cancel(url)
         if let stream = CloudStreamStore.shared.stream(url) { Task { await stream.clear() } }

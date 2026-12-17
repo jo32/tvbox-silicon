@@ -13,12 +13,6 @@ Write in English and Simplified Chinese: English first, then Chinese, in every s
 <!-- How the change solves it, and what it leaves out. 改动如何解决问题，以及没有做的事。 -->
 
 
-## Screenshots · 截图
-
-<!-- Required for any visible change: before and after, every platform that changed. Delete this section if nothing
-visible changed. 有可见变化就必须附：改动前后对比，每个有变化的平台。没有可见变化就删掉这一节。 -->
-
-
 ## Checks · 测试
 
 <!-- What you ran and the results. 跑了什么测试，结果如何。 -->

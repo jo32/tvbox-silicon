@@ -15,7 +15,9 @@ struct DriveAccessDialog: ViewModifier {
                     Button(L10n.text("Allow")) { prompt.answer(true) }
                     Button(L10n.text("Don't Allow"), role: .cancel) { prompt.answer(false) }
                 } message: { request in
-                    if request.isAccount {
+                    if request.isMusicExtension {
+                        Text(L10n.text("This music extension asked for a value or a site's cookies you saved in Source Variables for all subscriptions. If you allow it, it can read those values, and the app sends your cookies only to their own sites. You can change this on the extension's page."))
+                    } else if request.isAccount {
                         Text(L10n.text("%@ asked about your Yingxia account: whether you are Pro or Core, your points, your Telegram ID and which Pro you bought. Sources in this subscription that get it can see them. You can change this in Source Variables.", request.source))
                     } else {
                         Text(L10n.text("%@ asked for your drive account. Sources in this subscription that get it can use your account. You can revoke this in Cloud Drive Accounts.", request.source))
@@ -27,6 +29,7 @@ struct DriveAccessDialog: ViewModifier {
 
     private var title: String {
         guard let request = prompt.request else { return "" }
+        if request.isMusicExtension { return L10n.text("Allow “%@” to Use Your Source Variables and Cookies?", request.name) }
         if request.isAccount { return L10n.text("Allow “%@” to See Your Yingxia Account?", request.name) }
         return L10n.text("Allow “%@” to Use Your %@ Sign-In?", request.name, DriveKind.names(request.drives))
     }
