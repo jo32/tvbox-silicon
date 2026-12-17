@@ -139,3 +139,39 @@ import Testing
     #expect(statuses[8]?.tier == "pro")
     #expect(statuses[7]?.tier == nil)
 }
+
+@Test func feedbackKeepsTheIssuesKeyForAddDetails() throws {
+    // The server's answer from Add Details on carries the issue's key; an older one doesn't (#7234).
+    let keyed = try JSONDecoder().decode(Feedback.Issue.self, from: Data(#"{"number":10,"url":"https://github.com/o/r/issues/10","tier":null,"key":"abc123"}"#.utf8))
+    #expect(keyed.key == "abc123")
+    let defaults = try #require(UserDefaults(suiteName: "feedback-key-\(UUID())"))
+    Feedback.remember(keyed, message: "Subtitles drift", kind: .bug, defaults: defaults)
+    #expect(Feedback.sent(defaults: defaults).first?.key == "abc123")
+    // An identical message again within minutes is the same issue, key and all.
+    #expect(Feedback.duplicate(of: "Subtitles drift", defaults: defaults)?.key == "abc123")
+    // Saved by a version from before keys: still read, with no key (so no Add Details).
+    let old = #"[{"number":5,"url":"https://github.com/o/r/issues/5","title":"t","kind":"idea","date":0,"seen":1}]"#
+    defaults.set(Data(old.utf8), forKey: Feedback.sentKey)
+    #expect(Feedback.sent(defaults: defaults).map(\.number) == [5])
+    #expect(Feedback.sent(defaults: defaults).first?.key == nil)
+}
+
+@Test func feedbackSendsDetailsWithTheIssuesKey() throws {
+    let payload = Feedback.detailsPayload("  more words \n", issue: 42, key: "k", install: "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0", attachments: ["p1"])
+    let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as? [String: Any])
+    // The fields Services/error-reports' /v1/feedback/details checks.
+    #expect(json["message"] as? String == "more words")
+    #expect(json["issue"] as? Int == 42)
+    #expect(json["key"] as? String == "k")
+    #expect(json["attachments"] as? [String] == ["p1"])
+    #expect(Set(json.keys) == ["install", "platform", "app", "build", "key", "message", "issue", "attachments"])
+}
+
+@Test func feedbackReadsResolutionsAndAddedDetails() throws {
+    let statuses = try Feedback.statuses(Data(#"{"issues":[{"number":8,"state":"open","replies":[],"tier":null,"resolution":"fixed","details":[{"date":"2026-12-17T12:00:00Z","text":"Also on iPad"}]},{"number":7,"state":"closed","replies":[]}]}"#.utf8))
+    #expect(statuses[8]?.resolution == "fixed")
+    #expect(statuses[8]?.details?.map(\.text) == ["Also on iPad"])
+    // A server from before: neither.
+    #expect(statuses[7]?.resolution == nil)
+    #expect(statuses[7]?.details == nil)
+}
