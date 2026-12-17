@@ -152,27 +152,30 @@ actor QuarkFiles {
         let name: String
     }
 
-    /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
-    /// down (a series is one folder, often with one folder per season or picture format inside), in episode order.
-    /// A share is public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
+    /// Every video of a share link, gathered from all of its folders a few levels down (a series is one folder,
+    /// often with one folder per season or picture format inside), in folder then episode order. A share is
+    /// public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
+    /// The walk is capped in depth, folders visited and videos kept, so a huge or looping share can't run away.
     func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
         let answer = try await call("/share/sharepage/token?\(query)", body: ["pwd_id": link.id, "passcode": link.passcode], signed: signed)
         guard let stoken = (answer["data"] as? [String: Any])?["stoken"] as? String, !stoken.isEmpty else {
             throw TVError.unsupported(L10n.text("%@ didn't open this share. The link may have expired.", name))
         }
-        var folder = "0"
-        for _ in 0..<4 {
+        var videos: [SharedVideo] = [], visited: Set<String> = [], queue: [(folder: String, depth: Int)] = [("0", 0)]
+        while !queue.isEmpty, visited.count < 64, videos.count < 2000 {
+            let (folder, depth) = queue.removeFirst()
+            guard visited.insert(folder).inserted else { continue }
             let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
-            let videos = items.compactMap(Self.sharedVideo)
-            if !videos.isEmpty { return (stoken, videos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
+            videos += items.compactMap(Self.sharedVideo)
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            guard depth < 4 else { continue }
             let folders = items.compactMap { item -> (fid: String, name: String)? in
                 guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
                 return (fid, name)
-            }
-            guard let next = folders.min(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) else { break }
-            folder = next.fid
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            queue.insert(contentsOf: folders.map { ($0.fid, depth + 1) }, at: 0)  // depth-first: a season finishes before the next
         }
-        return (stoken, [])
+        return (stoken, Array(videos.prefix(2000)))
     }
 
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
