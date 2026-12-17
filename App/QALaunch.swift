@@ -548,10 +548,9 @@ enum QALaunch {
                   let drive = CloudDriveQRLogin.Drive(rawValue: String(page.dropFirst("cloud-login:".count))) {
             CloudQRLoginView(drive: drive) {}
         } else if section == self.section, store.subscription == nil, let page, page.hasPrefix("folder:"),
-                  case let parts = page.split(separator: ":", maxSplits: 2).map(String.init), parts.count == 3,
-                  let drive = filesDrive(parts[1]) {
+                  case let parts = page.split(separator: ":", maxSplits: 2).map(String.init), parts.count == 3 {
             // Cloud Files needs no subscription either: `-qaPage folder:<drive>:<folder>` (comic reading QA, App/CloudComicViews.swift).
-            CloudFolderView(drive: drive, folder: parts[2], name: folderName(parts[2], drive))
+            QAFolderPage(spec: parts[1], folder: parts[2])
         } else if section == self.section, page == "source-variables" {
             // Sources › Manage › Source Variables, with `-qaSourceVariables 1` for something to list.
             SourceVariablesView()
@@ -854,6 +853,21 @@ enum QALaunch {
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
         return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+    }
+}
+
+/// `-qaPage folder:<drive>:<folder>` once its drive is there: a server a launch flag adds (`-qaEmbyServer`) is saved a moment
+/// after the first page is drawn.
+private struct QAFolderPage: View {
+    let spec: String
+    let folder: String
+    @State private var drive: CloudFilesDrive?
+    var body: some View {
+        Group {
+            if let drive { CloudFolderView(drive: drive, folder: folder, name: QALaunch.folderName(folder, drive)) } else { ProgressView() }
+        }
+        .task { drive = QALaunch.filesDrive(spec) }
+        .onReceive(NotificationCenter.default.publisher(for: CloudFiles.drivesChanged)) { _ in drive = drive ?? QALaunch.filesDrive(spec) }
     }
 }
 
