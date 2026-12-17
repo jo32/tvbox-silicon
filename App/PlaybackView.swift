@@ -4085,16 +4085,12 @@ extension PlaybackSession {
                     await CatPawOpen.renewedDirectMedia(media)
                 }
                 Diagnostics.shared.record(.info, "player", "catpaw direct host=\(direct.url.host() ?? "-") length=\(direct.length)")
+                prepared.url = address
             } else {
-                // The bundle downloads each request with 10 to 16 threads of its own: reading ahead on six at once ran its
-                // Node out of memory, and on one a 4K episode stalled whenever the drive slowed.
-                // Its proxy moves to a new port when iOS took back the sockets of the suspended app (#485).
-                address = CloudStreams.register(media, parallel: 2, renewal: renewal(for: channel, length: media.length, name: media.name)) {
-                    await CatPawOpen.relocated(media)
-                }
-                Diagnostics.shared.record(.info, "player", "catpaw stream length=\(media.length)")
+                // Otherwise the bundle's proxy plays as the source returned it: it downloads with the threads and pieces its
+                // config set for the drive. Read again in the app's own chunks on top, it fell to 2.6 MB/s (#7455).
+                Diagnostics.shared.record(.info, "player", "catpaw stream as returned length=\(media.length)")
             }
-            prepared.url = address
         } else if EmbeddedJarHost.isPluginProxy(address) {
             Diagnostics.shared.record(.warning, "player", "plugin proxy stream \(EmbeddedJarHost.proxyRoute(address))")
             prepared.pluginProxy = true
