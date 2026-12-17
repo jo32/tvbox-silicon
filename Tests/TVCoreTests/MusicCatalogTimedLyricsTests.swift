@@ -321,7 +321,6 @@ import Testing
     }
 
     @Test(arguments: [
-        "[2000,1000]Early(1999,500)", "[2000,1000]Late(2000,1001)",
         "[2000,2000]Back(3000,500)wards(2500,500)", "[2000,1000]Zero(2000,0)",
         "[2000,1000]Bad(2000,-1)", "[2000,1000]Bad(2000,1000)untimed",
         "<!DOCTYPE QrcInfos [<!ENTITY a SYSTEM 'file:///tmp/ignored'>]><QrcInfos/>",
@@ -329,6 +328,29 @@ import Testing
     ])
     func malformedQRCIsNotDisplayedAsLyrics(text: String) {
         #expect(MusicLyrics.parseQRC(text, platform: .qq) == nil)
+    }
+
+    /// A provider rounding one word a millisecond past its line's edge used to refuse the whole
+    /// song's word timing. The word is clamped into its line; a line that cannot be read at all
+    /// is skipped without taking the rest of the song with it.
+    @Test func oneOverflowingWordDoesNotCostTheWholeSong() throws {
+        let qrc = try #require(MusicLyrics.parseQRC("""
+            [2000,1000]Early(1999,500)Late(2500,501)
+            [4000,1000]Back(4500,500)wards(4250,500)
+            [6000,1000]Fine(6000,1000)
+            """, platform: .qq))
+        #expect(qrc.lines.map(\.text) == ["EarlyLate", "Fine"])
+        #expect(qrc.lines.first?.words?.map(\.time) == [2, 2.5])
+        #expect(qrc.lines.first?.words?.map(\.endTime) == [2.499, 3])
+
+        let yrc = try #require(MusicLyrics.parseYRC("""
+            [2000,1000](1999,500,0)Early(2500,501,0)Late
+            [4000,1000](4500,500,0)Back(4250,500,0)wards
+            [6000,1000](6000,1000,0)Fine
+            """, platform: .netease))
+        #expect(yrc.lines.map(\.text) == ["EarlyLate", "Fine"])
+        #expect(yrc.lines.first?.words?.map(\.time) == [2, 2.5])
+        #expect(yrc.lines.first?.words?.map(\.endTime) == [2.499, 3])
     }
 
     @Test func qrcSizeAndXMLDepthAreBounded() {

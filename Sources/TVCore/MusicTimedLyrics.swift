@@ -29,37 +29,47 @@ extension MusicLyrics {
     static func parseYRC(_ text: String, platform: MusicPlatform) -> MusicLyrics? {
         guard text.utf8.count <= 1_048_576 else { return nil }
         var result: [MusicLyricLine] = []
-        for raw in text.components(separatedBy: .newlines) {
+        // One bad line must not cost the whole song its word timing: a word that merely crosses the
+        // line's edge is clamped into it, and a line that cannot be read is skipped on its own.
+        lineLoop: for raw in text.components(separatedBy: .newlines) {
             let row = raw.trimmingCharacters(in: .whitespaces)
             guard row.hasPrefix("[") else { continue } // YRC also includes JSON credit records.
             let ns = row as NSString
             guard let header = yrcLine.firstMatch(in: row, range: NSRange(location: 0, length: ns.length)),
                   let start = Double(ns.substring(with: header.range(at: 1))),
                   let duration = Double(ns.substring(with: header.range(at: 2))),
-                  start.isFinite, duration.isFinite, (start + duration).isFinite else { return nil }
+                  start.isFinite, duration.isFinite, (start + duration).isFinite else { continue }
             // Credits can come untimed, as `[0,0](0,0,0) 作词 : …`: nothing to sing along to.
             if duration == 0 { continue }
             let range = NSRange(location: header.range.length, length: ns.length - header.range.length)
             let matches = yrcWord.matches(in: row, range: range)
-            guard let first = matches.first, first.range.location == range.location else { return nil }
+            guard let first = matches.first, first.range.location == range.location else { continue }
             var words: [MusicLyricWord] = []
             var punctuation = ""
+            var previousBegin: Double?
             for (index, match) in matches.enumerated() {
                 guard let begin = Double(ns.substring(with: match.range(at: 1))),
                       let length = Double(ns.substring(with: match.range(at: 2))), begin.isFinite, length.isFinite,
-                      (begin + length).isFinite, begin >= start, begin + length <= start + duration,
-                      words.last.map({ begin / 1000 >= $0.time }) ?? true else { return nil }
+                      (begin + length).isFinite,
+                      previousBegin.map({ begin >= $0 }) ?? true else { continue lineLoop }
+                previousBegin = begin
+                // Clamp into the line: providers round a word's end a millisecond past the line's, or
+                // start the first word just before it. A sung word wholly outside the line is not a
+                // rounding difference, so that line is skipped instead of inventing a place for it.
+                let clampedBegin = max(begin, start)
+                let clampedEnd = min(begin + length, start + duration)
+                guard length == 0 || clampedEnd > clampedBegin else { continue lineLoop }
                 let textStart = NSMaxRange(match.range)
                 let textEnd = index + 1 < matches.count ? matches[index + 1].range.location : ns.length
                 let token = ns.substring(with: NSRange(location: textStart, length: textEnd - textStart))
                 // YRC marks punctuation with zero-length intervals. Attach it to a sung word instead of
                 // dropping every line's word timing, or inventing a duration for the punctuation.
                 if length == 0 { punctuation += token; continue }
-                words.append(MusicLyricWord(time: begin / 1000, endTime: (begin + length) / 1000,
+                words.append(MusicLyricWord(time: clampedBegin / 1000, endTime: clampedEnd / 1000,
                                            text: punctuation + token))
                 punctuation = ""
             }
-            guard !words.isEmpty else { return nil }
+            guard !words.isEmpty else { continue }
             words[words.count - 1].text += punctuation
             // NetEase pads credits as ` 作词 : …`; the line starts at its first letter, as a TTML line does.
             words[0].text = words[0].text.replacingOccurrences(of: "^\\s+", with: "", options: .regularExpression)

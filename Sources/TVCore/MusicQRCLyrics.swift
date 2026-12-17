@@ -77,7 +77,10 @@ extension MusicLyrics {
             rows = body.components(separatedBy: .newlines)
         }
         var lines: [MusicLyricLine] = []
-        for raw in rows {
+        // One bad line must not cost the whole song its word timing: a word that merely crosses the
+        // line's edge is clamped into it, and a line that cannot be read is skipped on its own.
+        // Malformed timing hidden in the text still refuses the document (below), as before.
+        lineLoop: for raw in rows {
             let row = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if row.isEmpty { continue }
             let ns = row as NSString
@@ -86,38 +89,44 @@ extension MusicLyrics {
             guard let header = qrcLine.firstMatch(in: row, range: range),
                   let start = Double(ns.substring(with: header.range(at: 1))),
                   let duration = Double(ns.substring(with: header.range(at: 2))),
-                  start.isFinite, duration.isFinite, (start + duration).isFinite else { return nil }
+                  start.isFinite, duration.isFinite, (start + duration).isFinite else { continue }
             if duration == 0 { continue }
             let matches = qrcWord.matches(in: row, range: NSRange(location: header.range.length, length: ns.length - header.range.length))
             if matches.isEmpty {
                 // Translation/romanization QRC can have line timing alone. Keep it without inventing words.
                 let sung = ns.substring(from: header.range.length).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !sung.isEmpty, !sung.contains(where: { $0 == "(" || $0 == ")" }) else { return nil }
+                guard !sung.isEmpty, !sung.contains(where: { $0 == "(" || $0 == ")" }) else { continue }
                 lines.append(MusicLyricLine(time: start / 1000, text: sung, endTime: (start + duration) / 1000))
                 continue
             }
             var cursor = header.range.length, pending = ""
             var words: [MusicLyricWord] = []
-            var previousStart = start
+            var previousStart: Double?
             for match in matches {
                 guard let begin = Double(ns.substring(with: match.range(at: 1))),
                       let length = Double(ns.substring(with: match.range(at: 2))),
                       begin.isFinite, length.isFinite, (begin + length).isFinite,
-                      begin >= previousStart, begin >= start, begin + length <= start + duration else { return nil }
+                      previousStart.map({ begin >= $0 }) ?? true else { continue lineLoop }
                 let token = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
                 // Unsigned markers were consumed above; a numeric tuple left in the text is malformed.
                 // Check before zero-duration punctuation can hide it in pending text. Ordinary parentheses stay.
                 guard qrcTimingPrefix.firstMatch(in: token, range: NSRange(token.startIndex..., in: token)) == nil else { return nil }
+                // Clamp into the line: providers round a word's end a millisecond past the line's, or
+                // start the first word just before it. A sung word wholly outside the line is not a
+                // rounding difference, so that line is skipped instead of inventing a place for it.
+                let clampedBegin = max(begin, start)
+                let clampedEnd = min(begin + length, start + duration)
+                guard length == 0 || clampedEnd > clampedBegin else { continue lineLoop }
                 cursor = NSMaxRange(match.range)
                 previousStart = begin
                 if length == 0 { pending += token; continue }
-                guard !token.isEmpty else { return nil }
-                words.append(MusicLyricWord(time: begin / 1000, endTime: (begin + length) / 1000, text: pending + token))
+                guard !token.isEmpty else { continue lineLoop }
+                words.append(MusicLyricWord(time: clampedBegin / 1000, endTime: clampedEnd / 1000, text: pending + token))
                 pending = ""
             }
             let tail = ns.substring(from: cursor)
             guard tail.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).contains($0) }),
-                  !words.isEmpty else { return nil }
+                  !words.isEmpty else { continue }
             words[words.count - 1].text += pending + tail
             words[0].text = words[0].text.replacingOccurrences(of: "^\\s+", with: "", options: .regularExpression)
             words[words.count - 1].text = words[words.count - 1].text.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
