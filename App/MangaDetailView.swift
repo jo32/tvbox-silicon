@@ -275,9 +275,9 @@ struct MangaDetailView: View {
     }
 
     #if os(macOS)
-    private let chapterColumns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
+    private let chapterMinimum: CGFloat = 150
     #else
-    private let chapterColumns = [GridItem(.adaptive(minimum: 104), spacing: 10)]
+    private let chapterMinimum: CGFloat = 104
     #endif
 
     #if os(tvOS)
@@ -371,8 +371,11 @@ struct MangaDetailView: View {
                     .contextMenu { MangaChapterCacheMenuItems(comic: named, chapter: nil, chapters: []) }
             } else {
                 let shown = details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
+                // Names longer than a chip holds get wider columns, as on tvOS above: at 104 a long name
+                // truncates to 「第十一话 千年…」, hiding the part that tells chapters apart (#7443).
+                let longNames = (shown.map(\.title.count).max() ?? 0) > 6
                 GlassGroup(spacing: 10) {
-                    LazyVGrid(columns: chapterColumns, spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: longNames ? 160 : chapterMinimum), spacing: 10)], spacing: 10) {
                         ForEach(newestFirst ? shown.reversed() : shown) { chapter in
                             let last = chapter.id == progress?.chapterID
                             let read = store.isChapterRead(chapter, of: comic)
