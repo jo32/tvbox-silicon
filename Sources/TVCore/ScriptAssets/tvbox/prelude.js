@@ -152,14 +152,29 @@ function withSiteCookies(address, headers) {
     headers.Cookie = [...own, ...[...mine].map(([name, value]) => `${name}=${value}`)].join('; ');
     return headers;
 }
+// `data` as a request body: in the format `postType` names (json, form, form-data), else in the one the request's own
+// Content-Type names, else as a form. Text a script already wrote in that format goes as it is. Mirrored in Runtime/ScriptHost/host.mjs.
+function dataBody(data, postType, headers) {
+    const name = Object.keys(headers).find(key => key.toLowerCase() === 'content-type') ?? 'Content-Type';
+    const declared = String(headers[name] || '').toLowerCase();
+    const kind = postType || (/^[^;]*[/+]json\b/.test(declared) ? 'json' : declared.startsWith('multipart/form-data') ? 'form-data' : 'form');
+    if (!postType && kind !== 'form' && typeof data === 'string') return data;
+    if (kind === 'json') { headers[name] ||= 'application/json'; return JSON.stringify(data); }
+    if (kind === 'form-data') {
+        const boundary = '----YingxiaFormBoundary' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        headers[name] = 'multipart/form-data; boundary=' + boundary;
+        const quoted = key => key.replace(/\r?\n|\r/g, '%0D%0A').replace(/"/g, '%22');
+        return [...new URLSearchParams(data)].map(([key, value]) =>
+            `--${boundary}\r\nContent-Disposition: form-data; name="${quoted(key)}"\r\n\r\n${value}\r\n`).join('') + `--${boundary}--\r\n`;
+    }
+    headers[name] ||= 'application/x-www-form-urlencoded';
+    return new URLSearchParams(data).toString();
+}
 function request(address, options = {}) {
     const headers = options.cookies === false ? { ...(options.headers || options.header || {}) }
         : withSiteCookies(address, { ...(options.headers || options.header || {}) });
     let body = options.body;
-    if (options.data != null) {
-        if (options.postType === 'json') { body = JSON.stringify(options.data); headers['Content-Type'] ||= 'application/json'; }
-        else { body = new URLSearchParams(options.data).toString(); headers['Content-Type'] ||= 'application/x-www-form-urlencoded'; }
-    }
+    if (options.data != null) body = dataBody(options.data, options.postType, headers);
     const payload = { url: String(address), method: String(options.method || 'GET').toUpperCase(), headers,
         body: body == null ? null : String(body), bodyBase64: options.bodyBase64 == null ? null : String(options.bodyBase64),
         timeout: Number(options.timeout || 20000),
