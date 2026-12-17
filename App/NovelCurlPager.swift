@@ -39,7 +39,9 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
-        controller.setViewControllers([context.coordinator.host(place)], direction: .forward, animated: false)
+        // Double-sided, UIKit wants the front and the back of the current page together.
+        controller.setViewControllers([context.coordinator.host(place), context.coordinator.back(place)],
+                                      direction: .forward, animated: false)
         return controller
     }
 
@@ -51,7 +53,8 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.
             coordinator.key = key
-            controller.setViewControllers([coordinator.host(place)], direction: .forward, animated: false)
+            controller.setViewControllers([coordinator.host(place), coordinator.back(place)],
+                                          direction: .forward, animated: false)
         } else {
             // The page on screen keeps up with the reader (its controls hide the running head and the page count),
             // and a leaf's back still in the set takes the page colour again if the theme changed.
