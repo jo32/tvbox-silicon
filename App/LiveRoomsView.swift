@@ -402,15 +402,34 @@ private struct LiveRoomSearch: View {
     }
 }
 
+/// Tracks a room card's favorite context menu so the tap that ends it doesn't also open another room (#7324). SwiftUI
+/// hands the outside tap both to the menu (dismissing it) and to the card underneath; on iPhone that made leaving the
+/// favorite focus open the room instead. A tap is consumed while the menu is up, or just after it went down — the two
+/// orders in which SwiftUI can deliver the menu's dismissal and the card's action.
+struct MenuDismissGuard {
+    var presented = false
+    var dismissedAt: Date = .distantPast
+
+    /// Whether this tap belongs to dismissing the menu rather than to the card.
+    mutating func consumesTap(now: Date = Date()) -> Bool {
+        if presented { presented = false; dismissedAt = now; return true }
+        return now.timeIntervalSince(dismissedAt) < 0.35
+    }
+}
+
 struct LiveRoomGrid: View {
     let rooms: [LiveRoom]
     var appeared: (LiveRoom) -> Void = { _ in }
+    /// Shared across the grid: a menu opened on one card must swallow the tap aimed at another (#7324).
+    @State private var menuGuard = MenuDismissGuard()
     var body: some View {
         // Search results can list a room twice.
         var seen = Set<String>()
         let unique = rooms.filter { seen.insert($0.id).inserted }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.tileMin), spacing: Layout.cardSpacing)], spacing: Layout.gridRowSpacing) {
-            ForEach(unique) { room in LiveRoomCard(room: room).onAppear { appeared(room) } }
+            ForEach(unique) { room in
+                LiveRoomCard(room: room, menuGuard: $menuGuard).onAppear { appeared(room) }
+            }
         }
     }
 }
@@ -516,10 +535,18 @@ struct LiveSearchResults: View {
 struct LiveRoomCard: View {
     @Environment(Store.self) private var store
     let room: LiveRoom
+    /// Set by the grid so a tap that only leaves the favorite menu doesn't open this room (#7324).
+    @Binding var menuGuard: MenuDismissGuard
 
     var body: some View {
         let favorite = store.isFavorite(room.channel)
-        Button { store.playing = room.channel } label: {
+        Button {
+            #if os(iOS)
+            // Leaving the long-press favorite menu is one tap; don't let it start playback too (#7324).
+            if menuGuard.consumesTap() { return }
+            #endif
+            store.playing = room.channel
+        } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .overlay { PosterImage(url: room.cover, headers: [:]) }
@@ -556,10 +583,19 @@ struct LiveRoomCard: View {
         }
         .cardButton()
         .contextMenu {
-            Button(favorite ? L10n.text("Remove %@ from favorites", room.host) : L10n.text("Add %@ to favorites", room.host),
-                   systemImage: favorite ? "heart.slash" : "heart") { store.toggleFavorite(room.channel) }
+            // The menu's content appears when it opens and disappears when it closes: bracket it here so the grid
+            // knows a favorite menu is up and can spend the next tap leaving that focus (#7324).
+            favoriteButton
+                .onAppear { menuGuard.presented = true }
+                .onDisappear { menuGuard.presented = false; menuGuard.dismissedAt = Date() }
         }
         .accessibilityLabel("\(room.host), \(room.title)")
+    }
+
+    private var favoriteButton: some View {
+        let favorite = store.isFavorite(room.channel)
+        return Button(favorite ? L10n.text("Remove %@ from favorites", room.host) : L10n.text("Add %@ to favorites", room.host),
+                      systemImage: favorite ? "heart.slash" : "heart") { store.toggleFavorite(room.channel) }
     }
 }
 

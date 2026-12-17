@@ -75,7 +75,9 @@ struct TVPlayerEpisodesPanel: View {
                                 store.playing = store.savedChannel(item)
                             } label: {
                                 TMDBEpisodeTile(name: EpisodeLabels.displayLabel(EpisodeRow.title(item.episode)), info: nil, detail: nil,
-                                                current: isCurrent, loading: false, width: 250, backdrops: [], oneLine: true)
+                                                current: isCurrent, loading: false, width: 250,
+                                                backdrops: [item.poster].compactMap { $0 },
+                                                backdropHeaders: item.posterHeaders, oneLine: true)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .tmdbCardButton()
@@ -150,6 +152,7 @@ struct TVPlayerEpisodesPanel: View {
         // Pictures, as on the details page: TMDB's stills, else the show's backdrops (or the cover) with the number.
         let stills = tmdb.episodes(items)
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [catalog.video.poster].compactMap { $0 } : tmdb.episodeBackdrops
+        let backdropHeaders = tmdb.episodeBackdrops.isEmpty ? catalog.video.posterHeaders : [:]
         return VStack(alignment: .leading, spacing: 14) {
             // The lines (线路), when there are several, beside the title: the tab is a compact strip, as in other players.
             if flags.count > 1 || store.episodeError != nil {
@@ -200,7 +203,7 @@ struct TVPlayerEpisodesPanel: View {
                             } label: {
                                 TMDBEpisodeTile(name: titles[episode.id] ?? episode.name, info: stills[episode.id], detail: catalog.details[episode.id],
                                                 current: isCurrent, loading: store.resolvingEpisode?.id == episode.id, width: 250,
-                                                backdrops: backdrops, oneLine: true, watch: marks.state(episode.id))
+                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true, watch: marks.state(episode.id))
                                     // Its whole 16:9 picture: the panel's height otherwise squeezed it to a stamp.
                                     .fixedSize(horizontal: false, vertical: true)
                             }
