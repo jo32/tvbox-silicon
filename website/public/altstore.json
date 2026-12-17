@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.55",
+          "buildVersion": "94",
+          "date": "2026-12-18",
+          "localizedDescription": "• 把设置一键搬到 Apple TV\n• 用拼音查找点播源\n• 收藏：搜索、排序、置顶和收藏夹\n• Emby 和 Jellyfin 媒体库\n• “网盘文件”支持阿里云盘和迅雷\n• 已看剧集标记和按画质排序\n• 预缓冲和网速显示\n• 直播：合并频道和检测线路\n• 翻译内嵌字幕和简介\n• 歌手页面和歌曲缓存\n• 书架和朗读\n• 离线缓存和快捷指令\n• 其他修复\n\n• Copy Your Setup to Apple TV\n• Find Sources by Pinyin\n• Favorites: Search, Sort, Pins and Folders\n• Emby and Jellyfin Libraries\n• Aliyun Drive and Xunlei in Cloud Files\n• Watched Episodes and Sort by Quality\n• Buffer Ahead and Network Speed\n• Live TV: Merge Channels and Check Lines\n• Translate Built-in Subtitles and Synopses\n• Artist Pages and Song Cache\n• Bookshelf and Read Aloud\n• Offline Cache and Shortcuts\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.55/Yingxia-1.8.55-ios.ipa",
+          "size": 249832869,
+          "sha256": "d546e34a69671771d9d2c9a7dfa07a4739c63f2eb956c6f8428898779f77b4ae",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.54",
           "buildVersion": "93",
           "date": "2026-12-17",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-ios.ipa",
           "size": 236105004,
           "sha256": "dc99d799bfff40baef2a71e1c6ed016c17e413188d3f0d373403d45d5f423834",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.50",
-          "buildVersion": "89",
-          "date": "2026-12-13",
-          "localizedDescription": "• 朗读\n\n• Read Aloud",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.50/Yingxia-1.8.50-ios.ipa",
-          "size": 234214482,
-          "sha256": "3ba7072400ffdf8b234323d8b51fe66687874253d0240016beb70dc7d89bca0a",
           "minOSVersion": "17.0"
         }
       ],
