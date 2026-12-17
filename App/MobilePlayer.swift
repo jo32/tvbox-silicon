@@ -1387,7 +1387,7 @@ struct MobilePlayerView: View {
                     Image(systemName: pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
                 }
                 .chromeButton()
-                .disabled(!pip.possible && !pip.active)
+                .disabled(!pip.canStart)
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
@@ -3017,6 +3017,16 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     var active: Bool { state.active }
     /// The window is up over the app (started from the player's button): the player screen can go while it floats.
     var floating: Bool { state.floating }
+    /// Whether the manual button can open the window. AVKit reports a sample-buffer source as impossible until its
+    /// first frame has been drawn, but that frame is drawn only once a start is asked for (#7338, #7368): let the tap
+    /// ask for it instead of leaving an enabled-looking button dead while danmaku is on.
+    var canStart: Bool {
+        guard let controller else { return false }
+        if controller.isPictureInPictureActive { return true }
+        if possible { return true }
+        guard let feed = feed as? OverlayPictureInPictureFeed, feed.session?.player.currentItem != nil else { return false }
+        return true
+    }
     /// The view of the layer the window shows, kept for a player screen opened again while it floats.
     private(set) var layerView: PlayerLayerUIView? {
         get { avKit.layerView }
@@ -3206,18 +3216,37 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard let controller else { return }
         if controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
-        } else {
-            state.beginManualStart()
-            // Frames with the subtitles drawn in are on their way before the window asks for its first.
-            feed?.willStart()
-            guard let feed, !feed.hasPicture else { return controller.startPictureInPicture() }
-            // A window can't open on a layer with no picture in it yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
-            // #7127). The layer drawing subtitles and danmaku gets its first frame a moment after `willStart`.
-            Task { [weak self] in
-                for _ in 0..<20 where !feed.hasPicture { try? await Task.sleep(for: .milliseconds(25)) }
-                guard let self, self.feed === feed, let controller = self.controller, !controller.isPictureInPictureActive else { return }
-                controller.startPictureInPicture()
+            return
+        }
+        state.beginManualStart()
+        guard let feed else {
+            // The player's layer already carries AVKit's picture: no frame to prime.
+            controller.startPictureInPicture()
+            return
+        }
+        // Frames with the subtitles and danmaku drawn in are on their way before the window asks for its first.
+        feed.willStart()
+        // A window can't open on a source with no picture yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
+        // #7127). The overlay feed draws its first frame after `willStart`, and the controller flips
+        // `isPictureInPicturePossible` once that frame is in the layer. Wait for both, or the tap dies (#7338, #7368).
+        Task { [weak self] in
+            for _ in 0..<20 where !feed.hasPicture || !controller.isPictureInPicturePossible {
+                try? await Task.sleep(for: .milliseconds(25))
             }
+            guard let self else { return }
+            guard self.feed === feed else {
+                // The source changed while waiting: this feed is no longer used, give its priming back.
+                feed.didStop()
+                return
+            }
+            guard !controller.isPictureInPictureActive else { return }
+            guard feed.hasPicture, controller.isPictureInPicturePossible else {
+                // Nothing opened: undo the priming so a later start doesn't keep its background policy or queue.
+                feed.didStop()
+                self.state.didFailToStart()
+                return
+            }
+            controller.startPictureInPicture()
         }
     }
 
