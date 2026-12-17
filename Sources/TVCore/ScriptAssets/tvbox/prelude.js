@@ -310,8 +310,12 @@ globalThis.pdfa = function (html, expression) {
     const { $, node } = selectNodes(html, expression, false);
     return node.toArray().map(element => $.html(element));
 };
+// An address, as TVBox's pd: nothing found is an empty string, not the page's own address, and a style gives the
+// picture in its url(...). Mirrored in host.mjs.
 globalThis.pd = function (html, expression, base) {
-    const value = globalThis.pdfh(html, expression);
+    let value = globalThis.pdfh(html, expression);
+    if (/(^|&&)\s*style$/i.test(expression)) value = /url\(\s*(["']?)(.*?)\1\s*\)/is.exec(value)?.[2] ?? '';
+    if (!value) return '';
     try { return new URL(value, base).href; } catch { return value; }
 };
 
