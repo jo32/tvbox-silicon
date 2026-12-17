@@ -238,11 +238,23 @@ enum QALaunch {
                 let parts = seed.split(separator: ":", maxSplits: 1).map(String.init)
                 guard parts.count == 2, let site = config.sites.first(where: { $0.key == parts[0] }) else { continue }
                 let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-                if let video = try? await client.detail(parts[1]), let episode = video.episodes.first {
+                // `-qaSeedEpisode N` seeds the line's Nth episode (from 0) instead, for the episode tiles' watched marks.
+                let place = UserDefaults.standard.integer(forKey: "qaSeedEpisode")
+                if let video = try? await client.detail(parts[1]), let episode = video.episodes.indices.contains(place) ? video.episodes[place] : video.episodes.first {
                     store.playbackHistory.record(PlaybackHistoryContext(origin: config.origin, site: site, video: video, episode: episode),
                                                  position: 30 + Double(index * 11 % 80), duration: 120)
                 }
             }
+        }
+        // `-qaNovelImport <file>` puts that TXT, EPUB or PDF on an empty bookshelf, with a one-source list so Novels shows;
+        // `-qaNovelShelfTap 1` then taps the shelf's first book, which opens the reader (#7132).
+        if let path = UserDefaults.standard.string(forKey: "qaNovelImport") {
+            let novels = NovelStore.shared
+            if novels.lists.isEmpty {
+                let list = #"[{"bookSourceUrl":"https://qa.invalid","bookSourceName":"QA","searchUrl":"https://qa.invalid/s?k={{key}}","ruleSearch":{"bookList":"a","name":"a","bookUrl":"a@href"}}]"#
+                try? novels.addList(URL(string: "https://qa.invalid/novel-sources.json")!, data: Data(list.utf8), name: "QA")
+            }
+            if novels.shelf.isEmpty { _ = await novels.importLocalBooks(urls: [URL(fileURLWithPath: path)]) }
         }
         // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
         // Continue Watching's covers.

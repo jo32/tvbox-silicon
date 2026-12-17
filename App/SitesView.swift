@@ -4609,6 +4609,7 @@ struct VideoDetailView: View {
         #else
         let currentID = watchHistory?.context.episode(in: items)?.id
         #endif
+        let marks = watchMarks(items)
         return LazyVGrid(columns: columns, spacing: showsStills ? TMDBMetrics.spacing : longNames ? 4 : 8) {
             ForEach(shownOrder(items)) { episode in
                 let saved = download(episode)
@@ -4616,7 +4617,8 @@ struct VideoDetailView: View {
                     if showsStills {
                         Button { startRequest { await play(episode) } } label: {
                             TMDBEpisodeTile(name: episodeTitle(episode), info: stills[episode.id], detail: episodeDetails[episode.id],
-                                            current: episode.id == currentID, loading: loadingEpisode == episode.id, width: nil, backdrops: tmdb.episodeBackdrops)
+                                            current: episode.id == currentID, loading: loadingEpisode == episode.id, width: nil, backdrops: tmdb.episodeBackdrops,
+                                            watch: marks.state(episode.id))
                         }
                         .tmdbCardButton()
                         .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -4626,12 +4628,14 @@ struct VideoDetailView: View {
                         // only the identical head/tail. Show the part that tells episodes apart (第5期下, E12, date).
                         let rowTitle = episodeDistinguishableTitle(episode)
                         EpisodeRow(name: episode.name, label: rowTitle, file: episodeDetails[episode.id],
-                                   current: episode.id == currentID, loading: loadingEpisode == episode.id, download: saved) {
+                                   current: episode.id == currentID, loading: loadingEpisode == episode.id, download: saved,
+                                   watch: marks.state(episode.id)) {
                             startRequest { await play(episode) }
                         }
                     } else {
                         Chip(title: episodeTitle(episode), selected: loadingEpisode == episode.id || episode.id == currentID, fill: true,
-                             subtitle: episodeDetails[episode.id]) { startRequest { await play(episode) } }
+                             subtitle: episodeDetails[episode.id], read: marks.state(episode.id).isWatched,
+                             progress: marks.state(episode.id).progress) { startRequest { await play(episode) } }
                             .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge() } }
                     }
                 }
@@ -4858,6 +4862,14 @@ struct VideoDetailView: View {
     /// matches across sources by title, keeps to visible history (#2202).
     private var watchHistory: PlaybackHistoryEntry? {
         store.playbackHistory.entries.first { watchScopes.contains($0.context.id) }
+    }
+    /// The episodes' watched marks (#7263): worked out once per list, from the one history entry and the episode playing.
+    private func watchMarks(_ items: [Episode]) -> EpisodeWatchMarks {
+        #if os(iOS)
+        EpisodeWatchMarks(entry: watchHistory, in: items, playing: watchChannel?.historyContext)
+        #else
+        EpisodeWatchMarks(entry: watchHistory, in: items)
+        #endif
     }
     /// Where an episode stopped last time, when it is the one watched last, on its line or another (#1300); any other
     /// starts at 0. After switching sources the new page's own history is empty, so the same episode watched partway
@@ -5314,7 +5326,10 @@ extension VideoDetailView {
 
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
     @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo]) -> some View {
-        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty ? 8 : 12) { ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id]) } }
+        let marks = watchMarks(items)
+        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty ? 8 : 12) {
+            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], watch: marks.state($0.id)) }
+        }
             .scrollTargetLayout()
             .padding(.horizontal, rowInset)
         #if os(macOS)
@@ -5460,7 +5475,7 @@ extension VideoDetailView {
 
     /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil,
-                                  card: Bool = false, chosen: (() -> Void)? = nil) -> some View {
+                                  card: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
@@ -5475,15 +5490,16 @@ extension VideoDetailView {
         } label: {
             if card {
                 EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
-                                  downloaded: saved?.status == .completed, backdrops: tmdb.episodeBackdrops,
+                                  downloaded: saved?.status == .completed, watch: watch, backdrops: tmdb.episodeBackdrops,
                                   poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
             } else if let info {
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
-                                width: fill ? nil : 168, backdrops: tmdb.episodeBackdrops, showsOverview: embed != nil)
+                                width: fill ? nil : 168, backdrops: tmdb.episodeBackdrops, showsOverview: embed != nil, watch: watch)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
             HStack(spacing: 6) {
                 if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
+                else if watch.isWatched { WatchedCheck() }
                 VStack(alignment: compact ? .center : .leading, spacing: 1) {
                     // With the small line under it, a long name keeps to one line so the card keeps its height.
                     // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
@@ -5493,12 +5509,19 @@ extension VideoDetailView {
                         .multilineTextAlignment(compact ? .center : .leading)
                     if let detail { EpisodeFileDetail(detail: detail) }
                 }
+                .opacity(watch.isWatched && !current ? 0.6 : 1)
             }
             .font(.subheadline.weight(current ? .semibold : .regular))
             .foregroundStyle(current ? Brand.onAccent : Color.primary)
             .tint(current ? Brand.onAccent : nil)
             .padding(.horizontal, compact ? 8 : 12)
             .frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: compact ? .center : .leading)
+            .overlay(alignment: .bottom) {
+                if let progress = watch.progress {
+                    EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
+                        .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+                }
+            }
             .frame(maxWidth: fill ? .infinity : nil, alignment: compact ? .center : .leading)
             .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
                          current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
@@ -5555,6 +5578,7 @@ extension VideoDetailView {
         let cards = false
         #endif
         let pictures = cards || !stills.isEmpty
+        let marks = watchMarks(items)
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -5566,7 +5590,7 @@ extension VideoDetailView {
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: pictures ? 12 : 8, alignment: .top)],
                               spacing: pictures ? 14 : 8) {
-                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], card: cards) { showsAllEpisodes = false } }
+                        ForEach(shownOrder(shown)) { watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], card: cards, watch: marks.state($0.id)) { showsAllEpisodes = false } }
                     }
                     .scrollTargetLayout()
                 }
@@ -5742,6 +5766,7 @@ extension VideoDetailView {
         // backdrop, which the page already shows, instead of a bare plate.
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [embed.work.backdrop].compactMap { $0 } : tmdb.episodeBackdrops
         let current = watchHistory?.context.episode(in: items)?.id
+        let marks = watchMarks(items)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
                 if items.count > 1 {
@@ -5786,7 +5811,7 @@ extension VideoDetailView {
                             Button { startRequest { await play(episode) } } label: {
                                 TMDBEpisodeTile(name: episodeTitle(episode), info: metadata[episode.id], detail: episodeDetails[episode.id],
                                                 current: episode.id == current, loading: episode.id == loadingEpisode, width: 360,
-                                                backdrops: backdrops, showsOverview: true)
+                                                backdrops: backdrops, showsOverview: true, watch: marks.state(episode.id))
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.sources.episode")
@@ -6207,6 +6232,8 @@ struct EpisodeRow: View {
     var current = false
     let loading: Bool
     var download: DownloadItem? = nil
+    /// Watched, or how far it got (#7263): a checkmark for the play symbol and a dimmed name, or a line along the foot.
+    var watch: EpisodeWatchState = .unwatched
     let action: () -> Void
     @State private var hovering = false
     static func split(_ name: String) -> (title: String, detail: String?) {
@@ -6234,6 +6261,7 @@ struct EpisodeRow: View {
             HStack(spacing: 10) {
                 ZStack {
                     if loading { ProgressView().appControlSize(.mini) }
+                    else if watch.isWatched && !hovering { Image(systemName: "checkmark").font(.system(size: Self.metrics.icon, weight: .bold)).foregroundStyle(.secondary) }
                     else { Image(systemName: "play.fill").font(.system(size: Self.metrics.icon)).foregroundStyle(hovering ? .primary : .tertiary) }
                 }
                 .frame(width: Self.metrics.icon + 6)
@@ -6243,6 +6271,7 @@ struct EpisodeRow: View {
                 // (第3期上, E05), where two lines of tail truncation cut it off (#5283).
                 Text(parts.title).font(.system(size: Self.metrics.text, weight: loading || current ? .semibold : .medium))
                     .lineLimit(1).truncationMode(.middle).multilineTextAlignment(.leading).layoutPriority(2)
+                    .opacity(watch.isWatched && !current ? 0.6 : 1)
                 // No minimum of its own: the row's spacing already parts the name from the rest, and the 8 points it held
                 // were what a 4K badge lacked in Apple TV's five-column grid.
                 Spacer(minLength: 0)
@@ -6263,6 +6292,9 @@ struct EpisodeRow: View {
             }
             .padding(.horizontal, Self.metrics.inset).frame(minHeight: Self.metrics.height)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) {
+                if let progress = watch.progress { EpisodeProgressLine(progress: progress).padding(.horizontal, max(Self.metrics.inset, 6)).padding(.bottom, 3) }
+            }
             #if !os(tvOS)
             .background(Color.primary.opacity(loading || current ? 0.12 : (hovering ? 0.08 : 0.04)),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
