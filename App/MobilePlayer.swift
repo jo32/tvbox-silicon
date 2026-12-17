@@ -221,6 +221,8 @@ struct MobilePlayerView: View {
     @State private var keyboardVolume: Double?
     /// The screen's brightness before the first slide changed it, put back when the player closes.
     @State private var brightnessBefore: CGFloat?
+    /// The idle timer setting before playback disabled it, put back when playback stops or the player closes.
+    @State private var idleTimerBefore: Bool?
     /// Full screen, the controls and every touch on the picture can be locked, so a hand on the screen doesn't skip or
     /// pause. A tap then shows the lock button alone for a moment.
     @State private var locked = false
@@ -231,6 +233,19 @@ struct MobilePlayerView: View {
     @State private var episodeFailure: EpisodeFailure?
     @State private var episodeFailureTask: Task<Void, Never>?
     @State private var askedEpisode = ""
+
+    /// Keep the screen awake while video plays on this device, as the readers, music and casting already do:
+    /// otherwise the screen dims and locks on the system auto-lock timer mid-playback (#7481). Pausing,
+    /// casting, Picture in Picture or leaving the player puts the previous setting back.
+    private func updateIdleTimer() {
+        if !session.paused, playingOn == nil, !pip.active {
+            if idleTimerBefore == nil { idleTimerBefore = UIApplication.shared.isIdleTimerDisabled }
+            UIApplication.shared.isIdleTimerDisabled = true
+        } else if let idleTimerBefore {
+            UIApplication.shared.isIdleTimerDisabled = idleTimerBefore
+            self.idleTimerBefore = nil
+        }
+    }
 
     private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
 
@@ -439,6 +454,7 @@ struct MobilePlayerView: View {
             if let chosen = PlayerBrightness.chosen, let screen, brightnessBefore == nil {
                 brightnessBefore = screen.brightness; screen.brightness = chosen
             }
+            updateIdleTimer()
             #if DEBUG
             qaSlide()
             #endif
@@ -447,9 +463,12 @@ struct MobilePlayerView: View {
             cancelPendingTap()
             clock.detach(); nowPlaying.stop(); tvBrowser.stop(); CastController.shared.detach()
             if let brightnessBefore { screen?.brightness = brightnessBefore }
+            if let idleTimerBefore { UIApplication.shared.isIdleTimerDisabled = idleTimerBefore }
         }
+        .onChange(of: pip.active || playingOn != nil) { _, _ in updateIdleTimer() }
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
+            updateIdleTimer()
             guard !paused else { return }
             if let boost, boost.locked { session.setBoost(Float(boost.rate)) }
             playingOn = nil
