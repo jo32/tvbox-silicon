@@ -4334,4 +4334,13 @@
 "Buffer Ahead" = "預先緩衝";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "預先緩衝設為幾分鐘時，會把正在播放的影片提前下載這麼多到儲存空間，而不佔記憶體：小幅快轉或倒轉可立即播放，慢的片源也更少卡頓。最多佔用 %@ 儲存空間，停止播放後刪除。";
 
+"Play a voice's sample to hear it before you choose it." = "先播放試聽，聽過再選擇聲音。";
+"Play Sample" = "試聽";
+"Stop Sample" = "停止試聽";
 "Sort by Quality" = "依畫質排序";
+"Translate" = "翻譯";
+"Show Original" = "顯示原文";
+"Add Details" = "補充說明";
+"What would you like to add?" = "還想補充什麼？";
+"Added to issue #%lld." = "已補充到 #%lld。";
+"Add Pictures" = "新增圖片";

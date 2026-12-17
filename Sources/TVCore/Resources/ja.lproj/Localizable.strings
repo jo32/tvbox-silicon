@@ -4334,4 +4334,13 @@
 "Buffer Ahead" = "先読みバッファ";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "先読みバッファを分数に設定すると、再生中のビデオをその分だけ、メモリではなくストレージに先にダウンロードします。少し早送りや巻き戻しをしてもすぐ再生され、遅いソースでも止まりにくくなります。ストレージを最大 %@ 使い、ビデオを止めると削除されます。";
 
+"Play a voice's sample to hear it before you choose it." = "声を選ぶ前に、サンプルを再生して聴いてみましょう。";
+"Play Sample" = "サンプルを再生";
+"Stop Sample" = "サンプルを停止";
 "Sort by Quality" = "画質順に並べる";
+"Translate" = "翻訳";
+"Show Original" = "原文を表示";
+"Add Details" = "詳細を追加";
+"What would you like to add?" = "追加したい内容を入力してください";
+"Added to issue #%lld." = "#%lld に追加しました。";
+"Add Pictures" = "画像を追加";

@@ -4334,4 +4334,13 @@
 "Buffer Ahead" = "预缓冲";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "预缓冲设为几分钟时，会把正在播放的视频提前下载这么多到存储空间，而不占内存：小幅快进或后退可立即播放，慢的片源也更少卡顿。最多占用 %@ 存储空间，停止播放后删除。";
 
+"Play a voice's sample to hear it before you choose it." = "先播放试听，听过再选择声音。";
+"Play Sample" = "试听";
+"Stop Sample" = "停止试听";
 "Sort by Quality" = "按画质排序";
+"Translate" = "翻译";
+"Show Original" = "显示原文";
+"Add Details" = "补充说明";
+"What would you like to add?" = "还想补充什么？";
+"Added to issue #%lld." = "已补充到 #%lld。";
+"Add Pictures" = "添加图片";

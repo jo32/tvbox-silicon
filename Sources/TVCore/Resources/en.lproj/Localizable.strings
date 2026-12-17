@@ -4334,4 +4334,13 @@
 "Buffer Ahead" = "Buffer Ahead";
 "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops.";
 
+"Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
+"Play Sample" = "Play Sample";
+"Stop Sample" = "Stop Sample";
 "Sort by Quality" = "Sort by Quality";
+"Translate" = "Translate";
+"Show Original" = "Show Original";
+"Add Details" = "Add Details";
+"What would you like to add?" = "What would you like to add?";
+"Added to issue #%lld." = "Added to issue #%lld.";
+"Add Pictures" = "Add Pictures";

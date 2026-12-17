@@ -1,7 +1,8 @@
 // Takes the app's error reports and stores them in D1. The app groups repeats and sends at most
 // every six hours, so each install costs a request or so a day. No IP address is stored.
 // Also turns feedback written in the app's Settings into a GitHub issue (/v1/feedback), and tells the app
-// how its issues are doing and what the developer replied (/v1/feedback/replies). Settings also lists the
+// how its issues are doing and what the developer replied (/v1/feedback/replies). The app that sent an issue can add
+// to it later (/v1/feedback/details), proving it is the sender with the key it was given when the issue was made. Settings also lists the
 // month's contributors (/v1/contributors), read here once an hour so the app never meets GitHub's limit
 // for requests without a token (60 an hour per IP address, shared by everyone behind it).
 // Pictures and videos added to feedback, and the app's diagnostic log, are uploaded first
@@ -137,7 +138,7 @@ async function installTier(env: Env, install: string): Promise<Tier | null> {
 
 // Which cap refused it, how many it allows and in how many seconds one more fits, so the app can say so
 // (`Feedback.refusal` in Sources/TVCore/Feedback.swift).
-const tooMany = (limit: "minute" | "install" | "everyone", max: number, retryAfter: number) =>
+const tooMany = (limit: "minute" | "install" | "everyone" | "uploads" | "issue", max: number, retryAfter: number) =>
   Response.json({ limit, max, retryAfter }, { status: 429, headers: { "retry-after": String(retryAfter) } });
 const LABELS: Record<string, string[]> = { bug: ["feedback", "bug"], idea: ["feedback", "enhancement"], other: ["feedback"] };
 const SYSTEMS: Record<string, string> = { macos: "macOS", ios: "iOS", tvos: "tvOS" };
@@ -193,6 +194,16 @@ const github = (env: Env, path: string, init: RequestInit = {}) =>
     },
   });
 
+// A key the app keeps to add to its own issue later: 32 random bytes as hex.
+function randomKey() {
+  return [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256(value: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function feedback(request: Request, env: Env): Promise<Response> {
   if (!env.GITHUB_TOKEN) return new Response(null, { status: 503 });
   if (!(await env.FEEDBACK_LIMITER.limit({ key: address(request) })).success) return tooMany("minute", FEEDBACK_PER_MINUTE, 60);
@@ -238,6 +249,12 @@ async function feedback(request: Request, env: Env): Promise<Response> {
   if (!response.ok) return new Response(null, { status: 502 });
   const posted: any = await response.json();
   const number = whole(posted.number, Number.MAX_SAFE_INTEGER);
+  // The issue's key for Add Details: only its hash is kept, and only the app that sent the issue is told the key.
+  // Kept apart from the batch below: a database without the table (migrations/0005 not applied yet) still takes
+  // feedback, its app just can't add to it.
+  const key = randomKey();
+  const keyed = await env.DB.prepare("INSERT OR REPLACE INTO feedback_keys (issue, hash, created) VALUES (?, ?, ?)")
+    .bind(number, await sha256(key), now).run().then(() => true, () => false);
   // The install ID stays here, so the developer can look up the same install's error reports, and the
   // uploads remember their issue (a log can only be found that way).
   await env.DB.batch([
@@ -247,7 +264,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
       : []),
   ]);
-  return Response.json({ number: posted.number, url: posted.html_url, tier }, { status: 201 });
+  return Response.json({ number: posted.number, url: posted.html_url, tier, ...(keyed ? { key } : {}) }, { status: 201 });
 }
 
 const MB = 1024 * 1024;
@@ -335,12 +352,32 @@ const REPLIES_CACHE = 60;
 const DEVELOPER = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 // What the person who sent it sees of an issue's comments: the developer's, without HTML comments
-// (the coding agent's marker) and without requests to the agent ("@claude fix it").
+// (the coding agent's marker) and without requests to the agent ("@claude fix it"). What the sender added with Add
+// Details goes up under the token's account too, so it is marked (DETAILS_MARK) and left out here: it is `added`.
 export function replies(comments: any[]) {
   return comments
     .filter((comment) => DEVELOPER.has(comment?.author_association) && typeof comment?.body === "string")
+    .filter((comment) => !comment.body.startsWith(DETAILS_MARK))
     .map((comment) => ({ date: text(comment.created_at, 32), text: comment.body.replace(/<!--[\s\S]*?-->/g, "").trim().slice(0, REPLY_MAX) }))
     .filter((reply) => reply.text && !/^@claude\b/i.test(reply.text));
+}
+
+// What the sender added with Add Details, oldest first, as it was sent: without the mark and the line under it.
+export function added(comments: any[]) {
+  return comments
+    .filter((comment) => DEVELOPER.has(comment?.author_association) && typeof comment?.body === "string" && comment.body.startsWith(DETAILS_MARK))
+    .map((comment) => ({
+      date: text(comment.created_at, 32),
+      text: comment.body.slice(DETAILS_MARK.length).replace(/\n*<sub>[^\n]*<\/sub>\s*$/, "").trim().slice(0, REPLY_MAX),
+    }))
+    .filter((detail) => detail.text);
+}
+
+// Fixed or adopted (the labels the developer gives a fixed problem and a suggestion that was taken), whether the issue
+// is still open (fixed on main, coming in the next update) or closed. A field of its own: `state` keeps the three
+// values apps from before this know.
+export function resolution(labels: Set<unknown>) {
+  return labels.has("fixed") ? "fixed" : labels.has("adopted") ? "adopted" : null;
 }
 
 // open, closed (done) or declined (closed as not planned), as `Feedback.Status` in Sources/TVCore/Feedback.swift reads it.
@@ -361,7 +398,11 @@ async function status(number: number, env: Env, origin: string) {
     if (!comments.ok) return undefined;
     // tier: from a Pro or Core member (its label), so taken first; the app tags it.
     const labels = new Set(found.labels.map((label: any) => label?.name));
-    result = { number, state: state(found), replies: replies(await comments.json()), tier: labels.has("pro") ? "pro" : labels.has("core") ? "core" : null };
+    const list: any = await comments.json();
+    result = {
+      number, state: state(found), replies: replies(list), tier: labels.has("pro") ? "pro" : labels.has("core") ? "core" : null,
+      resolution: resolution(labels), details: added(list),
+    };
   }
   await caches.default.put(key, Response.json(result, { headers: { "cache-control": `max-age=${REPLIES_CACHE}` } }));
   return result;
@@ -378,6 +419,85 @@ async function feedbackReplies(request: Request, env: Env): Promise<Response> {
   const found = await Promise.all(numbers.map((number) => status(number, env, url.origin)));
   if (found.some((issue) => issue === undefined)) return new Response(null, { status: 502 });
   return Response.json({ issues: found.filter(Boolean) });
+}
+
+// Add Details: the sender of an issue adds text and pictures to it later (#7234, #6980), as a comment. Only the app that
+// sent the issue can: it was given the issue's key then (`feedback`), and the comment is taken only with that key. The
+// comment is cleaned as an issue is (@names stay text) and marked, so Your Feedback tells it from the developer's replies.
+const DETAILS_MARK = "<!-- yingxia:details -->";
+const DETAILS_PICTURES_MAX = 4;
+// In any 24 hours: per install (more for Pro and Core members), per issue, and everyone's together.
+const DETAILS_PER_INSTALL = 10;
+const PRO_DETAILS_PER_INSTALL = 30;
+const DETAILS_PER_ISSUE = 5;
+const DETAILS_PER_DAY = 300;
+const KEY = /^[0-9a-f]{64}$/;
+
+export function detailsComment(body: any, attached: Attached[] = []) {
+  const message = text(body?.message, FEEDBACK_MAX).replace(/\r\n?/g, "\n").trim().replace(/@(?=[A-Za-z0-9_-])/g, "@​")
+    // An HTML comment would hide the rest of the comment, or pass for the mark.
+    .replace(/<!--/g, "&lt;!--");
+  let pictures = 0;
+  const media = attached.flatMap((file) => (file.kind === "image" ? [`![Picture ${++pictures}](${file.url})`] : []));
+  const shown = media.length ? `\n\n${media.join("\n\n")}` : "";
+  return message ? `${DETAILS_MARK}\n${message}${shown}\n\n<sub>Added by the sender from Send Feedback → Your Feedback in the app.</sub>` : "";
+}
+
+async function details(request: Request, env: Env): Promise<Response> {
+  if (!env.GITHUB_TOKEN) return new Response(null, { status: 503 });
+  if (!(await env.FEEDBACK_LIMITER.limit({ key: address(request) })).success) return tooMany("minute", FEEDBACK_PER_MINUTE, 60);
+  const body = await parse(request);
+  if (body instanceof Response) return body;
+  const install = text(body?.install, 36);
+  const number = typeof body?.issue === "number" && Number.isSafeInteger(body.issue) && body.issue > 0 ? body.issue : 0;
+  const key = text(body?.key, 64);
+  const ids: unknown[] = Array.isArray(body?.attachments) ? [...new Set(body.attachments)] : [];
+  if (!/^[0-9A-Fa-f-]{36}$/.test(install) || !number || !KEY.test(key) || !detailsComment(body)
+    || ids.length > DETAILS_PICTURES_MAX || !ids.every((id) => typeof id === "string" && UPLOAD_ID.test(id))) {
+    return new Response(null, { status: 400 });
+  }
+  // The issue's key, or nothing: an issue sent before keys (or by someone else) can't be added to from here.
+  const kept = await env.DB.prepare("SELECT hash FROM feedback_keys WHERE issue = ?").bind(number).first<{ hash: string }>();
+  if (!kept || kept.hash !== (await sha256(key))) return new Response(null, { status: 403 });
+
+  const now = Math.floor(Date.now() / 1000);
+  const pro = (await installTier(env, install)) !== null;
+  const perInstall = pro ? PRO_DETAILS_PER_INSTALL : DETAILS_PER_INSTALL;
+  const sent = await env.DB.prepare(
+    "SELECT COUNT(*) AS everyone, COALESCE(SUM(install = ?), 0) AS mine, COALESCE(SUM(issue = ?), 0) AS here FROM feedback_details WHERE received >= ?",
+  ).bind(install, number, now - 86400).first<{ everyone: number; mine: number; here: number }>();
+  if (sent && (sent.mine >= perInstall || sent.here >= DETAILS_PER_ISSUE || (!pro && sent.everyone >= DETAILS_PER_DAY))) {
+    const limit = sent.mine >= perInstall ? "install" : sent.here >= DETAILS_PER_ISSUE ? "issue" : "everyone";
+    return tooMany(limit as any, limit === "install" ? perInstall : limit === "issue" ? DETAILS_PER_ISSUE : DETAILS_PER_DAY, 3600);
+  }
+
+  // This install's pictures that nothing has taken yet, in the app's order.
+  let attached: (Attached & { id: string })[] = [];
+  if (ids.length) {
+    if (!env.FILES) return new Response(null, { status: 503 });
+    const found = await env.DB.prepare(
+      `SELECT id, kind, size, key FROM uploads WHERE install = ? AND issue IS NULL AND kind = 'image' AND id IN (${ids.map(() => "?").join(", ")})`,
+    ).bind(install, ...ids).all<{ id: string; kind: string; size: number; key: string }>();
+    if (found.results.length !== ids.length) return new Response(null, { status: 400 });
+    attached = ids.map((id) => found.results.find((row) => row.id === id)!)
+      .map((row) => ({ id: row.id, kind: row.kind, size: row.size, url: `${env.FILES_URL}/${row.key}` }));
+  }
+
+  const response = await github(env, `/issues/${number}/comments`, { method: "POST", body: JSON.stringify({ body: detailsComment(body, attached) }) });
+  // Deleted, or locked by the developer.
+  if (response.status === 404 || response.status === 410 || response.status === 403) return new Response(null, { status: 410 });
+  if (!response.ok) return new Response(null, { status: 502 });
+  const posted: any = await response.json();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO feedback_details (received, install, issue, comment) VALUES (?, ?, ?, ?)")
+      .bind(now, install, number, whole(posted.id, Number.MAX_SAFE_INTEGER)),
+    ...(attached.length
+      ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
+      : []),
+  ]);
+  // Your Feedback asks again right after: it shows what was added at once, not a minute later.
+  await caches.default.delete(new Request(`${new URL(request.url).origin}/v1/feedback/replies/${number}`));
+  return Response.json({ id: posted.id ?? null, url: posted.html_url ?? null }, { status: 201 });
 }
 
 // Settings › Contributors (Sources/TVCore/Contributors.swift): everyone whose commits reached the default
@@ -448,6 +568,7 @@ const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Re
   "/v1/reports": ["POST", receive],
   "/v1/feedback": ["POST", feedback],
   "/v1/feedback/replies": ["GET", feedbackReplies],
+  "/v1/feedback/details": ["POST", details],
   "/v1/feedback/uploads": ["POST", upload],
   "/v1/contributors": ["GET", contributorList],
 };
@@ -470,6 +591,7 @@ export default {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM reports WHERE received < ?").bind(old),
       env.DB.prepare("DELETE FROM feedback WHERE received < ?").bind(old),
+      env.DB.prepare("DELETE FROM feedback_details WHERE received < ?").bind(old),
     ]);
     // Uploads no message took, and logs once they are as old as the reports. Pictures and videos that
     // went with an issue stay in the bucket: the issue shows them.
