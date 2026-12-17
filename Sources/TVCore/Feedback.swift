@@ -24,7 +24,12 @@ public enum Feedback {
         /// "pro" or "core": sent by a Pro member (paid) or a Core member (given Pro's feedback perks by the developer),
         /// so it is taken first and the server labels it so. Nil for everyone else, and from a server from before.
         public var tier: String?
-        public init(number: Int, url: URL, tier: String? = nil) { self.number = number; self.url = url; self.tier = tier }
+        /// The issue's key, which only the app that sent it is given: Add Details proves with it that the issue is this
+        /// app's own (`addDetails`). Nil from a server from before keys.
+        public var key: String?
+        public init(number: Int, url: URL, tier: String? = nil, key: String? = nil) {
+            self.number = number; self.url = url; self.tier = tier; self.key = key
+        }
     }
 
     public enum Failure: LocalizedError, Equatable {
@@ -177,7 +182,9 @@ public enum Feedback {
     public static func send(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
                             progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Issue {
         // An identical message sent again within minutes opens nothing new: it is the issue it already opened (#2322).
-        if let existing = duplicate(of: message, defaults: defaults) { return Issue(number: existing.number, url: existing.url, tier: existing.tier) }
+        if let existing = duplicate(of: message, defaults: defaults) {
+            return Issue(number: existing.number, url: existing.url, tier: existing.tier, key: existing.key)
+        }
         #if DEBUG
         // Debug builds and simulators only send with `-qaFeedback <url>` (e.g. a local `wrangler dev`).
         guard let address = defaults.string(forKey: "qaFeedback").flatMap(URL.init(string:)) else { throw Failure.failed }
@@ -241,6 +248,8 @@ public enum Feedback {
         public var seen = 0
         /// "pro" or "core" (`Issue.tier`), as the server said when it was sent; `Status.tier` is newer when there is one.
         public var tier: String?
+        /// `Issue.key`: Add Details shows only for issues that have one (sent from this version on).
+        public var key: String?
         public var id: Int { number }
     }
 
@@ -259,7 +268,8 @@ public enum Feedback {
     }
 
     static func remember(_ issue: Issue, message: String, kind: Kind, date: Date = Date(), defaults: UserDefaults) {
-        let sent = Sent(number: issue.number, url: issue.url, title: title(message), kind: kind, date: date, hash: hash(message), tier: issue.tier)
+        let sent = Sent(number: issue.number, url: issue.url, title: title(message), kind: kind, date: date, hash: hash(message), tier: issue.tier,
+                        key: issue.key)
         save([sent] + self.sent(defaults: defaults).filter { $0.number != issue.number }, defaults: defaults)
     }
 
@@ -304,6 +314,11 @@ public enum Feedback {
         public let replies: [Reply]
         /// "pro" or "core": has that label (a Pro or Core member's, taken first). Nil for neither, and from a server from before.
         public let tier: String?
+        /// "fixed" or "adopted": the developer's label, also while the issue is still open (fixed for the next update).
+        /// Nil for neither, and from a server from before.
+        public var resolution: String? = nil
+        /// What the sender added with Add Details, oldest first. Nil from a server from before.
+        public var details: [Reply]? = nil
     }
 
     /// The newest issues' statuses by number. Ones that are gone, or no longer feedback, are left out.
@@ -326,6 +341,52 @@ public enum Feedback {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return Dictionary(try decoder.decode(Body.self, from: data).issues.map { ($0.number, $0) }) { first, _ in first }
+    }
+
+    // MARK: Add Details
+    // The sender adds text and pictures to an issue it sent (#7234, #6980): a comment on it, posted by the server with
+    // the issue's key, which only this app was given. Pictures go up first, as a message's do.
+
+    struct DetailsPayload: Encodable {
+        let install, platform, app, build, key, message: String
+        let issue: Int
+        var attachments: [String]?
+    }
+
+    static func detailsPayload(_ message: String, issue: Int, key: String, install: String, attachments: [String] = []) -> DetailsPayload {
+        DetailsPayload(install: install, platform: ErrorReports.platform, app: ErrorReports.bundleValue("CFBundleShortVersionString"),
+                       build: ErrorReports.bundleValue("CFBundleVersion"), key: key,
+                       message: String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit)), issue: issue,
+                       attachments: attachments.isEmpty ? nil : attachments)
+    }
+
+    /// Adds `message` and `pictures` to `sent`'s issue. Throws `Failure.failed` for an issue without a key.
+    public static func addDetails(_ message: String, to sent: Sent, pictures: [Attachment] = [], defaults: UserDefaults = .standard,
+                                  progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        guard let key = sent.key else { throw Failure.failed }
+        #if DEBUG
+        guard let base = defaults.string(forKey: "qaFeedback").flatMap(URL.init(string:)) else { throw Failure.failed }
+        #else
+        let base = endpoint
+        #endif
+        let install = ErrorReports.shared.install
+        let pictures = pictures.filter { $0.kind == .image }
+        let meter = UploadMeter(total: pictures.reduce(0) { $0 + $1.size }, report: progress)
+        var uploaded: [String] = []
+        for picture in pictures {
+            uploaded.append(try await upload(picture, to: base, install: install) { meter.sending($0) })
+            meter.finished(picture.size)
+        }
+        var request = URLRequest(url: base.appending(path: "details"), timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(detailsPayload(message, issue: sent.number, key: key, install: install, attachments: uploaded))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200..<300: return
+        case 429: throw refusal(data)
+        default: throw Failure.failed
+        }
     }
 
     /// A reply's markdown (links, bold, code) as text; lists and headings stay as written.

@@ -102,6 +102,8 @@ public final class MangaSources: @unchecked Sendable {
         if let code = try? code(key) { return code }
         guard let origin = installed(key)?.origin else { return try code(key) }
         let (data, _) = try await HTTPClient().get(origin)
+        // Kept as the script, a web page would be all this device ever ran for the source.
+        try PluginDownloads.refuseWebPageScript(data)
         let code = String(decoding: data, as: UTF8.self)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file(key), options: .atomic)
@@ -176,6 +178,7 @@ public final class MangaSources: @unchecked Sendable {
     @discardableResult
     public func install(from address: URL) async throws -> MangaInstalledSource {
         let (data, _) = try await HTTPClient().get(address)
+        try PluginDownloads.refuseWebPageScript(data)
         return try await install(code: String(decoding: data, as: UTF8.self), origin: address)
     }
 

@@ -1887,6 +1887,7 @@
 "The source gave no file." = "ソースがファイルを返しませんでした。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "RAR または 7z アーカイブです。表示できるのは ZIP アーカイブと SRT、WebVTT、ASS ファイルだけです。";
 "The script didn't download: %@" = "スクリプトをダウンロードできませんでした：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "このアドレスはウェブページで、ソースのスクリプトではありません。字幕サイトには専用のスクリプトが必要です。そのスクリプトのアドレスを入力してください。";
 "It has the same name as a recommended source." = "おすすめのソースと同じ名前です。";
 "Update the app to use the recommended sources." = "おすすめのソースを使うには App をアップデートしてください。";
 "The source's script is missing." = "ソースのスクリプトが見つかりません。";
@@ -4052,6 +4053,7 @@
 "Download Voice" = "音声をダウンロード";
 "The voice model isn't downloaded." = "音声モデルがダウンロードされていません。";
 "The voice model couldn't be loaded." = "音声モデルを読み込めませんでした。";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "音声モデルを実行できなかったため、システムの音声で読み上げています。メモリが不足している場合は、ほかのアプリを閉じてからもう一度開始してください。";
 "The voice model isn't available." = "音声モデルを利用できません。";
 "Simultaneous Searches" = "同時検索数";
 "%@ (Default)" = "%@（デフォルト）";
@@ -4329,3 +4331,9 @@
 "Put favorites in it from their menus, then pick it above the list." = "お気に入りのメニューから追加して、リストの上でこのフォルダを選ぶと表示されます。";
 "Sort by Quality" = "画質順に並べる";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
+"Translate" = "翻訳";
+"Show Original" = "原文を表示";
+"Add Details" = "詳細を追加";
+"What would you like to add?" = "追加したい内容を入力してください";
+"Added to issue #%lld." = "#%lld に追加しました。";
+"Add Pictures" = "画像を追加";

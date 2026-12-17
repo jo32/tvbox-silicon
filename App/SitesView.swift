@@ -3435,6 +3435,8 @@ struct VideoDetailView: View {
     private enum SourceChoice { case source(SourceTitleMatch.Candidate), searchAll }
     #endif
     @State private var synopsisExpanded = false
+    /// The title and synopsis in the app's language, when Translate under the synopsis was tapped (#6673).
+    @State private var translation = DetailTranslation()
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
@@ -3537,6 +3539,8 @@ struct VideoDetailView: View {
             macPage
             #endif
         }
+        // Translate under the synopsis asks the device here, where Translation can ask to download a language (#6673).
+        .subtitleTranslation(active: translation.needsSession)
         #if os(iOS) && DEBUG
         // `-qaAllEpisodes 1` opens All once the episodes are in, for the picker's QA (#6279); `-qaAllEpisodes large`
         // opens it at full height, for `-qaAutoScroll`. On iPad, whose source page lists every episode, All comes up
@@ -4034,8 +4038,17 @@ struct VideoDetailView: View {
         return (fresh ?? detail).flatMap { ConfigCenter.page(of: $0, site: client.site) }
     }
     #endif
-    /// TMDB's story when it has one, else the source's synopsis.
+    /// The synopsis shown: translated while Translate is on (#6673).
     private func synopsisText(_ detail: Video) -> String {
+        let original = originalSynopsis(detail)
+        return translation.text(for: original) ?? original
+    }
+    /// The page's title shown: translated while Translate is on (#6673).
+    private func shownTitle(_ name: String) -> String { translation.text(for: currentVideo().name) ?? name }
+    /// The words Translate translates: the title and synopsis as the source gave them.
+    private func translatableTexts(_ detail: Video) -> [String] { [currentVideo().name, originalSynopsis(detail)] }
+    /// TMDB's story when it has one, else the source's synopsis.
+    private func originalSynopsis(_ detail: Video) -> String {
         // Shown in the app's script (`ContentText`): TMDB's story when it has one (its zh-TW may be
         // missing and fall back), else the source's own synopsis, which sources write in Simplified.
         if let story = tmdb.details?.story, !story.isEmpty { return ContentText.display(story) }
@@ -4185,14 +4198,23 @@ struct VideoDetailView: View {
                     .lineLimit(synopsisExpanded ? nil : synopsisLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
+                #if os(tvOS)
                 if text.count > 100 {
-                    let toggle = Button(L10n.text(synopsisExpanded ? "Show Less" : "Show Full Synopsis")) { synopsisExpanded.toggle() }
-                    #if os(tvOS)
-                    toggle.controlButton()
-                    #else
-                    toggle.buttonStyle(.plain).font(.subheadline.weight(.semibold)).frame(minHeight: 44, alignment: .leading)
-                    #endif
+                    Button(L10n.text(synopsisExpanded ? "Show Less" : "Show Full Synopsis")) { synopsisExpanded.toggle() }.controlButton()
                 }
+                #else
+                // Translate beside Show Full Synopsis (#6673), when the words are in another language.
+                let texts = translatableTexts(detail)
+                if text.count > 100 || translation.phase != .original || translation.offers(texts) {
+                    HStack(alignment: .top, spacing: 20) {
+                        if text.count > 100 {
+                            Button(L10n.text(synopsisExpanded ? "Show Less" : "Show Full Synopsis")) { synopsisExpanded.toggle() }
+                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).frame(minHeight: 44, alignment: .leading)
+                        }
+                        DetailTranslateButton(translation: translation, texts: texts)
+                    }
+                }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Full width, so Down from the banner's buttons reaches Show Full Synopsis wherever they sit.
@@ -4400,7 +4422,7 @@ struct VideoDetailView: View {
     /// The source's cover in TMDB's banner shape, so the page keeps its layout when TMDB's backdrop fades in, and for
     /// titles TMDB doesn't have.
     private var hero: some View {
-        PosterBanner(poster: video.poster, headers: video.posterHeaders, title: video.displayName, subtitle: video.displayRemarks,
+        PosterBanner(poster: video.poster, headers: video.posterHeaders, title: shownTitle(video.displayName), subtitle: video.displayRemarks,
                      aspect: $artAspect) { playControl }
             .frame(height: bannerHeight)
     }
@@ -4456,7 +4478,7 @@ struct VideoDetailView: View {
                     // As tall as the 2:3 poster, so the buttons line up with its bottom edge.
                     MinHeightLayout(minHeight: posterWidth * 1.5) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(video.displayName).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                            Text(shownTitle(video.displayName)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                             if !video.remarks.isEmpty { Text(video.displayRemarks).font(.subheadline).foregroundStyle(.secondary) }
                             tagCapsules
                             if !ratingFacts.isEmpty || !ratingValues.isEmpty {
@@ -5094,7 +5116,7 @@ struct VideoDetailView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(currentVideo().name).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                    Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                     if !watchFacts.isEmpty {
                         Text(watchFacts).font(.footnote).foregroundStyle(.secondary).lineLimit(2).contentTransition(.opacity)
                     }
@@ -5160,6 +5182,7 @@ struct VideoDetailView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("detail.synopsis")
+            DetailTranslateButton(translation: translation, texts: translatableTexts(detail))
         }
     }
 
@@ -6783,7 +6806,7 @@ extension VideoDetailView {
         return MacVideoHero(height: height, width: width, backdrop: backdrop ?? video.poster,
                             backdropHeaders: backdrop == nil ? video.posterHeaders : [:]) {
             VStack(alignment: .leading, spacing: 8) {
-                HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? currentVideo().name,
+                HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? shownTitle(currentVideo().name),
                              fontSize: 40, logoHeight: 96, logoMaxWidth: 420, textMaxWidth: 760)
                 // A line kept while the facts load, so the hero doesn't move when they come in.
                 FactsLine(values: ratingValues, size: 15) {
@@ -6814,7 +6837,13 @@ extension VideoDetailView {
                 }
             }
         } side: {
-            if !text.isEmpty { MacHeroSynopsis(text: text) }
+            if !text.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    MacHeroSynopsis(text: text)
+                    // Translate under the synopsis (#6673), when it is in another language.
+                    if let detail { DetailTranslateButton(translation: translation, texts: translatableTexts(detail)) }
+                }
+            }
         }
     }
 
