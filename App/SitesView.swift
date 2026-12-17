@@ -6715,7 +6715,12 @@ private struct TVCoverBackdrop: View {
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.35), value: frosted)
         .animation(.easeInOut(duration: 0.4), value: image != nil)
-        .task(id: url) { if let url { image = await TMDBArtwork.load(url, maxPixels: 1600, headers: headers) } }
+        .task(id: url) {
+            guard let url else { return }
+            let loaded = await TMDBArtwork.load(url, maxPixels: 1600, headers: headers)
+            // Over black first: the opaque blur leaves a transparent cover's outline as holes in the page.
+            image = await Task.detached(priority: .utility) { loaded.map(OpaqueArtwork.onBlack) }.value
+        }
     }
 }
 #endif
