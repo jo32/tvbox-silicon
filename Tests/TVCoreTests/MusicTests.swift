@@ -108,6 +108,13 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(MusicMatching.tags(in: "晴天（伴奏）") == [.instrumental])
     #expect(MusicMatching.tags(in: "Adjustment (Remastered 2015)").isEmpty)
     #expect(MusicMatching.baseTitle("七里香 (Live)") == MusicMatching.baseTitle("七里香"))
+    // Version packaging leaves the base title; a part that names another piece stays.
+    #expect(MusicMatching.baseTitle("Song (feat. Someone)") == MusicMatching.baseTitle("Song"))
+    #expect(MusicMatching.baseTitle("Song (Remastered 2015)") == MusicMatching.baseTitle("Song"))
+    #expect(MusicMatching.baseTitle("Song - Live") == MusicMatching.baseTitle("Song"))
+    #expect(MusicMatching.baseTitle("Song (Part I)") != MusicMatching.baseTitle("Song (Part II)"))
+    #expect(MusicMatching.baseTitle("Song (Part II)") != MusicMatching.baseTitle("Song"))
+    #expect(MusicMatching.baseTitle("Song - Reprise") != MusicMatching.baseTitle("Song"))
     #expect(MusicMatching.normalize("Ｌｏｖｅ Ｓｔｏｒｙ") == "lovestory")
     #expect(MusicMatching.tags(inQuery: "七里香 live") == [.live])
     #expect(MusicMatching.tags(inQuery: "olive").isEmpty)
@@ -128,6 +135,9 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     let noAlbum = neteaseTrack("江南", ["林俊杰"], duration: nil, id: "8", album: "精选")
     #expect(MusicMatching.sameRecording(qq, noDuration)?.contains("album") == true)
     #expect(MusicMatching.sameRecording(qq, noAlbum) == nil)
+    // Part I and Part II are different pieces, however alike their lengths.
+    #expect(MusicMatching.sameRecording(qqTrack("Song (Part I)", ["Singer"], duration: 200),
+                                        neteaseTrack("Song (Part II)", ["Singer"], duration: 200)) == nil)
     // Taylor's Version never joins the original.
     #expect(MusicMatching.sameRecording(qqTrack("Love Story", ["Taylor Swift"], duration: 235),
                                         neteaseTrack("Love Story (Taylor's Version)", ["Taylor Swift"], duration: 236)) == nil)

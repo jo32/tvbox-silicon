@@ -78,13 +78,53 @@ public enum MusicMatching {
     /// The version a query asks for: the same words, anywhere in it.
     public static func tags(inQuery query: String) -> Set<MusicVersionTag> { Set(tags(inText: query)) }
 
-    /// The title without its version parts, normalized.
+    /// The title without its version parts, normalized. Only parts that name a version go:
+    /// a bracket or dash suffix that names a different piece of music — "(Part I)", "(Part II)",
+    /// "- Reprise", "(Intro)" — stays, so those never read as the same recording (or borrow
+    /// each other's lyrics) just because the words before the bracket agree.
     public static func baseTitle(_ title: String) -> String {
-        let range = NSRange(title.startIndex..., in: title)
-        var stripped = bracketed.stringByReplacingMatches(in: title, range: range, withTemplate: " ")
-        stripped = dashSuffix.stringByReplacingMatches(in: stripped, range: NSRange(stripped.startIndex..., in: stripped), withTemplate: "")
+        var stripped = title
+        for match in bracketed.matches(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)).reversed() {
+            guard let whole = Range(match.range, in: stripped),
+                  let content = Range(match.range(at: 1), in: stripped),
+                  isVersionPart(String(stripped[content])) else { continue }
+            stripped.replaceSubrange(whole, with: " ")
+        }
+        if let match = dashSuffix.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
+           let whole = Range(match.range, in: stripped),
+           let suffix = Range(match.range(at: 1), in: stripped),
+           isVersionPart(String(stripped[suffix])) {
+            stripped = String(stripped[..<whole.lowerBound])
+        }
         let base = normalize(stripped)
         return base.isEmpty ? normalize(title) : base
+    }
+
+    /// Words that name a piece of a work rather than a version of it: a part carrying one is
+    /// kept in the base title even beside a version word ("Part II" is not the song itself).
+    private static let structureWords = ["part", "pt", "reprise", "intro", "outro", "interlude", "skit",
+                                         "chapter", "act", "scene", "movement", "prologue", "epilogue",
+                                         "序曲", "尾声", "尾聲", "前奏", "间奏", "間奏"]
+    /// Version words beyond the tagged ones above: credits, remasters and packaging that
+    /// catalogs bracket onto the same recording.
+    private static let versionWords = ["remaster", "remastered", "feat", "featuring", "ft", "explicit", "clean",
+                                       "deluxe", "bonus track", "mono", "stereo", "extended", "radio",
+                                       "official audio", "official video", "lyric video", "music video",
+                                       "soundtrack", "ost", "prod", "produced by",
+                                       "重制", "重製", "母带", "母帶", "无损", "無損", "高清", "原声", "原聲"]
+
+    /// Whether a bracketed part or dash suffix names a version (and so leaves the base title),
+    /// rather than a different piece of music or part of the title itself.
+    private static func isVersionPart(_ part: String) -> Bool {
+        let lowered = part.precomposedStringWithCompatibilityMapping.lowercased()
+            .trimmingCharacters(in: .whitespaces)
+        if lowered.isEmpty { return true }
+        if structureWords.contains(where: { contains(lowered, word: $0) }) { return false }
+        if !tags(inText: part).isEmpty { return true }
+        if lowered.hasSuffix("版") || lowered.hasSuffix("version") || alternateWords.contains(where: lowered.contains) { return true }
+        if versionWords.contains(where: { contains(lowered, word: $0) }) { return true }
+        // A bare year in brackets ("Song (2015)") is packaging, not a different song.
+        return lowered.count == 4 && lowered.allSatisfy(\.isNumber)
     }
 
     /// The tolerance for two durations of one recording: `max(3 s, 2%)`.
