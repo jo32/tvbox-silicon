@@ -3483,6 +3483,10 @@ import CoreAudio
                 PluginConversionAhead.playbackChanged(!paused)
                 #if os(macOS)
                 self.displayAwake.hold(!paused)
+                #elseif os(iOS) || os(tvOS)
+                // Our own picture (repackaged, MPV/Aether) is not AVKit's, so nothing holds the screen
+                // awake by itself and it dimmed and locked mid-film (#7481).
+                UIApplication.shared.isIdleTimerDisabled = !paused
                 #endif
                 if paused { self.clearBoost(); self.saveHistory(); self.scrobble(.paused) }
                 if playing { self.scrobble(.playing); self.endOpeningBuffer() }
@@ -3701,6 +3705,8 @@ import CoreAudio
         cancelSleepFade()
         #if os(macOS)
         displayAwake.hold(false)
+        #elseif os(iOS) || os(tvOS)
+        UIApplication.shared.isIdleTimerDisabled = false
         #endif
         if let part = bilibiliPart, let item, item.status == .readyToPlay {
             let seconds = item.currentTime().seconds
