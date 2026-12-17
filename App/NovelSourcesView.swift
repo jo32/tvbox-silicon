@@ -331,8 +331,11 @@ struct NovelSignInView: View {
         .screenTitle(source.name)
         .task { await load() }
         .sheet(item: $website) { page in
-            NovelWebSignIn(source: source, page: page.url) {
-                message = L10n.text("Signed in.")
+            NovelWebSignIn(source: source, page: page.url) { outcome in
+                if let changed = outcome.values { values.merge(changed) { $1 } }
+                message = outcome.said.isEmpty ? L10n.text("Signed in.") : outcome.said.joined(separator: "\n")
+                // The source's script went on to another page.
+                if let address = outcome.browser, let next = URL(string: address) { website = NovelSignInPage(url: next) }
                 sourceChanged()
                 Task { await refresh() }
             }
@@ -530,7 +533,7 @@ private struct NovelSignInPage: Identifiable { let url: URL; var id: String { ur
 private struct NovelWebSignIn: View {
     let source: NovelSource
     let page: URL
-    let signedIn: () -> Void
+    let signedIn: (NovelSignInOutcome) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var webView: WKWebView?
     @State private var saving = false
@@ -627,9 +630,10 @@ private struct NovelWebSignIn: View {
                 return PropertyListSerialization.propertyList(record, isValidFor: .binary) ? record : nil
             }
             let data = try PropertyListSerialization.data(fromPropertyList: records, format: .binary, options: 0)
-            try await NovelRuntime.shared.keepSignInCookies(source, page: page.absoluteString, cookies: header)
+            let outcome = try await NovelRuntime.shared.keepSignInCookies(source, page: page.absoluteString, cookies: header)
             Self.sessionCookies.set(records.isEmpty ? [:] : ["cookies": data.base64EncodedString()], for: source.key)
-            signedIn(); dismiss()
+            signedIn(outcome)
+            if outcome.browser == nil { dismiss() }
         } catch { failure = error.novelMessage }
     }
 }

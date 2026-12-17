@@ -15,7 +15,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// 2: each profile's own source groups (`sourceGroups`, #3670) and Watch Now's section switches (`watchNowHidden`).
     /// 3: the subtitle sources (`subtitleSources`, #6073).
     /// 4: more preferences, and the keys each settings list was read from (`settingsKeys`, #6342).
-    public static let currentVersion = 4
+    /// 5: each music extension's Allow answer (`BackupScript.access`, #7304).
+    public static let currentVersion = 5
+    /// The first version whose music extensions carry their Allow answer: in an older one, none is no answer.
+    public static let extensionAccessVersion = 5
 
     public var format = Self.format
     public var version = Self.currentVersion
@@ -143,6 +146,10 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// item's key in order to put them back where they were; nil in a backup from before they were kept.
     public var ownSongs: [MusicTrack]?
     public var favoritesOrder: [String]?
+    /// The Favorites page's folders and pins (#1540, #7190); nil in a backup from before them, which then leaves this
+    /// device's as they are, even on Replace.
+    public var favoriteFolders: [FavoriteFolder]?
+    public var favoritePins: [String]?
     public var musicCollections: [MusicCollection] = []
     /// Liked artists (#5389); nil in a backup from before they were kept, which then leaves this device's as they are.
     public var musicArtists: [MusicLikedArtist]?
@@ -166,6 +173,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// The groups the viewer made on the Sources page (`SourceFolders`), with the sources moved into each; nil in a
     /// version-1 backup, which then leaves this device's groups as they are, even on Replace.
     public var sourceGroups: [SourceFolder]?
+    /// The viewer's names and notes for sources (`SourceAliases`, #7202), by source; nil in a backup from before them.
+    public var sourceAliases: [String: SourceAlias]?
     /// Category chips pinned to the front of their row (`PinnedTabs`), and each row's own order and hidden chips
     /// (`TabLayout`, hidden live groups among them); nil in a backup from before they were kept, which then leaves
     /// this device's as they are, even on Replace.
@@ -180,9 +189,9 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys
+             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys
     }
 
     public init(from decoder: Decoder) throws {
@@ -194,6 +203,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         favorites = c.lossy(.favorites)
         ownSongs = c.contains(.ownSongs) ? c.lossy(.ownSongs) : nil
         favoritesOrder = c.contains(.favoritesOrder) ? c.lossy(.favoritesOrder) : nil
+        favoriteFolders = c.contains(.favoriteFolders) ? c.lossy(.favoriteFolders) : nil
+        favoritePins = c.contains(.favoritePins) ? c.lossy(.favoritePins) : nil
         musicCollections = c.lossy(.musicCollections)
         musicArtists = c.contains(.musicArtists) ? c.lossy(.musicArtists) : nil
         playlists = c.lossy(.playlists)
@@ -210,6 +221,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         watchNowRows = c.lossy(.watchNowRows)
         watchNowHidden = c.contains(.watchNowHidden) ? c.lossy(.watchNowHidden) : nil
         sourceGroups = c.contains(.sourceGroups) ? c.lossy(.sourceGroups) : nil
+        sourceAliases = c.contains(.sourceAliases) ? c.lossyMap(.sourceAliases) : nil
         pinnedTabs = c.contains(.pinnedTabs) ? c.lossy(.pinnedTabs) : nil
         tabOrder = c.contains(.tabOrder) ? c.lossy(.tabOrder) : nil
         hiddenTabs = c.contains(.hiddenTabs) ? c.lossy(.hiddenTabs) : nil
@@ -246,9 +258,12 @@ public struct BackupScript: Codable, Sendable, Equatable {
     public var origin: URL?
     public var enabled = true
     public var script: String?
+    /// A music extension's Allow for the viewer's Source Variables and cookies (`MusicExtensionAccess`, #7304): nil while
+    /// it asks first, and in a backup from before answers were kept (version 4 and older).
+    public var access: Bool?
 
-    public init(name: String, key: String? = nil, origin: URL?, enabled: Bool = true, script: String?) {
-        self.name = name; self.key = key; self.origin = origin; self.enabled = enabled; self.script = script
+    public init(name: String, key: String? = nil, origin: URL?, enabled: Bool = true, script: String?, access: Bool? = nil) {
+        self.name = name; self.key = key; self.origin = origin; self.enabled = enabled; self.script = script; self.access = access
     }
 }
 
@@ -359,6 +374,8 @@ public enum BackupSettings {
         // Playback's next-episode precache is a profile preference too: the store restores these three from
         // defaults after a restore, so they must be carried in the backup or the old device's values survive (#3656).
         "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
+        // The prefix in minutes since #4166; the megabytes stay readable from older backups and do nothing.
+        "precacheNextMinutes": .int,
     ]
     /// The profile keys every backup before `settingsKeys` (#6342) held: Replace clears only these when such a
     /// backup lacks one. A key added since is left as this device has it.

@@ -162,6 +162,7 @@ struct MobilePlayerView: View {
     @State private var scrubbingBar = false
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
+    @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
     /// Where the full-screen top row ends, from the top of the screen (the wait's words go under it).
@@ -374,6 +375,17 @@ struct MobilePlayerView: View {
                 // which has the same line.
                 DriveCopyNotice(session: session, top: inline ? 8 : topRowHeight + 12)
                     .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+            }
+            // The network speed line (#2261): the top corner across from the info panel, under the top row while the
+            // controls show, and up in the corner while they don't, so it stays while the picture plays.
+            if showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
+                PlaybackSpeedReadout(session: session)
+                    .padding(inline ? 8 : 16)
+                    // Under the time and battery when Always Show keeps them in that corner.
+                    .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
+                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
@@ -1387,7 +1399,7 @@ struct MobilePlayerView: View {
                     Image(systemName: pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
                 }
                 .chromeButton()
-                .disabled(!pip.possible && !pip.active)
+                .disabled(!pip.canStart)
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
@@ -1616,6 +1628,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.saveFrame")
             Group {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }
+                Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
@@ -2015,7 +2028,7 @@ struct WatchCoverBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            PosterImage(url: poster, headers: headers)
+            PosterImage(url: poster, headers: headers, symbol: nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 .blur(radius: 24).scaleEffect(1.2)
                 .overlay(Color.black.opacity(0.35))
@@ -3017,6 +3030,16 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     var active: Bool { state.active }
     /// The window is up over the app (started from the player's button): the player screen can go while it floats.
     var floating: Bool { state.floating }
+    /// Whether the manual button can open the window. AVKit reports a sample-buffer source as impossible until its
+    /// first frame has been drawn, but that frame is drawn only once a start is asked for (#7338, #7368): let the tap
+    /// ask for it instead of leaving an enabled-looking button dead while danmaku is on.
+    var canStart: Bool {
+        guard let controller else { return false }
+        if controller.isPictureInPictureActive { return true }
+        if possible { return true }
+        guard let feed = feed as? OverlayPictureInPictureFeed, feed.session?.player.currentItem != nil else { return false }
+        return true
+    }
     /// The view of the layer the window shows, kept for a player screen opened again while it floats.
     private(set) var layerView: PlayerLayerUIView? {
         get { avKit.layerView }
@@ -3206,18 +3229,37 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard let controller else { return }
         if controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
-        } else {
-            state.beginManualStart()
-            // Frames with the subtitles drawn in are on their way before the window asks for its first.
-            feed?.willStart()
-            guard let feed, !feed.hasPicture else { return controller.startPictureInPicture() }
-            // A window can't open on a layer with no picture in it yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
-            // #7127). The layer drawing subtitles and danmaku gets its first frame a moment after `willStart`.
-            Task { [weak self] in
-                for _ in 0..<20 where !feed.hasPicture { try? await Task.sleep(for: .milliseconds(25)) }
-                guard let self, self.feed === feed, let controller = self.controller, !controller.isPictureInPictureActive else { return }
-                controller.startPictureInPicture()
+            return
+        }
+        state.beginManualStart()
+        guard let feed else {
+            // The player's layer already carries AVKit's picture: no frame to prime.
+            controller.startPictureInPicture()
+            return
+        }
+        // Frames with the subtitles and danmaku drawn in are on their way before the window asks for its first.
+        feed.willStart()
+        // A window can't open on a source with no picture yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
+        // #7127). The overlay feed draws its first frame after `willStart`, and the controller flips
+        // `isPictureInPicturePossible` once that frame is in the layer. Wait for both, or the tap dies (#7338, #7368).
+        Task { [weak self] in
+            for _ in 0..<20 where !feed.hasPicture || !controller.isPictureInPicturePossible {
+                try? await Task.sleep(for: .milliseconds(25))
             }
+            guard let self else { return }
+            guard self.feed === feed else {
+                // The source changed while waiting: this feed is no longer used, give its priming back.
+                feed.didStop()
+                return
+            }
+            guard !controller.isPictureInPictureActive else { return }
+            guard feed.hasPicture, controller.isPictureInPicturePossible else {
+                // Nothing opened: undo the priming so a later start doesn't keep its background policy or queue.
+                feed.didStop()
+                self.state.didFailToStart()
+                return
+            }
+            controller.startPictureInPicture()
         }
     }
 

@@ -184,9 +184,11 @@ import TVCore
         let query = try args.string("query")
         let wanted = try args.choice("health", ["healthy", "unstable", "failing", "unknown"])
         let offset = try args.int("offset") ?? 0
+        // By name, pinyin or initials, as the Sources page finds them (#4801).
+        let typed = query.map(SourceNameMatch.Query.init)
         let items: [JSONValue] = store.orderedSites(config).compactMap { site in
             guard !store.hiddenSources.contains(site, origin: config.origin) else { return nil }
-            if let query, !site.name.localizedCaseInsensitiveContains(query) { return nil }
+            if let typed, !site.matches(typed) { return nil }
             let health = health(site, origin: config.origin)
             if let wanted, wanted != health { return nil }
             return .obj([

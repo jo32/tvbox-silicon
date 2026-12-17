@@ -32,6 +32,8 @@ class Spider(Spider):
     def homeVideoContent(self):
         return {'list': [{'vod_id': 'recommended', 'vod_name': self.ext}]}
     def categoryContent(self, tid, pg, filter, extend):
+        if tid == 'scores': return {'list': [{'vod_id': 's', 'vod_score': float('nan'), 'vod_remarks': float('inf'),
+                                              'nested': [float('-inf'), 8.5]}]}
         if extend: return {'list': [{'vod_id': tid + '-' + pg, 'vod_name': ','.join(k + '=' + v for k, v in sorted(extend.items()))}]}
         return {'list': [{'vod_id': tid + '-' + pg}], 'pagecount': 3}
     def detailContent(self, ids):
@@ -81,6 +83,9 @@ class Spider(Spider):
                 assert home['class'][0] == {'type_id': str(run), 'type_name': 'title'}, home
                 assert home['list'] == [{'vod_id': 'recommended', 'vod_name': 'from-url'}], home
                 assert call({'t': 'movie', 'pg': '2'})['list'] == [{'vod_id': 'movie-2'}]
+                # NaN/Infinity from a spider become null, not invalid JSON that kills the whole answer.
+                assert call({'t': 'scores', 'pg': '1'})['list'] == [{'vod_id': 's', 'vod_score': None,
+                                                                     'vod_remarks': None, 'nested': [None, 8.5]}]
                 filtered = call({'t': 'movie', 'pg': '1', 'filters': json.dumps({'area': '美国', 'year': '2024'})})
                 assert filtered['list'] == [{'vod_id': 'movie-1', 'vod_name': 'area=美国,year=2024'}], filtered
                 assert call({'ids': 'chosen'})['list'] == [{'vod_id': 'chosen', 'vod_name': 'x'}]
@@ -228,6 +233,14 @@ with open(exits, 'w') as stream:
     stream.write('import sys\nfrom base.spider import Spider\nclass Spider(Spider):\n    def searchContent(self, key, quick):\n        sys.exit(3)\n')
 exited = json.loads(host.handle(json.dumps(dict(session='d', script=exits, cache=job + '/d', api='x', key='d', params={'wd': 'k'}))))
 assert exited.get('errorCode') == 'script_error' and 'SystemExit' in exited['error'], exited
+# Recommendations that fail leave the categories; with nothing else to show, the reason is the answer.
+for name, classes in (('g', [{'type_id': '1'}]), ('h', [])):
+    recommends = job + '/recommends-' + name + '.py'
+    with open(recommends, 'w') as stream:
+        stream.write('from base.spider import Spider\nclass Spider(Spider):\n    def homeContent(self, filter):\n        return {"class": ' + repr(classes) + '}\n    def homeVideoContent(self):\n        raise RuntimeError("page is down")\n')
+    home = json.loads(host.handle(json.dumps(dict(session=name, script=recommends, cache=job + '/' + name, api='x', key=name, params={}))))
+    if classes: assert json.loads(home['result'])['class'] == classes, home
+    else: assert 'page is down' in home['error'], home
 # Some scripts declare a bare `class Spider:` without the base class; the base's defaults fill the gaps.
 plain = job + '/plain.py'
 with open(plain, 'w') as stream:

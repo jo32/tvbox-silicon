@@ -18,6 +18,8 @@ import Foundation
     public let watchNow: WatchNowLayout
     /// The viewer's own source groups (#3670).
     public let folders: SourceFolders
+    /// The viewer's names and notes for sources (#7202).
+    public let aliases: SourceAliases
     /// Category chips pinned to the front of their row, and each row's own order and hidden chips.
     public let pinnedTabs: PinnedTabs
     public let tabLayout: TabLayout
@@ -25,11 +27,12 @@ import Foundation
     public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
                 search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout,
-                folders: SourceFolders, pinnedTabs: PinnedTabs, tabLayout: TabLayout) {
+                folders: SourceFolders, aliases: SourceAliases, pinnedTabs: PinnedTabs, tabLayout: TabLayout) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
         self.search = search
         self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow; self.folders = folders
+        self.aliases = aliases
         self.pinnedTabs = pinnedTabs; self.tabLayout = tabLayout
     }
 
@@ -42,7 +45,7 @@ import Foundation
                   search: SearchSources(defaults: playback),
                   hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback),
                   watchNow: WatchNowLayout(defaults: playback, legacy: legacy),
-                  folders: SourceFolders(defaults: playback),
+                  folders: SourceFolders(defaults: playback), aliases: SourceAliases(defaults: playback),
                   pinnedTabs: PinnedTabs(defaults: playback), tabLayout: TabLayout(defaults: playback))
     }
 
@@ -62,6 +65,8 @@ import Foundation
         backup.favorites = favorites.items.filter { !$0.isOwnSong }
         let own = favorites.items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
         if !own.isEmpty { backup.ownSongs = own; backup.favoritesOrder = favorites.items.map(\.key) }
+        backup.favoriteFolders = favorites.folders
+        backup.favoritePins = favorites.pins
         backup.musicCollections = favorites.musicCollections
         backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
@@ -78,6 +83,7 @@ import Foundation
         backup.watchNowRows = watchNow.savedKeys
         backup.watchNowHidden = watchNow.hiddenSections
         backup.sourceGroups = folders.folders
+        backup.sourceAliases = aliases.aliases
         backup.pinnedTabs = pinnedTabs.savedKeys
         backup.tabOrder = tabLayout.savedOrderKeys
         backup.hiddenTabs = tabLayout.savedHiddenKeys
@@ -97,6 +103,7 @@ import Foundation
         favorites.restore(BackupMerge.apply(mode, local: favorites.items, backup: saved, key: \.key),
                           collections: BackupMerge.apply(mode, local: favorites.musicCollections, backup: backup.musicCollections, key: \.id),
                           artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
+        favorites.restoreShelves(folders: backup.favoriteFolders, pins: backup.favoritePins, replace: mode == .replace)
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
         followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
         followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
@@ -126,6 +133,12 @@ import Foundation
         if let backupGroups = backup.sourceGroups {
             let groups = mode == .replace ? backupGroups : SourceFolders.merged(folders.folders, backupGroups)
             if groups != folders.folders { folders.adopt(groups); folders.onChange?() }
+        }
+        // Names and notes for sources (#7202) add up, a source named on both keeping this device's; Replace takes the
+        // backup's. An older backup has none and leaves this device's alone, even on Replace.
+        if let backupAliases = backup.sourceAliases {
+            let names = mode == .replace ? backupAliases : SourceAliases.merged(aliases.aliases, backupAliases)
+            if names != aliases.aliases { aliases.adopt(names); aliases.onChange?() }
         }
         // Pinned chips, row order and hidden chips add up like the pinned sources; a row arranged on both
         // devices keeps this device's order for the chips both know, with the backup's other rows after.
@@ -183,9 +196,9 @@ public enum BackupSources {
         document.musicSources = lx.sources.map { source in
             BackupScript(name: source.info.name, origin: source.origin, enabled: source.enabled, script: text(lx.file(source.id)))
         }
-        let extensions = MusicExtensionLibrary.shared
+        let extensions = MusicExtensionLibrary.shared, answers = MusicExtensionAccess.shared.answers()
         document.musicExtensions = extensions.extensions.map { item in
-            BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)))
+            BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)), access: answers[item.id])
         }
         let books = NovelSources.shared
         document.bookLists = bookLists(of: books)
@@ -279,18 +292,34 @@ public enum BackupSources {
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = extensions.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
+                await restoreAccess(item.access, to: existing.id, mode: mode, version: document.version)
                 continue
             }
             do {
                 let added = try await extensions.add(script: script, origin: item.origin)
                 if !item.enabled { extensions.setEnabled(added.id, false) }
                 kept.insert(added.id)
+                await restoreAccess(item.access, to: added.id, mode: mode, version: document.version)
                 report.sources += 1
             } catch {
                 report.failed.append(item.name)
             }
         }
         if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
+    }
+
+    /// A music extension's Allow answer from a backup (#7304). Merge keeps an answer given on this device; Replace takes
+    /// the backup's, Ask First included, unless the backup is from before answers were kept. Apple TV never asks, and
+    /// takes none.
+    static func restoreAccess(_ answer: Bool?, to id: String, mode: BackupMode, version: Int,
+                              access: MusicExtensionAccess = .shared) async {
+        #if !os(tvOS)
+        if let answer {
+            if mode == .replace || access.answers()[id] == nil { await access.set(id, to: answer ? .allowed : .denied) }
+        } else if mode == .replace, version >= BackupDocument.extensionAccessVersion, access.answers()[id] != nil {
+            await access.set(id, to: .asks)
+        }
+        #endif
     }
 
     /// The book source lists for a backup: each list's address and name, and the text of a list added from a file.

@@ -124,8 +124,13 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
+        #if os(tvOS)
+        // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
+        let sections = store.sidebarLayout.shown(hiding: store.hiddenSections)
+        #else
         let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
+        #endif
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
         // Only in the sidebar (tvOS 26; tvOS 27 uses the sidebar header): on tvOS 17 and 18's classic top tab
@@ -344,13 +349,6 @@ struct RootView: View {
                     if let origin, origin != .more, tabs.contains(origin) { moreReturnsTo = origin }
                 }
             }
-            // Back from that search empties More's stack: return to the tab it came from, whose stack still holds the
-            // page that searched (#6852).
-            .onChange(of: moreStack.path.count) { previous, count in
-                guard previous > 0, count == 0, let origin = moreReturnsTo else { return }
-                moreReturnsTo = nil
-                if store.section == .more { store.section = origin }
-            }
             // Closing iPhone Duo narrows the side bar back to four: a section that just left it opens inside More.
             .onChange(of: barSlots) { _, _ in
                 if phoneTabs && inMore.contains(store.section) { openInMore(store.section) }
@@ -393,9 +391,11 @@ struct RootView: View {
                 if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
             }
         }
-        return store.section == .home ? nil : {
+        // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
+        let home = sections.contains(.home) ? AppSection.home : store.openingSection
+        return store.section == home ? nil : {
             let stack = paths.path(for: store.section)
-            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = .home }
+            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
         }
     }
     #endif
@@ -469,7 +469,18 @@ struct RootView: View {
     @ViewBuilder private func tabPage(_ item: AppSection) -> some View {
         if item == .more {
             @Bindable var moreStack = moreStack
-            NavigationStack(path: $moreStack.path) {
+            NavigationStack(path: Binding(get: { moreStack.path }, set: { path in
+                #if os(iOS)
+                // Back from a search hosted in More returns to the tab it came from (#6852). Change the section in
+                // the path's setter, before SwiftUI draws: observing the emptied path afterwards let one update draw
+                // More's root first, so the detail page flashed back through the More list on its way home.
+                if path.isEmpty, !moreStack.path.isEmpty, let origin = moreReturnsTo {
+                    moreReturnsTo = nil
+                    if store.section == .more { store.section = origin }
+                }
+                #endif
+                moreStack.path = path
+            })) {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }

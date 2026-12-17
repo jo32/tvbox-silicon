@@ -23,6 +23,14 @@ import Observation
     /// Bytes downloaded so far, while downloading.
     public private(set) var downloadedBytes: Int64 = 0
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The CDN's `models.json` lists the model: `nil` until read. Generate Subtitles is offered only once the model is
+    /// installed or listed, so publishing the model turns the feature on without an app update.
+    public private(set) var isPublished: Bool?
+    @ObservationIgnored private var checkedAt: Date?
+    @ObservationIgnored private var checking = false
+
+    /// The model is here, or the catalog lists it, so Generate Subtitles can be offered.
+    public var isOffered: Bool { Self.installed != nil || isPublished == true }
 
     private init() { state = Self.installed != nil ? .ready : .missing }
 
@@ -98,6 +106,30 @@ import Observation
         return total
     }
 
+    /// Reads the catalog once to learn whether it lists the model (again at most every 30 minutes while it doesn't).
+    public func checkPublished() async {
+        guard Self.installed == nil, isPublished != true, !checking else { return }
+        if let checkedAt, Date().timeIntervalSince(checkedAt) < 30 * 60 { return }
+        checking = true
+        defer { checking = false }
+        do {
+            var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SpeechSubtitleError.download(Self.catalogURL.lastPathComponent) }
+            isPublished = Self.lists(data)
+            if isPublished == false { Diagnostics.shared.record(.info, "speechsubs", "model not in the catalog yet: Generate Subtitles hidden") }
+        } catch {
+            // Unknown: stays hidden, asked again later.
+        }
+        checkedAt = Date()
+    }
+
+    /// The catalog lists this model as a speech model.
+    nonisolated static func lists(_ catalog: Data) -> Bool {
+        (try? JSONDecoder().decode(Listing.self, from: catalog))?.models.contains { $0.id == modelID && $0.kind == "speech" } ?? false
+    }
+
     /// Reads the catalog's size for the model, to show before downloading.
     public func loadSize() async {
         guard downloadSize == nil, let model = try? await Self.catalogEntry() else { return }
@@ -109,6 +141,12 @@ import Observation
     struct Catalog: Decodable {
         struct File: Decodable { let path: String; let name: String; let size: Int; let sha256: String }
         struct Model: Decodable { let id: String; let kind: String; let files: [File] }
+        let models: [Model]
+    }
+
+    /// Only what `lists(_:)` needs, so another model's entry with other fields doesn't hide this one.
+    private struct Listing: Decodable {
+        struct Model: Decodable { let id: String; let kind: String? }
         let models: [Model]
     }
 

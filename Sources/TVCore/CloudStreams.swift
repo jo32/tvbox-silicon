@@ -425,6 +425,14 @@ actor CloudByteStream {
     /// How far ahead to read and how much to keep: the old fixed numbers until the video's bitrate is known (#702).
     private var readAheadChunks = CloudBufferPlan.fallback.readAhead
     private var cacheLimit = CloudBufferPlan.fallback.cacheChunks
+    /// Buffer Ahead's minutes (`BufferAhead`): every chunk that arrives is also kept on disk, and the stream reads on
+    /// to `diskAhead` chunks past the player instead of stopping at `readAheadChunks`. Chunks past the memory window go
+    /// to disk only and come back into memory as the player gets near, so memory holds what it held before. Nil on
+    /// Automatic, or when the disk has no room.
+    private var disk: DiskChunks?
+    private var diskAhead = 0
+    /// How far ahead reads reach: the disk's window when there is one.
+    private var reach: Int { max(readAheadChunks, diskAhead) }
     /// What playback consumes, once the player has told the duration.
     private var bytesPerSecond: Double?
     /// What playback reads per second on average, once the player knows the duration.
@@ -524,7 +532,7 @@ actor CloudByteStream {
     func keepSampleEntries() {
         guard rewritesSampleEntries else { return }
         rewritesSampleEntries = false
-        cache.removeAll(); recent.removeAll()
+        cache.removeAll(); recent.removeAll(); disk?.removeAll()
     }
 
     /// Up to `count` bytes at `offset`, never past the chunk that holds it.
@@ -541,7 +549,7 @@ actor CloudByteStream {
             // Keep the two most recent positions (video and audio); a third means the user seeked.
             if readers.count > 2 {
                 readers.removeFirst(readers.count - 2)
-                let windows = readers.map { $0 - ahead...$0 + ahead }
+                let windows = readers.map { $0 - ahead...$0 + max(ahead, diskAhead) }
                 for (key, task) in inflight where waiting[key, default: 0] == 0 && !windows.contains(where: { $0.contains(key) }) {
                     task.cancel(); inflight[key] = nil
                 }
@@ -573,10 +581,7 @@ actor CloudByteStream {
     }
 
     private func chunk(_ index: Int) async throws -> Data {
-        if let data = cache[index] {
-            recent.removeAll { $0 == index }; recent.append(index)
-            return data
-        }
+        if let data = stored(index) { return data }
         waiting[index, default: 0] += 1
         defer { waiting[index, default: 1] -= 1; if waiting[index] == 0 { waiting[index] = nil } }
         return try await (inflight[index] ?? start(index)).value
@@ -586,9 +591,38 @@ actor CloudByteStream {
     private func available(_ index: Int, from offset: Int) async throws -> Data {
         let bytes = index * Self.chunkSize..<(index + 1) * Self.chunkSize
         let clear = progressive || !rewritesSampleEntries || indexBytes.map { !$0.overlaps(bytes) } == true
-        guard clear, cache[index] == nil else { return try await chunk(index) }
+        guard clear, !has(index) else { return try await chunk(index) }
         return try await arrived(index, past: offset)
     }
+
+    /// Whether chunk `index` is here, in memory or on disk.
+    private func has(_ index: Int) -> Bool { cache[index] != nil || disk?.has(index) == true }
+
+    /// How many bytes of chunk `index` are here, without reading them back from disk.
+    private func storedSize(_ index: Int) -> Int? { cache[index]?.count ?? disk?.size(index) }
+
+    /// Chunk `index` from memory, or read back from disk into memory.
+    private func stored(_ index: Int) -> Data? {
+        if let data = cache[index] {
+            recent.removeAll { $0 == index }; recent.append(index)
+            return data
+        }
+        guard let data = disk?.read(index) else { return nil }
+        keep(index, data)
+        return data
+    }
+
+    /// Chunk `index` in memory, the least recently used going once there are more than `cacheLimit`; with a disk
+    /// window (`BufferAhead`) only the few being read stay, as reading one back from disk takes no time.
+    private func keep(_ index: Int, _ data: Data) {
+        cache[index] = data
+        recent.removeAll { $0 == index }; recent.append(index)
+        let limit = disk == nil ? cacheLimit : min(cacheLimit, Self.diskBackedChunks)
+        while recent.count > limit { cache[recent.removeFirst()] = nil }
+    }
+
+    /// Chunks kept in memory beside a disk window: the one each reader (video, audio) is on and the next.
+    static let diskBackedChunks = 6
 
     /// The chunk's bytes so far once they reach past `offset`, or the whole chunk.
     private func arrived(_ index: Int, past offset: Int) async throws -> Data {
@@ -596,10 +630,7 @@ actor CloudByteStream {
         defer { waiting[index, default: 1] -= 1; if waiting[index] == 0 { waiting[index] = nil } }
         let task = inflight[index] ?? start(index)
         while true {
-            if let data = cache[index] {
-                recent.removeAll { $0 == index }; recent.append(index)
-                return data
-            }
+            if let data = stored(index) { return data }
             if let part = partial[index]?.bytes, part.count > offset { return part }
             // Finished without a chunk (failed, or the stream was cleared): its error.
             if inflight[index] == nil { return try await task.value }
@@ -612,9 +643,10 @@ actor CloudByteStream {
     }
 
     private func prefetch(after index: Int) {
-        let last = min(chunks - 1, index + readAheadChunks)
+        // Nearest first: the disk's window fills only once the memory window has all its chunks coming.
+        let last = min(chunks - 1, index + reach)
         guard index < last else { return }
-        for next in index + 1...last where cache[next] == nil && inflight[next] == nil {
+        for next in index + 1...last where !has(next) && inflight[next] == nil {
             guard inflight.count + pieceConnections < budget else { break }
             _ = start(next)
         }
@@ -634,7 +666,7 @@ actor CloudByteStream {
         guard let began = burst else { return }
         let target = bytesPerSecond.map { Int($0 * Self.burstSeconds) } ?? 3 * Self.chunkSize
         var ahead = 0, next = index + 1
-        while ahead < target, next < chunks, let data = cache[next] { ahead += data.count; next += 1 }
+        while ahead < target, next < chunks, let size = storedSize(next) { ahead += size; next += 1 }
         let elapsed = Date().timeIntervalSince(began)
         guard progressive && (ahead >= target || next >= chunks) || elapsed > Self.burstLimit else { return }
         burst = nil
@@ -678,7 +710,7 @@ actor CloudByteStream {
                 switch event {
                 case .response(let response):
                     status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/)
+                    let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                     flowing = status == 206 && answer.flatMap { Int($0.1) } == range.lowerBound && answer.flatMap { Int($0.2) } == range.upperBound - 1
                     if !flowing { task.cancel() }
                 case .data(let data):
@@ -704,6 +736,7 @@ actor CloudByteStream {
             do {
                 let data = try await self.download(index)
                 self.succeeded()
+                self.refill()
                 return data
             } catch {
                 if !TransientRetry.isCancellation(error) { self.failed(index, error) }
@@ -712,6 +745,15 @@ actor CloudByteStream {
         }
         inflight[index] = task
         return task
+    }
+
+    /// Buffer Ahead: a player whose own buffer is full stops reading for a while, and reads are what fetch ahead; so
+    /// each chunk that arrives starts the next of the disk's window, until it is full.
+    private func refill() {
+        guard disk != nil, let end = lastReadEnd else { return }
+        let index = end / Self.chunkSize
+        guard readers.contains(where: { index >= $0 - readAheadChunks && index <= $0 + readAheadChunks + 1 }) else { return }
+        prefetch(after: index)
     }
 
     private func succeeded() {
@@ -766,19 +808,27 @@ actor CloudByteStream {
                 let (events, sink) = AsyncStream.makeStream(of: CloudFetch.Event.self)
                 let task = session.dataTask(with: request)
                 task.delegate = CloudFetch(sink)
-                var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false
+                var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false, rejected = false
                 try await withTaskCancellationHandler {
                     task.resume()
                     for await event in events {
                         switch event {
                         case .response(let response):
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/)
+                            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                             end = range.flatMap { Int($0.2) }
                             flowing = status == 206 && range.flatMap { Int($0.1) } == from && (end ?? .max) <= stop
                             if flowing { served = true; firstBytes = firstBytes ?? Date() }
+                            // A CDN that ignores Range answers 200 with the whole file: judged dead at the
+                            // headers, so cancel now instead of downloading gigabytes to throw them away.
+                            // Error answers keep flowing only until the diagnostic body cap below.
+                            else if status == 200 || status == 206 { rejected = true; task.cancel() }
                         case .data(let data):
-                            guard flowing else { if body.count < 4096 { body.append(data) }; continue }
+                            guard flowing else {
+                                if body.count < 4096 { body.append(data.prefix(4096 - body.count)) }
+                                if body.count >= 4096, !rejected { rejected = true; task.cancel() }
+                                continue
+                            }
                             guard partial[index]?.download == id else { task.cancel(); continue }
                             partial[index]?.bytes.append(data)
                             counter.add(data.count)
@@ -789,7 +839,7 @@ actor CloudByteStream {
                     }
                     try Task.checkCancellation()
                 } onCancel: { task.cancel() }
-                if let failure { throw failure }
+                if let failure, !rejected { throw failure }  // our own cancel of a rejected answer isn't a failure
                 // The signed address expired, or the drive wants a fresh session: resolve once more.
                 if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
                 // 115 answers 403 to connections past a few at once on a link it is serving (issue #312). Failing the
@@ -847,9 +897,11 @@ actor CloudByteStream {
                 let bytes = partial[index]?.bytes ?? Data()
                 partial[index] = nil
                 let playable = rewritesSampleEntries ? CloudStreams.playableSampleEntries(bytes) : bytes
-                cache[index] = playable
-                recent.removeAll { $0 == index }; recent.append(index)
-                while recent.count > cacheLimit { cache[recent.removeFirst()] = nil }
+                // Buffer Ahead: on disk, and in memory only while a read waits for it (`keep`), so memory holds less
+                // than it does without Buffer Ahead.
+                let reading = (lastReadEnd ?? 0) / Self.chunkSize
+                let onDisk = disk?.write(index, playable, reading: reading) ?? false
+                if !onDisk || waiting[index, default: 0] > 0 { keep(index, playable) }
                 updateBufferedAhead()
                 return playable
             } catch let error as URLError where error.code != .cancelled && (attempt < 3 || TransientRetry.isTransient(error)) {
@@ -884,9 +936,32 @@ actor CloudByteStream {
         let plan = CloudBufferPlan.make(length: source.length, duration: seconds, budget: CloudDevice.cacheBudget, chunkSize: Self.chunkSize)
         readAheadChunks = plan.readAhead; cacheLimit = plan.cacheChunks
         growth = (Date(), 0)
+        openDisk(seconds: BufferAhead.seconds)
         updateBufferedAhead()
-        Diagnostics.shared.record(.info, "cloud.stream", "plan bitrate=\(Int(bytesPerSecond ?? 0) * 8 / 1000)kbps readAhead=\(plan.readAhead) chunks (~\(Int(plan.seconds)) s) cache=\(plan.cacheChunks) chunks connections=\(connections)...\(ceiling) device=\(CloudDevice.current.label)")
+        Diagnostics.shared.record(.info, "cloud.stream", "plan bitrate=\(Int(bytesPerSecond ?? 0) * 8 / 1000)kbps readAhead=\(plan.readAhead) chunks (~\(Int(plan.seconds)) s) cache=\(plan.cacheChunks) chunks connections=\(connections)...\(ceiling) disk=\(diskAhead)/\(disk?.capacity ?? 0) device=\(CloudDevice.current.label)")
     }
+
+    /// Buffer Ahead (`BufferAhead`): `seconds` of the video past the player are read ahead to a file on disk, with a
+    /// quarter more room for what was just played, so a skip back plays from disk too. What the disk can't hold
+    /// (`BufferAheadDisk`'s cap, its free space) shortens the reach. Once per stream; nothing on Automatic.
+    func openDisk(seconds: Double) {
+        BufferAheadDisk.shared.sweep()
+        guard disk == nil, seconds > 0, let bytesPerSecond else { return }
+        let ahead = BufferAhead.units(seconds: seconds, bytesPerSecond: bytesPerSecond, unit: Self.chunkSize)
+        // No more slots than the file has chunks; no disk at all when memory already reaches that far.
+        let wanted = min(chunks, ahead + max(4, ahead / 4))
+        guard ahead > readAheadChunks, let opened = DiskChunks(chunkSize: Self.chunkSize, slots: wanted) else { return }
+        disk = opened
+        // A fifth of the room stays for chunks behind the player.
+        diskAhead = min(ahead, opened.capacity - max(2, opened.capacity / 5))
+        if diskAhead <= readAheadChunks { opened.close(); disk = nil; diskAhead = 0 }
+    }
+
+    /// Seconds of the video kept on disk (`BufferAhead`), for tests and the log; 0 without a disk window.
+    var diskSeconds: Double { bytesPerSecond.map { Double(diskAhead * Self.chunkSize) / $0 } ?? 0 }
+    /// For tests: chunks held in memory, and on disk.
+    var memoryChunkCount: Int { cache.count }
+    var diskChunkCount: Int { disk?.count ?? 0 }
 
     /// Every few seconds: if reading flat out on all the connections still brings in less than twice what playback eats,
     /// and the drive has not objected to the number so far, try one more.
@@ -976,8 +1051,8 @@ actor CloudByteStream {
         var index = end / Self.chunkSize
         var offset = end - index * Self.chunkSize
         while index < chunks {
-            if let data = cache[index] {
-                bytes += max(0, data.count - offset)
+            if let size = storedSize(index) {
+                bytes += max(0, size - offset)
                 index += 1
                 offset = 0
             } else if let part = partial[index]?.bytes {
@@ -1011,6 +1086,8 @@ actor CloudByteStream {
     func clear() {
         for task in inflight.values { task.cancel() }
         inflight.removeAll(); cache.removeAll(); recent.removeAll(); readers.removeAll(); waiting.removeAll(); partial.removeAll()
+        // The video stopped: its buffer's file goes now, not when the stream is let go.
+        disk?.close(); disk = nil; diskAhead = 0
         lastReadEnd = nil
         bufferedAhead.withLock { $0 = 0 }
         for index in Array(arrivals.keys) { wake(index) }

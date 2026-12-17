@@ -48,7 +48,7 @@ extension Subscription {
 /// Resolves web player pages without a web view, which tvOS does not have: first by reading the
 /// address the page embeds, then by asking the subscription's JSON parse services in parallel.
 enum WebPlayback {
-    static func resolve(page: String, headers: [String: String], parses: [ParseService], http: HTTPClient) async -> (url: URL, headers: [String: String])? {
+    static func resolve(page: String, headers: [String: String], parses: [ParseService], flag: String, http: HTTPClient) async -> (url: URL, headers: [String: String])? {
         guard let pageURL = try? WebAddress.resolve(page) else { return nil }
         if let (data, _) = try? await http.get(pageURL, headers: headers),
            let address = embeddedMedia(in: String(decoding: data, as: UTF8.self), base: pageURL) {
@@ -56,7 +56,7 @@ enum WebPlayback {
         }
         // A dead JSON service hangs until the HTTP timeout. That wait sits in front of the
         // 15 second sniff, so the fast path gives up after 8 seconds and lets sniff start.
-        return await first(within: 8) { await askParseServices(page: page, parses: parses, http: http) }
+        return await first(within: 8) { await askParseServices(page: page, parses: parses, flag: flag, http: http) }
     }
 
     private static func first(within seconds: TimeInterval, _ operation: @escaping @Sendable () async -> (url: URL, headers: [String: String])?) async -> (url: URL, headers: [String: String])? {
@@ -116,9 +116,20 @@ enum WebPlayback {
         return (url, headers)
     }
 
-    static func askParseServices(page: String, parses: [ParseService], http: HTTPClient) async -> (url: URL, headers: [String: String])? {
+    /// The JSON parsers eligible for one episode flag, under the same rule super parsing
+    /// already uses: parsers naming this flag in `ext.flag` win outright, so a parser
+    /// scoped to another line (say `qq`) is never sent this page and cannot win the race
+    /// with a wrong address. When none name the flag, every eligible parser stays in,
+    /// so a flag-naming mismatch does not lose the fast path entirely.
+    static func jsonParsers(_ parses: [ParseService], flag: String) -> [ParseService] {
         // Loopback services are answered by a plugin's proxy, which only exists while that plugin runs.
         let services = parses.filter { $0.type == 1 && $0.url.lowercased().hasPrefix("http") && !$0.url.contains("127.0.0.1") && !$0.url.contains("localhost") }
+        let flagged = services.filter { $0.flags.contains(flag) }
+        return flagged.isEmpty ? services : flagged
+    }
+
+    static func askParseServices(page: String, parses: [ParseService], flag: String, http: HTTPClient) async -> (url: URL, headers: [String: String])? {
+        let services = jsonParsers(parses, flag: flag)
         guard !services.isEmpty else { return nil }
         return await withTaskGroup(of: (url: URL, headers: [String: String])?.self) { group in
             var pending = services.prefix(24).makeIterator()

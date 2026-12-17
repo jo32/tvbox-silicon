@@ -189,7 +189,8 @@ public enum SourceRuntime: Int, Comparable, Codable, Sendable {
 
 public struct Site: Identifiable, Codable, Hashable, Sendable {
     public let key: String
-    public let name: String
+    /// Its name: the subscription's, or the one the viewer gave it (`SourceAliases`, #7202).
+    public internal(set) var name: String
     public let type: Int
     public let api: String
     public let raw: [String: JSONValue]
@@ -197,6 +198,10 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     public var provenance: SourceProvenance? = nil
     /// What a type 3 api that names no kind of file turned out to hold; see `Subscription.sniffingScripts`.
     public var detectedRuntime: SourceRuntime? = nil
+    /// The subscription's name for it, when the viewer gave it another (`Site.aliased`); nil otherwise.
+    public internal(set) var ownName: String? = nil
+    /// The viewer's note on it (`SourceAliases`).
+    public internal(set) var note: String? = nil
     public var id: String { key }
     public var native: Bool { (type == 1 || type == 4) && !missingAPI }
     /// Merged subscriptions sometimes carry entries with an empty api; they cannot run anywhere.
@@ -277,7 +282,10 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
             return L10n.text("Requires Android plugin")
         }
     }
-    public static func == (lhs: Site, rhs: Site) -> Bool { lhs.key == rhs.key && lhs.raw == rhs.raw }
+    /// The name and note count too: a source the viewer renamed must draw again.
+    public static func == (lhs: Site, rhs: Site) -> Bool {
+        lhs.key == rhs.key && lhs.name == rhs.name && lhs.note == rhs.note && lhs.raw == rhs.raw
+    }
     public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 

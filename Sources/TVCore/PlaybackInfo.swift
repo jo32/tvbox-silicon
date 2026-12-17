@@ -309,3 +309,24 @@ public struct PlaybackInfo: Equatable, Sendable {
         return String(decoding: bytes, as: UTF8.self)
     }
 }
+
+/// Settings › Playback › Show Network Speed (#2261, #6831): what arrives and what the video plays at, on one small line in
+/// a corner of the player, apart from the full Video Info. Off unless turned on.
+public enum NetworkSpeedReadout {
+    public static let key = "player.networkSpeed"
+
+    /// "Bitrate 4.2 Mb/s · Download 1.3 MB/s", from what the player measures: nil until there is something to show.
+    public static func text(bitrate: Double?, download: Double?, language: String? = nil) -> String? {
+        var info = PlaybackInfo()
+        info.bitrate = bitrate
+        info.download = download
+        return info.network(language: language)
+    }
+}
+
+/// Settings › Playback › Hide Video Info After (#3035): each time the Video Info panel shows, it goes again after this
+/// many seconds, while its switch stays on. 0 (Never) keeps it up as long as it shows.
+public enum PlaybackInfoHide {
+    public static let key = "player.infoHideAfter"
+    public static let choices: [Double] = [5, 10, 30, 60]
+}

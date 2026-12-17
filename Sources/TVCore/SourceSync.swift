@@ -228,6 +228,54 @@ extension MusicExtensionLibrary {
         let closing = restart.union(removed)
         if !closing.isEmpty { Task { for id in closing { await MusicExtensionRuntime.shared.close(id) } } }
     }
+
+    /// Each extension's Allow answer for Source Variables and cookies (`MusicExtensionAccess`, #7304) under the
+    /// extension's own sync key, so it travels with the extension: its own ledger, apart from "musicExtensions", which
+    /// older builds read and write whole. An answer that arrived before its extension is kept aside and travels on
+    /// unchanged; the extension takes it when it arrives (here, on the next flush). The answer of an extension another
+    /// device removed (gone from here in the merge just before) is forgotten here too.
+    @MainActor public func accessSyncValues(_ access: MusicExtensionAccess = .shared) -> [String: Bool] {
+        claimPendingAccess(access)
+        let ids = Set(extensions.map(\.id))
+        let orphans = access.answers().keys.filter { !ids.contains($0) }
+        if !orphans.isEmpty { access.adopt(Dictionary(uniqueKeysWithValues: orphans.map { ($0, Bool?.none) }), pending: access.pendingAnswers()) }
+        let answers = access.answers()
+        var values: [String: Bool] = [:], local = Set<String>()
+        for item in extensions {
+            let key = syncKey(item)
+            local.insert(key)
+            if values[key] == nil, let answer = answers[item.id] { values[key] = answer }
+        }
+        for (key, answer) in access.pendingAnswers() where !local.contains(key) { values[key] = answer }
+        return values
+    }
+
+    /// The answers merged with other devices': an extension here takes its key's answer, or forgets its own when
+    /// another device forgot it (Ask First, or the extension removed); the rest wait for their extension.
+    @MainActor public func adoptAccess(_ items: [CloudSyncItem<Bool>], access: MusicExtensionAccess = .shared) {
+        let synced = Dictionary(items.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let answers = access.answers()
+        var changes: [String: Bool?] = [:], local = Set<String>()
+        for item in extensions {
+            let key = syncKey(item)
+            local.insert(key)
+            if answers[item.id] != synced[key] { changes[item.id] = .some(synced[key]) }
+        }
+        access.adopt(changes, pending: synced.filter { !local.contains($0.key) })
+    }
+
+    /// An extension added since an answer for it arrived takes that answer, unless it was answered here meanwhile.
+    @MainActor private func claimPendingAccess(_ access: MusicExtensionAccess) {
+        var pending = access.pendingAnswers()
+        guard !pending.isEmpty else { return }
+        let answers = access.answers(), before = pending
+        var changes: [String: Bool?] = [:]
+        for item in extensions {
+            guard let answer = pending.removeValue(forKey: syncKey(item)) else { continue }
+            if answers[item.id] == nil { changes[item.id] = .some(answer) }
+        }
+        if pending != before { access.adopt(changes, pending: pending) }
+    }
 }
 
 // MARK: - Comic sources (Venera)
@@ -366,7 +414,7 @@ extension NovelSources {
     public var syncSwitches: [String: Bool] { lock.withLock { switches } }
 
     /// The lists merged with other devices': a list they added shows at once and downloads in the background (one that
-    /// fails keeps no sources until it is refreshed), a list they removed goes, and names and order follow. Tests pass
+    /// fails is tried again by `downloadMissing`), a list they removed goes, and names and order follow. Tests pass
     /// `downloads: false`.
     public func adoptLists(_ items: [CloudSyncItem<SyncedNovelList>], downloads: Bool = true) {
         var added: [URL] = [], removed: [URL] = []
@@ -393,9 +441,7 @@ extension NovelSources {
         guard changed else { return }
         self.changed()
         if downloads, !added.isEmpty {
-            Task.detached(priority: .utility) { [weak self] in
-                for address in added { _ = try? await self?.refresh(address) }
-            }
+            Task.detached(priority: .utility) { [weak self] in await self?.downloadMissing(after: 0) }
         }
     }
 

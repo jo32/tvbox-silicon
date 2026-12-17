@@ -131,6 +131,13 @@ struct TVPlayerEpisodesPanel: View {
         }
     }
 
+    /// The episodes' watched marks (#7263), from the playing title's history entry, once per list.
+    private func watchMarks(_ items: [Episode]) -> EpisodeWatchMarks {
+        let context = playing.historyContext
+        let entry = context.flatMap { context in store.playbackHistory.entries.first { $0.id == context.id } }
+        return EpisodeWatchMarks(entry: entry, in: items, playing: context)
+    }
+
     private func content(_ catalog: PlaybackCatalog) -> some View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
@@ -138,6 +145,7 @@ struct TVPlayerEpisodesPanel: View {
         let current = playing.historyContext?.episode(in: episodes)
         let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
         let items = episodes.filter { $0.flag == flag }
+        let marks = watchMarks(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
@@ -195,7 +203,7 @@ struct TVPlayerEpisodesPanel: View {
                             } label: {
                                 TMDBEpisodeTile(name: titles[episode.id] ?? episode.name, info: stills[episode.id], detail: catalog.details[episode.id],
                                                 current: isCurrent, loading: store.resolvingEpisode?.id == episode.id, width: 250,
-                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true)
+                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true, watch: marks.state(episode.id))
                                     // Its whole 16:9 picture: the panel's height otherwise squeezed it to a stamp.
                                     .fixedSize(horizontal: false, vertical: true)
                             }

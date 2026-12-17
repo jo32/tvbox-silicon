@@ -86,6 +86,16 @@ import Testing
         #expect(try SubtitleDocument.documents(id: "z", name: "Show.zip", data: zip).count == 3)
     }
 
+    /// The limit counts documents that loaded: damaged entries filling the first places must not
+    /// keep the working subtitle after them from being offered.
+    @Test func damagedEntriesDoNotUseUpTheLimit() throws {
+        var files = (1...8).map { Zip.File(path: "a\($0).srt", data: srt("bad \($0)"), crc: 1234) }
+        files.append(.init(path: "a9.srt", data: srt("good")))
+        let documents = try SubtitleDocument.documents(id: "z", name: "Show.zip", data: Zip.make(files))
+        #expect(documents.map(\.name) == ["a9.srt"])
+        #expect(documents[0].texts(at: 1_500_000) == ["good"])
+    }
+
     @Test func namesWithoutTheUTF8FlagReadAsGB18030() throws {
         let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         let name = try #require("第02集.简体.srt".data(using: gb))

@@ -127,6 +127,15 @@ public enum SubtitleAITranslation {
         language(of: cues).map { $0.languageCode == Locale.Language(identifier: target).languageCode }
     }
 
+    /// Words to translate outside a subtitle (a video page's title and synopsis, #6673) as cues a translator reads
+    /// all at once: each starts at 0 and lasts a second.
+    public static func cues(_ texts: [String]) -> [SubtitleDocument.Cue] {
+        texts.filter { !$0.isEmpty }.map { SubtitleDocument.Cue(start: 0, end: 1_000_000, text: $0) }
+    }
+
+    /// The language the words are in, when that is clear; as `language(of:)` reads a subtitle.
+    public static func language(ofTexts texts: [String]) -> Locale.Language? { language(of: cues(texts)) }
+
     /// The language most of the lines are in, when that is clear. Nil while there are too few words to tell.
     static func language(of cues: [SubtitleDocument.Cue]) -> Locale.Language? {
         #if canImport(NaturalLanguage)

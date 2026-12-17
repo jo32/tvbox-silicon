@@ -1,41 +1,26 @@
 import Foundation
 
-/// A cached episode or song on its way out of the app: the file on disk, the name it should have, and whether it is
-/// a folder of HLS or DASH pieces that has to travel as one ZIP.
+/// A saved song on its way out of the app: the file on disk and the name it should have. Cached videos never leave
+/// the app (no export, share sheet, save panel or Files folder), so there is no way to make one for a video.
 public struct CachedExport: Identifiable, Sendable, Hashable {
     public let id: UUID
-    /// The playable file, or the folder of pieces when `archive` is true.
+    /// The saved file.
     public let source: URL
     public let filename: String
-    /// HLS and DASH are kept as a playlist beside their segments, so the folder is packed into one ZIP.
-    public let archive: Bool
 
-    public init(id: UUID = UUID(), source: URL, filename: String, archive: Bool) {
-        self.id = id; self.source = source; self.filename = filename; self.archive = archive
+    public init(id: UUID = UUID(), source: URL, filename: String) {
+        self.id = id; self.source = source; self.filename = filename
     }
 }
 
 public extension CachedExport {
-    /// The finished episodes among `items`, in the order given.
-    @MainActor
-    static func videos(_ items: [DownloadItem], in library: DownloadLibrary) -> [CachedExport] {
-        items.compactMap { item in
-            guard let file = library.file(for: item) else { return nil }
-            let playlist = item.kind == .hls || item.kind == .dash || file.pathExtension.lowercased() == "m3u8"
-            let folder = file.deletingLastPathComponent()
-            let suffix = playlist ? "zip" : file.pathExtension.isEmpty ? "mp4" : file.pathExtension
-            return CachedExport(source: playlist ? folder : file, filename: name(item.displayName) + "." + suffix,
-                                archive: playlist)
-        }
-    }
-
     /// The saved copies among `items`, in the order given.
     @MainActor
     static func songs(_ items: [MusicDownload], in library: MusicDownloadLibrary) -> [CachedExport] {
         items.compactMap { item in
             guard let file = library.file(for: item) else { return nil }
             let suffix = file.pathExtension.isEmpty ? "m4a" : file.pathExtension
-            return CachedExport(source: file, filename: name(item.track.title) + "." + suffix, archive: false)
+            return CachedExport(source: file, filename: name(item.track.title) + "." + suffix)
         }
     }
 
@@ -73,8 +58,7 @@ public struct PreparedCachedExport: Identifiable, Sendable {
     }
 }
 
-/// Copies cached media out of the app: a file as it is, an HLS or DASH folder as one ZIP. Work happens off the main
-/// thread because an episode may be several gigabytes.
+/// Copies saved songs out of the app, off the main thread.
 public enum CachedExportWriter {
     /// Copies everything into a temporary folder, for a share sheet to read. The caller owns the folder through
     /// `PreparedCachedExport.cleanup()`.
@@ -119,34 +103,17 @@ public enum CachedExportWriter {
         guard item.source.standardizedFileURL != target.standardizedFileURL else { return }
         // The save panel has already asked about replacing it.
         try? FileManager.default.removeItem(at: target)
-        if item.archive {
-            try archive(item.source, to: target)
-        } else {
-            try FileManager.default.copyItem(at: item.source, to: target)
-        }
+        try FileManager.default.copyItem(at: item.source, to: target)
     }
 
     /// A share sheet only needs a name to show, so a file gets a hard link of that name beside the others: no second
-    /// copy of a video that may be many gigabytes, and removing the link when the sheet closes leaves the cache be.
+    /// copy, and removing the link when the sheet closes leaves the cache be.
     static func materialize(_ item: CachedExport, to target: URL) throws {
-        guard !item.archive else { return try archive(item.source, to: target) }
         do {
             try FileManager.default.linkItem(at: item.source, to: target)
         } catch {
             try FileManager.default.copyItem(at: item.source, to: target)
         }
-    }
-
-    /// A folder as one ZIP, made by the file coordinator's own packaging (the one a share sheet uses for folders),
-    /// so HLS's playlist and its relative segment paths survive the trip.
-    static func archive(_ folder: URL, to target: URL) throws {
-        var coordinationError: NSError?
-        var copyError: Error?
-        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordinationError) { zip in
-            do { try FileManager.default.copyItem(at: zip, to: target) } catch { copyError = error }
-        }
-        if let coordinationError { throw coordinationError }
-        if let copyError { throw copyError }
     }
 
     /// `name`, or "name (2)" and so on when another item already uses it, or the folder already has it.

@@ -56,8 +56,12 @@ const $utils = { md5: text => globalThis.md5X(String(text)), toastInfo: $print, 
 
 // `$lx.request` reaches an LX Music source in Swift, which is asynchronous there: the first call notes what
 // was asked and fails; Swift answers it and calls the function again, and the answer is then at hand.
+// An answer lives only for that one logical call: kept any longer, a failure from before an LX source was
+// added (or a stream address that has since expired) would be handed out again, and Swift, seeing no new
+// request in the reply, would have no chance to ask the source afresh.
 const lxAnswers = new Map();
 let lxPending;
+let lxAnswered = false;
 const $lx = {
     request(event, data, options) {
         const key = JSON.stringify([String(event), data ?? null, options ?? null]);
@@ -70,27 +74,56 @@ const $lx = {
 
 Object.assign(globalThis, { argsify, jsonify, $fetch, $cache, $print, $utils, $lx, $config_str: '{}' });
 
+// `ENV`: the viewer's Source Variables for all subscriptions once they allowed this extension (MusicExtensionAccess.swift),
+// brought by each call; nothing before. Then the extension's own values, kept like `local`. A key read without a value
+// is reported with the answer, so the app knows to ask. The viewer's cookies never come here: the app adds them to the
+// requests to their own sites.
+let allowedValues = {}, envAsked = new Set();
+const ownENV = globalThis.ENV;
+function takeValues(values) { allowedValues = values && typeof values === 'object' ? { ...values } : {}; }
+function withEnvReport(answer) {
+    if (envAsked.size) answer.envAsked = [...envAsked].sort();
+    envAsked = new Set();
+    return answer;
+}
+globalThis.ENV = Object.freeze({
+    get(key, fallback = '') {
+        key = String(key);
+        if (typeof allowedValues[key] === 'string' && allowedValues[key]) return allowedValues[key];
+        if (envAsked.size < 64) envAsked.add(key);
+        return ownENV.get(key, fallback);
+    },
+    set(key, value) { ownENV.set(key, value); },
+    delete(key) { ownENV.delete(key); },
+});
+
 const functions = ['getConfig', 'getSongs', 'getPlaylists', 'getAlbums', 'getArtists', 'search', 'getSongInfo'];
 globalThis.__music = {
     // Runs the extension as a classic script, so its function declarations become globals.
-    load(config) {
+    load(config, values) {
+        takeValues(values);
         globalThis.$config_str = typeof config === 'string' && config ? config : '{}';
         (0, eval)(host('module', 'music://extension'));
         return { functions: functions.filter(name => typeof globalThis[name] === 'function') };
     },
-    async call(name, argument) {
+    async call(name, argument, values) {
+        takeValues(values);
+        // Swift answers, then calls again: that retry keeps the answers. A call with no answer since the
+        // last one is a new request, so answers from the previous request are dropped first.
+        if (!lxAnswered) lxAnswers.clear();
+        lxAnswered = false;
         lxPending = undefined;
         try {
             if (!functions.includes(name) || typeof globalThis[name] !== 'function') throw new Error(`The extension has no ${name}`);
             const result = await globalThis[name](argument);
-            return { result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending };
+            return withEnvReport({ result: typeof result === 'string' ? result : JSON.stringify(result ?? {}), lx: lxPending });
         } catch (error) {
-            return { error: String(error?.message || error), lx: lxPending };
+            return withEnvReport({ error: String(error?.message || error), lx: lxPending });
         }
     },
     answer(key, value, error) {
+        lxAnswered = true;
         lxAnswers.set(key, error ? { error: String(error) } : { value });
-        // Answers are per song: keep the map small.
         while (lxAnswers.size > 50) lxAnswers.delete(lxAnswers.keys().next().value);
     },
 };

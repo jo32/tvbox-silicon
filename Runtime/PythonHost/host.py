@@ -13,6 +13,7 @@ import http.client
 import inspect
 import io
 import json
+import math
 import gzip
 import os
 import re
@@ -735,6 +736,30 @@ def accepts(method, count):
     return len([item for item in parameters if item.kind in (item.POSITIONAL_ONLY, item.POSITIONAL_OR_KEYWORD)]) >= count
 
 
+def json_safe(value):
+    """A spider's result with non-finite floats (NaN, ±Infinity) turned into None, recursively.
+
+    Python's json happily writes those as bare `NaN`/`Infinity` tokens, which are not JSON: the app's parser
+    then rejects the whole answer, so one bad score field kills an otherwise fine list. A JSON-envelope string
+    holding such tokens is cleaned the same way; ordinary strings are left alone.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {(None if isinstance(key, float) and not math.isfinite(key) else key): json_safe(item)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, str) and ('NaN' in value or 'Infinity' in value):
+        try:
+            nested = json.loads(value)
+        except ValueError:
+            return value
+        if isinstance(nested, (dict, list)):
+            return json.dumps(json_safe(nested), ensure_ascii=False, allow_nan=False)
+    return value
+
+
 def parsed(value):
     if isinstance(value, (bytes, bytearray)):
         value = value.decode('utf-8')
@@ -1020,7 +1045,7 @@ class Session:
                 if failure := recorded_failure():
                     raise failure from None
                 raise
-            return {'result': json.dumps(result, ensure_ascii=False, allow_nan=False)}
+            return {'result': json.dumps(json_safe(result), ensure_ascii=False, allow_nan=False)}
         if 'play' in params:
             result = spider.playerContent(params.get('flag') or '', params['play'], [])
         elif 'ids' in params:
@@ -1036,15 +1061,21 @@ class Session:
         else:
             result = parsed(spider.homeContent(True))
             if not result.get('list'):
-                videos = parsed(spider.homeVideoContent())
-                if videos.get('list'):
-                    result['list'] = videos['list']
+                # Recommendations are optional: when only they fail, the home page keeps its categories.
+                try:
+                    videos = parsed(spider.homeVideoContent())
+                    if videos.get('list'):
+                        result['list'] = videos['list']
+                except (Exception, SystemExit) as error:
+                    if not result.get('class'):
+                        raise
+                    log('PY_HOME_VIDEO_FAILED', error)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
         result = bind_values(result, self.runtime.proxy_url)
-        return {'result': result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)}
+        return {'result': json_safe(result) if isinstance(result, str) else json.dumps(json_safe(result), ensure_ascii=False, allow_nan=False)}
 
     def close(self):
         if self.modules_closed:

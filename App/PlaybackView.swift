@@ -2349,9 +2349,15 @@ import CoreAudio
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
         if let advanced, advanced == channel, error == nil { self.advanced = nil; return }
         startsFromLivePlaylist = livePlaylist && channel.replay == nil
-        lines = channel.alternates.isEmpty ? [] : channel.lines
+        // A playlist's channel: its own lines, then (Merge Channels Across Playlists) the other playlists' lines of the
+        // same name, less the ones Check Lines hid (`LiveLineIndex`). A live room's are its own.
+        let all = startsFromLivePlaylist && !LiveCatalog.isRoom(channel.url)
+            ? LiveLineIndex.shared.lines(for: channel, merging: LiveLineIndex.isOn, hidden: HiddenChannelLines().hidden(for: channel))
+            : channel.lines
+        lines = all.count > 1 ? all : []
         line = 0; triedLines = [0]; slowLines = []
-        open(channel)
+        // The channel itself, unless Check Lines hid its first line.
+        open(all.first ?? channel)
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -3907,12 +3913,14 @@ import CoreAudio
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
-        // Keep the context even when native comments win, so an explicit service/platform chosen in Settings can
-        // rematch the playing episode. A drive's folder and file names still do not identify a show automatically.
+        // Keep the context even when native comments win, so an explicit platform chosen in Settings can rematch the
+        // playing episode. A drive's files are matched by their names too (`DanmakuQuery`), and the video page's TMDB
+        // match names the work when it has one.
         let source = channel.historyContext?.sourceKey
+        let matchKey = skipMatchKey?(channel)
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
-            allowsAutomatic: source != CloudFiles.sourceKey)
+            hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {

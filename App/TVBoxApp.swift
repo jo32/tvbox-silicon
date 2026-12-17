@@ -110,6 +110,13 @@ import TVCore
                 #if os(tvOS) || os(macOS)
                 .task { PlayOnController.shared.start(store) }
                 #endif
+                #if os(macOS)
+                // The song in Control Centre and on the keyboard's media keys, and Space for play and pause (#5412, #6115).
+                .task {
+                    MusicRemoteControl.install(store)
+                    MacPlaybackKeys.install(store)
+                }
+                #endif
                 #if os(tvOS)
                 // The Top Shelf's rows, and the yingxia://widget links its posters open (#3686).
                 .topShelf(store)
@@ -135,6 +142,8 @@ import TVCore
                 // Both links carry the app's one scheme, and only the action's host tells them apart.
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://search, source, play and continue (#6550, #3142).
+                    if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
                     // A video or song from the share sheet or Open In plays (#2755); a .json, .m3u, .txt, .py or .js file
                     // adds a subscription (the document types in project.yml).
@@ -151,6 +160,8 @@ import TVCore
                 #elseif os(macOS)
                 .onOpenURL { url in
                     if WidgetBridge.handle(url, store: store) { return }
+                    // yingxia://search, source, play and continue (#6550, #3142).
+                    if AppLinkBridge.handle(url, store: store) { return }
                     if MusicImportLink.handle(url, store: store) { return }
                     // A file opened with Yingxia from Finder (the document types in project.yml): a video or song plays (#2755).
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
@@ -252,6 +263,13 @@ import TVCore
             CommandGroup(before: .windowList) {
                 MusicFloatingLyricsMenuItems()
                 Divider()
+            }
+            // Playback, as Apple Music's Controls menu (#6115): the song playing, from anywhere in the app.
+            CommandMenu(L10n.text("Playback")) { MacPlaybackMenu(store: store) }
+            // ⌘Q held for a moment, with Hold ⌘Q to Quit on (#6078).
+            CommandGroup(replacing: .appTermination) {
+                Button(L10n.text("Quit %@", MacHoldToQuit.appName)) { MacHoldToQuit.quit() }
+                    .keyboardShortcut("q")
             }
         }
         #endif
@@ -514,6 +532,182 @@ private final class MainWindowFrameView: NSView {
         // Full screen ends with the window back at its own frame, which is saved then.
         guard let window, Self.owner === window, !window.styleMask.contains(.fullScreen) else { return }
         UserDefaults.standard.set(window.frameDescriptor, forKey: Self.key)
+    }
+}
+#endif
+
+#if os(macOS)
+/// The menu bar's Playback menu (#6115), as Apple Music's Controls menu: the song playing, while no video plays (the
+/// player window has its own keys). Space isn't a key equivalent here: a menu item would take every space typed into a
+/// text field, so `MacPlaybackKeys` handles it.
+struct MacPlaybackMenu: View {
+    let store: Store
+    var body: some View {
+        let music = store.music
+        let playing = music.track != nil && store.playing == nil
+        Button(L10n.text(music.phase == .playing ? "Pause" : "Play")) { music.toggle() }
+            .disabled(!playing)
+        Divider()
+        Button(L10n.text("Next Song")) { MacPlaybackKeys.unlessEditing(#selector(NSResponder.moveToRightEndOfLine(_:))) { music.next() } }
+            .keyboardShortcut(.rightArrow, modifiers: .command)
+            .disabled(!playing || !music.canAdvance)
+        Button(L10n.text("Previous Song")) { MacPlaybackKeys.unlessEditing(#selector(NSResponder.moveToLeftEndOfLine(_:))) { music.previous() } }
+            .keyboardShortcut(.leftArrow, modifiers: .command)
+            .disabled(!playing)
+        Button(L10n.text("Go to Current Song")) { music.presentsPlayer = true }
+            .keyboardShortcut("l", modifiers: .command)
+            .disabled(!playing)
+        Divider()
+        Button(L10n.text("Volume Up")) {
+            MacPlaybackKeys.unlessEditing(#selector(NSResponder.moveToBeginningOfDocument(_:))) { music.volume = MacPlaybackKeys.volume(music.volume, by: 0.1) }
+        }
+        .keyboardShortcut(.upArrow, modifiers: .command)
+        .disabled(!playing)
+        Button(L10n.text("Volume Down")) {
+            MacPlaybackKeys.unlessEditing(#selector(NSResponder.moveToEndOfDocument(_:))) { music.volume = MacPlaybackKeys.volume(music.volume, by: -0.1) }
+        }
+        .keyboardShortcut(.downArrow, modifiers: .command)
+        .disabled(!playing)
+        Divider()
+        if let track = music.track {
+            let liked = store.favorites.contains(.music(track))
+            Button(L10n.text(liked ? "Remove from Favorites" : "Add to Favorites")) { store.favorites.toggle(.music(track)) }
+                .disabled(!playing)
+        }
+    }
+}
+
+/// Space plays and pauses the song (#6115) where it isn't typed: not in a text field, a reader (whose Space turns the
+/// page), a sheet or a panel, and not while a video plays (the player window has its own Space).
+@MainActor enum MacPlaybackKeys {
+    private static var monitor: Any?
+
+    static func install(_ store: Store) {
+        guard monitor == nil else { return }
+        // Local monitors run on the main thread; the event only passes through, so it need not be Sendable.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak store] event in
+            nonisolated(unsafe) let event = event
+            let taken = MainActor.assumeIsolated { () -> Bool in
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+                guard let store, event.keyCode == 49, modifiers.isEmpty, !event.isARepeat,
+                      store.playing == nil, store.music.track != nil, !store.hidesSidebar,
+                      let window = event.window, window.isKeyWindow, !(window is NSPanel), window.attachedSheet == nil,
+                      !(window.firstResponder is NSText) else { return false }
+                store.music.toggle()
+                return true
+            }
+            return taken ? nil : event
+        }
+    }
+
+    /// The player's volume a tenth up or down, kept to tenths.
+    static func volume(_ volume: Double, by step: Double) -> Double {
+        min(1, max(0, ((volume + step) * 10).rounded() / 10))
+    }
+
+    /// ⌘ and an arrow move the insertion point in a text field: there the menu's shortcut does that instead.
+    static func unlessEditing(_ move: Selector, _ action: () -> Void) {
+        if NSApp.currentEvent?.type == .keyDown, let text = NSApp.keyWindow?.firstResponder as? NSTextView {
+            text.doCommand(by: move)
+        } else {
+            action()
+        }
+    }
+}
+
+/// Hold ⌘Q to Quit (#6078), off unless switched on in Settings: as in Chrome, a quick ⌘Q only says to hold it, and
+/// holding it for a moment quits. Quit chosen with the pointer, from the Dock or at log out quits at once.
+@MainActor enum MacHoldToQuit {
+    static let key = "macHoldToQuit"
+    private static let hold: TimeInterval = 1
+    private static var timer: Timer?
+    private static var monitor: Any?
+    private static var hint: NSPanel?
+    private static var hideTask: Task<Void, Never>?
+
+    static var appName: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? L10n.text("Yingxia")
+    }
+
+    static func quit() {
+        guard UserDefaults.standard.bool(forKey: key), let event = NSApp.currentEvent, event.type == .keyDown else {
+            NSApp.terminate(nil)
+            return
+        }
+        // The key repeats while it is held: the first press counts.
+        guard timer == nil else { return }
+        showHint()
+        // Letting go of Q or ⌘ first takes it back.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyUp, .flagsChanged]) { event in
+            nonisolated(unsafe) let event = event
+            MainActor.assumeIsolated {
+                // 12 is Q's key code.
+                if (event.type == .keyUp && event.keyCode == 12) || (event.type == .flagsChanged && !event.modifierFlags.contains(.command)) {
+                    cancel()
+                }
+            }
+            return event
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: hold, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                reset()
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    private static func cancel() {
+        reset()
+        // The hint stays a moment, so a quick press can be read.
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            hint?.orderOut(nil)
+        }
+    }
+
+    private static func reset() {
+        timer?.invalidate(); timer = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private static func showHint() {
+        hideTask?.cancel()
+        let panel = hint ?? makeHint()
+        hint = panel
+        if let screen = NSApp.keyWindow?.screen ?? NSScreen.main {
+            let frame = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.midY - panel.frame.height / 2))
+        }
+        panel.orderFrontRegardless()
+    }
+
+    private static func makeHint() -> NSPanel {
+        let label = NSTextField(labelWithString: L10n.text("Hold ⌘Q to Quit"))
+        label.font = .systemFont(ofSize: 22, weight: .semibold)
+        label.alignment = .center
+        let size = NSSize(width: max(300, label.intrinsicContentSize.width + 64), height: 72)
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.level = .floating
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        let backing = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        backing.material = .hudWindow
+        backing.state = .active
+        backing.wantsLayer = true
+        backing.layer?.cornerRadius = 16
+        backing.layer?.masksToBounds = true
+        label.frame = NSRect(x: 0, y: (size.height - label.intrinsicContentSize.height) / 2, width: size.width,
+                             height: label.intrinsicContentSize.height)
+        backing.addSubview(label)
+        panel.contentView = backing
+        return panel
     }
 }
 #endif
