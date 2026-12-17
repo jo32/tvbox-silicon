@@ -28,7 +28,8 @@ public struct SubtitleSchedule: Sendable {
         pending.append((time, lines))
         pending.sort { $0.time < $1.time }
         // A queue this long means nothing was ever taken: keep the newest, which is what a seek needs.
-        if pending.count > 64 { pending.removeFirst(pending.count - 64) }
+        // A minute of lines waits while they are translated (`cues`), each with its end: room for that, twice.
+        if pending.count > 240 { pending.removeFirst(pending.count - 240) }
     }
 
     /// The lines due at `time`, or nil while the lines on screen are still the latest. Everything that has come
@@ -49,4 +50,25 @@ public struct SubtitleSchedule: Sendable {
 
     /// Forgets what was waiting, for a new item or another track: its times are no longer this playback's.
     public mutating func reset() { pending.removeAll(); lastTime = nil }
+
+    /// The line up now (`current`, by its own time) and those waiting, as cues for a translator reading ahead of
+    /// the playhead (#5946), in microseconds as `SubtitleDocument` counts. Each lasts until the next hand-over; the
+    /// last, whose end hasn't been handed over yet, `lastLength` seconds. An empty hand-over (a line's end) makes none.
+    public func cues(current: (time: Double, lines: [String])?, from: Int64, to: Int64, lastLength: Double = 6) -> [SubtitleDocument.Cue] {
+        var entries = pending
+        if let current {
+            entries.removeAll { $0.time <= current.time }
+            entries.insert(current, at: 0)
+        }
+        var cues: [SubtitleDocument.Cue] = []
+        for (index, entry) in entries.enumerated() where !entry.lines.isEmpty {
+            let end = index + 1 < entries.count ? entries[index + 1].time : entry.time + lastLength
+            let cue = SubtitleDocument.Cue(start: Self.micro(entry.time), end: Self.micro(end), text: entry.lines.joined(separator: "\n"))
+            if cue.end > from, cue.start < to { cues.append(cue) }
+        }
+        return cues
+    }
+
+    /// Seconds as microseconds.
+    public static func micro(_ seconds: Double) -> Int64 { Int64((seconds * 1_000_000).rounded()) }
 }

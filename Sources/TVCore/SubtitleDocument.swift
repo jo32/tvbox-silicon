@@ -128,7 +128,7 @@ public enum SubtitleLoadError: Error, Equatable, LocalizedError {
 }
 
 /// The text encodings a subtitle file can be read with. `automatic` goes by the byte order mark, then UTF-8, then
-/// Shift-JIS when the text reads as Japanese, then GB 18030 and Big5.
+/// Shift-JIS when the text reads as Japanese, then GB 18030 or Big5, whichever reads as Chinese.
 public enum SubtitleEncoding: String, Sendable, CaseIterable, Identifiable, Codable {
     case automatic, utf8, gb18030, big5, shiftJIS, utf16LE, utf16BE
     public var id: String { rawValue }

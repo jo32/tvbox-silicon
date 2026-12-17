@@ -273,6 +273,9 @@ public actor NovelBooks {
 
     static func source(_ key: String) async throws -> NovelSource {
         await NovelSources.shared.loaded()
+        if let source = NovelSources.shared.source(key) { return source }
+        // Its list may be here without its sources: synced from another device, and not downloaded yet (#7294).
+        await NovelSources.shared.downloadMissing()
         guard let source = NovelSources.shared.source(key) else {
             throw TVError.unsupported(L10n.text("This book's source is no longer in your book source lists."))
         }

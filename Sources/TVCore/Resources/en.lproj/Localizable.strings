@@ -687,7 +687,6 @@
 "Episode danmaku: %lld" = "Episode danmaku: %lld";
 "Episode lists: %lld" = "Episode lists: %lld";
 "Recent work mappings: %lld / 20" = "Recent work mappings: %lld / 20";
-"Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept.";
 "Clearing…" = "Clearing…";
 "Clear local cache" = "Clear local cache";
 "Clear all local cached content?" = "Clear all local cached content?";
@@ -1890,6 +1889,7 @@
 "The source gave no file." = "The source gave no file.";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown.";
 "The script didn't download: %@" = "The script didn't download: %@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address.";
 "It has the same name as a recommended source." = "It has the same name as a recommended source.";
 "Update the app to use the recommended sources." = "Update the app to use the recommended sources.";
 "The source's script is missing." = "The source's script is missing.";
@@ -4052,6 +4052,7 @@
 "Download Voice" = "Download Voice";
 "The voice model isn't downloaded." = "The voice model isn't downloaded.";
 "The voice model couldn't be loaded." = "The voice model couldn't be loaded.";
+"The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help." = "The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help.";
 "The voice model isn't available." = "The voice model isn't available.";
 "Simultaneous Searches" = "Simultaneous Searches";
 "%@ (Default)" = "%@ (Default)";
@@ -4327,3 +4328,24 @@
 "New Folder" = "New Folder";
 "Rename Folder" = "Rename Folder";
 "Put favorites in it from their menus, then pick it above the list." = "Put favorites in it from their menus, then pick it above the list.";
+
+/* Buffer Ahead (#7218) */
+"Buffer Ahead" = "Buffer Ahead";
+"With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops." = "With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops.";
+
+"Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
+"Play Sample" = "Play Sample";
+"Stop Sample" = "Stop Sample";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.";
+"Song Cache" = "Song Cache";
+"Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.";
+"Song Cache Size" = "Song Cache Size";
+"Song Cache Size: %@" = "Song Cache Size: %@";
+"Clear Song Cache" = "Clear Song Cache";
+"Sort by Quality" = "Sort by Quality";
+"Translate" = "Translate";
+"Show Original" = "Show Original";
+"Add Details" = "Add Details";
+"What would you like to add?" = "What would you like to add?";
+"Added to issue #%lld." = "Added to issue #%lld.";
+"Add Pictures" = "Add Pictures";

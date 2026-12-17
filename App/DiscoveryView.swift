@@ -177,6 +177,10 @@ struct GlobalSearchView: View {
         // the keyword starts at the remembered shape. Other grids keep using `sampled`.
         return chosen ?? covers.sessionShape ?? CoverShape.poster
     }
+    /// Sort By › Quality (#2841, #2181): the cards whose titles, notes or sources name a sharper picture first
+    /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
+    /// page keeps the order the sources answered in.
+    @AppStorage("searchSortsByQuality") private var sortsByQuality = false
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -245,13 +249,21 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
-        let cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
+    }
+
+    /// The cards sharpest first, for Sort By › Quality. A card is as sharp as its sharpest copy; within a tier the
+    /// cards keep the order they came in (AI Sort, when asked, still has the last word).
+    static func byQuality(_ cards: [SearchCard], tier: (String) -> Int = VideoQualityHint.tier) -> [SearchCard] {
+        VideoQualityHint.sorted(cards, titles: { $0.posters.map { $0.video.name + " " + $0.video.remarks } },
+                                sources: { $0.posters.map(\.site.name) }, tier: tier)
     }
 
     /// The rank each answering source's copies sort by within a card (2 failing, 1 unstable, 0 the rest), read once
@@ -940,6 +952,9 @@ struct GlobalSearchView: View {
         Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
             .searchAction(selected: exactTitles)
             .accessibilityAddTraits(exactTitles ? .isSelected : [])
+        Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
+            .searchAction(selected: sortsByQuality)
+            .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -1002,6 +1017,15 @@ struct GlobalSearchView: View {
                 Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
+            // A submenu that shows the order in use, as Sort By does in Files.
+            Picker(selection: $sortsByQuality) {
+                Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
+                Label(L10n.text("Quality"), menuIcon: "tv").tag(true)
+            } label: {
+                Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("search.sort")
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")

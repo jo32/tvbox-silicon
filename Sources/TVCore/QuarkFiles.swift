@@ -150,6 +150,9 @@ actor QuarkFiles {
         let fid: String
         let token: String
         let name: String
+        /// The shared file's size in bytes, 0 when the share listing doesn't say. A saved copy is only
+        /// reused when its size matches: two different films often share a name ("E01.mkv").
+        var size: Int64 = 0
     }
 
     /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
@@ -177,12 +180,14 @@ actor QuarkFiles {
 
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
     /// someone else's files, so it has to be in this account's drive before the drive's APIs play it. A copy saved
-    /// from an earlier tap is reused, so playing a line twice makes no duplicate.
+    /// from an earlier tap is reused when name and size both match, so playing a line twice makes no duplicate,
+    /// while a same-named different film already in the top folder is never played in its place.
     func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
         let share = try await sharedVideos(link, signed: true)
         let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
         guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
-        if let saved = try? await list("0"), let copy = saved.first(where: { !$0.isFolder && $0.name == video.name }) {
+        if let saved = try? await list("0"), video.size > 0,
+           let copy = saved.first(where: { !$0.isFolder && $0.name == video.name && $0.size == video.size }) {
             Diagnostics.shared.record(.info, "files", "\(service) share: reusing the saved copy")
             return copy
         }
@@ -226,7 +231,7 @@ actor QuarkFiles {
         guard item["dir"] as? Bool != true, let fid = item["fid"] as? String, let token = item["share_fid_token"] as? String,
               let name = item["file_name"] as? String else { return nil }
         let isVideo = item["obj_category"] as? String == "video" || CloudFile.kind(of: name) == .video
-        return isVideo ? SharedVideo(fid: fid, token: token, name: name) : nil
+        return isVideo ? SharedVideo(fid: fid, token: token, name: name, size: (item["size"] as? NSNumber)?.int64Value ?? 0) : nil
     }
 
     /// Query pairs with every value percent-encoded: a share's `stoken` holds `/`, `+` and `=`.

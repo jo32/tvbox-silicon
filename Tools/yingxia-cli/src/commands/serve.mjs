@@ -34,8 +34,8 @@ export default async function serve(argv) {
     if (!fs.existsSync(input)) throw new Error(`no such file or folder: ${positional[0]}`);
     const folder = fs.statSync(input).isDirectory() ? input : path.dirname(input);
     let entry = fs.statSync(input).isDirectory() ? 'tvbox.json' : path.basename(input);
-    const virtual = {};
-    if (/\.(m?js|py|jar)$/i.test(entry)) { const file = input; virtual['/tvbox.json'] = () => JSON.stringify(singleSiteConfig(file, options), null, 1); entry = 'tvbox.json'; }
+    const virtual = {}, single = /\.(m?js|py|yxjs|yxpy|jar)$/i.test(entry);
+    if (single) { const file = input; virtual['/tvbox.json'] = () => JSON.stringify(singleSiteConfig(file, options), null, 1); entry = 'tvbox.json'; }
     else if (!fs.existsSync(path.join(folder, entry))) throw new Error(`${path.join(folder, entry)} does not exist (yingxia init makes one)`);
     const token = crypto.randomBytes(8).toString('hex');
     let revision = 1, changed = Date.now();
@@ -86,10 +86,13 @@ export default async function serve(argv) {
     for (const address of addresses) out(`  ${green('→')} http://${address}:${port}/${entry}`);
     if (!addresses.length) out(yellow('  no network address found: is this computer on Wi-Fi or Ethernet?'));
     out(dim('Add that address in Yingxia › Settings › Subscriptions. Phone and computer must be on the same network.'));
-    try {
-        const config = parseConfig(fs.readFileSync(path.join(folder, entry), 'utf8').toString());
-        out(dim(`${config.sites?.length ?? 0} sources in ${entry}`));
-    } catch (error) { if (!virtual['/' + entry]) out(yellow(`warning: ${entry}: ${error.message}`)); }
+    // `plain`, not the file on disk: a single spider's subscription exists only here, whatever tvbox.json sits beside it.
+    const sources = () => {
+        try { return parseConfig(plain().toString()).sites?.length ?? 0; }
+        catch (error) { out(yellow(`warning: ${entry}: ${error.message}`)); return null; }
+    };
+    const count = sources();
+    if (count !== null) out(dim(`${count} source${count === 1 ? '' : 's'} in ${single ? path.basename(input) : entry}`));
     let pending;
     fs.watch(folder, { recursive: true }, (event, name) => {
         if (!name || /(^|[\\/])(\.|node_modules)/.test(name)) return;
@@ -97,6 +100,7 @@ export default async function serve(argv) {
         pending = setTimeout(() => {
             revision++; changed = Date.now();
             out(cyan(`${time()} changed: ${name} → revision ${revision}`));
+            sources(); // says so when the save left a subscription the app can't read
             for (const waiter of waiting) { clearTimeout(waiter.timer); json(waiter.response, { revision }); }
             waiting.clear();
         }, 300);
