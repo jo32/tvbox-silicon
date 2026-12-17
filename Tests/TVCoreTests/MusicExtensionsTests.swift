@@ -95,6 +95,13 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(MusicExtensionItems.stream(#"{"urls":["https://a.example/x.mp3"]}"#)?.url.absoluteString == "https://a.example/x.mp3")
     #expect(MusicExtensionItems.stream(#"{"urls":[{"url":"https://a.example/y.flac","headers":{"Referer":"https://a.example/"}}]}"#)?.headers == ["Referer": "https://a.example/"])
     #expect(MusicExtensionItems.stream(#"{"urls":[]}"#) == nil && MusicExtensionItems.stream(#"{"urls":["file:///etc/passwd"]}"#) == nil)
+    // An unusable first address doesn't hide a playable one after it, and the headers that
+    // belong to the chosen address (its own, or the parallel `headers` entry) come with it.
+    #expect(MusicExtensionItems.stream(#"{"urls":["file:///etc/passwd","","https://a.example/ok.mp3"]}"#)?.url.absoluteString == "https://a.example/ok.mp3")
+    let second = MusicExtensionItems.stream(#"{"urls":[{"url":"ftp://a.example/x.mp3"},{"url":"https://a.example/y.flac","headers":{"Referer":"https://a.example/"}}]}"#)
+    #expect(second?.url.absoluteString == "https://a.example/y.flac" && second?.headers == ["Referer": "https://a.example/"])
+    let parallel = MusicExtensionItems.stream(#"{"urls":["not a url","https://a.example/z.mp3"],"headers":[{"Referer":"https://bad.example/"},{"Referer":"https://a.example/"}]}"#)
+    #expect(parallel?.url.absoluteString == "https://a.example/z.mp3" && parallel?.headers == ["Referer": "https://a.example/"])
 }
 
 /// Songs, history and favorites saved before extensions existed still load, and an extension's song round-trips.
