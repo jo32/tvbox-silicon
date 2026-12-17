@@ -45,7 +45,7 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | Command | What it does |
 | --- | --- |
 | `yingxia run <sub> [site] home\|category <id>\|detail <id>\|search <kw>\|play <id> [flag]` | One call; prints the spider's JSON answer and its log (`--verbose`). |
-| `yingxia check [sub]` | Every source through the whole viewer flow (comic sources: load → explore → category → details → first image → settings). `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api\|comic`, `--output <dir>` keeps each call's log. |
+| `yingxia check [sub]` | Every source through the whole viewer flow (comic sources: load → explore → category → details → first image → settings). `--site`, `--only`, `--runtime js\|python\|jar\|catpaw\|api\|comic`, `--output <dir>` keeps each call's log. `--json` adds `verdict`/`stage`; `--summary` prints counts and failed stages. |
 | `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each (comic sources show `QuickJS-ng 0.17 + Venera`). |
 | `yingxia ext <sub>` | View or edit the `ext` settings a spider keeps in a subscription. `--site`, `--json`, `--set key=value`, `--unset`, `-o`; values masked unless `--show`. |
 | `yingxia bundle <folder>` | Writes one subscription pointing at every local spider in a folder (`--name`, `--recursive`, `-o`). |
@@ -56,6 +56,16 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia update` | Installs the newest release. |
 
 Each entry in `results.json` has a Boolean `ok`. `ok: true` means the check reached a successful outcome; `partial: true` means it reached playback but the CLI could not inspect media bytes because the source needs the app's web sniffer or parse lines. Partial results still count as a successful command exit, but are reported separately from full-pipeline passes. Failed checks have `ok: false`.
+
+Each row also has a `verdict` (`PASS`, `FAIL` or `SNIF`) to branch on directly and a `stage` naming where a failed source stopped (`null` when it passed); `seconds` is that source's runtime. These fields are in `--json`, in the saved `results.json`, and — wrapped with a `summary` block — in `--summary`:
+
+```sh
+yingxia check --json                 # [{ key, verdict: "PASS", stage: null, seconds, ... }, ...]
+yingxia check --summary              # { summary: { total, passed, failed, partial, searchFailed, seconds, failedStages, exitCode } }
+yingxia check --summary --json       # { summary: {...}, results: [...] }
+```
+
+`summary.seconds` is the slowest single source, not wall-clock time (sources run concurrently); `summary.failedStages` counts failures by stage, and `summary.exitCode` is the code the command returns (0 when every source passed or sniffed).
 
 `check` plays the first episode of each line (`vod_play_from` flag), up to 3 lines, and `lines` in `results.json` holds one verdict per line: `flag`, `ok`, `partial: true` for a line that needs the web sniffer, `media` for one that played, `stage` and `error` for one that failed. A line whose media probe failed (`stage: "media"`) also has `mediaFailedMinute`, the UTC minute it failed in (`2026-12-08T14:05Z`), and `mediaUnverified: true`: a signed play URL can expire within minutes, so one failed fetch does not prove the line dead; the line still counts as failed. A source passes when any line plays (`partial` only when every working line needs the sniffer) and fails when every line fails; the top-level `playUrlFull`, `media` and `sniff` describe the first line that worked.
 
@@ -95,6 +105,9 @@ yingxia encrypt --subscription tvbox.json -o share/private.json --out-dir share/
 yingxia encrypt --check share/scripts/one.yxpy
 ```
 
+When `-o` puts the copy in another folder, the addresses that stay as they were (`spider`, `jar`, `ext` rules, other
+sources and `lives`) are rewritten so they still find the same files.
+
 Upload the encrypted scripts with the new subscription and test the plain sources first; the CLI cannot run private
 scripts. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md).
 
@@ -117,7 +130,7 @@ yingxia ext tvbox.json --unset avdb -o edited.json
 `ext` values are masked by default because they often hold a password; `--show` reveals them, so run it somewhere
 private. A JSON object or array passed to `--set` stays structured, other text stays a string. The original
 subscription is never overwritten: the edited copy is written beside it, or to `-o`. If `-o` moves the copy to
-another folder, `api`, `jar`, `spider` and path-like `ext` values are rewritten so they still find the same scripts.
+another folder, `api`, `jar`, `spider`, `lives` and path-like `ext` values are rewritten so they still find the same files.
 
 ## Venera comic sources
 
@@ -136,7 +149,7 @@ yingxia lint my-comic.js                        # flags ESM export/import and iP
 `check` opens the first chapter by its id (a comic without chapters as a one-shot, `loadEp(id, null)`) and requests the
 first of `loadEp`'s `images` the way the app does, with the source's `onImageLoad` and `onResponse`: its HTTP
 status, content type and first bytes are reported, so a page that answers ciphertext instead of an image is visible rather than silently passing. Additional `run` methods for comic
-sources: `init`, `explore [index]`, `category <name> [param]`, `info <id>`, `ep <comic id> <ep id>`, `settings`.
+sources: `init`, `explore [index] [page]` (the first page as the app opens it: 1, or null for shelves and `loadNext`), `category <name> [param]` and `search <keyword>` (with the options the app starts on), `info <id>`, `ep <comic id> <ep id>`, `settings`.
 
 ## Devices: what will happen on iPhone
 

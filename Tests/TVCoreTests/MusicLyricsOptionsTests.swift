@@ -193,6 +193,10 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     // TTML text.
     let ttml = #"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="3s"><span begin="1s" end="2s">Silver </span><span begin="2s" end="3s">rain</span></p></div></body></tt>"#
     #expect(MusicLyricsAPISource.parse(Data(ttml.utf8), platform: .qq)?.lines.first?.words?.count == 2)
+    // TTML with a translation beside it in JSON keeps the translation, like LRC does.
+    let translatedTTML = #"{"ttml":"<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1s\" end=\"3s\">Silver rain</p></div></body></tt>","tlyric":"[00:01.00]银雨"}"#
+    let withTranslation = try #require(MusicLyricsAPISource.parse(Data(translatedTTML.utf8), platform: .qq))
+    #expect(withTranslation.lines.first?.text == "Silver rain" && withTranslation.lines.first?.translation == "银雨")
     for bad in ["", "{}", "[]", #"{"error":"not found"}"#, "{broken"] {
         #expect(MusicLyricsAPISource.parse(Data(bad.utf8), platform: .qq) == nil, "\(bad)")
     }

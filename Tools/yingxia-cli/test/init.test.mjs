@@ -63,3 +63,27 @@ test('init writes nothing when any target already exists', t => {
         assert.deepEqual(fs.readdirSync(folder).sort(), ['demo.js', 'tvbox.json']);
     }
 });
+
+test('init keeps names that are not in Latin letters', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-init-names-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    // Folder: the key (and file name), the name shown.
+    for (const [folder, key, name] of [['豆瓣电影', '豆瓣电影', '豆瓣电影'], ['影视 2', '影视_2', '影视 2'], ['my-site', 'my-site', 'my-site'], ['🎬', 'my_site', 'my_site']]) {
+        const output = execFileSync(process.execPath, [cli, 'init', folder, '--type', 'js'], { cwd: root, encoding: 'utf8' });
+        const site = JSON.parse(fs.readFileSync(path.join(root, folder, 'tvbox.json'), 'utf8')).sites[0];
+        assert.deepEqual([site.key, site.name], [key, name]);
+        assert.equal(decodeURIComponent(site.api), `./${key}.js`);
+        assert.ok(fs.existsSync(path.join(root, folder, `${key}.js`)));
+        assert.match(output, new RegExp(` ${key} home`));
+        const sites = JSON.parse(execFileSync(process.execPath, [cli, 'lint', path.join(folder, 'tvbox.json'), '--json'], { cwd: root, encoding: 'utf8' }));
+        assert.deepEqual(sites, [], 'the script is found and has no problems');
+    }
+});
+
+test('init prints commands that work for a folder with a space', { skip: process.platform === 'win32' }, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-init-space-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const output = execFileSync(process.execPath, [cli, 'init', "Alice's 源"], { cwd: root, encoding: 'utf8' }).replace(/\x1b\[[\d;]*m/g, '');
+    const typed = /yingxia check (.*?tvbox\.json'?) {2,}/.exec(output)[1];
+    assert.equal(execFileSync('sh', ['-c', `cat ${typed}`], { cwd: root, encoding: 'utf8' }), fs.readFileSync(path.join(root, "Alice's 源", 'tvbox.json'), 'utf8'));
+});
