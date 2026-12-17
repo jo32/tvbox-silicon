@@ -56,8 +56,12 @@ const $utils = { md5: text => globalThis.md5X(String(text)), toastInfo: $print, 
 
 // `$lx.request` reaches an LX Music source in Swift, which is asynchronous there: the first call notes what
 // was asked and fails; Swift answers it and calls the function again, and the answer is then at hand.
+// An answer lives only for that one logical call: kept any longer, a failure from before an LX source was
+// added (or a stream address that has since expired) would be handed out again, and Swift, seeing no new
+// request in the reply, would have no chance to ask the source afresh.
 const lxAnswers = new Map();
 let lxPending;
+let lxAnswered = false;
 const $lx = {
     request(event, data, options) {
         const key = JSON.stringify([String(event), data ?? null, options ?? null]);
@@ -104,6 +108,10 @@ globalThis.__music = {
     },
     async call(name, argument, values) {
         takeValues(values);
+        // Swift answers, then calls again: that retry keeps the answers. A call with no answer since the
+        // last one is a new request, so answers from the previous request are dropped first.
+        if (!lxAnswered) lxAnswers.clear();
+        lxAnswered = false;
         lxPending = undefined;
         try {
             if (!functions.includes(name) || typeof globalThis[name] !== 'function') throw new Error(`The extension has no ${name}`);
@@ -114,8 +122,8 @@ globalThis.__music = {
         }
     },
     answer(key, value, error) {
+        lxAnswered = true;
         lxAnswers.set(key, error ? { error: String(error) } : { value });
-        // Answers are per song: keep the map small.
         while (lxAnswers.size > 50) lxAnswers.delete(lxAnswers.keys().next().value);
     },
 };

@@ -414,7 +414,7 @@ extension NovelSources {
     public var syncSwitches: [String: Bool] { lock.withLock { switches } }
 
     /// The lists merged with other devices': a list they added shows at once and downloads in the background (one that
-    /// fails keeps no sources until it is refreshed), a list they removed goes, and names and order follow. Tests pass
+    /// fails is tried again by `downloadMissing`), a list they removed goes, and names and order follow. Tests pass
     /// `downloads: false`.
     public func adoptLists(_ items: [CloudSyncItem<SyncedNovelList>], downloads: Bool = true) {
         var added: [URL] = [], removed: [URL] = []
@@ -441,9 +441,7 @@ extension NovelSources {
         guard changed else { return }
         self.changed()
         if downloads, !added.isEmpty {
-            Task.detached(priority: .utility) { [weak self] in
-                for address in added { _ = try? await self?.refresh(address) }
-            }
+            Task.detached(priority: .utility) { [weak self] in await self?.downloadMissing(after: 0) }
         }
     }
 

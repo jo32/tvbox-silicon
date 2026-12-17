@@ -3,7 +3,7 @@
 // It reports the same shape as a TVBox `check` record so `yingxia check` can print both.
 import { Failure } from './session.mjs';
 import { perform } from './device/scripthttp.mjs';
-import { VeneraCaller } from './device/venera.mjs';
+import { CALLS, VeneraCaller } from './device/venera.mjs';
 
 const text = value => value == null ? '' : String(value);
 // The app's desktop browser agent for comic requests (MangaHTTP.userAgent), when the source names none.
@@ -21,6 +21,15 @@ function comicsIn(value, seen = new Set()) {
     for (const key of ['comics', 'data', 'items', 'list']) if (value[key]) out.push(...comicsIn(value[key], seen));
     if (value.parts) out.push(...comicsIn(value.parts, seen));
     return out;
+}
+
+// The comics of an explore page where MangaRuntime.exploreAfresh looks for them: `[{title, comics}]` or `{title: [comics]}`
+// for a page of shelves, `data` (shelves and loose lists) for a mixed one, `comics` for a list.
+export function exploreComics(type, value) {
+    const list = item => Array.isArray(item) ? item : [];
+    if (type === 'mixed') return comicsIn(list(value?.data).map(part => Array.isArray(part) ? part : part?.comics));
+    if (!['multiPartPage', 'singlePageWithMultiPart'].includes(type)) return comicsIn(list(value?.comics));
+    return comicsIn(Array.isArray(value) ? value.map(part => list(part?.comics)) : Object.values(value ?? {}).map(list));
 }
 
 // Chapter ids in the app's reading (MangaDetails.init): a chapter's id is its *key* and its title the value, either
@@ -68,10 +77,9 @@ export async function checkComicSource(site, context, { onStage } = {}) {
         await stage(record, 'explore', async () => {
             const explore = caller.describe()?.explore ?? [];
             for (const [index, page] of explore.slice(0, 2).entries()) {
-                const path = `explore.${index}.load`;
-                const arg = page.type === 'mixed' ? 1 : null;
-                const answer = await caller.callPath(path, [arg]);
-                const found = comicsIn(answer.result);
+                const { path, args } = CALLS.explore(caller.describe(), index);
+                const answer = await caller.callPath(path, args);
+                const found = exploreComics(page.type, answer.result);
                 pages.push(...found);
                 onStage?.('explore', `${path}: ${found.length} comics`);
                 if (!found.length) throw new Error(`${path} returned no comics`);
@@ -87,7 +95,8 @@ export async function checkComicSource(site, context, { onStage } = {}) {
                 const categories = part.categories ?? [];
                 const params = part.categoryParams ?? [];
                 for (const [index, name] of categories.slice(0, 2).entries()) {
-                    const answer = await caller.callPath('categoryComics.load', [name, params[index] ?? null, [], 1]);
+                    const { path, args } = part.itemType === 'search' ? CALLS.search(caller.describe(), String(params[index] ?? name)) : CALLS.category(caller.describe(), name, params[index]);
+                    const answer = await caller.callPath(path, args);
                     const comics = comicsIn(answer.result);
                     found += comics.length;
                     pages.push(...comics);
@@ -126,7 +135,7 @@ export async function checkComicSource(site, context, { onStage } = {}) {
         await stage(record, 'settings', async () => {
             const value = caller.describe() ?? {};
             for (const setting of value.settings ?? []) {
-                if (!['input', 'select', 'switch', 'button', 'textarea'].includes(text(setting.type))) throw new Error(`unknown setting type ${setting.type}`);
+                if (!['input', 'select', 'switch', 'button', 'callback', 'textarea'].includes(text(setting.type))) throw new Error(`unknown setting type ${setting.type}`);
                 if (setting.type === 'select' && !(setting.options ?? []).length) throw new Error(`setting ${setting.key} has no options`);
             }
             for (const [key, translated] of Object.entries(value.translation ?? {})) if (typeof translated !== 'string') throw new Error(`translation ${key} is not a string`);
