@@ -15,8 +15,9 @@ Write in English and Simplified Chinese: English first, then Chinese, in every s
 
 ## Screenshots · 截图
 
-<!-- Required for any visible change: before and after, every platform that changed. Delete this section if nothing
-visible changed. 有可见变化就必须附：改动前后对比，每个有变化的平台。没有可见变化就删掉这一节。 -->
+<!-- Required for any visible change: the result, on every platform that changed (no before-and-after comparison
+needed). Delete this section if nothing visible changed. 有可见变化就必须附：改动后的效果，每个有变化的平台
+（不需要改动前后对比）。没有可见变化就删掉这一节。 -->
 
 
 ## Checks · 测试
