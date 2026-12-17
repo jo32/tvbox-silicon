@@ -4288,3 +4288,9 @@
 "Gets no values or cookies" = "値も Cookie も使用しない";
 "Asks the first time it needs them" = "最初に必要になったときに確認";
 "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "ソース変数で「すべての配信設定」用に保存した値と Cookie です。Cookie はアプリがそれぞれのサイトにだけ送信し、拡張機能からは読み取れません。";
+"Search Off" = "検索をオフ";
+"Name & Note" = "名前とメモ";
+"Name in Subscription" = "配信設定での名前";
+"Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "アプリ内でこのソース名が表示されるすべての場所で、配信設定の名前の代わりに表示されます。空欄のままにすると配信設定の名前を使います。";
+"Shown under the source's name. Finding a source searches its note too." = "ソース名の下に表示されます。ソースを検索するときはメモも対象になります。";
+"Use the Subscription's Name" = "配信設定の名前に戻す";

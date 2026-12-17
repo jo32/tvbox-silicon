@@ -66,6 +66,12 @@ struct SourcesLibraryView: View {
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
     @State private var removing: SubscriptionEntry?
+    #if !os(tvOS)
+    /// The subscriptions chosen while the section is selecting, to turn on, off or remove together (#6827, #7048); nil
+    /// when it isn't.
+    @State private var chosenSubscriptions: Set<String>?
+    @State private var confirmsRemovingChosen = false
+    #endif
     /// A group of the viewer's own being renamed from its card (#3670).
     @State private var namingFolder: SourceFolderNaming?
     @State private var addingToFolder: SourceFolder?
@@ -234,6 +240,11 @@ struct SourcesLibraryView: View {
     var body: some View {
         library
         #if !os(tvOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if chosenSubscriptions != nil { subscriptionSelectionBar } }
+        .animation(.smooth(duration: 0.25), value: chosenSubscriptions != nil)
+        // Selecting ends with the subscriptions view: another chip, or no subscriptions left.
+        .onChange(of: filterKey) { chosenSubscriptions = nil }
+        .onChange(of: store.subscriptions.isEmpty) { _, empty in if empty { chosenSubscriptions = nil } }
         .modifier(ClipboardSubscriptions())
         .toolbar {
             #if os(macOS)
@@ -412,54 +423,144 @@ struct SourcesLibraryView: View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off
         let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
-                       count: subscriptions.count,
-                       refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
-                       refreshDisabled: store.importing,
-                       action: (L10n.text("Add"), openAdd)) {
-            if store.subscriptions.isEmpty && collections.isEmpty {
-                LibraryEmptyCard(symbol: "k-rss-indigo",
-                                 title: L10n.text("No Subscriptions Yet"),
-                                 message: L10n.text("Paste the address of a TVBox subscription or an M3U playlist, or pick a file."),
-                                 action: L10n.text("Add a Source"), perform: openAdd)
-            } else {
-                LibraryGrid(minimum: LibraryMetrics.cardMin) {
-                    if !off {
-                        ForEach(collections) { group in
-                            RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
-                                .tileButton()
-                                .contextMenu {
-                                    if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                                        SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
-                                    }
-                                    // A channel is removed from its own subscription, whose card sits far down the
-                                    // list; the Telegram card is where the channel shows, so its menu offers each
-                                    // channel's subscription here too (#6652).
-                                    if group.kind == .telegram {
-                                        ForEach(group.sites) { site in
-                                            if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
-                                                Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
-                                            }
+                       count: subscriptions.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
+                       headerButtons: selectButtons(subscriptions)) {
+            subscriptionContent(off: off, subscriptions: subscriptions, groups: groups, collections: collections)
+        }
+    }
+
+    @ViewBuilder
+    private func subscriptionContent(off: Bool, subscriptions: [SubscriptionEntry], groups: [SourceGroup], collections: [SourceGroup]) -> some View {
+        if store.subscriptions.isEmpty && collections.isEmpty {
+            LibraryEmptyCard(symbol: "k-rss-indigo",
+                             title: L10n.text("No Subscriptions Yet"),
+                             message: L10n.text("Paste the address of a TVBox subscription or an M3U playlist, or pick a file."),
+                             action: L10n.text("Add a Source"), perform: openAdd)
+        } else {
+            LibraryGrid(minimum: LibraryMetrics.cardMin) {
+                // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
+                if !off, !selecting {
+                    ForEach(collections) { group in
+                        RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
+                            .tileButton()
+                            .contextMenu {
+                                if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                                    SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
+                                }
+                                // A channel is removed from its own subscription, whose card sits far down the
+                                // list; the Telegram card is where the channel shows, so its menu offers each
+                                // channel's subscription here too (#6652).
+                                if group.kind == .telegram {
+                                    ForEach(group.sites) { site in
+                                        if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
+                                            Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
                                         }
                                     }
                                 }
-                                .accessibilityIdentifier("sources.collection." + group.id)
-                        }
+                            }
+                            .accessibilityIdentifier("sources.collection." + group.id)
                     }
-                    // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
-                    // In the off view every switched-off subscription shows, even one filed into a group, so the chip
-                    // lists all of them and its menu can turn them back on.
-                    ForEach(subscriptions.filter { off || !store.isFiledAway($0, groups: groups) }) { entry in
-                        // A Telegram channel's card opens the group its channel is in (#4559).
-                        subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
-                    }
+                }
+                // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
+                // In the off view every switched-off subscription shows, even one filed into a group, so the chip
+                // lists all of them and its menu can turn them back on.
+                // Selecting, every subscription shows, even one filed into a group, so all of them can be chosen.
+                ForEach(subscriptions.filter { off || selecting || !store.isFiledAway($0, groups: groups) }) { entry in
+                    // A Telegram channel's card opens the group its channel is in (#4559).
+                    subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                 }
             }
         }
     }
 
+    @ViewBuilder
     private func subscriptionCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        #if os(tvOS)
+        linkedCard(entry, card: opening)
+        #else
+        if let chosen = chosenSubscriptions {
+            let selected = chosen.contains(entry.address)
+            Button {
+                if selected { chosenSubscriptions?.remove(entry.address) } else { chosenSubscriptions?.insert(entry.address) }
+            } label: { SubscriptionCard(entry: entry, sites: opening?.sites ?? [], selection: selected) }
+                .tileButton()
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                .accessibilityIdentifier("sources.subscription.select." + entry.title)
+        } else {
+            linkedCard(entry, card: opening)
+                // The switch on the card itself (#5483): one tap, and whether a subscription is on shows at a glance.
+                // Over the card rather than in it, where the card's own button would take the tap.
+                .overlay(alignment: .trailing) {
+                    Toggle(entry.title, isOn: Binding(get: { entry.enabled }, set: { on in Task { await store.setSubscription(entry, enabled: on) } }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(.green)
+                        .disabled(store.importing)
+                        .padding(.trailing, LibraryMetrics.padding)
+                        .accessibilityIdentifier("sources.subscription.switch." + entry.title)
+                }
+                #if os(iOS)
+                // A swipe to the left turns it on or off too (#4549).
+                .background { SwipeToToggle { Task { await store.setSubscription(entry, enabled: !entry.enabled) } } }
+                #endif
+        }
+        #endif
+    }
+
+    private var refreshAllAction: (() -> Void)? {
+        if store.subscriptions.isEmpty || selecting { return nil }
+        return { Task { await store.refreshSubscriptions() } }
+    }
+
+    private var addAction: (String, () -> Void)? {
+        if selecting { return nil }
+        return (L10n.text("Add"), { openAdd() })
+    }
+
+    #if !os(tvOS)
+    private var selecting: Bool { chosenSubscriptions != nil }
+
+    /// Select at the end of the section's header; while selecting, Select All (or Deselect All) and Done.
+    private func selectButtons(_ shown: [SubscriptionEntry]) -> [LibraryHeaderButton] {
+        guard !shown.isEmpty else { return [] }
+        guard let chosen = chosenSubscriptions else {
+            return [.init(title: L10n.text("Select"), id: "sources.subscriptions.select") { withAnimation(.smooth(duration: 0.25)) { chosenSubscriptions = [] } }]
+        }
+        let all = Set(shown.map(\.address))
+        let everything = !all.isEmpty && chosen.isSuperset(of: all)
+        return [.init(title: L10n.text(everything ? "Deselect All" : "Select All"), id: "sources.subscriptions.selectAll") { chosenSubscriptions = everything ? [] : all },
+                .init(title: L10n.text("Done"), id: "sources.subscriptions.done") { withAnimation(.smooth(duration: 0.25)) { chosenSubscriptions = nil } }]
+    }
+
+    /// Turn On, Turn Off and Remove for the chosen subscriptions, over the page's bottom edge.
+    private var subscriptionSelectionBar: some View {
+        let chosen = chosenSubscriptions ?? []
+        return SelectionActionBar(actions: [
+            .init(title: L10n.text("Turn On"), identifier: "sources.subscriptions.turnOn") { Task { await store.setSubscriptions(chosen, enabled: true) } },
+            .init(title: L10n.text("Turn Off"), identifier: "sources.subscriptions.turnOff") { Task { await store.setSubscriptions(chosen, enabled: false) } },
+            .init(title: L10n.text("Remove"), destructive: true, identifier: "sources.subscriptions.remove") { confirmsRemovingChosen = true },
+        ], disabled: chosen.isEmpty || store.importing)
+        .alert(L10n.text("Remove %lld Subscriptions", chosen.count), isPresented: $confirmsRemovingChosen) {
+            Button(L10n.text("Remove"), role: .destructive) {
+                store.removeSubscriptions(chosen)
+                withAnimation(.smooth(duration: 0.25)) { chosenSubscriptions = nil }
+            }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+    }
+    #else
+    private let selecting = false
+    private func selectButtons(_ shown: [SubscriptionEntry]) -> [LibraryHeaderButton] { [] }
+    #endif
+
+    private func linkedCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        #if os(tvOS)
         let card = SubscriptionCard(entry: entry, sites: opening?.sites ?? [])
+        #else
+        let card = SubscriptionCard(entry: entry, sites: opening?.sites ?? [], reservesSwitch: true)
+        #endif
         return Group {
             // A list that's on and loaded opens on its sources; one that's off, failed or empty on its settings.
             if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
@@ -1693,6 +1794,14 @@ private struct LibraryChip: View {
 
 // MARK: Sections
 
+/// A text button at the end of a library section's header (#6827, #7048).
+struct LibraryHeaderButton: Identifiable {
+    let title: String
+    /// Its accessibility identifier.
+    let id: String
+    let perform: () -> Void
+}
+
 /// A titled part of the library: its name and count, an optional action at the trailing edge, and a note under it.
 private struct LibrarySection<Content: View>: View {
     /// Its scroll anchor, `library.<id>`.
@@ -1704,6 +1813,8 @@ private struct LibrarySection<Content: View>: View {
     var refresh: (() -> Void)? = nil
     var refreshDisabled = false
     var action: (String, () -> Void)? = nil
+    /// A text button at the end of the header: Select, or Select All and Done while selecting (#6827, #7048).
+    var headerButtons: [LibraryHeaderButton] = []
     var footer: String? = nil
     @ViewBuilder var content: Content
     var body: some View {
@@ -1731,6 +1842,13 @@ private struct LibrarySection<Content: View>: View {
                     Button(action: action.1) { Label(action.0, systemImage: "plus").font(LibraryFont.subheadline.weight(.semibold)) }
                         .buttonStyle(.borderless)
                         .tint(.secondary)
+                }
+                ForEach(headerButtons) { button in
+                    Button(action: button.perform) { Text(button.title).font(LibraryFont.subheadline.weight(.semibold)) }
+                        .buttonStyle(.borderless)
+                        .tint(.secondary)
+                        .padding(.leading, 6)
+                        .accessibilityIdentifier(button.id)
                 }
                 #endif
             }
@@ -1792,11 +1910,18 @@ private struct SubscriptionCard: View {
     @Environment(\.isFocused) private var isFocused
     let entry: SubscriptionEntry
     let sites: [Site]
+    /// Whether the card is chosen while its section is selecting (#6827, #7048); nil when it isn't.
+    var selection: Bool? = nil
+    /// Room at the card's end for the switch laid over it (#5483), in the chevron's place.
+    var reservesSwitch = false
     var body: some View {
         let ink = FocusInk(focused: focused)
         let copy = store.documents[entry.address]
         let live = copy.map { $0.sites.isEmpty && !$0.lives.isEmpty } == true
         HStack(alignment: .center, spacing: 14) {
+            #if !os(tvOS)
+            if let selection { SelectionMark(selected: selection) }
+            #endif
             GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
                       tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
             VStack(alignment: .leading, spacing: 6) {
@@ -1825,7 +1950,12 @@ private struct SubscriptionCard: View {
                 .font(LibraryFont.caption)
                 .layoutPriority(1)
             #if !os(tvOS)
-            Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            if reservesSwitch {
+                // The switch's own size, so the one laid over the card lines up with this room exactly.
+                Toggle("", isOn: .constant(entry.enabled)).labelsHidden().toggleStyle(.switch).hidden().accessibilityHidden(true)
+            } else if selection == nil {
+                Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
             #endif
         }
         .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
