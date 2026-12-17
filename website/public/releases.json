@@ -5,6 +5,8 @@
       "build": 93,
       "date": "2026-12-17",
       "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.54/Yingxia-1.8.54-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.54/Yingxia-1.8.54-macos-x86_64.dmg",
         "ios": "https://yingxia.getmegaportal.com/#install-ios",
         "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
