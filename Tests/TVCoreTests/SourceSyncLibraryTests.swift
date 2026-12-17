@@ -46,6 +46,22 @@ private let bookList = Data("""
     #expect(phone.manga.installed.map(\.key) == ["sync_test_copy"])
 }
 
+/// A comic source that came through iCloud downloads its script on first use. A host that answers with a web page then
+/// (a sign-in page on a hotel's Wi-Fi, an offline notice) must not have the page kept as the script for good.
+@Test @MainActor func aWebPageIsNotKeptAsAComicSource() async throws {
+    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), pad = SourceSyncDevice(cloud)
+    let name = "comic-\(UUID().uuidString).js", file = ImportedFiles.directory.appending(path: name)
+    defer { phone.clean(); pad.clean(); try? FileManager.default.removeItem(at: file) }
+    phone.installComic("sync_test_page", origin: ImportedFiles.address(name).absoluteString, code: "class Page {}")
+    phone.sync.flush()
+    pad.sync.flush()
+    pad.write("<!DOCTYPE html><html><body>Sign in to Wi-Fi</body></html>", to: file)
+    await #expect(throws: TVError.self) { try await pad.manga.fetchedCode("sync_test_page") }
+    #expect(!FileManager.default.fileExists(atPath: pad.manga.file("sync_test_page").path))
+    pad.write("class Page {}", to: file)
+    #expect(try await pad.manga.fetchedCode("sync_test_page") == "class Page {}")
+}
+
 @Test @MainActor func bookSourceListsNamesAndSwitchesFollow() throws {
     let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), mac = SourceSyncDevice(cloud)
     defer { phone.clean(); mac.clean() }

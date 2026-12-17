@@ -1890,6 +1890,7 @@
 "The source gave no file." = "The source gave no file.";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown.";
 "The script didn't download: %@" = "The script didn't download: %@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address.";
 "It has the same name as a recommended source." = "It has the same name as a recommended source.";
 "Update the app to use the recommended sources." = "Update the app to use the recommended sources.";
 "The source's script is missing." = "The source's script is missing.";

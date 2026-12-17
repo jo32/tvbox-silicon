@@ -1887,6 +1887,7 @@
 "The source gave no file." = "此來源沒有提供檔案。";
 "It is a RAR or 7z archive; only ZIP archives and SRT, WebVTT and ASS files can be shown." = "這是 RAR 或 7z 壓縮檔，只能顯示 ZIP 壓縮檔和 SRT、WebVTT、ASS 檔案。";
 "The script didn't download: %@" = "腳本未能下載：%@";
+"This address is a web page, not a source script. A subtitle site needs a script written for it; enter that script's address." = "這個網址是網頁，不是來源腳本。字幕網站需要有專門為它編寫的腳本，請填寫那個腳本的網址。";
 "It has the same name as a recommended source." = "它與推薦來源同名。";
 "Update the app to use the recommended sources." = "請更新 App 以使用推薦來源。";
 "The source's script is missing." = "找不到此來源的腳本。";
