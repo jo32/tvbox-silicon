@@ -627,6 +627,8 @@ private enum SystemSpeech {
     func preview(_ voice: NovelVoice) {
         if previewing == voice { return stopPreview() }
         stopPreview()
+        // The model couldn't run during this reading (#7007): no sample asks for its memory again.
+        if voice.isKokoro, kokoroFailed { return }
         previewRun += 1
         let run = previewRun
         previewing = voice

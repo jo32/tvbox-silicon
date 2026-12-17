@@ -400,7 +400,9 @@ struct NovelVoicePicker: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(Brand.accent)
-        .disabled(voice.isKokoro && !kokoro.isReady)
+        // Not while the system voice stands in because the model couldn't run (#7007): loading it again for a sample
+        // would ask for the memory it ran out of.
+        .disabled(voice.isKokoro && (!kokoro.isReady || reading.kokoroFailed))
         .accessibilityLabel(L10n.text(playing ? "Stop Sample" : "Play Sample"))
         .accessibilityIdentifier("novel.voiceSample." + voice.id)
     }
