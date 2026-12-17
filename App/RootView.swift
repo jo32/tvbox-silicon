@@ -124,8 +124,13 @@ struct RootView: View {
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
         return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
         #else
+        #if os(tvOS)
+        // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
+        let sections = store.sidebarLayout.shown(hiding: store.hiddenSections)
+        #else
         let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) }
+        #endif
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
         // Only in the sidebar (tvOS 26; tvOS 27 uses the sidebar header): on tvOS 17 and 18's classic top tab
@@ -393,9 +398,11 @@ struct RootView: View {
                 if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
             }
         }
-        return store.section == .home ? nil : {
+        // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
+        let home = sections.contains(.home) ? AppSection.home : store.openingSection
+        return store.section == home ? nil : {
             let stack = paths.path(for: store.section)
-            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = .home }
+            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
         }
     }
     #endif

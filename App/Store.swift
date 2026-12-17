@@ -239,8 +239,21 @@ import TVCore
     /// Where the app opens: the launch page, unless it is hidden now (Music before extras, Manga or Novels with no
     /// list), which would open on a tab that isn't there.
     var openingSection: AppSection {
-        launchSection.flatMap { hiddenSections.contains($0) ? nil : $0 } ?? .home
+        #if os(tvOS)
+        // Nor one switched off in Settings › Sidebar: then Watch Now, or the sidebar's first section without it.
+        let shown = sidebarLayout.shown(hiding: hiddenSections)
+        return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
+        #else
+        return launchSection.flatMap { hiddenSections.contains($0) ? nil : $0 } ?? .home
+        #endif
     }
+    #if os(tvOS)
+    /// Apple TV's sidebar as arranged in Settings › Sidebar (#5975, #5359, #1633). Stored, so the sidebar follows the
+    /// editor at once; kept for the device rather than per profile, as the phone's tab bar is.
+    var sidebarLayout = TVSidebarLayout(stored: UserDefaults.standard.string(forKey: TVSidebarLayout.storageKey) ?? "") {
+        didSet { UserDefaults.standard.set(sidebarLayout.stored, forKey: TVSidebarLayout.storageKey) }
+    }
+    #endif
     /// The Mac sidebar folds away while the manga reader fills the window, and comes back when it closes.
     /// macOS 26 floats the sidebar over the page, so it covered the left part of every comic page.
     var hidesSidebar = false
