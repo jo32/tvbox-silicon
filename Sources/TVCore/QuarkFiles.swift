@@ -18,6 +18,8 @@ actor QuarkFiles {
     private var jar = CookieJar()
     /// The drive signed in as its TV app, which hands free accounts the originals the web API won't.
     private let tv: QuarkTV
+    /// Saves under way by share and file, so overlapping taps share one instead of saving twice.
+    private var saving: [String: (UUID, Task<CloudFile, Error>)] = [:]
 
     init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil) {
         self.service = service
@@ -183,11 +185,30 @@ actor QuarkFiles {
     /// from an earlier tap is reused when name and size both match, so playing a line twice makes no duplicate,
     /// while a same-named different film already in the top folder is never played in its place.
     func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
+        // The check-then-save below spans awaits, and an actor re-enters at each one: a double tap,
+        // or an automatic retry overlapping a manual one, both found no copy and each saved one,
+        // against this function's own "playing twice makes no duplicate". Overlapping calls for the
+        // same share and file now share the save under way.
+        let key = link.id + "|" + (link.file ?? "")
+        if let (_, task) = saving[key] { return try await task.value }
+        let token = UUID()
+        let task = Task { try await self.saveSharedVideoOnce(link) }
+        saving[key] = (token, task)
+        defer { if saving[key]?.0 == token { saving[key] = nil } }
+        return try await task.value
+    }
+
+    /// The copy of `video` already in the top folder, when name and size both match.
+    private func savedCopy(of video: SharedVideo) async -> CloudFile? {
+        guard video.size > 0, let saved = try? await list("0") else { return nil }
+        return saved.first { !$0.isFolder && $0.name == video.name && $0.size == video.size }
+    }
+
+    private func saveSharedVideoOnce(_ link: QuarkShareLink) async throws -> CloudFile {
         let share = try await sharedVideos(link, signed: true)
         let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
         guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
-        if let saved = try? await list("0"), video.size > 0,
-           let copy = saved.first(where: { !$0.isFolder && $0.name == video.name && $0.size == video.size }) {
+        if let copy = await savedCopy(of: video) {
             Diagnostics.shared.record(.info, "files", "\(service) share: reusing the saved copy")
             return copy
         }
@@ -197,8 +218,10 @@ actor QuarkFiles {
         guard let taskID = (task["data"] as? [String: Any])?["task_id"] as? String else {
             throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
         }
-        // Saving runs as a task on the drive: a single file is usually done by the first or second check.
-        for attempt in 0..<30 {
+        // Saving runs as a task on the drive: a single file is usually done by the first or second
+        // check, but a large or queued one takes longer than the old 15 seconds — and giving up
+        // didn't cancel it, so the copy landed anyway and the viewer's retry saved a second one.
+        for attempt in 0..<120 {
             let answer = try await call("/task?\(query)&" + Self.form([("task_id", taskID), ("retry_index", String(attempt))]))
             let data = answer["data"] as? [String: Any] ?? [:]
             if (data["status"] as? NSNumber)?.intValue == 2 {
@@ -207,6 +230,12 @@ actor QuarkFiles {
                 return CloudFile(id: fid, name: video.name, isFolder: false)
             }
             try await Task.sleep(for: .milliseconds(500))
+        }
+        // Done without naming the copy, or still running when the wait ran out: the copy may have
+        // landed all the same, and playing it beats reporting a failure the retry would duplicate.
+        if let copy = await savedCopy(of: video) {
+            Diagnostics.shared.record(.info, "files", "\(service) share: the saved copy landed after all")
+            return copy
         }
         throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
     }

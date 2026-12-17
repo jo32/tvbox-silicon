@@ -157,6 +157,20 @@ import Testing
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
     }
 
+    /// Overlapping plays of one share share one save: the check-then-save spans awaits, so a double
+    /// tap used to find no copy twice and save twice.
+    @Test func overlappingPlaysOfOneShareSaveOnce() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let share = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let line = try #require(QuarkShareLink(url: URL(string: share.address(file: "v2"))!))
+        async let first = drive.saveSharedVideo(line)
+        async let second = drive.saveSharedVideo(line)
+        let (a, b) = try await (first, second)
+        #expect(a.id == "mine-v2" && b.id == a.id)
+        #expect(QuarkStub.calls.filter { $0.hasPrefix("/1/clouddrive/share/sharepage/save") }.count == 1)
+    }
+
     /// A same-named file of a different size in the top folder is another film: the share is saved afresh
     /// instead of playing that file. The same size is the copy saved from an earlier tap, and is reused.
     @Test func aQuarkShareReusesOnlyASameSizedCopy() async throws {
