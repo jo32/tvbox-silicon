@@ -1295,6 +1295,8 @@ typealias MusicTrack = TVCore.MusicTrack
             }
             guard !Task.isCancelled, self.lyricsChoiceRevision == revision else { return }
             // Show saved/catalog lyrics as soon as they arrive. A slow TTML server never holds them up.
+            // Untimed lyrics from the listener's own server are only a fallback: held back while the
+            // saved/own/catalog load runs, shown only if it finds nothing, and never cancelling it.
             await withTaskGroup(of: (online: Bool, lyrics: MusicLyrics?).self) { group in
                 group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform)) }
                 group.addTask {
@@ -1303,19 +1305,24 @@ typealias MusicTrack = TVCore.MusicTrack
                     if track.isOwn, let own = await MusicOwnPlayback.lyrics(for: track) { return (false, own) }
                     return (false, await loader.catalogLyrics(for: track, playing: platform))
                 }
-                var showedLyrics = false
+                var showedLyrics = false, untimed: MusicLyrics?
                 for await result in group {
                     guard !Task.isCancelled, self.lyricsChoiceRevision == revision, self.lyricsFor == songID else {
                         group.cancelAll()
                         return
                     }
                     guard let found = result.lyrics else { continue }
+                    if result.online, !found.synced { untimed = untimed ?? found; continue }
                     guard await self.showLoadedLyrics(found, songID: songID, revision: revision) else {
                         group.cancelAll()
                         return
                     }
                     showedLyrics = true
                     if result.online { group.cancelAll(); break }
+                }
+                if !showedLyrics, let untimed {
+                    guard await self.showLoadedLyrics(untimed, songID: songID, revision: revision) else { return }
+                    showedLyrics = true
                 }
                 if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision),
                    track.ids[.spider] != nil, track.duration == nil {
