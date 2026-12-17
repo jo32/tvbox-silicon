@@ -16,7 +16,7 @@ Methods:
   play <episode id> [flag]     resolve an episode to a playable address
 
 A Venera comic source (class X extends ComicSource) answers init, explore [index] [page], category <name> [param],
-info <comic id>, ep <comic id> <ep id>, settings, or call <path> [json argument ...].
+search <keyword>, info <comic id>, ep <comic id> <ep id>, settings, or call <path> [json argument ...].
 
 Options:
   --device mac|iphone|tv       which app's runtimes answer (default mac)
