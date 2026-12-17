@@ -32,7 +32,7 @@ struct NovelView: View {
                         .tvFocusSection()
                         #endif
                         if !store.shelf.isEmpty {
-                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(novelOrderedShelf(store.shelf).prefix(20)),
+                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
                                 // Straight into the reader; its page and removal on a long press (right click on the Mac).
                                 NovelShelfBookLink(entry: entry)
@@ -670,7 +670,7 @@ struct NovelShelfView: View {
     /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
     private var shown: [NovelLibrary.ShelfBook] {
-        let shelf = novelOrderedShelf(store.shelf)
+        let shelf = NovelLibrary.shown(store.shelf)
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return shelf }
         SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
@@ -733,16 +733,4 @@ struct NovelShelfView: View {
         }
         #endif
     }
-}
-
-
-/// Books with new chapters first, keeping the recent-reading order inside each group. The shelf array itself stays
-/// in its saved order; only the display is reordered, so nothing here touches sync or backup.
-private func novelOrderedShelf(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] {
-    shelf.enumerated()
-        .sorted { a, b in
-            if (a.element.newChapters > 0) != (b.element.newChapters > 0) { return a.element.newChapters > 0 }
-            return a.offset < b.offset
-        }
-        .map(\.element)
 }
