@@ -687,7 +687,6 @@
 "Episode danmaku: %lld" = "회차 탄막: %lld";
 "Episode lists: %lld" = "회차 목록: %lld";
 "Recent work mappings: %lld / 20" = "최근 작품 매핑: %lld / 20";
-"Clears artwork, episode lists, danmaku and address mappings. Playback history, subscriptions, pinned sources and skip settings are kept." = "아트워크, 회차 목록, 탄막, 주소 매핑을 지웁니다. 재생 기록, 구독, 고정된 소스, 건너뛰기 설정은 유지됩니다.";
 "Clearing…" = "지우는 중…";
 "Clear local cache" = "로컬 캐시 지우기";
 "Clear all local cached content?" = "로컬에 캐시된 콘텐츠를 모두 지우겠습니까?";
@@ -4327,3 +4326,9 @@
 "New Folder" = "새 폴더";
 "Rename Folder" = "폴더 이름 변경";
 "Put favorites in it from their menus, then pick it above the list." = "즐겨찾기 메뉴에서 이 폴더에 넣은 뒤, 목록 위에서 이 폴더를 고르면 볼 수 있습니다.";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "아트워크, 회차 목록, 탄막, 주소 매핑, 노래 캐시를 지웁니다. 재생 기록, 구독, 고정된 소스, 건너뛰기 설정은 유지됩니다.";
+"Song Cache" = "노래 캐시";
+"Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "잠시 이상 재생한 노래는 이 기기에 보관되어 다음에 바로 재생되고 연결 없이도 재생됩니다. Wi-Fi에서만 가져오며, 가장 오래전에 재생한 노래부터 지워 공간을 만듭니다. 오프라인용으로 다운로드한 노래는 포함되지 않습니다.";
+"Song Cache Size" = "노래 캐시 크기";
+"Song Cache Size: %@" = "노래 캐시 크기: %@";
+"Clear Song Cache" = "노래 캐시 지우기";
