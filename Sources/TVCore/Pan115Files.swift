@@ -36,7 +36,11 @@ actor Pan115Files {
             let items = answer["data"] as? [[String: Any]] ?? []
             files += items.compactMap(Self.file)
             offset += items.count
-            if items.isEmpty || offset >= Self.number(answer["count"]).map(Int.init) ?? offset { break }
+            // Without a reported count, a full page means there may be more; the old
+            // fallback compared offset with itself and stopped after the first page.
+            if let total = Self.number(answer["count"]).map(Int.init) {
+                if items.isEmpty || offset >= total { break }
+            } else if items.count < Self.pageSize { break }
         }
         return files
     }

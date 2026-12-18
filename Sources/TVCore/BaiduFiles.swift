@@ -56,13 +56,19 @@ actor BaiduFiles {
     private var name: String { L10n.text("Baidu Netdisk") }
 
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
+        var files: [CloudFile] = [], lastPageFull = false
         for page in 1...50 {
             let answer = try await json("/list", [("dir", folder), ("order", "name"), ("desc", "0"), ("showempty", "0"),
                                                   ("page", "\(page)"), ("num", "\(Self.pageSize)")])
             let items = answer["list"] as? [[String: Any]] ?? []
             files += items.compactMap(Self.file)
-            if items.count < Self.pageSize { break }
+            lastPageFull = items.count >= Self.pageSize
+            if !lastPageFull { break }
+        }
+        // The cap is a safety valve, but hitting it must not be silent: files past it
+        // would otherwise simply not exist in the app.
+        if lastPageFull {
+            Diagnostics.shared.record(.warning, "files", "baidu list truncated shown=\(files.count)")
         }
         return files
     }
