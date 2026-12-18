@@ -77,7 +77,7 @@ public struct DanmakuHTTP: Sendable {
     public var send: @Sendable (URLRequest) async throws -> Data
     public init(send: @escaping @Sendable (URLRequest) async throws -> Data = Self.live) { self.send = send }
     public static func live(_ request: URLRequest) async throws -> Data {
-        let (bytes, response) = try await URLSession.shared.bytes(for: request, delegate: request.value(forHTTPHeaderField: "X-AppId") == nil ? nil : DandanplayRedirectPolicy.shared)
+        let (bytes, response) = try await URLSession.shared.httpBytes(for: request, delegate: request.value(forHTTPHeaderField: "X-AppId") == nil ? nil : DandanplayRedirectPolicy.shared)
         guard let response = response as? HTTPURLResponse else { throw TVError.invalidConfiguration }
         guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
         guard response.expectedContentLength <= CatalogDanmakuParser.maximumBytes else { throw TVError.invalidConfiguration }

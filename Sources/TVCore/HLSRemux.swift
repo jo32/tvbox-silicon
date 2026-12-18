@@ -36,7 +36,7 @@ public enum HLSRemux {
     public static func convertsPicture(_ url: URL, headers: [String: String]) async -> Bool {
         var request = URLRequest(url: url, timeoutInterval: 8)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (bytes, response) = try? await HLSRemuxSession.network.bytes(for: request),
+        guard let (bytes, response) = try? await HLSRemuxSession.network.httpBytes(for: request),
               (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return false }
         var data = Data()
         do {

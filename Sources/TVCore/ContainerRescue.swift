@@ -255,7 +255,7 @@ public enum ContainerRescue {
             headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
             request.setValue("bytes=0-\(limit - 1)", forHTTPHeaderField: "Range")
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-            let (stream, response) = try await session.bytes(for: request)
+            let (stream, response) = try await session.httpBytes(for: request)
             var head = Head()
             let http = response as? HTTPURLResponse
             head.status = http?.statusCode ?? 0

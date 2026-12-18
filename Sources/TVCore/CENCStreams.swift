@@ -160,7 +160,7 @@ actor CENCRangeReader {
         if retried { retry.forEach { request.setValue($1, forHTTPHeaderField: $0) } }
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let (bytes, response) = try await http.session.bytes(for: request)
+        let (bytes, response) = try await http.session.httpBytes(for: request)
         let task = bytes.task
         defer { task.cancel() }
         let httpResponse = response as? HTTPURLResponse
@@ -195,7 +195,7 @@ actor CENCRangeReader {
 
     /// Off the actor on purpose: each step of an AsyncBytes loop in actor-isolated code hops to the
     /// generic executor and back, two task switches per byte, which kept a core busy while streaming.
-    private nonisolated static func body(_ bytes: sending URLSession.AsyncBytes, expected: Int) async throws -> Data {
+    private nonisolated static func body(_ bytes: HTTPBytes, expected: Int) async throws -> Data {
         var data = [UInt8](); data.reserveCapacity(expected)
         for try await byte in bytes {
             guard data.count < expected else { throw CENCBoxes.Failure.invalid }

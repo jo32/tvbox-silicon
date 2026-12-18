@@ -293,7 +293,7 @@ public enum TMDBMatch {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         urlRequest.httpBody = try JSONEncoder().encode(request)
-        let (bytes, response) = try await session.bytes(for: urlRequest)
+        let (bytes, response) = try await session.httpBytes(for: urlRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure(code: "http", message: "HTTP \(status)") }
         progress(.starting)

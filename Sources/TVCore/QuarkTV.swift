@@ -159,7 +159,7 @@ public actor QuarkTV {
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         let response: URLResponse
         do {
-            let (bytes, answer) = try await session.bytes(for: request)
+            let (bytes, answer) = try await session.httpBytes(for: request)
             bytes.task.cancel()
             response = answer
         } catch let failure as URLError { throw URLError(failure.code) }

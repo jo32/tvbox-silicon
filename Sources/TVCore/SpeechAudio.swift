@@ -54,7 +54,7 @@ public enum SpeechAudio {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
-        guard let (bytes, _) = try? await URLSession.shared.bytes(for: request) else { return false }
+        guard let (bytes, _) = try? await URLSession.shared.httpBytes(for: request) else { return false }
         var data = Data()
         do { for try await byte in bytes { data.append(byte); if data.count >= 1024 { break } } } catch {}
         return Transfer.isPlaylist(data)

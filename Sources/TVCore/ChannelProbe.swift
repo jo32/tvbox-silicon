@@ -91,7 +91,7 @@ public actor ChannelProbe {
 
     /// The status of a GET, cancelled once its headers arrive: a live stream's body never ends.
     @Sendable public static func answerStatus(_ request: URLRequest) async throws -> Int {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.httpBytes(for: request)
         bytes.task.cancel()
         return (response as? HTTPURLResponse)?.statusCode ?? 200
     }
