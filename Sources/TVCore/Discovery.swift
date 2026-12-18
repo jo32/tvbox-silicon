@@ -51,6 +51,32 @@ public struct SearchSourceResult: Identifiable, Sendable {
     public var id: String { site.id }
 }
 
+/// A search's failed answers under what went wrong, the most common reason first and, between reasons as common, the
+/// one met first. Unavailable Sources on the TV lists them this way: dozens of sources timing out read as one reason
+/// rather than the same line under every name.
+public struct SearchFailureGroup: Identifiable, Sendable {
+    public let reason: String
+    public let results: [SearchSourceResult]
+    public var id: String { reason }
+
+    public static func make(_ answers: [SearchSourceResult]) -> [SearchFailureGroup] {
+        var reasons: [String] = []
+        var members: [String: [SearchSourceResult]] = [:]
+        for answer in answers {
+            guard let error = answer.error else { continue }
+            let reason = error.trimmingCharacters(in: .whitespacesAndNewlines)
+            if members[reason] == nil { reasons.append(reason) }
+            members[reason, default: []].append(answer)
+        }
+        return reasons.enumerated()
+            .sorted { a, b in
+                let (x, y) = (members[a.element, default: []].count, members[b.element, default: []].count)
+                return x != y ? x > y : a.offset < b.offset
+            }
+            .map { SearchFailureGroup(reason: $0.element, results: members[$0.element, default: []]) }
+    }
+}
+
 /// One source currently executing a global search, regardless of runtime or subscription.
 public struct SearchSourceActivity: Identifiable, Sendable {
     public let site: Site

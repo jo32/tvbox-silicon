@@ -497,6 +497,14 @@ struct GlobalSearchView: View {
         if UserDefaults.standard.bool(forKey: "qaSearchSources") {
             Task { try? await Task.sleep(for: .seconds(2)); editingSearchSources = true }
         }
+        // `-qaSearchFailures 1` opens Unavailable Sources once the search has finished.
+        if UserDefaults.standard.bool(forKey: "qaSearchFailures") {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                while model.busy { try? await Task.sleep(for: .milliseconds(500)) }
+                showFailures = true
+            }
+        }
     }
     #endif
 
@@ -1260,6 +1268,9 @@ struct GlobalSearchView: View {
     }
 
     private var failureDetails: some View {
+        #if os(tvOS)
+        tvFailureDetails
+        #else
         NavigationStack {
             List {
                 ForEach(model.failures) { result in
@@ -1288,35 +1299,109 @@ struct GlobalSearchView: View {
             }
             .screenTitle(L10n.text("Unavailable Sources"))
             .screenBackdrop()
-            #if os(tvOS)
-            .safeAreaInset(edge: .bottom) {
-                HStack {
-                    Button(L10n.text("Retry failed sources")) {
-                        if let config = store.subscription { model.resume(config: config, retryFailures: true) }
-                        showFailures = false
-                    }.controlButton(prominent: true).disabled(model.failures.isEmpty && model.paused.isEmpty)
-                    Spacer()
-                    Button(L10n.text("Done")) { showFailures = false }.controlButton()
-                }.padding(32).controlBackdrop()
-            }
-            #else
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { showFailures = false } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.text("Retry failed sources")) {
-                        if let config = store.subscription { model.resume(config: config, retryFailures: true) }
-                        showFailures = false
-                    }.disabled(model.failures.isEmpty && model.paused.isEmpty)
+                    Button(L10n.text("Retry failed sources")) { retryFailedSources() }
+                        .disabled(model.failures.isEmpty && model.paused.isEmpty)
                 }
             }
-            #endif
         }
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 380)
-        #elseif os(tvOS)
-        .frame(width: 1000, height: 650)
+        #endif
         #endif
     }
+
+    /// Asks the sources that failed, and those left out for failing, again.
+    private func retryFailedSources() {
+        if let config = store.subscription { model.resume(config: config, retryFailures: true) }
+        showFailures = false
+    }
+
+    #if os(tvOS)
+    /// Unavailable Sources on the TV, laid out like Sources to Search: what happened and the two ways out on the left,
+    /// the sources on the right under what went wrong with them, the most common reason first, so forty sources timing
+    /// out read as one reason rather than the same line under every name. Every row takes focus: the List's rows were
+    /// text only, focus had nowhere to go but the buttons, and the remote couldn't scroll past the first few (tg 36108).
+    private var tvFailureDetails: some View {
+        let groups = SearchFailureGroup.make(model.failures)
+        return SearchTVColumns {
+            VStack(alignment: .leading, spacing: 16) {
+                SearchTVHeading(symbol: "exclamationmark.triangle", title: L10n.text("Unavailable Sources"),
+                                note: model.failures.isEmpty ? nil
+                                    : L10n.text("%lld of %lld sources didn't respond, so results may be incomplete.",
+                                                model.failures.count, model.total))
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { retryFailedSources() } label: {
+                        tvFailureAction(L10n.text("Retry failed sources"), symbol: "arrow.clockwise")
+                    }
+                    .glassRow()
+                    .accessibilityIdentifier("search.failures.retry")
+                    // One press takes every source listed out of Global Search and asks the words on screen again
+                    // without them, rather than leaving the viewer to untick them one by one (#6284).
+                    Button { leaveOutUnavailableSources() } label: {
+                        tvFailureAction(L10n.text("Don't Search These Sources"), symbol: "minus.circle")
+                    }
+                    .glassRow()
+                    .accessibilityIdentifier("search.failures.leaveOut")
+                }
+                // The buttons' text lines up with the column; their glass reaches into the gutter.
+                .padding(.leading, -28)
+                .padding(.top, 30)
+            }
+        } rows: {
+            ForEach(groups) { group in
+                tvFailureGroup(group.reason, count: group.results.count) {
+                    ForEach(group.results) { result in
+                        let health = store.health(of: result.site)
+                        TVSettingsRowLabel(title: result.site.name, detail: health == .failing ? health.summary : nil) {
+                            SourceHealthDot(status: health)
+                        }
+                        .modifier(TVReadOnlyRow())
+                    }
+                }
+            }
+            // Sources this search left out for failing; Retry asks them too.
+            if !model.paused.isEmpty {
+                tvFailureGroup(L10n.text("Skipped after repeated failures"), count: model.paused.count) {
+                    ForEach(model.paused) { site in
+                        TVSettingsRowLabel(title: site.name, detail: pauseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modifier(TVReadOnlyRow())
+                    }
+                }
+            }
+        }
+        .padding(.leading, 64)
+        .padding(.trailing, 24)
+        .frame(width: 1240, height: 800)
+        .screenBackdrop()
+    }
+
+    private func tvFailureAction(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: symbol).font(.system(size: 26, weight: .semibold)).frame(width: 32)
+            Text(title).font(.system(size: 27, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// A reason and how many sources it took out, over their rows.
+    private func tvFailureGroup<Rows: View>(_ reason: String, count: Int, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(reason).font(.system(size: 31, weight: .semibold)).lineLimit(2)
+                Text(verbatim: "\(count)").font(.system(size: 24)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.leading, 28)
+            .padding(.bottom, 8)
+            rows()
+        }
+    }
+    #endif
 
     /// Takes every source the sheet lists out of Global Search and asks the words on screen again: the fresh run
     /// reads the new scope through `leftOutOfSearch`, so the excluded sources neither answer nor show (#6284).
@@ -1391,6 +1476,25 @@ struct GlobalSearchView: View {
         }
     }
 }
+#if os(tvOS)
+/// A row that only shows something, with `GlassRowStyle`'s look: it takes focus so the remote can move down a list of
+/// them and the scroll view follows.
+private struct TVReadOnlyRow: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 28).padding(.vertical, 12)
+            .glassSurface(focused ? .regular.tint(.white.opacity(0.22)).interactive() : .identity, in: Capsule())
+            .scaleEffect(focused ? 1.02 : 1, anchor: .leading)
+            .animation(.easeOut(duration: 0.15), value: focused)
+            .accessibilityElement(children: .combine)
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+    }
+}
+#endif
+
 /// What a running search is doing: overall progress, a time estimate, and one row per
 /// source in flight across every runtime and subscribed document. A first search can spend minutes building plugin components, and the
 /// summary count alone looks stuck.
