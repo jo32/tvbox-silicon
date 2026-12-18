@@ -31,9 +31,12 @@ actor XunleiFiles {
     private let load: @Sendable () -> XunleiAccount?
     /// Saves refreshed tokens in place of the sign-in whose refresh token is given.
     private let store: @Sendable (_ replacing: String, _ account: XunleiAccount) -> Void
-    /// Captcha tokens by the action they were made for.
+    /// Captcha tokens by the action they were made for, and the account they were made for:
+    /// a token minted for one account must not ride on another's requests after a switch.
     private var captchas: [String: String] = [:]
-    private var refreshing: Task<XunleiAccount, Error>?
+    private var captchaOwner: String?
+    /// The refresh under way and the refresh token it spends.
+    private var refreshing: (token: String, task: Task<XunleiAccount, Error>)?
 
     init(session: URLSession? = nil, load: (@Sendable () -> XunleiAccount?)? = nil,
          store: (@Sendable (_ replacing: String, _ account: XunleiAccount) -> Void)? = nil) {
@@ -117,6 +120,7 @@ actor XunleiFiles {
     private func call(_ address: String, action: String, query: [String: String]) async throws -> [String: Any] {
         var account = try await signedIn()
         var refreshed = false, captchaFetched = false
+        if captchaOwner != Self.owner(account) { captchas = [:]; captchaOwner = Self.owner(account) }
         if captchas[action] == nil { try await fetchCaptcha(action, account); captchaFetched = true }
         while true {
             var components = URLComponents(string: address)!
@@ -170,12 +174,21 @@ actor XunleiFiles {
     /// New tokens for the saved refresh token, saved for the next request. One refresh runs at a time: each spends
     /// the refresh token it was given.
     private func refresh(_ account: XunleiAccount) async throws -> XunleiAccount {
-        if let refreshing { return try await refreshing.value }
+        if let refreshing {
+            // Another sign-in's refresh (the account was switched while it ran) must not hand
+            // this request the old account's tokens; wait for it, then refresh this account.
+            if refreshing.token == (account.refreshToken ?? "") { return try await refreshing.task.value }
+            _ = try? await refreshing.task.value
+            return try await refresh(account)
+        }
         let task = Task { [session, store, name] in try await Self.refresh(account, session: session, store: store, name: name) }
-        refreshing = task
-        defer { refreshing = nil }
+        refreshing = (account.refreshToken ?? "", task)
+        defer { if refreshing?.token == (account.refreshToken ?? "") { refreshing = nil } }
         return try await task.value
     }
+
+    /// Who captcha tokens belong to: the account and its device.
+    private static func owner(_ account: XunleiAccount) -> String { (account.userId ?? "") + "|" + account.deviceId }
 
     static func refresh(_ account: XunleiAccount, session: URLSession, store: @Sendable (String, XunleiAccount) -> Void,
                         name: String) async throws -> XunleiAccount {
@@ -213,7 +226,8 @@ actor XunleiFiles {
         Self.headers(account).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "action": action, "captcha_token": captchas[action] ?? "", "client_id": XunleiSignIn.clientID, "device_id": account.deviceId,
+            "action": action, "captcha_token": captchaOwner == Self.owner(account) ? captchas[action] ?? "" : "",
+            "client_id": XunleiSignIn.clientID, "device_id": account.deviceId,
             "redirect_uri": "xlaccsdk01://xunlei.com/callback?state=harbor",
             "meta": ["client_version": Self.clientVersion, "package_name": XunleiSignIn.packageName, "user_id": account.userId ?? "",
                      "timestamp": timestamp, "captcha_sign": sign],
@@ -222,6 +236,7 @@ actor XunleiFiles {
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let token = answer["captcha_token"] as? String, !token.isEmpty, (answer["url"] as? String ?? "").isEmpty {
             captchas[action] = token
+            captchaOwner = Self.owner(account)
             return
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

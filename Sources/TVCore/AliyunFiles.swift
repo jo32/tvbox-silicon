@@ -28,7 +28,8 @@ actor AliyunFiles {
 
     /// The access token and the refresh token it came from; another sign-in starts over.
     private var access: (refresh: String, token: String, user: String)?
-    private var refreshing: Task<(refresh: String, token: String, user: String), Error>?
+    /// The refresh under way and the refresh token it spends.
+    private var refreshing: (token: String, task: Task<(refresh: String, token: String, user: String), Error>)?
     private var device: Device?
     private var drives: [Drive]?
     /// Where page 2 and later of a search start, by query, drive and page; dropped whole when it grows.
@@ -331,12 +332,18 @@ actor AliyunFiles {
         let saved = load().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
         if let access, access.refresh == saved { return access }
-        if let refreshing { return try await refreshing.value }
+        if let refreshing {
+            // A refresh for another sign-in (the account was switched while it ran) must not
+            // hand this request the old account's token; wait for it, then start afresh.
+            if refreshing.token == saved { return try await refreshing.task.value }
+            _ = try? await refreshing.task.value
+            return try await accessToken()
+        }
         let task = Task { [session, store, name] in
             try await Self.refresh(saved, session: session, store: store, name: name)
         }
-        refreshing = task
-        defer { refreshing = nil }
+        refreshing = (saved, task)
+        defer { if refreshing?.token == saved { refreshing = nil } }
         let fresh = try await task.value
         // Another account: its drives and device are its own.
         if fresh.user != device?.user { drives = nil; device = nil }
