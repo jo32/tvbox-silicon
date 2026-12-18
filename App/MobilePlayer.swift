@@ -449,7 +449,14 @@ struct MobilePlayerView: View {
         .onDisappear {
             cancelPendingTap()
             clock.detach(); nowPlaying.stop(); tvBrowser.stop(); CastController.shared.detach()
+            // After the cast detach above, which restores the idle timer it saved (#7481).
+            UIApplication.shared.isIdleTimerDisabled = false
             if let brightnessBefore { screen?.brightness = brightnessBefore }
+        }
+        // The picture plays in a layer of our own, so nothing holds auto-lock off while it plays
+        // (#7481): hold it while playing or loading, let it go on pause or failure.
+        .onChange(of: !session.paused && session.error == nil, initial: true) { _, playing in
+            UIApplication.shared.isIdleTimerDisabled = playing
         }
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
