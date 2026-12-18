@@ -229,6 +229,8 @@ import TVCore
                     #if !os(macOS)
                     if phase == .background { DownloadsLifecycle.enteredBackground() }
                     if phase == .active { DownloadsLifecycle.becameActive() }
+                    if phase == .background { BackgroundMemory.enteredBackground(playing: store.playing != nil || store.music.isPlaying) }
+                    if phase == .active { BackgroundMemory.becameActive() }
                     #endif
                     #if os(iOS)
                     // Ask for the follow-update check's next background look as the app leaves.
@@ -716,6 +718,43 @@ struct MacPlaybackMenu: View {
         backing.addSubview(label)
         panel.contentView = backing
         return panel
+    }
+}
+#endif
+
+#if !os(macOS)
+/// Gives back the memory idle plugin runtimes hold once the app has stayed in the background a while. iOS ends
+/// suspended apps when it needs memory, the largest first, and a suspended app hears no memory warning to free
+/// anything: 680 such exits on 249 installs of build 93 in three days (MetricKit, d86271715134), with a few hundred MB
+/// of idle Java heap after a Global Search over plugin sources. Not while something plays: a listening source's next
+/// episode, or a video's, still needs its plugin. A quick switch to another app and back keeps them open.
+@MainActor enum BackgroundMemory {
+    static let delay: Duration = .seconds(10)
+    private static var task: UIBackgroundTaskIdentifier = .invalid
+    private static var pending: Task<Void, Never>?
+
+    static func enteredBackground(playing: Bool) {
+        guard !playing, task == .invalid, EmbeddedJarHost.available else { return }
+        let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
+        guard id != .invalid else { return }
+        task = id
+        pending = Task {
+            try? await Task.sleep(for: delay)
+            if !Task.isCancelled { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
+            end(id)
+        }
+    }
+
+    static func becameActive() {
+        pending?.cancel(); pending = nil
+        end(nil)
+    }
+
+    /// Ends the background task: `id`'s only, or whichever is open.
+    private static func end(_ id: UIBackgroundTaskIdentifier?) {
+        guard task != .invalid, id == nil || id == task else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 }
 #endif
