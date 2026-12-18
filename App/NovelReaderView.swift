@@ -778,6 +778,8 @@ struct NovelReaderView: View {
         #if os(iOS)
         .statusBarHidden(!chrome && !store.alwaysShowStatusBar)
         .persistentSystemOverlays(chrome ? .automatic : .hidden)
+        // A swipe from the bottom edge while reading shows the indicator first; a second one exits (#4746).
+        .defersSystemGestures(on: chrome ? Edge.Set() : .bottom)
         .background(NovelStatusBarRefresh(hidden: !chrome && !store.alwaysShowStatusBar))
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }

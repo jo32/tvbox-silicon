@@ -480,6 +480,8 @@ struct MangaReaderView: View {
         #if os(iOS)
         .statusBarHidden(!chrome)
         .persistentSystemOverlays(chrome ? .automatic : .hidden)
+        // A swipe from the bottom edge while reading shows the indicator first; a second one exits (#4746).
+        .defersSystemGestures(on: chrome ? Edge.Set() : .bottom)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
