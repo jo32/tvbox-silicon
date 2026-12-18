@@ -9,8 +9,10 @@ import { supportOn } from '../device/support.mjs';
 import { sandboxKind } from '../sandbox.mjs';
 import { callTimeout, device, sandboxMode, warnUnsandboxed } from './common.mjs';
 import { bold, dim, green, red, yellow, out, err } from '../log.mjs';
+import { readReport, compareReports, describe } from '../check-compare.mjs';
 
 export const help = `yingxia check [subscription|spider file] [options]
+       yingxia check --compare <before> <after> [--json]
 
 Runs each source the way a viewer uses it: home → category → search → detail → play → the first bytes of the
 media. It plays the first episode of each line (up to 3) and lists each line's verdict; a source passes when any
@@ -34,6 +36,10 @@ Options:
   --exact                      iPhone JAR/Python sources on the app's real Apple runtime in an iOS simulator (macOS + Xcode)
   --simulator <udid|name>      which booted simulator --exact uses
   --sandbox auto|on|off        run spiders in a sandbox (auto: when the OS has one)
+  --compare <before> <after>   compare two reports already written (results.json, an --output folder or saved
+                               --json output) without asking any source again: sources added or gone, now
+                               failing, now passing, failing at another stage. Exit code 1 when a source that
+                               passed before fails now
 
 With --json each result has an explicit verdict (PASS / FAIL / SNIF) and stage (where a failed source stopped).
 --summary adds verdict / stage to the same rows and wraps them with a summary block:
@@ -43,7 +49,8 @@ seconds is the slowest source, not wall-clock time (sources run together); exitC
 const RUNTIME = { js: 'javascript', javascript: 'javascript', py: 'python', python: 'python', jar: 'jar', catpaw: 'catpaw', api: 'api', comic: 'comic' };
 
 export default async function check(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json', 'summary', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
+    const { options, positional } = parse(argv, { boolean: ['json', 'summary', 'verbose', 'exact'], repeat: ['site', 'only', 'runtime', 'keyword'], value: ['device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout', 'compare'], alias: { v: 'verbose', jobs: 'workers' }, maxPositional: 1 });
+    if (options.compare !== undefined) return compare(options, positional);
     const dev = device(options), sandbox = sandboxMode(options);
     const workers = Number(options.workers ?? (dev === 'mac' ? 4 : 2));
     if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('--workers must be a positive safe integer');
@@ -84,6 +91,8 @@ export default async function check(argv) {
     const rows = results.map(({ calls, ...r }) => ({
         verdict: r.partial === true ? 'SNIF' : r.ok ? 'PASS' : 'FAIL',
         stage: r.ok ? null : (r.failed ?? null),
+        // Which app's runtimes it was checked against, so --compare can tell a Mac run from an iPhone one.
+        device: dev,
         ...r,
     }));
     if (options.output) writeEvidence(options.output, sub, results, rows);
@@ -106,6 +115,34 @@ export default async function check(argv) {
             + (sniffed ? yellow(`, ${sniffed} more up to play (they need the app's web sniffer)`) : '')
             + (searchFailed ? yellow(` · search failed on ${searchFailed} (a warning)`) : '') + (options.output ? dim(` · details in ${options.output}`) : ''));
     }
+    return exitCode;
+}
+
+// --compare: reads the two reports and says what changed, source by source. Nothing is fetched or run.
+function compare(options, positional) {
+    const others = ['site', 'only', 'runtime', 'keyword', 'device', 'workers', 'output', 'simulator', 'sandbox', 'api', 'ext', 'timeout', 'summary', 'verbose', 'exact']
+        .filter(name => options[name] !== undefined);
+    if (others.length) throw new Error(`--compare only reads two reports; it doesn't take --${others[0]}`);
+    if (positional.length !== 1) throw new Error('--compare needs two reports: --compare <before> <after>');
+    const before = options.compare, after = positional[0];
+    const result = compareReports(readReport(before), readReport(after));
+    const exitCode = result.summary.failing ? 1 : 0;
+    if (options.json) { out(JSON.stringify({ ...result, exitCode }, null, 2)); return exitCode; }
+    const { summary } = result;
+    out(bold(`Compared ${summary.before} → ${summary.after} sources`) + dim(` · before ${before} · after ${after}`));
+    const marks = { failing: red('FAIL '), passing: green('PASS '), stage: yellow('STAGE'), verdict: yellow('SNIF '), added: dim('NEW  '), gone: dim('GONE ') };
+    for (const change of result.changes) {
+        const label = String(change.name).slice(0, 24).padEnd(24) + (change.device ? dim(` (${change.device})`) : '');
+        const text = change.kind === 'added' ? `new · ${describe(change.after)}`
+            : change.kind === 'gone' ? `gone · was ${describe(change.before)}`
+            : `${describe(change.before)} → ${describe(change.after)}`;
+        out(`${marks[change.kind]} ${label} ${text}`);
+    }
+    out('');
+    const parts = [`${summary.failing} now failing`, `${summary.passing} now passing`, `${summary.stage} failing at another stage`];
+    if (summary.verdict) parts.push(`${summary.verdict} between PASS and SNIF`);
+    parts.push(`${summary.added} new`, `${summary.gone} gone`, `${summary.unchanged} unchanged`);
+    out((summary.failing ? red : green)(parts.join(' · ')));
     return exitCode;
 }
 

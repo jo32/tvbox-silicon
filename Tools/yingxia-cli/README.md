@@ -63,6 +63,7 @@ Each row also has a `verdict` (`PASS`, `FAIL` or `SNIF`) to branch on directly a
 yingxia check --json                 # [{ key, verdict: "PASS", stage: null, seconds, ... }, ...]
 yingxia check --summary              # { summary: { total, passed, failed, partial, searchFailed, seconds, failedStages, exitCode } }
 yingxia check --summary --json       # { summary: {...}, results: [...] }
+yingxia check --compare before/ after/  # what changed between two --output folders (or results.json / --json files): new, gone, now failing, now passing, another stage; exit 1 when a passing source fails now
 ```
 
 `summary.seconds` is the slowest single source, not wall-clock time (sources run concurrently); `summary.failedStages` counts failures by stage, and `summary.exitCode` is the code the command returns (0 when every source passed or sniffed).
