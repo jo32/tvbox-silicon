@@ -527,7 +527,8 @@ struct RecommendSheet: View {
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Self.ground.ignoresSafeArea())
+        // The title's own colours under the whole page (blurred, darkened), so it never reads as a flat black form.
+        .background { RecommendBackdrop(image: art.backdrop ?? art.poster) }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 34, height: 34)
@@ -537,7 +538,12 @@ struct RecommendSheet: View {
             .buttonStyle(RecommendPress())
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel(L10n.text("Done"))
+            // Clear of the iPhone sheet's rounded corner, which clipped it at 14 pt.
+            #if os(iOS)
+            .padding(.top, 20).padding(.trailing, 22)
+            #else
             .padding(14)
+            #endif
         }
         #if os(iOS)
         .presentationDragIndicator(.visible)
@@ -550,7 +556,7 @@ struct RecommendSheet: View {
     /// The backdrop, sharp, fading into the page; the poster overlaps its foot with the title beside it.
     private var banner: some View {
         ZStack(alignment: .bottomLeading) {
-            Color.clear.frame(height: 250)
+            Color.clear.frame(height: 230)
                 .overlay {
                     if let image = art.backdrop {
                         Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
@@ -559,11 +565,14 @@ struct RecommendSheet: View {
                     }
                 }
                 .overlay {
-                    LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.3),
-                                           .init(color: Self.ground.opacity(0.7), location: 0.72), .init(color: Self.ground, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .center)
                 }
                 .clipped()
+                // The sharp art melts into the blurred art under the page rather than stopping at a black band.
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                }
                 .animation(.easeOut(duration: 0.4), value: art.backdrop != nil)
             HStack(alignment: .bottom, spacing: 18) {
                 poster(width: 104)
@@ -599,7 +608,7 @@ struct RecommendSheet: View {
                 TextEditor(text: $note)
                     .font(.system(size: 20, design: .serif)).lineSpacing(6)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 140, maxHeight: 260)
+                    .frame(minHeight: 96, maxHeight: 240)
                     .focused($writing)
                     .accessibilityIdentifier("recommend.note")
                     .disabled(loading)
@@ -687,7 +696,7 @@ struct RecommendSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.text("Card Preview")).font(.system(size: 11, weight: .bold)).textCase(.uppercase).kerning(1.6)
                 .foregroundStyle(.white.opacity(0.45))
-            CardPreview(card: card).padding(.horizontal, 30)
+            CardPreview(card: card).frame(maxWidth: 290).frame(maxWidth: .infinity)
         }
         .padding(.top, 10)
     }
