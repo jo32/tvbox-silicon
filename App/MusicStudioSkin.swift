@@ -72,10 +72,10 @@ struct MusicStudioNowPlaying<Menu: View>: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
-                    MusicNowPlayingLink(.album, track: music.track) {
+                    MusicTrackLink(.album, track: music.track) {
                         Text(music.track?.title ?? "").font(.system(size: 17, weight: .semibold)).lineLimit(1)
                     }
-                    MusicNowPlayingLink(.artist, track: music.track) { Text(MusicSkinParts.byline(music.track)).lineLimit(1) }
+                    MusicBylineLinks(track: music.track)
                         .font(.system(size: 13)).foregroundStyle(Studio.grey)
                 }
                 Spacer(minLength: 16)
@@ -881,10 +881,10 @@ struct MusicStudioPhone<Menu: View>: View {
         HStack(spacing: 10) {
             if let close { knob("chevron.down", label: "Close", action: close) }
             VStack(alignment: .leading, spacing: 2) {
-                MusicNowPlayingLink(.album, track: music.track) {
+                MusicTrackLink(.album, track: music.track) {
                     Text(music.track?.title ?? "").font(.system(size: 16, weight: .semibold)).lineLimit(1)
                 }
-                MusicNowPlayingLink(.artist, track: music.track) { Text(MusicSkinParts.byline(music.track)).lineLimit(1) }
+                MusicBylineLinks(track: music.track)
                     .font(.system(size: 12)).foregroundStyle(Studio.grey)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
