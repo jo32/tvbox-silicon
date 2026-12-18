@@ -552,7 +552,10 @@ struct NovelRow: View {
                 HStack(spacing: 8) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    // Truncates when the row runs out of room, as the name does: fixed at its full width, a long
+                    // detail (a copy's remarks under Change Source, #7863) pushed the name out of the row and the
+                    // row past the screen's edge. A short one still shows whole: the stack sizes it first.
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             }
