@@ -431,7 +431,10 @@ struct MobilePlayerView: View {
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
         .onAppear {
-            clock.attach(session.player)
+            // Whichever engine is already playing: `onChange` above only fires when the engine changes, so a
+            // screen shown again over an mpv/AetherEngine session (back from Picture in Picture, say) attached
+            // the seek bar to the empty AVPlayer and it sat at 0 until the next episode.
+            if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
             nowPlaying.start(session)
             nowPlaying.update(title: channel.name, session: session)
             tvBrowser.start()
