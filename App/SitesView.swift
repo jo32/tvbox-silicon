@@ -6937,6 +6937,9 @@ struct MacHeroBackdrop: View {
     var picture: CGImage? = nil
     var art: CGImage? = nil
     @State private var image: CGImage?
+    /// `picture` drawn over black for the opaque blur, as Apple TV's backdrop does (#7517): a transparent logo
+    /// cover otherwise leaves its outline as holes in the page. The sharp art keeps the picture as it is.
+    @State private var flatPicture: CGImage?
 
     /// The picture shown sharp in the corner: the art handed in, else a portrait poster, which the blur alone would hide
     /// (a title without TMDB's backdrop has only the source's poster).
@@ -6948,7 +6951,7 @@ struct MacHeroBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            if let image = picture ?? image {
+            if let image = (picture == nil ? image : flatPicture) {
                 let landscape = CGFloat(image.width) / CGFloat(max(1, image.height)) >= 1.3
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).clipped()
@@ -6983,9 +6986,18 @@ struct MacHeroBackdrop: View {
                            startPoint: .top, endPoint: .bottom)
         }
         .accessibilityHidden(true)
-        .animation(.easeInOut(duration: 0.4), value: (picture ?? image) != nil)
-        // A new picture (TMDB's backdrop after the cover) replaces the old one once it is in.
-        .task(id: url) { if let url, let loaded = await TMDBArtwork.load(url, maxPixels: 2000, headers: headers) { image = loaded } }
+        .animation(.easeInOut(duration: 0.4), value: (picture == nil ? image : flatPicture) != nil)
+        // A new picture (TMDB's backdrop after the cover) replaces the old one once it is in, over black first
+        // for the opaque blur (#7517).
+        .task(id: url) {
+            guard let url else { return }
+            let loaded = await TMDBArtwork.load(url, maxPixels: 2000, headers: headers)
+            image = await Task.detached(priority: .utility) { loaded.map(OpaqueArtwork.onBlack) }.value
+        }
+        .task(id: picture.map { ObjectIdentifier($0) }) {
+            guard let picture else { flatPicture = nil; return }
+            flatPicture = await Task.detached(priority: .utility) { OpaqueArtwork.onBlack(picture) }.value
+        }
     }
 }
 

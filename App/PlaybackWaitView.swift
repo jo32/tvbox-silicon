@@ -102,10 +102,19 @@ struct PlaybackWaitView: View {
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .task(id: artwork.poster) {
-            guard starting, poster == nil, let url = artwork.poster else { return }
+            guard starting else { return }
+            // Over black first: the wait's opaque blur leaves a transparent cover's outline as holes (#7517).
+            if let poster {
+                let flat = await Task.detached(priority: .utility) { OpaqueArtwork.onBlack(poster) }.value
+                if !Task.isCancelled, flat !== poster { self.poster = flat }
+                return
+            }
+            guard let url = artwork.poster else { return }
             let image = await PosterPalette.image(url, headers: artwork.headers)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.6)) { poster = image }
+            let flat = await Task.detached(priority: .utility) { image.map(OpaqueArtwork.onBlack) }.value
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.6)) { poster = flat }
         }
     }
 
