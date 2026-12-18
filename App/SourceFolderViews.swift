@@ -30,6 +30,13 @@ extension Store {
         return SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address],
                                        folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
     }
+
+    /// The addresses of those of `entries` that `isFiledAway`, worked out together.
+    func filedAway(_ entries: [SubscriptionEntry], groups: [SourceGroup]) -> Set<String> {
+        guard let config = subscription else { return [] }
+        return SubscriptionFiling.awayAddresses(entries: entries, groups: groups, documents: documents, folders: sourceFolders.folders,
+                                                folderKey: { SourceFolders.key($0, origin: config.origin) })
+    }
 }
 
 /// Naming a group: a new one (with the source it was made for) or one being renamed.
