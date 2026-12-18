@@ -614,6 +614,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // Turned on or off while songs play, it's how the next list starts too (#5180).
         if current.source == nil { shuffleMode = shuffled }
         dropPrepared(); dropIncoming()
+        saveResumePoint(force: true)
     }
 
     /// Plays `tracks` after this song; with nothing playing, plays them now.
@@ -624,6 +625,7 @@ typealias MusicTrack = TVCore.MusicTrack
         dropPrepared(); dropIncoming()
         self.queue = queue
         unshuffled?.append(contentsOf: tracks)
+        saveResumePoint(force: true)
     }
 
     /// Plays `tracks` after everything already queued; with nothing playing, plays them now.
@@ -640,6 +642,7 @@ typealias MusicTrack = TVCore.MusicTrack
         dropPrepared(); dropIncoming()
         self.queue = queue
         unshuffled?.append(contentsOf: tracks)
+        saveResumePoint(force: true)
         flash(tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count))
     }
 
@@ -686,6 +689,7 @@ typealias MusicTrack = TVCore.MusicTrack
         if let copy = unshuffled?.firstIndex(where: { $0.id == track.id }) { unshuffled?.remove(at: copy) }
         dropPrepared(); dropIncoming()
         queue = next
+        saveResumePoint(force: true)
         return true
     }
 
@@ -761,6 +765,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func seek(to seconds: Double) {
         let target = max(0, min(seconds, (duration ?? seconds) - 0.5))
         position = target; seekingTo = target
+        saveResumePoint(force: true)
         endTail(quick: true)
         learnLanding(at: target, tap: sound.tap(for: player.currentItem))
         let run = generation
@@ -1709,7 +1714,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Saves where listening is every few seconds of playback, and at once on pause and stop.
     private func saveResumePoint(force: Bool) {
-        guard let queue, selection != nil || sourceStream != nil else { return }
+        guard let queue else { return }
         guard force || abs(position - lastSavedPosition) >= 5 else { return }
         lastSavedPosition = position
         library.saveResumePoint(MusicResumePoint(queue: queue, position: position, shuffled: shuffled, unshuffled: unshuffled))
