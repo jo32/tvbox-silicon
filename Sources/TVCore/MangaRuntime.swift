@@ -265,10 +265,14 @@ extension MangaRuntime {
         _ = try await call(key, "settings.\(setting).callback", [])
     }
 
-    /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
-    public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
-        guard (try? await info(key))?.hasThumbnailConfig == true, !urls.isEmpty else { return [:] }
-        guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return [:] }
+    /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad. Nil when asking
+    /// failed, so the caller does not cache the failure as "no headers needed" for the whole session; an empty
+    /// answer means the source genuinely has no thumbnail config.
+    public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])]? {
+        guard !urls.isEmpty else { return [:] }
+        guard let info = try? await info(key) else { return nil }
+        guard info.hasThumbnailConfig else { return [:] }
+        guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return nil }
         var out: [String: (url: String, headers: [String: String])] = [:]
         for (url, item) in value {
             guard let item = item as? [String: Any] else { continue }

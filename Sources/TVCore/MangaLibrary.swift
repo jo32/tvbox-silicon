@@ -126,7 +126,8 @@ public actor MangaImages {
     public func prepareCovers(source: String, urls: [String]) async {
         let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
         guard !missing.isEmpty else { return }
-        let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
+        // Asking failed: cache nothing, so the next list asks again instead of showing placeholders all session.
+        guard let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing) else { return }
         for url in missing {
             let key = source + "\n" + url, value = answers[url] ?? (url, [:])
             if let previous = thumbnailRequests.removeValue(forKey: key) {
