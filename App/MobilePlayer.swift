@@ -896,9 +896,10 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the side being slid, the
-    /// brightness on the left and the volume on the right. Across the middle of the picture it covered what was being
-    /// watched, and lingered there after the slide (#3046, #2843).
+    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture, across from the
+    /// side being slid, so the finger doing it doesn't cover it (#7864): the volume (slid on the right) on the left, the
+    /// brightness on the right. Across the middle of the picture it covered what was being watched, and lingered there
+    /// after the slide (#3046, #2843).
     @ViewBuilder private var levelLabel: some View {
         if let level {
             let length: CGFloat = inline ? 64 : 120
@@ -917,8 +918,8 @@ struct MobilePlayerView: View {
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
             .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
             .accessibilityIdentifier("player.level")
-            .padding(level.volume ? .trailing : .leading, inline ? 12 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .trailing : .leading)
+            .padding(level.volume ? .leading : .trailing, inline ? 12 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .leading : .trailing)
             .allowsHitTesting(false)
             .transition(.opacity)
         }
