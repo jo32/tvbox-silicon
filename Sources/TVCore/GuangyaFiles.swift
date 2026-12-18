@@ -19,6 +19,9 @@ actor GuangyaFiles {
     private let load: @Sendable () -> GuangyaAccount?
     /// Saves refreshed tokens in place of the sign-in whose refresh token is given.
     private let store: @Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void
+    /// The refresh under way and the refresh token it spends, which concurrent requests for the
+    /// same sign-in wait for instead of spending the same token again.
+    private var refreshing: (refreshToken: String, task: Task<GuangyaAccount, Error>)?
 
     init(session: URLSession? = nil, load: (@Sendable () -> GuangyaAccount?)? = nil,
          store: (@Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void)? = nil) {
@@ -140,10 +143,29 @@ actor GuangyaFiles {
         status == 401 || status == 403 || Pan115Files.number(answer["code"]) == 117
     }
 
-    /// New tokens for the saved refresh token, saved for the next request.
+    /// New tokens for the saved refresh token, saved for the next request. One refresh runs at a
+    /// time for a sign-in: the token endpoint rotates the refresh token, so concurrent requests
+    /// that each refreshed would spend the same token, and all but one could be turned down as
+    /// if the sign-in had expired. A request for a different sign-in waits its turn rather than
+    /// riding on the other account's refresh.
     private func refresh(_ account: GuangyaAccount) async throws -> GuangyaAccount {
+        if let refreshing {
+            if refreshing.refreshToken == account.refreshToken { return try await refreshing.task.value }
+            _ = try? await refreshing.task.value
+            return try await refresh(account)
+        }
+        let task = Task { [session, store, name] in
+            try await Self.refreshed(account, session: session, store: store, name: name)
+        }
+        refreshing = (account.refreshToken, task)
+        defer { if refreshing?.refreshToken == account.refreshToken { refreshing = nil } }
+        return try await task.value
+    }
+
+    private static func refreshed(_ account: GuangyaAccount, session: URLSession,
+                                  store: @Sendable (String, GuangyaAccount) -> Void, name: String) async throws -> GuangyaAccount {
         let answer: [String: Any]
-        do { answer = try await Self.token(session: session, ["grant_type": "refresh_token", "refresh_token": account.refreshToken]) }
+        do { answer = try await token(session: session, ["grant_type": "refresh_token", "refresh_token": account.refreshToken]) }
         catch let failure as GuangyaTokenError {
             Diagnostics.shared.record(.warning, "files", "guangya refresh failed: \(failure.code)")
             throw CloudFilesError.signInRequired(name)
