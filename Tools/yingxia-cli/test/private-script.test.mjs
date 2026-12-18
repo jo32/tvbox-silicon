@@ -54,6 +54,25 @@ test('yingxia encrypt writes .yxpy and .yxjs next to the sources and checks them
     assert.equal(open(fs.readFileSync(path.join(folder, 'dev.yxpy'), 'utf8')), source);
 });
 
+test('yingxia encrypt prechecks every file before writing any output', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-encrypt-precheck-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, 'one.py'), source);
+  fs.writeFileSync(path.join(folder, 'empty.js'), '');
+  const failed = spawnSync(process.execPath,
+    [cli, 'encrypt', path.join(folder, 'one.py'), path.join(folder, 'empty.js')], { encoding: 'utf8' });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /empty\.js is empty/);
+  assert.equal(fs.existsSync(path.join(folder, 'one.yxpy')), false,
+    'no output is written when a later input fails the precheck');
+  const duplicate = spawnSync(process.execPath,
+    [cli, 'encrypt', path.join(folder, 'one.py'), path.join(folder, 'one.py')], { encoding: 'utf8' });
+  assert.notEqual(duplicate.status, 0);
+  assert.match(duplicate.stderr, /another input already writes/);
+  assert.equal(fs.existsSync(path.join(folder, 'one.yxpy')), false,
+    'duplicate outputs are rejected before anything is written');
+});
+
 test('the standalone Python tool makes the same format', t => {
     const tool = fileURLToPath(new URL('../../private-scripts/yingxia-encrypt.py', import.meta.url));
     const python = ['python3', 'python'].find(name => spawnSync(name, ['-c', 'import cryptography'], { stdio: 'ignore' }).status === 0);
