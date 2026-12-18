@@ -301,12 +301,17 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         FlakyServer.add("episode.mp3", mp4, type: "audio/mpeg")
         var mp3 = Data("ID3".utf8); mp3.append(file(5000))
         FlakyServer.add("song.mp3", mp3, type: "audio/mpeg")
-        let video = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("episode.mp3", budget: 5), headers: [:], session: FlakyServer.session)
-        #expect(video == "video/mp4")
-        let song = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("song.mp3", budget: 5), headers: [:], session: FlakyServer.session)
+        let video = await ContainerRescue.hiddenVideo(for: FlakyServer.link("episode.mp3", budget: 5), headers: [:], session: FlakyServer.session)
+        #expect(video == .mimeType("video/mp4"))
+        let song = await ContainerRescue.hiddenVideo(for: FlakyServer.link("song.mp3", budget: 5), headers: [:], session: FlakyServer.session)
         #expect(song == nil)
-        let refused = await ContainerRescue.hiddenVideoType(for: FlakyServer.link("episode.mp3", budget: 0), headers: [:], session: FlakyServer.session)
+        let refused = await ContainerRescue.hiddenVideo(for: FlakyServer.link("episode.mp3", budget: 0), headers: [:], session: FlakyServer.session)
         #expect(refused == nil)
+        // An MKV behind the name (#7578) is repackaged: AVPlayer shows no Matroska however it is told.
+        var mkv = Data([0x1A, 0x45, 0xDF, 0xA3]); mkv.append(file(5000))
+        FlakyServer.add("E216.mp3", mkv, type: "audio/mpeg")
+        let matroska = await ContainerRescue.hiddenVideo(for: FlakyServer.link("E216.mp3", budget: 5), headers: [:], session: FlakyServer.session)
+        #expect(matroska == .repackage)
     }
 }
 

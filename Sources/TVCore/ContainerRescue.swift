@@ -192,15 +192,29 @@ public enum ContainerRescue {
     /// (`…S01E019.mp4.mp3` from a source that disguises its files, #2210), or without a name and served as audio/mpeg,
     /// lists its sound track alone: the sound plays over a black screen and nothing fails. Its first bytes tell; the
     /// MIME type that shows its picture (`MediaTypeHint`), or nil for a real sound file or one that can't be read.
-    public static func hiddenVideoType(for url: URL, headers: [String: String]) async -> String? {
-        await hiddenVideoType(for: url, headers: headers, session: CloudByteStream.session)
+    /// An MKV (or MPEG-TS, AVI, FLV) behind such a name (`… E216.mp3` from a drive, #7578) is read the same way by
+    /// AVFoundation's MP3 parser: its bytes say it is repackaged (`HiddenVideo.repackage`); it played its "sound" for a few
+    /// seconds and then failed as undecodable (-11821).
+    public enum HiddenVideo: Sendable, Equatable {
+        /// AVPlayer opens it again told this MIME type.
+        case mimeType(String)
+        /// FFmpeg repackages it (`Remux`).
+        case repackage
     }
 
-    static func hiddenVideoType(for url: URL, headers: [String: String], session: URLSession) async -> String? {
+    public static func hiddenVideo(for url: URL, headers: [String: String]) async -> HiddenVideo? {
+        await hiddenVideo(for: url, headers: headers, session: CloudByteStream.session)
+    }
+
+    static func hiddenVideo(for url: URL, headers: [String: String], session: URLSession) async -> HiddenVideo? {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !Remux.isRemuxed(url),
               let head = try? await Head.fetch(url, headers: headers, session: session), (200..<300).contains(head.status) else { return nil }
-        let kind = MediaSniff.kind(head.bytes)
-        return kind == .mp4 || kind == .quickTime ? kind.mimeType : nil
+        switch MediaSniff.kind(head.bytes) {
+        case .mp4: return .mimeType("video/mp4")
+        case .quickTime: return .mimeType("video/quicktime")
+        case .transportStream, .repackage: return .repackage
+        default: return nil
+        }
     }
 
     /// The local HLS master for a link that names a DASH manifest (`.mpd`), which AVPlayer would refuse; nil when it
