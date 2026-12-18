@@ -1029,6 +1029,98 @@ import VideoToolbox
         #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:1,\na.ts\n#EXT-X-ENDLIST", base: base) == nil)
     }
 
+    @Test func encryptedHLSByteRangesAreFetchedAndRepackaged() async throws {
+        let key = Data(repeating: 0x2A, count: kCCKeySizeAES128)
+        let prefix = Data(repeating: 0x89, count: 892)
+        func encrypted(_ name: String) throws -> (url: URL, length: Int) {
+            let encrypted = try aes128(Data(contentsOf: fixture(name)), key: key)
+            return (RangeServer.add("byterange-\(name)", prefix + encrypted), encrypted.count)
+        }
+        let first = try encrypted("remux-hevc-ts-0.ts")
+        let second = try encrypted("remux-hevc-ts-1.ts")
+        _ = RangeServer.add("byterange.key", key)
+        let media = RangeServer.add("byterange.m3u8", Data("""
+        #EXTM3U
+        #EXT-X-TARGETDURATION:2
+        #EXT-X-MEDIA-SEQUENCE:0
+        #EXT-X-KEY:METHOD=AES-128,URI="byterange.key",IV=0x00000000000000000000000000000000
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(first.length)@\(prefix.count)
+        \(first.url.absoluteString)
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(second.length)@\(prefix.count)
+        \(second.url.absoluteString)
+        #EXT-X-ENDLIST
+        """.utf8))
+        #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-BYTERANGE:10@4\nfirst.ts\n#EXT-X-BYTERANGE:20\nfirst.ts", base: URL(string: "https://cdn.test/index.m3u8")!)?.map(\.range) == [
+            .init(offset: 4, length: 10), .init(offset: 14, length: 20)
+        ])
+        let master = try await HLSRemux.open(media, headers: [:], network: RangeServer.session)
+        defer { Remux.stop(master) }
+        let video = try await self.playlist(master, track: 0)
+        #expect(video.segments == ["0-0.m4s", "0-1.m4s"] && abs(video.seconds - 4) < 0.01)
+        for name in video.segments {
+            let segment = try await fetch(master.deletingLastPathComponent().appending(path: name))
+            #expect(segment.count > 200 && segment.subdata(in: 4..<8) == Data("moof".utf8), Comment(rawValue: name))
+        }
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-0.ts") == [prefix.count])
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-1.ts") == [prefix.count])
+    }
+
+    /// AES-128 with a zero IV and PKCS7 padding, as an HLS server encrypts a segment.
+    private func aes128(_ clear: Data, key: Data) throws -> Data {
+        var encrypted = Data(count: clear.count + kCCBlockSizeAES128)
+        var written = 0
+        let capacity = encrypted.count
+        let status = encrypted.withUnsafeMutableBytes { output in
+            clear.withUnsafeBytes { input in
+                key.withUnsafeBytes { key in
+                    Data(repeating: 0, count: kCCBlockSizeAES128).withUnsafeBytes { iv in
+                        CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                                key.baseAddress, kCCKeySizeAES128, iv.baseAddress, input.baseAddress, clear.count,
+                                output.baseAddress, capacity, &written)
+                    }
+                }
+            }
+        }
+        #expect(status == kCCSuccess)
+        return Data(encrypted.prefix(written))
+    }
+
+    /// #7568: the picture is read ahead from an encrypted segment only when byte ranges cut it out of another file,
+    /// and then only its first 64 KB and the key, decrypted on their own. Ordinary AES-128 HLS isn't read ahead.
+    @Test func encryptedSegmentsAreReadAheadOnlyInByteRanges() async throws {
+        let key = Data(repeating: 0x2B, count: kCCKeySizeAES128)
+        let prefix = Data(repeating: 0x89, count: 3000)
+        // Longer than the 64 KB read ahead, so those are decrypted without the padding at the end.
+        let segment = try Data(contentsOf: fixture("remux-hevc-ts-0.ts")) + Data(contentsOf: fixture("remux-hevc-ts-1.ts"))
+            + Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let encrypted = try aes128(segment, key: key)
+        #expect(encrypted.count > 65_536)
+        let image = RangeServer.add("ahead-image.png", prefix + encrypted)
+        let plain = RangeServer.add("ahead-plain.ts", encrypted)
+        _ = RangeServer.add("ahead.key", key)
+        func playlist(_ name: String, segment: String) -> URL {
+            RangeServer.add(name, Data("""
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:2
+            #EXT-X-KEY:METHOD=AES-128,URI="ahead.key",IV=0x00000000000000000000000000000000
+            #EXTINF:2.0,
+            \(segment)
+            #EXT-X-ENDLIST
+            """.utf8))
+        }
+        let ranged = playlist("ahead-ranged.m3u8", segment: "#EXT-X-BYTERANGE:\(encrypted.count)@\(prefix.count)\n\(image.absoluteString)")
+        #expect(await HLSPicture.hevcInTransportStream(ranged, headers: [:], network: RangeServer.session))
+        #expect(RangeServer.starts("ahead-image.png") == [prefix.count])
+        #expect(RangeServer.requests("ahead.key") == 1)
+        let ordinary = playlist("ahead-ordinary.m3u8", segment: plain.absoluteString)
+        let ordinaryReadAhead = await HLSPicture.hevcInTransportStream(ordinary, headers: [:], network: RangeServer.session)
+        #expect(!ordinaryReadAhead)
+        #expect(RangeServer.requests("ahead-plain.ts") == 0 && RangeServer.requests("ahead.key") == 1)
+    }
+
     @Test func hevcInTransportStreamHLSPlaysRepackaged() async throws {
         let master = try await HLSRemux.open(try hevcTransportStream(), headers: [:], network: RangeServer.session)
         defer { Remux.stop(master) }

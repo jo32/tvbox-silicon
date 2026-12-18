@@ -52,9 +52,15 @@ public enum HLSRemux {
 
     struct Segment: Equatable {
         struct Key: Equatable { var url: URL; var iv: Data? }
+        struct ByteRange: Equatable {
+            var offset: Int
+            var length: Int
+            var end: Int { offset + length }
+        }
         var url: URL
         var duration: Double
         var key: Key?
+        var range: ByteRange?
         /// Its media sequence number, the IV of a key that names none.
         var sequence: Int
         /// The segment begins a discontinuity (not counted before the first one).
@@ -63,11 +69,11 @@ public enum HLSRemux {
         var initialization: URL? = nil
     }
 
-    /// A media playlist's segments; nil for one this doesn't handle: byte ranges, a key other than AES-128, or
+    /// A media playlist's segments; nil for one this doesn't handle: a key other than AES-128, or
     /// fragmented MP4 unless `fragmented` (a picture converted, `convertsPicture`).
     static func segments(_ text: String, base: URL, fragmented: Bool = false) -> [Segment]? {
         var result: [Segment] = []
-        var sequence = 0, duration: Double?, key: Segment.Key?, discontinuity = false, initialization: URL?
+        var sequence = 0, duration: Double?, key: Segment.Key?, range: (length: Int, offset: Int?)?, lastRange: (url: URL, end: Int)?, discontinuity = false, initialization: URL?
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
@@ -92,15 +98,35 @@ public enum HLSRemux {
                       let url = URL(string: uri, relativeTo: base)?.absoluteURL else { return nil }
                 initialization = url
             } else if line.hasPrefix("#EXT-X-BYTERANGE:") {
-                return nil
+                guard let parsed = Self.byteRange(String(line.dropFirst("#EXT-X-BYTERANGE:".count))) else { return nil }
+                range = parsed
             } else if !line.hasPrefix("#") {
                 guard let url = URL(string: line, relativeTo: base)?.absoluteURL else { return nil }
-                result.append(Segment(url: url, duration: duration ?? 0, key: key, sequence: sequence + result.count,
-                                      discontinuity: discontinuity && !result.isEmpty, initialization: initialization))
+                let byteRange: Segment.ByteRange?
+                if let pending = range {
+                    let offset = pending.offset ?? (lastRange?.url == url ? lastRange?.end : nil)
+                    guard let offset, offset >= 0, pending.length > 0, offset <= Int.max - pending.length else { return nil }
+                    byteRange = Segment.ByteRange(offset: offset, length: pending.length)
+                    lastRange = (url, byteRange!.end)
+                } else {
+                    byteRange = nil
+                }
+                result.append(Segment(url: url, duration: duration ?? 0, key: key, range: byteRange,
+                                      sequence: sequence + result.count, discontinuity: discontinuity && !result.isEmpty,
+                                      initialization: initialization))
                 duration = nil; discontinuity = false
+                range = nil
             }
         }
         return result.isEmpty ? nil : result
+    }
+
+    /// A byte range's length and optional explicit offset (`length[@offset]`).
+    private static func byteRange(_ text: String) -> (length: Int, offset: Int?)? {
+        let fields = text.trimmingCharacters(in: .whitespaces).split(separator: "@", omittingEmptySubsequences: false)
+        guard fields.count <= 2, let length = Int(fields[0]), length > 0,
+              fields.count == 1 || (!fields[1].isEmpty && Int(fields[1]) != nil) else { return nil }
+        return (length, fields.count == 2 ? Int(fields[1]) : nil)
     }
 
     /// A playlist's EXT-X-TARGETDURATION, in whole seconds.
@@ -195,7 +221,8 @@ public enum HLSRemux {
         return Data(bytes)
     }
 
-    static func decrypt(_ data: Data, key: Data, iv: Data) throws -> Data {
+    /// `padded` false decrypts the start of a segment alone (whole blocks), which ends without the PKCS7 padding.
+    static func decrypt(_ data: Data, key: Data, iv: Data, padded: Bool = true) throws -> Data {
         guard key.count == kCCKeySizeAES128, iv.count == kCCBlockSizeAES128 else { throw TVError.unsupported("AES-128 key") }
         var output = Data(count: data.count + kCCBlockSizeAES128)
         var moved = 0
@@ -204,7 +231,7 @@ public enum HLSRemux {
             data.withUnsafeBytes { bytes in
                 key.withUnsafeBytes { key in
                     iv.withUnsafeBytes { iv in
-                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(padded ? kCCOptionPKCS7Padding : 0),
                                 key.baseAddress, kCCKeySizeAES128, iv.baseAddress, bytes.baseAddress, data.count,
                                 out.baseAddress, capacity, &moved)
                     }
@@ -689,7 +716,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         defer { if gated { gate.leave() } }
         try Task.checkCancellation()
         let began = Date()
-        var data = try await fetch(segment.url)
+        var data = try await fetch(segment.url, range: segment.range)
         Diagnostics.shared.record(.debug, "remux", "hls fetched sequence=\(segment.sequence) bytes=\(data.count) seconds=\(String(format: "%.1f", segment.duration)) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         if let key = segment.key {
             data = try HLSRemux.decrypt(data, key: try await cached(key.url), iv: key.iv ?? HLSRemux.iv(segment.sequence))
@@ -732,13 +759,23 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         }
     }
 
-    private func fetch(_ url: URL) async throws -> Data {
+    private func fetch(_ url: URL, range: HLSRemux.Segment.ByteRange? = nil) async throws -> Data {
         var request = URLRequest(url: url)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        if let range { request.setValue("bytes=\(range.offset)-\(range.end - 1)", forHTTPHeaderField: "Range") }
         let (data, response) = try await network.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         guard (200..<300).contains(status) else { throw TVError.http(status) }
-        return data
+        guard let range else { return data }
+        if status == 206 {
+            guard let http = response as? HTTPURLResponse,
+                  let match = http.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(?:\d+|\*)$/),
+                  Int(match.1) == range.offset, Int(match.2) == range.end - 1,
+                  data.count == range.length else { throw TVError.unsupported("HLS byte range response") }
+            return data
+        }
+        guard data.count >= range.end else { throw TVError.unsupported("HLS byte range") }
+        return data[range.offset..<range.end]
     }
 }
 
