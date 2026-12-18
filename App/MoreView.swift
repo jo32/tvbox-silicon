@@ -200,6 +200,7 @@ struct MoreView: View {
     static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.openRoute) private var openRoute
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
@@ -246,6 +247,14 @@ struct MoreView: View {
                         ForEach(MoreLayout.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
+                    // The tab bar editor, also in Settings: looked for here, where the sections it orders are (#7877).
+                    // A menu item, not the miniature bar that sat over the real one (#326).
+                    Section {
+                        Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
+                            Label(L10n.text("Edit Tab Bar"), systemImage: "arrow.up.arrow.down")
+                        }
+                        .accessibilityIdentifier("more.editTabBar")
+                    }
                 } label: {
                     Label(L10n.text("Layout"), systemImage: layout == .tiles ? "list.bullet" : "square.grid.2x2")
                 }
@@ -412,34 +421,38 @@ private struct MoreTile: View {
 
 /// Settings' row for the tab bar editor. On an iPad's sidebar, which has no More, the editor is one list.
 struct EditTabBarRow: View {
-    @Environment(Store.self) private var store
-    @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     #if DEBUG
     @Environment(\.openRoute) private var openRoute
     @State private var qaOpened = false
     #endif
-    private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
         // Pushed onto Settings' path like the rows around it, so it comes in from the side as they do (#355). Not
         // `navigationDestination(isPresented:)`: on a row of Settings' lazy Form that modifier isn't reliably seen,
         // and its page isn't on the path, so picking another sidebar section left it on top (see `Route`).
         SettingsLinkRow(symbol: "arrow.up.arrow.down", tint: .teal, title: L10n.text("Edit Tab Bar"),
-                        subtitle: L10n.text("Choose your tabs and their order.")) { editor }
+                        subtitle: L10n.text("Choose your tabs and their order.")) { TabBarEditorPage() }
             #if DEBUG
             // `-qaEditTabs 1` opens the editor for screenshots once Settings is shown; once, since coming back to
             // Settings shows the row again.
             .onAppear {
                 guard UserDefaults.standard.bool(forKey: "qaEditTabs"), !qaOpened else { return }
                 qaOpened = true
-                openRoute?(Route { AnyView(editor) })
+                openRoute?(Route { AnyView(TabBarEditorPage()) })
             }
             #endif
     }
+}
 
-    @ViewBuilder private var editor: some View {
+/// The tab bar editor as a page: from Settings' Edit Tab Bar, and from More's menu (#7877).
+struct TabBarEditorPage: View {
+    @Environment(Store.self) private var store
+    @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
+
+    var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
             TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
                          slots: slots) { tabs in
