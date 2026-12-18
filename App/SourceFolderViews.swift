@@ -164,7 +164,11 @@ struct SourceFolderPicker: View {
                     Text(L10n.text("No sources available")).foregroundStyle(.secondary)
                 }
                 ForEach(shown) { group in
-                    Section(L10n.text(group.title)) {
+                    // One subscription can hold dozens of sources: its header ticks or unticks them all (#7625),
+                    // as a group's header does in Sources to Search. A search narrows it to the sources shown.
+                    let groupKeys = group.sites.map(key)
+                    let groupAll = groupKeys.allSatisfy { selected.contains($0) }
+                    Section {
                         ForEach(group.sites, id: \.id) { site in
                             let id = key(site)
                             let checked = selected.contains(id)
@@ -182,6 +186,16 @@ struct SourceFolderPicker: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(checked ? [.isSelected] : [])
                             .accessibilityIdentifier("sources.group.picker." + site.key)
+                        }
+                    } header: {
+                        HStack {
+                            Text(L10n.text(group.title))
+                            Spacer()
+                            Button(L10n.text(groupAll ? "Deselect All" : "Select All")) {
+                                if groupAll { selected.subtract(groupKeys) } else { selected.formUnion(groupKeys) }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("sources.group.picker.selectAll." + group.id)
                         }
                     }
                 }
