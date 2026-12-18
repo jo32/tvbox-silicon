@@ -457,6 +457,9 @@ struct MobilePlayerView: View {
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
+        // A seek updates Now Playing when it lands, not when it is asked for: asked-for updates read
+        // the old position, and the Lock Screen then extrapolated from there.
+        .onChange(of: clock.seekLanded) { nowPlaying.update(title: channel.name, session: session) }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
         .onChange(of: session.boost == nil) { _, ended in if ended, boost?.locked != true { boost = nil; keyboardBoost = false } }
@@ -882,6 +885,34 @@ struct MobilePlayerView: View {
                     guard !Task.isCancelled else { return }
                     level = nil; mountsVolume = false
                 }
+            }
+        case .cancelled:
+            // The system took the gesture away (a call, Control Center): nothing it previewed commits.
+            // A seek slide used to land wherever the finger had reached, a level slide kept its level.
+            if swipeStart != nil {
+                swipeStart = nil
+                clock.cancelScrub()
+                if swipeOnBar {
+                    swipeOnBar = false
+                    scrubbingBar = false
+                    hold(false)
+                }
+            }
+            if leveling, var level {
+                leveling = false
+                if level.volume { systemVolume.set(level.start) } else { screen?.brightness = CGFloat(level.start) }
+                level.value = level.start
+                self.level = level
+                levelTask = Task {
+                    try? await Task.sleep(for: .seconds(0.8))
+                    guard !Task.isCancelled else { return }
+                    self.level = nil; mountsVolume = false
+                }
+            }
+            if let moveStart, var zoom {
+                zoom.offset = moveStart
+                self.zoom = zoom
+                self.moveStart = nil
             }
         }
     }
@@ -2628,7 +2659,7 @@ private struct PictureGestures: UIViewRepresentable {
     enum Slide { case seek, brightness, volume, move }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
-    enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended }
+    enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended, cancelled }
     /// Where the tap landed across the picture, and the picture's width.
     let tap: (CGFloat, CGFloat) -> Void
     let hold: (Hold) -> Void
@@ -2688,7 +2719,8 @@ private struct PictureGestures: UIViewRepresentable {
             case .changed:
                 let moved = pan.translation(in: view), speed = pan.velocity(in: view)
                 parent?.swipe(.moved(CGSize(width: moved.x, height: moved.y), in: view.bounds.size, velocity: CGSize(width: speed.x, height: speed.y)))
-            case .ended, .cancelled, .failed: parent?.swipe(.ended)
+            case .ended: parent?.swipe(.ended)
+            case .cancelled, .failed: parent?.swipe(.cancelled)
             default: break
             }
         }
@@ -3485,6 +3517,11 @@ private final class AVKitParts: @unchecked Sendable {
     private(set) var item: AVPlayerItem?
     /// Where the seek bar is held, until the precise seek it ends with lands.
     private(set) var scrubbing: Double?
+    /// Counts seeks that landed, so Now Playing can re-anchor on the landed position.
+    private(set) var seekLanded = 0
+    /// Which seek is the latest: a completion from an earlier seek to the same target (dragging to
+    /// 10:00 twice) must not clear the bar the second drag is holding.
+    @ObservationIgnored private var seekGeneration = 0
     /// Where the loaded part around the position ends: the seek bar shows it ahead of the played part (#900).
     private(set) var buffered: Double = 0
     @ObservationIgnored private weak var player: AVPlayer?
@@ -3520,6 +3557,10 @@ private final class AVKitParts: @unchecked Sendable {
     @ObservationIgnored private var mpvTicks: Task<Void, Never>?
 
     func detach() {
+        // A drag or a pending seek belongs to the item being left: carrying `scrubbing` into the next
+        // player froze its bar at the old target until the next drag.
+        seekGeneration += 1
+        scrubbing = nil; held = false; preview = nil; nextPreview = nil; scrubPrecision = 0
         mpvTicks?.cancel(); mpvTicks = nil; mpv = nil
         if let token { player?.removeTimeObserver(token) }
         token = nil
@@ -3601,10 +3642,19 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// A seek landing up to `tolerance` seconds either side of `seconds` (exact at 0); the bar stays at the target
     /// until it lands, rather than jumping back to the old position, then shows where it landed.
+    /// The drag was taken away: the bar goes back to the playing position and no seek is asked for.
+    func cancelScrub() {
+        seekGeneration += 1
+        scrubbing = nil; held = false; preview = nil; nextPreview = nil; scrubPrecision = 0
+        dropPreviewAsset()
+    }
+
     func seek(to seconds: Double, tolerance: Double = 0) {
+        seekGeneration += 1
+        let generation = seekGeneration
         if let mpv {
             mpv.seek(to: seconds)
-            position = seconds; scrubbing = nil
+            position = seconds; scrubbing = nil; seekLanded += 1
             return
         }
         guard let player else { scrubbing = nil; return }
@@ -3612,10 +3662,11 @@ private final class AVKitParts: @unchecked Sendable {
         let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: window, toleranceAfter: window) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.scrubbing == seconds else { return }
+                guard let self, self.seekGeneration == generation else { return }
                 let landed = self.player?.currentTime().seconds ?? seconds
                 self.position = landed.isFinite ? max(0, landed) : seconds
                 self.scrubbing = nil
+                self.seekLanded += 1
             }
         }
     }
@@ -3730,6 +3781,9 @@ private final class AVKitParts: @unchecked Sendable {
         guard let player else { return }
         if item !== player.currentItem {
             item = player.currentItem
+            // The queue moved on mid-drag or mid-seek: the old item's target is not this one's place.
+            seekGeneration += 1
+            scrubbing = nil; held = false; preview = nil; nextPreview = nil; scrubPrecision = 0
             buffered = 0
             dropReader()
             dropPreviewAsset()
