@@ -217,30 +217,30 @@ struct SourcesLibraryView: View {
         .tabTitle(L10n.text("Sources"))
     }
 
-        /// Selects the chip for a section another page sent the viewer to (Music Settings' Music Sources
-        /// row sends `music`), so the page opens on that section instead of the generic All page.
-        private func applySourcesAnchor(_ anchor: String) {
-            // Select the section's chip instead of scrolling to it (#6601): a scrollTo for a section
-            // that has not laid out yet is dropped and the page opens at the top, while the chip
-            // shows only that section and there is nothing to scroll.
-            if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
-                filterKey = kind.rawValue
-                    #if !os(tvOS)
-                    sourceQuery = ""
-                    #endif
-                    return
-                }
-                filterKey = LibraryFilter.all.rawValue
-                #if !os(tvOS)
-                sourceQuery = ""
-                #endif
+    /// Selects the chip for a section another page sent the viewer to (Music Settings' Music Sources
+    /// row sends `music`), so the page opens on that section instead of the generic All page.
+    private func applySourcesAnchor(_ anchor: String) {
+        // Select the section's chip instead of scrolling to it (#6601): a scrollTo for a section
+        // that has not laid out yet is dropped and the page opens at the top, while the chip
+        // shows only that section and there is nothing to scroll.
+        if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
+            filterKey = kind.rawValue
+            #if !os(tvOS)
+            sourceQuery = ""
+            #endif
+            return
         }
-    
+        filterKey = LibraryFilter.all.rawValue
+        #if !os(tvOS)
+        sourceQuery = ""
+        #endif
+    }
+
     /// The library's sections, under the chips that pick them.
     @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
-    if filters.count > 2 { filterChips }
-    if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
-    if shows(.drives) { driveSection }
+        if filters.count > 2 { filterChips }
+        if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
+        if shows(.drives) { driveSection }
         #if !os(tvOS)
         if shows(.drives) { localSection }
         #endif
