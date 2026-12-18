@@ -1230,7 +1230,7 @@ struct MusicSettingsView: View {
 
     /// Closes Music Settings and opens Sources at its Music section, where LX Music sources, extensions and servers are
     /// added and managed. The anchor is set before the section changes (#7560), so a Sources page that is
- /// already alive in the background selects its Music chip before it is shown again.
+     /// already alive in the background selects its Music chip before it is shown again.
     private func openSources() {
         dismiss()
         Task { @MainActor [store] in
