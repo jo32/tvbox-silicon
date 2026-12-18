@@ -262,6 +262,8 @@ struct DiscoverDetailView: View {
             if let trailer = details?.trailer { DiscoverTVTrailerScreen(trailer: trailer) }
         }
         .fullScreenCover(isPresented: $tvOverviewShown) { tvOverviewScreen }
+        // Full screen, as the TV's other covers: a sheet on a pushed page hangs tvOS 27.
+        .fullScreenCover(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
         #elseif os(iOS)
         // The movie player, full screen: SwiftUI's VideoPlayer in a sheet had no full screen, Fill or speed (#300).
         .fullScreenCover(isPresented: $trailerShown) {
@@ -378,6 +380,14 @@ struct DiscoverDetailView: View {
                             .glassSurface(.regular, in: Circle())
                     }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
                         .accessibilityIdentifier("discover.detail.playTrailer")
+                }
+                // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
+                if AccountStore.shared.signedIn {
+                    Button { recommendShown = true } label: {
+                        Image(systemName: "quote.bubble").font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                            .glassSurface(.regular, in: Circle())
+                    }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
+                        .accessibilityIdentifier("discover.detail.recommendButton")
                 }
                 if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
                 else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
@@ -1614,7 +1624,7 @@ extension DiscoverDetailView {
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
                     .accessibilityIdentifier("discover.findSources")
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }
                         }
@@ -1627,6 +1637,9 @@ extension DiscoverDetailView {
                             let favorited = store.followedTitles.contains(item.id)
                             tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
                                          "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followItem, in: store) }
+                        }
+                        if AccountStore.shared.signedIn {
+                            tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }
                         }
                         if airing != nil {
                             tvIconButton("calendar", "Air Calendar", "discover.detail.airCalendar") { airCalendarShown = true }
@@ -1651,9 +1664,9 @@ extension DiscoverDetailView {
         .frame(maxWidth: .infinity, minHeight: 950, alignment: .bottomLeading)
     }
 
-    /// One of the round buttons under Search Sources. Up to five share the column's 368 pt (Trailer, Overview,
-    /// Follow Show or Favorite, Air Calendar, Search Catalog), so they keep little padding: with the usual 18 pt each
-    /// one needs about 76 pt and five overflow the column, wider than Search Sources above them.
+    /// One of the round buttons under Search Sources. Up to six share the column's 368 pt (Trailer, Overview,
+    /// Follow Show or Favorite, Recommend, Air Calendar, Search Catalog), so they keep little padding: with the usual
+    /// 18 pt each one needs about 76 pt and five overflow the column, wider than Search Sources above them.
     private func tvIconButton(_ symbol: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(maxWidth: .infinity) }
             .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: 6))

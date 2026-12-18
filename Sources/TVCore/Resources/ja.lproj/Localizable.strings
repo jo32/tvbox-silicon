@@ -4413,3 +4413,6 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」はドライブの元のフォルダにありません。移動、名前の変更、または削除された可能性があります。";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "「%@」はドライブの元のフォルダにありません。移動、名前の変更、または削除された可能性があります。前回は %@ まで見ていました。";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "画像のプレビュー";

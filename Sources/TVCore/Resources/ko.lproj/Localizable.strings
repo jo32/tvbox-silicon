@@ -4413,3 +4413,6 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "'%@' 파일이 드라이브의 원래 폴더에 없습니다. 이동되었거나 이름이 바뀌었거나 삭제되었을 수 있습니다.";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "'%@' 파일이 드라이브의 원래 폴더에 없습니다. 이동되었거나 이름이 바뀌었거나 삭제되었을 수 있습니다. 마지막으로 %@까지 보았습니다.";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "이미지 미리보기";

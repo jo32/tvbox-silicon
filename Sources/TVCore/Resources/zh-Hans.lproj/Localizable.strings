@@ -4413,3 +4413,6 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」已不在网盘的原文件夹中，可能已被移动、重命名或删除。";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "「%@」已不在网盘的原文件夹中，可能已被移动、重命名或删除。上次看到 %@。";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "图片预览";
