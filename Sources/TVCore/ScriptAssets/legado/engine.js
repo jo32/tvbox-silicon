@@ -1667,6 +1667,9 @@ function analyzeBookList(response, ruleData, request, isSearch) {
         list.push(book);
     }
     if (reverse) list.reverse();
+    // An error page with no books is a failure, not an empty shelf: returning [] showed No Books for a
+    // source whose explore/search address now answers 404 (#6689). A 200 with nothing stays empty.
+    if (!list.length && response.code() >= 400) fail(`The source answered HTTP ${response.code()}.`);
     return list;
 }
 function infoItem(an, request, body, baseUrl, ruleData, isRedirect) {
