@@ -1271,6 +1271,10 @@ struct NovelReaderView: View {
                 await next.open(target, position: position)
                 if let failure = next.failure { throw TVError.unsupported(failure) }
                 store.switchSource(of: old, to: filled, chapters: list)
+                // Read Aloud is bound to the old source's model: left running it would keep reading that copy
+                // while the page shows the new one, with no control in the reader to stop it. A failed switch
+                // above keeps it reading, as the reader stays where it was.
+                if readAloud.isReading(model) || readAloud.waitsForModel { readAloud.stop() }
                 model = next
                 next.save(force: true)
             } catch is CancellationError {
