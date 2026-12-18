@@ -272,6 +272,8 @@ import TVCore
         var fileName: String
         var book: NovelBook?
         var error: String?
+        /// Imported, but not whole: what was left out, for the import alert.
+        var warning: String?
     }
 
     /// Imports local book files one by one: a bad file never stops the rest. Already-imported files refresh their
@@ -293,7 +295,9 @@ import TVCore
                 let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
                 if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
                 else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
-                results.append(LocalImportResult(fileName: name, book: book, error: nil))
+                let warning = parsed.skippedChapters.isEmpty ? nil
+                    : L10n.text("%lld chapter(s) couldn't be read and were skipped.", parsed.skippedChapters.count)
+                results.append(LocalImportResult(fileName: name, book: book, error: nil, warning: warning))
             } catch let failure as NovelLocalBook.Failure {
                 results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription))
             } catch {

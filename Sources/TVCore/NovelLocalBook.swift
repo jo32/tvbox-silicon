@@ -77,10 +77,16 @@ public enum NovelLocalBook {
         /// OPF metadata: language and identifier, kept as the book's variables `epub.language` and `epub.identifier`.
         public var language: String
         public var identifier: String
+        /// Spine entries that couldn't be read (missing from the archive, over the inflated limit, or
+        /// failing to extract), so the import can say chapters were skipped instead of dropping them
+        /// silently. Pages with no text (covers, title pages) are not counted here.
+        public var skippedChapters: [String]
         public init(format: Format, title: String, author: String, chapters: [Chapter],
-                    images: [ImageResource] = [], language: String = "", identifier: String = "") {
+                    images: [ImageResource] = [], language: String = "", identifier: String = "",
+                    skippedChapters: [String] = []) {
             self.format = format; self.title = title; self.author = author; self.chapters = chapters
             self.images = images; self.language = language; self.identifier = identifier
+            self.skippedChapters = skippedChapters
         }
     }
 
@@ -339,10 +345,11 @@ public enum NovelLocalBook {
             return "\(digest).\(suffix)"
         }
 
+        var skipped: [String] = []
         for path in ordered {
+            guard let html = text(path) else { skipped.append(path); continue }
             // Each chapter's markup and the strings stripped from it are let go before the next one is read.
             let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource])? in
-                guard let html = text(path) else { return nil }
                 let chapterBase = (path as NSString).deletingLastPathComponent
                 let found = imageReferences(in: html)
                 var chapterImages: [ImageResource] = []
@@ -385,7 +392,8 @@ public enum NovelLocalBook {
         guard !chapters.isEmpty else { throw Failure.noText }
         if title.isEmpty { title = name }
         var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
-                                images: images, language: language, identifier: identifier)
+                                images: images, language: language, identifier: identifier,
+                                skippedChapters: skipped)
         if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
         return parsed
     }
