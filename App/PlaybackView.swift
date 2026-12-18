@@ -944,8 +944,11 @@ import CoreAudio
     /// Safe to call right after `qualities` is populated: `choose` detaches and reconfigures but
     /// leaves `pendingResume` alone, so the resume seek still lands when the new item is ready.
     private func applyRememberedQuality() {
-        guard quality == nil, let label = PreferredQuality.label,
-              let match = qualities.first(where: { $0.label == label }) else { return }
+        // A live room starts on its platform's first option (`quality` already set), so requiring
+        // `quality == nil` meant the remembered label never applied there: a room whose FLV line only
+        // buffers had to be switched to HLS by hand on every entry (#7325's platform-room half).
+        guard let label = PreferredQuality.label,
+              let match = qualities.first(where: { $0.label == label }), match.id != quality else { return }
         choose(quality: match.id)
     }
 
