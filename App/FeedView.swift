@@ -282,8 +282,36 @@ struct FeedView: View {
         if let feed = selectedFeed { await store.refresh(feed) } else { await store.refreshAll(in: scopedFeeds) }
     }
 
-    /// The picked feed's actions; on All Feeds, Mark All as Read and the All / Couldn't refresh /
-    /// Off filter, so failed feeds can be narrowed to in the picker and turned off or removed.
+    /// One feed's Remove item, confirmed the platform's way: a dialog off tvOS, asked again in a
+    /// menu on it (see `body`). The label is "Remove Feed" for the picked feed, and the feed's own
+    /// title inside All Feeds' Remove Feed submenu, where several feeds are listed.
+    @ViewBuilder private func removeFeedItem(_ feed: FeedSubscription, title: String) -> some View {
+        #if os(tvOS)
+        Menu {
+            Section(L10n.text("Its saved articles and read state are removed too.")) {
+                Button(role: .destructive) {
+                    if selected == feed.address { selected = nil }
+                    store.remove(feed)
+                } label: {
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                }
+                Button(L10n.text("Cancel"), role: .cancel) {}
+            }
+        } label: {
+            Label(title, menuIcon: "trash")
+        }
+        .accessibilityIdentifier("feed.remove." + feed.address.absoluteString)
+        #else
+        Button(role: .destructive) { removing = feed } label: {
+            Label(title, menuIcon: "trash")
+        }
+        .accessibilityIdentifier("feed.remove." + feed.address.absoluteString)
+        #endif
+    }
+
+    /// The picked feed's actions; on All Feeds, Mark All as Read, the All / Couldn't refresh /
+    /// Off filter, and a Remove Feed submenu naming every feed. Removing used to need picking the
+    /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
     private var moreMenu: some View {
         Menu {
             if let feed = selectedFeed {
@@ -295,31 +323,20 @@ struct FeedView: View {
                     Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
                           systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
-                #if os(tvOS)
-                // Asked again in a menu, not a dialog (see `body`).
-                Menu {
-                    Section(L10n.text("Its saved articles and read state are removed too.")) {
-                        Button(role: .destructive) {
-                            if selected == feed.address { selected = nil }
-                            store.remove(feed)
-                        } label: {
-                            Label(L10n.text("Remove Feed"), menuIcon: "trash")
-                        }
-                        Button(L10n.text("Cancel"), role: .cancel) {}
-                    }
-                } label: {
-                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
-                }
-                #else
-                Button(role: .destructive) { removing = feed } label: {
-                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
-                }
-                #endif
+                removeFeedItem(feed, title: L10n.text("Remove Feed"))
             } else {
                 Button { store.markAllRead(in: nil, among: scopedAddresses) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
                 .disabled(scopedUnread == 0)
+                Menu {
+                    ForEach(store.feeds) { feed in
+                        removeFeedItem(feed, title: feed.title)
+                    }
+                } label: {
+                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                }
+                .accessibilityIdentifier("feed.remove")
                 if hasFilters {
                     Section {
                         ForEach(FeedFilter.allCases) { kind in
