@@ -42,6 +42,29 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(HLSSanitizer.sanitize(media(["s0.ts"], target: 10, seconds: 10.4)).fixes.isEmpty)
 }
 
+@Test func aTargetDurationThatIsNotADecimalIntegerIsRewritten() {
+    // AVPlayer answers these with -12642 (playlist parse error), even though the number is large
+    // enough for the segments. FFmpeg- and ExoPlayer-based players read the same playlist, so the
+    // same source and episode play elsewhere (#7568).
+    for raw in ["10.5", "10.0", "1e1", "+10", "-10"] {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:\(raw)\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n"
+        let result = HLSSanitizer.sanitize(text)
+        #expect(result.fixes == ["target-duration"])
+        #expect(result.text.contains("#EXT-X-TARGETDURATION:10\n"))
+    }
+    // A decimal-integer keeps the playlist exactly as it was, including a leading zero.
+    for raw in ["10", "010"] {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:\(raw)\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n"
+        let result = HLSSanitizer.sanitize(text)
+        #expect(result.fixes.isEmpty)
+        #expect(result.text == text)
+    }
+    // A fraction that is also too small for the longest segment is raised, not only respelled.
+    let longer = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10.5\n#EXTINF:12.4,\ns0.ts\n#EXT-X-ENDLIST\n")
+    #expect(longer.fixes == ["target-duration"])
+    #expect(longer.text.contains("#EXT-X-TARGETDURATION:13\n"))
+}
+
 @Test func malformedDurationsDoNotTrap() {
     // Playlists come from servers nobody vetted: `Int(1e30)`, `Int(.infinity)` and `Int(.nan)` all trap, so a
     // malformed numeric tag used to crash the app instead of failing to play.
@@ -51,8 +74,11 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
         #expect(result.fixes == ["target-duration"])
         #expect(result.text.contains("#EXT-X-TARGETDURATION:10\n"))
     }
-    // A target duration beyond Int's range clamps to a day instead of trapping on conversion.
-    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n").fixes.isEmpty)
+    // A target duration beyond Int's range clamps to a day instead of trapping on conversion, and is
+    // written as a decimal-integer: `1e30` is a parse error in AVPlayer (-12642) even though the number is large enough.
+    let exponent = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n")
+    #expect(exponent.fixes == ["target-duration"])
+    #expect(exponent.text.contains("#EXT-X-TARGETDURATION:86400\n"))
     for seconds in ["1e400", "inf", "nan"] {
         let text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:\(seconds),\ns0.ts\n#EXT-X-ENDLIST\n"
         #expect(HLSSanitizer.sanitize(text).fixes.isEmpty)

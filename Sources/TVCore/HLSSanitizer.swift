@@ -2,7 +2,8 @@ import Foundation
 
 /// HLS playlists that players built on FFmpeg or ExoPlayer open and AVPlayer refuses, made acceptable. Each case was
 /// tried against AVPlayer: text before `#EXTM3U` (a PHP notice) or no `#EXTM3U` at all fails with -1002 "unsupported
-/// URL"; a missing or too small `#EXT-X-TARGETDURATION`, or a variant without `BANDWIDTH`, with -12642; a malformed
+/// URL"; a missing or too small `#EXT-X-TARGETDURATION`, one written as a fraction or an exponent rather than a
+/// decimal-integer, or a variant without `BANDWIDTH`, with -12642; a malformed
 /// `CODECS` list with -15517; a space or Chinese character in a segment's address goes out unencoded, and the server
 /// answers 400; two renditions of one group with the same name are a parse error. Only what is wrong changes: a
 /// well-formed playlist comes back as it was (`HLSProxy` serves the result).
@@ -50,6 +51,10 @@ public enum HLSSanitizer {
 
         let master = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-STREAM-INF") }
         var longest = 0.0, target: (index: Int, value: Int)?, segments = 0
+        /// The tag's value is a decimal-integer (RFC 8216 4.3.3.1). A number that is large enough but written as a
+        /// fraction, an exponent or with a sign still fails to parse in AVPlayer (-12642), while FFmpeg- and
+        /// ExoPlayer-based players read it. Only its spelling is repaired; the number is kept.
+        var malformedTarget = false
         var renditions: [String: Set<String>] = [:]
         for index in lines.indices {
             let line = lines[index]
@@ -66,7 +71,9 @@ public enum HLSSanitizer {
             if value.hasPrefix("#EXTINF:") {
                 longest = max(longest, duration(value.dropFirst(8).prefix { $0 != "," }))
             } else if value.hasPrefix("#EXT-X-TARGETDURATION:") {
-                target = (index, Int(duration(value.dropFirst(22))))
+                let raw = value.dropFirst(22)
+                target = (index, Int(duration(raw)))
+                if !Self.isDecimalInteger(raw.trimmingCharacters(in: .whitespaces)) { malformedTarget = true }
             } else if value.hasPrefix("#EXT-X-STREAM-INF:") {
                 if let bandwidth = attribute("BANDWIDTH", in: tag) {
                     // Present but not a positive number is no bandwidth at all; replace it in place, unquoted,
@@ -96,14 +103,18 @@ public enum HLSSanitizer {
             }
             if tag != line { lines[index] = tag }
         }
-        // Every segment must fit the target duration, rounded (RFC 8216 4.3.3.1); one longer, or none given, fails.
+        // Every segment must fit the target duration, rounded (RFC 8216 4.3.3.1); one longer, none given, or a value
+        // that isn't a decimal-integer fails. A number written as a fraction or an exponent keeps its value here.
         if !master, segments > 0 {
             let needed = max(1, Int(longest.rounded()))
-            if let target, target.value < needed {
-                lines[target.index] = "#EXT-X-TARGETDURATION:\(max(1, Int(longest.rounded(.up))))"
-                fixed("target-duration")
-            } else if target == nil {
-                lines.insert("#EXT-X-TARGETDURATION:\(max(1, Int(longest.rounded(.up))))", at: 1)
+            let raised = max(1, Int(longest.rounded(.up)))
+            if let target {
+                if target.value < needed || malformedTarget {
+                    lines[target.index] = "#EXT-X-TARGETDURATION:\(max(target.value, raised))"
+                    fixed("target-duration")
+                }
+            } else {
+                lines.insert("#EXT-X-TARGETDURATION:\(raised)", at: 1)
                 fixed("target-duration")
             }
         }
@@ -147,6 +158,12 @@ public enum HLSSanitizer {
     private static func duration(_ text: Substring) -> Double {
         guard let value = Double(text.trimmingCharacters(in: .whitespaces)), value.isFinite else { return 0 }
         return min(max(value, 0), 86_400)
+    }
+
+    /// RFC 8216's decimal-integer: digits only. AVPlayer refuses `10.5`, `1e1` and `+10` in
+    /// `#EXT-X-TARGETDURATION` with -12642 even when the number is large enough for the segments.
+    private static func isDecimalInteger(_ text: String) -> Bool {
+        !text.isEmpty && text.utf8.allSatisfy { (48...57).contains(Int($0)) }
     }
 
     /// A guess at a variant's bandwidth from its resolution: AVPlayer only needs one, to order the variants.
