@@ -64,8 +64,11 @@ def main():
     if args.output and len(args.files) > 1:
         parser.error('--output works with one file')
     for file in args.files:
-        with open(file, encoding='utf-8') as handle:
-            text = handle.read()
+        try:
+            with open(file, encoding='utf-8') as handle:
+                text = handle.read()
+        except UnicodeDecodeError:
+            sys.exit(f'{file}: not UTF-8; convert the source to UTF-8 before encrypting')
         if HEADER.match(text):
             sys.exit(f'{file} is already a private script')
         language = language_of(file)
