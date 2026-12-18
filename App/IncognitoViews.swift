@@ -67,6 +67,29 @@ private struct IncognitoMenu: View {
 }
 #endif
 
+/// The reminder inside a reader, whose own controls replace the section page's toolbar: without it,
+/// progress quietly not being kept reads as a bug (#7645). Callers show it only while incognito is on
+/// and style it to their bar.
+struct IncognitoReaderBadge: View {
+    var body: some View {
+        #if os(tvOS)
+        Image(systemName: "eye.slash.fill")
+            .font(.system(size: 22, weight: .semibold))
+            .accessibilityLabel(L10n.text("Incognito Is On"))
+        #else
+        Menu {
+            Text(Incognito.summary)
+            Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
+        } label: {
+            Image(systemName: "eye.slash")
+        }
+        .menuStyle(.button)
+        .accessibilityLabel(L10n.text("Incognito Is On"))
+        .accessibilityIdentifier("incognito.reader")
+        #endif
+    }
+}
+
 #if os(tvOS)
 /// Incognito in the More list on tvOS 17 and 18: a row that turns it on or off, as the sidebar item does on tvOS 26.
 struct IncognitoTVRow: View {

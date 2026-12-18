@@ -1480,6 +1480,10 @@ struct NovelReaderView: View {
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
+                if Incognito.shared.isOn {
+                    IncognitoReaderBadge()
+                        .buttonStyle(NovelRoundButtonStyle(size: 40))
+                }
                 VStack(spacing: 2) {
                     Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)

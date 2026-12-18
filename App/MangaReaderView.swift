@@ -1409,6 +1409,13 @@ private struct MangaReaderChrome: View {
             .glassSurface(MangaReaderChrome.glass, in: Capsule())
             .layoutPriority(-1)
             Spacer(minLength: 0)
+            if Incognito.shared.isOn {
+                IncognitoReaderBadge()
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .glassSurface(MangaReaderChrome.glass, in: Circle())
+            }
             #if !os(tvOS)
             MangaReaderSpeedControl()
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
