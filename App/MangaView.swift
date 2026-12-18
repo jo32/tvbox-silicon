@@ -680,6 +680,7 @@ struct MangaLibraryView: View {
     enum Kind { case favorites, history, bookmarks }
     let kind: Kind
     @State private var store = MangaStore.shared
+    @State private var confirmingClear = false
     var body: some View {
         ScrollView {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
@@ -708,8 +709,11 @@ struct MangaLibraryView: View {
         #if !os(tvOS)
         .toolbar {
             if kind == .history, !store.history.isEmpty {
-                Button(L10n.text("Clear"), role: .destructive) { store.clearHistory() }
+                Button(L10n.text("Clear"), role: .destructive) { confirmingClear = true }
             }
+        }
+        .confirmationDialog(L10n.text("Clear Continue Reading?"), isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button(L10n.text("Clear Continue Reading"), role: .destructive) { store.clearHistory() }
         }
         #endif
     }

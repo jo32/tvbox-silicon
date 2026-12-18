@@ -173,8 +173,9 @@ import TVCore
         history = []
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
-        readChapters = MangaLibrary.ReadChapters()
-        shelfStore.save(read: readChapters)
+        // Clearing Continue Reading is not un-reading the favorites: their chapter marks stay, as they do when
+        // a comic falls out of the history by age. Only marks of comics no longer in either list go.
+        if readChapters.keep(only: Set(favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     // MARK: iCloud sync (#2983)
