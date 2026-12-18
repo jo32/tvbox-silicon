@@ -1829,6 +1829,9 @@
 "Bottom Comments" = "Bottom Comments";
 "Danmaku Settings…" = "Danmaku Settings…";
 "Preferred Source Platform" = "Preferred Source Platform";
+"Title Matching" = "Title Matching";
+"Smart Matching" = "Smart Matching";
+"Precise Matching" = "Precise Matching";
 "Use Official URL" = "Use Official URL";
 "Danmaku service settings saved." = "Danmaku service settings saved.";
 "Enter a Dandanplay-compatible server root or an API prefix ending in /api/v2. A token in the path is supported. The URL is saved only on this device." = "Enter a Dandanplay-compatible server root or an API prefix ending in /api/v2. A token in the path is supported. The URL is saved only on this device.";

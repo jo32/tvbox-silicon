@@ -1826,6 +1826,9 @@
 "Bottom Comments" = "底部彈幕";
 "Danmaku Settings…" = "彈幕設定…";
 "Preferred Source Platform" = "彈幕來源平台";
+"Title Matching" = "彈幕匹配方式";
+"Smart Matching" = "智能匹配";
+"Precise Matching" = "精準匹配";
 "Use Official URL" = "使用官方網址";
 "Danmaku service settings saved." = "彈幕服務設定已儲存。";
 "Enter a Dandanplay-compatible server root or an API prefix ending in /api/v2. A token in the path is supported. The URL is saved only on this device." = "填寫相容彈彈play的服務根網址，也可填寫以 /api/v2 結尾的介面網址；支援路徑中的權杖。網址僅儲存在本機。";
