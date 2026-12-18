@@ -48,6 +48,21 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     private var written: [String: PlaybackHistoryEntry]?
     /// The highest `seq` given, which orders rows saved at the same time. Only on `queue`.
     private var sequence = 0
+    /// The largest old JSON file copied in (or read as the fallback): 200 entries with long names, headers and
+    /// watched-episode lists pass the old 2 MiB, and a file over this is left as it is and said so (#7734).
+    static let largestImport = 16 * 1024 * 1024
+    /// Why the old JSON file couldn't be copied in, when it couldn't; the copy is not noted as done, so the
+    /// next launch tries again. Set on `queue` in `load`, read after it returns.
+    private(set) var importError: String?
+    private enum ImportFailure: Error {
+        case tooLarge(Int), unreadable(String)
+        var message: String {
+            switch self {
+            case .tooLarge(let bytes): "the file is \(bytes) bytes, over the \(PlaybackHistoryPersistence.largestImport)-byte import limit"
+            case .unreadable(let reason): reason
+            }
+        }
+    }
     private init(file: URL, database: Database?) { self.file = file; self.database = database }
 
     /// An instance opened during an asynchronous save must see the newest in-process state.
@@ -60,14 +75,27 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
         queue.sync {
             guard let database else { return nil }
             do {
-                let rows = try database.write { db in
-                    try UserDatabase.importOnce("history", db) { try Self.importFile(file, db) }
-                    return try Self.rows(db)
+                do {
+                    try database.write { db in
+                        try UserDatabase.importOnce("history", db) { try Self.importFile(file, db) }
+                    }
+                    importError = nil
+                } catch let failure as ImportFailure {
+                    // The old file stays as it is and the copy isn't noted as done (#7734); what is already
+                    // in the database still opens, and new saves go there, never over the old file.
+                    importError = failure.message
+                    Diagnostics.shared.record(.error, "history", "old history file not imported: \(failure.message)")
                 }
+                let rows = try database.read { db in try Self.rows(db) }
                 written = Dictionary(rows.map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
                 sequence = rows.map(\.seq).max() ?? 0
                 return rows.map(\.entry)
             } catch {
+                if importError != nil {
+                    // Saving to the JSON file would write over the one that couldn't be imported.
+                    Diagnostics.shared.record(.error, "history", "database read failed after the old file wasn't imported: \(error)")
+                    return []
+                }
                 // The JSON file again, for reading and saving: its copy is older, but nothing is lost from now on.
                 Diagnostics.shared.record(.error, "history", "database read failed, saving to the file: \(error)")
                 self.database = nil
@@ -77,9 +105,19 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     }
 
     /// The JSON file's entries as the history opened them (newest first, once each, no more than the limit).
+    /// No file is nothing to copy; a file that is there but too large or unreadable throws, so the copy is
+    /// neither half kept nor noted as done and the file is left as it is (#7734).
     private static func importFile(_ file: URL, _ db: Database.Connection) throws {
-        guard let data = try? Data(contentsOf: file), data.count <= 2 * 1024 * 1024,
-              let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) else { return }
+        let data: Data
+        do { data = try Data(contentsOf: file) } catch {
+            if (error as NSError).code == NSFileReadNoSuchFileError { return }
+            throw ImportFailure.unreadable(error.localizedDescription)
+        }
+        guard data.count <= largestImport else { throw ImportFailure.tooLarge(data.count) }
+        let decoded: [PlaybackHistoryEntry]
+        do { decoded = try JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) } catch {
+            throw ImportFailure.unreadable(error.localizedDescription)
+        }
         let entries = PlaybackHistory.normalized(decoded)
         let encoder = JSONEncoder()
         for (index, entry) in entries.enumerated() {

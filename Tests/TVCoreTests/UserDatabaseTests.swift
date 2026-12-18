@@ -63,6 +63,46 @@ private func rows(_ url: URL) throws -> [(entry: PlaybackHistoryEntry, seq: Int)
     #expect(try rows(folder.database).map(\.entry.context.videoID) == ["new", "v4", "v3", "v2", "v1", "v0"])
 }
 
+/// An old entry whose name alone makes the JSON file `bytes` long, as a long title or header can.
+private func longEntry(bytes: Int) -> PlaybackHistoryEntry {
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source",
+                                         sourceName: "Movies", videoID: "long",
+                                         videoName: String(repeating: "x", count: bytes),
+                                         episodeID: "1", episodeName: "Episode 1", episodeFlag: "line")
+    return PlaybackHistoryEntry(context: context, position: 60, duration: 1200, updatedAt: Date(timeIntervalSince1970: 100))
+}
+
+@Test @MainActor func anOldHistoryFileOverTheOldLimitIsStillCopiedIn() throws {
+    // #7734: over the old 2 MiB the copy was silently skipped and noted as done, so the history vanished.
+    let folder = Folder()
+    let data = try JSONEncoder().encode([longEntry(bytes: 3 * 1024 * 1024)])
+    #expect(data.count > 2 * 1024 * 1024)
+    try data.write(to: folder.json)
+    let history = PlaybackHistory(file: folder.json, database: folder.database, cache: MediaCache(root: folder.url.appending(path: "cache")))
+    #expect(history.entries.map(\.context.videoID) == ["long"])
+    #expect(history.importError == nil)
+    #expect(try rows(folder.database).map(\.entry) == history.entries)
+    #expect(try Data(contentsOf: folder.json) == data)
+}
+
+@Test @MainActor func anOldHistoryFileTooLargeToCopyInIsLeftAsItWasAndSaidSo() async throws {
+    let folder = Folder()
+    let data = try JSONEncoder().encode([longEntry(bytes: PlaybackHistoryPersistence.largestImport + 1)])
+    try data.write(to: folder.json)
+    let history = PlaybackHistory(file: folder.json, database: folder.database, cache: MediaCache(root: folder.url.appending(path: "cache")))
+    #expect(history.entries.isEmpty)
+    #expect(history.importError != nil)
+    // Not noted as copied: the next launch tries again, and the file is untouched meanwhile.
+    let database = try #require(UserDatabase.open(folder.database))
+    #expect(try database.read { try $0.scalar("SELECT 1 FROM imported WHERE store = 'history'") } == nil)
+    #expect(try Data(contentsOf: folder.json) == data)
+    // New history still saves, into the database, never over the old file.
+    history.record(context("new"), position: 30, duration: 600, now: Date(timeIntervalSince1970: 500))
+    #expect(await history.flushPersistence())
+    #expect(try rows(folder.database).map(\.entry.context.videoID) == ["new"])
+    #expect(try Data(contentsOf: folder.json) == data)
+}
+
 @Test @MainActor func aPlayingVideoRewritesOnlyItsOwnRowAndTheListKeepsItsLimitAndOrder() async throws {
     let folder = Folder()
     let history = PlaybackHistory(file: folder.json, database: folder.database, cache: MediaCache(root: folder.url.appending(path: "cache")))

@@ -227,6 +227,8 @@ extension PlaybackHistoryEntry {
     public nonisolated static let limit = 200
     public private(set) var entries: [PlaybackHistoryEntry] = []
     public private(set) var persistenceError: String?
+    /// Why the old JSON file couldn't be copied into the database, when it couldn't; it was left as it was (#7734).
+    public private(set) var importError: String?
     private let file: URL
     @ObservationIgnored private let persistence: PlaybackHistoryPersistence
     @ObservationIgnored private var persistenceRevision: UInt64 = 0
@@ -254,10 +256,11 @@ extension PlaybackHistoryEntry {
             entries = latest; entriesRevision = persistence.latestRevision
         } else if let saved = persistence.load() {
             entries = Self.normalized(saved)
-        } else if let data = try? Data(contentsOf: self.file), data.count <= 2 * 1024 * 1024,
+        } else if let data = try? Data(contentsOf: self.file), data.count <= PlaybackHistoryPersistence.largestImport,
            let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) {
             entries = Self.normalized(decoded)
         }
+        importError = persistence.importError
         prioritizeCaches()
     }
 

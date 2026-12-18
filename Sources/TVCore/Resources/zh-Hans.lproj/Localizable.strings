@@ -641,6 +641,7 @@
 "Finished · Watch again" = "已看完 · 重新播放";
 "Continue from %@" = "从 %@ 继续播放";
 "Unable to save playback history: %@" = "播放历史保存失败：%@";
+"Your earlier playback history couldn't be imported, so it was left as it was: %@" = "以前的播放历史没能导入，已原样保留：%@";
 "This history source is no longer in the current subscription. Restore that subscription to continue." = "当前订阅中已没有此记录的视频源，请恢复原订阅后继续观看。";
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "当前订阅中已没有此收藏的视频源，请恢复原订阅后再打开。";
 "The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "此源已没有记录中的剧集「%@」（上次看到 %@），请重新选择集数。";

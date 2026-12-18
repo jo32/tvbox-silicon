@@ -68,6 +68,9 @@ struct PlaybackHistoryView: View {
                 if let error = history.persistenceError {
                     StatusNotice(text: L10n.text("Unable to save playback history: %@", error))
                 }
+                if let error = history.importError {
+                    StatusNotice(text: L10n.text("Your earlier playback history couldn't be imported, so it was left as it was: %@", error))
+                }
                 if showsKindFilter { kindFilter }
                 header
                 LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
