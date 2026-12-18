@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.56",
+          "buildVersion": "95",
+          "date": "2026-12-19",
+          "localizedDescription": "• 影片推荐语和全新推荐页\n• “现在观看”显示 TMDB 横幅\n• 更省内存，更少闪退\n• 点播源页面不再卡死\n• mpv 和 AetherEngine 也能播 HLS 和 MP4\n• 每个用户有自己的漫画\n• 网盘\n• 刷新 B 站推荐\n• 播放修复\n• 音乐：前往歌手和专辑\n• 其他修复\n\n• Notes on a Title and a New Recommend Page\n• Watch Now Shows TMDB Art\n• Less Memory, Fewer Quits\n• Sources Page No Longer Freezes\n• mpv and AetherEngine Play HLS and MP4\n• Comics for Each Profile\n• Cloud Drives\n• Refresh Bilibili Recommendations\n• Playback Fixes\n• Music: Go to Artist and Album\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.56/Yingxia-1.8.56-ios.ipa",
+          "size": 250201118,
+          "sha256": "f459d8e5569e732cd3229f69573d9c556f4ce6c0214cb86bea66d11f20e6ba7e",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.55",
           "buildVersion": "94",
           "date": "2026-12-18",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.52/Yingxia-1.8.52-ios.ipa",
           "size": 237041429,
           "sha256": "111bb591985ac0ea4e4ff4e1f8d6cca5e921f361bf47a3898b2dce51f03f6f9e",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.51",
-          "buildVersion": "90",
-          "date": "2026-12-14",
-          "localizedDescription": "• mpv 播放内核\n• 音乐源移到点播源页面\n• 为插件源设置 Cookie\n• 搜索与 RSS\n• 小说与漫画\n• 静音网站的人机验证\n• 设置与备份\n• 其他修复\n\n• mpv Player Engine\n• Music Sources on the Sources Page\n• Cookies for Sources\n• Search and RSS\n• Novels and Comics\n• Mute a Site's Human Checks\n• Settings and Backups\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.51/Yingxia-1.8.51-ios.ipa",
-          "size": 236105004,
-          "sha256": "dc99d799bfff40baef2a71e1c6ed016c17e413188d3f0d373403d45d5f423834",
           "minOSVersion": "17.0"
         }
       ],
