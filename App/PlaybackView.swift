@@ -2533,8 +2533,14 @@ import CoreAudio
             self.qualities = liveQualities.isEmpty ? DashStreams.qualities(for: address) : liveQualities
             self.quality = liveQuality
             applyRememberedQuality()
-            if DanmakuSource.has(channel.url), let comments = await DanmakuSource.comments(for: channel.url),
-               self.generation == activeGeneration { self.sourceDanmaku = comments }
+            if DanmakuSource.has(channel.url) {
+                let comments = await DanmakuSource.comments(for: channel.url) ?? []
+                if self.generation == activeGeneration {
+                    self.sourceDanmaku = comments
+                    // None in the source's feed: automatic matching takes over (#7760).
+                    if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
+                }
+            }
             #if DEBUG
             if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
             #endif
@@ -4618,8 +4624,10 @@ extension PlaybackSession {
         #endif
         if DanmakuSource.has(channel.url) {
             Task { [weak self] in
-                guard let comments = await DanmakuSource.comments(for: channel.url), let self, self.generation == activeGeneration else { return }
+                let comments = await DanmakuSource.comments(for: channel.url) ?? []
+                guard let self, self.generation == activeGeneration else { return }
                 self.sourceDanmaku = comments
+                if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
             }
         }
         if upcomingSkippedIntro { showIntroSkipped(from: 0) }
