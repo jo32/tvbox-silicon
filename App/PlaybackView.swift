@@ -2103,6 +2103,7 @@ import CoreAudio
         secondarySubtitles.videoTitle = title
         subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
+        externalSubtitles.engineNativeShowing = { [weak self] in self?.mpv.map { $0.selectedSubtitle != nil } }
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
         // Generate Subtitles listens ahead of wherever playback is, in whichever engine plays (#6337).
         externalSubtitles.generated.position = { [weak self] in self?.currentSeconds }
