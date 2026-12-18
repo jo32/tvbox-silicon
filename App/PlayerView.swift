@@ -3234,7 +3234,7 @@ private struct DesktopPlaybackView: View {
                 }
                 // In with a fade; out through the dots as the video comes in (DotLeave).
                 .animation(waitContent == nil ? nil : .easeInOut(duration: 0.7), value: waitContent == nil)
-                if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision).ignoresSafeArea() }
+                if showsDanmaku && !session.danmaku.isEmpty { DanmakuOverlay(player: session.player, comments: session.danmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision, engine: session.mpv).ignoresSafeArea() }
                 SubtitleOverlay(cues: session.subtitles, fills: fillsFrame, aspectRatio: picture.aspect.ratio).ignoresSafeArea()
                 if pip.active { pipPlaceholder }
                 // Over the logo and the seek bar while they show.

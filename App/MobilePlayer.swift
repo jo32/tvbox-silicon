@@ -1931,7 +1931,7 @@ private struct PlayerDanmakuLayer: View {
     var body: some View {
         let comments = session.danmaku
         if !comments.isEmpty {
-            DanmakuOverlay(player: session.player, comments: comments, opacity: session.danmakuOpacity, revision: session.danmakuRevision)
+            DanmakuOverlay(player: session.player, comments: comments, opacity: session.danmakuOpacity, revision: session.danmakuRevision, engine: session.mpv)
         }
     }
 }
