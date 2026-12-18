@@ -152,6 +152,7 @@ struct CacheSettingsView: View {
             // The comic reader's cached pages too (#4985); chapters cached to read offline live elsewhere and stay.
             await Task.detached {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
+                BufferAhead.removeLeftovers()
                 MangaImages.clearCache()
             }.value
             MusicSongCache.shared.clear()
