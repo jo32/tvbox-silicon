@@ -594,14 +594,14 @@ private struct NovelWebSignIn: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(saving) }
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { Task { await keep(closing: true) } }.disabled(saving) }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(L10n.text("Done")) { Task { await keep() } }.disabled(webView == nil || saving)
                     }
                 }
         }
         .task { await open() }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(true)
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 720, minHeight: 600, idealHeight: 760)
         #endif
@@ -610,16 +610,30 @@ private struct NovelWebSignIn: View {
     private func appliesToLoginHost(_ cookie: HTTPCookie) -> Bool {
         guard let host = page.host()?.lowercased() else { return false }
         let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return host == domain || host.hasSuffix("." + domain)
+        if host == domain || host.hasSuffix("." + domain) || domain.hasSuffix("." + host) { return true }
+        // The login often lands on a sibling subdomain (www. signs in, api. sets the session cookie):
+        // keep cookies whose parent domain is the login host's parent, so the session is not filtered out.
+        func parent(_ name: String) -> String? {
+            let labels = name.split(separator: ".")
+            guard labels.count > 2 else { return nil }
+            return labels.dropFirst().joined(separator: ".")
+        }
+        guard let hostParent = parent(host), let domainParent = parent(domain) else { return false }
+        return hostParent == domainParent
     }
 
-    private func keep() async {
-        guard let webView, !saving else { return }
+    /// Keeps the web sign-in's cookies for the source. `closing` is Cancel: the cookies are still kept
+    /// (the site may already be signed in), then the sheet closes either way instead of discarding them.
+    private func keep(closing: Bool = false) async {
+        guard let webView, !saving else { if closing { dismiss() }; return }
         saving = true
         defer { saving = false }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies().filter(appliesToLoginHost)
         let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        guard !header.isEmpty else { failure = L10n.text("Not signed in yet."); return }
+        guard !header.isEmpty else {
+            if closing { dismiss() } else { failure = L10n.text("Not signed in yet.") }
+            return
+        }
         do {
             let records = cookies.filter(\.isSessionOnly).compactMap { cookie -> [String: Any]? in
                 guard let properties = cookie.properties else { return nil }
@@ -633,8 +647,10 @@ private struct NovelWebSignIn: View {
             let outcome = try await NovelRuntime.shared.keepSignInCookies(source, page: page.absoluteString, cookies: header)
             Self.sessionCookies.set(records.isEmpty ? [:] : ["cookies": data.base64EncodedString()], for: source.key)
             signedIn(outcome)
-            if outcome.browser == nil { dismiss() }
-        } catch { failure = error.novelMessage }
+            if closing || outcome.browser == nil { dismiss() }
+        } catch {
+            if closing { dismiss() } else { failure = error.novelMessage }
+        }
     }
 }
 
