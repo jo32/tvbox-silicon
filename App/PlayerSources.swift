@@ -143,7 +143,8 @@ struct PlayerSourcesSheet: View {
         SourceMatchesSheet(sources: sources, error: store.sourceSwitchError, switching: store.switchingSource) { match in
             guard let playing = store.playing, store.switchingSource == nil else { return }
             picked = true
-            let seconds = PlaybackSession.current?.player.currentTime().seconds
+            // The engine-aware position: an mpv/AetherEngine file's AVPlayer stays empty at zero.
+            let seconds = PlaybackSession.current?.currentSeconds
             store.switchSource(to: match, from: playing, position: seconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
         } searchAll: {
             let name = channel.historyContext?.videoName ?? channel.name
