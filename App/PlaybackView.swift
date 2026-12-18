@@ -713,6 +713,8 @@ import CoreAudio
     @ObservationIgnored private var wasOnAirPlay = false
     @ObservationIgnored private var restoreAfterAirPlay = false
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
     #elseif os(tvOS)
@@ -838,6 +840,9 @@ import CoreAudio
     func togglePlayback() {
         cancelSleepFade()
         if let mpv {
+            // Resuming an engine re-activates the audio session as AVPlayer's path does (#7396):
+            // after a pause or a stall the session can be inactive, and AirPods then play silence.
+            if mpv.paused { reactivateAudioSession() }
             mpv.toggle()
             paused = mpv.paused
             return
@@ -850,22 +855,28 @@ import CoreAudio
             }
             replayReopenPaused = false
             recoveryPause.clear()
-            #if !os(macOS)
-            // A muted preview may have left the session mixing (`MutedPreviewAudio`) while this player was paused.
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playback {
-                try? session.setCategory(.playback, mode: .moviePlayback)
-            }
-            try? session.setActive(true)
-            // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
-            // the system actually applied, for logs the viewer sends from Settings.
-            Diagnostics.shared.record(.info, "player",
-                "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
-            #endif
+            reactivateAudioSession()
             player.play()
         } else { player.pause() }
         // The button follows the tap at once; the player's status (observed below) confirms it a moment later.
         paused = player.rate == 0
+    }
+
+    /// The audio session as playback needs it, re-activated on every resume: a muted preview may have
+    /// left it mixing (`MutedPreviewAudio`) while this player was paused, and an interruption or a
+    /// stall can leave it inactive, which AirPods answer with silence (#7396).
+    private func reactivateAudioSession() {
+        #if !os(macOS)
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback {
+            try? session.setCategory(.playback, mode: .moviePlayback)
+        }
+        try? session.setActive(true)
+        // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
+        // the system actually applied, for logs the viewer sends from Settings.
+        Diagnostics.shared.record(.info, "player",
+            "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
+        #endif
     }
 
     func skip(_ seconds: Double) {
@@ -2024,6 +2035,29 @@ import CoreAudio
                 self.airPlayRouteChanged()
             }
         }
+        // A call pauses the player and deactivates the session; nothing resumed it afterwards, in
+        // picture-in-picture above all (#7424). Music and read-aloud already listen; video did not.
+        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            // The notification isn't Sendable: its values are read here, before the main-actor closure.
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated {
+                guard let self, self.player.currentItem != nil,
+                      let raw, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    self.wasPlayingBeforeInterruption = self.player.timeControlStatus != .paused
+                case .ended:
+                    if self.wasPlayingBeforeInterruption, options.contains(.shouldResume),
+                       self.player.timeControlStatus == .paused {
+                        try? AVAudioSession.sharedInstance().setActive(true)
+                        self.player.play()
+                    }
+                    self.wasPlayingBeforeInterruption = false
+                @unknown default: break
+                }
+            }
+        }
         externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
             let active = player.isExternalPlaybackActive
             Task { @MainActor [weak self] in
@@ -2070,6 +2104,7 @@ import CoreAudio
         secondarySubtitles.videoTitle = title
         subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
+        externalSubtitles.engineNativeShowing = { [weak self] in self?.mpv.map { $0.selectedSubtitle != nil } }
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
         // Generate Subtitles listens ahead of wherever playback is, in whichever engine plays (#6337).
         externalSubtitles.generated.position = { [weak self] in self?.currentSeconds }
@@ -4474,7 +4509,18 @@ extension PlaybackSession {
         guard sleepFadeRevision != SleepTimer.shared.revision else { return }
         sleepFadeRevision = SleepTimer.shared.revision
         player.actionAtItemEnd = .pause
-        sleepFade.start(player) { [weak self] in self?.player.pause() }
+        guard let mpv else {
+            sleepFade.start(player) { [weak self] in self?.player.pause() }
+            return
+        }
+        // mpv/AetherEngine plays instead of `player`, which stays empty: the AVPlayer fade above would
+        // pause at once and pause only the empty player, so the video played on. Fade the player's
+        // volume instead — the sound observer forwards it to the engine — and pause the engine itself.
+        sleepFade.start(volume: { [weak self] in self?.player.volume ?? 0 },
+                        isCurrent: { [weak self, weak mpv] in self?.mpv === mpv },
+                        shouldContinue: { [weak mpv] in mpv?.paused == false },
+                        setVolume: { [weak self] in self?.player.volume = $0 },
+                        pause: { [weak self] in self?.pausePlayback() })
     }
 
     private func cancelSleepFade() {
@@ -5195,7 +5241,10 @@ extension PlaybackSession {
             return true
         }
         mpv = playback
-        paused = false; buffering = true
+        // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
+        // engine it just started; a fresh start consumes nothing and plays.
+        if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
+        buffering = true
         playback.onTracks = { [weak self, weak playback] in
             guard let self, let playback, self.mpv === playback, self.generation == active else { return }
             self.restoreMPVChoices(playback)
@@ -5380,6 +5429,9 @@ extension PlaybackSession {
         guard engine != PlayerEngine.current else { return }
         PlayerEngine.current = engine
         guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
+        // Switching while paused stays paused: the reopened item (either engine) must not start
+        // playing by itself. The AVPlayer paths consume this where they would play; mpv's start does.
+        recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")

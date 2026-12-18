@@ -30,6 +30,9 @@ struct NovelChapterImage: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
+            } else if let size = NovelIllustrations.size(book, file: image.file) {
+                // Being decoded again: its room is kept, so the lines below don't jump.
+                Color.clear.aspectRatio(size, contentMode: .fit).frame(maxWidth: .infinity)
             } else if !image.alt.isEmpty {
                 Text(image.alt).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
@@ -131,6 +134,8 @@ struct NovelPageKey: Equatable {
     private(set) var place: NovelPlace?
     @ObservationIgnored private var paged: [Int: NovelPages] = [:]
     @ObservationIgnored private var pagedKey: NovelPageKey?
+    /// Goes up when pages set without some of their pictures are set again with them.
+    private var pictureRound = 0
 
     // Scroll layout: the chapters shown one after another; reading on appends the next one.
     private(set) var lines: [NovelLine] = []
@@ -303,15 +308,34 @@ struct NovelPageKey: Equatable {
 
     /// A chapter laid out for `key`, set on first use and kept while the key holds.
     func pages(_ chapter: Int, _ key: NovelPageKey) -> NovelPages? {
+        _ = pictureRound
         if key != pagedKey { paged = [:]; pagedKey = key }
         if let pages = paged[chapter] { return pages }
         guard let content = contents[chapter] else { return nil }
         // Pictures were decoded as the chapter arrived; each is fitted inside one page (#6931).
-        let text = key.style.text(content, decoded: { [book] file in NovelIllustrations.cached(book, file: file) },
-                                  fit: CGSize(width: key.width, height: key.height))
-        let pages = NovelPages(chapter: chapter, text: text, column: CGSize(width: key.width, height: key.height), columns: key.columns)
+        var pictures: [String: CGImage] = [:], gone: [String] = []
+        for image in content.images ?? [] {
+            if let picture = NovelIllustrations.cached(book, file: image.file) { pictures[image.file] = picture }
+            else if NovelIllustrations.size(book, file: image.file) != nil { gone.append(image.file) }
+        }
+        let pages = set(content, chapter: chapter, pictures: pictures, key)
         paged[chapter] = pages
+        if !gone.isEmpty {
+            // Some were let go since, e.g. in the background: their room is kept, and they are decoded again (#7439).
+            Task { [pictures] in
+                let back = await NovelIllustrations.pictures(book, files: gone)
+                guard paged[chapter] === pages else { return }
+                paged[chapter] = set(content, chapter: chapter, pictures: pictures.merging(back) { $1 }, key)
+                pictureRound += 1
+            }
+        }
         return pages
+    }
+
+    private func set(_ content: NovelContent, chapter: Int, pictures: [String: CGImage], _ key: NovelPageKey) -> NovelPages {
+        let column = CGSize(width: key.width, height: key.height)
+        let text = key.style.text(content, decoded: { pictures[$0] }, size: { [book] in NovelIllustrations.size(book, file: $0) }, fit: column)
+        return NovelPages(chapter: chapter, text: text, column: column, columns: key.columns)
     }
 
     /// The place one screen on or back; nil at the book's ends, or while the neighbouring chapter isn't fetched.
@@ -2472,7 +2496,21 @@ private struct NovelNativeColumn: UIViewRepresentable {
             cell.textTop = padding.top
             cell.textBottom = padding.bottom
             cell.setNeedsLayout()
+            restorePicture(of: line, at: indexPath, in: tableView)
             return cell
+        }
+
+        /// A picture let go since its chapter arrived, e.g. in the background, is decoded again and drawn in the room
+        /// its row kept (#7439).
+        private func restorePicture(of line: NovelLine, at path: IndexPath, in table: UITableView) {
+            let book = column.model.book
+            guard let file = line.image?.file, NovelIllustrations.cached(book, file: file) == nil,
+                  NovelIllustrations.size(book, file: file) != nil else { return }
+            Task { [weak self, weak table] in
+                guard let picture = await NovelIllustrations.pictures(book, files: [file])[file], let self, let table,
+                      rows.indices.contains(path.row), rows[path.row] == line else { return }
+                (table.cellForRow(at: path) as? Cell)?.paragraph.attributedText = text(for: line, picture: picture)
+            }
         }
 
         private func padding(for line: NovelLine) -> (top: CGFloat, bottom: CGFloat) {
@@ -2488,17 +2526,14 @@ private struct NovelNativeColumn: UIViewRepresentable {
                                   : size * (column.style.paragraphSpacing + 0.15), 0)
         }
 
-        private func text(for line: NovelLine) -> NSAttributedString {
+        private func text(for line: NovelLine, picture: CGImage? = nil) -> NSAttributedString {
             if let image = line.image {
                 let result = NSMutableAttributedString()
                 // Decoded off the main thread as the chapter arrived (`NovelIllustrations.prepare`).
-                if let cg = NovelIllustrations.cached(column.model.book, file: image.file) {
-                    let ui = UIImage(cgImage: cg)
-                    let attachment = NSTextAttachment()
-                    attachment.image = ui
-                    let room = max(1, column.width - 8)
-                    let scale = min(1, room / max(1, ui.size.width))
-                    attachment.bounds = CGRect(x: 0, y: 0, width: ui.size.width * scale, height: ui.size.height * scale)
+                let book = column.model.book
+                if let attachment = NovelTypeStyle.imageAttachment(picture ?? NovelIllustrations.cached(book, file: image.file),
+                                                                  size: NovelIllustrations.size(book, file: image.file),
+                                                                  fit: CGSize(width: max(1, column.width - 8), height: .greatestFiniteMagnitude)) {
                     result.append(NSAttributedString(attachment: attachment))
                 } else if !image.alt.isEmpty {
                     result.append(NSAttributedString(string: image.alt, attributes: [.font: bodyFont]))

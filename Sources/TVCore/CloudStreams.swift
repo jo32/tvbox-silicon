@@ -500,6 +500,9 @@ actor CloudByteStream {
 
     func contentType() async throws -> String {
         if let type { return type }
+        // A zero-byte file (an interrupted upload, a save that left a shell) has no first chunk to read:
+        // asking for one built the range 0...-1 in `download` and crashed the app instead of saying so.
+        guard source.length > 0 else { throw TVError.unsupported(L10n.text("This file is empty.")) }
         // Its first bytes say what it is: no need to wait for the rest of the chunk.
         let head = try await arrived(0, past: 4095)
         fetchIndexEarly()

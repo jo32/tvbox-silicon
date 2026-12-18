@@ -179,8 +179,13 @@ import Observation
     /// field and the history, and decides whether a repeated search is the same one. `GlobalSearch` converts the
     /// keyword it is handed, so the first page and every later page reach a source through this. Pure, so the
     /// off-main `GlobalSearch` can use it too.
+    ///
+    /// An underscore becomes a space (#7383): sources match the keyword against their catalogues as typed, and a
+    /// name copied with its underscores (`nana_`) finds nothing there, while the words it joins do.
     nonisolated static func sourceKeyword(_ keyword: String) -> String {
-        NovelScript.simplified.convert(keyword.trimmingCharacters(in: .whitespacesAndNewlines))
+        let spaced = keyword.replacingOccurrences(of: "_", with: " ")
+        let collapsed = spaced.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return NovelScript.simplified.convert(collapsed.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// Fetches the next page of a source (nil: of every matching source that has one) and appends

@@ -72,3 +72,39 @@ private func scratchDefaults() -> UserDefaults {
     #expect(!AudioSources.looksLikeMusic(name: "🎼KTV┃音乐🎼"))
     #expect(!AudioSources.looksLikeMusic(name: "🎃‍小红┃听书🎃"))
 }
+
+// The report: a podcaster among a search's results ("削傻龙", remarks "歌曲9997首") played as a song by "歌曲9997首" (#6709).
+@Test func aResultThatSaysHowManySongsItHoldsIsAList() throws {
+    #expect(MusicSpiderItems.songCount("歌曲9997首") == 9997)
+    for remarks in ["歌曲:9997首", "歌曲：10000首", "歌曲 : 28首", "9997首", "共30首", " 共 30 首 ", "声音:12集", "120期", "30首歌曲", "單曲 8 首"] { #expect(MusicSpiderItems.songCount(remarks) != nil, "\(remarks)") }
+    for remarks in ["", "周杰伦", "周杰伦 / 林俊杰 · 网易云", "第3首", "1989", "五月天 · 12首精选", "2024-12-01期待"] { #expect(MusicSpiderItems.songCount(remarks) == nil, "\(remarks)") }
+
+    let spider = MusicSpider(id: "s", name: "酷我", client: CatalogClient(site: site("s", "酷我"), origin: origin))
+    let list = try #require(MusicSpiderItems.playlist(Video(id: "artist:7", name: "削傻龙", remarks: "歌曲9997首"), spider: spider))
+    #expect(list.kind == .playlist && list.title == "削傻龙" && list.trackCount == 9997)
+    #expect(MusicSpiderReference.decode(list.collectionID) == ["vod", "s", "artist:7"])
+    #expect(MusicSpiderItems.playlist(Video(id: "1", name: "晴天", remarks: "周杰伦"), spider: spider) == nil)
+}
+
+@Test func aSourceSearchGivesSongsAndListsFromOneAnswer() async throws {
+    let asked = Locked(0)
+    AgentStubProtocol.register("music-source.example") { _, _ in
+        asked.value += 1
+        Thread.sleep(forTimeInterval: 0.5)
+        return .init(text: #"""
+        {"list": [{"vod_id": "artist:7", "vod_name": "削傻龙", "vod_pic": "https://img.example/7.jpg", "vod_remarks": "歌曲9997首"},
+                  {"vod_id": "song:1", "vod_name": "晴天", "vod_pic": "https://img.example/1.jpg", "vod_remarks": "周杰伦"}]}
+        """#)
+    }
+    let source = Site(key: "kw", name: "酷我", type: 1, api: "https://music-source.example/api", raw: [:])
+    let spiders = MusicSpiders()
+    spiders.set([MusicSpider(id: "kw", name: "酷我", client: CatalogClient(site: source, origin: origin, http: HTTPClient(session: AgentStubProtocol.session())))])
+    let catalog = MusicSpiderCatalog(registry: spiders)
+    async let songs = catalog.search("test", page: 1)
+    async let lists = catalog.searchCollections("test", kind: .playlist, page: 1)
+    let (found, opened) = try await (songs, lists)
+    #expect(found.map(\.title) == ["晴天"])
+    #expect(opened.map(\.title) == ["削傻龙"])
+    #expect(asked.value == 1)
+    #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
+}

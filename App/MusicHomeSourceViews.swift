@@ -85,6 +85,7 @@ struct MusicHomeSourceBar: View {
 struct MusicHomeSourcePicker: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    private var openSection = SectionOpener()
     @StoredSetting(MusicHomeSource.key) private var chosenID = MusicHomeSource.standard.id
 
     var body: some View {
@@ -156,10 +157,14 @@ struct MusicHomeSourcePicker: View {
         .contentShape(Rectangle())
     }
 
-    /// Sources › Music, where sources are marked music and extensions added.
+    /// Sources › Music, where sources are marked music and extensions added. Opened as a heading opens a
+    /// section (`SectionOpener`): with Music and Sources both in More, setting `store.section` pushed Sources
+    /// onto More's stack but left the section set to `.sites` after Back popped it, so tapping Manage again
+    /// assigned the same value, nothing observed a change, and the row did nothing (#7612). Pushing onto this
+    /// page's own stack works every time, and Back returns here.
     private func manage() {
-        store.section = .sites
         store.sourcesAnchor = "music"
+        openSection(.sites)
     }
 
     #if os(tvOS)

@@ -5763,6 +5763,11 @@ extension VideoDetailView {
                 withAnimation(.smooth(duration: 0.2)) { queuedNotice = count }
                 Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
             }
+            #if !os(tvOS)
+            // The page's white text is inherited by the sheet, whose background follows the app: in light
+            // mode the title and episodes were white on white (#7606). As All Episodes, the app's look back.
+            .modifier(AppColorScheme(scheme: embed.appColorScheme))
+            #endif
         }
         .overlay { qualityDialog }
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }

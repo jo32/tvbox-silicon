@@ -1020,12 +1020,13 @@ struct FavoritesView: View {
         }
     }
 
-    /// Whether a channel's card has the menu with its preview (iPhone and iPad), which shows Pin to Top and the folders.
-    private static func hasPreviewMenu(_ channel: Channel) -> Bool {
-        #if os(iOS)
-        LiveChannelPreview.previews(channel.url)
-        #else
+    /// Whether a channel's card has a menu of its own showing Pin to Top and the folders: iPhone, iPad and
+    /// Mac do, previewable or not (#7593); Apple TV's card has none, so the page adds one.
+    private static var hasOwnMenu: Bool {
+        #if os(tvOS)
         false
+        #else
+        true
         #endif
     }
 
@@ -1037,7 +1038,7 @@ struct FavoritesView: View {
                     if case .live(let channel) = item {
                         // The other favorite channels are the ones to switch through in the player (#1010).
                         ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
-                            .favoriteMenu(item, name: channel.name, hasMenu: Self.hasPreviewMenu(channel))
+                            .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
                     }
                 }
             }
@@ -1389,7 +1390,11 @@ struct ChannelCard: View {
             if let play { play(channel) } else { store.playing = channel }
         })
         #elseif os(macOS)
-        .contextMenu { ChannelLineMenuItems(channel: channel) }
+        .contextMenu {
+            // On the Favorites page: Pin to Top and the folders (#7593).
+            FavoriteShelfMenuItems(item: .live(channel))
+            ChannelLineMenuItems(channel: channel)
+        }
         #endif
     }
 }

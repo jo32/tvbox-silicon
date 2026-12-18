@@ -96,6 +96,10 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     let header = MusicExtension.header(fakeExtension)
     #expect(header["name"] == "Fake FM" && header["version"] == "v1.2.0" && header["description"] == "For tests")
     #expect(MusicExtension.header("const x = 1").isEmpty)
+    // A comment that opens `/*/` closes at a later `*/`, not at the one inside its opening.
+    #expect(MusicExtension.header("/*/\n * @name Slash\n */")["name"] == "Slash")
+    #expect(MusicExtension.header("/*/").isEmpty)
+    #expect(LXSourceInfo(script: "/*/\n * @name Slash\n */").name == "Slash")
 
     let item = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"id":"qq_001","name":"晴天","cover":"https://y.gtimg.cn/a.jpg","duration":269,"artist":{"name":"周杰伦"},"ext":{"source":"tx","songmid":"001","albumName":"叶惠美"}}"#.utf8))
     let track = try #require(MusicExtensionItems.track(item, extensionID: "E1"))

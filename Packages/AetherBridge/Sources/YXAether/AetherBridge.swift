@@ -151,6 +151,10 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     public func setVolume(_ volume: Float) { level = volume; engine.volume = muted ? 0 : volume }
     public func setMuted(_ muted: Bool) { self.muted = muted; engine.volume = muted ? 0 : level }
     public func setFills(_ fills: Bool) { engine.videoGravity = fills ? .resizeAspectFill : .resizeAspect; container.fills = fills }
+    public func setGravity(_ gravity: String) {
+        engine.videoGravity = AVLayerVideoGravity(rawValue: gravity)
+        container.fills = gravity == AVLayerVideoGravity.resizeAspectFill.rawValue
+    }
 
     public var position: Double { engine.clock.currentTime }
     public var duration: Double { engine.duration.isFinite ? max(0, engine.duration) : 0 }

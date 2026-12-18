@@ -1496,7 +1496,9 @@ import TVCore
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "videoSDRToHDRStrength": .string,
+        "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "live.mergePlaylists": .bool,
+        "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
+        "player.bufferAhead": .int,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
         "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
         "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string,
@@ -2345,11 +2347,16 @@ import TVCore
                 }
                 let resolved = try await client.playback(episode)
                 guard !Task.isCancelled, self.playing == channel else { return }
+                // Where it is now, not where it was when the source was tapped: resolving the other
+                // source can take twenty seconds, and the video played on meanwhile — resuming at the
+                // tapped position replayed those seconds. The tapped position is only a fallback.
+                let fresh = PlaybackSession.current?.currentSeconds
+                let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
                 // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
                 let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
                 PlaybackSession.current?.saveHistory()
                 let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
-                                               resumePosition: sameNumber ? position : nil)
+                                               resumePosition: sameNumber ? resumeAt : nil)
                 if let scope = next.historyContext?.id {
                     let page = self.switchedSourceScopes[context.id] ?? context.id
                     if self.watchPageScopes.contains(page) || self.watchPageScopes.contains(context.id) {

@@ -400,10 +400,10 @@ final class MPVPlayback {
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySubtitleStyle() }
         }
-        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] layer, _ in
-            let fills = layer.videoGravity == .resizeAspectFill
-            Task { @MainActor in self?.aether?.setFills(fills) }
+        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyAetherGravity() }
         }
+        applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
         var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
         #if os(tvOS)
@@ -444,6 +444,15 @@ final class MPVPlayback {
         }
     }
 
+    /// Tells AetherEngine the layer's gravity whole, not just fill-or-fit: a chosen aspect ratio and Stretch are
+    /// `.resize` on a view already framed to that shape, and `setFills(false)` turned them back into fitting (#7275).
+    /// A YXAether built before `setGravity` keeps the old fill-or-fit.
+    private func applyAetherGravity() {
+        guard let aether else { return }
+        let gravity = layer.videoGravity
+        if aether.setGravity?(gravity.rawValue) == nil { aether.setFills(gravity == .resizeAspectFill) }
+    }
+
     /// Whether AetherEngine is still landing a seek: its position, read at `position`, hasn't moved on since the first
     /// reading after the seek. The engine's own wait (`isBuffering`) spans the landing where AVPlayer shows its picture;
     /// where it decodes the picture itself, the position stands still while the new place is read and nothing says so.
@@ -452,7 +461,10 @@ final class MPVPlayback {
         guard let landing else { return false }
         if paused || Date().timeIntervalSince(landing.since) > 30 || !position.isFinite { self.landing = nil; return false }
         guard let at = landing.at else { self.landing = (landing.since, position); return true }
-        if position > at + 0.3 { self.landing = nil; return false }
+        // Moved on from the first reading either way: forward past it, or dropped back to the new place after a
+        // backward seek whose first reading was still the old position — that one never passes `at + 0.3` until
+        // it has replayed the whole jump, and the spinner stayed up for up to 30 seconds meanwhile.
+        if position > at + 0.3 || position < at - 0.3 { self.landing = nil; return false }
         return true
     }
 

@@ -22,8 +22,9 @@ public struct LXSourceInfo: Codable, Hashable, Sendable {
     public init(script: String) {
         var fields: [String: String] = [:]
         let text = script.drop { $0 == "\u{FEFF}" || $0.isWhitespace }
-        if text.hasPrefix("/*"), let end = text.range(of: "*/") {
-            for line in text[text.index(text.startIndex, offsetBy: 2)..<end.lowerBound].split(whereSeparator: \.isNewline) {
+        // The comment closes after its `/*`: `/*/` doesn't close it, and cutting up to that `*/` would run backwards.
+        if text.hasPrefix("/*"), case let body = text.dropFirst(2), let end = body.range(of: "*/") {
+            for line in body[..<end.lowerBound].split(whereSeparator: \.isNewline) {
                 let content = line.drop { $0 == " " || $0 == "\t" || $0 == "*" || $0 == "!" }
                 guard content.hasPrefix("@") else { continue }
                 let parts = content.dropFirst().split(maxSplits: 1, whereSeparator: \.isWhitespace)
