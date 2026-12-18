@@ -136,9 +136,9 @@ extension Store {
         // The line index comes from `lyricsTime`, which already includes the listener's timing offset; the
         // scroll must use the same clock or a calibrated line scrolls from the wrong place.
         let elapsed = music.lyricsTime - start
-        let duration = min(end - start, max(2, Double(characters.count) * 0.25))
-        let ratio = elapsed.isFinite && duration.isFinite && duration > 0 ? min(max(elapsed / duration, 0), 1) : 0
-        func fits(_ range: Range<Int>) -> Bool {
+         // Marquee timing is redone around the line itself (see below), not a
+         // per-character estimate of how long it lasts.
+                func fits(_ range: Range<Int>) -> Bool {
             (String(characters[range]) as NSString).size(withAttributes: [.font: font]).width <= budget
         }
         func slice(from offset: Int) -> String {
@@ -148,10 +148,21 @@ extension Store {
         }
         var maxOffset = 0
         while maxOffset < characters.count - 1, !fits(maxOffset..<characters.count) { maxOffset += 1 }
-        let hold = 0.15
-        let t = min(max((ratio - hold) / (1 - 2 * hold), 0), 1)
-        return slice(from: min(Int(t * Double(maxOffset + 1)), maxOffset))
-        #else
+            // Hold the head, step through every slice for an equal share of the rest of
+        		// the line, then hold the tail. The old per-character cap finished long lines
+        		// early -- tail held while the singer was still mid-line, head already gone --
+        		// and stretched short ones past their end, so the slice lagged the singing.
+        		// A slice dwells at most 0.65s: a line followed by a long gap loops back to
+        		// its head instead of sticking on the tail, and every line (or track) change
+        		// starts from the head again because `elapsed` restarts with the line.
+        		let lineDuration = end - start
+        		let hold = min(0.8, max(0.2, lineDuration * 0.15))
+        		let sliceDuration = min(0.65, max(0.1, (lineDuration - 2 * hold) / Double(maxOffset + 1)))
+        		let cycle = 2 * hold + sliceDuration * Double(maxOffset + 1)
+        		let phase = elapsed.isFinite && elapsed > 0 ? elapsed.truncatingRemainder(dividingBy: cycle) : 0
+        		let offset = phase < hold ? 0 : min(Int((phase - hold) / sliceDuration), maxOffset)
+        		return slice(from: offset)
+                #else
         return text
         #endif
     }
