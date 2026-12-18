@@ -451,6 +451,8 @@ struct MusicLyricLines: View {
     let size: CGFloat
     let translationSize: CGFloat
     @State private var scrolled: Int?
+    /// The list's height, for the room under the last line (below).
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let activeIndices = store.music.currentLyricIndices
@@ -485,6 +487,11 @@ struct MusicLyricLines: View {
             .padding(.horizontal, Layout.gutter * 1.5).padding(.vertical, 40)
         }
         .scrollPosition(id: $scrolled, anchor: .center)
+        // Room under the last line, so it (and its translation) can reach the centre anchor
+        // instead of stopping at the foot; the fixed 40 pt could not at a large text size
+        // (#6581, #6737), as in Now Playing's own lyrics panel.
+        .contentMargins(.bottom, listHeight * 0.5, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
         // Once the lines are laid out: set as the view appeared, the position was dropped, and
         // reopening the player left the lyrics at the top until the next line.
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
