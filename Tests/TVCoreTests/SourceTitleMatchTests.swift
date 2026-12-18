@@ -39,6 +39,22 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(details.otherNames == ["七龙珠超"])
 }
 
+/// A series' sources may number its later seasons with a bare number (种地吧 3): those are its seasons, never a film's
+/// sequels (#7865).
+@Test func sourceTitleMatchReadsABareSeasonNumberForASeries() {
+    let videos = [video("种地吧"), video("种地吧 2"), video("种地吧3【4K】"), video("种地吧 2023"), video("种地吧少年篇 4")]
+    let series = SourceTitleMatch.Wanted(names: ["种地吧"], year: 2023, numberedSeasons: true)
+    let found = SourceTitleMatch.candidates(videos, site: site("s"), wanted: series)
+    #expect(found.map(\.video.name) == ["种地吧", "种地吧 2", "种地吧3【4K】"])
+    #expect(found.map(\.laterSeason) == [nil, 2, 3])
+    let film = SourceTitleMatch.Wanted(names: ["复仇者联盟"], year: 2012)
+    #expect(SourceTitleMatch.candidates([video("复仇者联盟"), video("复仇者联盟2")], site: site("s"), wanted: film).map(\.video.name) == ["复仇者联盟"])
+    #expect(SourceTitleMatch.numberedSeason("种地吧 3")?.core == "种地吧")
+    #expect(SourceTitleMatch.numberedSeason("种地吧 3")?.season == 3)
+    #expect(SourceTitleMatch.numberedSeason("种地吧 1") == nil)
+    #expect(SourceTitleMatch.numberedSeason("种地吧 2023") == nil)
+}
+
 @Test func sourceTitleMatchTreatsAFirstSeasonAsTheWork() {
     let wanted = SourceTitleMatch.Wanted(names: ["庆余年"], year: 2019)
     let found = SourceTitleMatch.candidates([video("庆余年 第一季", year: "2019")], site: site("s"), wanted: wanted)
