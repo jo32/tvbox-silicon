@@ -2333,7 +2333,8 @@ struct SeekBar<Accessory: View>: View {
         .accessibilityValue(Self.format(value))
         .accessibilityIdentifier("player.seek")
         .accessibilityAdjustableAction { direction in
-            clock.seek(to: min(max(0, value + (direction == .increment ? 10 : -10)), duration), tolerance: SeekTolerance.skip(10))
+            let step = SkipInterval.current()
+            clock.seek(to: min(max(0, value + (direction == .increment ? step : -step)), duration), tolerance: SeekTolerance.skip(step))
             sought()
         }
     }
@@ -3830,10 +3831,10 @@ private final class AVKitParts: @unchecked Sendable {
         on(commands.playCommand) { session, _ in if session.paused { session.togglePlayback() } }
         on(commands.pauseCommand) { session, _ in session.pausePlayback() }
         on(commands.togglePlayPauseCommand) { session, _ in session.togglePlayback() }
-        commands.skipForwardCommand.preferredIntervals = [10]
-        commands.skipBackwardCommand.preferredIntervals = [10]
-        on(commands.skipForwardCommand) { session, _ in session.skip(10) }
-        on(commands.skipBackwardCommand) { session, _ in session.skip(-10) }
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        on(commands.skipForwardCommand) { session, _ in session.skip(SkipInterval.current()) }
+        on(commands.skipBackwardCommand) { session, _ in session.skip(-SkipInterval.current()) }
         on(commands.changePlaybackPositionCommand) { session, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
             session.seekPlayback(to: event.positionTime)
@@ -3874,6 +3875,9 @@ private final class AVKitParts: @unchecked Sendable {
         for command in [commands.skipForwardCommand, commands.skipBackwardCommand, commands.changePlaybackPositionCommand] {
             command.isEnabled = seekable
         }
+        // The interval the Lock Screen and headphones show follows Settings, changed or not since start.
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
         // Whichever engine plays: while mpv/AetherEngine has the file, AVPlayer's item is cleared, so its clock
         // read 0:00 with no length on the Lock Screen and its default rate never followed the chosen speed.
         let rate = session.mpv == nil ? player.defaultRate : session.chosenSpeed
