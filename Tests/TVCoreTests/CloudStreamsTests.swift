@@ -335,6 +335,22 @@ struct CloudStreamsTests {
         await stream.clear()
     }
 
+    /// Issue #7306: a burst of reads refused together (115 behind an Emby server answers "115 pmt 4-2" past two) left
+    /// the stream on one connection, each refusal one fewer, though the drive serves two. It reads on what the drive took.
+    @Test func refusalsTogetherLeaveTheConnectionsTheDriveServes() async throws {
+        let chunk = CloudByteStream.chunkSize
+        let size = chunk * 24
+        let bytes = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ $0 >> 9) })
+        let url = RangeServer.add("two-at-once.mkv", bytes, connections: 2)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "two-at-once.mkv"), session: RangeServer.session) { nil }
+        var at = 0, copy = Data()
+        while at < chunk * 16 { let part = try await stream.read(at: at, count: chunk * 16 - at); copy.append(part); at += part.count }
+        #expect(copy == bytes[0..<chunk * 16])
+        #expect(RangeServer.refusals("two-at-once.mkv") > 0)
+        #expect(await stream.readingConnections == 2)
+        await stream.clear()
+    }
+
     /// A link refused before it sent anything is not waited on: it failed, as an expired one does.
     @Test func aLinkRefusedFromTheStartFails() async throws {
         let url = RangeServer.add("refused.mkv", Data(count: 64), connections: 0)
