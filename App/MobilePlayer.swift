@@ -3525,6 +3525,9 @@ private final class AVKitParts: @unchecked Sendable {
     private(set) var item: AVPlayerItem?
     /// Where the seek bar is held, until the precise seek it ends with lands.
     private(set) var scrubbing: Double?
+    /// Which drag or seek `scrubbing` belongs to: a seek landing late must not clear a later drag that happens
+    /// to stop at the very same second.
+    @ObservationIgnored private var seekGeneration = 0
     /// Where the loaded part around the position ends: the seek bar shows it ahead of the played part (#900).
     private(set) var buffered: Double = 0
     @ObservationIgnored private weak var player: AVPlayer?
@@ -3560,6 +3563,7 @@ private final class AVKitParts: @unchecked Sendable {
     @ObservationIgnored private var mpvTicks: Task<Void, Never>?
 
     func detach() {
+        seekGeneration += 1
         mpvTicks?.cancel(); mpvTicks = nil; mpv = nil
         if let token { player?.removeTimeObserver(token) }
         token = nil
@@ -3610,6 +3614,7 @@ private final class AVKitParts: @unchecked Sendable {
     /// While dragging, only the bar, the time and the preview follow the finger; the playing video is left alone
     /// until the finger lifts (Telegram).
     func scrub(to seconds: Double, secondsPerPoint: Double = 0) {
+        seekGeneration += 1
         scrubbing = seconds
         if secondsPerPoint > 0 { scrubPrecision = secondsPerPoint }
         held = true
@@ -3648,11 +3653,13 @@ private final class AVKitParts: @unchecked Sendable {
             return
         }
         guard let player else { scrubbing = nil; return }
+        seekGeneration += 1
+        let generation = seekGeneration
         scrubbing = seconds
         let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: window, toleranceAfter: window) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.scrubbing == seconds else { return }
+                guard let self, self.seekGeneration == generation, self.scrubbing == seconds else { return }
                 let landed = self.player?.currentTime().seconds ?? seconds
                 self.position = landed.isFinite ? max(0, landed) : seconds
                 self.scrubbing = nil
