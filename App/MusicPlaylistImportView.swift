@@ -13,6 +13,8 @@ struct MusicPlaylistImportView: View {
     @State private var session = MusicPlaylistImportSession()
     @State private var filter: MusicImportMatchState?
     @State private var name = ""
+    /// The review name was seeded from the playlist once; clearing it afterwards must stick.
+    @State private var didSeedName = false
     @State private var saving = false
     @State private var saved: MusicPlaylist?
     @State private var started = false
@@ -232,7 +234,7 @@ struct MusicPlaylistImportView: View {
                     Button { session.cancel() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill").padding(.horizontal, 6) }.controlButton()
                         .focused($focus, equals: .stop)
                 } else {
-                    Button { session = MusicPlaylistImportSession(); filter = nil; name = "" } label: {
+                    Button { session = MusicPlaylistImportSession(); filter = nil; name = ""; didSeedName = false } label: {
                         Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6)
                     }
                     .controlButton()
@@ -242,7 +244,11 @@ struct MusicPlaylistImportView: View {
             }
             .lineLimit(1)
         }
-        .onAppear { if name.isEmpty { name = playlist.name } }
+        .onAppear {
+            guard !didSeedName else { return }
+            didSeedName = true
+            if name.isEmpty { name = playlist.name }
+        }
         .tvFocusSection()
     }
 
@@ -258,7 +264,7 @@ struct MusicPlaylistImportView: View {
     }
 
     @ViewBuilder private func notices(_ playlist: MusicImportedPlaylist) -> some View {
-        if playlist.service == .spotify, playlist.total == nil {
+        if playlist.service == .spotify, playlist.total == nil, playlist.songs.count >= 100 {
             StatusNotice(text: L10n.text("Spotify shows only the first 100 songs of a playlist without signing in, so the rest can't be imported."),
                          symbol: "info.circle.fill", tint: .secondary).padding(.bottom, 12)
         } else if playlist.unread > 0 {
