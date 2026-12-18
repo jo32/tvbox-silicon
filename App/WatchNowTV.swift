@@ -74,9 +74,10 @@ struct WatchNowTVPage: View {
         switch section {
         case .upNext: EmptyView()
         case .continueWatching:
-            // The hero already shows the newest unfinished titles; leave them out of the rail below it (#2618).
-            let heroIDs = Set(upNext.map(\.id))
-            let history = store.continueWatching.filter { !heroIDs.contains($0.id) }
+            // The hero already shows the newest unfinished titles, but the rail keeps them too: on the phone
+            // leaving them out hid the whole rail when five or fewer were unfinished, and viewers kept
+            // reporting it missing (#7477, as on the phone before).
+            let history = store.continueWatching
             if !history.isEmpty {
                 WatchNowTVRail(title: L10n.text("Continue Watching"), seeAll: WatchNowTVSeeAll(height: HistoryMetrics.landscapeCard / HistoryMetrics.landscapeShape) { store.section = .history }) {
                     ForEach(history.prefix(12)) {
