@@ -955,6 +955,9 @@ struct NovelDownloadSheet: View {
                 }
                 .disabled(downloading || selected.isEmpty)
                 .buttonStyle(.borderedProminent)
+                // The sheet's theme text colour would otherwise label the accent fill (#4247).
+                .tint(Brand.accent)
+                .foregroundStyle(Brand.onAccent)
             }
             .padding(16)
         }

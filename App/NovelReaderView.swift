@@ -840,8 +840,12 @@ struct NovelReaderView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { showsSources = false } } }
                     #endif
             }
+            // In the reading theme, as Contents and Download are (#4247).
+            .environment(\.colorScheme, dark ? .dark : .light)
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .sheet(isPresented: $showDownload) {
