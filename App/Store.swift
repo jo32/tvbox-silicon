@@ -1855,6 +1855,22 @@ import TVCore
         }
         let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
         playFile(cloud, in: CloudFilesFolder(drive: drive, id: file.folderID, name: file.folderName, files: [cloud]))
+        guard let channel = playing else { return }
+        let position = playbackHistory.entries.first { $0.context.episodeID == file.fileID && $0.context.episodeFlag == file.driveKey }?.position
+        Task { [weak self] in
+            guard let files = try? await CloudFiles.list(drive, folder: file.folderID), let self else { return }
+            if CloudFiles.isGone(file.fileID, from: files) { self.cloudFileGone(channel, name: file.fileName, stoppedAt: position) }
+        }
+    }
+
+    /// A saved Cloud Files file whose folder no longer holds it (#5464, #7767): the player is closed with a message
+    /// naming the file and where it stopped, in place of a generic playback error. Checked beside playback, from a
+    /// listing that runs anyway, so a file that is still there starts exactly as fast as before.
+    fileprivate func cloudFileGone(_ channel: Channel, name: String, stoppedAt position: Double?) {
+        guard playing == channel else { return }
+        Diagnostics.shared.record(.info, "files", "saved file gone from its folder")
+        playing = nil
+        error = CloudFiles.goneMessage(name, stoppedAt: position)
     }
 
     /// The Watch Now source row: pinned, then built-in, then the Telegram group, then the sources
@@ -2711,6 +2727,9 @@ extension Store {
         playing = channel
         Task { [weak self] in
             guard let files = try? await CloudFiles.list(drive, folder: context.videoID), let self, self.playing == channel else { return }
+            if CloudFiles.isGone(context.episodeID, from: files) {
+                return self.cloudFileGone(channel, name: context.episodeName, stoppedAt: entry.position)
+            }
             let kind = CloudFile.kind(of: context.episodeName)
             self.filesFolder = CloudFilesFolder(drive: drive, id: context.videoID, name: context.videoName,
                                                 files: files.filter { $0.kind == kind && drive.plays($0) },

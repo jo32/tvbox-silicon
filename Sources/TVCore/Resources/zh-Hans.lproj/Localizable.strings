@@ -4409,3 +4409,7 @@
 
 /* Player: a picked engine can't take the playing video (#7689). */
 "This video stays with its current player engine. The choice applies to the next video it can play." = "这个视频继续用当前的播放内核。所选内核会用于下一个它能播放的视频。";
+
+/* Cloud Files: a saved file its folder no longer holds (#7767). */
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」已不在网盘的原文件夹中，可能已被移动、重命名或删除。";
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "「%@」已不在网盘的原文件夹中，可能已被移动、重命名或删除。上次看到 %@。";

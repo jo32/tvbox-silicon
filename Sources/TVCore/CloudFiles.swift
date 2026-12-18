@@ -143,6 +143,22 @@ public enum CloudFilesError: LocalizedError, Equatable, Sendable {
 /// the drive's CDN through `CloudStreams`.
 public enum CloudFiles {
     public static let scheme = "tvbox-files"
+
+    /// Whether a listing of a saved file's folder shows the file gone: the folder listed, and no file with its id
+    /// (#5464, #7767). A listing that failed proves nothing, so callers only ask with one that came back.
+    public static func isGone(_ fileID: String, from files: [CloudFile]) -> Bool {
+        !files.contains { $0.id == fileID && !$0.isFolder }
+    }
+
+    /// What playing a saved file says once its folder no longer holds it: the drive moved, renamed or deleted it, so
+    /// the player's own error (which only said playback failed) is replaced by the file's name and where it stopped.
+    public static func goneMessage(_ name: String, stoppedAt position: Double?) -> String {
+        guard let position, position >= 1 else {
+            return L10n.text("%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted.", name)
+        }
+        let stopped = Duration.seconds(Int(position)).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        return L10n.text("%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@.", name, stopped)
+    }
     /// The source key playback history keeps for files played from Cloud Files.
     public static let sourceKey = "builtin.files"
     /// Posted when a drive's account or a server is saved, so the app can add or remove its source.
