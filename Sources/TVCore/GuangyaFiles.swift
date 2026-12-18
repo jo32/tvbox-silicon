@@ -145,7 +145,10 @@ actor GuangyaFiles {
         let answer: [String: Any]
         do { answer = try await Self.token(session: session, ["grant_type": "refresh_token", "refresh_token": account.refreshToken]) }
         catch let failure as GuangyaTokenError {
-            Diagnostics.shared.record(.warning, "files", "guangya refresh failed: \(failure.code)")
+            Diagnostics.shared.record(.warning, "files", "guangya refresh failed: \(failure.code) status=\(failure.status)")
+            // A server failure or an answer with no error code isn't the token being refused:
+            // asking for a new sign-in would send the viewer to scan again for nothing.
+            if failure.status >= 500 || failure.code.isEmpty { throw TVError.http(failure.status) }
             throw CloudFilesError.signInRequired(name)
         }
         guard let access = answer["access_token"] as? String, !access.isEmpty else { throw CloudFilesError.signInRequired(name) }
@@ -158,10 +161,11 @@ actor GuangyaFiles {
     /// sign-in code waits).
     static func token(session: URLSession = .shared, _ fields: [String: String]) async throws -> [String: Any] {
         let request = request(URL(string: accountAPI + "/v1/auth/token")!, body: fields.merging(["client_id": clientID]) { $1 })
-        let (data, _) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let access = answer["access_token"] as? String, !access.isEmpty { return answer }
-        throw GuangyaTokenError(code: answer["error"] as? String ?? "")
+        throw GuangyaTokenError(code: answer["error"] as? String ?? "", status: status)
     }
 
     static func request(_ url: URL, body: [String: Any]) -> URLRequest {
@@ -175,7 +179,7 @@ actor GuangyaFiles {
     }
 }
 
-struct GuangyaTokenError: Error { let code: String }
+struct GuangyaTokenError: Error { let code: String; var status: Int = 0 }
 
 /// A Guangya sign-in: the account service's tokens. The access token lasts a while; the refresh token gets new ones.
 public struct GuangyaAccount: Codable, Sendable, Equatable {

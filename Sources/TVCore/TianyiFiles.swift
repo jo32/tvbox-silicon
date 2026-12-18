@@ -148,6 +148,10 @@ actor TianyiFiles {
         let made: Session
         do { made = try await Self.session(for: token, using: session) } catch {
             Diagnostics.shared.failure("files", "tianyi session", error)
+            // A network or server failure isn't a dead sign-in: saying so sends the viewer to
+            // scan again for nothing. Only the drive refusing the token asks for a new sign-in.
+            if error is URLError { throw error }
+            if case TVError.http = error { throw error }
             throw CloudFilesError.signInRequired(name)
         }
         current = made
@@ -157,7 +161,9 @@ actor TianyiFiles {
     /// The session key and secret for an access token (`loginFamilyMerge.action`).
     static func session(for token: String, using session: URLSession) async throws -> Session {
         let path = "/family/manage/loginFamilyMerge.action"
-        let (data, _) = try await session.data(for: appRequest(path, [("e189AccessToken", token)]))
+        let (data, response) = try await session.data(for: appRequest(path, [("e189AccessToken", token)]))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw TVError.http(status) }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let key = answer["sessionKey"] as? String, let secret = answer["sessionSecret"] as? String, !key.isEmpty, !secret.isEmpty else {
             throw TVError.unsupported(failure(answer) ?? "no session")

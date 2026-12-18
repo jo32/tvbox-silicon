@@ -511,7 +511,10 @@ public struct CloudDriveQRLogin: Sendable {
         if let expires = state["expires"].flatMap(Double.init), Date().timeIntervalSince1970 > expires { return .expired }
         let answer: [String: Any]
         do { answer = try await GuangyaFiles.token(["grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": token]) }
-        catch let failure as GuangyaTokenError { return Self.guangyaWaits(failure.code) ? .waiting : .expired }
+        catch let failure as GuangyaTokenError {
+            // A server failure while polling doesn't expire the code being scanned.
+            return Self.guangyaWaits(failure.code) || failure.status >= 500 ? .waiting : .expired
+        }
         guard let access = answer["access_token"] as? String, let refresh = answer["refresh_token"] as? String, !refresh.isEmpty else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
         }
