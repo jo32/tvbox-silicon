@@ -158,6 +158,26 @@ struct DriveAccessTests {
         #expect(accounts.value.ucCookie == "__pus=uc")
     }
 
+    // 115's UID is compound (`<account>_<signature>_<time>`): a renewal of the same account
+    // changes the later parts and must be kept; another account's must still be refused.
+    @Test func aRenewed115CookieForTheSameAccountIsKept() async {
+        var initial = signedIn()
+        initial.pan115Cookie = "UID=123_A1_1700000000; CID=c; SEID=s"
+        let accounts = Box(initial), asked = Box<[DriveAccessRequest]>([])
+        let access = access(accounts, asked: asked, answer: true)
+        await access.record(config: config.absoluteString, drives: [.pan115], allowed: true)
+
+        let other = await access.begin(config: config)
+        other.absorb(["driveUpdates": .object(["pan115_cookie": .string("UID=999_B2_1700003600; CID=c2; SEID=s2")])])
+        _ = await access.finish(other, source: "Spider")
+        #expect(accounts.value.pan115Cookie == "UID=123_A1_1700000000; CID=c; SEID=s")
+
+        let renewed = await access.begin(config: config)
+        renewed.absorb(["driveUpdates": .object(["pan115_cookie": .string("UID=123_B2_1700003600; CID=c2; SEID=s2")])])
+        _ = await access.finish(renewed, source: "Spider")
+        #expect(accounts.value.pan115Cookie == "UID=123_B2_1700003600; CID=c2; SEID=s2")
+    }
+
     @Test func ownValuesComeWithEveryCallAndReplaceSignIns() async {
         let accounts = Box(signedIn()), asked = Box<[DriveAccessRequest]>([])
         let variables = Box([SourceVariable(key: "bili_cookie", value: "SESSDATA=all", config: nil),

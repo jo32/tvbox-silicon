@@ -387,10 +387,10 @@ public actor DriveAccess {
         var changed = accounts, renewed = false
         for (name, value) in updates.sorted(by: { $0.key < $1.key }) {
             let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let key = Self.key(name), allowed.contains(key.drive), let write = key.write, let account = key.account,
+            guard let key = Self.key(name), allowed.contains(key.drive), let write = key.write, key.account != nil,
                   !value.isEmpty, value != key.read(changed) else { continue }
-            let held = Self.cookie(account, in: key.read(changed))
-            guard let held, held == Self.cookie(account, in: value) else {
+            let held = Self.accountIdentity(key, in: key.read(changed))
+            guard let held, held == Self.accountIdentity(key, in: value) else {
                 Diagnostics.shared.record(.warning, "drive.env", "\(name) update refused: not the signed-in account")
                 continue
             }
@@ -401,6 +401,17 @@ public actor DriveAccess {
         do { try saveAccounts(changed) } catch {
             Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
         }
+    }
+
+    /// The account a sign-in value names, for the renewal check above. 115's `UID` is a compound
+    /// value (`<account>_<signature>_<time>`, see the QR sign-in fixture): renewal changes the
+    /// signature and time parts, so only the account part can be compared. Other drives' account
+    /// cookies are stable strings and compare whole.
+    static func accountIdentity(_ key: DriveKey, in header: String) -> String? {
+        guard let account = key.account, let value = cookie(account, in: header) else { return nil }
+        guard key.drive == .pan115 else { return value }
+        let part = value.split(separator: "_", maxSplits: 1).first.map(String.init) ?? ""
+        return part.isEmpty ? nil : part
     }
 
     /// One cookie's value in a Cookie header's text; nil when absent or empty.
