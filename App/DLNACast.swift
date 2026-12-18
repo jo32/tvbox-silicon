@@ -191,7 +191,6 @@ import UIKit
         let renderer = DLNARenderer(target)
         poll = Task { [weak self] in
             var started = false, misses = 0
-            let deadline = Date().addingTimeInterval(20)
             if let level = try? await renderer.volume(), self?.operation == active { self?.volume = level }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -206,14 +205,16 @@ import UIKit
                     if duration > 0 { self.duration = duration }
                     if state == "PLAYING" || state == "PAUSED_PLAYBACK" { self.paused = state == "PAUSED_PLAYBACK" }
                     // Most TVs refuse a seek until they play; the place the viewer was at comes once they do.
-                    if !started, state == "PLAYING" {
+                    // However long the TV buffers first: giving up after a deadline left a slow TV playing
+                    // from the start instead of the resume point.
+                    if !started, state == "PLAYING" || state == "PAUSED_PLAYBACK" {
                         started = true
                         if resumeAt > 5, position < resumeAt - 5 {
                             self.heldUntil = Date().addingTimeInterval(3)
                             self.position = resumeAt
                             act { try await renderer.seek(to: resumeAt) }
                         }
-                    } else if !started, Date() > deadline { started = true }
+                    }
                 } catch {
                     guard operation == active, !Task.isCancelled else { return }
                     misses += 1
