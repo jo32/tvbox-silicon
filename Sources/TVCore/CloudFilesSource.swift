@@ -123,32 +123,81 @@ public enum CloudFilesSource {
         }
         let files = try await CloudFiles.list(drive, folder: entry.id)
         // Every subfolder is a line of its own: looking into only the first 20 silently hid the
-        // rest of a folder of films (#4619). Listings run a few at a time, in folder order.
-        let subfolders = files.filter(\.isFolder)
-        let inside = await listings(of: subfolders, in: drive)
-        let lines = playlist(entry.name, files, subfolders: zip(subfolders, inside).map { (name: $0.name, files: $1) }, drive: drive)
+        // rest of a folder of films (#4619). A subfolder holding only folders of its own (a
+        // series folder of season folders, opened from search) is walked into instead of
+        // reporting nothing playable.
+        let budget = FolderBudget()
+        let found = await folderLines(entry.name, files: files, in: drive, depth: 0, budget: budget)
+        let lines = found.lines
         guard !lines.isEmpty else {
             // The kinds of file it held, so a report says why nothing plays.
-            let types = Dictionary(grouping: (files + inside.joined()).filter { !$0.isFolder }) { ($0.name as NSString).pathExtension.lowercased() }
+            let types = Dictionary(grouping: found.seen.filter { !$0.isFolder }) { ($0.name as NSString).pathExtension.lowercased() }
                 .map { "\($0.key.isEmpty ? "-" : $0.key)×\($0.value.count)" }.sorted().joined(separator: " ")
-            Diagnostics.shared.record(.warning, "files", "nothing plays folders=\(subfolders.count) files=\(types.isEmpty ? "none" : types)")
+            Diagnostics.shared.record(.warning, "files", "nothing plays folders=\(budget.count) failed=\(found.failures) files=\(types.isEmpty ? "none" : types)")
+            // Every subfolder failing to list is a read failure, not an empty folder.
+            if found.failures > 0, found.seen.allSatisfy(\.isFolder) {
+                throw TVError.unsupported(L10n.text("This folder couldn't be read. Try again."))
+            }
             throw TVError.unsupported(L10n.text("This folder has no videos Apple devices can play."))
+        }
+        if found.failures > 0 {
+            Diagnostics.shared.record(.warning, "files", "folder lines with \(found.failures) subfolder(s) unread")
         }
         fields["vod_play_from"] = .string(lines.map { lineName($0.name) }.joined(separator: "$$$"))
         fields["vod_play_url"] = .string(lines.map { $0.files.map(episode).joined(separator: "#") }.joined(separator: "$$$"))
         return fields
     }
 
-    /// The folder's own files, then each subfolder's, leaving out those with nothing that plays here.
-    static func playlist(_ name: String, _ files: [CloudFile], subfolders: [(name: String, files: [CloudFile])],
-                         drive: CloudFilesDrive) -> [(name: String, files: [CloudFile])] {
-        ([(name: name, files: files)] + subfolders).map { line in (name: line.name, files: line.files.filter { !$0.isFolder && drive.plays($0) }) }
-            .filter { !$0.files.isEmpty }
+    /// How many folders one details walk may list, however they nest.
+    final class FolderBudget: @unchecked Sendable {
+        private let lock = NSLock()
+        private var listed = 0
+        var count: Int { lock.lock(); defer { lock.unlock() }; return listed }
+        func take() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            listed += 1
+            return listed <= 512
+        }
     }
 
-    /// Each subfolder's listing, in folder order; one that fails to list counts as empty.
-    static func listings(of subfolders: [CloudFile], in drive: CloudFilesDrive) async -> [[CloudFile]] {
-        await batched(subfolders, width: subfolderWidth) { (try? await CloudFiles.list(drive, folder: $0.id)) ?? [] }
+    /// A folder's lines: its own playable files, then each subfolder's. A subfolder with
+    /// nothing playable of its own is walked into, up to four levels down, its line named by
+    /// the path to it. Listings run a few at a time, in folder order.
+    static func folderLines(_ name: String, files: [CloudFile], in drive: CloudFilesDrive, depth: Int,
+                            budget: FolderBudget) async -> (lines: [(name: String, files: [CloudFile])], seen: [CloudFile], failures: Int) {
+        var lines: [(name: String, files: [CloudFile])] = []
+        var seen = files, failures = 0
+        let playable = files.filter { !$0.isFolder && drive.plays($0) }
+        if !playable.isEmpty { lines.append((name: name, files: playable)) }
+        let subfolders = files.filter(\.isFolder)
+        guard depth < 4, !subfolders.isEmpty else { return (lines, seen, failures) }
+        let inside = await listings(of: subfolders, in: drive)
+        for (folder, listing) in zip(subfolders, inside) {
+            guard budget.take() else { break }
+            if listing.failed { failures += 1; continue }
+            seen += listing.files
+            let lineName = depth == 0 ? folder.name : name + " / " + folder.name
+            let playable = listing.files.filter { !$0.isFolder && drive.plays($0) }
+            if !playable.isEmpty {
+                lines.append((name: lineName, files: playable))
+            } else if listing.files.contains(where: \.isFolder) {
+                let deeper = await folderLines(lineName, files: listing.files, in: drive, depth: depth + 1, budget: budget)
+                // The deeper walk's own line would repeat this folder's name with no files of
+                // its own; its subfolder lines already carry the path.
+                lines += deeper.lines
+                seen += deeper.seen
+                failures += deeper.failures
+            }
+        }
+        return (lines, seen, failures)
+    }
+
+    /// Each subfolder's listing, in folder order, and whether it failed to list.
+    static func listings(of subfolders: [CloudFile], in drive: CloudFilesDrive) async -> [(files: [CloudFile], failed: Bool)] {
+        await batched(subfolders, width: subfolderWidth) {
+            do { return (try await CloudFiles.list(drive, folder: $0.id), false) }
+            catch { return ([], true) }
+        }
     }
 
     /// `work` over every item, at most `width` at a time, answers in item order.
