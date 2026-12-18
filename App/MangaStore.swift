@@ -173,8 +173,10 @@ import TVCore
         history = []
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
-        readChapters = MangaLibrary.ReadChapters()
-        shelfStore.save(read: readChapters)
+        // Clearing Continue Reading is about the list, not about favorites: their chapters' read
+        // marks stay, as they do when history trims itself. Wiping every mark was unrecoverable
+        // and nothing in the Clear button said it would happen.
+        if readChapters.keep(only: Set(favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     // MARK: iCloud sync (#2983)
@@ -306,13 +308,25 @@ import TVCore
         guard !checkingUpdates, updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
-        let installed = Set(sources.map(\.key)), comics = favorites.prefix(40).map(\.comic).filter { installed.contains($0.sourceKey) }
+        let installed = Set(sources.map(\.key))
+        let all = favorites.map(\.comic).filter { installed.contains($0.sourceKey) }
+        // Rotate through the favorites 40 at a time: always taking the first 40 (newest first)
+        // meant older favorites were never checked for new chapters at all.
+        let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
+        let comics = (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         Task(priority: .utility) {
+            var answered = 0
             for comic in comics {
                 guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
+                answered += 1
                 updates.found(details.chapters.count, for: comic.identity)
             }
-            updates.checked = Date()
+            // A round where nothing answered (offline, sources down) is not a check: recording it
+            // suppressed the retry for six hours.
+            if answered > 0 {
+                updates.checked = Date()
+                updates.nextCheck = start + comics.count
+            }
             updates.keep(Set(favorites.map(\.id)))
             shelfStore.save(updates: updates)
             checkingUpdates = false
