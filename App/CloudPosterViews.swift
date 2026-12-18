@@ -24,8 +24,10 @@ struct CloudPosterLink<Folder: View>: View {
     }
 
     var body: some View {
+        // The folder holding it often carries the release tags the file's own name doesn't
+        // ("…2160p…/E01.mkv"), so its badges count too.
         let label = PosterCard(name: Self.caption(file), poster: file.artwork ?? work?.poster, remarks: remarks,
-                               symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags(file.name).badges : [])
+                               symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags.best([MediaTags(file.name), MediaTags(parent ?? "")]).badges : [])
         Group {
             if opensTitle {
                 RouteLink { VideoDetailView(video: CloudFilesSource.titleVideo(file, poster: work?.poster), client: client) } label: { label }
@@ -197,6 +199,8 @@ private struct MediaLibraryLink: View {
     let server: AListServer
     let library: MediaLibrary
     var body: some View {
+        // The folder holding it often carries the release tags the file's own name doesn't
+        // ("…2160p…/E01.mkv"), so its badges count too.
         let label = PosterCard(name: library.name, poster: library.artwork, symbol: Self.symbol(library.kind), shape: MediaServerHome.tileShape)
         Group {
             if library.listsTitles {

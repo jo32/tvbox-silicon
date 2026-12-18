@@ -17,6 +17,11 @@ private func badges(_ name: String) -> [String] { MediaTags(name).badges.map(\.t
     #expect(badges("Show.S01E01.1080p.WEB-DL.DDP5.1.H.264.mkv") == ["1080P", "DD+", "H.264"])
     #expect(badges("Show.S01E01.2160p.HLG.mkv") == ["4K", "HLG"])
     #expect(badges("Show.S01E01.2160p60.HEVC.mkv") == ["4K", "60FPS", "H.265"])
+    #expect(badges("Movie.3840x2160.HDR.mkv") == ["4K", "HDR"])
+    #expect(badges("Show.E01.4K60.mkv") == ["4K"])
+    #expect(badges("Movie.UHD2160p.mkv") == ["4K"])
+    #expect(badges("Movie.1920x1080.mkv") == ["1080P"])
+    #expect(badges("某剧 超高清") == ["4K"])
 }
 
 @Test func mediaTagsReadChineseTags() {

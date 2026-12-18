@@ -76,7 +76,7 @@ public struct MediaTags: Hashable, Sendable {
     // MARK: Reading names
 
     /// Words a name can carry without a Latin letter.
-    private static let chineseWords = ["杜比", "全景声", "全景聲", "菁彩", "原盘", "原盤", "帧", "幀"]
+    private static let chineseWords = ["杜比", "全景声", "全景聲", "菁彩", "原盘", "原盤", "帧", "幀", "超高清"]
 
     /// One kind's values in one pattern, a group for each.
     private struct Kind {
@@ -109,8 +109,12 @@ public struct MediaTags: Hashable, Sendable {
     }
 
     /// A line count may carry the frame rate (2160p60).
+    // Dimension spellings (3840x2160), a rate run into the size (4K60), and UHD run into its
+    // line count (UHD2160p) say the same as the plain forms.
     private static let resolutions = kind([
-        #"480[PI]"#, #"720[PI]"#, #"1080[PI]"#, #"2K|1440[PI]"#, #"4K|UHD|2160[PI]"#, #"8K|4320[PI]"#,
+        #"480[PI]|720[x×]480"#, #"720[PI]|1280[x×]720"#, #"1080[PI]|1920[x×]1080"#,
+        #"2K|1440[PI]|2560[x×]1440"#, #"4K(?:50|60|120)?|UHD[ ._-]?2160[PI]|UHD|2160[PI]|3840[x×]2160|超高清"#,
+        #"8K(?:50|60|120)?|4320[PI]|7680[x×]4320"#,
     ].map { $0.replacingOccurrences(of: "[PI]", with: "[PI](?:[0-9]{2,3})?") })
     private static let ranges = kind([
         #"HDR"#, #"HLG"#, #"HDR10"#, #"HDR[ ._-]?Vivid|菁彩HDR"#, #"HDR10(?:\+|Plus)"#,
