@@ -696,6 +696,9 @@ private enum SystemSpeech {
     private func produce(from start: Cursor, run: Int) async {
         var cursor: Cursor? = start
         var failures = 0
+        // A chapter that would not load, to report once the queued sentences have played: ending there is not
+        // the end of the book, and must not stop silently as if it were.
+        var loadFailure: Error?
         while generation == run, !Task.isCancelled {
             let queued = scheduled.reduce(0) { $0 + $1.seconds }
             if queued >= Self.ahead || scheduled.count >= 30 {
@@ -703,8 +706,8 @@ private enum SystemSpeech {
                 continue
             }
             guard let at = cursor else {
-                // The book's end: done once the last sentence has played.
-                if scheduled.isEmpty { finish(); return }
+                // The book's end, or a chapter that would not load: done once the last sentence has played.
+                if scheduled.isEmpty { if let loadFailure { fail(loadFailure) } else { finish() }; return }
                 await waitForPlayback(run)
                 continue
             }
@@ -714,7 +717,7 @@ private enum SystemSpeech {
             } catch {
                 // A chapter that won't load: try again a few times, then stop with the reason.
                 failures += 1
-                if failures >= 3 { if scheduled.isEmpty { fail(error) } else { cursor = nil }; continue }
+                if failures >= 3 { if scheduled.isEmpty { fail(error); return } else { loadFailure = error; cursor = nil }; continue }
                 try? await Task.sleep(for: .seconds(2))
                 continue
             }
