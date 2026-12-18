@@ -38,7 +38,19 @@ struct PlayerSheetPresentation<Sheet: View>: ViewModifier {
     @Environment(Store.self) private var store
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $isPresented) { sheet().environment(store) }
+        content.sheet(isPresented: $isPresented) { sheet().environment(store).playerSheetSize() }
+    }
+}
+
+extension View {
+    /// On iPad the player's sheets are page-sized from iOS 18, as Now Playing already is (#3664): with only
+    /// the phone detents a landscape iPad squeezed the picture aside and cut the Done button (#7431).
+    @ViewBuilder fileprivate func playerSheetSize() -> some View {
+        #if os(iOS)
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+        #else
+        self
+        #endif
     }
 }
 
