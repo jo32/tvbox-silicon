@@ -62,6 +62,8 @@ import TVCore
         mode = MangaStore.shared.mode(for: reading.comic)
     }
 
+    /// Which open is the latest: a slow fetch for a chapter picked earlier must not override the one picked last.
+    private var openGeneration = 0
     var single: Bool { chapters.isEmpty }
     func pages(_ chapter: Int) -> [String] { loaded.first { $0.index == chapter }?.pages ?? [] }
     var currentPages: [String] { pages(position.chapter) }
@@ -73,10 +75,13 @@ import TVCore
     func open(_ chapter: Int, page: Int = 0) async {
         failure = nil
         failedOpen = nil
+        openGeneration += 1
+        let generation = openGeneration
         openings += 1
         defer { openings -= 1 }
         do {
             let pages = try await fetch(chapter)
+            guard generation == openGeneration else { return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
@@ -85,6 +90,7 @@ import TVCore
             save(force: true)
             prefetch()
         } catch {
+            guard generation == openGeneration else { return }
             failure = error.mangaMessage
             failedOpen = (chapter, page)
         }
