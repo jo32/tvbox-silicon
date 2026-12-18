@@ -743,7 +743,22 @@ typealias MusicTrack = TVCore.MusicTrack
         case .playing, .loading: pause()
         case .paused:
             if cued { cued = false; loadCurrent(at: nil, consumingPreparation: true); return }
-            activateAudioSession(); player.play(); phase = .loading
+            guard activateAudioSession() else {
+                phase = .paused
+                flash(L10n.text("Couldn't start playback. Try again."))
+                return
+            }
+            player.play(); phase = .loading
+            // If sound never starts (an interruption still holding the session), fall back to paused
+            // with a play button instead of spinning in loading for good.
+            startWatch?.cancel()
+            let run = generation
+            startWatch = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, !Task.isCancelled, self.generation == run, self.phase == .loading,
+                      self.player.timeControlStatus == .paused else { return }
+                self.phase = .paused
+            }
         case .failed: retry()
         case .idle, .resolving: break
         }
@@ -2027,13 +2042,19 @@ typealias MusicTrack = TVCore.MusicTrack
     }
     #endif
 
-    private func activateAudioSession() {
+    @discardableResult private func activateAudioSession() -> Bool {
         #if !os(macOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            Diagnostics.shared.record(.warning, "music", "audio session failed: \(error.localizedDescription)")
+            return false
+        }
         // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
         Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")
         #endif
+        return true
     }
 }
 
