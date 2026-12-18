@@ -34,7 +34,9 @@ public actor NovelRuntime {
     private var readingBusy: [String: Task<Session, Error>] = [:]
     private var idle: [Session] = []
     private var pooled = 0
-    private var waiting: [CheckedContinuation<Session?, Never>] = []
+    /// What a queued lease is woken with: a session, the boot slot of a closed runtime, or its own cancellation.
+    private enum WaitOutcome { case session(Session), boot, cancelled }
+    private var waiting: [(id: UUID, continuation: CheckedContinuation<WaitOutcome, Never>)] = []
     private var trimming: Task<Void, Never>?
 
     // MARK: The API
@@ -115,6 +117,7 @@ public actor NovelRuntime {
     // MARK: Pooled runtimes
 
     private func lease(_ source: NovelSource) async throws -> Session {
+        try Task.checkCancellation()
         if let index = idle.lastIndex(where: { $0.key == source.key && $0.revision == source.revision }) ?? idle.indices.last {
             return idle.remove(at: index)
         }
@@ -122,19 +125,46 @@ public actor NovelRuntime {
             pooled += 1
             do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
         }
-        if let session = await withCheckedContinuation({ waiting.append($0) }) { return session }
-        // A runtime was closed: its place is this caller's (`pooled` already counts it).
-        do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
+        // Queue for a runtime, but leave the queue when cancelled: a search the viewer already replaced must
+        // not be woken in turn and run ahead of the new one.
+        let id = UUID()
+        let outcome = await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting.append((id: id, continuation: $0)) }
+        } onCancel: {
+            Task { await self.cancelWaiting(id) }
+        }
+        switch outcome {
+        case .cancelled:
+            throw CancellationError()
+        case .session(let session):
+            // Cancelled just as the session was handed over: pass it on instead of using it.
+            if Task.isCancelled { giveBack(session, broken: false); throw CancellationError() }
+            return session
+        case .boot:
+            // A runtime was closed: its place is this caller's (`pooled` already counts it), unless cancelled
+            // meanwhile, in which case the place goes to the next in line.
+            if Task.isCancelled {
+                if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().continuation.resume(returning: .boot) }
+                throw CancellationError()
+            }
+            do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
+        }
+    }
+
+    /// Takes a cancelled caller out of the lease queue.
+    private func cancelWaiting(_ id: UUID) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        waiting.remove(at: index).continuation.resume(returning: .cancelled)
     }
 
     private func giveBack(_ session: Session, broken: Bool) {
         session.used = Date()
         if broken {
             session.script.close()
-            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().resume(returning: nil) }
+            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().continuation.resume(returning: .boot) }
             return
         }
-        if !waiting.isEmpty { waiting.removeFirst().resume(returning: session); return }
+        if !waiting.isEmpty { waiting.removeFirst().continuation.resume(returning: .session(session)); return }
         idle.append(session)
         scheduleTrim()
     }
@@ -162,6 +192,8 @@ public actor NovelRuntime {
         var broken = false
         defer { giveBack(session, broken: broken) }
         do {
+            // Cancelled while leasing or booting: do no source work for a search nobody is waiting for.
+            try Task.checkCancellation()
             try await Self.load(source, into: session)
             return try await Self.call(session, source: source, function, encoded, budget: budget)
         } catch {
