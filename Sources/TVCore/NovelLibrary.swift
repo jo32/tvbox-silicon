@@ -538,6 +538,9 @@ public actor NovelBooks {
                 if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
                 return content
             } catch {
+                // A refresh the reader asked for reports its failure: silently handing back the saved
+                // copy reads as "nothing newer". Ordinary reads keep the offline fallback below.
+                if refresh { throw error }
                 // Offline: a saved copy is better than nothing, when there is one.
                 if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
                 throw error

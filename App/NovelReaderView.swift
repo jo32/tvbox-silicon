@@ -125,6 +125,8 @@ struct NovelPageKey: Equatable {
     @ObservationIgnored private var displayTitles: (script: NovelScript, titles: [String])?
     private(set) var failure: String?
     private(set) var nextFailure: String?
+    /// Why the last Reload of the chapter on screen failed; the saved copy stays up under it.
+    private(set) var refreshFailure: String?
     /// A neighbouring chapter being fetched for a page turn.
     private(set) var fetching: Int?
     /// Why a chapter the reader stands on couldn't be fetched again.
@@ -270,7 +272,7 @@ struct NovelPageKey: Equatable {
         guard !chapters.isEmpty else { return }
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
-        failure = nil; nextFailure = nil
+        failure = nil; nextFailure = nil; refreshFailure = nil
         do {
             let content = try await load(index, refresh: refresh)
             guard !refresh || currentChapter == index else { return }
@@ -293,9 +295,17 @@ struct NovelPageKey: Equatable {
         } catch is CancellationError {
         } catch {
             guard !refresh || currentChapter == index else { return }
-            failure = error.novelMessage
+            // A failed Reload keeps the chapter on screen and says the saved copy is what is showing;
+            // only a chapter with nothing to show gets the error page.
+            if refresh, contents[index] != nil {
+                refreshFailure = L10n.text("Couldn't refresh this chapter; showing the saved copy. %@", error.novelMessage)
+            } else {
+                failure = error.novelMessage
+            }
         }
     }
+
+    func clearRefreshFailure() { refreshFailure = nil }
 
     private func fetchNeighbours(of index: Int) {
         for neighbour in [next(index), previous(index)].compactMap({ $0 }) where contents[neighbour] == nil {
@@ -1527,6 +1537,11 @@ struct NovelReaderView: View {
                 Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
                     .onTapGesture { switchFailure = nil }
+            }
+            if let failure = model.refreshFailure {
+                Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
+                    .onTapGesture { model.clearRefreshFailure() }
             }
             if let failure = model.nextFailure, store.pageTurn == .pages {
                 Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
