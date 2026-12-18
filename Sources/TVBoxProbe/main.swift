@@ -379,6 +379,24 @@ import TVCore
             if (item.error as NSError?)?.code == -12312 { LiveRepair.noteContradiction(live.channel.url); print("noted contradiction") }
             return
         }
+        if args[1] == "--variant-sound", args.count > 3, let master = URL(string: args[2]), let variant = URL(string: args[3]) {
+            // --variant-sound <master> <variant>: a live quality that is one variant of a demuxed master, played as the
+            // app plays it (`LiveVariantSound`): whether it opens with its sound.
+            guard let address = await LiveVariantSound.address(for: variant, headers: [:], masters: [(master, [:])]) else { print("RESULT not paired"); return }
+            print("paired \(address.absoluteString)")
+            let item = AVPlayerItem(asset: LiveRepair.asset(for: address)!)
+            item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: nil))
+            let player = AVPlayer(playerItem: item); player.isMuted = true; player.play()
+            for second in 1...8 {
+                try await Task.sleep(for: .seconds(1))
+                var kinds: [String] = []
+                for track in item.tracks {
+                    if let asset = track.assetTrack { kinds.append(asset.mediaType.rawValue) }
+                }
+                print("t=\(second) status=\(item.status.rawValue) time=\(String(format: "%.1f", player.currentTime().seconds)) size=\(Int(item.presentationSize.width))x\(Int(item.presentationSize.height)) tracks=\(kinds) error=\(item.error.map { "\($0)" } ?? "-")")
+            }
+            return
+        }
         if args[1] == "--hls-convert", args.count > 2, let address = URL(string: args[2]) {
             // --hls-convert <master url> [seconds]: a master of VP9 alone (YouTube's 1440p and 4K) played with its picture
             // converted, as the player does after AVPlayer refuses it: how long to the picture, and whether it keeps up.
