@@ -3472,6 +3472,11 @@
 "Press and hold a shelf to move it." = "按住欄目可以移動它。";
 "Drag a shelf to move it." = "拖移欄目可調整順序。";
 "Play Music Video" = "播放 MV";
+"Music Videos" = "MV";
+"Watch the MV of a liked or recently played song" = "看喜歡或最近播放歌曲的 MV";
+"Tap a song to play its music video." = "點一首歌播放它的 MV。";
+"No Music Videos Yet" = "還沒有 MV";
+"Like a song or play one, and it will show here, ready to watch its MV." = "喜歡一首歌或播放一首歌後，它會出現在這裡，可以看 MV。";
 "No music video was found for this song." = "找不到這首歌的 MV。";
 
 /* Subtitle translation on the device (#3616) */
