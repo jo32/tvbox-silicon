@@ -623,7 +623,13 @@ typealias MusicTrack = TVCore.MusicTrack
         queue.insertNext(tracks)
         dropPrepared(); dropIncoming()
         self.queue = queue
-        unshuffled?.append(contentsOf: tracks)
+        // The order shuffle returns to gets them after this song too, not at its end: turning shuffle
+        // off must not send Play Next to the back of the queue.
+        if var original = unshuffled {
+            let at = queue.current.flatMap { original.firstIndex(of: $0) }.map { $0 + 1 } ?? original.count
+            original.insert(contentsOf: tracks, at: at)
+            unshuffled = original
+        }
     }
 
     /// Plays `tracks` after everything already queued; with nothing playing, plays them now.
