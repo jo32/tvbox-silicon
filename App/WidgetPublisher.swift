@@ -148,7 +148,8 @@ import WidgetKit
             snapshot.channels = channels.map(\.item); snapshot.likedSongs = songs.map(\.item); snapshot.upNext = upNext.map(\.item)
         }
 
-        let comics = locks.isAppLockOn ? [] : WidgetItems.comics(MangaStore.shared.history)
+        // Comics are the open profile's now (#7714): a locked profile's stay out, as its videos do.
+        let comics = locks.isAppLockOn || snapshot.locked ? [] : WidgetItems.comics(MangaStore.shared.history)
         let novels = locks.isAppLockOn ? [] : WidgetItems.novels(NovelStore.shared.shelf)
         let airingToday = currentAiring(language: TMDBMatch.language)
         entries += comics + novels + airingToday

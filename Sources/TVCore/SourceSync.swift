@@ -331,7 +331,7 @@ extension MangaSources {
         }
         for key in removed {
             try? FileManager.default.removeItem(at: file(key))
-            if self === Self.shared { MangaSourceData.shared.remove(key) }
+            if self === Self.shared { forgetData(key) }
         }
         let resetting = reset.union(removed)
         if !resetting.isEmpty { Task { for key in resetting { await MangaRuntime.shared.reset(key) } } }

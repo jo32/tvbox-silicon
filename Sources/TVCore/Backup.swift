@@ -16,7 +16,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// 3: the subtitle sources (`subtitleSources`, #6073).
     /// 4: more preferences, and the keys each settings list was read from (`settingsKeys`, #6342).
     /// 5: each music extension's Allow answer (`BackupScript.access`, #7304).
-    public static let currentVersion = 5
+    /// 6: each other profile's own comics (`ProfileBackup.comics`, #7714, #7700); the main profile's stay where they were.
+    public static let currentVersion = 6
     /// The first version whose music extensions carry their Allow answer: in an older one, none is no answer.
     public static let extensionAccessVersion = 5
 
@@ -40,8 +41,8 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var bookLists: [BackupBookList] = []
     /// Book sources switched against their list's default, by source key.
     public var bookSwitches: [String: Bool] = [:]
-    /// Comic source lists with the names the viewer gave them (#3501); an older backup's bare
-    /// addresses still read, as `MangaRepository` decodes both.
+    /// The main profile's comic source lists with the names the viewer gave them (#3501); an older backup's bare
+    /// addresses still read, as `MangaRepository` decodes both. Other profiles' are in their `ProfileBackup.comics`.
     public var comicRepositories: [MangaRepository] = []
     public var comicSources: [BackupScript] = []
     public var livePluginSources: [BackupLiveSource] = []
@@ -49,6 +50,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// The bookshelf with where each book was left (#2165): how a Mac, which has no iCloud, carries reading to an iPhone.
     /// Without the books' blurbs and their sources' variables, which can hold a source's session, as sync carries them.
     public var bookShelf: [NovelLibrary.ShelfBook] = []
+    /// The main profile's comic favorites (#7714: each profile has its own; the others' are in `ProfileBackup.comics`).
     public var comicFavorites: [MangaLibrary.Favorite] = []
     /// Continue Reading for comics: where reading stopped in each.
     public var comicHistory: [MangaLibrary.Progress] = []
@@ -127,11 +129,18 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count },
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
-                      sources: musicSources.count + musicExtensions.count + bookLists.count + comicRepositories.count + comicSources.count
+                      sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
                         + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
                       books: bookShelf.count,
-                      comics: Set(comicFavorites.map(\.id) + comicHistory.map(\.id)).count)
+                      comics: comicCount)
+    }
+
+    /// The comics on every profile's shelf (#7714): the main profile's, then each other's.
+    public var comicCount: Int { mainComics.comicCount + profiles.reduce(0) { $0 + ($1.comics?.comicCount ?? 0) } }
+    /// Every profile's comic sources and source lists (#7700).
+    public var comicSourceCount: Int {
+        mainComics.sourceCount + profiles.reduce(0) { $0 + ($1.comics?.sourceCount ?? 0) }
     }
 }
 
@@ -190,13 +199,16 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var settings: [String: BackupValue] = [:]
     /// The keys `settings` was read from; nil in a backup from before (#6342), whose list was shorter.
     public var settingsKeys: [String]?
+    /// The profile's own comics (#7714, #7700). Nil for the main profile, whose comics are the document's own fields where
+    /// every build reads them, and in a backup from before profiles had their own (version 5 and older).
+    public var comics: ProfileComics?
 
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys
+             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
     }
 
     public init(from decoder: Decoder) throws {
@@ -232,6 +244,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         hiddenTabs = c.contains(.hiddenTabs) ? c.lossy(.hiddenTabs) : nil
         settings = c.lossyMap(.settings)
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
+        comics = c.contains(.comics) ? try? c.decode(ProfileComics.self, forKey: .comics) : nil
     }
 }
 
