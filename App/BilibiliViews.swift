@@ -1005,6 +1005,8 @@ struct BilibiliShelves: View {
     var login = ""
     /// Asked when the recommendations are refreshed, so the page can go back to the top (#7491).
     var onRefresh: (() -> Void)? = nil
+    /// Raised by the page's pull to refresh: the rows are asked again with the recommendations below them.
+    var refreshToken = 0
     let open: (String) -> Void
     private struct Shelf: Identifiable { let id: String; let title: String; var videos: [Video] }
     @State private var shelves: [Shelf] = []
@@ -1049,6 +1051,7 @@ struct BilibiliShelves: View {
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
         .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
+        .onChange(of: refreshToken) { Task { await load(force: true) } }
         #endif
     }
 

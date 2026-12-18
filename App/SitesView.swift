@@ -2233,6 +2233,8 @@ struct SiteView: View {
     #endif
     /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
     @State private var scrolled = false
+    /// Bumped by pulling the Bilibili source's page down: its rows are asked again (`BilibiliShelves`).
+    @State private var bilibiliRefresh = 0
     private static let pageTop = "site.top"
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
@@ -2335,9 +2337,11 @@ struct SiteView: View {
                             BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin,
                                             onRefresh: {
                                                 // The refreshed rows sit further down the page: go back to the top, where
-                                                // they are seen (#7491).
+                                                // they are seen (#7491). The recommendations under the heading are asked
+                                                // again too, as the button beside them says.
                                                 withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) }
-                                            }) { id in
+                                                startRequest { await home() }
+                                            }, refreshToken: bilibiliRefresh) { id in
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
@@ -2399,6 +2403,16 @@ struct SiteView: View {
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
+                // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
+                // does: the rows and the recommendations on its home, or the list a category or search shows.
+                .refreshable(if: site.isBilibili) {
+                    if folder == nil, browser.query.isEmpty, browser.category.isEmpty {
+                        bilibiliRefresh += 1
+                        await home()
+                    } else {
+                        await browser.load(browser.request, client: client)
+                    }
+                }
                 // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
                 // in the corner would steal the remote's focus while scrolling.
                 .overlay(alignment: .bottomTrailing) {
@@ -7302,3 +7316,13 @@ private struct PlateSpinner: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+extension View {
+    /// Pull to refresh on a page that offers it; any other page keeps the plain scroll, with no spinner that does nothing.
+    /// `enabled` must not change while the view lives: the scroll view would be made anew.
+    @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @Sendable () async -> Void) -> some View {
+        if enabled { refreshable(action: action) } else { self }
+    }
+}
+#endif
