@@ -191,3 +191,86 @@ struct MusicVideosView: View {
         }
     }
 }
+
+
+/// The newest music videos on the Music page itself, as a shelf beside the catalogs' charts and
+/// playlists: MVs had no shelf of their own, so a listener who had liked and played nothing yet
+/// had nothing to watch. NetEase lists its newest without signing in; a tap asks NetEase for that
+/// MV's address and, when it answers a verification challenge instead, falls back to the same
+/// title-and-artist lookup a song's menu makes. A shelf that can't load shows nothing at all.
+struct MusicVideoShelf: View {
+    @Environment(Store.self) private var store
+    @State private var listings: [MusicVideoListing] = []
+    @State private var lookingID: String?
+
+    var body: some View {
+        Group {
+            if !listings.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: L10n.text("Latest Music Videos"))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: MusicLayout.gap) {
+                            ForEach(listings) { listing in card(listing) }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .task {
+            if listings.isEmpty { listings = await MusicVideoFinder.shared.latest() }
+        }
+        .accessibilityIdentifier("music.videos.shelf")
+    }
+
+    private func card(_ listing: MusicVideoListing) -> some View {
+        #if os(tvOS)
+        let width: CGFloat = 320
+        #else
+        let width: CGFloat = 200
+        #endif
+        return Button { play(listing) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quaternary)
+                    AsyncImage(url: listing.artwork) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Image(systemName: "music.note.tv").foregroundStyle(.secondary)
+                    }
+                    if lookingID == listing.id { ProgressView() }
+                }
+                .frame(width: width, height: width * 9 / 16)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text(listing.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                Text(listing.artist).font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
+            }
+            .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(lookingID != nil)
+        .accessibilityIdentifier("music.videos.shelf.row")
+        .accessibilityLabel(Text([listing.title, listing.artist].joined(separator: ", ")))
+    }
+
+    private func play(_ listing: MusicVideoListing) {
+        guard lookingID == nil else { return }
+        lookingID = listing.id
+        let store = store
+        Task { @MainActor in
+            var track = MusicTrack(platform: .netease, songID: listing.id, title: listing.title,
+                                   artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
+            // The listing's ID is the MV's, not a song's: the fallback search must not ask for it as one.
+            track.ids = [:]
+            let video = await MusicVideoFinder.shared.video(neteaseID: listing.id)
+                ?? MusicVideoFinder.shared.video(for: track)
+            lookingID = nil
+            if let video {
+                store.playMusicVideo(video, for: track)
+            } else {
+                store.error = L10n.text("No music video was found for this song.")
+            }
+        }
+    }
+}
