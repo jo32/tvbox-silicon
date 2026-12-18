@@ -129,6 +129,44 @@ struct DiscImageTests {
         ]).build()
         await #expect(throws: DiscImage.Failure.encrypted) { try await DiscImage.title(MemorySource(encrypted)) }
     }
+
+    /// A cloud link that reopened somewhere else handed back other bytes for the film's first packet (#7857): the disc
+    /// isn't taken for an encrypted one, and the packet is read again.
+    @Test func aMisreadFirstPacketIsNotEncryption() async throws {
+        let clip = try DiscFixtures.clip()
+        let image = UDFImageBuilder(metadata: true, files: [
+            .init(path: "BDMV/PLAYLIST/00000.mpls", data: DiscFixtures.playlist([.init(clip: "00000", start: 0, end: 90_000)])),
+            .init(path: "BDMV/STREAM/00000.m2ts", data: clip),
+        ]).build()
+        let start = try #require(image.range(of: clip.prefix(192 * 4))).lowerBound - image.startIndex
+        let source = MisreadOnce(image, at: Int64(start))
+        let title = try await DiscImage.title(source)
+        #expect(title != nil)
+        #expect(source.misread)
+    }
+}
+
+/// An image whose first read over `at` comes back as other bytes, as from a link that reopened at the wrong place.
+final class MisreadOnce: RemuxSource, @unchecked Sendable {
+    private let memory: MemorySource
+    private let at: Int64
+    private let lock = NSLock()
+    private var done = false
+    init(_ data: Data, at: Int64) { memory = MemorySource(data); self.at = at }
+    var misread: Bool { lock.withLock { done } }
+    var length: Int64 { memory.length }
+    func read(at offset: Int64, count: Int) async throws -> Data {
+        var data = try await memory.read(at: offset, count: count)
+        let wrong = lock.withLock { () -> Bool in
+            guard !done, offset <= at, at < offset + Int64(data.count) else { return false }
+            done = true
+            return true
+        }
+        if wrong { data.replaceSubrange(data.startIndex + Int(at - offset)..<data.endIndex, with: Data(repeating: 0xFF, count: data.count - Int(at - offset))) }
+        return data
+    }
+    var transfer: (received: Int64, host: String?)? { nil }
+    func close() async {}
 }
 
 extension RemuxTests {

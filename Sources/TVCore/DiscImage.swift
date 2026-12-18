@@ -162,11 +162,18 @@ public enum DiscImage {
         let title = DiscTitle(base: volume.source, parts: parts, packets: true,
                               summary: "blu-ray playlist=\(best.name) clips=\(best.items.count) s=\(best.duration / 45_000)",
                               languages: best.languages)
-        // AACS marks every protected packet in its arrival header; a decrypted image clears the marks.
-        let first = try await DiscRead.fully(title, at: 0, count: 192)
-        if first.count == 192, first[first.startIndex] & 0xC0 != 0 { throw Failure.encrypted }
+        // AACS marks every protected packet in its arrival header; a decrypted image clears the marks. It leaves the
+        // start of each 6144-byte unit in the clear, so a protected first packet still has its sync byte after the
+        // header. Bytes without one are a read that went wrong (a cloud link reopened somewhere else, #7857), not a
+        // protected disc: they are read once more, and never taken for one.
+        var first = try await DiscRead.fully(title, at: 0, count: 192)
+        if !isPacket(first) { first = try await DiscRead.fully(title, at: 0, count: 192) }
+        if isPacket(first), first[first.startIndex] & 0xC0 != 0 { throw Failure.encrypted }
         return title
     }
+
+    /// A Blu-ray transport packet: 192 bytes, the 4-byte arrival header and then the sync byte.
+    private static func isPacket(_ bytes: Data) -> Bool { bytes.count == 192 && bytes[bytes.startIndex + 4] == 0x47 }
 
     // MARK: - DVD
 
