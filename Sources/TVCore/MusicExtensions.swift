@@ -48,8 +48,9 @@ public struct MusicExtension: Codable, Identifiable, Hashable, Sendable {
     static func header(_ script: String) -> [String: String] {
         var fields: [String: String] = [:]
         let text = script.drop { $0 == "\u{FEFF}" || $0.isWhitespace }
-        guard text.hasPrefix("/*"), let end = text.range(of: "*/") else { return fields }
-        for line in text[text.index(text.startIndex, offsetBy: 2)..<end.lowerBound].split(whereSeparator: \.isNewline) {
+        // The comment closes after its `/*`: `/*/` doesn't close it, and cutting up to that `*/` would run backwards.
+        guard text.hasPrefix("/*"), case let body = text.dropFirst(2), let end = body.range(of: "*/") else { return fields }
+        for line in body[..<end.lowerBound].split(whereSeparator: \.isNewline) {
             let content = line.drop { $0 == " " || $0 == "\t" || $0 == "*" || $0 == "!" }
             guard content.hasPrefix("@") else { continue }
             let parts = content.dropFirst().split(maxSplits: 1, whereSeparator: \.isWhitespace)
