@@ -744,9 +744,11 @@ struct MusicSourceTag: View {
 struct MusicLevelGlyph: View {
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The timeline stops while the app is off screen (`ScenePhase.hidesApp`), as the skins' do.
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         let moving = active && !reduceMotion
-        TimelineView(.animation(minimumInterval: nil, paused: !moving)) { context in
+        TimelineView(.animation(minimumInterval: nil, paused: !moving || scenePhase.hidesApp)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             Canvas { canvas, size in
                 let gap = size.width * 0.2, width = (size.width - gap * 2) / 3

@@ -733,13 +733,15 @@ private struct TurntableDots: View {
     let playing: Bool
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The timeline stops while the app is off screen (`ScenePhase.hidesApp`), as the other skins' do.
+    @Environment(\.scenePhase) private var scenePhase
     @State private var clock = Date()
 
     var body: some View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: 16, noiseScale: 220)
             if DotShaders.supported {
-                TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion || scenePhase.hidesApp)) { context in
                     // Half the heroes' breathing pace: a backdrop, not a show.
                     let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing * 0.5)
                     Rectangle().fill(tint).brightness(0.3)
