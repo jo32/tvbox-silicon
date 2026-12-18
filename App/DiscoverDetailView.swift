@@ -203,7 +203,7 @@ struct DiscoverDetailView: View {
         #endif
         .modifier(DiscoverAirCalendarPresentation(isPresented: $airCalendarShown, schedule: airing, show: followItem))
         #if !os(tvOS)
-        .sheet(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
+        .sheet(isPresented: $recommendShown, onDismiss: reloadNotes) { RecommendSheet(item: followItem) }
         #endif
         .modifier(DiscoverToastHost(active: !airCalendarShown))
         .sheet(isPresented: $overviewShown) {
@@ -263,7 +263,7 @@ struct DiscoverDetailView: View {
         }
         .fullScreenCover(isPresented: $tvOverviewShown) { tvOverviewScreen }
         // Full screen, as the TV's other covers: a sheet on a pushed page hangs tvOS 27.
-        .fullScreenCover(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
+        .fullScreenCover(isPresented: $recommendShown, onDismiss: reloadNotes) { RecommendSheet(item: followItem) }
         #elseif os(iOS)
         // The movie player, full screen: SwiftUI's VideoPlayer in a sheet had no full screen, Fill or speed (#300).
         .fullScreenCover(isPresented: $trailerShown) {
@@ -350,6 +350,11 @@ struct DiscoverDetailView: View {
             }
         }
         #endif
+    }
+
+    /// After Recommend closes, the notes row asks again, so a note just written, changed or removed shows there.
+    private func reloadNotes() {
+        Task { await model.notes.load(followItem.key, reload: true) }
     }
 
     private func identity(width: CGFloat) -> some View {
