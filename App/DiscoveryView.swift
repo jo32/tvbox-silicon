@@ -1269,6 +1269,11 @@ struct GlobalSearchView: View {
                         Text(result.error ?? "").font(.caption).foregroundStyle(.secondary)
                         if health == .failing { Text(health.summary).font(.caption).foregroundStyle(Brand.rose) }
                     }
+                    #if os(tvOS)
+                    // Focusable so the remote can move down the list: rows of plain text took no focus, so it stayed on
+                    // the buttons under it and only the first few sources ever showed.
+                    .focusable()
+                    #endif
                 }
                 // Sources this search left out for failing; the retry below asks them too.
                 ForEach(model.paused) { site in
@@ -1276,6 +1281,9 @@ struct GlobalSearchView: View {
                         HStack(spacing: 6) { Text(site.name).font(.headline); SourceHealthDot(status: .failing) }
                         Text(pauseNote(site)).font(.caption).foregroundStyle(Brand.rose)
                     }
+                    #if os(tvOS)
+                    .focusable()
+                    #endif
                 }
                 // One tap takes the sources listed here out of Global Search, and asks the words on screen again
                 // without them, rather than leaving the viewer to untick them one by one (#6284).
