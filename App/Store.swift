@@ -1816,11 +1816,22 @@ import TVCore
         resume(PlaybackHistoryEntry(context: episode.historyContext(), position: position, duration: 0, updatedAt: Date()))
     }
 
+    /// Why a saved Cloud Files file can't play for want of a sign-in, when its drive is one the app
+    /// signs in to and no longer does. Quark and UC also sign in through their TV apps.
+    func signedOutDriveMessage(key: String) -> String? {
+        guard let provider = CloudProvider(rawValue: key) else { return nil }
+        let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        let tvSignedIn = QuarkTV.Service(rawValue: key).map(QuarkTV.isSignedIn) ?? false
+        guard !provider.isSignedIn(accounts), !tvSignedIn else { return nil }
+        return L10n.text("You are signed out of %@. Sign in again in Settings to continue watching this file.", provider.name)
+    }
+
     func play(_ file: FavoriteCloudFile) {
         guard let drive = CloudFiles.drive(key: file.driveKey) else {
             error = L10n.text("This file's drive is no longer in Cloud Files.")
             return
         }
+        if let message = signedOutDriveMessage(key: file.driveKey) { error = message; return }
         let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
         playFile(cloud, in: CloudFilesFolder(drive: drive, id: file.folderID, name: file.folderName, files: [cloud]))
     }
@@ -2669,6 +2680,9 @@ extension Store {
             error = L10n.text("This file's drive is no longer in Cloud Files.")
             return
         }
+        // Signed out of that drive since: say so and where to sign in again, instead of opening the
+        // player on a file nothing can fetch.
+        if let message = signedOutDriveMessage(key: context.episodeFlag) { error = message; return }
         filesFolder = nil
         let channel = CloudFiles.channel(context, resumePosition: entry.resumePosition)
         playing = channel

@@ -1098,6 +1098,7 @@
 "This folder is protected by a password." = "このフォルダはパスワードで保護されています。";
 "Apple devices can't play %@ files." = "Apple デバイスでは %@ ファイルを再生できません。";
 "This file's drive is no longer in Cloud Files." = "このファイルのドライブはクラウドファイルにもうありません。";
+"You are signed out of %@. Sign in again in Settings to continue watching this file." = "%@からサインアウトしています。設定で再度サインインしてからこのファイルの続きを再生してください。";
 "%@ didn't return a link for this file. Try again." = "%@ からこのファイルのリンクが返されませんでした。もう一度お試しください。";
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@ はこのビデオの Apple デバイスで再生できる版をまだ用意していません。";
 "%@ says: %@" = "%@：%@";

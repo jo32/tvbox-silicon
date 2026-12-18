@@ -1099,6 +1099,7 @@
 "This folder is protected by a password." = "This folder is protected by a password.";
 "Apple devices can't play %@ files." = "Apple devices can't play %@ files.";
 "This file's drive is no longer in Cloud Files." = "This file's drive is no longer in Cloud Files.";
+"You are signed out of %@. Sign in again in Settings to continue watching this file." = "You are signed out of %@. Sign in again in Settings to continue watching this file.";
 "%@ didn't return a link for this file. Try again." = "%@ didn't return a link for this file. Try again.";
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@ hasn't prepared a version of this video that Apple devices can play.";
 "%@ says: %@" = "%@ says: %@";

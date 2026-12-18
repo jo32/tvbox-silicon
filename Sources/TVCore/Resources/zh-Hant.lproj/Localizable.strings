@@ -1098,6 +1098,7 @@
 "This folder is protected by a password." = "此檔案夾受密碼保護。";
 "Apple devices can't play %@ files." = "Apple 裝置無法播放 %@ 檔案。";
 "This file's drive is no longer in Cloud Files." = "此檔案所在的網盤已不在網盤檔案中。";
+"You are signed out of %@. Sign in again in Settings to continue watching this file." = "你已登出%@。請在設定中重新登入後繼續觀看此檔案。";
 "%@ didn't return a link for this file. Try again." = "%@沒有傳回此檔案的連結，請重試。";
 "%@ hasn't prepared a version of this video that Apple devices can play." = "%@尚未為此影片準備 Apple 裝置可播放的版本。";
 "%@ says: %@" = "%@ 提示：%@";
