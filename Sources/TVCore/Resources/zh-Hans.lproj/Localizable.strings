@@ -4406,3 +4406,6 @@
 "Update Yingxia on the other device to pick what to send and to send sign-ins." = "在另一台设备上更新映匣后，才能选择要发送的内容并发送登录信息。";
 "Added %lld sign-ins." = "已添加 %lld 个登录信息。";
 "The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "随设置一起发送的登录信息无法读取，请在这台设备上重新登录。";
+
+/* Player: a picked engine can't take the playing video (#7689). */
+"This video stays with its current player engine. The choice applies to the next video it can play." = "这个视频继续用当前的播放内核。所选内核会用于下一个它能播放的视频。";
