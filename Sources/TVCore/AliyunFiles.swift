@@ -40,6 +40,9 @@ actor AliyunFiles {
         let publicKey: String
         let signature: String
         var registered = false
+        /// When registering last failed; requests go without a session for a while after that
+        /// instead of paying a registration attempt (up to its timeout) on every call.
+        var registrationFailedAt: Date?
     }
 
     struct Drive: Equatable {
@@ -117,20 +120,29 @@ actor AliyunFiles {
         if searchMarkers.count > 64 { searchMarkers = [:] }
         var files: [CloudFile] = [], total = 0
         for drive in try await accountDrives() {
-            let key = "\(words)|\(drive.id)|\(page)"
-            var body: [String: Any] = ["drive_id": drive.id, "limit": size, "query": "name match \"\(words)\"", "order_by": "name ASC"]
-            if page > 1 {
-                // A page whose start isn't known (the search began elsewhere) finds nothing more on this drive.
-                guard let marker = searchMarkers[key] else { continue }
-                body["marker"] = marker
+            // Markers live in memory, so a page asked for directly (the app restarted, the search
+            // began elsewhere, the table was dropped) may have no known start. Walk from the
+            // first page to it instead of reporting the search as exhausted.
+            var current = searchMarkers["\(words)|\(drive.id)|\(page)"] == nil && page > 1 ? 1 : page
+            while true {
+                var body: [String: Any] = ["drive_id": drive.id, "limit": size, "query": "name match \"\(words)\"", "order_by": "name ASC"]
+                if current > 1 {
+                    guard let marker = searchMarkers["\(words)|\(drive.id)|\(current)"] else { break }
+                    body["marker"] = marker
+                }
+                let answer = try await call("/adrive/v3/file/search", body)
+                let found = (answer["items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, drive: drive.id) }
+                let marker = answer["next_marker"] as? String ?? ""
+                if !marker.isEmpty { searchMarkers["\(words)|\(drive.id)|\(current + 1)"] = marker }
+                if current == page {
+                    files += found
+                    let more = marker.isEmpty ? 0 : size
+                    total += Int(Pan115Files.number(answer["total_count"]) ?? Int64((page - 1) * size + found.count + more))
+                    break
+                }
+                if marker.isEmpty { break }
+                current += 1
             }
-            let answer = try await call("/adrive/v3/file/search", body)
-            let found = (answer["items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, drive: drive.id) }
-            files += found
-            let marker = answer["next_marker"] as? String ?? ""
-            if !marker.isEmpty { searchMarkers["\(words)|\(drive.id)|\(page + 1)"] = marker }
-            let more = marker.isEmpty ? 0 : size
-            total += Int(Pan115Files.number(answer["total_count"]) ?? Int64((page - 1) * size + found.count + more))
         }
         return (files, total)
     }
@@ -254,6 +266,8 @@ actor AliyunFiles {
             if Self.unsigned(code), !registered {
                 registered = true
                 self.device?.registered = false
+                // The drive itself asked for a session, so the failure cooldown doesn't apply.
+                self.device?.registrationFailedAt = nil
                 continue
             }
             let message = answer["message"] as? String ?? ""
@@ -290,7 +304,7 @@ actor AliyunFiles {
     /// A device for the account, its signature made and its session registered.
     private func signedDevice(_ token: (refresh: String, token: String, user: String)) async throws -> Device {
         var made = device?.user == token.user ? device! : try Self.device(user: token.user)
-        if !made.registered {
+        if !made.registered, made.registrationFailedAt.map({ Date().timeIntervalSince($0) < 600 }) != true {
             var request = URLRequest(url: URL(string: Self.api + "/users/v1/users/device/create_session")!, timeoutInterval: 20)
             request.httpMethod = "POST"
             Self.headers(token: token.token, device: made).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
@@ -304,6 +318,8 @@ actor AliyunFiles {
                 made.registered = true
             } else {
                 // Requests are still tried: the listing works without a session; links may not.
+                // Remember the failure so the next ten minutes of requests don't each retry it.
+                made.registrationFailedAt = Date()
                 Diagnostics.shared.record(.warning, "files", "aliyun device session status=\(status) code=\(answer["code"] as? String ?? "")")
             }
         }
