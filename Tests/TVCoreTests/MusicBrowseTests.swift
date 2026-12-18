@@ -88,3 +88,24 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     await model.load(now: start.addingTimeInterval(MusicBrowseModel.lifetime + 1))
     #expect(qq.calls == 2 && netease.calls == 3)
 }
+
+
+// Trimmed from NetEase's answers on 2026-12-18: a song naming its MV, the MV's addresses, the
+// verification challenge that answers in their place, and the newest-MV list.
+@Test func neteaseMusicVideoAnswersParse() throws {
+    let song = try json(#"{"songs":[{"id":382844,"name":"下一站天后","mvid":34755366}]}"#)
+    #expect(MusicVideoFinder.neteaseSongVideoID(song) == "34755366")
+    #expect(MusicVideoFinder.neteaseSongVideoID(try json(#"{"songs":[{"id":1,"mvid":0}]}"#)) == nil)
+
+    let mv = try json(#"{"code":200,"data":{"id":34755366,"brs":{"240":"http://v.example/240.mp4","480":"http://v.example/480.mp4"}}}"#)
+    let video = MusicVideoFinder.neteaseVideo(mv)
+    #expect(video?.url.absoluteString == "http://v.example/480.mp4" && video?.quality == "480p")
+    // The challenge is not a video, however it is dressed.
+    #expect(MusicVideoFinder.neteaseVideo(try json(#"{"code":-462,"data":{"verifyType":40}}"#)) == nil)
+
+    let latest = try json(#"{"code":200,"data":[{"id":14689667,"name":"早发白帝城","artistName":"许嵩","cover":"http://p1.music.126.net/a.jpg"},{"id":0,"name":""}]}"#)
+    let listings = MusicVideoFinder.parseLatest(latest)
+    #expect(listings.count == 1 && listings[0].id == "14689667" && listings[0].artist == "许嵩")
+    #expect(listings[0].artwork?.absoluteString == "https://p1.music.126.net/a.jpg?param=640y360")
+    #expect(MusicVideoFinder.parseLatest(try json(#"{"code":-462,"data":[]}"#)).isEmpty)
+}
