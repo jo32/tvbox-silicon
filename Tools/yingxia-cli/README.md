@@ -49,7 +49,7 @@ yingxia serve                   # use it in Yingxia on your phone or TV while yo
 | `yingxia sites <sub>` | The sources of a subscription and the runtime the app picks for each (comic sources show `QuickJS-ng 0.17 + Venera`). |
 | `yingxia ext <sub>` | View or edit the `ext` settings a spider keeps in a subscription. `--site`, `--json`, `--set key=value`, `--unset`, `-o`; values masked unless `--show`. |
 | `yingxia bundle <folder>` | Writes one subscription pointing at every local spider in a folder (`--name`, `--recursive`, `-o`). |
-| `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. |
+| `yingxia lint [sub]` | Mistakes the app rejects, and code that works on the Mac but not on iPhone. `--json`, or `--sarif` for code scanning (each problem at its file and line in a pull request; run it from the repository root). |
 | `yingxia serve [folder]` | Serves the folder on your network; Yingxia reloads it when you save and sends its logs here. |
 | `yingxia encrypt <file.py\|file.js>…` | Encrypts sources into private scripts (`.yxpy`, `.yxjs`) that only the Yingxia app opens. `--check` shows what one holds. `--subscription <file.json>` seals every spider a subscription refers to and writes a copy with rewritten `api` values. See [Docs/PRIVATE_SCRIPTS.md](../../Docs/PRIVATE_SCRIPTS.md). |
 | `yingxia doctor` | The bundled runtimes and whether they start. |

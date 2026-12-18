@@ -7,10 +7,16 @@ import { runtimeOf, kindOf, scriptURL, sniffSites } from '../subscription.mjs';
 import { download } from '../download.mjs';
 import { bold, dim, green, red, yellow, out } from '../log.mjs';
 
-export const help = `yingxia lint [subscription] [--json]
+export const help = `yingxia lint [subscription] [--json | --sarif]
 
 Checks the subscription's structure, and each JavaScript, Python or Venera comic source for things that work on the
-Mac but not on iPhone, iPad or Apple TV (QuickJS has no Node APIs; a comic source cannot use ESM export).`;
+Mac but not on iPhone, iPad or Apple TV (QuickJS has no Node APIs; a comic source cannot use ESM export).
+
+Options:
+  --json    the problems as JSON
+  --sarif   the problems as SARIF 2.1.0, for code scanning (GitHub shows each at its file and line in a pull request).
+            Run it from the repository's root so local files are named relative to it. The exit code is the same:
+            1 when there is an error`;
 
 // Things a QuickJS spider cannot use. The prelude provides a small Buffer, timers, URL, TextEncoder/Decoder.
 const JS_RULES = [
@@ -70,13 +76,19 @@ export function lintScript(kind, text) {
 }
 
 export default async function lint(argv) {
-    const { options, positional } = parse(argv, { boolean: ['json'], maxPositional: 1 });
+    const { options, positional } = parse(argv, { boolean: ['json', 'sarif'], maxPositional: 1 });
+    if (options.json && options.sarif) throw new Error('--json and --sarif are two outputs; choose one');
     const sub = await openSubscription(positional[0]);
     const problems = [];
     const add = (level, where, message, extra = {}) => problems.push({ level, where, message, ...extra });
+    // Which "key" of the subscription a source's problem is at, for --sarif: the second "one" when the key repeats.
+    const seen = new Map();
     const keys = new Map();
     sub.config.sites.forEach((site, index) => {
         const where = site.key ?? `sites[${index}]`;
+        const occurrence = seen.get(site.key) ?? 0;
+        if (site.key) seen.set(site.key, occurrence + 1);
+        const add = (level, at, message) => problems.push({ level, where: at, message, keyAt: site.key ? { key: site.key, occurrence } : undefined });
         if (!site.key) add('error', where, 'missing "key"');
         else if (keys.has(site.key)) add('error', where, `"key" repeats sites[${keys.get(site.key)}]; the app keeps only one`);
         else keys.set(site.key, index);
@@ -92,11 +104,15 @@ export default async function lint(argv) {
         if (kind !== 'javascript' && kind !== 'python' && kind !== 'comic') continue;
         let text;
         try { text = (await download(scriptURL(site, sub.origin))).toString('utf8'); }
-        catch (error) { add('error', site.key, `cannot download the spider: ${error.message}`); continue; }
-        if (kind === 'python' && /^\s*<(!doctype|html)/i.test(text)) { add('error', site.key, 'the Python api serves a web page; the app refuses it'); continue; }
-        for (const finding of lintScript(kind, text)) add('iphone', site.key, finding.message, { line: finding.line, code: finding.code });
+        catch (error) { add('error', site.key, `cannot download the spider: ${error.message}`, { rule: 'spider' }); continue; }
+        if (kind === 'python' && /^\s*<(!doctype|html)/i.test(text)) { add('error', site.key, 'the Python api serves a web page; the app refuses it', { rule: 'spider' }); continue; }
+        for (const finding of lintScript(kind, text)) add('iphone', site.key, finding.message, { line: finding.line, code: finding.code, script: scriptURL(site, sub.origin).href });
     }
-    if (options.json) { out(JSON.stringify(problems, null, 2)); return problems.some(p => p.level === 'error') ? 1 : 0; }
+    if (options.sarif) {
+        out(JSON.stringify(sarif(problems, sub), null, 2));
+        return problems.some(p => p.level === 'error') ? 1 : 0;
+    }
+    if (options.json) { out(JSON.stringify(problems.map(({ script, rule, keyAt, ...p }) => p), null, 2)); return problems.some(p => p.level === 'error') ? 1 : 0; }
     if (!problems.length) { out(green(`✓ ${sub.config.sites.length} sources, no problems`)); return 0; }
     for (const p of problems) {
         const label = p.level === 'error' ? red('error  ') : p.level === 'iphone' ? yellow('iphone ') : yellow('warning');
@@ -105,4 +121,70 @@ export default async function lint(argv) {
     const errors = problems.filter(p => p.level === 'error').length;
     out(dim(`\n${errors} errors, ${problems.length - errors} warnings`));
     return errors ? 1 : 0;
+}
+
+// SARIF 2.1.0 (#7736): one result per problem, at its spider's file and line, or at the subscription (on the line of
+// the source's "key" when it is found there). A local file is named relative to the working folder, as code scanning
+// wants it relative to the repository; a remote one keeps its address.
+const SARIF_RULES = [
+    { id: 'subscription', name: 'Subscription structure', text: 'The subscription\'s structure: keys, types, api and spider.' },
+    { id: 'spider', name: 'Spider download', text: 'A JavaScript, Python or comic source that cannot be downloaded or isn\'t a script.' },
+    { id: 'iphone', name: 'Runs on the Mac only', text: 'Script code that works on the Mac but not on iPhone, iPad or Apple TV.' },
+];
+
+export function sarif(problems, sub, cwd = process.cwd()) {
+    const where = address => {
+        let url;
+        try { url = new URL(address); } catch { return address; }
+        if (sub.local && url.hostname === '127.0.0.1' && url.port === String(sub.local.port)) {
+            const name = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+            if (name.startsWith('__single.json')) return null;
+            return path.relative(cwd, path.join(sub.local.root, name)).split(path.sep).join('/');
+        }
+        return url.href;
+    };
+    const subscription = where(sub.origin instanceof URL ? sub.origin.href : String(sub.origin ?? ''));
+    const raw = typeof sub.raw === 'string' ? sub.raw : Buffer.isBuffer(sub.raw) ? sub.raw.toString('utf8') : '';
+    const lines = raw.split('\n');
+    // The line of the source's own "key": the nth one with that value when the key repeats.
+    const keyLine = at => {
+        if (!at) return null;
+        const quoted = JSON.stringify(String(at.key));
+        let seen = -1;
+        for (const [index, line] of lines.entries()) {
+            const found = line.indexOf(quoted);
+            if (found >= 0 && /"key"\s*:\s*$/.test(line.slice(0, found)) && ++seen === at.occurrence) return index + 1;
+        }
+        return null;
+    };
+    const results = problems.map(p => {
+        const rule = p.rule ?? (p.level === 'iphone' ? 'iphone' : 'subscription');
+        const file = p.script ? where(p.script) : subscription;
+        const line = p.script ? p.line : keyLine(p.keyAt);
+        const location = file ? { physicalLocation: { artifactLocation: { uri: file }, ...(line ? { region: { startLine: line } } : {}) } } : null;
+        return {
+            ruleId: rule,
+            ruleIndex: SARIF_RULES.findIndex(r => r.id === rule),
+            level: p.level === 'error' ? 'error' : 'warning',
+            message: { text: `${p.where}: ${p.message}` },
+            ...(location ? { locations: [location] } : {}),
+        };
+    });
+    return {
+        $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+        version: '2.1.0',
+        runs: [{
+            tool: { driver: {
+                name: 'yingxia lint',
+                informationUri: 'https://github.com/jo32/tvbox-silicon/tree/main/Tools/yingxia-cli',
+                version: cliVersion(),
+                rules: SARIF_RULES.map(r => ({ id: r.id, name: r.name, shortDescription: { text: r.text } })),
+            } },
+            results,
+        }],
+    };
+}
+
+function cliVersion() {
+    try { return JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')).version; } catch { return undefined; }
 }
