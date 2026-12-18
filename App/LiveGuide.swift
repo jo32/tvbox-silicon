@@ -492,7 +492,12 @@ struct ChannelPreviewMenu: ViewModifier {
                 .environment(\.colorScheme, .dark)
             }
         } else if enabled {
-            content.contextMenu { ChannelLineMenuItems(channel: channel) }
+            content.contextMenu {
+                // On the Favorites page: Pin to Top and the folders, as in the preview menu above. Without
+                // them a channel AVPlayer cannot preview (a Douyin FLV room, #7593) could not be filed.
+                FavoriteShelfMenuItems(item: .live(channel))
+                ChannelLineMenuItems(channel: channel)
+            }
         } else {
             content
         }
