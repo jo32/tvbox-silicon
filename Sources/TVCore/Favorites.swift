@@ -236,13 +236,19 @@ extension FavoriteItem {
         if let data = Storage.data(defaults, Self.widenedKey), let saved = try? JSONDecoder().decode([String: MusicTrack].self, from: data) {
             widened = saved
         }
-        pins = defaults.stringArray(forKey: Self.pinsKey) ?? []
+        if let data = Storage.data(defaults, Self.pinsKey),
+           let saved = try? JSONDecoder().decode([String].self, from: data) {
+            pins = saved
+        } else {
+            pins = defaults.stringArray(forKey: Self.pinsKey) ?? []
+        }
         if let data = Storage.data(defaults, Self.foldersKey), let saved = try? JSONDecoder().decode([FavoriteFolder].self, from: data) {
             folders = saved
         }
         // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
         var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey,
-                                                                Self.collectionsKey, Self.collectionOrderKey, Self.artistsKey])
+                                                                Self.collectionsKey, Self.collectionOrderKey, Self.artistsKey,
+                                                                Self.pinsKey])
         if let data = Storage.data(defaults, Self.storageKey) {
             if let document = try? JSONDecoder().decode(FavoriteDocument.self, from: data), document.version == 2 {
                 items = document.items
@@ -259,7 +265,7 @@ extension FavoriteItem {
         if adoptVideoFavorites() { migrated = true }
         if migrated {
             persist()
-            if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
+            if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists(); savePins() }
         }
     }
 
@@ -465,7 +471,11 @@ extension FavoriteItem {
         if kept.count != widened.count { widened = kept; persistWidened() }
     }
 
-    func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
+    /// The pins through the same `Storage` path as the other lists (#6299): compressed on Apple TV, where a
+    /// long pin list (live-room addresses, synced favorites) otherwise grows the defaults like the songs did.
+    func savePins() {
+        if let data = try? JSONEncoder().encode(pins) { Storage.save(data, defaults, Self.pinsKey, compressed: compresses) }
+    }
 
     func saveFolders() {
         if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }

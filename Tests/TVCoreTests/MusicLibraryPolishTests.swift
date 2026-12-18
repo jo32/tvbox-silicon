@@ -322,12 +322,14 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     store.set(try JSONEncoder().encode([playlist, album]), forKey: "favoriteMusicCollections")
     store.set([album.id, playlist.id], forKey: "favoriteMusicCollectionsOrder")
     store.set(try JSONEncoder().encode([MusicLikedArtist(name: "Artist")]), forKey: "favoriteMusicArtists")
+    store.set(["video|origin|source|1", "live|https://example.com/room"], forKey: "favoritePins")
 
     let tv = Favorites(defaults: store, compresses: true)
     #expect(tv.musicCollections.map(\.id) == [playlist.id, album.id])
     #expect(tv.orderedMusicCollections.map(\.id) == [album.id, playlist.id])
     #expect(tv.musicArtists.map(\.name) == ["Artist"])
-    for key in ["favoriteMusicCollections", "favoriteMusicCollectionsOrder", "favoriteMusicArtists"] {
+    #expect(tv.pins == ["video|origin|source|1", "live|https://example.com/room"])
+    for key in ["favoriteMusicCollections", "favoriteMusicCollectionsOrder", "favoriteMusicArtists", "favoritePins"] {
         #expect(store.object(forKey: key) == nil)
         #expect(store.data(forKey: key + ".lzfse") != nil)
     }
@@ -338,6 +340,7 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     let again = Favorites(defaults: store, compresses: true)
     #expect(again.musicArtists.map(\.name) == ["Second", "Artist"])
     #expect(again.orderedMusicCollections.map(\.id) == [playlist.id, album.id])
+    #expect(again.pins == tv.pins)
 }
 
 /// Liked songs of the listener's own servers are saved apart from the rest (#4817): on Apple TV that list is compressed
