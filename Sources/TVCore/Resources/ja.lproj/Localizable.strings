@@ -1826,9 +1826,6 @@
 "Bottom Comments" = "下部コメント";
 "Danmaku Settings…" = "弾幕設定…";
 "Preferred Source Platform" = "コメントの配信元";
-"Title Matching" = "弾幕マッチング方式";
-"Smart Matching" = "スマートマッチング";
-"Precise Matching" = "精密マッチング";
 "Use Official URL" = "公式URLを使う";
 "Danmaku service settings saved." = "弾幕サービスの設定を保存しました。";
 "Enter a Dandanplay-compatible server root or an API prefix ending in /api/v2. A token in the path is supported. The URL is saved only on this device." = "Dandanplay互換サーバーのルート、または /api/v2 で終わるアドレスを入力します。パス内のトークンに対応し、URLはこのデバイスにのみ保存されます。";

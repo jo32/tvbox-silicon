@@ -12,7 +12,7 @@ struct DanmakuServiceSettings: View {
     @AppStorage(DanmakuService.serverKey) private var server = CatalogDanmakuClient.defaultServer
     @AppStorage(DanmakuService.automaticKey) private var automatic = true
     @AppStorage(DanmakuService.preferredSourceKey) private var preferredSource = ""
-    @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true; @AppStorage(DanmakuService.titleMatchingModeKey) private var titleMatchingMode = DanmakuTitleMatchingMode.smart.rawValue
+    @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     /// The servers asked in order (#1408), and an address being added. Adding saves without a forced test (#4492).
     @State private var servers = DanmakuService.servers()
     @State private var address = ""
@@ -46,15 +46,6 @@ struct DanmakuServiceSettings: View {
                 FormLabel(symbol: "star.fill", tint: .orange, title: L10n.text("Preferred Source Platform"))
             }
             .accessibilityIdentifier("danmaku.preferredSource")
-                Picker(selection: Binding(
-                    get: { titleMatchingMode },
-                    set: { mode in titleMatchingMode = mode; NotificationCenter.default.post(name: DanmakuService.changed, object: nil) })) {
-                    Text(L10n.text("Smart Matching")).tag(DanmakuTitleMatchingMode.smart.rawValue)
-                    Text(L10n.text("Precise Matching")).tag(DanmakuTitleMatchingMode.precise.rawValue)
-                } label: {
-                    FormLabel(symbol: "scope", tint: .teal, title: L10n.text("Title Matching"))
-                }
-                .accessibilityIdentifier("danmaku.titleMatchingMode")
         } header: { Text(L10n.text("Danmaku Service")) }
           footer: { Text(L10n.text("Matching comments appear automatically. If none match or the service is unavailable, the video stays clear.")) }
 
