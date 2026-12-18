@@ -3008,8 +3008,13 @@ import CoreAudio
             guard let tracks = try? await item.asset.load(.tracks), tracks.contains(where: { $0.mediaType == .audio }),
                   !tracks.contains(where: { $0.mediaType == .video }) else { return }
             guard let self, self.generation == active, self.item === item else { return }
-            guard let type = await ContainerRescue.hiddenVideoType(for: url, headers: channel.headers),
+            guard let hidden = await ContainerRescue.hiddenVideo(for: url, headers: channel.headers),
                   self.generation == active, self.item === item else { return }
+            // An MKV behind a sound file's name (#7578): AVPlayer can't show it however it is told; FFmpeg repackages it.
+            guard case .mimeType(let type) = hidden else {
+                Diagnostics.shared.record(.warning, "player", "video opened as sound; repackaging host=\(url.host() ?? "-")")
+                return self.repackage(item, channel: channel, url: url, generation: active)
+            }
             Diagnostics.shared.record(.warning, "player", "video opened as sound; opening again as \(type) host=\(url.host() ?? "-")")
             MediaTypeHint.set(type, for: url)
             self.retrying(via: "container")
