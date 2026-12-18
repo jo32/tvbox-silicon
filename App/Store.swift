@@ -2345,11 +2345,16 @@ import TVCore
                 }
                 let resolved = try await client.playback(episode)
                 guard !Task.isCancelled, self.playing == channel else { return }
+                // Where it is now, not where it was when the source was tapped: resolving the other
+                // source can take twenty seconds, and the video played on meanwhile — resuming at the
+                // tapped position replayed those seconds. The tapped position is only a fallback.
+                let fresh = PlaybackSession.current?.currentSeconds
+                let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
                 // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
                 let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
                 PlaybackSession.current?.saveHistory()
                 let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
-                                               resumePosition: sameNumber ? position : nil)
+                                               resumePosition: sameNumber ? resumeAt : nil)
                 if let scope = next.historyContext?.id {
                     let page = self.switchedSourceScopes[context.id] ?? context.id
                     if self.watchPageScopes.contains(page) || self.watchPageScopes.contains(context.id) {
