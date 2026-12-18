@@ -70,13 +70,13 @@ import TVCore
     var hasPrevious: Bool { position.chapter > 0 }
 
     /// Opens `chapter` alone, at `page` (negative counts from the end).
-    func open(_ chapter: Int, page: Int = 0) async {
+    func open(_ chapter: Int, page: Int = 0, fresh: Bool = false) async {
         failure = nil
         failedOpen = nil
         openings += 1
         defer { openings -= 1 }
         do {
-            let pages = try await fetch(chapter)
+            let pages = try await fetch(chapter, fresh: fresh)
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
@@ -90,10 +90,19 @@ import TVCore
         }
     }
 
-    /// Opens again the chapter that failed to open.
+    /// Opens again the chapter that failed to open, asking the source for its pages afresh.
     func retryOpen() async {
         let at = failedOpen ?? (position.chapter, position.page)
-        await open(at.chapter, page: at.page)
+        await open(at.chapter, page: at.page, fresh: true)
+    }
+
+    /// Asks the source for a loaded chapter's page addresses again and swaps them in, for a page whose
+    /// address has expired under the kept list. One ask per press of Try Again; nothing retries itself.
+    func refreshPages(chapter: Int) async throws {
+        let pages = try await fetch(chapter, fresh: true)
+        guard let at = loaded.firstIndex(where: { $0.index == chapter }) else { return }
+        loaded[at] = Chapter(index: chapter, pages: pages, released: loaded[at].released)
+        if chapter == position.chapter { prefetch() }
     }
 
     /// Back to the chapter on screen after a chapter failed to open.
@@ -133,7 +142,7 @@ import TVCore
         loaded[at].released = false
     }
 
-    private func fetch(_ chapter: Int) async throws -> [String] {
+    private func fetch(_ chapter: Int, fresh: Bool = false) async throws -> [String] {
         #if DEBUG
         if comic.sourceKey == MangaQA.localSource {
             if MangaQA.failingChapter == chapter {
@@ -143,7 +152,7 @@ import TVCore
             return MangaQA.localPages()
         }
         #endif
-        return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
+        return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil, fresh: fresh)
     }
 
     func seen(_ position: Position) {
@@ -584,7 +593,14 @@ struct MangaPageImage: View {
                             Text("\(index + 1)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.25))
                             if let message = failure {
                                 Text(message).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal)
-                                Button(L10n.text("Try Again")) { self.failure = nil; attempt += 1 }.controlButton()
+                                Button(L10n.text("Try Again")) {
+                                    // The kept page list may hold addresses that have since expired:
+                                    // ask the source for this chapter's pages again, once, then reload.
+                                    Task {
+                                        do { try await model.refreshPages(chapter: chapter); failure = nil; attempt += 1 }
+                                        catch { failure = error.mangaMessage }
+                                    }
+                                }.controlButton()
                             } else { ProgressView().tint(.white.opacity(0.6)) }
                         }
                     }

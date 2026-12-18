@@ -229,13 +229,15 @@ extension MangaRuntime {
         return details
     }
 
-    /// Page image addresses of a chapter (`nil` for a one-shot comic).
-    public func pages(_ key: String, comic: String, chapter: String?) async throws -> [String] {
+    /// Page image addresses of a chapter (`nil` for a one-shot comic). `fresh` asks the source again
+    /// instead of reusing the kept list: a source whose addresses are signed for less than the half
+    /// hour would otherwise leave Try Again reloading the same expired addresses.
+    public func pages(_ key: String, comic: String, chapter: String?, fresh: Bool = false) async throws -> [String] {
         // A chapter cached for reading offline (#3700) reads the pages it was cached with.
         if let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter) { return saved }
         if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
-        if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
+        if !fresh, let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
         // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
         let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
         let images = MangaValue.strings(value?["images"])
