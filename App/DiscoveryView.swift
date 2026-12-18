@@ -702,7 +702,16 @@ struct GlobalSearchView: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         searchSummary
+                        // The row itself can be wider than a small phone in English while a search runs (scope,
+                        // view options, Stop, the unavailable pill): it scrolls sideways instead of widening the
+                        // whole header past the screen and clipping both edges (#7042).
+                        #if os(iOS)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            searchActions(config, trailing: false)
+                        }
+                        #else
                         searchActions(config, trailing: false)
+                        #endif
                     }
                 }
                 #if os(tvOS)
@@ -780,6 +789,7 @@ struct GlobalSearchView: View {
                 Text(L10n.text("%lld results", merged || exactTitles ? displayed.cards.count : model.videoCount)).font(.headline).foregroundStyle(.primary)
                 Text(summaryDetail)
                     .font(.subheadline).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
             }
         }
         .monospacedDigit()
