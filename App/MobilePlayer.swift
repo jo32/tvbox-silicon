@@ -1660,9 +1660,14 @@ struct MobilePlayerView: View {
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
-                    if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") } }
-                    if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") } }
-                    if showsStatus && alwaysShowsStatus { Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") } }
+                    // Always listed, dimmed while they don't apply: the menu stays open on a tap, and rows added to an
+                    // open menu ran past the bottom of its background, over the Channel List button below (#7591).
+                    Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") }
+                        .disabled(!showsStatus)
+                    Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
+                        .disabled(!showsStatus)
+                    Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
+                        .disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }
             .menuActionDismissBehavior(.disabled)
