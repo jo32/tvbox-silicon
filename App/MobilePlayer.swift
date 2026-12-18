@@ -84,6 +84,8 @@ struct MobilePlayerView: View {
     @State private var showsSync = false
     @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
+    /// Copy Video Address was just chosen (#7101).
+    @State private var addressCopied = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
     @State private var showsChannels = false
@@ -1654,6 +1656,18 @@ struct MobilePlayerView: View {
             Button { frames.save(session.player, title: channel.name) } label: { Label(L10n.text("Save Frame"), menuIcon: "camera") }
                 .disabled(!session.showsPicture || frames.busy || playingOn != nil)
                 .accessibilityIdentifier("player.saveFrame")
+            // The source's address for what is playing, to open or keep elsewhere (#7101). The menu stays open on a
+            // tap, so the row says it was copied for a moment.
+            if let address = PlayerVideoAddress.copyable(channel) {
+                Button {
+                    PlayerVideoAddress.copy(address)
+                    addressCopied = true
+                    Task { try? await Task.sleep(for: .seconds(2)); addressCopied = false }
+                } label: {
+                    Label(L10n.text(addressCopied ? "Copied" : "Copy Video Address"), menuIcon: "doc.on.doc")
+                }
+                .accessibilityIdentifier("player.copyAddress")
+            }
             Group {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }
                 Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }

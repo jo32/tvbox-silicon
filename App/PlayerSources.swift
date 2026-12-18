@@ -36,6 +36,23 @@ import TVCore
     func stop() { search.stop() }
 }
 
+/// Copy Video Address in the player's options (#7101): the address the source gave for what is playing, to open or
+/// keep elsewhere. Only a web address: a download's or a cloud file's is the app's own, of no use outside it.
+enum PlayerVideoAddress {
+    static func copyable(_ channel: Channel) -> URL? {
+        ["http", "https"].contains(channel.url.scheme?.lowercased() ?? "") ? channel.url : nil
+    }
+
+    static func copy(_ url: URL) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        #else
+        UIPasteboard.general.string = url.absoluteString
+        #endif
+    }
+}
+
 extension View {
     /// Change Source's sheet over the player, on a view that stays while the controls come and go.
     func playerSourcesSheet(isPresented: Binding<Bool>, channel: Channel) -> some View {

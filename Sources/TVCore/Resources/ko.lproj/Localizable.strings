@@ -2579,6 +2579,7 @@
 "%@ didn't respond. Make sure it is on and on the same network." = "%@이(가) 응답하지 않습니다. 전원이 켜져 있고 같은 네트워크에 연결되어 있는지 확인하세요.";
 "%d new" = "신규 %d화";
 "Save Frame" = "프레임 저장";
+"Copy Video Address" = "동영상 주소 복사";
 "Saved to Pictures" = "‘사진’ 폴더에 저장됨";
 "Couldn't save this frame" = "이 프레임을 저장할 수 없음";
 "Battery" = "배터리";

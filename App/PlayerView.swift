@@ -3858,6 +3858,11 @@ private struct DesktopOptionsMenu: View, Equatable {
         Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
             .disabled(!session.showsPicture || frames.busy || playsElsewhere)
             .accessibilityIdentifier("player.saveFrame")
+        // The source's address for what is playing, to open or keep elsewhere (#7101).
+        if let address = PlayerVideoAddress.copyable(channel) {
+            Button(L10n.text("Copy Video Address")) { PlayerVideoAddress.copy(address) }
+                .accessibilityIdentifier("player.copyAddress")
+        }
         Divider()
         Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
         Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
