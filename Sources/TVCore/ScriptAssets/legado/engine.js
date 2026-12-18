@@ -142,7 +142,7 @@ function jsRegexSource(text, setFlags) {
     return out;
 }
 function javaRegex(source, flags = '') {
-    const key = flags + '\u0000' + source;
+    const key = flags + '^@' + source;
     if (regexCache.has(key)) return regexCache.get(key);
     let f = flags, regex = null;
     const src = jsRegexSource(String(source), letters => { for (const c of letters) if ('ims'.includes(c) && !f.includes(c)) f += c; });
@@ -1651,6 +1651,9 @@ function analyzeBookList(response, ruleData, request, isSearch) {
     const items = an.getElements(ruleList);
     if (!items.length && tracing) log('no books page:', /<title>([^<]*)/.exec(String(body))?.[1] ?? '', [...new Set(String(body).match(/class="[^"]{3,40}"/g) ?? [])].slice(0, 60).join(' '));
     if (!items.length) log(`no books: ${response.code()} ${baseUrl} ${String(body).length} chars: ${String(body).replace(/\s+/g, ' ').slice(0, 300)}`);
+    // An HTTP error with no books in it is a failure, not an empty list: a 404 discover page used to
+    // read as "No Books", indistinguishable from a source that simply has nothing there.
+    if (!items.length && response.code() >= 400) fail(`The source answered HTTP ${response.code()}.`);
     // Legado reads an empty list page as a book's own page; an error page (a 404 for an unknown book) is not one.
     if (!items.length && !S.bookUrlPattern && !(response.code() >= 400)) {
         const book = infoItem(an, request, body, baseUrl, ruleData, isRedirect);
