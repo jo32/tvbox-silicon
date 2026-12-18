@@ -479,10 +479,22 @@ public actor NovelBooks {
         NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
 
+    /// Reading the saved copy touches the book, so the space trim (which drops the folders changed longest ago)
+    /// takes books nobody opens before one read offline every day. At most once a day, so turning pages
+    /// doesn't churn the filesystem.
+    private static func touch(_ book: NovelBook) {
+        guard !NovelLibrary.isLocal(book) else { return }
+        let folder = Self.folder(book)
+        let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        guard Date().timeIntervalSince(modified) > 24 * 3600 else { return }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
+    }
+
     /// The table of contents: the saved copy unless `refresh`, else from the source (and saved).
     public func chapters(_ book: NovelBook, refresh: Bool = false) async throws -> [NovelChapter] {
         let file = Self.folder(book).appendingPathComponent("toc.json")
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty {
+            Self.touch(book)
             return saved
         }
         // Imported books have no source: refresh still just reads the saved table of contents.
@@ -520,7 +532,10 @@ public actor NovelBooks {
         guard chapters.indices.contains(index) else { throw TVError.unsupported(L10n.text("This chapter is not in the table of contents.")) }
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
-        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) {
+            Self.touch(book)
+            return saved
+        }
         if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
             throw TVError.unsupported(L10n.text("This chapter's text is no longer on this device."))
