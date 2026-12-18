@@ -256,7 +256,7 @@ struct PlaybackView: View {
                     DriveCopyNotice(session: session, top: 0)
                 }
             }
-            .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+            .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
             if showsNetworkSpeed && session.error == nil {
@@ -3282,7 +3282,7 @@ private struct DesktopPlaybackView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
-                .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+                .animation(.smooth(duration: 0.25), value: session.playerNotice)
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 if showsNetworkSpeed && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
@@ -5365,7 +5365,7 @@ struct DriveCopyNotice: View {
     let session: PlaybackSession
     var top: CGFloat = 16
     var body: some View {
-        if let notice = session.driveCopyNotice {
+        if let notice = session.playerNotice {
             HStack(spacing: 10) {
                 Image(systemName: "icloud.slash").foregroundStyle(.orange)
                 Text(notice).fixedSize(horizontal: false, vertical: true)
