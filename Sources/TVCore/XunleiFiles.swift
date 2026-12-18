@@ -101,7 +101,10 @@ actor XunleiFiles {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (_, response) = try await session.data(for: request)
+        // Headers only: a server that ignores the range would send the whole file, and
+        // `session.data` would download it all into memory before playback could start.
+        let (bytes, response) = try await session.httpBytes(for: request)
+        bytes.task.cancel()
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
         }

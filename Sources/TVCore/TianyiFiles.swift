@@ -236,8 +236,19 @@ enum CloudDriveLink {
         var request = URLRequest(url: url, timeoutInterval: 20)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw TVError.invalidURL }
+        // Headers first: a server that ignores the range would send the whole file, and
+        // `session.data` would download it all into memory before playback could start. The
+        // body is read only for the JSON answer that names another address, and only so much.
+        let (bytes, response) = try await session.httpBytes(for: request)
+        guard let http = response as? HTTPURLResponse else { bytes.task.cancel(); throw TVError.invalidURL }
+        var data = Data()
+        if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json"), hops < 2 {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count >= 262_144 { break }
+            }
+        }
+        bytes.task.cancel()
         if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json"), hops < 2,
            let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            let next = ((answer["data"] as? [String: Any])?["redirect_url"] as? String).flatMap(URL.init(string:)) {
