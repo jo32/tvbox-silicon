@@ -43,21 +43,35 @@ public enum HLSPicture {
     /// Whether a program map's picture types are HEVC alone (stream type 0x24).
     static func onlyHEVC(_ types: Set<UInt8>) -> Bool { types == [0x24] }
 
-    /// The first 64 KB of a media playlist's first segment; nil for an encrypted or unreachable one.
+    /// The first 64 KB of a media playlist's first segment; AES-128 segments are decrypted before inspection.
     private static func firstSegmentHead(_ text: String, base address: URL, headers: [String: String], network: URLSession) async -> Data? {
-        guard let first = HLSRemux.segments(text, base: address)?.first, first.key == nil else { return nil }
+        guard let first = HLSRemux.segments(text, base: address)?.first else { return nil }
         var request = URLRequest(url: first.url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+        if let range = first.range {
+            let end = first.key == nil ? min(range.end, range.offset + 65_536) : range.end
+            request.setValue("bytes=\(range.offset)-\(end - 1)", forHTTPHeaderField: "Range")
+        } else if first.key == nil {
+            request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+        }
         guard let (bytes, response) = try? await network.httpBytes(for: request),
               (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return nil }
         var data = Data()
+        let complete = first.key != nil
         do {
             for try await byte in bytes {
                 data.append(byte)
-                if data.count >= 65536 { break }
+                if !complete, data.count >= 65536 { break }
             }
         } catch { if data.isEmpty { return nil } }
+        if let key = first.key {
+            var keyRequest = URLRequest(url: key.url, timeoutInterval: 10)
+            headers.forEach { keyRequest.setValue($1, forHTTPHeaderField: $0) }
+            guard let (keyData, keyResponse) = try? await network.data(for: keyRequest),
+                  (200..<300).contains((keyResponse as? HTTPURLResponse)?.statusCode ?? 200),
+                  let clear = try? HLSRemux.decrypt(data, key: keyData, iv: key.iv ?? HLSRemux.iv(first.sequence)) else { return nil }
+            data = clear
+        }
         return data
     }
 

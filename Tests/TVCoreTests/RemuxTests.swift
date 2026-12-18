@@ -1029,6 +1029,60 @@ import VideoToolbox
         #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:1,\na.ts\n#EXT-X-ENDLIST", base: base) == nil)
     }
 
+    @Test func encryptedHLSByteRangesAreFetchedAndRepackaged() async throws {
+        let key = Data(repeating: 0x2A, count: kCCKeySizeAES128)
+        let prefix = Data(repeating: 0x89, count: 892)
+        func encrypted(_ name: String) throws -> (url: URL, length: Int) {
+            let clear = try Data(contentsOf: fixture(name))
+            var encrypted = Data(count: clear.count + kCCBlockSizeAES128)
+            var written = 0
+            let capacity = encrypted.count
+            let status = encrypted.withUnsafeMutableBytes { output in
+                clear.withUnsafeBytes { input in
+                    key.withUnsafeBytes { key in
+                        Data(repeating: 0, count: kCCBlockSizeAES128).withUnsafeBytes { iv in
+                            CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                                    key.baseAddress, kCCKeySizeAES128, iv.baseAddress, input.baseAddress, clear.count,
+                                    output.baseAddress, capacity, &written)
+                        }
+                    }
+                }
+            }
+            #expect(status == kCCSuccess)
+            encrypted = Data(encrypted.prefix(written))
+            return (RangeServer.add("byterange-\(name)", prefix + encrypted), encrypted.count)
+        }
+        let first = try encrypted("remux-hevc-ts-0.ts")
+        let second = try encrypted("remux-hevc-ts-1.ts")
+        _ = RangeServer.add("byterange.key", key)
+        let media = RangeServer.add("byterange.m3u8", Data("""
+        #EXTM3U
+        #EXT-X-TARGETDURATION:2
+        #EXT-X-MEDIA-SEQUENCE:0
+        #EXT-X-KEY:METHOD=AES-128,URI="byterange.key",IV=0x00000000000000000000000000000000
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(first.length)@\(prefix.count)
+        \(first.url.absoluteString)
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(second.length)@\(prefix.count)
+        \(second.url.absoluteString)
+        #EXT-X-ENDLIST
+        """.utf8))
+        #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-BYTERANGE:10@4\nfirst.ts\n#EXT-X-BYTERANGE:20\nfirst.ts", base: URL(string: "https://cdn.test/index.m3u8")!)?.map(\.range) == [
+            .init(offset: 4, length: 10), .init(offset: 14, length: 20)
+        ])
+        let master = try await HLSRemux.open(media, headers: [:], network: RangeServer.session)
+        defer { Remux.stop(master) }
+        let video = try await self.playlist(master, track: 0)
+        #expect(video.segments == ["0-0.m4s", "0-1.m4s"] && abs(video.seconds - 4) < 0.01)
+        for name in video.segments {
+            let segment = try await fetch(master.deletingLastPathComponent().appending(path: name))
+            #expect(segment.count > 200 && segment.subdata(in: 4..<8) == Data("moof".utf8), name)
+        }
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-0.ts") == [prefix.count])
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-1.ts") == [prefix.count])
+    }
+
     @Test func hevcInTransportStreamHLSPlaysRepackaged() async throws {
         let master = try await HLSRemux.open(try hevcTransportStream(), headers: [:], network: RangeServer.session)
         defer { Remux.stop(master) }
