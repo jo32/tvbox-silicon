@@ -1349,6 +1349,18 @@ private struct PlayerSurface: NSViewRepresentable {
                                  coordinator: parked.coordinator, viewDisappeared: parked.viewDisappeared,
                                  sessionReclaimed: parked.sessionReclaimed, controllerReclaimed: parked.controllerReclaimed)
         }
+        // The fallbacks follow the episode the window reached, as the queue does: left as the screen made them,
+        // they still named the episode it closed on, so a failure episodes later switched from that one.
+        session.onUnplayableFile = { [weak self, weak store, weak session] in
+            guard let self, let store, let parked = self.parked, parked.session === session,
+                  let other = store.transcodedLine(for: parked.channel) else { return nil }
+            store.selectEpisode(other, from: parked.channel) { session?.lineSwitchFailed($0) }
+            return other.flag
+        }
+        session.onFallbackLine = { [weak self, weak store, weak session] in
+            guard let self, let store, let session, let parked = self.parked, parked.session === session else { return nil }
+            return store.switchToFallbackLine(from: parked.channel, session: session)
+        }
     }
 
     func holds(_ session: PlaybackSession) -> Bool { parked?.session === session }
