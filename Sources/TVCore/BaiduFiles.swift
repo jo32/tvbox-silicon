@@ -352,10 +352,21 @@ actor BaiduFiles {
             throw TVError.unsupported(L10n.text("Baidu Netdisk didn't return the share's file list. The link may have expired."))
         }
 
-        // Files embedded in the verified page are the share's root; a nested folder is read by /share/list.
+        // Files embedded in the verified page are the share's root; nested folders are read by
+        // /share/list. A share is often a series folder holding season folders holding the
+        // episodes, so walk down (a few levels, each folder once) until a folder holds videos,
+        // trying the next folder when one holds none, as Quark's share reading does.
         var videos = Self.videos(in: html)
-        if videos.isEmpty, let folder = Self.firstFolder(in: html) {
-            videos = try await listShare(folder: folder, shareID: sid, shareUK: uk, sekey: sekey)
+        if videos.isEmpty {
+            var queue = Self.folders(in: html).map { (path: $0, depth: 1) }
+            var visited: Set<String> = []
+            while videos.isEmpty, !queue.isEmpty {
+                let next = queue.removeFirst()
+                guard next.depth <= 4, visited.insert(next.path).inserted else { continue }
+                let found = try await listShare(folder: next.path, shareID: sid, shareUK: uk, sekey: sekey)
+                videos = found.videos
+                queue += found.folders.map { (path: $0, depth: next.depth + 1) }
+            }
         }
         guard let video = videos.first else {
             throw TVError.unsupported(L10n.text("This Baidu share has no video Yingxia can play."))
@@ -410,7 +421,7 @@ actor BaiduFiles {
     }
 
     /// List a folder of the share. The parameters mirror the ones the drive's own share page sends.
-    private func listShare(folder: String, shareID: String, shareUK: String, sekey: String) async throws -> [SharedVideo] {
+    private func listShare(folder: String, shareID: String, shareUK: String, sekey: String) async throws -> (videos: [SharedVideo], folders: [String]) {
         var items: [[String: Any]] = []
         for page in 1...20 {
             let query: [(String, String)] = [("is_from_web", "true"), ("sekey", sekey), ("uk", shareUK),
@@ -429,11 +440,16 @@ actor BaiduFiles {
             items += rows
             if rows.count < 1000 { break }
         }
-        return items.compactMap { item in
+        let videos = items.compactMap { item -> SharedVideo? in
             guard Self.number(item["isdir"]) != 1, Self.number(item["category"]) == 1,
                   let name = item["server_filename"] as? String, let fsID = Self.number(item["fs_id"]) else { return nil }
             return SharedVideo(fsID: String(fsID), name: name)
         }
+        let folders = items.compactMap { item -> String? in
+            guard Self.number(item["isdir"]) == 1 else { return nil }
+            return item["path"] as? String
+        }
+        return (videos, folders)
     }
 
     /// Save a shared video into the account's own drive. `ondup=newcopy` keeps an already-saved file
@@ -494,13 +510,13 @@ actor BaiduFiles {
         }
     }
 
-    /// The first folder in the embedded root list, whose children are read by /share/list.
-    private static func firstFolder(in html: String) -> String? {
-        guard let array = jsonArray(after: "\"file_list\":", in: html) else { return nil }
-        for item in array where number(item["isdir"]) == 1 {
-            if let path = item["path"] as? String { return path }
+    /// The folders in the embedded root list, whose children are read by /share/list.
+    private static func folders(in html: String) -> [String] {
+        guard let array = jsonArray(after: "\"file_list\":", in: html) else { return [] }
+        return array.compactMap { item in
+            guard number(item["isdir"]) == 1 else { return nil }
+            return item["path"] as? String
         }
-        return nil
     }
 
     /// Parse the JSON array that follows `marker` in a page, balancing brackets and respecting strings.

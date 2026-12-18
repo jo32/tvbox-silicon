@@ -214,7 +214,9 @@ actor QuarkFiles {
     /// Every file and folder of one folder of a share.
     private func shareFolder(_ link: QuarkShareLink, stoken: String, folder: String, signed: Bool) async throws -> [[String: Any]] {
         var items: [[String: Any]] = []
-        for page in 1...20 {
+        // A season with extras passes a thousand files in one folder; page until the total the
+        // answer itself reports is reached, with a wide safety cap.
+        for page in 1...200 {
             let answer = try await call("/share/sharepage/detail?\(query)&" + Self.form([
                 ("pwd_id", link.id), ("stoken", stoken), ("pdir_fid", folder), ("force", "0"), ("_page", String(page)),
                 ("_size", "50"), ("_fetch_total", "1"), ("_sort", "file_type:asc,file_name:asc")]), signed: signed)
@@ -222,6 +224,9 @@ actor QuarkFiles {
             items += rows
             let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue ?? items.count
             if rows.isEmpty || items.count >= total { break }
+            if page == 200 {
+                Diagnostics.shared.record(.warning, "files", "\(service) share folder truncated at \(items.count) of \(total)")
+            }
         }
         return items
     }
