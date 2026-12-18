@@ -55,16 +55,6 @@ struct CloudFilesView: View {
         .tabTitle(L10n.text("Cloud Files"))
         .onAppear(perform: reload)
         .filesModal(item: $editing) { AListServerForm(server: $0, saved: reload) }
-        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removing?.name ?? ""),
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button(L10n.text("Remove Server"), role: .destructive) {
-                if let removing {
-                    do { try AListServers.remove(removing.id) } catch { self.error = error.localizedDescription }
-                }
-                removing = nil
-                reload()
-            }
-        }
     }
 
     private func reload() { drives = CloudFiles.drives() }
@@ -84,6 +74,16 @@ struct CloudFilesView: View {
             Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
         }
         #endif
+        // On the row, not the page, so the iPad's popover points at the server being removed (#7236).
+        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
+                            isPresented: Binding(get: { removing == server }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button(L10n.text("Remove Server"), role: .destructive) {
+                do { try AListServers.remove(server.id) } catch { self.error = error.localizedDescription }
+                removing = nil
+                reload()
+            }
+        }
     }
 }
 

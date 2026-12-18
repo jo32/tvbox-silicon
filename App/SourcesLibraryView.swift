@@ -278,24 +278,7 @@ struct SourcesLibraryView: View {
         .cloudSignIn($signingIn, done: reload)
         .driveTVSignIn($tvSignIn) { tvRevision += 1 }
         .filesModal(item: $editingServer) { AListServerForm(server: $0, saved: reload) }
-        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removingServer?.name ?? ""),
-                            isPresented: Binding(get: { removingServer != nil }, set: { if !$0 { removingServer = nil } }),
-                            titleVisibility: .visible, presenting: removingServer) { server in
-            Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        }
         #if !os(tvOS)
-        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removingFolder?.name ?? ""),
-                            isPresented: Binding(get: { removingFolder != nil }, set: { if !$0 { removingFolder = nil } }),
-                            titleVisibility: .visible, presenting: removingFolder) { folder in
-            Button(L10n.text("Remove Folder"), role: .destructive) {
-                do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
-                reload()
-            }
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        } message: { _ in
-            Text(L10n.text("Its files stay where they are."))
-        }
         // The system's picker, in place: the folder or file is read where it is, never copied.
         .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.audiovisualContent, .data]) { result in
             switch result {
@@ -720,6 +703,15 @@ struct SourcesLibraryView: View {
                         Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
                     }
                     .accessibilityIdentifier("sources.server." + server.name)
+                    // On the tile, as Sign Out is: hung on the whole page, the iPad's popover pointed at the
+                    // page's edge and the buttons were cut off (#7236).
+                    .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
+                                        isPresented: Binding(get: { removingServer == server },
+                                                             set: { if !$0 { removingServer = nil } }),
+                                        titleVisibility: .visible) {
+                        Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    }
                 }
                 Button { editingServer = AListServer(name: "", address: "") } label: {
                     ConnectTile(title: L10n.text("Add Server"), status: "", connected: false, tint: .secondary) {
@@ -808,6 +800,18 @@ struct SourcesLibraryView: View {
                         }
                     }
                     .accessibilityIdentifier("sources.local." + folder.name)
+                    .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", folder.name),
+                                        isPresented: Binding(get: { removingFolder == folder },
+                                                             set: { if !$0 { removingFolder = nil } }),
+                                        titleVisibility: .visible) {
+                        Button(L10n.text("Remove Folder"), role: .destructive) {
+                            do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
+                            reload()
+                        }
+                        Button(L10n.text("Cancel"), role: .cancel) {}
+                    } message: {
+                        Text(L10n.text("Its files stay where they are."))
+                    }
                 }
                 Button { picksFolder = true; picks = true } label: {
                     ConnectTile(title: L10n.text("Add Folder"), status: "", connected: false, tint: .secondary) {
