@@ -1,0 +1,26 @@
+# Translations on a pull request (#7738): Scripts/check-localizations.py takes about a second on Linux, so a missing
+# key, a placeholder that doesn't match or a Swift key with no translation shows up at once, without waiting for the
+# three platform builds. It runs when a pull request changes a strings table, Swift that may name a key, or the check.
+name: Localizations
+
+on:
+  pull_request:
+    paths:
+      - 'Sources/TVCore/Resources/*.lproj/Localizable.strings'
+      - 'Widgets/Resources/*.lproj/Widgets.strings'
+      - 'App/**/*.swift'
+      - 'Sources/TVCore/*.swift'
+      - 'Widgets/**/*.swift'
+      - 'Scripts/check-localizations.py'
+      - '.github/workflows/localizations.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Scripts/check-localizations.py
