@@ -34,8 +34,20 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     /// Chapters there were when the viewer last saw the comic's list.
     public var seen: [String: Int] = [:]
     public var checked: Date?
+    /// When each comic was last checked successfully, so a round starts with the ones checked longest ago
+    /// instead of always the newest favorites.
+    public var checkedAt: [String: Date] = [:]
 
     public init() {}
+
+    /// Updates saved before `checkedAt` have none: every comic then counts as never checked.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        latest = ((try? c.decodeIfPresent([String: Int].self, forKey: .latest)) ?? nil) ?? [:]
+        seen = ((try? c.decodeIfPresent([String: Int].self, forKey: .seen)) ?? nil) ?? [:]
+        checked = (try? c.decodeIfPresent(Date.self, forKey: .checked)) ?? nil
+        checkedAt = ((try? c.decodeIfPresent([String: Date].self, forKey: .checkedAt)) ?? nil) ?? [:]
+    }
 
     /// How many chapters came out since the viewer last looked.
     public func newChapters(_ comic: String) -> Int {
@@ -48,6 +60,7 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     public mutating func found(_ count: Int, for comic: String) {
         guard count > 0 else { return }
         latest[comic] = count
+        checkedAt[comic] = Date()
         if seen[comic] == nil { seen[comic] = count }
     }
 
@@ -62,6 +75,7 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     public mutating func keep(_ comics: Set<String>) {
         latest = latest.filter { comics.contains($0.key) }
         seen = seen.filter { comics.contains($0.key) }
+        checkedAt = checkedAt.filter { comics.contains($0.key) }
     }
 
     /// Whether it is time to look again: at most every few hours, so sources aren't asked on every visit.

@@ -306,13 +306,22 @@ import TVCore
         guard !checkingUpdates, updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
-        let installed = Set(sources.map(\.key)), comics = favorites.prefix(40).map(\.comic).filter { installed.contains($0.sourceKey) }
+        let installed = Set(sources.map(\.key))
+        // Forty at a time, the ones checked longest ago first: taking the newest forty every round left older
+        // favorites out of the check for good once there were more than forty.
+        let comics = favorites.filter { installed.contains($0.comic.sourceKey) }
+            .sorted { (updates.checkedAt[$0.id] ?? .distantPast) < (updates.checkedAt[$1.id] ?? .distantPast) }
+            .prefix(40).map(\.comic)
         Task(priority: .utility) {
+            var answered = 0
             for comic in comics {
                 guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
+                answered += 1
                 updates.found(details.chapters.count, for: comic.identity)
             }
-            updates.checked = Date()
+            // A round in which nothing answered (offline, every source down) is not a check: leaving `checked`
+            // alone lets the next visit retry instead of waiting six hours.
+            if answered > 0 || comics.isEmpty { updates.checked = Date() }
             updates.keep(Set(favorites.map(\.id)))
             shelfStore.save(updates: updates)
             checkingUpdates = false
