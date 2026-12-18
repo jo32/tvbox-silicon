@@ -2665,6 +2665,7 @@
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "With Picture in Picture on, a video carries on in a small window when you leave the app.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
+"Always Show Video Tags" = "Always Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
 "Transparent Background" = "Transparent Background";
