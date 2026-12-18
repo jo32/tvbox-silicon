@@ -85,6 +85,12 @@ public enum SkipInterval {
     /// A stored value that isn't one of the choices skips the standard 10 seconds.
     public static func seconds(_ stored: Double) -> Double { choices.contains(stored) ? stored : standard }
 
+    /// The interval Settings › Playback holds now, for the places with no stored setting of their own:
+    /// the remote commands and the Mac's arrow key skipped a fixed 10 seconds whatever was set.
+    public static func current(defaults: UserDefaults = .standard) -> Double {
+        seconds(defaults.double(forKey: key))
+    }
+
     public static func symbol(forward: Bool, seconds: Double) -> String {
         (forward ? "goforward." : "gobackward.") + String(Int(Self.seconds(seconds)))
     }
