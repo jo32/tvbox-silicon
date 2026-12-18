@@ -163,6 +163,9 @@ struct PlaybackView: View {
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    /// Start in Full Screen already turned this player once: later episodes leave the phone as the
+    /// viewer left it, instead of turning landscape again after they turned it back upright.
+    @State private var turnedForStart = false
     #endif
 
     private var chromeVisible: Bool {
@@ -462,8 +465,9 @@ struct PlaybackView: View {
         // as the watch page's player does. Watch pages apply the setting themselves, so only the standalone player
         // on a compact phone screen (not iPad or iPhone Duo's inner display).
         .onChange(of: session.showsPicture) { _, showing in
-            guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
+            guard showing, startsFullScreen, !turnedForStart, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
+            turnedForStart = true
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
                 ? false : FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
             PlayerOrientation.set(landscape: landscape)
