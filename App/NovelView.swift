@@ -364,6 +364,10 @@ struct NovelBookGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list a load belongs to, as in the manga grid: switching filter mid-load left the new
+    /// list blank with no button, its load refused by the old load's `loading` flag.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list whose books are shown. `.task(id:)` runs again each time the grid shows, and Back from a book emptied the
     /// list, loaded it again and lost the place it was scrolled to (#4360); a new list (another tab) still starts over.
     @State private var shownID: String?
@@ -402,16 +406,23 @@ struct NovelBookGrid: View {
     }
 
     private func reset() async {
+        generation += 1
         books = []; page = 0; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen
         loading = true; failure = nil
-        defer { loading = false }
+        defer {
+            if loadingGeneration == gen { loadingGeneration = nil }
+            if gen == generation { loading = false }
+        }
         do {
             let found = try await load(page + 1)
+            guard gen == generation else { return }
             let known = Set(books.map(\.id))
             let fresh = found.filter { !known.contains($0.id) }
             books += fresh
@@ -420,6 +431,7 @@ struct NovelBookGrid: View {
             finished = fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.novelMessage
         }
     }
