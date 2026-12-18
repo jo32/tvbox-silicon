@@ -272,6 +272,8 @@ import TVCore
         var fileName: String
         var book: NovelBook?
         var error: String?
+        /// Imported, but not whole (chapters the file listed that could not be read).
+        var warning: String?
     }
 
     /// Imports local book files one by one: a bad file never stops the rest. Already-imported files refresh their
@@ -292,12 +294,22 @@ import TVCore
                 }.value
                 let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
                 if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
-                else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
-                results.append(LocalImportResult(fileName: name, book: book, error: nil))
+                else if let index = shelfIndex(book) {
+                    // A changed edition is a new copy: the shelf follows it (place kept by chapter
+                    // title) and the old copy's folder goes, instead of orphaning it.
+                    let replaced = shelf[index].book
+                    shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count
+                    if replaced.id != book.id, NovelLibrary.isLocal(replaced) {
+                        await NovelBooks.shared.clear(replaced)
+                    }
+                }
+                let warning = parsed.skippedChapters.isEmpty ? nil
+                    : L10n.text("%lld chapter(s) in this file could not be read and were skipped.", parsed.skippedChapters.count)
+                results.append(LocalImportResult(fileName: name, book: book, error: nil, warning: warning))
             } catch let failure as NovelLocalBook.Failure {
-                results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription))
+                results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription, warning: nil))
             } catch {
-                results.append(LocalImportResult(fileName: name, book: nil, error: ErrorPresentation.reason(for: error)))
+                results.append(LocalImportResult(fileName: name, book: nil, error: ErrorPresentation.reason(for: error), warning: nil))
             }
         }
         if results.contains(where: { $0.book != nil }) { saveShelf() }

@@ -402,7 +402,16 @@ public actor NovelBooks {
     /// Chapters and text are ordinary JSON, so every reader path (pages, scroll, read-aloud, bookmarks) just works.
     @discardableResult
     public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
-        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
+        // The identity carries a fingerprint of the content, not just the file name and metadata:
+        // importing a changed edition under the same name used to overwrite the old copy in place
+        // (old progress kept, orphaned chapter files left behind) while claiming a new book.
+        var fingerprint = parsed.title + "|" + parsed.author + "|\(parsed.chapters.count)"
+        for chapter in parsed.chapters {
+            fingerprint += "\n" + chapter.title + "|\(chapter.paragraphs.count)|\(chapter.paragraphs.reduce(0) { $0 + $1.count })"
+            if let first = chapter.paragraphs.first { fingerprint += "|" + first.prefix(80) }
+            if let last = chapter.paragraphs.last { fingerprint += "|" + last.suffix(80) }
+        }
+        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author + "|" + PluginChecksum.sha256(Data(fingerprint.utf8)).prefix(16)
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
         // OPF language/identifier are kept as book variables: the detail page already shows intro/cover, and
         // overloading intro with metadata would push the book's own description aside.
@@ -431,10 +440,11 @@ public actor NovelBooks {
         var written = Set<String>()
         for image in parsed.images where !written.contains(image.file) {
             written.insert(image.file)
-            autoreleasepool {
-                guard let bytes = parsed.imageData(image) else { return }
-                try? bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
+            let bytes = autoreleasepool { parsed.imageData(image) }
+            guard let bytes else {
+                throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
             }
+            try bytes.write(to: imageFolder.appendingPathComponent(image.file), options: .atomic)
         }
 
         for (index, chapter) in parsed.chapters.enumerated() {
@@ -442,9 +452,10 @@ public actor NovelBooks {
                 NovelContentImage(file: $0.file, source: $0.source, alt: $0.alt)
             }
             let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs, images: refs.isEmpty ? nil : refs)
-            if let data = try? JSONEncoder().encode(content) {
-                try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
-            }
+            // A chapter that fails to write fails the import: reporting success with chapters
+            // silently missing is worse than asking the viewer to try again.
+            let data = try JSONEncoder().encode(content)
+            try data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
         }
         return book
     }

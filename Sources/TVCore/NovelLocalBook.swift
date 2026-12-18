@@ -77,6 +77,10 @@ public enum NovelLocalBook {
         /// OPF metadata: language and identifier, kept as the book's variables `epub.language` and `epub.identifier`.
         public var language: String
         public var identifier: String
+        /// Spine entries that could not be read at all (missing from the archive, over the size
+        /// guardrail, undecodable), by path: the import reports them instead of silently dropping
+        /// chapters and calling it success.
+        public var skippedChapters: [String] = []
         public init(format: Format, title: String, author: String, chapters: [Chapter],
                     images: [ImageResource] = [], language: String = "", identifier: String = "") {
             self.format = format; self.title = title; self.author = author; self.chapters = chapters
@@ -339,10 +343,11 @@ public enum NovelLocalBook {
             return "\(digest).\(suffix)"
         }
 
+        var skipped: [String] = []
         for path in ordered {
             // Each chapter's markup and the strings stripped from it are let go before the next one is read.
-            let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource])? in
-                guard let html = text(path) else { return nil }
+            let result = autoreleasepool { () -> (chapter: Chapter?, images: [ImageResource], unreadable: Bool) in
+                guard let html = text(path) else { return (nil, [], true) }
                 let chapterBase = (path as NSString).deletingLastPathComponent
                 let found = imageReferences(in: html)
                 var chapterImages: [ImageResource] = []
@@ -365,7 +370,7 @@ public enum NovelLocalBook {
                 // Put one marker paragraph where each extracted image was, then strip tags as before.
                 let marked = replacingImages(in: html, keep: keep)
                 var paragraphs = plainText(fromHTML: marked)
-                guard !paragraphs.isEmpty else { return nil }
+                guard !paragraphs.isEmpty else { return (nil, [], false) }
                 let chapterTitle: String
                 // An image marker is one character and must never be taken for the chapter's title.
                 if let first = paragraphs.first, !NovelContent.isImageMarker(first),
@@ -375,10 +380,10 @@ public enum NovelLocalBook {
                 } else {
                     chapterTitle = (path as NSString).lastPathComponent
                 }
-                guard !paragraphs.isEmpty else { return nil }
-                return (Chapter(title: chapterTitle, paragraphs: paragraphs, images: chapterImages), chapterImages)
+                guard !paragraphs.isEmpty else { return (nil, [], false) }
+                return (Chapter(title: chapterTitle, paragraphs: paragraphs, images: chapterImages), chapterImages, false)
             }
-            guard let result else { continue }
+            if result.unreadable { skipped.append(path); continue }
             if let chapter = result.chapter { chapters.append(chapter) }
             images.append(contentsOf: result.images)
         }
@@ -386,6 +391,7 @@ public enum NovelLocalBook {
         if title.isEmpty { title = name }
         var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
                                 images: images, language: language, identifier: identifier)
+        parsed.skippedChapters = skipped
         if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
         return parsed
     }

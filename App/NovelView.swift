@@ -95,10 +95,11 @@ struct NovelView: View {
         let results = await store.importLocalBooks(urls: urls)
         let imported = results.filter { $0.book != nil }.count
         let failed = results.filter { $0.error != nil }
-        if failed.isEmpty {
+        let warnings = results.compactMap { result in result.warning.map { "\(result.fileName): \($0)" } }
+        if failed.isEmpty && warnings.isEmpty {
             importMessage = L10n.text("Imported %lld book(s).", imported)
         } else {
-            let lines = failed.map { "\($0.fileName): \($0.error ?? "")" }
+            let lines = failed.map { "\($0.fileName): \($0.error ?? "")" } + warnings
             let summary = imported > 0 ? L10n.text("Imported %lld book(s).", imported) : ""
             importMessage = summary.isEmpty ? lines.joined(separator: "\n") : summary + "\n" + lines.joined(separator: "\n")
         }
