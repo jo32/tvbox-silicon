@@ -299,6 +299,7 @@ struct DiscoverDetailView: View {
                             if !details.genres.isEmpty { genreRail(details) }
                             if let images = details.stills, !images.isEmpty { stillRail(images) }
                             if details.trailer != nil { trailerCard }
+                            if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
                             facts(details)
                             if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
                             Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
@@ -875,8 +876,13 @@ struct DiscoverDetailView: View {
     var loading = true
     var failed = false
     var scrollY: CGFloat = 0
+    /// The notes people wrote on the title (App/DiscoverTitleNotes.swift), asked for alongside its details.
+    let notes = TitleNotesModel()
+    @ObservationIgnored private var notesLoad: Task<Void, Never>?
     func load(_ item: TMDBCatalog.Item) async {
         details = nil; paint = nil
+        notesLoad?.cancel()
+        notesLoad = Task { [notes] in await notes.load(item.key) }
         loading = true; failed = false
         defer { loading = false }
         do {
@@ -1562,6 +1568,7 @@ extension DiscoverDetailView {
                     if details.crew.contains(where: { $0.profile != nil }) { tvPeople(details.crew, title: L10n.text("Crew")) }
                     if !details.genres.isEmpty { tvGenres(details) }
                     if let images = details.stills, !images.isEmpty { tvStills(images) }
+                    if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
                     if let recommendations = details.recommendations, !recommendations.isEmpty { tvRelated(recommendations) }
                 }
             }.padding(.bottom, 90)
