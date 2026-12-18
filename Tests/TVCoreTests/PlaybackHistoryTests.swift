@@ -500,9 +500,10 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     // Playing it again brings it back to Continue Watching.
     history.record(historyContext(), position: 30, duration: 1800)
     #expect(history.entries.first?.isWatched == false)
-    // An entry that was never marked writes no flag, as before.
+    // An entry that was never marked writes no flag, as before. (Its finished episode is still kept, under
+    // `watchedEpisodes`, #7553.)
     let plain = try JSONEncoder().encode(history.entries[0])
-    #expect(!String(decoding: plain, as: UTF8.self).contains("watched"))
+    #expect(!String(decoding: plain, as: UTF8.self).contains("\"watched\":"))
     #expect(await history.flushPersistence())
 }
 
