@@ -407,6 +407,9 @@ private enum SystemSpeech {
     @ObservationIgnored private var pending: (reader: NovelReaderModel, chapter: Int, location: Int, containing: Bool)?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Reading was playing when an interruption (a call, another app's voice) took the sound, so it may play again
+    /// when the system allows it (#7603). Reading the viewer paused stays paused.
+    @ObservationIgnored private var resumesAfterInterruption = false
     #if os(iOS)
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
     /// The book's cover for Now Playing, by book: what the Lock Screen and the Dynamic Island show while it is read
@@ -527,6 +530,7 @@ private enum SystemSpeech {
     }
 
     func pause() {
+        resumesAfterInterruption = false
         guard isActive, phase != .paused else { return }
         output.pause()
         phase = .paused
@@ -547,6 +551,7 @@ private enum SystemSpeech {
     }
 
     func stop() {
+        resumesAfterInterruption = false
         startGeneration += 1
         generation += 1
         producer?.cancel(); producer = nil
@@ -928,8 +933,14 @@ private enum SystemSpeech {
             MainActor.assumeIsolated {
                 let reading = NovelReadAloud.shared
                 switch type {
-                case .began: reading.pause()
-                case .ended: if options.contains(.shouldResume) { reading.resume() }
+                case .began:
+                    let wasPlaying = reading.isPlaying
+                    reading.pause()
+                    reading.resumesAfterInterruption = wasPlaying
+                case .ended:
+                    let resumes = reading.resumesAfterInterruption
+                    reading.resumesAfterInterruption = false
+                    if resumes, options.contains(.shouldResume) { reading.resume() }
                 default: break
                 }
             }
