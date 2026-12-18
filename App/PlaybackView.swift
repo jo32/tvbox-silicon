@@ -4498,7 +4498,18 @@ extension PlaybackSession {
         guard sleepFadeRevision != SleepTimer.shared.revision else { return }
         sleepFadeRevision = SleepTimer.shared.revision
         player.actionAtItemEnd = .pause
-        sleepFade.start(player) { [weak self] in self?.player.pause() }
+        guard let mpv else {
+            sleepFade.start(player) { [weak self] in self?.player.pause() }
+            return
+        }
+        // mpv/AetherEngine plays instead of `player`, which stays empty: the AVPlayer fade above would
+        // pause at once and pause only the empty player, so the video played on. Fade the player's
+        // volume instead — the sound observer forwards it to the engine — and pause the engine itself.
+        sleepFade.start(volume: { [weak self] in self?.player.volume ?? 0 },
+                        isCurrent: { [weak self, weak mpv] in self?.mpv === mpv },
+                        shouldContinue: { [weak mpv] in mpv?.paused == false },
+                        setVolume: { [weak self] in self?.player.volume = $0 },
+                        pause: { [weak self] in self?.pausePlayback() })
     }
 
     private func cancelSleepFade() {
