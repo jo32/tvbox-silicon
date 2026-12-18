@@ -853,7 +853,9 @@ actor CloudByteStream {
                 onWire -= 1; offWire = true
                 if let failure, !rejected { throw failure }  // our own cancel of a rejected answer isn't a failure
                 // The signed address expired, or the drive wants a fresh session: resolve once more.
-                if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
+                // 412 is Quark/UC's answer when the `__puus` cookie in the headers is no longer
+                // the latest; renewing re-resolves with the jar's current cookie.
+                if [401, 403, 404, 410, 412].contains(status), attempt <= 2, await renew() { continue }
                 // 115 answers 403 to connections past a few at once on a link it is serving (issue #312). Failing the
                 // read made FFmpeg lose its place in the file: read on fewer connections and ask again.
                 if [403, 429, 503].contains(status), served, refusals < 6 {

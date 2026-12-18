@@ -25,6 +25,10 @@ struct CloudDriveView: View {
                                 subtitle: L10n.text(signedIn ? "Signed In" : "Not Signed In")) {
                         if signedIn {
                             Button(L10n.text("Sign Out")) {
+                                // Start from the latest saved accounts: this page's snapshot may
+                                // predate a background token rotation, and saving it whole would
+                                // roll the rotated (spent) token back in.
+                                accounts = (try? CloudDriveAccounts.load()) ?? accounts
                                 provider.clear(&accounts)
                                 EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
                                 save()
@@ -409,7 +413,9 @@ struct CloudDriveView: View {
         do { accounts = try CloudDriveAccounts.load(); error = nil } catch { self.error = error.localizedDescription }
     }
     private func signOut(_ provider: CloudProvider) {
-        var updated = accounts
+        // Start from the latest saved accounts: this page's snapshot may predate a background
+        // token rotation, and saving it whole would roll the rotated (spent) token back in.
+        var updated = (try? CloudDriveAccounts.load()) ?? accounts
         provider.clear(&updated)
         // The plugin keeps its own copy of a Baidu or Aliyun sign-in; it goes too.
         EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
