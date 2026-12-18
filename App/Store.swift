@@ -283,8 +283,11 @@ import TVCore
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
         var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
-        if MangaStore.shared.repositories.isEmpty { hidden.append(.manga) }
-        if NovelStore.shared.lists.isEmpty { hidden.append(.novels) }
+        // Novels/Manga stay findable once extras are unlocked (their welcome pages explain adding a source,
+        // #6091), and while the shelf still holds books even if every list was deleted.
+        if !extrasUnlocked, MangaStore.shared.repositories.isEmpty,
+           MangaStore.shared.favorites.isEmpty, MangaStore.shared.history.isEmpty { hidden.append(.manga) }
+        if !extrasUnlocked, NovelStore.shared.lists.isEmpty, NovelStore.shared.shelf.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
         return hidden
