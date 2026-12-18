@@ -502,6 +502,7 @@ private struct MusicHome: View {
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
+            && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
             && own.servers.isEmpty && !own.showsLocal
         #if os(tvOS)
         // Apple TV has no toolbar button for Music Settings (where music sources are added), so the page offers it
@@ -1617,23 +1618,28 @@ struct MusicCollectionView: View {
             }
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
-                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
-                        Label(L10n.text("Play"), systemImage: "play.fill")
+                    Group {
+                        Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                            Label(L10n.text("Play"), systemImage: "play.fill")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: playTitled))
+                        .controlButton(prominent: true)
+                        Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                            Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: shuffleTitled))
+                        .controlButton()
+                        // A local album is on this device already.
+                        if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
                     }
-                    .labelStyle(TitledLabelStyle(titled: playTitled))
-                    .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
-                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                    }
-                    .labelStyle(TitledLabelStyle(titled: shuffleTitled))
-                    .controlButton()
-                    // A local album is on this device already.
-                    if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
+                    .disabled(tracks.isEmpty)
+                    // Liking needs no tracks, so it stays usable while they load or fail.
                     MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
-                    if !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                    if !picker.active {
+                        MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().disabled(tracks.isEmpty)
+                    }
                 }
             }
-            .disabled(tracks.isEmpty)
         }
         .tvFocusSection()
     }
