@@ -840,6 +840,9 @@ import CoreAudio
     func togglePlayback() {
         cancelSleepFade()
         if let mpv {
+            // Resuming an engine re-activates the audio session as AVPlayer's path does (#7396):
+            // after a pause or a stall the session can be inactive, and AirPods then play silence.
+            if mpv.paused { reactivateAudioSession() }
             mpv.toggle()
             paused = mpv.paused
             return
@@ -852,22 +855,28 @@ import CoreAudio
             }
             replayReopenPaused = false
             recoveryPause.clear()
-            #if !os(macOS)
-            // A muted preview may have left the session mixing (`MutedPreviewAudio`) while this player was paused.
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playback {
-                try? session.setCategory(.playback, mode: .moviePlayback)
-            }
-            try? session.setActive(true)
-            // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
-            // the system actually applied, for logs the viewer sends from Settings.
-            Diagnostics.shared.record(.info, "player",
-                "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
-            #endif
+            reactivateAudioSession()
             player.play()
         } else { player.pause() }
         // The button follows the tap at once; the player's status (observed below) confirms it a moment later.
         paused = player.rate == 0
+    }
+
+    /// The audio session as playback needs it, re-activated on every resume: a muted preview may have
+    /// left it mixing (`MutedPreviewAudio`) while this player was paused, and an interruption or a
+    /// stall can leave it inactive, which AirPods answer with silence (#7396).
+    private func reactivateAudioSession() {
+        #if !os(macOS)
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback {
+            try? session.setCategory(.playback, mode: .moviePlayback)
+        }
+        try? session.setActive(true)
+        // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
+        // the system actually applied, for logs the viewer sends from Settings.
+        Diagnostics.shared.record(.info, "player",
+            "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
+        #endif
     }
 
     func skip(_ seconds: Double) {
