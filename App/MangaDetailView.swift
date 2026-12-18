@@ -7,6 +7,8 @@ struct MangaReading: Identifiable {
     let chapters: [MangaChapter]
     var chapter: Int
     var page: Int
+    /// The half of a split spread to open on, when continuing (#5322).
+    var part: MangaPiece.Part = .whole
     var id: String { comic.identity }
 }
 
@@ -134,15 +136,15 @@ struct MangaDetailView: View {
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
         if let progress = store.progress(comic), let index = chapters.firstIndex(where: { $0.id == progress.chapterID }) ?? (chapters.isEmpty ? 0 : nil) {
-            read(at: index, page: progress.page)
+            read(at: index, page: progress.page, part: progress.part ?? .whole)
         } else {
             read(at: 0, page: 0)
         }
     }
 
-    private func read(at index: Int, page: Int) {
+    private func read(at index: Int, page: Int, part: MangaPiece.Part = .whole) {
         guard let details else { return }
-        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page)
+        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page, part: part)
     }
 
     /// Switches to this comic on another installed source (#2489): searches the other source by title and opens the
@@ -736,7 +738,8 @@ struct MangaDetailView: View {
 
     private func open(_ chapter: MangaChapter, last: Bool) {
         guard let index = chapters.firstIndex(of: chapter) else { return }
-        read(at: index, page: last ? store.progress(comic)?.page ?? 0 : 0)
+        let progress = last ? store.progress(comic) : nil
+        read(at: index, page: progress?.page ?? 0, part: progress?.part ?? .whole)
     }
 }
 

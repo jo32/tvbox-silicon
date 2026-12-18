@@ -11,7 +11,7 @@ import TVCore
         var released = false
         var id: Int { index }
     }
-    struct Position: Hashable { var chapter: Int; var page: Int }
+    struct Position: Hashable { var chapter: Int; var page: Int; var part: MangaPiece.Part = .whole }
 
     let comic: MangaComic
     let chapters: [MangaChapter]
@@ -26,7 +26,7 @@ import TVCore
     private var openings = 0
     var opening: Bool { openings > 0 }
     /// The chapter and page the last failed `open` was for, which Try Again opens.
-    private var failedOpen: (chapter: Int, page: Int)?
+    private var failedOpen: (chapter: Int, page: Int, part: MangaPiece.Part)?
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
     var autoAdvance = false
     /// Page shapes (width / height) as shown once known, margins trimmed, so the column doesn't jump as pages load.
@@ -58,7 +58,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
-        position = Position(chapter: reading.chapter, page: reading.page)
+        position = Position(chapter: reading.chapter, page: reading.page, part: reading.part)
         mode = MangaStore.shared.mode(for: reading.comic)
     }
 
@@ -70,7 +70,7 @@ import TVCore
     var hasPrevious: Bool { position.chapter > 0 }
 
     /// Opens `chapter` alone, at `page` (negative counts from the end).
-    func open(_ chapter: Int, page: Int = 0) async {
+    func open(_ chapter: Int, page: Int = 0, part: MangaPiece.Part = .whole) async {
         failure = nil
         failedOpen = nil
         openings += 1
@@ -79,21 +79,21 @@ import TVCore
             let pages = try await fetch(chapter)
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
-            position = Position(chapter: chapter, page: start)
+            position = Position(chapter: chapter, page: start, part: page < 0 ? .whole : part)
             targetFromEnd = page < 0
             target = position
             save(force: true)
             prefetch()
         } catch {
             failure = error.mangaMessage
-            failedOpen = (chapter, page)
+            failedOpen = (chapter, page, part)
         }
     }
 
     /// Opens again the chapter that failed to open.
     func retryOpen() async {
-        let at = failedOpen ?? (position.chapter, position.page)
-        await open(at.chapter, page: at.page)
+        let at = failedOpen ?? (position.chapter, position.page, position.part)
+        await open(at.chapter, page: at.page, part: at.part)
     }
 
     /// Back to the chapter on screen after a chapter failed to open.
@@ -241,7 +241,8 @@ import TVCore
         saved = Date()
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
-                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count))
+                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
+                                                       part: position.part == .whole ? nil : position.part))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -499,7 +500,7 @@ struct MangaReaderView: View {
             MangaChapterPicker(model: model) { index in showsChapters = false; Task { await model.open(index) } }
         }
         .task {
-            await model.open(start.chapter, page: start.page)
+            await model.open(start.chapter, page: start.page, part: start.part)
             try? await Task.sleep(for: .seconds(2))
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaMangaChrome") { return }
@@ -895,7 +896,7 @@ struct MangaPagedReader: View {
 
     init(model: MangaReaderModel) {
         self.model = model
-        _piece = State(initialValue: MangaPiece(model.position.page))
+        _piece = State(initialValue: MangaPiece(model.position.page, model.position.part))
     }
 
     private var rtl: Bool { model.mode == .rightToLeft }
@@ -1029,15 +1030,16 @@ struct MangaPagedReader: View {
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
                 // Back from the next chapter, a split last page opens on its second half.
-                piece = model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page)
+                piece = model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page, target.part)
                 model.targetFromEnd = false
                 model.target = nil
             }
         }
         .ignoresSafeArea()
         .onChange(of: piece) { _, value in
-            // Both halves of a split page are that page: progress keeps the page, so any layout finds it again.
-            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page)) }
+            // Progress keeps the page and, for a split spread, the half stopped on (#5322); a layout that
+            // no longer splits falls back to that page's first screen.
+            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page, part: value.part)) }
             else { model.markChapterRead(model.position.chapter); if model.hasNext { Task { await model.open(model.position.chapter + 1) } } }
         }
     }

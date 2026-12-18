@@ -23,11 +23,14 @@ public enum MangaLibrary {
         public var chapterCount: Int
         public var page: Int
         public var pageCount: Int
+        /// Which half of a split spread reading stopped on (#5322); nil for a whole page, and for
+        /// progress saved before halves were kept.
+        public var part: MangaPiece.Part?
         public var updated: Date
         public var id: String { comic.identity }
-        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, updated: Date = Date()) {
+        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: MangaPiece.Part? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
-            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.updated = updated
+            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated
         }
     }
 

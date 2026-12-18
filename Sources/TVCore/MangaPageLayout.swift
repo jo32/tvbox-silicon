@@ -4,7 +4,7 @@ import Foundation
 /// What one place in the paged reader shows of a page: all of it, or one half of a double-page spread split for a
 /// portrait screen.
 public struct MangaPiece: Hashable, Sendable {
-    public enum Part: String, Hashable, Sendable {
+    public enum Part: String, Codable, Hashable, Sendable {
         case whole, left, right
         /// The part of the page it shows, in fractions of the page's width and height.
         public var region: CGRect {
