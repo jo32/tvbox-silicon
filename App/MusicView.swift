@@ -903,7 +903,7 @@ extension View {
 /// A song's album and artist as ways to their pages (#7269). In Now Playing the title opens the album and the artist
 /// their page; in a song list (`inList`) the artist and album the row names do, as Music's own tables do on the Mac.
 /// Several singers, however the catalog joined their names, make a menu of each. No chevron or underline in Now
-/// Playing, as in Music's: a press dims either, the pointer lifts it on iPad and turns to a hand on the Mac, where a
+/// Playing, as in Music's: a press dims either (#7559), the pointer lifts it on iPad and turns to a hand on the Mac, where a
 /// list's also underlines it. Plain text where there is nowhere to go: a chapter of a source, a song naming no album,
 /// the album whose page this is, a list with no stack to push onto. Callers style it from outside.
 struct MusicTrackLink<Face: View>: View {
@@ -928,13 +928,13 @@ struct MusicTrackLink<Face: View>: View {
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
-                .buttonStyle(.plain)
+                .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
         } else if let track, let opener, target == .artist, let first = artists.first {
             if artists.count == 1 {
                 Button { opener(Route { MusicArtistMenu.page(track, first) }) } label: { label }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .linkLift()
                     .accessibilityHint(L10n.text("Go to Artist"))
             } else {
@@ -946,7 +946,7 @@ struct MusicTrackLink<Face: View>: View {
                     // In the order the song credits them, also when the menu opens above the line.
                     .menuOrder(.fixed)
                     .menuStyle(.button)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .menuIndicator(.hidden)
                     .fixedSize(horizontal: false, vertical: true)
                     .linkLift()
