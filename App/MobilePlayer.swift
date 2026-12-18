@@ -3037,8 +3037,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard let controller else { return false }
         if controller.isPictureInPictureActive { return true }
         if possible { return true }
-        guard let feed = feed as? OverlayPictureInPictureFeed, feed.session?.player.currentItem != nil else { return false }
-        return true
+        // Any feed, not just the overlays': mpv's and AetherEngine's layers may also have no frame the window can
+        // open on until a start is asked for, and a disabled button gives the viewer nothing to try (#7278, #7402).
+        return feed != nil
     }
     /// The view of the layer the window shows, kept for a player screen opened again while it floats.
     private(set) var layerView: PlayerLayerUIView? {
@@ -3069,6 +3070,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
     /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
     @ObservationIgnored private var primed = false
+    /// A manual start is waiting for the feed's first frame: another tap doesn't start a second wait over it.
+    @ObservationIgnored private var starting = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
         didSet {
@@ -3231,22 +3234,27 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             controller.stopPictureInPicture()
             return
         }
+        guard !starting else { return }
         state.beginManualStart()
         guard let feed else {
             // The player's layer already carries AVKit's picture: no frame to prime.
             controller.startPictureInPicture()
             return
         }
+        starting = true
         // Frames with the subtitles and danmaku drawn in are on their way before the window asks for its first.
         feed.willStart()
         // A window can't open on a source with no picture yet: AVKit refuses at once (PGPegasusErrorDomain -1003,
         // #7127). The overlay feed draws its first frame after `willStart`, and the controller flips
         // `isPictureInPicturePossible` once that frame is in the layer. Wait for both, or the tap dies (#7338, #7368).
         Task { [weak self] in
-            for _ in 0..<20 where !feed.hasPicture || !controller.isPictureInPicturePossible {
+            // Up to three seconds: a fresh title's first frame can take longer than the old 500 ms, and the tap
+            // then died with nothing shown; tapping again a few times eventually worked (#7384).
+            for _ in 0..<120 where !feed.hasPicture || !controller.isPictureInPicturePossible {
                 try? await Task.sleep(for: .milliseconds(25))
             }
             guard let self else { return }
+            self.starting = false
             guard self.feed === feed else {
                 // The source changed while waiting: this feed is no longer used, give its priming back.
                 feed.didStop()
@@ -3255,6 +3263,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             guard !controller.isPictureInPictureActive else { return }
             guard feed.hasPicture, controller.isPictureInPicturePossible else {
                 // Nothing opened: undo the priming so a later start doesn't keep its background policy or queue.
+                Diagnostics.shared.record(.warning, "player", "Picture in Picture not started: no picture after 3 s")
                 feed.didStop()
                 self.state.didFailToStart()
                 return
