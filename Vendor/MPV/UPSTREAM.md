@@ -25,11 +25,12 @@ LGPL-2.1-or-later headers):
 | `0003-audiounit-clamp-hw-channel-layout.patch` | `0005-audiounit-clamp-hw-channel-layout.patch` | Keeps the AudioUnit output's channel layout within what the route can take. |
 | `0004-audiounit-stereo-when-layout-unavailable.patch` | `0006-audiounit-stereo-when-layout-unavailable.patch` | Falls back to stereo when the route reports no layout. |
 
-Our own patch:
+Our own patches:
 
 | Here | What it does |
 |---|---|
 | `0005-vo-avfoundation-arc-build.patch` | `vo_avfoundation.m` needs ARC, but the rest of mpv's Objective-C is manual retain/release, so `meson.build` compiles that one file into a small static library with `-fobjc-arc` and links its objects into libmpv. The window ID is cast to the layer through `void *`, which ARC accepts. `osdep/utils-mac.c` (CFString helpers the audio and video outputs use) is also built when cocoa is off. |
+| `0007-stream-cb-unlink-cancel-before-close.patch` | `stream_cb` closes a `yingxia://` stream by calling our `close_fn`, which frees the reader, while the stream's cancel hook still points at it until mpv frees the stream. A stop on the player thread in between called `cancel_fn` with the freed reader (SIGSEGV in `objc_msgSend` under `mp_cancel_trigger`, 1.8.55). The patch unlinks the hook first and zeroes the stream's private data. Upstream master has the same code. |
 
 Backported from upstream mpv (commits after v0.41.0, combined into one patch):
 
