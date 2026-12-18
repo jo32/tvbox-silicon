@@ -41,15 +41,20 @@ actor TianyiFiles {
     private var name: String { L10n.text("Tianyi Cloud") }
 
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
-        for page in 1...50 {
+        var files: [CloudFile] = [], total = 0
+        for page in 1...200 {
             let answer = try await call("/listFiles.action", [
                 ("folderId", folder), ("fileType", "0"), ("mediaAttr", "0"), ("iconOption", "5"), ("pageNum", "\(page)"),
                 ("pageSize", "\(Self.pageSize)"), ("recursive", "0"), ("orderBy", "filename"), ("descending", "false"),
             ])
             let listed = Self.files(answer)
             files += listed
-            if listed.count < Self.pageSize { break }
+            let list = answer["fileListAO"] as? [String: Any] ?? answer
+            total = Int(Self.number(list["count"]) ?? Int64(files.count))
+            if listed.count < Self.pageSize || files.count >= total { break }
+        }
+        if files.count < total {
+            Diagnostics.shared.record(.warning, "files", "tianyi list truncated shown=\(files.count) total=\(total)")
         }
         return files
     }

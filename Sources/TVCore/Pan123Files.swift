@@ -33,7 +33,7 @@ actor Pan123Files {
         try await listing(folder: "0", search: keywords, page: page, pages: 1, limit: size)
     }
 
-    private func listing(folder: String, search: String, page first: Int = 1, pages: Int = 50, limit: Int = Pan123Files.pageSize) async throws -> (files: [CloudFile], total: Int) {
+    private func listing(folder: String, search: String, page first: Int = 1, pages: Int = 200, limit: Int = Pan123Files.pageSize) async throws -> (files: [CloudFile], total: Int) {
         var files: [CloudFile] = [], total = 0
         for page in first..<(first + pages) {
             let answer = try await call("/file/list/new", query: [
@@ -46,6 +46,9 @@ actor Pan123Files {
             files += items.compactMap(Self.file)
             total = Int(Self.number(data["Total"]) ?? Int64(files.count))
             if items.isEmpty || (data["Next"] as? String) == "-1" || files.count >= total { break }
+        }
+        if pages > 1, files.count < total {
+            Diagnostics.shared.record(.warning, "files", "pan123 list truncated shown=\(files.count) total=\(total)")
         }
         return (files, total)
     }

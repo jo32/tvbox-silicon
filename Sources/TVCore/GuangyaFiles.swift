@@ -41,16 +41,19 @@ actor GuangyaFiles {
     private var name: String { L10n.text("Guangya Cloud") }
 
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
-        for page in 0..<100 {
+        var files: [CloudFile] = [], total = 0
+        for page in 0..<200 {
             let answer = try await call("/nd.bizuserres.s/v1/file/get_file_list", [
                 "parentId": Self.parent(folder), "page": page, "pageSize": Self.pageSize, "orderBy": 3, "sortType": 1,
             ])
             let data = answer["data"] as? [String: Any]
             let items = data?["list"] as? [[String: Any]] ?? []
             files += items.compactMap(Self.file)
-            let total = Pan115Files.number(data?["total"]).map(Int.init) ?? 0
+            total = Pan115Files.number(data?["total"]).map(Int.init) ?? 0
             if items.count < Self.pageSize || (total > 0 && files.count >= total) { break }
+        }
+        if total > 0, files.count < total {
+            Diagnostics.shared.record(.warning, "files", "guangya list truncated shown=\(files.count) total=\(total)")
         }
         return files
     }

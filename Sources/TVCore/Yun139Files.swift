@@ -37,7 +37,7 @@ actor Yun139Files {
 
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = [], cursor = ""
-        for _ in 0..<50 {
+        for _ in 0..<200 {
             let answer = try await call("/file/list", body: [
                 "imageThumbnailStyleList": ["Small", "Large"], "orderBy": "updated_at", "orderDirection": "DESC",
                 "pageInfo": ["pageCursor": cursor, "pageSize": 100], "parentFileId": folder,
@@ -46,6 +46,9 @@ actor Yun139Files {
             files += (data["items"] as? [[String: Any]] ?? []).compactMap(Self.file)
             cursor = data["nextPageCursor"] as? String ?? ""
             if cursor.isEmpty { break }
+        }
+        if !cursor.isEmpty {
+            Diagnostics.shared.record(.warning, "files", "yun139 list truncated shown=\(files.count)")
         }
         return files
     }

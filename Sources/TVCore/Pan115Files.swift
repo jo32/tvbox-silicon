@@ -9,7 +9,7 @@ actor Pan115Files {
     /// 115's own browser. A download link opens only with the User-Agent that asked for it.
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 115Browser/27.0.5.7"
     /// Files per listing request; 115 serves at most 1,150.
-    static let pageSize = 1000
+    static let pageSize = 1150
 
     private let session: URLSession
     private let account: @Sendable () -> String
@@ -30,13 +30,17 @@ actor Pan115Files {
     private var name: String { L10n.text("115 Cloud") }
 
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = [], offset = 0
-        for _ in 0..<50 {
+        var files: [CloudFile] = [], offset = 0, total = 0
+        for _ in 0..<100 {
             let answer = try await call(URL(string: "https://webapi.115.com/files?aid=1&cid=\(folder)&o=user_ptime&asc=1&offset=\(offset)&show_dir=1&limit=\(Self.pageSize)&snap=0&natsort=0&record_open_time=1&format=json&fc_mix=0")!)
             let items = answer["data"] as? [[String: Any]] ?? []
             files += items.compactMap(Self.file)
             offset += items.count
-            if items.isEmpty || offset >= Self.number(answer["count"]).map(Int.init) ?? offset { break }
+            total = Self.number(answer["count"]).map(Int.init) ?? offset
+            if items.isEmpty || offset >= total { break }
+        }
+        if offset < total {
+            Diagnostics.shared.record(.warning, "files", "pan115 list truncated shown=\(files.count) total=\(total)")
         }
         return files
     }
