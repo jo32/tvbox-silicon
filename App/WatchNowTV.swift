@@ -591,8 +591,9 @@ struct WatchNowTVCategoryRail: View {
     var failed: Set<String> = []
     var coverFailed: Bool { paint == nil && selected.map(failed.contains) == true }
 
-    /// Artwork for each title, two at a time, the shown one first: on Apple TV the TMDB backdrop this device already has
-    /// for it (from its page), else its own poster, blurred; on iPhone the TMDB cover, else its own. Never a new TMDB lookup.
+    /// Artwork for each title, two at a time, the shown one first: on Apple TV and the Mac the TMDB backdrop, else its own
+    /// poster; on iPhone the TMDB cover, else its own. TMDB's details come from the title's page, else from a lookup of
+    /// the hero's own (`heroDetails`).
     func load(_ entries: [PlaybackHistoryEntry]) async {
         if selected == nil || !entries.contains(where: { $0.id == selected }) { selected = entries.first?.id }
         let missing = entries.filter { paints[$0.id] == nil }
@@ -600,7 +601,7 @@ struct WatchNowTVCategoryRail: View {
             var remaining = missing.makeIterator()
             func enqueue(_ entry: PlaybackHistoryEntry) {
                 group.addTask {
-                    let details = await Self.knownDetails(entry.context)
+                    let details = await Self.heroDetails(entry.context)
                     #if os(tvOS)
                     let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
                         await DiscoverPainter.shared.paint(backdrop)
@@ -656,6 +657,35 @@ struct WatchNowTVCategoryRail: View {
     #else
     private nonisolated static let portraitHero = false
     #endif
+
+    /// The hero's details: what the title's page found, else a lookup of its own, as Downloads does, so a title whose page
+    /// was never opened gets TMDB's art as Discover shows it, not its source's small cover blown up. At most the hero's
+    /// five titles; the answer is kept apart from the page's (which wins once there is one), and one that found nothing
+    /// isn't asked again until it expires.
+    nonisolated static func heroDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {
+        if let known = await knownDetails(context) { return known }
+        guard TMDBMatch.enabled, !TMDBMatch.skipsSource(key: context.sourceKey, api: "") else { return nil }
+        let store = TMDBMatchStore.shared
+        let key = TMDBMatchStore.key(source: context.sourceKey, video: context.videoID)
+        // The viewer said it isn't on TMDB, or the page asked lately and TMDB has no single match: neither would this.
+        if await store.choice(for: key) != nil { return nil }
+        if await store.answer(for: key) != nil { return nil }
+        let own = "watchnow|" + key
+        if let kept = await store.kept(for: own), kept.status == .matched { return kept.details }
+        if await store.answer(for: own) != nil { return nil }
+        var request = TMDBMatch.Request(video: Video(id: context.videoID, name: context.videoName),
+                                        source: TMDBMatch.SourceRef(key: context.sourceKey, name: context.sourceName))
+        request.year = context.year
+        guard !TMDBMatch.labeledNotOnTMDB(request) else { return nil }
+        do {
+            let answer = try await TMDBMatch.lookup(request) { _ in }
+            await store.save(answer, for: own)
+            return answer.status == .matched ? answer.details : nil
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.warning, "tmdb", "watch now lookup failed: \(error.localizedDescription)") }
+            return nil
+        }
+    }
 
     /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
     /// Display only, so the kept answer is read however old it is (#5456): the expiry in `answer(for:)` is for
