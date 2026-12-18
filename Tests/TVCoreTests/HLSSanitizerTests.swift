@@ -44,27 +44,28 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
 
 @Test func malformedDurationsDoNotTrap() {
     // Playlists come from servers nobody vetted: `Int(1e30)`, `Int(.infinity)` and `Int(.nan)` all trap, so a
-    // malformed numeric tag used to crash the app instead of failing to play.
+    // malformed numeric tag used to crash the app instead of failing to play. Each declares version 3, as its decimal
+    // durations need, so only the durations are at stake.
     for target in ["inf", "nan", "-1e30"] {
-        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:\(target)\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n"
+        let text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(target)\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n"
         let result = HLSSanitizer.sanitize(text)
         #expect(result.fixes == ["target-duration"])
         #expect(result.text.contains("#EXT-X-TARGETDURATION:10\n"))
     }
     // A target duration beyond Int's range clamps to a day instead of trapping on conversion.
-    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n").fixes.isEmpty)
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:9.97667,\ns0.ts\n#EXT-X-ENDLIST\n").fixes.isEmpty)
     for seconds in ["1e400", "inf", "nan"] {
-        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:\(seconds),\ns0.ts\n#EXT-X-ENDLIST\n"
+        let text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXTINF:\(seconds),\ns0.ts\n#EXT-X-ENDLIST\n"
         #expect(HLSSanitizer.sanitize(text).fixes.isEmpty)
     }
     // A finite but absurd segment length is clamped to a day, and the target follows it there.
-    let huge = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:1e30,\ns0.ts\n#EXT-X-ENDLIST\n")
+    let huge = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXTINF:1e30,\ns0.ts\n#EXT-X-ENDLIST\n")
     #expect(huge.text.contains("#EXT-X-TARGETDURATION:86400\n"))
     // A resolution height no picture has must not overflow the bandwidth guess either.
     let master = "#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x9999999999999999\nv.m3u8\n"
     #expect(HLSSanitizer.sanitize(master).text.contains("BANDWIDTH=17280000"))
     // A target duration of 0 is raised to 1, not "repaired" back to 0.
-    let zero = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:0\n#EXTINF:0,\ns0.ts\n#EXT-X-ENDLIST\n")
+    let zero = HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:0\n#EXTINF:0,\ns0.ts\n#EXT-X-ENDLIST\n")
     #expect(zero.text.contains("#EXT-X-TARGETDURATION:1\n"))
     // A BANDWIDTH that isn't a positive number is replaced in place, not left for AVPlayer to refuse,
     // and never duplicated.
@@ -75,6 +76,47 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
         #expect(result.text.contains("BANDWIDTH=2880000,RESOLUTION=1280x720"))
         #expect(result.text.components(separatedBy: "BANDWIDTH").count == 2)
     }
+}
+
+@Test func aVersionOlderThanTheTagsNeedIsRaised() {
+    // #7568: AES-128 MPEG-TS cut by byte ranges out of image files, declared version 3. AVPlayer: -12642, while
+    // version 4 (what EXT-X-BYTERANGE needs) plays. Each case below was tried against AVPlayer.
+    let ranges = """
+    #EXTM3U
+    #EXT-X-VERSION:3
+    #EXT-X-TARGETDURATION:10
+    #EXT-X-MEDIA-SEQUENCE:0
+    #EXT-X-PLAYLIST-TYPE:VOD
+    #EXT-X-KEY:METHOD=AES-128,URI="/k/key.bin",IV=0x00000000000000000000000000000000
+    #EXTINF:10.000000,
+    #EXT-X-BYTERANGE:1059200@21412
+    https://img.example/a.png
+    #EXTINF:5.000000,
+    #EXT-X-BYTERANGE:2222928@15567
+    https://img.example/b.png
+    #EXT-X-ENDLIST
+
+    """
+    let raised = HLSSanitizer.sanitize(ranges)
+    #expect(raised.fixes == ["version"])
+    #expect(raised.text == ranges.replacingOccurrences(of: "#EXT-X-VERSION:3", with: "#EXT-X-VERSION:4"))
+    // No version at all is version 1: added after the header.
+    let none = HLSSanitizer.sanitize(ranges.replacingOccurrences(of: "#EXT-X-VERSION:3\n", with: ""))
+    #expect(none.fixes == ["version"] && none.text.hasPrefix("#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-TARGETDURATION:10\n"))
+    // Decimal durations need 3, an IV 2, EXT-X-MAP 6 (5 in an I-frame playlist).
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-VERSION:1\n#EXT-X-TARGETDURATION:10\n#EXTINF:9.5,\ns0.ts\n#EXT-X-ENDLIST\n").text
+        .contains("#EXT-X-VERSION:3\n"))
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\",IV=0x01\n#EXTINF:10,\ns0.ts\n#EXT-X-ENDLIST\n").text
+        .hasPrefix("#EXTM3U\n#EXT-X-VERSION:2\n"))
+    let fragmented = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2.0,\ns0.m4s\n#EXT-X-ENDLIST\n"
+    #expect(HLSSanitizer.sanitize(fragmented).text.contains("#EXT-X-VERSION:6\n"))
+    #expect(HLSSanitizer.sanitize(fragmented.replacingOccurrences(of: "#EXT-X-MAP", with: "#EXT-X-I-FRAMES-ONLY\n#EXT-X-MAP")).text
+        .contains("#EXT-X-VERSION:5\n"))
+    // Never lowered; enough is left alone, and so is a master playlist and a playlist without decimals or keys.
+    #expect(HLSSanitizer.sanitize(ranges.replacingOccurrences(of: "#EXT-X-VERSION:3", with: "#EXT-X-VERSION:7")).fixes.isEmpty)
+    #expect(HLSSanitizer.sanitize(ranges.replacingOccurrences(of: "#EXT-X-VERSION:3", with: "#EXT-X-VERSION:4")).fixes.isEmpty)
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\ns0.ts\n#EXT-X-ENDLIST\n").fixes.isEmpty)
+    #expect(HLSSanitizer.sanitize("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nv.m3u8\n").fixes.isEmpty)
 }
 
 @Test func addressesWithSpacesOrChineseAreEncoded() {
