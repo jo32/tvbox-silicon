@@ -146,7 +146,7 @@ import Testing
     let catalog = try String(contentsOf: root.appending(path: "App/Agent/Tools/SettingsCatalog.swift"), encoding: .utf8)
     // The Settings pages and their subpages in files of their own, so a subpage's keys can't slip past.
     let pages = ["App/SettingsView.swift", "App/DanmakuSettingsView.swift", "App/SubtitleSourcesView.swift",
-                 "App/DotPatterns.swift", "App/PlaybackTagStyleView.swift"]
+                 "App/DotPatterns.swift", "App/PlaybackTagStyleView.swift", "App/AIUpscaling.swift"]
     // Not values the assistant sets: pages' own state, servers and addresses, and choices made in the player's menus.
     let leftAlone: Set<String> = ["DanmakuService.preferredSourceKey", "DanmakuService.serverKey", "DanmakuService.serversKey",
                                   "PlaybackSpeed.key", "ColorThemes.key", "ColorThemes.customKey",
