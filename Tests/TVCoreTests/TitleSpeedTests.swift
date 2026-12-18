@@ -73,3 +73,17 @@ private func scratchDefaults() throws -> (UserDefaults, String) {
     #expect(TitleSpeed.speed(for: scope, defaults: defaults) == nil)
     #expect(TitleSpeed.speed(for: other, defaults: defaults) == 1.5)
 }
+
+@Test func titleSpeedFineValueWaitsForFineControl() throws {
+    let (defaults, suite) = try scratchDefaults()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: PlaybackSpeed.fineControlKey)
+    TitleSpeed.remember(1.3, for: "drama", defaults: defaults, settings: defaults)
+    #expect(TitleSpeed.start(for: "drama", defaults: defaults, settings: defaults) == 1.3)
+    // Fine control off: the title starts at the setting's speed, not the unlisted 1.3×.
+    defaults.set(false, forKey: PlaybackSpeed.fineControlKey)
+    #expect(TitleSpeed.start(for: "drama", defaults: defaults, settings: defaults) == 1)
+    // The remembered speed itself survives for fine control's return.
+    defaults.set(true, forKey: PlaybackSpeed.fineControlKey)
+    #expect(TitleSpeed.start(for: "drama", defaults: defaults, settings: defaults) == 1.3)
+}

@@ -1706,7 +1706,9 @@ struct MobilePlayerView: View {
         // speed in use sat a dozen rows down, where it took a swipe to find (#5174).
         let speeds = PlaybackSpeed.menuSpeeds()
         let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
-        let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { session.setSpeed($0) })) {
+        // Picking a speed ends a kept hold speed: left in place, it came back over the picked speed
+        // at the next pause/play or episode.
+        let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { endBoost(); session.setSpeed($0) })) {
             ForEach(offered, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
         }
         .pickerStyle(.inline)
