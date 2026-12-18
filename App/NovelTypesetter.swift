@@ -38,7 +38,7 @@ struct NovelTypeStyle: Hashable {
     /// `decoded` gives an imported illustration, already decoded, by its file name, and `fit` the room one picture may
     /// take: a page's column, so a tall picture is scaled down to fit one page (#6931). Source books have no
     /// pictures, so the defaults keep every other caller unchanged.
-    func text(_ content: NovelContent, decoded: ((String) -> CGImage?)? = nil, fit: CGSize? = nil) -> NSAttributedString {
+    func text(_ content: NovelContent, decoded: ((String) -> CGImage?)? = nil, size: ((String) -> CGSize?)? = nil, fit: CGSize? = nil) -> NSAttributedString {
         let body = bodyFont()
         let color = NovelPlatformColor(text)
         let result = NSMutableAttributedString()
@@ -106,7 +106,8 @@ struct NovelTypeStyle: Hashable {
                 // Inside the column with a line's room to spare, so the picture always fits one page.
                 let room = fit.map { CGSize(width: max(1, $0.width - 2), height: max(fontSize * 2, $0.height * 0.92 - fontSize * 2)) }
                     ?? CGSize(width: fontSize * 24, height: fontSize * 24 * 1.6)
-                if let picture = decoded?(image.file), let attachment = Self.imageAttachment(picture, fit: room) {
+                let picture = decoded?(image.file)
+                if let attachment = Self.imageAttachment(picture, size: size?(image.file), fit: room) {
                     let centred = NSMutableParagraphStyle()
                     centred.alignment = .center
                     centred.lineBreakMode = .byWordWrapping
@@ -131,14 +132,15 @@ struct NovelTypeStyle: Hashable {
         return result
     }
 
-    /// One imported illustration, already decoded, as a TextKit attachment scaled down to fit `fit`.
-    static func imageAttachment(_ picture: CGImage, fit: CGSize) -> NSTextAttachment? {
-        let size = CGSize(width: picture.width, height: picture.height)
-        guard size.width > 0, size.height > 0 else { return nil }
+    /// One imported illustration as a TextKit attachment scaled down to fit `fit`. A picture that isn't decoded now
+    /// but whose `size` is known leaves its room empty, so nothing moves when it is back.
+    static func imageAttachment(_ picture: CGImage?, size known: CGSize? = nil, fit: CGSize) -> NSTextAttachment? {
+        guard let size = picture.map({ CGSize(width: $0.width, height: $0.height) }) ?? known,
+              size.width > 0, size.height > 0 else { return nil }
         #if os(macOS)
-        let image = NSImage(cgImage: picture, size: size)
+        let image = picture.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size)
         #else
-        let image = UIImage(cgImage: picture)
+        let image = picture.map { UIImage(cgImage: $0) } ?? UIImage()
         #endif
         let scale = min(1, fit.width / size.width, fit.height / size.height)
         let attachment = NSTextAttachment()
@@ -558,12 +560,20 @@ enum NovelIllustrations {
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
+    /// The size each picture was decoded at, kept after the picture itself is let go: the cache is emptied when the
+    /// app goes to the background, and a chapter may hold more pictures than it has room for (#7439).
+    private static let sizes = OSAllocatedUnfairLock<[String: CGSize]>(initialState: [:])
     /// The longest side a picture is decoded at: sharp on a phone's or a TV's width, small beside a full scan.
     static let maxPixels = 1_400
 
     private static func key(_ book: NovelBook, _ file: String) -> NSString { (book.url + "|" + file) as NSString }
 
     static func cached(_ book: NovelBook, file: String) -> CGImage? { cache.object(forKey: key(book, file))?.image }
+
+    static func size(_ book: NovelBook, file: String) -> CGSize? {
+        let key = key(book, file) as String
+        return sizes.withLock { $0[key] }
+    }
 
     /// Reads and decodes one picture, downsampled, on the calling thread: call it off the main thread.
     static func decode(_ book: NovelBook, file: String) -> CGImage? {
@@ -579,6 +589,8 @@ enum NovelIllustrations {
             ]
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
             cache.setObject(Box(image), forKey: key(book, file), cost: image.bytesPerRow * image.height)
+            let name = key(book, file) as String, size = CGSize(width: image.width, height: image.height)
+            sizes.withLock { $0[name] = size }
             return image
         }
     }
@@ -588,6 +600,15 @@ enum NovelIllustrations {
         guard NovelLibrary.isLocal(book), let images = content.images, !images.isEmpty else { return }
         await Task.detached(priority: .userInitiated) {
             for image in images { _ = decode(book, file: image.file) }
+        }.value
+    }
+
+    /// The pictures named, decoded off the main thread and held by the caller, whatever the cache keeps of them.
+    static func pictures(_ book: NovelBook, files: [String]) async -> [String: CGImage] {
+        await Task.detached(priority: .userInitiated) {
+            var pictures: [String: CGImage] = [:]
+            for file in files { pictures[file] = decode(book, file: file) }
+            return pictures
         }.value
     }
 }
