@@ -118,6 +118,11 @@ import Testing
         #expect(!CloudFilesDrive.baidu.plays(CloudFile(id: "/a.ape", name: "a.ape", isFolder: false)))
         #expect(!CloudFilesDrive.baidu.plays(CloudFile(id: "/a.srt", name: "a.srt", isFolder: false)))
         #expect(CloudFilesSource.site(.baidu).key == "builtin.files.baidu" && CloudFilesDrive.baidu.searches)
+        #expect(CloudFilesSource.site(.baidu).searchable)
+        // No name search to ask: still a source to browse, but global search doesn't ask it.
+        for drive in [CloudFilesDrive.guangya, .yun139, .xunlei] {
+            #expect(drive.searches && !drive.canSearch && !CloudFilesSource.site(drive).searchable)
+        }
     }
 
     @Test func errorsSayWhatBaiduMeant() {

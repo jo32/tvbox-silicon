@@ -18,8 +18,11 @@ public enum CloudFilesSource {
 
     static func site(_ drive: CloudFilesDrive) -> Site {
         let key = keyPrefix + drive.key, name = L10n.text("My %@", drive.name)
+        // A drive with no search to ask stays a source to browse, but global search doesn't ask it:
+        // marked searchable it answered every search with nothing, as if the file weren't there.
+        let searchable: Double = drive.canSearch ? 1 : 0
         let raw: [String: JSONValue] = ["key": .string(key), "name": .string(name), "type": .number(3), "api": .string(api),
-                                        "searchable": .number(1), "quickSearch": .number(1)]
+                                        "searchable": .number(searchable), "quickSearch": .number(searchable)]
         return Site(key: key, name: name, type: 3, api: api, raw: raw)
     }
 
@@ -230,10 +233,18 @@ extension Site {
 }
 
 extension CloudFilesDrive {
-    /// Whether its files can be searched: all but WebDAV and SMB shares and folders on this device, which have no index.
+    /// Whether it appears as a source: all but WebDAV and SMB shares and folders on this device, which have no index.
     public var searches: Bool {
         if case .alist(let server) = self { return !server.isWebDAV && !server.isSMB }
         if case .local = self { return false }
         return true
+    }
+    /// Whether global search can ask it: Guangya, China Mobile Cloud and Xunlei have no name search
+    /// to ask (see `CloudFilesSource.search`), so their sources are browsed, not searched.
+    public var canSearch: Bool {
+        switch self {
+        case .guangya, .yun139, .xunlei: false
+        default: searches
+        }
     }
 }
