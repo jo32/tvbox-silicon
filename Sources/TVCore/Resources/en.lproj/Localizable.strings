@@ -4406,3 +4406,7 @@
 "Update Yingxia on the other device to pick what to send and to send sign-ins." = "Update Yingxia on the other device to pick what to send and to send sign-ins.";
 "Added %lld sign-ins." = "Added %lld sign-ins.";
 "The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "The sign-ins sent with this setup couldn't be read. Sign in again on this device.";
+
+/* Cloud Files: a saved file its folder no longer holds (#7767). */
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted.";
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@.";
