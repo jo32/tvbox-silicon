@@ -3457,7 +3457,9 @@ private struct DesktopPlaybackView: View {
                 PlayerStatusBadge(grouped: false).shadow(color: .black.opacity(0.6), radius: 4)
             }
             HStack(spacing: 2) {
-                // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay.
+                // With Yingxia found on an Apple TV or Mac, or a DLNA TV on the network, Play On holds those; on
+                // the Mac its menu has no AirPlay item (the iPhone's does), so AirPlay stays beside it rather
+                // than vanishing the moment a receiver is found.
                 if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {
                     DesktopAirPlayButton(player: session.player)
                         .frame(width: 34, height: 34)
@@ -3468,6 +3470,10 @@ private struct DesktopPlaybackView: View {
                         session.pausePlayback()
                         playingOn = receiver
                     }
+                    DesktopAirPlayButton(player: session.player)
+                        .frame(width: 34, height: 34)
+                        .playerBarButton()
+                        .help(L10n.text("AirPlay"))
                 }
                 if pip.supported {
                     barButton(pip.active ? "pip.exit" : "pip.enter", L10n.text("Picture in Picture")) { pip.toggle() }
