@@ -461,6 +461,8 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// About two seconds of a drive's speed ahead, and what FFmpeg may jump back over: at most 16 MB each.
     static let ahead = 8 << 20
     static let behind: Int64 = 4 << 20
+    /// How far a response that was paused may still run ahead before it is let go (`cut`).
+    static let cutAhead = 32 << 20
 
     let first: Int64
     /// The response's last byte and the file's length, from its Content-Range.
@@ -603,11 +605,24 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         counter.add(data.count)
+        var cut = false, at: Int64 = 0
         let waiters: [CheckedContinuation<Void, Never>] = lock.withLock {
+            guard !finished else { return [] }
             buffer.append(data)
-            if !paused, base + Int64(buffer.count) - position > Int64(Self.ahead) { paused = true; dataTask.suspend() }
+            let ahead = base + Int64(buffer.count) - position
+            if !paused, ahead > Int64(Self.ahead) { paused = true; dataTask.suspend() }
+            // Paused and still arriving: the suspension didn't hold. A task resumed once may let `suspend()` pass and
+            // send on at the line's speed (seen on macOS 27 from a server on this Mac: the whole 4 GB file in seconds),
+            // and an Apple TV repackaging a drive's 4.7 GB episode for an AirPlay speaker was quit for memory within
+            // minutes (#7715). The response is let go here, its bytes kept; reading past them opens another at that
+            // place (`StreamingRemuxSource`), so it costs one request per `cutAhead` read, and memory stays bounded.
+            else if paused, ahead > Int64(Self.cutAhead) { cut = true; finished = true; at = base + Int64(buffer.count) }
             defer { self.waiters = [:] }
             return Array(self.waiters.values)
+        }
+        if cut {
+            Diagnostics.shared.record(.debug, "remux", "link ran on while paused; let go at=\(at)")
+            dataTask.cancel()
         }
         waiters.forEach { $0.resume() }
     }
