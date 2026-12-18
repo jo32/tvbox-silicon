@@ -607,10 +607,24 @@ private struct NovelWebSignIn: View {
         #endif
     }
 
+    /// The site's own cookies, including ones a sister subdomain set (signing in on www.… may set the
+    /// session on api.…): the engine keeps cookies by registrable domain, so those are the ones its
+    /// requests to any subdomain carry (#7503). Another site's cookies stay out.
     private func appliesToLoginHost(_ cookie: HTTPCookie) -> Bool {
         guard let host = page.host()?.lowercased() else { return false }
         let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return host == domain || host.hasSuffix("." + domain)
+        return Self.registrableDomain(host) == Self.registrableDomain(domain)
+    }
+
+    /// The engine's `subDomain` in Swift: the last two labels, three under a two-part public suffix.
+    private static func registrableDomain(_ host: String) -> String {
+        let parts = host.split(separator: ".").map(String.init)
+        guard parts.count > 2, !parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return host }
+        let suffixes = ["com", "net", "org", "gov", "edu", "co", "ac"]
+        if suffixes.contains(parts[parts.count - 2]), parts[parts.count - 1].count == 2 {
+            return parts.suffix(3).joined(separator: ".")
+        }
+        return parts.suffix(2).joined(separator: ".")
     }
 
     private func keep() async {
@@ -618,7 +632,12 @@ private struct NovelWebSignIn: View {
         saving = true
         defer { saving = false }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies().filter(appliesToLoginHost)
-        let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        // A name set on two subdomains: the login page host's own goes last, so it wins in the engine's map.
+        let isPageHost = { (cookie: HTTPCookie) in
+            cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == page.host()?.lowercased()
+        }
+        let header = (cookies.filter { !isPageHost($0) } + cookies.filter(isPageHost))
+            .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
         guard !header.isEmpty else { failure = L10n.text("Not signed in yet."); return }
         do {
             let records = cookies.filter(\.isSessionOnly).compactMap { cookie -> [String: Any]? in
