@@ -162,6 +162,9 @@ struct MusicHomeSourcePicker: View {
     /// onto More's stack but left the section set to `.sites` after Back popped it, so tapping Manage again
     /// assigned the same value, nothing observed a change, and the row did nothing (#7612). Pushing onto this
     /// page's own stack works every time, and Back returns here.
+    /// The opener has to reach this page for that: the phone's pushed pages are given the stack's `openRoute`,
+    /// as the Mac's and Apple TV's are. Without it `SectionOpener` had no opener to push with and fell back to
+    /// the switch that failed above, so the row did nothing on the phone (#7710).
     private func manage() {
         store.sourcesAnchor = "music"
         openSection(.sites)

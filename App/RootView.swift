@@ -1096,10 +1096,26 @@ extension View {
         #if os(macOS) || os(tvOS)
         modifier(MacRouteDestinations())
         #else
-        navigationDestination(for: Route.self) { $0.build().environment(\.routePage, $0.id).assistantPushedPage().blendingTabBar() }
+        modifier(PhoneRouteDestinations())
         #endif
     }
 }
+
+#if !os(macOS) && !os(tvOS)
+/// Pushed pages get `openRoute` on the phone too, as on the Mac and Apple TV: the environment set on the stack
+/// reaches its root page, not the pages its destinations build, so a page opened from code found no opener at
+/// all. Music's Manage Music Sources is one: with no opener to push with, `SectionOpener` fell back to switching
+/// the section, and switching to Sources a second time changed nothing, so the row did nothing (#7710, after
+/// #7612).
+private struct PhoneRouteDestinations: ViewModifier {
+    @Environment(\.openRoute) private var openRoute
+    func body(content: Content) -> some View {
+        content.navigationDestination(for: Route.self) {
+            $0.build().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage().blendingTabBar()
+        }
+    }
+}
+#endif
 
 #if os(macOS) || os(tvOS)
 /// Pushed pages get `openRoute` too: the environment set on the detail stack reaches its root page, not the pages its
