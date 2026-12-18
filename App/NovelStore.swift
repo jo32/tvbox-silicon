@@ -291,8 +291,13 @@ import TVCore
                     return try NovelLocalBook.parse(name: name, data: data)
                 }.value
                 let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
-                if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
-                else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
+                if let index = shelfIndex(book) {
+                    let previous = shelf[index].book
+                    shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count
+                    // A changed file is a new copy in its own folder; the copy it replaced is removed
+                    // rather than left behind with no shelf entry pointing at it.
+                    if previous.id != book.id, NovelLibrary.isLocal(previous) { await NovelBooks.shared.clear(previous) }
+                } else { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
                 results.append(LocalImportResult(fileName: name, book: book, error: nil))
             } catch let failure as NovelLocalBook.Failure {
                 results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription))

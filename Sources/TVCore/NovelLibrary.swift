@@ -402,7 +402,16 @@ public actor NovelBooks {
     /// Chapters and text are ordinary JSON, so every reader path (pages, scroll, read-aloud, bookmarks) just works.
     @discardableResult
     public func importLocal(_ parsed: NovelLocalBook.ParsedBook, sourceFile: String) throws -> NovelBook {
-        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author
+        // The content itself is part of the identity: the same file again is the same copy, a changed
+        // file (a revised edition under the same name) is a new one, instead of writing over the old
+        // copy's folder and leaving its stale chapters behind.
+        var fingerprint = Data()
+        for chapter in parsed.chapters {
+            fingerprint.append(Data(chapter.title.utf8)); fingerprint.append(contentsOf: [0])
+            for paragraph in chapter.paragraphs { fingerprint.append(Data(paragraph.utf8)); fingerprint.append(contentsOf: [0]) }
+            fingerprint.append(contentsOf: [1])
+        }
+        let identity = sourceFile + "|" + parsed.title + "|" + parsed.author + "|" + PluginChecksum.sha256(fingerprint).prefix(16)
         let url = "local://" + PluginChecksum.sha256(Data(identity.utf8)).prefix(16)
         // OPF language/identifier are kept as book variables: the detail page already shows intro/cover, and
         // overloading intro with metadata would push the book's own description aside.
@@ -421,12 +430,11 @@ public actor NovelBooks {
         guard let toc = try? JSONEncoder().encode(chapters) else {
             throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
         }
-        try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
 
         // Illustrations live beside the chapter JSON so the reader can draw them offline, and so clearing the
         // network cache never removes them. One folder per book, shared by all its chapters.
         let imageFolder = folder.appendingPathComponent("Images", isDirectory: true)
-        if !parsed.images.isEmpty { try? manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
+        if !parsed.images.isEmpty { try manager.createDirectory(at: imageFolder, withIntermediateDirectories: true) }
         // One picture in memory at a time: read from the book file, written, let go (#6931).
         var written = Set<String>()
         for image in parsed.images where !written.contains(image.file) {
@@ -437,15 +445,20 @@ public actor NovelBooks {
             }
         }
 
+        // A chapter that can't be written fails the import: reporting success and then failing chapter
+        // by chapter in the reader is worse than saying so here. The table of contents is written last,
+        // so a failed import never leaves a book whose contents point at chapters that aren't there.
         for (index, chapter) in parsed.chapters.enumerated() {
             let refs = chapter.images.map {
                 NovelContentImage(file: $0.file, source: $0.source, alt: $0.alt)
             }
             let content = NovelContent(title: chapter.title, paragraphs: chapter.paragraphs, images: refs.isEmpty ? nil : refs)
-            if let data = try? JSONEncoder().encode(content) {
-                try? data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
+            guard let data = try? JSONEncoder().encode(content) else {
+                throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
             }
+            try data.write(to: Self.contentFile(book, chapters[index]), options: .atomic)
         }
+        try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
         return book
     }
 
