@@ -3674,6 +3674,8 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "Player Style";
+"Left and Right Change Songs" = "Left and Right Change Songs";
+"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.";
 "Glass" = "Glass";
 "Glass Tint in Light Mode" = "Glass Tint in Light Mode";
 "Glass Tint in Dark Mode" = "Glass Tint in Dark Mode";

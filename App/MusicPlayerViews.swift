@@ -1023,6 +1023,7 @@ struct MusicSettingsView: View {
     @State private var showsOrder = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    @StoredSetting(MusicRemoteSkipsSongs.key) private var remoteSkipsSongs = false
     #elseif os(iOS)
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
@@ -1059,6 +1060,10 @@ struct MusicSettingsView: View {
                     let choices = MusicPlayerSkin.offered
                     skin = choices[((choices.firstIndex(of: MusicPlayerSkin.shown(skin)) ?? 0) + 1) % choices.count]
                 }
+            }
+            // What Left and Right do in Now Playing (#4397).
+            TVSettingsSection(footer: L10n.text("Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.")) {
+                TVSettingsToggle(title: L10n.text("Left and Right Change Songs"), isOn: $remoteSkipsSongs)
             }
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {

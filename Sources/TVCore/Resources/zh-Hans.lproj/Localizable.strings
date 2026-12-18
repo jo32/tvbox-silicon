@@ -3674,6 +3674,8 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "播放器样式";
+"Left and Right Change Songs" = "左右键切换歌曲";
+"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "在“正在播放”中按遥控器的左右键，会像 Apple Music 一样切换到上一首或下一首，而不是后退或前进 10 秒。";
 "Glass" = "玻璃";
 "Glass Tint in Light Mode" = "浅色模式下的玻璃色调";
 "Glass Tint in Dark Mode" = "深色模式下的玻璃色调";
