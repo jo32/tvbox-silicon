@@ -364,6 +364,10 @@ struct NovelBookGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list (filter) the grid is on, and which one is loading: changing the filter while a page is in
+    /// flight starts the new list at once, and the old page's late answer is dropped instead of landing in it.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list whose books are shown. `.task(id:)` runs again each time the grid shows, and Back from a book emptied the
     /// list, loaded it again and lost the place it was scrolled to (#4360); a new list (another tab) still starts over.
     @State private var shownID: String?
@@ -402,16 +406,19 @@ struct NovelBookGrid: View {
     }
 
     private func reset() async {
+        generation += 1
         books = []; page = 0; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
-        loading = true; failure = nil
-        defer { loading = false }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen; loading = true; failure = nil
+        defer { if loadingGeneration == gen { loadingGeneration = nil; loading = false } }
         do {
             let found = try await load(page + 1)
+            guard gen == generation else { return }
             let known = Set(books.map(\.id))
             let fresh = found.filter { !known.contains($0.id) }
             books += fresh
@@ -420,6 +427,7 @@ struct NovelBookGrid: View {
             finished = fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation else { return }
             failure = error.novelMessage
         }
     }

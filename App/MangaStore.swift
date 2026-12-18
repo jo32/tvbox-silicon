@@ -576,6 +576,10 @@ struct MangaComicGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list (filter) the grid is on, and which one is loading: changing the filter while a page is in
+    /// flight starts the new list at once, and the old page's late answer is dropped instead of landing in it.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
     @State private var loadedID: String?
@@ -614,24 +618,39 @@ struct MangaComicGrid: View {
     }
 
     private func reset() async {
+        generation += 1
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
-        loading = true; failure = nil
-        defer { loading = false }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen; loading = true; failure = nil
+        defer { if loadingGeneration == gen { loadingGeneration = nil; loading = false } }
         do {
-            let page = try await load(comics.isEmpty ? nil : next)
-            let known = Set(comics.map(\.id))
-            let fresh = page.comics.filter { !known.contains($0.id) }
-            if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
-            comics += fresh
-            next = page.next
-            finished = page.next == nil || fresh.isEmpty
+            var cursor = comics.isEmpty ? nil : next
+            var repeated = 0
+            while true {
+                let page = try await load(cursor)
+                guard gen == generation else { return }
+                let known = Set(comics.map(\.id))
+                let fresh = page.comics.filter { !known.contains($0.id) }
+                if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
+                guard gen == generation else { return }
+                comics += fresh
+                next = page.next
+                finished = page.next == nil
+                // A whole page of comics already shown (the source's pages overlap) is not the end while it
+                // still offers a next page; keep going, but not forever if it only repeats itself.
+                guard fresh.isEmpty, !finished else { break }
+                repeated += 1
+                if repeated >= 10 { finished = true; break }
+                cursor = page.next
+            }
         } catch is CancellationError {
         } catch {
+            guard gen == generation else { return }
             failure = error.mangaMessage
         }
     }
