@@ -13,15 +13,27 @@ public struct MobilePiPState: Sendable, Equatable {
     public private(set) var floating = false
     public private(set) var startedManually = false
     public private(set) var stopping = false
+    /// When the button was tapped, so a start AVKit silently swallowed doesn't brand a later automatic
+    /// window as manual: that window would dismiss the player screen and refuse to return on app active.
+    private var manualStartAt: Date?
+    /// How long a tap may still be the start that follows. The button waits for a first frame before it
+    /// asks AVKit, and AVKit answers at once; anything later is a start of its own.
+    static let manualStartWindow: TimeInterval = 15
 
     public init() {}
 
     /// Viewer tapped the player's Picture in Picture button to enter PiP.
-    public mutating func beginManualStart() {
+    public mutating func beginManualStart(at date: Date = Date()) {
         startedManually = true
+        manualStartAt = date
     }
 
-    public mutating func willStart() {
+    public mutating func willStart(at date: Date = Date()) {
+        // A tap AVKit never answered (no will-start, no failure) expires: this start is automatic.
+        if let manualStartAt, date.timeIntervalSince(manualStartAt) > Self.manualStartWindow {
+            startedManually = false
+        }
+        manualStartAt = nil
         active = true
         stopping = false
     }
@@ -42,6 +54,7 @@ public struct MobilePiPState: Sendable, Equatable {
         floating = false
         startedManually = false
         stopping = false
+        manualStartAt = nil
     }
 
     public mutating func didFailToStart() {
@@ -49,6 +62,7 @@ public struct MobilePiPState: Sendable, Equatable {
         floating = false
         startedManually = false
         stopping = false
+        manualStartAt = nil
     }
 
     /// True when returning the app to the foreground should stop automatic PiP so playback lands straight back in

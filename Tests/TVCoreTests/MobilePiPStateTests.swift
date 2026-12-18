@@ -53,6 +53,19 @@ struct MobilePiPStateTests {
         #expect(!state.startedManually)
     }
 
+    @Test func swallowedManualStartExpiresBeforeLaterAutomaticPiP() {
+        var state = MobilePiPState()
+        let tap = Date(timeIntervalSince1970: 1_000)
+        state.beginManualStart(at: tap)
+        // AVKit neither started nor failed; leaving the app a minute later starts PiP by itself.
+        state.willStart(at: tap.addingTimeInterval(60))
+        state.didStart()
+        #expect(!state.startedManually)
+        #expect(!state.floating)
+        let shouldStop = state.shouldStopOnAppActive()
+        #expect(shouldStop)
+    }
+
     @Test func failedManualStartClearsManualFlagForLaterAutomaticPiP() {
         var state = MobilePiPState()
         state.beginManualStart()
