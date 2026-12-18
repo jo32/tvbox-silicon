@@ -96,7 +96,7 @@ struct DanmakuOverlay: View {
 /// The engine's clock for the comments (#7156): `MPVPlayback.position` is sampled four times a second, so between
 /// samples the time is carried forward at the engine's speed from the last sample that agreed with it. A seek (or
 /// drift past a third of a second) re-anchors on the sample; a speed change re-anchors where the comments are.
-final class DanmakuEngineClock {
+@MainActor final class DanmakuEngineClock {
     private var sample = -1.0
     private var anchor = 0.0
     private var anchorHost: CFTimeInterval = 0
