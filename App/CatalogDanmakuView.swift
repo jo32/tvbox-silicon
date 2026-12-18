@@ -215,6 +215,14 @@ import UniformTypeIdentifiers
     private func resumeAutomatic() {
         startAutomatic(automaticContext, usesSourceComments: usesSourceComments, allowsAutomatic: allowsAutomatic, hint: hint)
     }
+    /// The source's own comment feed answered none: the episode is matched as one without a feed is (#4044). Matching
+    /// started knowing only that a feed exists, so before it stayed off for the episode, said "idle", and Retry asked
+    /// nothing (#7760).
+    func sourceCommentsMissing() {
+        guard usesSourceComments else { return }
+        usesSourceComments = false
+        if comments.isEmpty { resumeAutomatic() }
+    }
     private func cancelAutomatic() {
         generation = UUID(); automaticTask?.cancel(); automaticTask = nil; prefetchTask?.cancel(); prefetchTask = nil; automaticState = "idle"
     }
