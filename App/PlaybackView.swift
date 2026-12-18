@@ -543,8 +543,12 @@ import CoreAudio
     private var upcoming: Upcoming?
     private var upcomingTask: Task<Void, Never>?
     private var upcomingObservation: NSKeyValueObservation?
-    /// Whether this episode has already tried to queue the next one (once each, even when that failed).
+    /// Whether this episode has already tried to queue the next one. A failed try may retry a few
+    /// times with a pause between (`upcomingAttempts`): one source hiccup used to lose the queue for
+    /// the whole episode, so it ended and loaded the next one from a standstill.
     private var upcomingAttempted = false
+    private var upcomingAttempts = 0
+    private var upcomingRetryAt: Date?
     /// The queued episode was moved past its intro before it played: it says so once it does.
     private var upcomingSkippedIntro = false
     /// The queue moves past this episode because the next one was asked for, not because it ended.
@@ -3716,7 +3720,7 @@ import CoreAudio
         traktPlayback = nil; traktSession = TraktScrobbleSession(); audiencePlayback = nil
         serverItem = nil; serverSession = MediaServerReportSession()
         discardUpcoming()
-        upcomingAttempted = false; skipsToUpcoming = false; advanced = nil
+        upcomingAttempted = false; upcomingAttempts = 0; upcomingRetryAt = nil; skipsToUpcoming = false; advanced = nil
         upcomingEpisode = nil; onAdvance = nil; playsOn = { false }; clearBoost()
         if let url = playing?.url { CENCStreams.stop(url) }
         if let automatic { CloudStreams.stop(automatic); Remux.stop(automatic) }
@@ -3926,7 +3930,7 @@ import CoreAudio
         serverSession = MediaServerReportSession()
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
-        upcomingAttempted = false
+        upcomingAttempted = false; upcomingAttempts = 0; upcomingRetryAt = nil
         // Keep the context even when native comments win, so an explicit platform chosen in Settings can rematch the
         // playing episode. A drive's files are matched by their names too (`DanmakuQuery`), and the video page's TMDB
         // match names the work when it has one.
@@ -4385,20 +4389,29 @@ extension PlaybackSession {
     /// switches as before.
     fileprivate func queueUpcomingIfDue(_ item: AVPlayerItem) {
         if upcoming != nil, looping || !playsOn() { return discardUpcoming() }
-        guard !upcomingAttempted, !looping, !isLive, playsOn(), let upcomingEpisode, item.status == .readyToPlay,
-              pendingResume == nil, !restoringPosition else { return }
+        guard !upcomingAttempted, upcomingAttempts < 3, !looping, !isLive, playsOn(), let upcomingEpisode,
+              item.status == .readyToPlay, pendingResume == nil, !restoringPosition else { return }
+        if let upcomingRetryAt, Date() < upcomingRetryAt { return }
         let length = item.duration.seconds, time = item.currentTime().seconds
         guard length.isFinite, length > 0, time.isFinite else { return }
-        let end = skipSettings.enabled && skipSettings.outroLength > 0 && skipSettings.outroTail == 0 ? length - skipSettings.outroLength : length
+        // The outro's start, tail or not: skipping the credits lands in the tail with seconds left,
+        // and resolving the next episode only then rarely finished before the tail did.
+        let end = skipSettings.enabled && skipSettings.outroLength > 0 ? length - skipSettings.outroLength : length
         guard end - time <= Self.upcomingLead else { return }
         upcomingAttempted = true
+        upcomingAttempts += 1
         let activeGeneration = generation
         upcomingTask = Task { [weak self] in
-            guard let next = await upcomingEpisode(), let self, self.generation == activeGeneration, !Task.isCancelled else { return }
+            guard let next = await upcomingEpisode(), let self, self.generation == activeGeneration, !Task.isCancelled else {
+                // No next episode answered this time; a later sample may ask again.
+                if let self, self.generation == activeGeneration, !Task.isCancelled { self.retryUpcomingLater() }
+                return
+            }
             let prepared: Prepared
             do { prepared = try await self.prepare(next) }
             catch {
                 Diagnostics.shared.record(.warning, "player", "upcoming not prepared \(Self.describe(error))")
+                if self.generation == activeGeneration, !Task.isCancelled { self.retryUpcomingLater() }
                 return
             }
             guard self.generation == activeGeneration, !Task.isCancelled, !self.looping, self.playsOn(),
@@ -4406,7 +4419,10 @@ extension PlaybackSession {
                 return Self.release(next, prepared)
             }
             let queued = self.makeItem(next, url: prepared.url)
-            guard self.player.canInsert(queued, after: item) else { return Self.release(next, prepared) }
+            guard self.player.canInsert(queued, after: item) else {
+                self.retryUpcomingLater()
+                return Self.release(next, prepared)
+            }
             self.player.insert(queued, after: item)
             self.player.actionAtItemEnd = SleepTimer.shared.endsWithItem || self.sleepFadeRevision != nil ? .pause : .advance
             self.upcoming = Upcoming(channel: next, item: queued, prepared: prepared)
@@ -4420,6 +4436,7 @@ extension PlaybackSession {
                     if status == .failed {
                         Diagnostics.shared.record(.warning, "player", "upcoming failed \(failure.map(Self.describe) ?? "-")")
                         self.discardUpcoming()
+                        self.retryUpcomingLater()
                     } else if status == .readyToPlay {
                         // Before it plays, so a file with ungrouped dubs starts with one of them.
                         UngroupedAudio.playOne(queued)
@@ -4448,6 +4465,13 @@ extension PlaybackSession {
                 }
             }
         }
+    }
+
+    /// A queue try failed: another may follow after a pause, up to the attempt cap, while this
+    /// episode still has time for the next one to load behind it.
+    fileprivate func retryUpcomingLater() {
+        upcomingAttempted = false
+        upcomingRetryAt = Date().addingTimeInterval(5)
     }
 
     /// Takes the queued episode out again: auto-play went off, looping came on, or its stream failed.
