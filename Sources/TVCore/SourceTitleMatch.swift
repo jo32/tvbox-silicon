@@ -104,9 +104,11 @@ public enum SourceTitleMatch {
 /// Change Source in the player (#3981): which of another source's episodes is the one playing, so the switch carries on
 /// with the same episode rather than starting the title over.
 public enum SourceSwitch {
-    /// The same number (第3集, EP03, S01E03, 03) where the other copy numbers its episodes; else the same place in its
-    /// first line. A film (one episode on its line) is the other copy's first episode. Nil when the other copy has no
-    /// such episode (fewer episodes so far, say).
+    /// The same season and number where both copies name them (S02E03), else the same number (第3集, EP03, 03)
+    /// where the other copy numbers its episodes; else the same place in its first line. A film (one episode on
+    /// its line) is the other copy's first episode. Nil when the other copy has no such episode (fewer episodes
+    /// so far, say) — a season-tagged copy with no episode of the playing season has no such episode, however
+    /// many of another season share the number.
     public static func episode(for current: Episode?, among playing: [Episode], in episodes: [Episode]) -> Episode? {
         guard let first = episodes.first else { return nil }
         guard let current else { return first }
@@ -114,10 +116,26 @@ public enum SourceSwitch {
         if line.count <= 1 { return first }
         if let number = TMDBMatch.episodeNumber(current.name) {
             let numbered = episodes.compactMap { episode in TMDBMatch.episodeNumber(episode.name).map { (episode, $0) } }
+            if let playing = seasonEpisode(current.name) {
+                let tagged = numbered.compactMap { pair in seasonEpisode(pair.0.name).map { (pair.0, $0) } }
+                if !tagged.isEmpty {
+                    return tagged.first { $0.1.season == playing.season && $0.1.episode == playing.episode }?.0
+                }
+            }
             if !numbered.isEmpty { return numbered.first { $0.1 == number }?.0 }
         }
         guard let index = line.firstIndex(where: { $0.id == current.id }) else { return nil }
         let other = episodes.filter { $0.flag == first.flag }
         return index < other.count ? other[index] : nil
     }
+
+    /// The season and episode a name states as S02E03, when it states both.
+    private static func seasonEpisode(_ name: String) -> (season: Int, episode: Int)? {
+        guard let match = name.firstMatch(of: seasonEpisodeMark),
+              let season = Int(match.1), let episode = Int(match.2) else { return nil }
+        return (season, episode)
+    }
+
+    // Built once, as `TMDBMatch`'s marks are: a regex literal is parsed again each time it runs.
+    nonisolated(unsafe) private static let seasonEpisodeMark = /[Ss](\d{1,2})\s*[Ee][Pp]?\s*(\d+)/
 }
