@@ -72,6 +72,11 @@ import Testing
         #expect(CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "歌.flac", isFolder: false)))
         // A playlist kept on the drive names segments 115 doesn't serve by those names.
         #expect(!CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "index.m3u8", isFolder: false)))
+        // A playlist on any signed-in drive names segments the drive can't serve; only an
+        // AList or media server hands one over as HLS.
+        for drive in [CloudFilesDrive.quark, .uc, .baidu, .tianyi, .pan123, .guangya, .yun139, .aliyun, .xunlei] {
+            #expect(!drive.plays(CloudFile(id: "a", name: "index.m3u8", isFolder: false)), "\(drive.key)")
+        }
         #expect(!CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "字幕.srt", isFolder: false)))
     }
 

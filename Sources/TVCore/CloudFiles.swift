@@ -94,17 +94,19 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
     }
     /// Whether `file` plays from this drive: Quark, UC, Baidu Netdisk and Aliyun Drive also transcode videos in containers that don't play
     /// as they are; 115, Tianyi Cloud, 123pan, Guangya, China Mobile Cloud, Xunlei, an AList server, WebDAV share or media server hands over the file as it is.
-    /// A playlist kept on 115 names segments it can't serve.
     public func plays(_ file: CloudFile) -> Bool {
+        // A playlist kept on a drive names segments the drive can't serve, and the byte-stream
+        // path would hand its text to the player as MP4. Only an AList or media server serves a
+        // playlist as HLS (`AList.stream` returns its address as it is); a local playlist's
+        // segments may lie anywhere, and AVPlayer opens HLS only over HTTP.
+        if (file.name as NSString).pathExtension.lowercased() == "m3u8" {
+            if case .alist = self { return true }
+            return false
+        }
         switch self {
-        case .quark, .uc, .baidu, .aliyun: file.kind == .video || (file.kind == .audio && CloudFile.playsNatively(file.name))
-        case .pan115, .tianyi, .pan123, .guangya, .yun139, .xunlei, .alist:
-            file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))
-                && !(self == .pan115 && (file.name as NSString).pathExtension.lowercased() == "m3u8")
-        // AVPlayer opens HLS only over HTTP, and a playlist's segments may lie anywhere.
-        case .local:
-            file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))
-                && (file.name as NSString).pathExtension.lowercased() != "m3u8"
+        case .quark, .uc, .baidu, .aliyun: return file.kind == .video || (file.kind == .audio && CloudFile.playsNatively(file.name))
+        case .pan115, .tianyi, .pan123, .guangya, .yun139, .xunlei, .alist, .local:
+            return file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))
         }
     }
 
