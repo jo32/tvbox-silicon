@@ -1,6 +1,7 @@
 import AVFoundation
 import CommonCrypto
 import Foundation
+import Network
 import os
 import Testing
 import VideoToolbox
@@ -687,6 +688,81 @@ import VideoToolbox
     }
 
     // MARK: - Links
+
+    /// A server on this Mac that answers a range with the rest of a large file (or the bytes asked for) as fast as it
+    /// can, as a drive's server on a fast line does. A real connection: `RangeServer` (a URLProtocol) never showed the
+    /// response running on while paused.
+    final class FastFileServer: @unchecked Sendable {
+        let port: UInt16
+        private let listener: NWListener
+        private init(_ listener: NWListener, port: UInt16) { self.listener = listener; self.port = port }
+
+        static func start(size: Int64) async throws -> FastFileServer {
+            let listener = try NWListener(using: .tcp)
+            let queue = DispatchQueue(label: "fast.file.server")
+            let piece = Data(repeating: 0x5A, count: 1 << 20)
+            listener.newConnectionHandler = { connection in
+                connection.start(queue: queue)
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { request, _, _, _ in
+                    let text = String(decoding: request ?? Data(), as: UTF8.self)
+                    let range = text.firstMatch(of: /[Rr]ange: bytes=(\d+)-(\d*)/)
+                    let from = range.flatMap { Int64($0.1) } ?? 0
+                    let through = range.flatMap { Int64($0.2) }.map { min($0, size - 1) } ?? size - 1
+                    let head = Data(("HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp4\r\nContent-Length: \(through - from + 1)\r\n"
+                        + "Content-Range: bytes \(from)-\(through)/\(size)\r\nConnection: close\r\n\r\n").utf8)
+                    func send(_ data: Data, left: Int64) {
+                        connection.send(content: data, completion: .contentProcessed { error in
+                            guard error == nil, connection.state == .ready, left > 0 else { connection.cancel(); return }
+                            let count = min(Int64(piece.count), left)
+                            send(piece.prefix(Int(count)), left: left - count)
+                        })
+                    }
+                    send(head, left: through - from + 1)
+                }
+            }
+            let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+                final class Flag: @unchecked Sendable { var done = false }
+                let resumed = Flag()
+                listener.stateUpdateHandler = { state in
+                    guard !resumed.done else { return }
+                    if case .ready = state, let port = listener.port?.rawValue { resumed.done = true; continuation.resume(returning: port) }
+                    if case .failed(let error) = state { resumed.done = true; continuation.resume(throwing: error) }
+                }
+                listener.start(queue: queue)
+            }
+            return FastFileServer(listener, port: port)
+        }
+
+        var url: URL { URL(string: "http://127.0.0.1:\(port)/film.mp4")! }
+        func stop() { listener.cancel() }
+    }
+
+    /// A link read slowly from a fast server keeps only a few megabytes ahead of its reader, however often it was paused
+    /// and went on: URLSession let a resumed task's `suspend()` pass, and the rest of the file came into memory at the
+    /// line's speed (an Apple TV quit for memory repackaging a 4.7 GB episode, #7715). The bytes all read right.
+    @Test(.timeLimit(.minutes(1))) func aLinkReadSlowlyStaysAFewMegabytesAhead() async throws {
+        let size: Int64 = 2 << 30
+        let server = try await FastFileServer.start(size: size)
+        defer { server.stop() }
+        let source = try await Remux.httpSource(server.url, headers: [:], configuration: RangeConnection.configuration)
+        #expect(source is StreamingRemuxSource)
+        var offset: Int64 = 0
+        // Each round reads the window down past half, which lets the response go on, and gives it time to run ahead.
+        for _ in 0..<24 {
+            try await Task.sleep(for: .milliseconds(60))
+            let target = offset + Int64(RangeConnection.ahead)
+            while offset < target {
+                let data = try await source.read(at: offset, count: 65536)
+                try #require(!data.isEmpty)
+                #expect(data.allSatisfy { $0 == 0x5A })
+                offset += Int64(data.count)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        let received = source.transfer?.received ?? 0
+        await source.close()
+        #expect(received < offset + 3 * Int64(RangeConnection.cutAhead), "received \(received >> 20) MB for \(offset >> 20) MB read")
+    }
 
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
         let size = 12 << 20

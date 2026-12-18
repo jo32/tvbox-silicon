@@ -480,17 +480,12 @@ struct SourcesLibraryView: View {
                 // The switch on the card itself (#5483): one tap, and whether a subscription is on shows at a glance.
                 // Over the card rather than in it, where the card's own button would take the tap.
                 .overlay(alignment: .trailing) {
-                    Toggle(entry.title, isOn: Binding(get: { entry.enabled }, set: { on in Task { await store.setSubscription(entry, enabled: on) } }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .tint(.green)
-                        .disabled(store.importing)
+                    SubscriptionSwitch(entry: entry, disabled: store.importing).equatable()
                         .padding(.trailing, LibraryMetrics.padding)
-                        .accessibilityIdentifier("sources.subscription.switch." + entry.title)
                 }
                 #if os(iOS)
                 // A swipe to the left turns it on or off too (#4549).
-                .background { SwipeToToggle { Task { await store.setSubscription(entry, enabled: !entry.enabled) } } }
+                .background { SubscriptionSwipe(entry: entry).equatable() }
                 #endif
         }
         #endif
@@ -557,7 +552,10 @@ struct SourcesLibraryView: View {
             }
         }
         .tileButton()
-        .contextMenu { subscriptionMenu(entry) }
+        // Built when the menu opens, not with the card: the page draws every card again whenever the store changes,
+        // and each card's menu, made up front, cost a few hundred cards' worth of menu items and icons at a time on a
+        // long list (#7701, #7633).
+        .contextMenu { DeferredMenuItems { subscriptionMenu(entry) } }
         #if !os(tvOS)
         .draggable(SubscriptionDragPayload(address: entry.address))
         .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
@@ -1449,6 +1447,47 @@ struct LibraryGrid: SwiftUI.Layout {
             y += height + spacing
         }
     }
+}
+
+#if !os(tvOS)
+/// A subscription card's switch. The page builds every card again whenever the store changes, and a switch built
+/// there came with a new binding each time, so SwiftUI updated the system switch of every card on the page at once: with
+/// hundreds of subscriptions the page stalled and a tap on a switch took seconds to answer (#7701, #7633). As its own
+/// view it is updated only when its subscription or the import state changes.
+private struct SubscriptionSwitch: View, Equatable {
+    let entry: SubscriptionEntry
+    let disabled: Bool
+    @Environment(Store.self) private var store
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.disabled == b.disabled }
+
+    var body: some View {
+        Toggle(entry.title, isOn: Binding(get: { entry.enabled }, set: { on in Task { await store.setSubscription(entry, enabled: on) } }))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .tint(.green)
+            .disabled(disabled)
+            .accessibilityIdentifier("sources.subscription.switch." + entry.title)
+    }
+}
+#endif
+
+#if os(iOS)
+/// The card's swipe to turn it on or off, updated only when its subscription changes, as `SubscriptionSwitch`.
+private struct SubscriptionSwipe: View, Equatable {
+    let entry: SubscriptionEntry
+    @Environment(Store.self) private var store
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.entry == b.entry }
+
+    var body: some View { SwipeToToggle { Task { await store.setSubscription(entry, enabled: !entry.enabled) } } }
+}
+#endif
+
+/// A menu's items, made when the menu is about to show rather than each time the view that has the menu is drawn.
+struct DeferredMenuItems<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }
 
 // MARK: Hero
