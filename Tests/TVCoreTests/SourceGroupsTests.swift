@@ -178,6 +178,17 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     let hidden = SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [site])
     #expect(SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [folder], folderKey: folderKey))
     #expect(!SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [SourceFolder(name: "Mine")], folderKey: folderKey))
+    // All at once, the same answers.
+    let documents = [subscription.address: copy]
+    let address: Set<String> = [subscription.address]
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group], documents: documents, folders: [folder], folderKey: folderKey) == address)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group], documents: documents, folders: [], folderKey: folderKey).isEmpty)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [folder], folderKey: folderKey) == address)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [SourceFolder(name: "Mine")], folderKey: folderKey).isEmpty)
+    // Off, or keeping a group of its own, it stays.
+    #expect(SubscriptionFiling.awayAddresses(entries: [entry(copy.origin.absoluteString, name: "One", enabled: false)], groups: [group], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
+    let own = SourceGroup(kind: .subscription(subscription.address), title: "One", sites: [])
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, own], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
 }
 
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
