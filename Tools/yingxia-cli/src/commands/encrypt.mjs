@@ -44,7 +44,13 @@ export default async function encrypt(argv) {
     }
     if (!positional.length) throw new Error('name the files to encrypt, or use --subscription (yingxia encrypt --help)');
     if (options.output && positional.length > 1) throw new Error('--output works with one file');
-    for (const file of positional) {
+  // Precheck and seal every input before writing any output, so a file
+  // that fails later in the list cannot leave earlier outputs behind.
+  // Duplicate output paths are rejected here too, instead of the last
+  // input silently overwriting the one before it.
+  const jobs = [];
+  const outputs = new Set();
+  for (const file of positional) {
         const text = fs.readFileSync(file, 'utf8');
         const sealed = header(text);
         if (options.check) {
@@ -58,10 +64,16 @@ export default async function encrypt(argv) {
         const target = options.output ?? file.replace(/\.(py|m?js)$/i, '') + (language === 'py' ? '.yxpy' : '.yxjs');
         if (path.resolve(target) === path.resolve(file)) throw new Error('the output would replace the original');
         const result = seal(text, { language, keyId });
-        fs.writeFileSync(target, result);
-        out(`${bold(target)} ${dim(`${language === 'py' ? 'Python' : 'JavaScript'} · key ${keyId} · ${(result.length / 1024).toFixed(1)} KB`)}`);
+        if (outputs.has(path.resolve(target))) throw new Error(`${file}: another input already writes ${target}`);
+      outputs.add(path.resolve(target));
+      if (fs.existsSync(target) && fs.statSync(target).isDirectory()) throw new Error(`${target} is a directory`);
+      jobs.push({ target, result, language });
     }
-    if (!options.check) {
+    for (const { target, result, language } of jobs) {
+      fs.writeFileSync(target, result);
+      out(`${bold(target)} ${dim(`${language === 'py' ? 'Python' : 'JavaScript'} · key ${keyId} · ${(result.length / 1024).toFixed(1)} KB`)}`);
+  }
+  if (!options.check) {
         if (keyId === 'dev') err(yellow('note: dev scripts open only in debug builds of Yingxia; use the default key for your users.'));
         err(dim('Keep the original files: private scripts can\'t be turned back into them.'));
     }
