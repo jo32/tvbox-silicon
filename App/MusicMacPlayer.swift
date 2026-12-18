@@ -502,7 +502,8 @@ struct MusicMacNowPlaying: View {
             let art = max(180, min(proxy.size.width * 0.28, proxy.size.height - 340, 400))
             HStack(spacing: max(48, proxy.size.width * 0.07)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art)
+                    // The cover opens the album too, as the title does.
+                    MusicTrackLink(.album, track: music.track) { MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art) }
                         .shadow(color: .black.opacity(0.4), radius: 26, y: 14)
                         // As in Music, the cover steps back while paused.
                         .scaleEffect(music.isPlaying || music.busy ? 1 : 0.9)
@@ -560,10 +561,10 @@ struct MusicMacNowPlaying: View {
     private func header(_ music: MusicPlaybackSession) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                MusicNowPlayingLink(.album, track: music.track) {
+                MusicTrackLink(.album, track: music.track) {
                     Text(music.track?.title ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
                 }
-                MusicNowPlayingLink(.artist, track: music.track) { Text(Self.byline(music.track)).lineLimit(1) }
+                MusicBylineLinks(track: music.track)
                     .font(.system(size: 13)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -440,8 +440,14 @@ private struct MusicSongTableRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !numbered {
-                Text(track.displayArtistLine).lineLimit(1).foregroundStyle(.secondary).frame(width: artist, alignment: .leading)
-                Text(track.displayAlbum ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
+                // The artist and the album open their pages, as in Music's own tables; a click beside them plays.
+                Group {
+                    MusicTrackLink(.artist, track: picking ? nil : track, inList: true) { Text(track.displayArtistLine).lineLimit(1) }
+                        .frame(width: artist, alignment: .leading)
+                    MusicTrackLink(.album, track: picking ? nil : track, inList: true) { Text(track.displayAlbum ?? "").lineLimit(1) }
+                        .frame(width: album, alignment: .leading)
+                }
+                .foregroundStyle(.secondary)
             }
             // Liked songs keep a rose heart; the others show one on hover (#3182).
             MusicRowHeart(track: track, revealed: hovering && !picking).frame(width: 26).opacity(picking ? 0 : 1).disabled(picking)

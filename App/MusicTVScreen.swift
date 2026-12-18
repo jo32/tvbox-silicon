@@ -95,6 +95,27 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             items.append(UIAction(title: L10n.text(liked ? "Unlike" : "Like"), image: UIImage(systemName: liked ? "heart.fill" : "heart"),
                                   state: liked ? .on : .off) { _ in favorites.toggle(.music(track)) })
         }
+        // Go to Artist and Go to Album, as the song's title and artist open them in Now Playing on iPhone, iPad and Mac:
+        // the player closes and the page is pushed onto the section underneath. Each singer of a duet on their own.
+        if let track = music.track {
+            let open = RouteOpener.underNowPlaying(store)
+            let artists = track.source == nil ? track.separateArtists : []
+            if artists.count == 1, let artist = artists.first {
+                items.append(UIAction(title: L10n.text("Go to Artist"), subtitle: artist, image: MenuIcon.uiImage("music.mic")) { _ in
+                    open(Route { MusicArtistMenu.page(track, artist) })
+                })
+            } else if artists.count > 1 {
+                let each = artists.map { artist in
+                    UIAction(title: artist) { _ in open(Route { MusicArtistMenu.page(track, artist) }) } as UIMenuElement
+                }
+                items.append(UIMenu(title: L10n.text("Go to Artist"), image: MenuIcon.uiImage("music.mic"), children: each))
+            }
+            if MusicAlbumLookup.canLook(track) {
+                items.append(UIAction(title: L10n.text("Go to Album"), subtitle: track.displayAlbum, image: MenuIcon.uiImage("square.stack")) { _ in
+                    open(Route { AnyView(MusicTrackAlbumView(track: track)) })
+                })
+            }
+        }
         // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
         if let queue = music.queue, !queue.tracks.isEmpty, music.offersRepeat {
             let repeats = MusicRepeatMode.allCases.map { mode in

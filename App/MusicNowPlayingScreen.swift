@@ -124,8 +124,7 @@ struct MusicNowPlayingScreen: View {
                         panelView(panel, music)
                     } else {
                         Spacer(minLength: 12)
-                        Color.clear.aspectRatio(1, contentMode: .fit)
-                            .matchedGeometryEffect(id: "cover", in: cover)
+                        coverPlace(music)
                         Spacer(minLength: 12)
                         header(music, compact: false)
                     }
@@ -183,8 +182,7 @@ struct MusicNowPlayingScreen: View {
                 .frame(maxWidth: .infinity)
                 panelView(panel, music)
             } else {
-                Color.clear.aspectRatio(1, contentMode: .fit)
-                    .matchedGeometryEffect(id: "cover", in: cover)
+                coverPlace(music)
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     header(music, compact: false)
@@ -271,6 +269,13 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
+    /// the title does.
+    private func coverPlace(_ music: MusicPlaybackSession) -> some View {
+        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+            .matchedGeometryEffect(id: "cover", in: cover)
+    }
+
     /// Title, artist and the menu; beside the small cover's place when a panel is open.
     private func header(_ music: MusicPlaybackSession, compact: Bool) -> some View {
         HStack(spacing: 14) {
@@ -280,10 +285,10 @@ struct MusicNowPlayingScreen: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 // The title opens the album, the artist their page (#7269).
-                MusicNowPlayingLink(.album, track: music.track) {
+                MusicTrackLink(.album, track: music.track) {
                     Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
                 }
-                MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+                MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644): the style's other looks print the codec and rate under the
                 // title, and this one said nothing about the quality being played.
