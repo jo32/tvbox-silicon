@@ -4017,6 +4017,7 @@
 "Variables" = "변수";
 "Popular on Yingxia" = "영샤에서 인기";
 "Most Commented on Yingxia" = "영샤 화제의 한마디";
+"Notes on Yingxia" = "영샤 추천글";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "이 버전의 Yingxia에서는 이 비공개 스크립트를 열 수 없습니다. 앱을 업데이트한 후 다시 시도하세요.";
 "This private script is damaged, or was changed after it was encrypted." = "이 비공개 스크립트가 손상되었거나 암호화된 후 변경되었습니다.";
 /* Show Who Watched (#5976) */
@@ -4413,3 +4414,6 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "'%@' 파일이 드라이브의 원래 폴더에 없습니다. 이동되었거나 이름이 바뀌었거나 삭제되었을 수 있습니다.";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "'%@' 파일이 드라이브의 원래 폴더에 없습니다. 이동되었거나 이름이 바뀌었거나 삭제되었을 수 있습니다. 마지막으로 %@까지 보았습니다.";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "이미지 미리보기";

@@ -4017,6 +4017,7 @@
 "Variables" = "Variables";
 "Popular on Yingxia" = "Popular on Yingxia";
 "Most Commented on Yingxia" = "Most Commented on Yingxia";
+"Notes on Yingxia" = "Notes on Yingxia";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
 "This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
 /* Show Who Watched (#5976) */
@@ -4410,3 +4411,9 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted.";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@.";
+
+/* Player engine switch: a video that stays with its engine (#7689). */
+"This video stays with its current player engine. The choice applies to the next video it can play." = "This video stays with its current player engine. The choice applies to the next video it can play.";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "Card Preview";

@@ -4017,6 +4017,7 @@
 "Variables" = "變數";
 "Popular on Yingxia" = "映匣熱播";
 "Most Commented on Yingxia" = "映匣熱評";
+"Notes on Yingxia" = "映匣推薦語";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "目前版本的影匣無法開啟這個私有腳本。請更新 App 後再試一次。";
 "This private script is damaged, or was changed after it was encrypted." = "這個私有腳本已損毀，或在加密後被改動過。";
 /* Show Who Watched (#5976) */
@@ -4413,3 +4414,6 @@
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」已不在網盤的原資料夾中，可能已被移動、重新命名或刪除。";
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "「%@」已不在網盤的原資料夾中，可能已被移動、重新命名或刪除。上次看到 %@。";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "圖片預覽";

@@ -1,10 +1,8 @@
 import SwiftUI
 import TVCore
-#if !os(tvOS)
 import CoreImage.CIFilterBuiltins
 import ImageIO
 import UniformTypeIdentifiers
-#endif
 
 // MARK: Recommending a title, and sharing it
 // A signed-in viewer recommends a title with a note (yingxia-accounts POST /v1/me/recommendations): it shows on their
@@ -51,8 +49,6 @@ extension TMDBCatalog.Item {
         return item
     }
 }
-
-#if !os(tvOS)
 
 // MARK: The cards
 
@@ -330,6 +326,7 @@ private struct CardPreview<Card: View>: View {
     }
 }
 
+#if !os(tvOS)
 /// The system share sheet for a link or a card's PNG, as one of the sheets' wide buttons.
 private struct SheetShareButton: View {
     let url: URL
@@ -362,11 +359,55 @@ private struct PendingShareButton: View {
             .buttonStyle(.bordered).controlSize(.large).disabled(true)
     }
 }
+#endif
 
 // MARK: Recommend a title
 
+/// The colours of the Recommend page's main button: the app's blue running into violet, with a glow of its own.
+private enum RecommendLook {
+    static let action = LinearGradient(colors: [Color(red: 0.2, green: 0.5, blue: 1), Color(red: 0.5, green: 0.36, blue: 0.98)],
+                                       startPoint: .leading, endPoint: .trailing)
+    static let glow = Color(red: 0.36, green: 0.44, blue: 1)
+}
+
+/// The page's backdrop: the title's own art, blurred and darkened, so the page feels like the title. Still (nothing
+/// moves once the art is in), so it costs nothing while the page is open.
+private struct RecommendBackdrop: View {
+    let image: CGImage?
+    var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.04, blue: 0.06)
+            if let image {
+                Color.clear.overlay {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                        .scaleEffect(1.3).blur(radius: 60, opaque: true).opacity(0.8)
+                }
+                .clipped()
+                .transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.5), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [.white.opacity(0.1), .clear], center: .top, startRadius: 0, endRadius: 460)
+        }
+        .animation(.easeOut(duration: 0.5), value: image != nil)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+/// Presses that sink a little, for the page's own buttons.
+private struct RecommendPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 /// From a title's page: write a note, see the card, recommend it (on the profile and at its link), then share the link
-/// or the picture. A title recommended before opens with its note, and keeps its link when the note changes.
+/// or the picture. A title recommended before opens with its note, and keeps its link when the note changes. The page
+/// is dressed in the title's own art: its poster over its blurred backdrop, the note on a glass card, and the picture
+/// people will get below. On Apple TV, which has no share sheet, the link's code is there to scan instead.
 struct RecommendSheet: View {
     let item: TMDBCatalog.Item
     @Environment(\.dismiss) private var dismiss
@@ -379,139 +420,375 @@ struct RecommendSheet: View {
     @State private var loading = true
     @State private var error: String?
     @State private var removing = false
+    /// Counts posts, for the tick's bounce.
+    @State private var posted = 0
+    @FocusState private var writing: Bool
 
     private var person: Audience.Person { .me ?? Audience.Person(name: "", avatar: nil) }
     private var link: URL? { saved.map { Audience.shareURL(recommendation: $0.id) } }
     private var changed: Bool { note.trimmingCharacters(in: .whitespacesAndNewlines) != (saved?.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var card: RecommendationShareCard { RecommendationShareCard(item: item, note: note, person: person, link: link, art: art) }
+    private var limit: Int { Audience.Recommendation.noteLimit }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    editor
-                    if let error {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
-                    }
-                    actions
-                    CardPreview(card: card).padding(.top, 6)
-                    Text(L10n.text("Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it."))
-                        .font(.footnote).foregroundStyle(.secondary)
-                    removeButton
-                }
-                .padding(20)
-                .frame(maxWidth: 520).frame(maxWidth: .infinity)
+        page
+            .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+            .task { await prepare() }
+            #if !os(tvOS)
+            // The picture follows the note a moment after typing stops.
+            .task(id: "\(note)|\(saved?.id ?? "")|\(art.poster != nil)|\(art.avatar != nil)") {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                image = ShareCardRenderer.png(card, name: "\(item.name) - Yingxia")
+                imageNote = note
             }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(L10n.text("Recommend"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+            .onChange(of: note) { _, text in
+                if text.count > limit { note = String(text.prefix(limit)) }
+            }
+    }
+
+    // MARK: The parts every platform shows
+
+    private func poster(width: CGFloat) -> some View {
+        ZStack {
+            if let image = art.poster {
+                Image(decorative: image, scale: 1).resizable().scaledToFill()
+            } else {
+                PosterImage(url: item.poster)
             }
         }
-        .presentationDetents([.large])
-        .discoverSheetSize(width: 560, height: 780)
-        .task { await prepare() }
-        // The picture follows the note a moment after typing stops.
-        .task(id: "\(note)|\(saved?.id ?? "")|\(art.poster != nil)|\(art.avatar != nil)") {
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
-            image = ShareCardRenderer.png(card, name: "\(item.name) - Yingxia")
-            imageNote = note
+        .frame(width: width, height: width * 1.5)
+        .clipShape(RoundedRectangle(cornerRadius: width * 0.09, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: width * 0.09, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+        .shadow(color: .black.opacity(0.6), radius: width * 0.18, y: width * 0.1)
+    }
+
+    /// Who writes: their picture, ringed for Pro or Core, and their name.
+    private func author(size: CGFloat) -> some View {
+        HStack(spacing: size * 0.3) {
+            CardParts.avatar(person, picture: art.avatar, size: size)
+            CardParts.name(person, size: size * 0.45)
         }
     }
 
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                PosterImage(url: item.poster).frame(width: 44, height: 66)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name).font(.headline).lineLimit(2)
-                    Text(item.cardSubtitle).font(.subheadline).foregroundStyle(.secondary)
+    /// How much of the note's room is used, as a ring that turns orange near the end and counts what is left.
+    private func counter(size: CGFloat) -> some View {
+        let near = note.count > limit - 40
+        return ZStack {
+            Circle().stroke(.white.opacity(0.16), lineWidth: size * 0.12)
+            Circle().trim(from: 0, to: min(1, Double(note.count) / Double(limit)))
+                .stroke(near ? AnyShapeStyle(Color.orange) : AnyShapeStyle(RecommendLook.action),
+                        style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if near {
+                Text(verbatim: "\(limit - note.count)").font(.system(size: size * 0.36, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(.orange)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.2), value: note.count)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "\(note.count)/\(limit)"))
+    }
+
+    private var recommendTitle: String { saved == nil ? L10n.text("Recommend") : L10n.text("Update Note") }
+
+    private var doneLine: some View {
+        Label(L10n.text("Recommended on your profile. Share it with a link or as a picture."), systemImage: "checkmark.seal.fill")
+            .symbolEffect(.bounce, value: posted)
+            .foregroundStyle(Color(red: 0.42, green: 0.9, blue: 0.6))
+    }
+
+    #if !os(tvOS)
+    // MARK: iPhone, iPad and Mac
+
+    private static let ground = Color(red: 0.035, green: 0.035, blue: 0.045)
+
+    /// No bars: the title's backdrop runs across the top like a cinema banner, the poster and title sit on its lower
+    /// edge, and the note is written straight onto the page below, as in a film diary.
+    private var page: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                banner
+                VStack(spacing: 26) {
+                    composer
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    actions
+                    preview
+                    footer
+                }
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 30)
+            }
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Self.ground.ignoresSafeArea())
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 34, height: 34)
+                    .glassSurface(.regular, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(RecommendPress())
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(L10n.text("Done"))
+            .padding(14)
+        }
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Self.ground)
+        #endif
+        .presentationDetents([.large])
+        .discoverSheetSize(width: 540, height: 820)
+    }
+
+    /// The backdrop, sharp, fading into the page; the poster overlaps its foot with the title beside it.
+    private var banner: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear.frame(height: 250)
+                .overlay {
+                    if let image = art.backdrop {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
+                    } else if let image = art.poster {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: 40, opaque: true).transition(.opacity)
+                    }
+                }
+                .overlay {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.3),
+                                           .init(color: Self.ground.opacity(0.7), location: 0.72), .init(color: Self.ground, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .clipped()
+                .animation(.easeOut(duration: 0.4), value: art.backdrop != nil)
+            HStack(alignment: .bottom, spacing: 18) {
+                poster(width: 104)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L10n.text("Recommend")).font(.system(size: 11, weight: .bold)).textCase(.uppercase).kerning(1.6)
+                        .foregroundStyle(.white.opacity(0.55))
+                    Text(ContentText.display(item.name)).font(.system(size: 27, weight: .bold, design: .serif))
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    Text(item.cardSubtitle).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.6))
+                }
+                .padding(.bottom, 4)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 24)
+            .offset(y: 46)
+        }
+        .padding(.bottom, 46)
+    }
+
+    /// Who writes, then the note in a serif hand straight on the page, over a hairline that lights up while writing.
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                author(size: 30)
+                Spacer(minLength: 8)
+                if loading { ProgressView().controlSize(.small) }
+                else {
+                    Text(verbatim: "\(note.count)/\(limit)").font(.caption.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(note.count > limit - 40 ? Color.orange : Color.white.opacity(0.4))
                 }
             }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $note)
-                    .font(.body)
+                    .font(.system(size: 20, design: .serif)).lineSpacing(6)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 110, maxHeight: 200)
-                    .padding(.horizontal, 6).padding(.vertical, 4)
+                    .frame(minHeight: 140, maxHeight: 260)
+                    .focused($writing)
                     .accessibilityIdentifier("recommend.note")
                     .disabled(loading)
                 if note.isEmpty {
-                    Text(L10n.text("Why should people watch it?")).foregroundStyle(.tertiary)
-                        .padding(.horizontal, 11).padding(.vertical, 12).allowsHitTesting(false)
+                    Text(L10n.text("Why should people watch it?"))
+                        .font(.system(size: 20, design: .serif)).italic().foregroundStyle(.white.opacity(0.35))
+                        .padding(.horizontal, 5).padding(.vertical, 8).allowsHitTesting(false)
                 }
             }
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            HStack {
-                if loading { ProgressView().controlSize(.small) }
-                Spacer()
-                Text(verbatim: "\(note.count)/\(Audience.Recommendation.noteLimit)").font(.caption).monospacedDigit()
-                    .foregroundStyle(note.count > Audience.Recommendation.noteLimit - 40 ? Color.orange : Color.secondary)
-            }
-        }
-        .onChange(of: note) { _, text in
-            if text.count > Audience.Recommendation.noteLimit { note = String(text.prefix(Audience.Recommendation.noteLimit)) }
+            .padding(.horizontal, -5)
+            Rectangle().fill(writing ? Color.white.opacity(0.6) : Color.white.opacity(0.12)).frame(height: writing ? 1 : 0.5)
+                .animation(.easeOut(duration: 0.25), value: writing)
         }
     }
 
-    /// One line of two buttons: Recommend (Update Note once the note changes) or, once recommended, Share Link; then
-    /// Share Image.
+    /// Before posting (or with a changed note): a white Recommend pill, as the title page's own main button, with the
+    /// picture to share beside it. After: a tick, then the link and the picture as two glass pills.
     @ViewBuilder private var actions: some View {
-        VStack(spacing: 10) {
-            if saved != nil, !changed {
-                Label(L10n.text("Recommended on your profile. Share it with a link or as a picture."), systemImage: "checkmark.circle.fill")
-                    .font(.subheadline).foregroundStyle(.green)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack(spacing: 10) {
-                if saved == nil || changed {
-                    Button { Task { await post() } } label: {
-                        HStack(spacing: 6) {
-                            if busy { ProgressView().controlSize(.small) }
-                            Label(saved == nil ? L10n.text("Recommend") : L10n.text("Update Note"), systemImage: "quote.bubble.fill")
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity)
+        if saved == nil || changed {
+            HStack(spacing: 12) {
+                Button { writing = false; Task { await post() } } label: {
+                    HStack(spacing: 8) {
+                        if busy { ProgressView().controlSize(.small).tint(.black) }
+                        Text(recommendTitle).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(busy || loading)
-                    .accessibilityIdentifier("recommend.post")
-                } else if let link {
-                    SheetShareButton(url: link, title: L10n.text("Share Link"), symbol: "link", subject: item.name)
-                        .accessibilityIdentifier("recommend.shareLink")
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.black)
+                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .background(.white, in: Capsule())
+                    .contentShape(Capsule())
                 }
-                if let image, imageNote == note {
-                    SheetShareButton(url: image, title: L10n.text("Share Image"), symbol: "photo")
-                        .accessibilityIdentifier("recommend.shareImage")
-                } else {
-                    PendingShareButton(title: L10n.text("Share Image"))
+                .buttonStyle(RecommendPress())
+                .disabled(busy || loading)
+                .opacity(loading ? 0.5 : 1)
+                .keyboardShortcut(.return, modifiers: .command)
+                .accessibilityIdentifier("recommend.post")
+                imageButton(round: true)
+            }
+        } else {
+            VStack(spacing: 14) {
+                doneLine.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    if let link {
+                        ShareLink(item: link, subject: Text(item.name)) { glassLabel(L10n.text("Share Link"), "link") }
+                            .buttonStyle(RecommendPress())
+                            .accessibilityIdentifier("recommend.shareLink")
+                    }
+                    imageButton(round: false)
                 }
             }
         }
     }
 
-    /// At the foot of the sheet, away from the share buttons.
-    @ViewBuilder private var removeButton: some View {
-        if let saved, !changed {
-            Button(role: .destructive) { Task { await remove(saved) } } label: {
-                Text(L10n.text("Remove Recommendation")).font(.subheadline).foregroundStyle(.red)
-                    .padding(.vertical, 8).padding(.horizontal, 16)
-                    .contentShape(Rectangle())
+    private func glassLabel(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity).frame(height: 50)
+            .glassSurface(.regular, in: Capsule())
+            .contentShape(Capsule())
+    }
+
+    /// Share Image: a round glass button beside Recommend, or a wide one beside Share Link; dim until the picture is drawn.
+    @ViewBuilder private func imageButton(round: Bool) -> some View {
+        let ready = image != nil && imageNote == note
+        let label = Group {
+            if round {
+                Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 50, height: 50)
+                    .glassSurface(.regular, in: Circle())
+                    .contentShape(Circle())
+            } else {
+                glassLabel(L10n.text("Share Image"), "photo")
             }
-            .buttonStyle(.plain).disabled(removing)
-            .accessibilityIdentifier("recommend.remove")
-            .frame(maxWidth: .infinity)
+        }
+        if let image, ready {
+            ShareLink(item: image) { label }
+                .buttonStyle(RecommendPress())
+                .help(L10n.text("Share Image"))
+                .accessibilityLabel(L10n.text("Share Image"))
+                .accessibilityIdentifier("recommend.shareImage")
+        } else {
+            label.opacity(0.4).accessibilityLabel(L10n.text("Share Image"))
         }
     }
+
+    /// The picture people get, under a small heading.
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("Card Preview")).font(.system(size: 11, weight: .bold)).textCase(.uppercase).kerning(1.6)
+                .foregroundStyle(.white.opacity(0.45))
+            CardPreview(card: card).padding(.horizontal, 30)
+        }
+        .padding(.top, 10)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 10) {
+            Text(L10n.text("Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it."))
+                .font(.footnote).foregroundStyle(.white.opacity(0.45)).multilineTextAlignment(.center)
+            if let saved, !changed {
+                Button(role: .destructive) { Task { await remove(saved) } } label: {
+                    Text(L10n.text("Remove Recommendation")).font(.subheadline.weight(.medium)).foregroundStyle(.red)
+                        .padding(.vertical, 8).padding(.horizontal, 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(removing)
+                .accessibilityIdentifier("recommend.remove")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+    #else
+    // MARK: Apple TV
+
+    /// Full screen over the title's art: the title and the note on the left, the card people get on the right. With
+    /// no share sheet on the TV, a posted note shows its link's code to scan with a phone.
+    private var page: some View {
+        ZStack {
+            RecommendBackdrop(image: art.backdrop ?? art.poster)
+            HStack(alignment: .center, spacing: 90) {
+                VStack(alignment: .leading, spacing: 34) {
+                    HStack(alignment: .bottom, spacing: 32) {
+                        poster(width: 170)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(ContentText.display(item.name)).font(.system(size: 52, weight: .bold, design: .serif)).lineLimit(2)
+                                .minimumScaleFactor(0.6)
+                            Text(item.cardSubtitle).font(.system(size: 26, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                            author(size: 52).padding(.top, 10)
+                        }
+                    }
+                    ZStack(alignment: .topTrailing) {
+                        TextField(L10n.text("Why should people watch it?"), text: $note, axis: .vertical)
+                            .font(.system(size: 30, design: .serif)).lineLimit(3...6)
+                            .disabled(loading)
+                            .accessibilityIdentifier("recommend.note")
+                        counter(size: 40).offset(x: 20, y: -56)
+                    }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 24)).foregroundStyle(.orange)
+                    }
+                    if saved == nil || changed {
+                        Button { Task { await post() } } label: {
+                            HStack(spacing: 14) {
+                                if busy { ProgressView() } else { Image(systemName: "paperplane.fill") }
+                                Text(recommendTitle)
+                            }
+                            .frame(minWidth: 420)
+                        }
+                        .buttonStyle(DiscoverTVActionStyle(height: 86, font: 32))
+                        .disabled(busy || loading)
+                        .accessibilityIdentifier("recommend.post")
+                    } else {
+                        doneLine.font(.system(size: 26, weight: .medium))
+                        if let qr = art.qr, let link {
+                            HStack(spacing: 28) {
+                                Image(decorative: qr, scale: 1).resizable().interpolation(.none)
+                                    .frame(width: 180, height: 180).padding(12)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(L10n.text("Scan to open")).font(.system(size: 30, weight: .semibold))
+                                    Text(verbatim: link.absoluteString.replacingOccurrences(of: "https://", with: ""))
+                                        .font(.system(size: 22, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
+                                }
+                            }
+                        }
+                        if let saved {
+                            Button { Task { await remove(saved) } } label: { Text(L10n.text("Remove Recommendation")) }
+                                .buttonStyle(DiscoverTVActionStyle(height: 70, font: 26))
+                                .disabled(removing)
+                                .accessibilityIdentifier("recommend.remove")
+                        }
+                    }
+                    Text(L10n.text("Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it."))
+                        .font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
+                }
+                .frame(maxWidth: 860, alignment: .leading)
+                .focusSection()
+                card
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .scaleEffect(1.25)
+                    .frame(width: CardParts.width * 1.25)
+                    .shadow(color: RecommendLook.glow.opacity(0.35), radius: 60)
+                    .accessibilityElement(children: .combine)
+            }
+            .padding(.horizontal, 110)
+        }
+        .ignoresSafeArea()
+    }
+    #endif
 
     private func prepare() async {
         async let poster = ShareCardArt.image(item.poster)
-        async let backdrop = ShareCardArt.image(item.backdrop, pixels: 800)
+        async let backdrop = ShareCardArt.image(item.backdrop, pixels: 1400)
         async let avatar = ShareCardArt.image(person.avatar, pixels: 300)
         async let mine = existing()
         if let found = await mine {
@@ -553,6 +830,7 @@ struct RecommendSheet: View {
             let posted = try await AccountStore.shared.recommend(work: item.key, note: note.trimmingCharacters(in: .whitespacesAndNewlines))
             saved = posted
             note = posted.note
+            self.posted += 1
             art.qr = ShareCardArt.qr(Audience.shareURL(recommendation: posted.id))
         } catch {
             self.error = error.localizedDescription
@@ -571,6 +849,7 @@ struct RecommendSheet: View {
     }
 }
 
+#if !os(tvOS)
 // MARK: Share a profile
 
 /// The viewer's own profile, shared: its link, or a card with their newest titles.
