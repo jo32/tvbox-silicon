@@ -8,10 +8,23 @@ public struct MusicVideo: Hashable, Sendable {
     public init(url: URL, quality: String? = nil) { self.url = url; self.quality = quality }
 }
 
-/// Finds a song's music video in the catalogs that list one. QQ Music names an MV for many songs and hands out its
-/// MP4 addresses without signing in, up to 720p: the song's own QQ entry when it has one, else the same recording
-/// found by a search. Answers are kept for an hour (the addresses last a day), "none" too, so Now Playing can ask for
-/// every song it plays.
+/// One music video as a catalog lists it on a shelf, before its playable address is asked for.
+public struct MusicVideoListing: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let artist: String
+    public let artwork: URL?
+    public init(id: String, title: String, artist: String, artwork: URL? = nil) {
+        self.id = id; self.title = title; self.artist = artist; self.artwork = artwork
+    }
+}
+
+/// Finds a song's music video in the catalogs that list one. A NetEase song asks NetEase first: its own
+/// entry names the MV, and that copy carries no other catalog's watermark. NetEase sometimes answers a
+/// verification challenge instead, and its older MVs may only reach 480p, so QQ Music is the fallback:
+/// it names an MV for many songs and hands out its MP4 addresses without signing in, up to 720p, from
+/// the song's own QQ entry when it has one, else the same recording found by a search. Answers are kept
+/// for an hour (the addresses last a day), "none" too, so Now Playing can ask for every song it plays.
 public actor MusicVideoFinder {
     public static let shared = MusicVideoFinder()
     private let transport: MusicTransport
@@ -38,7 +51,50 @@ public actor MusicVideoFinder {
         return .some(answer.video)
     }
 
+    /// NetEase's newest music videos, for the Music page's shelf. Empty when NetEase doesn't answer:
+    /// a shelf that can't load leaves no hole in the page.
+    public func latest(limit: Int = 20) async -> [MusicVideoListing] {
+        do {
+            let url = MusicHTTP.url("https://music.163.com/api/mv/first", [("limit", String(limit))])
+            return Self.parseLatest(try await netease(url))
+        } catch {
+            Diagnostics.shared.record(.info, "music", "latest music videos failed: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// The playable address of a NetEase MV by its ID, or nil when NetEase won't hand one out
+    /// (a verification challenge answers in place of the addresses often enough to plan for).
+    public func video(neteaseID id: String) async -> MusicVideo? {
+        do {
+            let url = MusicHTTP.url("https://music.163.com/api/mv/detail", [("id", id)])
+            return Self.neteaseVideo(try await netease(url))
+        } catch {
+            Diagnostics.shared.record(.info, "music", "NetEase music video lookup failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func netease(_ url: URL) async throws -> JSONValue {
+        let request = MusicHTTP.request(url, timeout: Self.timeout, headers: ["Referer": "https://music.163.com/"])
+        return try await MusicHTTP.json(transport, request, timeout: Self.timeout)
+    }
+
+    /// A NetEase song's own MV: the song's details name it (`mvid`), the MV's details carry its addresses.
+    private func neteaseVideo(for track: MusicTrack) async -> MusicVideo? {
+        guard let songID = track.ids[.netease] else { return nil }
+        do {
+            let url = MusicHTTP.url("https://music.163.com/api/song/detail", [("ids", "[" + songID + "]")])
+            guard let id = Self.neteaseSongVideoID(try await netease(url)) else { return nil }
+            return await video(neteaseID: id)
+        } catch {
+            Diagnostics.shared.record(.info, "music", "NetEase music video lookup failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     private func find(_ track: MusicTrack) async -> MusicVideo? {
+        if let video = await neteaseVideo(for: track) { return video }
         do {
             var vid: String?
             if let mid = track.ids[.qq] {
@@ -114,6 +170,40 @@ public actor MusicVideoFinder {
         case 30: "720p"
         case 40: "1080p"
         default: nil
+        }
+    }
+
+    /// The MV a NetEase song's details name; 0 is NetEase's "none".
+    static func neteaseSongVideoID(_ json: JSONValue) -> String? {
+        guard let id = json[path: "songs"]?.array?.first?["mvid"]?.string, id != "0" else { return nil }
+        return nonEmpty(id)
+    }
+
+    /// The best MP4 NetEase hands out for an MV: the highest of its `brs` sizes that came with an
+    /// address. Anything but code 200 (the verification challenge answers -462) is no video.
+    static func neteaseVideo(_ json: JSONValue) -> MusicVideo? {
+        guard json["code"]?.int == 200, let sizes = json[path: "data", "brs"]?.object else { return nil }
+        let playable = sizes.compactMap { size, address -> (size: Int, url: URL)? in
+            guard let size = Int(size), let text = address.string,
+                  let url = URL(string: text), url.scheme == "https" || url.scheme == "http" else { return nil }
+            return (size, url)
+        }
+        guard let best = playable.max(by: { $0.size < $1.size }) else { return nil }
+        return MusicVideo(url: best.url, quality: "\(best.size)p")
+    }
+
+    /// NetEase's newest MVs as its shelf lists them. Covers come as http://; the same CDN answers https.
+    static func parseLatest(_ json: JSONValue) -> [MusicVideoListing] {
+        guard json["code"]?.int == 200 else { return [] }
+        return (json["data"]?.array ?? []).compactMap { item in
+            guard let id = item["id"]?.string, !id.isEmpty,
+                  let title = item["name"]?.string.map(MusicText.plain), !title.isEmpty else { return nil }
+            let artist = item["artistName"]?.string
+                ?? (item["artists"]?.array ?? []).compactMap { $0["name"]?.string }.joined(separator: " / ")
+            let cover = item["cover"]?.string.flatMap {
+                URL(string: $0.replacingOccurrences(of: "http://", with: "https://", options: .anchored) + "?param=640y360")
+            }
+            return MusicVideoListing(id: id, title: title, artist: artist, artwork: cover)
         }
     }
 
