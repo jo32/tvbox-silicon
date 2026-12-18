@@ -32,6 +32,9 @@ struct SourcesLibraryView: View {
     @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = SubscriptionAutoUpdate.current().rawValue
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
+    /// Whether this copy of the page is the one on screen. A buried copy (under a pushed page, or in
+    /// another tab) must not consume a `sourcesAnchor` meant for the copy being opened (#7560).
+    @State private var isVisible = false
     @State private var subscriptionDropTarget: String?
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
@@ -185,23 +188,18 @@ struct SourcesLibraryView: View {
         // Another page sent the viewer to a section here (Music Settings' Music Sources row): show that section.
         .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
             guard let anchor else { return }
-            store.sourcesAnchor = nil
-            // Select the section's chip instead of scrolling to it. This page is often pushed fresh (Music Settings
-            // dismisses, then opens Sources on the More stack); an id-based scrollTo runs before its lazy content has
-            // laid out, and against KeepsScrollPosition's scrollPosition binding it scrolled everything out of view —
-            // a blank Sources page (#6601). Picking the chip needs no scroll and lands on the section on every platform.
-            if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
-                filterKey = kind.rawValue
-                #if !os(tvOS)
-                sourceQuery = ""
-                #endif
-                return
-            }
-            filterKey = LibraryFilter.all.rawValue
-            #if !os(tvOS)
-            sourceQuery = ""
-            #endif
+            applySourcesAnchor(anchor)
+            // Only the copy on screen consumes the anchor (#7560): a buried copy clearing it here
+            // would leave the copy being opened on the generic All page.
+            if isVisible { store.sourcesAnchor = nil }
         }
+        .onAppear {
+            isVisible = true
+            guard let anchor = store.sourcesAnchor else { return }
+            applySourcesAnchor(anchor)
+            store.sourcesAnchor = nil
+        }
+        .onDisappear { isVisible = false }
         // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
         // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
         // offset; past the end of the shorter content that shows a blank page. Bring the always-present top
@@ -218,6 +216,25 @@ struct SourcesLibraryView: View {
         .screenBackdrop()
         .tabTitle(L10n.text("Sources"))
     }
+
+        /// Selects the chip for a section another page sent the viewer to (Music Settings' Music Sources
+        /// row sends `music`), so the page opens on that section instead of the generic All page.
+        private func applySourcesAnchor(_ anchor: String) {
+            // Select the section's chip instead of scrolling to it (#6601): a scrollTo for a section
+            // that has not laid out yet is dropped and the page opens at the top, while the chip
+            // shows only that section and there is nothing to scroll.
+            if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
+                filterKey = kind.rawValue
+                #if !os(tvOS)
+                sourceQuery = ""
+                #endif
+                return
+            }
+            filterKey = LibraryFilter.all.rawValue
+            #if !os(tvOS)
+            sourceQuery = ""
+            #endif
+        }
 
     /// The library's sections, under the chips that pick them.
     @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {

@@ -158,8 +158,8 @@ struct MusicHomeSourcePicker: View {
 
     /// Sources › Music, where sources are marked music and extensions added.
     private func manage() {
-        store.section = .sites
         store.sourcesAnchor = "music"
+        store.section = .sites
     }
 
     #if os(tvOS)

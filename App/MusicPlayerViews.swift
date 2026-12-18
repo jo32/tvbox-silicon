@@ -624,8 +624,8 @@ struct MusicAudioSourceView: View {
             try? await Task.sleep(for: .milliseconds(350))
             store.music.presentsPlayer = false
             try? await Task.sleep(for: .milliseconds(350))
-            store.section = .sites
             store.sourcesAnchor = "music"
+            store.section = .sites
         }
     }
 
@@ -1229,13 +1229,14 @@ struct MusicSettingsView: View {
     }
 
     /// Closes Music Settings and opens Sources at its Music section, where LX Music sources, extensions and servers are
-    /// added and managed. The tab changes once the sheet has started closing, and Sources scrolls once it shows.
+    /// added and managed. The anchor is set before the section changes (#7560), so a Sources page that is
+ /// already alive in the background selects its Music chip before it is shown again.
     private func openSources() {
         dismiss()
         Task { @MainActor [store] in
             try? await Task.sleep(for: .milliseconds(300))
-            store.section = .sites
             store.sourcesAnchor = "music"
+            store.section = .sites
         }
     }
 
