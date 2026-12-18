@@ -519,8 +519,10 @@ private struct MusicHome: View {
         if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
         let likedArtists = store.favorites.musicArtists.count
         if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
-        let playlists = store.playlists.playlists.count
-        if playlists > 0 { MusicPlaylistsLink(count: playlists).padding(.bottom, 20) }
+        // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
+        // left only a song's menu to find that out from (#7711). The page it opens offers New Playlist and
+        // Import over its empty state.
+        MusicPlaylistsLink(count: store.playlists.playlists.count).padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
