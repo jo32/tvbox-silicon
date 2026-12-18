@@ -465,7 +465,11 @@ struct MangaDetailView: View {
     /// Chooses a chapter to cache, or unchooses it.
     private func choose(_ chapter: MangaChapter) {
         guard var chosen = selection else { return }
-        if chosen.remove(chapter.id) == nil { chosen.insert(chapter.id) }
+        // An already-cached chapter is not selectable: it would only inflate the count.
+        if chosen.remove(chapter.id) == nil,
+           ComicDownloadLibrary.shared.item(named, chapter: chapter.id)?.status != .completed {
+            chosen.insert(chapter.id)
+        }
         selection = chosen
     }
 
