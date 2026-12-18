@@ -173,8 +173,8 @@ private enum CardParts {
     }
 }
 
-/// A recommendation as a picture: the title's poster over its blurred art, the note as a quote, who wrote it, and the
-/// link with its QR code.
+/// A recommendation as a picture, laid out as the Recommend page: the title's backdrop across the top, its poster over
+/// the backdrop's foot with the title beside it, the note as a quote, who wrote it, and the link with its QR code.
 struct RecommendationShareCard: View {
     let item: TMDBCatalog.Item
     let note: String
@@ -186,41 +186,60 @@ struct RecommendationShareCard: View {
     private var noteSize: CGFloat { trimmed.count < 70 ? 21 : trimmed.count < 180 ? 18 : 15.5 }
 
     var body: some View {
-        VStack(spacing: 0) {
-            CardParts.brand(L10n.text("Recommends"))
-            CardParts.poster(art.poster, width: 150, radius: 14)
-                .shadow(color: .black.opacity(0.55), radius: 22, y: 12)
-                .padding(.top, 26)
-            Text(item.name).font(.system(size: 25, weight: .bold, design: .serif))
-                .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.7)
-                .padding(.top, 18)
-            Text(item.cardSubtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.65))
-                .padding(.top, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            // The title's backdrop across the top, as on the Recommend page, melting into the blurred art below.
+            ZStack(alignment: .top) {
+                Color.clear.frame(height: 210)
+                    .overlay {
+                        if let image = art.backdrop ?? art.poster {
+                            Image(decorative: image, scale: 1).resizable().scaledToFill()
+                        }
+                    }
+                    .overlay { LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .center) }
+                    .clipped()
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+                                               .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    }
+                CardParts.brand(L10n.text("Recommends")).padding(.horizontal, 22).padding(.top, 20)
+            }
+            .frame(height: 210)
+            // The poster over the backdrop's foot, the title beside it.
+            HStack(alignment: .bottom, spacing: 16) {
+                CardParts.poster(art.poster, width: 96, radius: 11)
+                    .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(0.55), radius: 16, y: 8)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name).font(.system(size: 24, weight: .bold, design: .serif))
+                        .lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                    Text(item.cardSubtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.65))
+                }
+                .padding(.bottom, 2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, -70)
             if !trimmed.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: "quote.opening").font(.system(size: 20, weight: .bold))
+                    Image(systemName: "quote.opening").font(.system(size: 18, weight: .bold))
                         .foregroundStyle(AudienceAvatar.tierStyle(person) ?? AnyShapeStyle(Color.white.opacity(0.75)))
-                    Text(trimmed).font(.system(size: noteSize, weight: .regular, design: .serif)).italic()
-                        .lineSpacing(noteSize * 0.22).fixedSize(horizontal: false, vertical: true)
+                    Text(trimmed).font(.system(size: noteSize, weight: .regular, design: .serif))
+                        .lineSpacing(noteSize * 0.25).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 0.5) }
-                .padding(.top, 22)
+                .padding(.horizontal, 22).padding(.top, 22)
             }
             HStack(spacing: 11) {
-                CardParts.avatar(person, picture: art.avatar, size: 40)
+                CardParts.avatar(person, picture: art.avatar, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     CardParts.name(person, size: 15)
                     Text(L10n.text("Recommended on Yingxia")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 20).padding(.bottom, 18)
-            CardParts.footer(link, qr: art.qr)
+            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 18)
+            CardParts.footer(link, qr: art.qr).padding(.horizontal, 22).padding(.bottom, 22)
         }
-        .padding(24)
         .frame(width: CardParts.width)
         .background { CardParts.background(art.backdrop ?? art.poster) }
         .foregroundStyle(.white)
