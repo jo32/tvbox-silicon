@@ -26,13 +26,29 @@ extension Yun139Files {
         let left = current.expires.timeIntervalSinceNow
         if left <= 0 { throw CloudFilesError.signInRequired(name) }
         guard left < 15 * 86400 else { return current }
+        if let refreshing {
+            if refreshing.text == current.text { return try await refreshing.task.value }
+            _ = try? await refreshing.task.value
+            return try await authorization()
+        }
+        let task = Task { try await renew(current) }
+        refreshing = (current.text, task)
+        defer { if refreshing?.text == current.text { refreshing = nil } }
+        return try await task.value
+    }
+
+    private func renew(_ current: Authorization) async throws -> Authorization {
         var request = URLRequest(url: URL(string: Self.refreshURL)!)
         request.httpMethod = "POST"
         request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("<root><token>\(current.token)</token><account>\(current.account)</account><clienttype>656</clienttype></root>".utf8)
         if let (data, _) = try? await session.data(for: request), let token = Self.refreshed(data), let renewed = current.renewed(token) {
-            save(renewed.text)
-            Diagnostics.shared.record(.info, "files", "yun139 sign-in refreshed")
+            // A sign-out or a new sign-in while the refresh was in flight wins: saving the
+            // renewed authorization unconditionally would resurrect the old account.
+            if Authorization(account())?.text == current.text {
+                save(renewed.text)
+                Diagnostics.shared.record(.info, "files", "yun139 sign-in refreshed")
+            }
             return renewed
         }
         Diagnostics.shared.record(.warning, "files", "yun139 sign-in refresh failed")

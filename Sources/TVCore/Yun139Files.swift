@@ -17,6 +17,9 @@ actor Yun139Files {
     let save: @Sendable (String) -> Void
     /// The personal-cloud host the route service named for the account.
     var host: (account: String, url: String)?
+    /// The sign-in refresh under way and the authorization it refreshes, so concurrent requests
+    /// share it instead of each refreshing.
+    var refreshing: (text: String, task: Task<Authorization, Error>)?
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil, save: (@Sendable (String) -> Void)? = nil) {
         self.session = session ?? {
