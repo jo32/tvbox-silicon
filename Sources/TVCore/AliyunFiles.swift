@@ -170,8 +170,11 @@ actor AliyunFiles {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
         let size = Pan115Files.number(answer["size"]).map(Int.init) ?? 0
-        return CloudStreams.Source(url: url, headers: Self.mediaHeaders,
-                                   length: size > 0 ? size : try await length(url), name: name)
+        // Asked for its first byte even when the answer gave the size: the download server can refuse a link the API
+        // just handed out (HTTP 403, #7566). Thrown here, `stream` plays the drive's transcoded copy instead of
+        // a stream that never starts.
+        let probed = try await length(url)
+        return CloudStreams.Source(url: url, headers: Self.mediaHeaders, length: size > 0 ? size : probed, name: name)
     }
 
     /// The best finished transcoded copy (an HLS playlist): 4K, 1080p, 720p, 540p, then 360p.

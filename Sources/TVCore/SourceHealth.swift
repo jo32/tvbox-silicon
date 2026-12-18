@@ -36,6 +36,13 @@ import Observation
     static let expiry: TimeInterval = 7 * 86400
 
     private(set) var records: [String: Record] = [:]
+    /// Counts the times sources started or ended a cooldown, at most twice a second. `records` changes with every
+    /// answer a source gives, and the Sources page's "not responding" counts, which watch this instead, were drawn
+    /// again for every subscription at each of the hundreds of answers a search or a check brings (#7428).
+    private(set) var coolingChanges = 0
+    /// When each source in a cooldown may be asked again, by key; read by `failing`.
+    @ObservationIgnored private var cooldowns: [String: Date] = [:]
+    @ObservationIgnored private var coolingTask: Task<Void, Never>?
     /// Where the records are kept: rows of `source_health` (`LookupDatabase`), dates in seconds since 2001 as `Date`
     /// keeps them; nil keeps them in memory only.
     private let database: Database?
@@ -61,6 +68,7 @@ import Observation
             }
         }
         records = Dictionary(rows ?? [], uniquingKeysWith: { first, _ in first })
+        syncCooldowns()
     }
 
     public nonisolated static func key(origin: URL, sourceKey: String) -> String { origin.absoluteString + "|" + sourceKey }
@@ -72,6 +80,13 @@ import Observation
         if let last = [record.lastSuccess, record.lastFailure].compactMap({ $0 }).max(), now.timeIntervalSince(last) > Self.expiry { return .unknown }
         if record.failures > 0 || (record.latency ?? 0) > Self.slowAnswer { return .unstable }
         return record.lastSuccess == nil ? .unknown : .healthy
+    }
+
+    /// Whether the source is failing (`status` is `.failing`). A view reading it is drawn again only when
+    /// `coolingChanges` moves, not at every answer.
+    public func failing(_ site: Site, origin: URL, now: Date = Date()) -> Bool {
+        _ = coolingChanges
+        return cooldowns[Self.key(site, origin: origin)].map { $0 > now } ?? false
     }
 
     /// Whether search leaves this source out for now. A retry of the unavailable sources still asks it.
@@ -136,13 +151,41 @@ import Observation
             let target = new.absoluteString + "|" + String(key.dropFirst(prefix.count))
             if records[target] == nil { records[target] = record; changed.insert(target) }
         }
+        syncCooldowns()
         scheduleSave()
+    }
+
+    private func syncCooldowns() {
+        cooldowns = records.compactMapValues(\.cooldownUntil)
+        coolingChanges += 1
+    }
+
+    /// Counts a cooldown starting or ending in `coolingChanges` after a short pause, so a search where many sources
+    /// fail draws the counts a few times, not once per source.
+    private func noteCoolingChange() {
+        guard coolingTask == nil else { return }
+        coolingTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            self?.flushCoolingChanges()
+        }
+    }
+
+    /// Counts a pending cooldown change now (tests).
+    func flushCoolingChanges() {
+        guard let task = coolingTask else { return }
+        task.cancel()
+        coolingTask = nil
+        coolingChanges += 1
     }
 
     private func update(_ key: String, _ change: (inout Record) -> Void) {
         var record = records[key] ?? Record()
         change(&record)
         records[key] = record
+        let now = Date(), was = cooldowns[key].map { $0 > now } ?? false, cools = record.cooldownUntil.map { $0 > now } ?? false
+        cooldowns[key] = record.cooldownUntil
+        // A cooldown starting again after one that ran out counts as a change too.
+        if was != cools { noteCoolingChange() }
         changed.insert(key)
         scheduleSave()
     }

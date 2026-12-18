@@ -97,6 +97,25 @@ import Testing
         #expect(found.files.map(\.id) == ["2:f1"] && found.total == 1)
     }
 
+    /// The download server can refuse a link the API just gave (#7566): the video then plays the drive's transcoded
+    /// copy instead of a stream whose every request fails.
+    @Test func aRefusedDownloadLinkPlaysTheTranscodedCopy() async throws {
+        AliyunStub.reset()
+        let saved = AliyunSaved("r1")
+        let drive = AliyunFiles(session: AliyunStub.session, load: { saved.token }, store: { saved.replace($0, with: $1) })
+        _ = try await drive.link("2:v1", name: "第1集.mkv")
+        #expect(AliyunStub.calls.suffix(2) == ["/v2/file/get_download_url", "cdn v1"])
+        AliyunStub.refuseDownloads()
+        do {
+            _ = try await drive.link("2:v1", name: "第1集.mkv")
+            Issue.record("a refused link was handed to the player")
+        } catch TVError.http(let status) {
+            #expect(status == 403)
+        }
+        _ = try await drive.stream("2:v1", name: "第1集.mkv")
+        #expect(AliyunStub.calls.suffix(3) == ["/v2/file/get_download_url", "cdn v1", "/v2/file/get_video_preview_play_info"])
+    }
+
     @Test func anExpiredTokenRefreshesAndAnUnknownDeviceRegistersAgain() async throws {
         AliyunStub.reset()
         let saved = AliyunSaved("r1")
@@ -162,9 +181,12 @@ final class AliyunStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var current = ""
     nonisolated(unsafe) private static var sessions: [String: String] = [:]
     nonisolated(unsafe) private static var wrongSignatures = 0
+    nonisolated(unsafe) private static var downloadsRefused = false
     static var calls: [String] { lock.withLock { log } }
     static var badSignatures: Int { lock.withLock { wrongSignatures } }
-    static func reset() { lock.withLock { log = []; spent = []; current = ""; sessions = [:]; wrongSignatures = 0 } }
+    static func reset() { lock.withLock { log = []; spent = []; current = ""; sessions = [:]; wrongSignatures = 0; downloadsRefused = false } }
+    /// The download server refuses the API's links (HTTP 403), as it did for #7566.
+    static func refuseDownloads() { lock.withLock { downloadsRefused = true } }
     static func expireAccess() { lock.withLock { current = "" } }
     static func forgetSessions() { lock.withLock { sessions = [:] } }
     static let session: URLSession = {
@@ -185,8 +207,11 @@ final class AliyunStub: URLProtocol, @unchecked Sendable {
             return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         } ?? [:]
         let (status, answer) = Self.lock.withLock { Self.answer(url, body: body, request: request) }
+        // The download server answers a range with its piece of the file, and only from the web page.
+        let range = url.host() == "cdn.aliyun.test" && status == 206 ? ["Content-Range": "bytes 0-0/1234567"] : [:]
         client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
-                                                             headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+                                                             headerFields: ["Content-Type": "application/json"].merging(range) { $1 })!,
+                           cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
         client.urlProtocolDidFinishLoading(self)
     }
@@ -204,6 +229,11 @@ final class AliyunStub: URLProtocol, @unchecked Sendable {
             spent.insert(token)
             current = "a\(number)"
             return (200, ["access_token": current, "refresh_token": "r\(number + 1)", "user_id": user, "default_drive_id": "1", "expires_in": 7200])
+        }
+        if url.host() == "cdn.aliyun.test" {
+            log.append("cdn \(url.lastPathComponent)")
+            let allowed = !downloadsRefused && request.value(forHTTPHeaderField: "Referer") == AliyunFiles.referer
+            return allowed ? (206, [:]) : (403, ["code": "AccessDenied"])
         }
         guard request.value(forHTTPHeaderField: "Authorization") == "Bearer " + current, !current.isEmpty else {
             if url.path != "/users/v1/users/device/create_session" { log.append(summary(url.path, body)) }

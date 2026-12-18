@@ -1466,7 +1466,7 @@ private struct LibraryHero: View {
     /// that count, and read by the page it rebuilt the whole Sources page each time, which jumped where it was scrolled
     /// to while Check Sources ran (#4481, #4507, #4435). Now only the banner redraws.
     let sites: [Site]
-    private var unavailable: Int { sites.filter { store.health(of: $0) == .failing }.count }
+    private var unavailable: Int { sites.filter(store.isFailing).count }
     let importing: Bool
     let browse: () -> Void
     let add: () -> Void
@@ -2005,7 +2005,7 @@ private struct SubscriptionCard: View {
     /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
     /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
-        let failing = sites.filter { store.health(of: $0) == .failing }.count
+        let failing = sites.filter(store.isFailing).count
         let date = copy?.importedAt
         let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
             (Brand.amber, L10n.text("Couldn't refresh"))
