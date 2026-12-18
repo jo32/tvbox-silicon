@@ -3105,6 +3105,7 @@
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld 件のアドレス。ファイルから読み込んだ登録は含まれません。";
 "Copy" = "コピー";
 "Copied" = "コピーしました";
+"Copy Not Found" = "見つからない曲をコピー";
 "Share…" = "共有…";
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "アドレスを 1 行に 1 つずつ貼り付けます。「名前,アドレス」のように前に名前を書くと名前が付きます。";
 "Choose a Text File…" = "テキストファイルを選ぶ…";

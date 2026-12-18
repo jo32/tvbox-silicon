@@ -3108,6 +3108,7 @@
 "%lld addresses. Subscriptions imported from files aren't listed." = "共 %lld 个地址。从文件导入的订阅不会列出。";
 "Copy" = "拷贝";
 "Copied" = "已拷贝";
+"Copy Not Found" = "复制未找到";
 "Share…" = "分享…";
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "粘贴地址，每行一个；在地址前写名称（如“名称,地址”）即可命名。";
 "Choose a Text File…" = "选择文本文件…";

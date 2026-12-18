@@ -3105,6 +3105,7 @@
 "%lld addresses. Subscriptions imported from files aren't listed." = "共 %lld 個位址。從檔案匯入的訂閱不會列出。";
 "Copy" = "拷貝";
 "Copied" = "已拷貝";
+"Copy Not Found" = "複製找不到";
 "Share…" = "分享…";
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "貼上位址，每行一個；在位址前寫名稱（如「名稱,位址」）即可命名。";
 "Choose a Text File…" = "選擇文字檔…";

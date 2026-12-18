@@ -14,6 +14,8 @@ struct MusicPlaylistImportView: View {
     @State private var filter: MusicImportMatchState?
     @State private var name = ""
     @State private var saving = false
+    /// How many not-found songs the copy chip last put on the pasteboard, so it can say Copied.
+    @State private var copiedNotFound = 0
     @State private var saved: MusicPlaylist?
     @State private var started = false
     /// On Apple TV the focused control goes away as the page moves on (Import, then Stop, then Save); focus is put on
@@ -100,7 +102,7 @@ struct MusicPlaylistImportView: View {
     private func start() {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return }
-        filter = nil; name = ""
+        filter = nil; name = ""; copiedNotFound = 0
         session.start(input)
     }
 
@@ -232,7 +234,7 @@ struct MusicPlaylistImportView: View {
                     Button { session.cancel() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill").padding(.horizontal, 6) }.controlButton()
                         .focused($focus, equals: .stop)
                 } else {
-                    Button { session = MusicPlaylistImportSession(); filter = nil; name = "" } label: {
+                    Button { session = MusicPlaylistImportSession(); filter = nil; name = ""; copiedNotFound = 0 } label: {
                         Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6)
                     }
                     .controlButton()
@@ -302,12 +304,38 @@ struct MusicPlaylistImportView: View {
                             session.includeUnsure(!allIn)
                         }
                     }
+                    #if !os(tvOS)
+                    let notFound = session.items.filter { $0.match.state == .notFound }
+                    if !notFound.isEmpty {
+                        Chip(title: L10n.text(copiedNotFound == notFound.count ? "Copied" : "Copy Not Found") + " \(notFound.count)",
+                             symbol: "doc.on.doc") {
+                            copyNotFound(notFound)
+                        }
+                    }
+                    #endif
                 }
             }
             .padding(.vertical, 4)
         }
         .tvFocusSection()
     }
+
+    #if !os(tvOS)
+    /// The not-found songs as a list to take elsewhere, in the playlist's order: "title｜artist" a line, the artist
+    /// left off a song that lists none. Apple TV has no pasteboard, so the chip is not offered there.
+    private func copyNotFound(_ items: [MusicPlaylistImportSession.Item]) {
+        let text = items.map { item in
+            item.song.artistLine.isEmpty ? item.song.title : item.song.title + "｜" + item.song.artistLine
+        }.joined(separator: "\n")
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+        copiedNotFound = items.count
+    }
+    #endif
 
     // MARK: Saving
 
@@ -342,7 +370,7 @@ struct MusicPlaylistImportView: View {
                 .controlButton(prominent: true)
                 .focused($focus, equals: .open)
                 Button {
-                    saved = nil; text = ""; session = MusicPlaylistImportSession(); filter = nil
+                    saved = nil; text = ""; session = MusicPlaylistImportSession(); filter = nil; copiedNotFound = 0
                 } label: { Label(L10n.text("Import Another"), systemImage: "plus").padding(.horizontal, 8) }
                 .controlButton()
             }

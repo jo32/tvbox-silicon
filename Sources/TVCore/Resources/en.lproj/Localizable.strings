@@ -3108,6 +3108,7 @@
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld addresses. Subscriptions imported from files aren't listed.";
 "Copy" = "Copy";
 "Copied" = "Copied";
+"Copy Not Found" = "Copy Not Found";
 "Share…" = "Share…";
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "Paste addresses, one per line; a name before an address, as in name,address, names it.";
 "Choose a Text File…" = "Choose a Text File…";
@@ -4406,3 +4407,6 @@
 "Update Yingxia on the other device to pick what to send and to send sign-ins." = "Update Yingxia on the other device to pick what to send and to send sign-ins.";
 "Added %lld sign-ins." = "Added %lld sign-ins.";
 "The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "The sign-ins sent with this setup couldn't be read. Sign in again on this device.";
+
+/* Player: a picked engine can't take the playing video (#7689). */
+"This video stays with its current player engine. The choice applies to the next video it can play." = "This video stays with its current player engine. The choice applies to the next video it can play.";
