@@ -127,7 +127,9 @@ actor TianyiFiles {
         let body = String(decoding: data.prefix(400), as: UTF8.self)
         // An expired session: make a new one from the saved token, once.
         if body.contains("InvalidSessionKey") || body.contains("userSessionBO is null") {
-            current = nil
+            // Only the session that failed goes: a newer sign-in's session may already
+            // have replaced it while this request was in flight.
+            if current == session { current = nil }
             if !retried { return try await call(path, query, retried: true) }
             throw CloudFilesError.signInRequired(name)
         }
@@ -150,7 +152,10 @@ actor TianyiFiles {
             Diagnostics.shared.failure("files", "tianyi session", error)
             throw CloudFilesError.signInRequired(name)
         }
-        current = made
+        // Cache it only if this token is still the signed-in one: switching account
+        // while the exchange was in flight must not leave the old account's session
+        // serving the new one. The in-flight request still uses what it made.
+        if signedIn == token { current = made }
         return made
     }
 
