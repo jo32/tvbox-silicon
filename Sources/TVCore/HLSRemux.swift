@@ -221,7 +221,8 @@ public enum HLSRemux {
         return Data(bytes)
     }
 
-    static func decrypt(_ data: Data, key: Data, iv: Data) throws -> Data {
+    /// `padded` false decrypts the start of a segment alone (whole blocks), which ends without the PKCS7 padding.
+    static func decrypt(_ data: Data, key: Data, iv: Data, padded: Bool = true) throws -> Data {
         guard key.count == kCCKeySizeAES128, iv.count == kCCBlockSizeAES128 else { throw TVError.unsupported("AES-128 key") }
         var output = Data(count: data.count + kCCBlockSizeAES128)
         var moved = 0
@@ -230,7 +231,7 @@ public enum HLSRemux {
             data.withUnsafeBytes { bytes in
                 key.withUnsafeBytes { key in
                     iv.withUnsafeBytes { iv in
-                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(padded ? kCCOptionPKCS7Padding : 0),
                                 key.baseAddress, kCCKeySizeAES128, iv.baseAddress, bytes.baseAddress, data.count,
                                 out.baseAddress, capacity, &moved)
                     }
