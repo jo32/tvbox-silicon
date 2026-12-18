@@ -48,6 +48,8 @@ final class MPVPlayback {
         var channels: Int?
         var sampleRate: Double?
         var fileSize: Int64?
+        /// The whole disc image's when a disc's title plays (`PlaybackInfo.discImageSize`, #7570).
+        var discImageSize: Int64?
         /// Dolby Vision (`PlaybackInfo`): the profile the picture plays as, the source's when it plays otherwise
         /// (7 as 8.1, or its base layer alone), profile 7's enhancement layer, and both of its layers composed.
         var dolbyVisionProfile: Int?, droppedDolbyVisionProfile: Int?
@@ -368,6 +370,7 @@ final class MPVPlayback {
         next.channels = player.int("audio-params/channel-count").map(Int.init)
         next.sampleRate = player.double("audio-params/samplerate")
         next.fileSize = player.int("file-size")
+        next.discImageSize = source?.discImageLength
         if let dolbyVision, [7, 8].contains(dolbyVision.profile) {
             next.droppedDolbyVisionProfile = dolbyVision.profile
             next.dolbyVisionLayer = dolbyVision.layer
@@ -518,6 +521,7 @@ final class MPVPlayback {
         next.audioCodec = info["audioCodec"] as? String
         next.channels = (info["channels"] as? Int).flatMap { $0 > 0 ? $0 : nil }
         next.fileSize = aetherSource.map(\.length).flatMap { $0 > 0 ? $0 : nil }
+        next.discImageSize = aetherSource?.source.discImageLength
         // Profile 7 composed from both layers ("dualLayer"), or played as 8.1 ("p81", the FEL folded into its curves);
         // another profile as it is where the screen shows Dolby Vision, else its base layer.
         if let profile = info["dvProfile"] as? Int ?? dolbyVision?.profile {

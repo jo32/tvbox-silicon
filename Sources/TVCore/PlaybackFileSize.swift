@@ -18,6 +18,10 @@ public enum PlaybackFileSize {
         return nil
     }
 
+    /// The whole disc image's size when the repackager plays a disc's title at `url` (#7570): `known` gives the
+    /// title's, which is all that plays, and the image holds more (menus, extras, other episodes).
+    public static func discImage(_ url: URL) -> Int64? { Remux.session(url)?.source.discImageLength }
+
     /// Whether `url` is worth one request for its size: a web address, not this device's own servers (a plugin's
     /// proxy downloads with threads of its own for every request), and not a playlist.
     public static func asks(_ url: URL) -> Bool {

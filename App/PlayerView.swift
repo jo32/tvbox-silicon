@@ -4875,7 +4875,10 @@ struct ReplayProgressBar: View {
         // Named only while it really upscales or converts the frames on screen (#3646).
         next.upscaler = enhancement.upscaling ? enhancement.upscaler?.tag : nil
         next.convertedToHDR = enhancement.converting
-        if let asset = item.asset as? AVURLAsset { next.fileSize = fileSize(of: asset.url, in: session) }
+        if let asset = item.asset as? AVURLAsset {
+            next.fileSize = fileSize(of: asset.url, in: session)
+            next.discImageSize = PlaybackFileSize.discImage(asset.url)
+        }
         next.audioCodec = sound?.codec
         next.sampleRate = sound?.sampleRate
         next.channels = sound?.channels
@@ -4903,6 +4906,7 @@ struct ReplayProgressBar: View {
         next.channels = media.channels
         next.sampleRate = media.sampleRate
         next.fileSize = media.fileSize
+        next.discImageSize = media.discImageSize
         next.dolbyVisionProfile = media.dolbyVisionProfile
         next.droppedDolbyVisionProfile = media.droppedDolbyVisionProfile
         next.dolbyVisionLayer = media.dolbyVisionLayer

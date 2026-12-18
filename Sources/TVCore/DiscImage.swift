@@ -221,6 +221,8 @@ struct DiscTitle: RemuxSource {
     /// Its streams' languages by PID, from a Blu-ray playlist (`DiscImage.streamLanguages`).
     var languages: [Int: String] = [:]
     var length: Int64 { parts.last.map { $0.start + $0.length } ?? 0 }
+    /// The image's own length: a disc holds more than the title it plays (#7570), and a file name gives that size.
+    var discImageLength: Int64? { base.length > 0 ? base.length : nil }
     var transfer: (received: Int64, host: String?)? { base.transfer }
     func close() async { await base.close() }
 

@@ -14,10 +14,13 @@ public protocol RemuxSource: Sendable {
     /// The file's length in seconds, once the repackager has read its header (#702): a cloud file sizes its read-ahead from it.
     func learned(duration seconds: Double) async
     func close() async
+    /// The whole disc image's length when this is a disc's title (`DiscTitle`, #7570), else nil.
+    var discImageLength: Int64? { get }
 }
 
 extension RemuxSource {
     public func learned(duration seconds: Double) async {}
+    public var discImageLength: Int64? { nil }
 }
 
 /// One file played through the repackager. FFmpeg runs on a thread of its own, which reads through `source`,

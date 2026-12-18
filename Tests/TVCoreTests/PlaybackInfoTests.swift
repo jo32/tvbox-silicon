@@ -169,6 +169,12 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(info.badges.last == "12.3GB")
     #expect(info.file(language: "en") == "File Size 12.3 GB")
     #expect(info.file(language: "zh-Hans") == "文件大小 12.3 GB")
+    // A disc's title names the image's size beside its own (#7570); the tag stays the title's.
+    info.fileSize = 27_500_000_000; info.discImageSize = 80_400_000_000
+    #expect(info.file(language: "en") == "Title Size 27.5 GB · Disc Image 80.4 GB")
+    #expect(info.file(language: "zh-Hans") == "本片大小 27.5 GB · 原盘 80.4 GB")
+    #expect(info.badges.last == "27.5GB")
+    info.discImageSize = nil
     info.fileSize = 850_400_000
     #expect(info.badges.last == "850MB")
     info.fileSize = 123_456_000_000

@@ -334,6 +334,7 @@ public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
     private var adopted = false
     public init(_ base: any RemuxSource) { self.base = base }
     public var length: Int64 { base.length }
+    public var discImageLength: Int64? { base.discImageLength }
     public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
     public var transfer: (received: Int64, host: String?)? { base.transfer }
     public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }

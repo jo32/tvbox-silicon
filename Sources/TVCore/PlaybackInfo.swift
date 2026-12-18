@@ -45,6 +45,9 @@ public struct PlaybackInfo: Equatable, Sendable {
     /// The size in bytes of the file the video plays from (#3636), where the app knows it: a file here, a drive's
     /// file, a web server's single file. A stream (HLS) has none.
     public var fileSize: Int64?
+    /// The whole disc image's size when a disc's title plays (#7570): `fileSize` is then the title's alone, and the
+    /// image, whose size a drive and the file's name give, is bigger. Nil for any other file.
+    public var discImageSize: Int64?
     /// What plays when it isn't the file: a drive's transcoded copy (`CloudStreams.DriveCopy.summary`).
     public var driveCopy: String?
 
@@ -89,9 +92,14 @@ public struct PlaybackInfo: Equatable, Sendable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// "File Size 12.3 GB"
+    /// "File Size 12.3 GB"; a disc's title "Title Size 27.5 GB · Disc Image 80.4 GB" (#7570), so the size the drive
+    /// and the episode's name give (the image's) isn't taken for a wrong one.
     public func file(language: String? = nil) -> String? {
         guard let fileSize, fileSize > 0 else { return nil }
+        if let discImageSize, discImageSize > fileSize {
+            return L10n.text("Title Size %@ · Disc Image %@", Self.fileBytes(fileSize, spaced: true),
+                             Self.fileBytes(discImageSize, spaced: true), language: language)
+        }
         return L10n.text("File Size %@", Self.fileBytes(fileSize, spaced: true), language: language)
     }
 
