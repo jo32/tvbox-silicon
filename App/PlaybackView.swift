@@ -2038,15 +2038,16 @@ import CoreAudio
         // A call pauses the player and deactivates the session; nothing resumed it afterwards, in
         // picture-in-picture above all (#7424). Music and read-aloud already listen; video did not.
         interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            // The notification isn't Sendable: its values are read here, before the main-actor closure.
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             MainActor.assumeIsolated {
                 guard let self, self.player.currentItem != nil,
-                      let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                      let raw, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
                 switch type {
                 case .began:
                     self.wasPlayingBeforeInterruption = self.player.timeControlStatus != .paused
                 case .ended:
-                    let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
                     if self.wasPlayingBeforeInterruption, options.contains(.shouldResume),
                        self.player.timeControlStatus == .paused {
                         try? AVAudioSession.sharedInstance().setActive(true)
