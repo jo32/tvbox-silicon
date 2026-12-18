@@ -2362,16 +2362,21 @@ struct ScrollStrip<Content: View>: View {
     }
 
     private static func edges(_ metrics: Metrics) -> Edges {
-        Edges(leading: metrics.offset > 1, trailing: metrics.offset < metrics.maximum - 1)
+        // A point of drift while a page lays out shouldn't flip the fade: each flip redraws the
+        // strip's mask and asks the page around it for another layout pass (#7624, candidate).
+        let slack: CGFloat = 8
+        return Edges(leading: metrics.offset > slack, trailing: metrics.offset < metrics.maximum - slack)
     }
 
     @ViewBuilder private func measured(_ scrollView: some View) -> some View {
         if #available(iOS 18, *) {
             scrollView.onScrollGeometryChange(for: Metrics.self) { geometry in
-                Metrics(offset: geometry.contentOffset.x + geometry.contentInsets.leading,
+                // Round the geometry so a sub-point change doesn't call the action (and redraw the
+                // mask) on every frame of a scroll (#7624, candidate).
+                Metrics(offset: (geometry.contentOffset.x + geometry.contentInsets.leading).rounded(),
                         viewport: geometry.containerSize.width,
                         maximum: max(0, geometry.contentSize.width + geometry.contentInsets.leading
-                            + geometry.contentInsets.trailing - geometry.containerSize.width))
+                            + geometry.contentInsets.trailing - geometry.containerSize.width).rounded())
             } action: { _, metrics in update(metrics) }
         } else {
             scrollView
