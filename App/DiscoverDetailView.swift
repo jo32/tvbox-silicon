@@ -1395,8 +1395,11 @@ private struct DiscoverSourcePicker: View {
         ForEach(sources.matches) { match in
             let checked = match.id == selected?.id
             Button { choose(match); dismiss() } label: {
+                // The year beside the source; the copy's remarks after its name underneath, where a long one (a video
+                // site's uploader, length and views, #7863) doesn't crowd the source's name out.
                 NovelRow(symbol: checked ? "checkmark.circle.fill" : "circle", title: SourceLabel(match.site.name).text,
-                         detail: match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks, note: match.video.name)
+                         detail: match.video.year ?? "",
+                         note: Optional([match.video.name, match.video.remarks].filter { !$0.isEmpty }.joined(separator: " · ")).flatMap { $0.isEmpty ? nil : $0 })
             }
             #if os(tvOS)
             .glassRow()

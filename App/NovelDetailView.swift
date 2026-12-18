@@ -552,7 +552,9 @@ struct NovelRow: View {
                 HStack(spacing: 8) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    // Favoured over the title, but cut short rather than fixed at its width: a source's remarks can run
+                    // longer than the row, and a fixed one pushed the row past the screen's edge (#7863).
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             }
