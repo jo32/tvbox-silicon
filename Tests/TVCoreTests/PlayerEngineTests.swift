@@ -42,6 +42,21 @@ struct PlayerEngineTests {
         #expect(PlayerEngine.aether.applying(aetherRuns: false).engine(after: [.aether]) == .mpv)
     }
 
+    /// mpv or AetherEngine picked also plays the MP4s and HLS streams AVPlayer opens itself (#7119), until the engines
+    /// it falls back to failed on the video; Automatic and AVPlayer leave them with AVPlayer.
+    @Test func aPickedEngineAlsoPlaysWhatAVPlayerOpensItself() {
+        #expect(PlayerEngine.mpv.readsDirectly(failed: []))
+        #expect(!PlayerEngine.mpv.readsDirectly(failed: [.mpv]))
+        #expect(PlayerEngine.aether.readsDirectly(failed: []))
+        #expect(PlayerEngine.aether.readsDirectly(failed: [.aether]))
+        #expect(!PlayerEngine.aether.readsDirectly(failed: [.aether, .mpv]))
+        #expect(!PlayerEngine.automatic.readsDirectly(failed: []))
+        #expect(!PlayerEngine.avPlayer.readsDirectly(failed: []))
+        // AetherEngine where it can't run applies as mpv; below tvOS 17.4 as Automatic, which leaves them alone.
+        #expect(PlayerEngine.aether.applying(aetherRuns: false).readsDirectly(failed: []))
+        #expect(!PlayerEngine.aether.applying(aetherRuns: false, mpvStandsIn: false).readsDirectly(failed: []))
+    }
+
     /// Dolby Vision 7 with a full enhancement layer plays in AetherEngine (both layers composed) when the engine is
     /// Automatic and Full Dolby Vision (FEL) is on (by default); a minimal layer, other profiles, a chosen engine, the
     /// switch off, or an AetherEngine that can't run or has failed keep the usual choice.

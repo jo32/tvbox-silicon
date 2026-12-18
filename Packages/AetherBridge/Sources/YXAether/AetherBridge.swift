@@ -71,6 +71,17 @@ public final class YXAetherBridge: NSObject, AetherBridging {
 
     public func start(_ source: AetherByteSource, name: String, start: Double, options: [String: Any]) {
         self.source = source
+        let ext = (name as NSString).pathExtension.lowercased()
+        let hint: String? = ["mkv": "matroska", "webm": "matroska", "mka": "matroska"][ext]
+        load(.custom(AetherSourceReader(source), formatHint: hint), start: start, options: options)
+    }
+
+    /// An HLS stream on the app's loopback, which the engine reads itself (#7119): it picks its own route for it.
+    public func startStream(_ url: URL, start: Double, options: [String: Any]) {
+        load(.url(url), start: start, options: options)
+    }
+
+    private func load(_ media: MediaSource, start: Double, options: [String: Any]) {
         Self.current = self
         var load = LoadOptions()
         load.matchContentEnabled = options["matchContent"] as? Bool ?? false
@@ -83,13 +94,10 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         }
         load.foldsDolbyVisionFEL = options["dolbyVisionFEL"] as? Bool ?? true
         dualLayer = nil
-        let ext = (name as NSString).pathExtension.lowercased()
-        let hint: String? = ["mkv": "matroska", "webm": "matroska", "mka": "matroska"][ext]
-        let reader = AetherSourceReader(source)
         observe()
         loading = Task { [weak self] in
             do {
-                let probe = try await self?.engine.load(source: .custom(reader, formatHint: hint), startPosition: start > 0 ? start : nil, options: load)
+                let probe = try await self?.engine.load(source: media, startPosition: start > 0 ? start : nil, options: load)
                 self?.probe = probe
             } catch is CancellationError {
             } catch {

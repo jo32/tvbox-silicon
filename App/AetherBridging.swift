@@ -89,6 +89,12 @@ public typealias AetherHostView = NSView
     // Optional: Picture in Picture (12-17). The window shows the engine's own picture, which the app's layer hasn't got.
     // "pictureInPicture" events say when it changes (the load made it, or the route changed).
 
+    // Optional: a YXAether built before #7119 plays only files, and an HLS stream picked for AetherEngine plays in mpv.
+
+    /// Plays the HLS stream at `url` from `start` seconds, read by the engine itself: an address on this device's
+    /// loopback (`HLSProxy`, the repackager's, a download's), which sends the source's headers itself. Options as `start`'s.
+    @objc optional func startStream(_ url: URL, start: Double, options: [String: Any])
+
     /// The picture's gravity by raw value (`AVLayerVideoGravity`): "resize" stretches it to the view, which is how a
     /// chosen aspect ratio (16:9, 4:3) and Stretch reach the engine; `setFills` alone turned both into fitting (#7275).
     /// Optional: a YXAether built before this has none, and the app falls back to `setFills`.

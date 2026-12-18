@@ -121,16 +121,31 @@ final class MPVPlayback {
         return [.mpv, .aether].contains(PlayerEngine.effective)
     }
 
-    /// Starts playing `source` (closed by the player when it stops) from `start` seconds.
-    func start(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+    /// What an engine plays: a file's bytes, which the repackager handed over (`Remux.handOff`), or an HLS stream it
+    /// reads itself (#7119). The stream's address is on this device's loopback (the episode's `HLSProxy`, the
+    /// repackager's, a download's): those send the source's headers and cookies with every request, and mpv's FFmpeg
+    /// has no TLS of its own (`Scripts/build-apple-ffmpeg.sh`).
+    enum Input {
+        /// `name` is the file's name; its extension hints at the format.
+        case file(RemuxSource, name: String)
+        case stream(URL)
+
+        var isStream: Bool { if case .stream = self { true } else { false } }
+
+        /// The file's source is closed by the player when it stops, or here when it never starts.
+        func close() { if case .file(let source, _) = self { Task { await source.close() } } }
+    }
+
+    /// Starts playing `input` from `start` seconds.
+    func start(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
-        self.source = source
-        if engine == .aether { return try startAether(source, name: name, start: start, speed: speed, volume: volume, muted: muted) }
+        if case .file(let source, _) = input { self.source = source }
+        if engine == .aether { return try startAether(input, start: start, speed: speed, volume: volume, muted: muted) }
         let player = MPVPlayer(layer: layer)
         player.onEvent = { [weak self] event in Task { @MainActor in self?.handle(event) } }
         do { try player.start(logLevel: MPVPlayer.traces ? "v" : "info") } catch {
-            Task { await source.close() }
+            input.close()
             throw error
         }
         self.player = player
@@ -146,8 +161,14 @@ final class MPVPlayback {
         player.observe("duration")
         player.observeText("track-list")
         player.observeText("sub-text")
-        Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
-        player.load(source, name: name, start: start)
+        switch input {
+        case .file(let source, let name):
+            Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
+            player.load(source, name: name, start: start)
+        case .stream(let url):
+            Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s stream=\(url.pathExtension)")
+            player.load(url, start: start)
+        }
         // The position, four times a second: observing `time-pos` would wake every view on each frame.
         clock = Task { [weak self] in
             var ticks = 0
@@ -383,15 +404,24 @@ final class MPVPlayback {
         var errorDescription: String? { "AetherEngine is not available" }
     }
 
-    /// `start` for AetherEngine: the YXAether framework reads `source` through `AetherRemuxSource` and reports back
-    /// through `handleAether`; nothing waits on the main thread.
-    private func startAether(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+    private struct AetherReadsNoStreams: LocalizedError {
+        var errorDescription: String? { "this YXAether plays no HLS streams" }
+    }
+
+    /// `start` for AetherEngine: the YXAether framework reads a file through `AetherRemuxSource`, or a stream from its
+    /// address, and reports back through `handleAether`; nothing waits on the main thread.
+    private func startAether(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
         guard let bridge = AetherEngineLoader.make() else {
-            Task { await source.close() }
+            input.close()
             throw AetherUnavailable()
         }
-        let bytes = AetherRemuxSource(source)
-        aether = bridge; aetherSource = bytes
+        // A YXAether from before #7119 plays files alone: the stream then plays in mpv (`fallBackFromMPV`).
+        if case .stream = input, !bridge.responds(to: #selector(AetherBridging.startStream(_:start:options:))) {
+            bridge.stop()
+            throw AetherReadsNoStreams()
+        }
+        aether = bridge
+        if case .file(let source, _) = input { aetherSource = AetherRemuxSource(source) }
         bridge.onEvent = { [weak self] event, detail in self?.handleAether(event, detail) }
         bridge.setRate(speed); bridge.setVolume(volume); bridge.setMuted(muted)
         self.speed = speed
@@ -411,8 +441,14 @@ final class MPVPlayback {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         options["matchContent"] = (windows.first(where: \.isKeyWindow) ?? windows.first)?.avDisplayManager.isDisplayCriteriaMatchingEnabled ?? false
         #endif
-        Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s length=\(source.length)")
-        bridge.start(bytes, name: name, start: start ?? 0, options: options)
+        switch input {
+        case .file(let source, let name):
+            Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s length=\(source.length)")
+            if let bytes = aetherSource { bridge.start(bytes, name: name, start: start ?? 0, options: options) }
+        case .stream(let url):
+            Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s stream=\(url.pathExtension)")
+            bridge.startStream?(url, start: start ?? 0, options: options)
+        }
         clock = Task { [weak self] in
             var ticks = 0
             while !Task.isCancelled {
