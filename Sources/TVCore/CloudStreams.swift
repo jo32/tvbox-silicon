@@ -476,6 +476,9 @@ actor CloudByteStream {
     private let burstable: Bool
     /// Connections the pieces of chunks use besides each chunk's own.
     private var pieceConnections = 0
+    /// Requests out on the network now, chunks' and pieces': sent and not yet over. A chunk that was refused and waits to
+    /// ask again is not one, so this is what the drive counts.
+    private var onWire = 0
 
     init(source: CloudStreams.Source, session: URLSession = CloudByteStream.session, parallel: Int = CloudByteStream.parallel,
          rewritesSampleEntries: Bool = true, refresh: @escaping @Sendable () async -> CloudStreams.Source?,
@@ -705,6 +708,8 @@ actor CloudByteStream {
         task.delegate = CloudFetch(sink)
         var bytes = Data(), status = 0, flowing = false
         bytes.reserveCapacity(range.count)
+        onWire += 1
+        defer { onWire -= 1 }
         await withTaskCancellationHandler {
             task.resume()
             for await event in events {
@@ -810,6 +815,11 @@ actor CloudByteStream {
                 let task = session.dataTask(with: request)
                 task.delegate = CloudFetch(sink)
                 var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false, rejected = false
+                // The requests out with this one, itself included: what the drive saw when it answered.
+                onWire += 1
+                let open = onWire
+                var offWire = false
+                defer { if !offWire { onWire -= 1 } }
                 try await withTaskCancellationHandler {
                     task.resume()
                     for await event in events {
@@ -840,6 +850,7 @@ actor CloudByteStream {
                     }
                     try Task.checkCancellation()
                 } onCancel: { task.cancel() }
+                onWire -= 1; offWire = true
                 if let failure, !rejected { throw failure }  // our own cancel of a rejected answer isn't a failure
                 // The signed address expired, or the drive wants a fresh session: resolve once more.
                 if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
@@ -847,7 +858,7 @@ actor CloudByteStream {
                 // read made FFmpeg lose its place in the file: read on fewer connections and ask again.
                 if [403, 429, 503].contains(status), served, refusals < 6 {
                     refusals += 1
-                    refused(index, status: status, body: body)
+                    refused(index, status: status, body: body, open: open)
                     try await Task.sleep(for: .milliseconds(250 * refusals))
                     continue
                 }
@@ -919,9 +930,12 @@ actor CloudByteStream {
         }
     }
 
-    /// The drive refused chunk `index` while others were being read: read ahead on no more than those.
-    private func refused(_ index: Int, status: Int, body: Data) {
-        connections = max(1, min(connections - 1, inflight.count - 1))
+    /// The drive refused chunk `index` when it was one of `open` requests out at once: read ahead on no more than the
+    /// others. Requests that went out together are refused together, and each said only that `open` was too many: one
+    /// fewer for every refusal took a burst of four refused with "115 pmt 4-2" down to one connection, at half the
+    /// speed of the two the drive serves (#7306). Nor do chunks still waiting to ask again count: they aren't out.
+    private func refused(_ index: Int, status: Int, body: Data, open: Int) {
+        connections = max(1, min(connections, open - 1))
         burst = nil
         sinceRefusal = 0
         refusedEver = true; trial = nil
@@ -962,6 +976,8 @@ actor CloudByteStream {
     var diskSeconds: Double { bytesPerSecond.map { Double(diskAhead * Self.chunkSize) / $0 } ?? 0 }
     /// For tests: chunks held in memory, and on disk.
     var memoryChunkCount: Int { cache.count }
+    /// For tests: the connections the stream reads ahead on now.
+    var readingConnections: Int { connections }
     var diskChunkCount: Int { disk?.count ?? 0 }
 
     /// Every few seconds: if reading flat out on all the connections still brings in less than twice what playback eats,
