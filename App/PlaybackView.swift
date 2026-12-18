@@ -5240,7 +5240,10 @@ extension PlaybackSession {
             return true
         }
         mpv = playback
-        paused = false; buffering = true
+        // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
+        // engine it just started; a fresh start consumes nothing and plays.
+        if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
+        buffering = true
         playback.onTracks = { [weak self, weak playback] in
             guard let self, let playback, self.mpv === playback, self.generation == active else { return }
             self.restoreMPVChoices(playback)
@@ -5425,6 +5428,9 @@ extension PlaybackSession {
         guard engine != PlayerEngine.current else { return }
         PlayerEngine.current = engine
         guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
+        // Switching while paused stays paused: the reopened item (either engine) must not start
+        // playing by itself. The AVPlayer paths consume this where they would play; mpv's start does.
+        recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
