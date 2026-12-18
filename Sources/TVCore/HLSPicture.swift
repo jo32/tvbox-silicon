@@ -49,7 +49,7 @@ public enum HLSPicture {
         var request = URLRequest(url: first.url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await network.bytes(for: request),
+        guard let (bytes, response) = try? await network.httpBytes(for: request),
               (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return nil }
         var data = Data()
         do {
@@ -77,7 +77,7 @@ public enum HLSPicture {
     private static func playlist(_ url: URL, headers: [String: String], network: URLSession) async throws -> (String, URL) {
         var request = URLRequest(url: url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (bytes, response) = try await network.bytes(for: request)
+        let (bytes, response) = try await network.httpBytes(for: request)
         guard (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { throw TVError.unsupported("not a playlist") }
         var data = Data()
         for try await byte in bytes {

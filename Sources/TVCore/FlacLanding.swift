@@ -251,7 +251,7 @@ public enum FlacLanding {
             var request = URLRequest(url: url, timeoutInterval: 10)
             for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-            let (stream, response) = try await session.bytes(for: request)
+            let (stream, response) = try await session.httpBytes(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 206 else {
                 stream.task.cancel()
                 throw URLError(.badServerResponse)
