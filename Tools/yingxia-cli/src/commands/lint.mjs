@@ -41,15 +41,65 @@ const PY_RULES = [
     [imports('execjs|js2py|quickjs|playwright|selenium'), 'this module is not in Yingxia\'s Python (Mac or iOS)'],
 ];
 
-// The script with what never runs blanked out, everything else in place so that lines still count. JavaScript: comments
-// (strings, templates and regular expressions are read so that a `//` in them isn't one). Python: comments and strings,
-// docstrings included; an f-string stays, its braces hold code.
+// The script with what never runs blanked out, everything else in place so that lines still count. JavaScript: comments,
+// string and regular-expression literals, and the text of a template (its `${…}` holds code, so that stays; a string
+// keeps its quotes, and a leading `node:` so the import rule still sees it). Python: comments and strings, docstrings
+// included; an f-string stays, its braces hold code.
 const JS_TEXT = /\/\/[^\r\n]*|\/\*[^]*?(?:\*\/|$)|"(?:\\[^]|[^"\\\r\n])*"?|'(?:\\[^]|[^'\\\r\n])*'?|`(?:\\[^]|[^`\\])*`?|(?<=(?:^|[=(,:;!&|?{}[\r\n]|\breturn)\s*)\/(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/\\[\r\n])+\//g;
 const PY_TEXT = /#[^\r\n]*|([A-Za-z]{0,2})(?:("""|''')(?:\\[^]|(?!\2)[^])*(?:\2|$)|(["'])(?:\\[^]|(?!\3)[^\\\r\n])*\3?)/g;
+const blank = part => part.replace(/[^\r\n]/g, ' ');
+// One quoted string: the quotes stay (rules look for `from '…'`), the words go, except a `node:` import specifier.
+function blankString(part) {
+    const quote = part[0], closed = part.length > 1 && part.endsWith(quote);
+    const inner = closed ? part.slice(1, -1) : part.slice(1);
+    const kept = inner.startsWith('node:') ? 'node:' + blank(inner.slice(5)) : blank(inner);
+    return quote + kept + (closed ? quote : '');
+}
+// The end of the `${…}` starting at `at` (the index just after `${`): strings, comments and regular expressions
+// inside it may hold a `}` that does not close it. Returns the index of the closing `}`, or the part's length.
+function expressionEnd(part, at) {
+    let depth = 1;
+    for (let i = at; i < part.length; i++) {
+        const char = part[i], next = part[i + 1];
+        if (char === '"' || char === "'") {
+            for (i++; i < part.length && part[i] !== char; i++) if (part[i] === '\\') i++;
+        } else if (char === '/' && next === '/') {
+            while (i < part.length && part[i] !== '\n') i++;
+        } else if (char === '/' && next === '*') {
+            i = part.indexOf('*/', i + 2);
+            if (i < 0) return part.length;
+            i++;
+        } else if (char === '/' && /(^|[(,=:;!&|?{}[])$/.test(part.slice(at, i).trimEnd())) {
+            let inClass = false;
+            for (i++; i < part.length; i++) {
+                if (part[i] === '\\') i++;
+                else if (part[i] === '[') inClass = true;
+                else if (part[i] === ']') inClass = false;
+                else if (part[i] === '/' && !inClass) break;
+                else if (part[i] === '\n') break;
+            }
+        } else if (char === '{') depth++;
+        else if (char === '}' && --depth === 0) return i;
+    }
+    return part.length;
+}
+// One template literal: its text goes, each `${…}` stays as code (blanked the same way, recursively).
+function blankTemplate(part) {
+    let out = '';
+    for (let i = 0; i < part.length; i++) {
+        if (part[i] === '\\') { out += blank(part.slice(i, i + 2)); i++; }
+        else if (part.startsWith('${', i)) {
+            const end = expressionEnd(part, i + 2), closed = end < part.length;
+            out += '${' + codeOnly('javascript', part.slice(i + 2, end)) + (closed ? '}' : '');
+            i = end;
+        } else out += part[i] === '`' || part[i] === '\n' || part[i] === '\r' ? part[i] : ' ';
+    }
+    return out;
+}
 export function codeOnly(kind, text) {
-    const blank = part => part.replace(/[^\r\n]/g, ' ');
-    return kind === 'python' ? text.replace(PY_TEXT, (part, prefix) => /f/i.test(prefix ?? '') ? part : blank(part))
-        : text.replace(JS_TEXT, part => /^\/[/*]/.test(part) ? blank(part) : part);
+    if (kind === 'python') return text.replace(PY_TEXT, (part, prefix) => /f/i.test(prefix ?? '') ? part : blank(part));
+    return text.replace(JS_TEXT, part => part[0] === '"' || part[0] === "'" ? blankString(part)
+        : part[0] === '`' ? blankTemplate(part) : blank(part));
 }
 
 export function lintScript(kind, text) {

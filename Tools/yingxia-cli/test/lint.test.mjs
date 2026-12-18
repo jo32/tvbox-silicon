@@ -52,3 +52,18 @@ test('comment lines that mention a rule do not count as hits', () => {
     const jsFound = lintScript('javascript', "// const x = require('x');\nconst y = require('y');\n");
     assert.deepEqual(jsFound.map(f => f.line), [2]);
 });
+test('JavaScript strings, template text and regular expressions that mention a rule are not hits', () => {
+    assert.deepEqual(hits('javascript', 'log("require(x) is not available");\n'), []);
+    assert.deepEqual(hits('javascript', "const help = 'process.env is Node only';\n"), []);
+    assert.deepEqual(hits('javascript', 'const help = `module.exports and setImmediate(`;\n'), []);
+    assert.deepEqual(hits('javascript', 'const pattern = /require\\(|process\\.env/;\n'), []);
+    assert.deepEqual(hits('javascript', 'log("it\'s require(x)"); require("y");\n'), [1]);
+});
+test('code inside a template expression is still checked, and node: imports still count', () => {
+    assert.deepEqual(hits('javascript', 'const s = `value: ${require("x")}`;\n'), [1]);
+    assert.deepEqual(hits('javascript', 'const s = `value: ${"require(x)"}`;\n'), []);
+    assert.deepEqual(hits('javascript', 'const s = `${/}/.test(t) ? process.env : ""}`;\n'), [1]);
+    assert.deepEqual(hits('javascript', 'import fs from "node:fs";\n'), [1]);
+    assert.deepEqual(hits('javascript', 'const fs = await import("node:fs");\n'), [1]);
+    assert.deepEqual(hits('javascript', 'const name = "node:fs";\n'), []);
+});
