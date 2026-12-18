@@ -187,11 +187,11 @@ struct SourcesLibraryView: View {
         #endif
         // Another page sent the viewer to a section here (Music Settings' Music Sources row): show that section.
         .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
-            guard let anchor else { return }
+            guard isVisible, let anchor else { return }
             applySourcesAnchor(anchor)
-            // Only the copy on screen consumes the anchor (#7560): a buried copy clearing it here
-            // would leave the copy being opened on the generic All page.
-            if isVisible { store.sourcesAnchor = nil }
+            // Only the copy on screen applies and consumes the anchor (#7560); a buried copy
+            // applying it would overwrite its chip and search, so it leaves it for onAppear.
+            store.sourcesAnchor = nil
         }
         .onAppear {
             isVisible = true
@@ -225,22 +225,22 @@ struct SourcesLibraryView: View {
             // shows only that section and there is nothing to scroll.
             if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
                 filterKey = kind.rawValue
+                    #if !os(tvOS)
+                    sourceQuery = ""
+                    #endif
+                    return
+                }
+                filterKey = LibraryFilter.all.rawValue
                 #if !os(tvOS)
                 sourceQuery = ""
                 #endif
-                return
-            }
-            filterKey = LibraryFilter.all.rawValue
-            #if !os(tvOS)
-            sourceQuery = ""
-            #endif
         }
-
+    
     /// The library's sections, under the chips that pick them.
     @ViewBuilder private func sections(groups: [SourceGroup], collections: [SourceGroup], sites: [Site]) -> some View {
-        if filters.count > 2 { filterChips }
-        if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
-        if shows(.drives) { driveSection }
+    if filters.count > 2 { filterChips }
+    if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
+    if shows(.drives) { driveSection }
         #if !os(tvOS)
         if shows(.drives) { localSection }
         #endif
