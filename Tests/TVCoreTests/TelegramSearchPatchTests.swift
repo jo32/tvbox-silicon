@@ -57,3 +57,15 @@ import Testing
     let posts = TelegramSource.posts(in: html, channel: "RMDJ33")
     #expect(posts[0].links.first?.url == "https://pan.baidu.com/s/ABCDEFGHIJKLMNOPQRST?pwd=1234")
 }
+
+// Quark shares use the same `?pwd=` shape as Baidu's, so a code written beside the link
+// belongs to the Quark link too; without it the share never opens or expands.
+@Test func telegramQuarkShareReadsCodeWrittenBesideTheLink() {
+    let html = """
+    <div class="tgme_widget_message_wrap js-widget_message_wrap" data-post="RMDJ33/1177">
+      <div class="tgme_widget_message_text js-message_text">名称：仙逆<br>链接：<a href="https://pan.quark.cn/s/abc123">夸克网盘</a> 提取码：wxyz</div>
+    </div>
+    """
+    let posts = TelegramSource.posts(in: html, channel: "RMDJ33")
+    #expect(posts[0].links.first?.url == "https://pan.quark.cn/s/abc123?pwd=wxyz")
+}
