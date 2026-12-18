@@ -10,6 +10,21 @@ import Testing
         #expect(CloudFile.arranged(files).map(\.name) == ["Specials", "第1集.mp4", "第2集.mp4", "第10集.mp4"])
     }
 
+    /// A cookie the server deletes (set to "deleted", to nothing, or expired) leaves the jar
+    /// instead of being sent on every later request.
+    @Test func deletedCookiesLeaveTheJar() {
+        var jar = CookieJar("__pus=a; __puus=x; keep=1")
+        let url = URL(string: "https://pan.quark.cn/")!
+        let deleted = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                      headerFields: ["Set-Cookie": "__puus=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"])!
+        jar.update(deleted)
+        #expect(jar.header == "__pus=a; keep=1")
+        let emptied = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                      headerFields: ["Set-Cookie": "keep=; Path=/"])!
+        jar.update(emptied)
+        #expect(jar.header == "__pus=a")
+    }
+
     /// A folder of films lists every subfolder, not only the first 20 (#4619), in folder order
     /// however the listings finish.
     @Test func everySubfolderIsListedInOrder() async {

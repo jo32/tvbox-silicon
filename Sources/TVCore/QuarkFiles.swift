@@ -256,8 +256,11 @@ actor QuarkFiles {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        // The account this request was sent for: if the sign-in changed while it was in flight,
+        // its cookies belong to the old account and must not be folded into the new jar.
+        let owner = signedIn
         let (data, response) = try await session.data(for: request)
-        if signed, let http = response as? HTTPURLResponse { jar.update(http) }
+        if signed, signedIn == owner, let http = response as? HTTPURLResponse { jar.update(http) }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (answer["code"] as? Int) == 0, (200..<300).contains(status) { return answer }
@@ -293,7 +296,14 @@ struct CookieJar: Sendable {
         var fields: [String: String] = [:]
         for (key, value) in response.allHeaderFields { if let key = key as? String, let value = value as? String { fields[key] = value } }
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
-        for cookie in cookies { set(cookie.name, cookie.value) }
+        for cookie in cookies {
+            // A cookie set to nothing, to "deleted", or already expired is the server deleting
+            // it; keeping the value would send e.g. `__puus=deleted` on every later request.
+            if cookie.value.isEmpty || cookie.value == "deleted" || (cookie.expiresDate.map { $0 <= Date() } ?? false) {
+                names.removeAll { $0 == cookie.name }
+                values[cookie.name] = nil
+            } else { set(cookie.name, cookie.value) }
+        }
         return cookies.map { $0.value.isEmpty || $0.value == "deleted" ? $0.name + "-" : $0.name }
     }
     /// The names of the cookies held, without their values.

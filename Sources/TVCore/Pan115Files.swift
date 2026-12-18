@@ -108,8 +108,10 @@ actor Pan115Files {
             request.httpBody = Data(form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.value)" }
                 .joined(separator: "&").utf8)
         }
+        let owner = signedIn
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse { jar.update(http) }
+        // A sign-in changed in flight: the old account's cookies don't enter the new jar.
+        if signedIn == owner, let http = response as? HTTPURLResponse { jar.update(http) }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if answer["state"] as? Bool == true, (200..<300).contains(status) { return answer }

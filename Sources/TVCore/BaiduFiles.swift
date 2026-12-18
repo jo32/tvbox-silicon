@@ -261,9 +261,11 @@ actor BaiduFiles {
         var visited = Set([url.absoluteString])
         for _ in 0..<Self.redirectLimit {
             let sent = jar.cookieNames
+            let owner = signedIn
             let (data, response) = try await session.data(for: request)
             let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
-            lastCookies = (sent, jar.update(http))
+            // A sign-in changed in flight: the old account's cookies don't enter the new jar.
+            lastCookies = (sent, signedIn == owner ? jar.update(http) : [])
             guard (300..<400).contains(http.statusCode),
                   let location = http.value(forHTTPHeaderField: "Location"),
                   let next = URL(string: location, relativeTo: http.url ?? request.url) else {
