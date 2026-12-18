@@ -93,8 +93,7 @@ public actor QuarkTV {
         self.load = load ?? { Self.account(service) }
         self.store = store ?? { replacing, account in
             // A sign-out or a new sign-in since the refresh began wins.
-            if let replacing, Self.account(service)?.refreshToken != replacing { return }
-            do { try Self.save(account, for: service) }
+            do { try Self.save(account, for: service, replacing: replacing) }
             catch { Diagnostics.shared.record(.warning, "files", "\(service) tv sign-in not saved: \(Self.describe(error))") }
         }
         self.now = now
@@ -119,8 +118,22 @@ public actor QuarkTV {
         Diagnostics.shared.record(.info, "cloud.signin", "\(service) tv signed out")
     }
 
+    /// Both services share one vault entry, and each is its own actor (sign-out is a static call
+    /// besides): the read-modify-write is locked so a Quark save can't roll back a UC one that
+    /// landed while it was being made, losing a rotated refresh token.
+    private static let saveLock = NSLock()
+
     static func save(_ account: QuarkTVAccount?, for service: Service) throws {
+        try save(account, for: service, replacing: nil)
+    }
+
+    /// As `save`, but when `replacing` is given the save lands only if the stored sign-in is
+    /// still the one whose refresh token that is, checked inside the same lock.
+    static func save(_ account: QuarkTVAccount?, for service: Service, replacing: String?) throws {
+        saveLock.lock()
+        defer { saveLock.unlock() }
         var all = vault.decoded([String: QuarkTVAccount].self) ?? [:]
+        if let replacing, all[service.rawValue]?.refreshToken != replacing { return }
         all[service.rawValue] = account
         try vault.encode(all.isEmpty ? nil : all)
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
@@ -164,8 +177,14 @@ public actor QuarkTV {
             response = answer
         } catch let failure as URLError { throw URLError(failure.code) }
         let http = response as? HTTPURLResponse
-        if let total = Self.total(http?.value(forHTTPHeaderField: "Content-Range")) { return total }
-        if http?.statusCode == 200, response.expectedContentLength > 0 { return Int(response.expectedContentLength) }
+        // The probe also proves the link is alive, so a refused answer is a dead link even when
+        // it carries a `Content-Range: bytes */N` total (416): taking the total would register a
+        // stream that never starts and lose the transcoded-copy fallback.
+        guard let http, http.statusCode == 200 || http.statusCode == 206 else {
+            throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", name))
+        }
+        if let total = Self.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
+        if http.statusCode == 200, response.expectedContentLength > 0 { return Int(response.expectedContentLength) }
         throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", name))
     }
 
