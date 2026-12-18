@@ -283,22 +283,24 @@ struct CloudFolderView: View {
                 HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
             }
                 .contextMenu {
-                    pinButton(file)
-                    Button(L10n.text("Read as Comic"), menuIcon: "book") {
-                        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                    fileMenu(file) {
+                        pinButton(file)
+                        Button(L10n.text("Read as Comic"), menuIcon: "book") {
+                            comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                        }
                     }
                 }
         } else if file.isComicArchive {
             // A comic archive reads in the comic reader, straight from the drive.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: { label }
                 .fileRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
                 .accessibilityIdentifier("files.read." + file.name)
         } else if file.kind == .image, !drive.plays(file) {
             // A picture opens its folder as a comic, at that picture.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
                 .fileRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
         } else if drive.plays(file) {
             let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
             Button { play(file, in: files) } label: {
@@ -311,18 +313,24 @@ struct CloudFolderView: View {
                 }
             }
             .fileRow()
-            .contextMenu { pinButton(file); FavoriteMenuButton(item: item, name: file.name) }
+            .contextMenu { fileMenu(file) { pinButton(file); FavoriteMenuButton(item: item, name: file.name) } }
             .accessibilityIdentifier("files.play." + file.name)
         } else {
             // Focusable on Apple TV all the same, or the remote couldn't scroll past these rows.
             #if os(tvOS)
             Button {} label: { label.opacity(0.55) }.glassRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
             #else
             label.opacity(0.55)
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
             #endif
         }
+    }
+
+    /// A long press names the file in full above its menu (#7037): a row cuts a long release name in the middle, and the
+    /// middle (resolution, codec, release group) is what tells one version of a film from another.
+    private func fileMenu<Items: View>(_ file: CloudFile, @ViewBuilder items: () -> Items) -> some View {
+        Section(file.name) { items() }
     }
 
     /// Keeps a folder or file at the top of the list, or takes the pin off (#1715).
@@ -964,6 +972,7 @@ private struct FileBrowserRow: View {
             icon
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                    .help(file.name)
                 let badges = showsMediaBadges ? MediaTags(file.name).badges : []
                 if !badges.isEmpty {
                     // The date and size keep their room; the badges give way from the end.

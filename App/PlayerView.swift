@@ -163,6 +163,9 @@ struct PlaybackView: View {
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    /// Start in Full Screen already turned this player once: later episodes leave the phone as the
+    /// viewer left it, instead of turning landscape again after they turned it back upright.
+    @State private var turnedForStart = false
     #endif
 
     private var chromeVisible: Bool {
@@ -253,7 +256,7 @@ struct PlaybackView: View {
                     DriveCopyNotice(session: session, top: 0)
                 }
             }
-            .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+            .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
             if showsNetworkSpeed && session.error == nil {
@@ -462,8 +465,9 @@ struct PlaybackView: View {
         // as the watch page's player does. Watch pages apply the setting themselves, so only the standalone player
         // on a compact phone screen (not iPad or iPhone Duo's inner display).
         .onChange(of: session.showsPicture) { _, showing in
-            guard showing, startsFullScreen, playerLayout == .screen, session.error == nil,
+            guard showing, startsFullScreen, !turnedForStart, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
+            turnedForStart = true
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
                 ? false : FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
             PlayerOrientation.set(landscape: landscape)
@@ -474,6 +478,9 @@ struct PlaybackView: View {
         .onChange(of: session.catalogDanmaku.enabled) { _, value in showsDanmaku = value }
         #if os(macOS)
         .onChange(of: session.paused) { _, _ in macRemote.refresh(session, title: nil) }
+        // Control Centre extrapolates the position from the last rate: a speed change must re-anchor it.
+        .onChange(of: session.chosenSpeed) { _, _ in macRemote.refresh(session, title: nil) }
+        .onChange(of: session.boost) { _, _ in macRemote.refresh(session, title: nil) }
         .onChange(of: channel) { _, channel in
             macRemote.step = { [store, session] back in store.step(back: back, from: channel, session: session) }
             macRemote.refresh(session, title: channel.name)
@@ -2712,7 +2719,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     private func arrowReleased(skips: Bool) {
         arrowWait?.cancel(); arrowWait = nil
         switch arrow.release() {
-        case .tap: if skips { session?.skip(10) }
+        case .tap: if skips { session?.skip(SkipInterval.current()) }
         case .held: session?.setBoost(nil)
         case .stray: break
         }
@@ -3275,7 +3282,7 @@ private struct DesktopPlaybackView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
-                .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+                .animation(.smooth(duration: 0.25), value: session.playerNotice)
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 if showsNetworkSpeed && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
@@ -5293,10 +5300,10 @@ private extension View {
         on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
         on(commands.pauseCommand) { $0.player.pause() }
         on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
-        commands.skipForwardCommand.preferredIntervals = [10]
-        commands.skipBackwardCommand.preferredIntervals = [10]
-        on(commands.skipForwardCommand) { $0.skip(10) }
-        on(commands.skipBackwardCommand) { $0.skip(-10) }
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        on(commands.skipForwardCommand) { $0.skip(SkipInterval.current()) }
+        on(commands.skipBackwardCommand) { $0.skip(-SkipInterval.current()) }
         // ⏮ and ⏭ on the keyboard: the previous or next episode, file or channel, as the player's own buttons.
         for back in [true, false] {
             let command = back ? commands.previousTrackCommand : commands.nextTrackCommand
@@ -5327,7 +5334,10 @@ private extension View {
         let center = MPNowPlayingInfoCenter.default()
         var info = center.nowPlayingInfo ?? [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
-        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.mpv == nil ? session.player.rate : session.chosenSpeed)
+        info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.boost ?? (session.mpv == nil ? session.player.rate : session.chosenSpeed))
+        let commands = MPRemoteCommandCenter.shared()
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
         let elapsed = session.currentSeconds
         if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
         if session.hasTimeline, let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds, duration.isFinite {
@@ -5355,7 +5365,7 @@ struct DriveCopyNotice: View {
     let session: PlaybackSession
     var top: CGFloat = 16
     var body: some View {
-        if let notice = session.driveCopyNotice {
+        if let notice = session.playerNotice {
             HStack(spacing: 10) {
                 Image(systemName: "icloud.slash").foregroundStyle(.orange)
                 Text(notice).fixedSize(horizontal: false, vertical: true)

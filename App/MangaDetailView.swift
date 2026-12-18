@@ -89,9 +89,16 @@ struct MangaDetailView: View {
 
     private func load(fresh: Bool = false) async {
         failure = nil
+        // A refresh of a page already showing chapters says what it found, so a pull that changes nothing on screen
+        // still reads as done (#7538).
+        let shown = fresh ? details?.chapters.count : nil
         do {
             let loaded = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: fresh)
             details = loaded
+            if let shown {
+                let added = loaded.chapters.count - shown
+                store.notice = added > 0 ? L10n.text("%lld new chapters", added) : L10n.text("Up to Date")
+            }
             store.saw(loaded.chapters.count, of: comic)
             if let index = store.progress(comic).flatMap({ progress in loaded.groups.firstIndex { $0.chapters.contains { $0.id == progress.chapterID } } }) { group = index }
             if continuesReading, reading == nil, !fresh { readOn() }
@@ -117,7 +124,11 @@ struct MangaDetailView: View {
             #endif
             if UserDefaults.standard.bool(forKey: "qaMangaRead"), reading == nil { read(at: max(0, UserDefaults.standard.integer(forKey: "qaMangaChapter")), page: UserDefaults.standard.integer(forKey: "qaMangaStartPage")) }
             #endif
-        } catch { failure = error.mangaMessage }
+        } catch {
+            // A refresh that fails keeps the chapter list already shown and says so, instead of replacing it
+            // with the error page (#7169).
+            if details == nil { failure = error.mangaMessage } else { store.notice = error.mangaMessage }
+        }
     }
 
     /// Read from the start, or Continue where the viewer stopped.
@@ -508,6 +519,9 @@ struct MangaDetailView: View {
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            // Pull to re-ask the source: chapters are kept for 30 minutes, so a just-updated comic otherwise
+            // shows its old chapter list with no way to sync it (#7169).
+            .refreshable { await load(fresh: true) }
             .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
         }
         .background { MangaPageBackground(image: heroCover) }
@@ -678,6 +692,12 @@ struct MangaDetailView: View {
                     withAnimation(.smooth) { store.toggleFavorite(current) }
                 }
                 sourceSwitchMenu.controlButton().appControlSize(.large)
+                // The Mac has no pull to refresh: the chapters are asked again here, or with Command-R (#7538).
+                MacPlate(symbol: "arrow.clockwise", caption: L10n.text("Refresh"), id: "manga.refresh") {
+                    Task { await load(fresh: true) }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(details == nil)
                 if progress != nil, !chapters.isEmpty {
                     MacPlate(symbol: "arrow.counterclockwise", caption: L10n.text("Start Over"), id: "manga.startOver") {
                         read(at: 0, page: 0)

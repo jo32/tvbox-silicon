@@ -467,6 +467,27 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(await history.flushPersistence())
 }
 
+@Test @MainActor func finishedEpisodesAreKeptAndSkippedOnesAreNotMarked() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    // Episode 1 played to its end, then a jump straight to episode 4 (#7547).
+    history.record(historyContext(episode: "1"), position: 1800, duration: 1800)
+    history.record(historyContext(episode: "4"), position: 300, duration: 1800)
+    let entry = try #require(history.entries.first)
+    #expect(entry.watchedEpisodes == [PlaybackHistoryEntry.episodeKey(flag: "line", name: "Episode 1")])
+    let episodes = (1...5).map { Episode(id: "\($0)", name: "Episode \($0)", address: "a\($0)", flag: "line") }
+    let marks = EpisodeWatchMarks(entry: entry, in: episodes)
+    #expect(marks.state("1") == .watched)
+    #expect(marks.state("2") == .unwatched && marks.state("3") == .unwatched)
+    #expect(marks.state("4") == .partial(300.0 / 1800))
+    // Marking episode 2 watched adds it without touching the rest, and the set survives a restart.
+    history.markWatched(historyContext(episode: "2"))
+    #expect(history.entries.first?.watchedEpisodes?.count == 2)
+    #expect(await history.flushPersistence())
+    #expect(PlaybackHistory(file: file).entries.first?.watchedEpisodes?.count == 2)
+}
+
 @Test @MainActor func aTitleMarkedWatchedSaysSoUntilPlayedAgainAndSurvivesARestart() async throws {
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
     defer { try? FileManager.default.removeItem(at: file) }
@@ -479,9 +500,10 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     // Playing it again brings it back to Continue Watching.
     history.record(historyContext(), position: 30, duration: 1800)
     #expect(history.entries.first?.isWatched == false)
-    // An entry that was never marked writes no flag, as before.
+    // An entry that was never marked writes no flag, as before. (Its finished episode is still kept, under
+    // `watchedEpisodes`, #7553.)
     let plain = try JSONEncoder().encode(history.entries[0])
-    #expect(!String(decoding: plain, as: UTF8.self).contains("watched"))
+    #expect(!String(decoding: plain, as: UTF8.self).contains("\"watched\":"))
     #expect(await history.flushPersistence())
 }
 
