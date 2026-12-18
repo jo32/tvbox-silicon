@@ -129,12 +129,18 @@ import TVCore
 
     private static func texts(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: String,
                               choices: @escaping () -> [(String, String)], anchor: String? = nil, keywords: [String] = [],
-                              available: @escaping @MainActor (Store) -> Bool = { _ in true }) -> AgentSetting {
-        AgentSetting(id: id, key: key, title: { L10n.text(title) }, titleKey: title, page: page, kind: .choice,
+                              available: @escaping @MainActor (Store) -> Bool = { _ in true },
+                                                            changed: (@MainActor (Store, String) -> Void)? = nil) -> AgentSetting {
+                                                                                                                                   AgentSetting(id: id, key: key, title: { L10n.text(title) }, titleKey: title, page: page, kind: .choice,
                      choices: { choices().map { AgentSetting.Choice(value: .string($0.0), label: $0.1) } },
                      keywords: keywords, anchor: anchor, available: available,
                      read: { _ in .string(UserDefaults.standard.string(forKey: key) ?? standard) },
-                     write: { _, value in if let text = value.string { UserDefaults.standard.set(text, forKey: key) } })
+                     write: { store, value in
+                         if let text = value.string {
+                             UserDefaults.standard.set(text, forKey: key)
+                             changed?(store, text)
+                                                      }
+                            })
     }
 
     private static func integers(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: Int,
@@ -434,6 +440,19 @@ import TVCore
         list.append(flag("sharper_picture", VideoEnhancement.upscaleKey, "Sharper Picture", page: picture, standard: false,
                          anchor: "sharperPicture", keywords: ["upscale", "super resolution", "超分"],
                          available: { _ in VideoEnhancement.canUpscale }))
+        list.append(texts("video_upscaler", VideoUpscaler.key, "Upscaler", page: picture,
+                          standard: VideoUpscaler.choices.first?.rawValue ?? VideoUpscaler.apple.rawValue,
+                          choices: { VideoUpscaler.choices.map { ($0.rawValue, $0.title) } }, anchor: "sharperPicture",
+                          keywords: ["upscale", "super resolution", "anime4k", "waifu2x", "超分", "超分辨率"], available: { _ in VideoUpscaler.choices.count > 1 },
+                          changed: { _, value in
+                              if let upscaler = VideoUpscaler(rawValue: value) { VideoUpscaler.download(upscaler) } }))
+        list.append(texts("manga_page_upscaling", MangaPageUpscaling.key, "Upscale Pages", page: picture,
+                          standard: MangaPageUpscaling.off.rawValue,
+                          choices: { MangaPageUpscaling.allCases.map { ($0.rawValue, $0.title) } },
+                          keywords: ["manga", "comic", "pages", "anime4k", "waifu2x", "漫画", "超分"], available: { _ in MangaPageUpscaling.available },
+                          changed: { _, value in
+                              if let upscaler = MangaPageUpscaling(rawValue: value)?.upscaler {
+                                  Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages), retry: true) } } }))
         list.append(flag("smooth_motion", VideoEnhancement.smoothKey, "Smooth Motion (60 fps)", page: picture, standard: false,
                          anchor: "smoothMotion", keywords: ["60fps", "frame", "补帧"], available: { _ in VideoEnhancement.canSmooth }))
         list.append(flag("sdr_to_hdr", VideoEnhancement.hdrKey, "SDR to HDR", page: picture, standard: false,
@@ -556,7 +575,7 @@ import TVCore
         let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "watch_page_auto_play",
-                                         "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
+                                         "watch_page_full_screen", "sharper_picture", "video_upscaler", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
