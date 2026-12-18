@@ -32,6 +32,8 @@ import TVCore
         // AppKit otherwise draws wide legacy scrollers that crowd poster grids and the episode rail.
         // The app's own defaults domain takes precedence over the global setting.
         UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        // Frames an earlier build saved under a name that changed at every launch: ~6 KB a launch, never read again.
+        StaleWindowFrames.remove()
         #endif
         #if os(iOS)
         _ = MusicRemoteControl.shared
@@ -48,7 +50,9 @@ import TVCore
         BadgePacks.refreshAtLaunch()
     }
     var body: some Scene {
-        WindowGroup {
+        // An id, so the Mac saves the window's frame under a name that stays the same from one launch to the next
+        // ("main"): without one, the name held addresses that change at every launch (StaleWindowFrames).
+        WindowGroup(id: "main") {
             // Store, Updates and Announcements go in last, below: sheets attached here show outside RootView.
             RootView()
                 // Opening another profile starts every page again, so none of the last profile's stays on screen (#1456).

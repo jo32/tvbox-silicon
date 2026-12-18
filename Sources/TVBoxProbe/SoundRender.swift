@@ -98,12 +98,12 @@ extension Probe {
             "frequencies": frequencies, "response": response, "width": settings.width, "crossfeed": settings.crossfeed,
             "equalizer": settings.equalizer, "preamp": settings.equalizer ? settings.curve.preamp : 0,
             "effects": settings.effectsOn,
-            "loudness": tap.meter?.integrated ?? NSNull(), "realtime": seconds > 0 ? audio / seconds : 0,
+            "loudness": tap.meter?.integrated ?? NSNull(), "realtime": seconds > 0 ? audio / seconds : 0.0,
         ]
         let json = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try json.write(to: URL(fileURLWithPath: output + ".json"))
         print(String(format: "rendered %.1fs of %@ at %.0f Hz x%d in %.2fs (%.0fx real time), tap ran: %@, peak %.4f, input loudness %@",
-                     audio, (input as NSString).lastPathComponent, rate, channels, seconds, seconds > 0 ? audio / seconds : 0,
+                     audio, (input as NSString).lastPathComponent, rate, channels, seconds, seconds > 0 ? audio / seconds : 0.0,
                      tap.prepared ? "yes" : "NO", peak, tap.meter?.integrated.map { String(format: "%.2f LUFS", $0) } ?? "-"))
     }
 }
