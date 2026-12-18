@@ -120,13 +120,15 @@ struct MangaDetailView: View {
         } catch { failure = error.mangaMessage }
     }
 
-    /// Read from the start, or Continue where the viewer stopped.
+    /// Read from the start, or Continue where the viewer stopped. A source that renamed its chapter IDs since
+    /// (a domain or path change is enough) must not send Continue back to chapter 1, where opening the reader
+    /// would save over the real place: fall back to the saved title, then the saved index, as bookmarks do.
     private func readOn() {
-        if let progress = store.progress(comic), let index = chapters.firstIndex(where: { $0.id == progress.chapterID }) ?? (chapters.isEmpty ? 0 : nil) {
-            read(at: index, page: progress.page)
-        } else {
-            read(at: 0, page: 0)
-        }
+        guard let progress = store.progress(comic), !chapters.isEmpty else { read(at: 0, page: 0); return }
+        let index = chapters.firstIndex { $0.id == progress.chapterID }
+            ?? chapters.firstIndex { $0.title == progress.chapterTitle }
+            ?? min(max(0, progress.chapterIndex), chapters.count - 1)
+        read(at: index, page: progress.page)
     }
 
     private func read(at index: Int, page: Int) {
