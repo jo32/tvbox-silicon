@@ -2676,18 +2676,28 @@ extension Store {
     fileprivate func resumeFile(_ entry: PlaybackHistoryEntry) {
         let context = entry.context
         guard let drive = CloudFiles.drive(key: context.episodeFlag) else {
-            error = L10n.text("This file's drive is no longer in Cloud Files.")
+            error = context.episodeUnavailableMessage(stoppedAt: entry.position)
             return
         }
         filesFolder = nil
         let channel = CloudFiles.channel(context, resumePosition: entry.resumePosition)
-        playing = channel
         Task { [weak self] in
-            guard let files = try? await CloudFiles.list(drive, folder: context.videoID), let self, self.playing == channel else { return }
+            // A file deleted or moved since it was saved used to open the player and
+            // fail there with a generic error; name the episode and where it stopped
+            // instead (#5464), as the subscription resume already does. A listing that
+            // itself fails proves nothing, so playback proceeds as before.
+            let files = try? await CloudFiles.list(drive, folder: context.videoID)
+            guard let self else { return }
+            if let files, !files.contains(where: { $0.id == context.episodeID && !$0.isFolder }) {
+                error = context.episodeUnavailableMessage(stoppedAt: entry.position)
+                return
+            }
+            playing = channel
+            guard let files else { return }
             let kind = CloudFile.kind(of: context.episodeName)
-            self.filesFolder = CloudFilesFolder(drive: drive, id: context.videoID, name: context.videoName,
-                                                files: files.filter { $0.kind == kind && drive.plays($0) },
-                                                subtitles: CloudFiles.subtitles(files, in: drive))
+            filesFolder = CloudFilesFolder(drive: drive, id: context.videoID, name: context.videoName,
+                                           files: files.filter { $0.kind == kind && drive.plays($0) },
+                                           subtitles: CloudFiles.subtitles(files, in: drive))
         }
     }
 }
