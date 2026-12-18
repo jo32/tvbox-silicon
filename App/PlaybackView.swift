@@ -1854,7 +1854,7 @@ import CoreAudio
         guard keepingUp, !showsPicture, !openingBuffer, !isLive, !streamed, item.preferredForwardBufferDuration == 0 else { return openingStart.loaded }
         openingBuffer = true
         item.preferredForwardBufferDuration = OpeningStart.buffer
-        Diagnostics.shared.record(.info, "player", String(format: "opening buffer=%.0fs loaded=%.1fs pace=%.2fx", OpeningStart.buffer, ahead, openingStart.pace ?? 0))
+        Diagnostics.shared.record(.info, "player", String(format: "opening buffer=%.0fs loaded=%.1fs pace=%.2fx", OpeningStart.buffer, ahead, openingStart.pace ?? 0.0))
         return openingStart.loaded
     }
     /// Back to AVPlayer's own buffer choice once the early start plays: the short one would keep it from reading ahead.

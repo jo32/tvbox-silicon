@@ -1454,7 +1454,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         let average = counts.frames > 0 ? counts.busy / Double(counts.frames) * 1000 : 0
         let parts = [scaler?.key, aiScaler?.key, interpolator?.key, status.converting ? "sdr to hdr" : nil, hdr ? "hdr" : nil].compactMap { $0 }
         return (parts.isEmpty ? "idle" : parts.joined(separator: ", "))
-            + String(format: " · %.1f → %.1f fps", interval.map { 1 / $0 } ?? 0, drawnRate)
+            + String(format: " · %.1f → %.1f fps", interval.map { 1 / $0 } ?? 0.0, drawnRate)
             + rendererState
             + (options.mark ? String(format: " · displayed %.1f fps · mid-prev %.1f mid-next %.1f prev-next %.1f", probe.rate,
                                      distance.previous / Double(max(1, distance.count)), distance.current / Double(max(1, distance.count)),
@@ -1464,7 +1464,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
                             timing.interpolate / Double(max(1, counts.frames)) * 1000, timing.compose / Double(max(1, counts.frames)) * 1000,
                             timing.scale / Double(max(1, counts.frames)) * 1000, timing.convert / Double(max(1, counts.frames)) * 1000)
             + String(format: " · in %d shown %d late %d failed %d cuts %d (max %.2f/%.0f) · %.1f ms, lead %.0f ms", counts.frames, counts.shown, counts.late,
-                            counts.failed, counts.cuts, changeMax.histogram, changeMax.difference, average, counts.shown > 0 ? counts.lead / Double(counts.shown) * 1000 : 0)
+                            counts.failed, counts.cuts, changeMax.histogram, changeMax.difference, average, counts.shown > 0 ? counts.lead / Double(counts.shown) * 1000 : 0.0)
     }
 }
 

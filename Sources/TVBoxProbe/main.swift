@@ -1317,8 +1317,9 @@ extension Probe {
         print("summary:", stages.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
         // Sources whose site is down or refuses this network can't pass anywhere from here.
         let reachable = stages.filter { !$0.key.contains("/") }.values.reduce(0, +)
-        print(String(format: "ok %d of %d (%.0f%%); of the %d whose site answers from here: %.0f%%", stages["ok"] ?? 0, sources.count, Double(stages["ok"] ?? 0) * 100 / Double(max(sources.count, 1)),
-                     reachable, Double(stages["ok"] ?? 0) * 100 / Double(max(reachable, 1))))
+        let ok = stages["ok"] ?? 0
+        print(String(format: "ok %d of %d (%.0f%%); of the %d whose site answers from here: %.0f%%", ok, sources.count, Double(ok) * 100 / Double(max(sources.count, 1)),
+                     reachable, Double(ok) * 100 / Double(max(reachable, 1))))
     }
 
     static func novelAudioCheck(_ list: String, keyword: String) async throws {

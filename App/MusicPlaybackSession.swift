@@ -1439,7 +1439,7 @@ typealias MusicTrack = TVCore.MusicTrack
         #if DEBUG
         qaNearEndDone = false
         #endif
-        Diagnostics.shared.record(.info, "music", String(format: "song ended at %.1fs of %.1fs repeat=%@", currentSeconds, duration ?? 0, repeatMode.rawValue))
+        Diagnostics.shared.record(.info, "music", String(format: "song ended at %.1fs of %.1fs repeat=%@", currentSeconds, duration ?? 0.0, repeatMode.rawValue))
         // Sleep Timer, End of Song: stop here, with the next song ready to play in the morning.
         if SleepTimer.shared.endsWithItem {
             dropIncoming()
@@ -1619,7 +1619,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // With the sound placed after the seek, by where the sound is: a clock ahead of it would cut the song's last seconds.
         if clockMayPassEnd, phase == .playing, MusicQueue.isPastEnd(position: position - soundLag, duration: duration) {
             Diagnostics.shared.record(.warning, "music", String(format: "clock at %.1fs (sound %+.1fs), past the end at %.1fs: the song ends here",
-                                                                position, -soundLag, duration ?? 0))
+                                                                position, -soundLag, duration ?? 0.0))
             songEnded(run: generation)
             return
         }
@@ -1756,7 +1756,7 @@ typealias MusicTrack = TVCore.MusicTrack
             guard let self, !Task.isCancelled, self.generation == run, self.phase == .loading, self.seekingTo == nil,
                   self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
                   MusicQueue.isAtEnd(position: self.currentSeconds, duration: self.duration) else { return }
-            Diagnostics.shared.record(.warning, "music", String(format: "stuck at %.1fs of %.1fs: the song ends here", self.currentSeconds, self.duration ?? 0))
+            Diagnostics.shared.record(.warning, "music", String(format: "stuck at %.1fs of %.1fs: the song ends here", self.currentSeconds, self.duration ?? 0.0))
             self.songEnded(run: run)
         }
     }
