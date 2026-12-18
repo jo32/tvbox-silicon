@@ -125,19 +125,25 @@ struct MangaChapterSelectionBar: View {
 
     var body: some View {
         let chosen = selection ?? []
-        let all = !shown.isEmpty && shown.allSatisfy { chosen.contains($0.id) }
+        // Chapters already cached are not chosen again (#6539): Select All takes only the rest, and the
+        // count and Cache ignore any that finished caching after they were chosen.
+        let library = ComicDownloadLibrary.shared
+        let cached = Set(chapters.filter { library.item(comic, chapter: $0.id)?.status == .completed }.map(\.id))
+        let selectable = shown.filter { !cached.contains($0.id) }
+        let counted = chosen.subtracting(cached)
+        let all = !selectable.isEmpty && selectable.allSatisfy { chosen.contains($0.id) }
         HStack(spacing: 12) {
             Button(L10n.text(all ? "Deselect All" : "Select All")) {
                 withAnimation(.smooth) {
-                    if all { selection = chosen.subtracting(shown.map(\.id)) } else { selection = chosen.union(shown.map(\.id)) }
+                    if all { selection = chosen.subtracting(shown.map(\.id)) } else { selection = chosen.union(selectable.map(\.id)) }
                 }
             }
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .accessibilityIdentifier("manga.chapters.selectAll")
             Spacer(minLength: 8)
-            Text(L10n.text("%lld selected", chosen.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            Text(L10n.text("%lld selected", counted.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             Button {
-                ComicDownloadLibrary.shared.download(chapters.filter { chosen.contains($0.id) }, of: comic, in: chapters)
+                ComicDownloadLibrary.shared.download(chapters.filter { counted.contains($0.id) }, of: comic, in: chapters)
                 withAnimation(.smooth) { selection = nil }
             } label: {
                 // The comic page's Read button: black on white, on the page's dark ground.
@@ -148,7 +154,7 @@ struct MangaChapterSelectionBar: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.5 : 1)
+            .disabled(counted.isEmpty).opacity(counted.isEmpty ? 0.5 : 1)
             .accessibilityIdentifier("manga.chapters.cacheSelected")
         }
         .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 8)
