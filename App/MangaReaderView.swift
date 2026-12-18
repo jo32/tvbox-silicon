@@ -21,6 +21,8 @@ import TVCore
     var target: Position?
     private(set) var failure: String?
     private(set) var loadingNext = false
+    /// Why appending the next chapter failed, shown at the chapter's end with Try Again (#7718), as in the novel reader.
+    private(set) var nextFailure: String?
     /// Chapters `open` is fetching now. While one is on screen, a slow or failed open used to show nothing at all:
     /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
     private var openings = 0
@@ -72,6 +74,7 @@ import TVCore
     /// Opens `chapter` alone, at `page` (negative counts from the end).
     func open(_ chapter: Int, page: Int = 0) async {
         failure = nil
+        nextFailure = nil
         failedOpen = nil
         openings += 1
         defer { openings -= 1 }
@@ -106,10 +109,15 @@ import TVCore
     func loadNext() async {
         guard let last = loaded.last, last.index + 1 < chapters.count, !loadingNext else { return }
         loadingNext = true
+        nextFailure = nil
         defer { loadingNext = false }
-        if let pages = try? await fetch(last.index + 1) {
+        do {
+            let pages = try await fetch(last.index + 1)
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
+        } catch is CancellationError {
+        } catch {
+            nextFailure = error.mangaMessage
         }
     }
 
@@ -226,7 +234,7 @@ import TVCore
         }
         for (key, task) in prefetchTasks where next[key] == nil { task.cancel() }
         prefetchTasks = next
-        if position.page >= pages.count - 3, !mode.paged { Task { await loadNext() } }
+        if position.page >= pages.count - 3, !mode.paged, nextFailure == nil { Task { await loadNext() } }
     }
 
     /// Stops prefetching when the reader goes away. A decode already running can't be stopped, but it keeps
@@ -864,13 +872,17 @@ private struct MangaChapterEnd: View {
                 Text(L10n.text("End of %@", model.title(chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(chapter + 1))).font(.headline).foregroundStyle(.white.opacity(0.85))
                 if model.loadingNext { ProgressView().tint(.white) }
+                else if let failure = model.nextFailure, chapter == model.loaded.last?.index {
+                    Text(failure).font(.footnote).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.7))
+                    Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
+                }
             } else {
                 Image(systemName: "checkmark.circle").font(.title).foregroundStyle(.white.opacity(0.6))
                 Text(model.single ? L10n.text("The End") : L10n.text("You're all caught up")).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
         }
         .padding(.vertical, 48).frame(maxWidth: .infinity)
-        .onAppear { model.markChapterRead(chapter); Task { await model.loadNext() } }
+        .onAppear { model.markChapterRead(chapter); if model.nextFailure == nil { Task { await model.loadNext() } } }
     }
 }
 
