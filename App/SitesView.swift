@@ -7321,8 +7321,8 @@ private struct PlateSpinner: View {
 extension View {
     /// Pull to refresh on a page that offers it; any other page keeps the plain scroll, with no spinner that does nothing.
     /// `enabled` must not change while the view lives: the scroll view would be made anew.
-    @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @Sendable () async -> Void) -> some View {
-        if enabled { refreshable(action: action) } else { self }
+    @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @MainActor @Sendable () async -> Void) -> some View {
+        if enabled { refreshable { await action() } } else { self }
     }
 }
 #endif
