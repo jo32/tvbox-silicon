@@ -8,9 +8,10 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
     case automatic
     /// AVPlayer for everything, as before mpv: such files play converted.
     case avPlayer = "avplayer"
-    /// mpv for every file the app repackages (MKV and the other formats AVPlayer can't open itself).
+    /// mpv for every video but live TV: the files the app repackages (MKV and the other formats AVPlayer can't open
+    /// itself), and since #7119 also the MP4 files and HLS streams AVPlayer would open itself (`readsDirectly`).
     case mpv
-    /// AetherEngine for every file the app repackages (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
+    /// AetherEngine for the same videos as mpv (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
     /// decodes and AVFoundation shows it, so Dolby Vision, HDR and Atmos keep the system's own handling. Only where
     /// the YXAether framework runs (iOS and tvOS 17.4, every Mac, builds with it): the app's `PlayerEngine.offered`.
     /// Elsewhere mpv plays those files, except on Apple TVs below tvOS 17.4 (`applying(aetherRuns:mpvStandsIn:)`).
@@ -45,6 +46,14 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
         case .aether where !failed.contains(.aether): .aether
         case .automatic, .mpv, .aether: failed.contains(.mpv) ? nil : .mpv
         }
+    }
+
+    /// Whether this choice, as it applies, plays a video AVPlayer would open itself (an MP4, an HLS stream, a drive's
+    /// transcoded copy) in another engine: only mpv or AetherEngine picked, until each engine it falls back to failed
+    /// on the video. Picking one did nothing for such videos before (#7119). Automatic leaves them with AVPlayer, so
+    /// Dolby Vision, Atmos and AirPlay keep working as before.
+    public func readsDirectly(failed: Set<PlayerEngine>) -> Bool {
+        [.mpv, .aether].contains(self) && engine(after: failed) != nil
     }
 
     public var title: String {
