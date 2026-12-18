@@ -49,7 +49,7 @@ struct MobilePlayerView: View {
     /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
     @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
-    @State private var nowPlaying = VideoNowPlaying()
+    @State private var nowPlaying = VideoNowPlaying.shared
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     /// Fit, Fill or Stretch; kept for the next video, as other players do.
@@ -448,7 +448,11 @@ struct MobilePlayerView: View {
         }
         .onDisappear {
             cancelPendingTap()
-            clock.detach(); nowPlaying.stop(); tvBrowser.stop(); CastController.shared.detach()
+            clock.detach()
+            // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
+            // stops it when the window closes); closing the screen alone must not take the Lock Screen away.
+            if !FloatingPlayback.shared.holds(session) { nowPlaying.stop(owning: session) }
+            tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
             UIApplication.shared.isIdleTimerDisabled = false
             if let brightnessBefore { screen?.brightness = brightnessBefore }
@@ -3413,6 +3417,7 @@ private final class AVKitParts: @unchecked Sendable {
             guard let self, let parked = self.parked, parked.session === session else { return }
             store?.followFloating(to: next, from: parked.channel)
             self.parked = Parked(channel: next, session: parked.session, pip: parked.pip, landscape: parked.landscape)
+            VideoNowPlaying.shared.update(title: next.name, session: parked.session)
         }
     }
 
@@ -3464,6 +3469,7 @@ private final class AVKitParts: @unchecked Sendable {
         self.parked = nil
         finishRestoring()
         parked.pip.stop()
+        VideoNowPlaying.shared.stop(owning: parked.session)
         parked.session.stop()
     }
 }
@@ -3811,11 +3817,24 @@ private final class AVKitParts: @unchecked Sendable {
 /// The video on the Lock Screen, in Control Center and on headphones, with play, pause, skip and scrub: AVKit's
 /// own player published these by itself. Music holds Now Playing only while no video plays (MusicRemoteControl).
 @MainActor final class VideoNowPlaying {
+    /// Now Playing is one system-wide place, and a video floating in Picture in Picture outlives the screen
+    /// that started it: one owner, handed over by session, not one per player screen.
+    static let shared = VideoNowPlaying()
     private var targets: [(MPRemoteCommand, Any)] = []
+    private weak var owner: PlaybackSession?
 
     func start(_ session: PlaybackSession) {
-        guard targets.isEmpty else { return }
+        if owner === session, !targets.isEmpty { return }
+        if !targets.isEmpty { stop() }
+        owner = session
         let commands = MPRemoteCommandCenter.shared()
+        // Music's own buttons don't belong to a video: left enabled with their targets gone, the Lock Screen
+        // showed next, previous, repeat and shuffle that did nothing after a song.
+        for command in [commands.nextTrackCommand, commands.previousTrackCommand, commands.changeRepeatModeCommand,
+                        commands.changeShuffleModeCommand, commands.likeCommand] {
+            command.isEnabled = false
+        }
+        commands.likeCommand.isActive = false
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession, MPRemoteCommandEvent) -> Void) {
             command.isEnabled = true
             let target = command.addTarget { [weak self, weak session] event in
@@ -3848,7 +3867,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// The video's poster beside its title, loaded once per poster; none until it has loaded.
     func show(_ source: PlaybackArtwork, session: PlaybackSession) {
-        guard source != artworkSource else { return }
+        guard owner === session, source != artworkSource else { return }
         artworkSource = source; artwork = nil
         artworkTask?.cancel()
         guard let url = source.poster else { return }
@@ -3868,7 +3887,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// `title` nil keeps the one shown.
     func update(title: String?, session: PlaybackSession) {
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty, owner === session else { return }
         if let title { self.title = title }
         let player = session.player, seekable = session.hasTimeline && !session.isLive
         let commands = MPRemoteCommandCenter.shared()
@@ -3899,7 +3918,14 @@ private final class AVKitParts: @unchecked Sendable {
         MPNowPlayingInfoCenter.default().playbackState = session.paused ? .paused : .playing
     }
 
+    /// Stops only while `session` is still the owner: a new video may already have taken Now Playing over.
+    func stop(owning session: PlaybackSession) {
+        guard owner === session else { return }
+        stop()
+    }
+
     func stop() {
+        owner = nil
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
         artworkTask?.cancel(); artworkTask = nil; artworkSource = nil; artwork = nil
