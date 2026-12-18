@@ -551,10 +551,12 @@ public actor NovelBooks {
     }
 
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
-    /// A quiet read, like `prefetch`: failures on one chapter do not stop the rest. Returns how many it saved.
+    /// A quiet read, like `prefetch`: failures on one chapter do not stop the rest. Cancelling stops before the
+    /// next chapter; the one in flight is shared with reading and finishes. Returns how many it saved.
     public func downloadChapters(_ book: NovelBook, chapters: [NovelChapter], _ indexes: [Int]) async -> Int {
         var saved = 0
         for index in indexes where chapters.indices.contains(index) {
+            if Task.isCancelled { break }
             guard !chapters[index].isVolume else { continue }
             if hasContent(book, chapters[index]) { continue }
             do {

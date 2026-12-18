@@ -916,6 +916,8 @@ struct NovelDownloadSheet: View {
     @State private var selected: Set<Int> = []
     @State private var offline: Set<Int> = []
     @State private var downloading = false
+    @State private var task: Task<Void, Never>?
+    @State private var notice: String?
 
     @MainActor private var candidates: [NovelChapter] { model.displayChapters.filter { !$0.isVolume } }
 
@@ -943,8 +945,13 @@ struct NovelDownloadSheet: View {
             }
             .listStyle(.plain)
             Divider()
+            if let notice {
+                Text(notice).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 10)
+            }
             HStack {
-                Button(L10n.text("Cancel"), action: close)
+                Button(L10n.text("Cancel")) { task?.cancel(); close() }
                 Spacer(minLength: 16)
                 Button { download() } label: {
                     if downloading {
@@ -1000,13 +1007,20 @@ struct NovelDownloadSheet: View {
     @MainActor private func download() {
         guard !downloading, !selected.isEmpty else { return }
         downloading = true
+        notice = nil
         let book = model.book, chapters = model.displayChapters, indexes = Array(selected).sorted()
-        Task { @MainActor in
+        task = Task { @MainActor in
             _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes)
             let saved = await savedChapters()
             offline = saved
             selected.subtract(saved)
+            // Chapters that never arrived stay selected for a retry, and say so instead of failing silently.
+            let failed = indexes.filter { !saved.contains($0) }.count
+            if !Task.isCancelled, failed > 0 {
+                notice = L10n.text("%lld chapters couldn't be downloaded. They're still selected, so Download tries them again.", failed)
+            }
             downloading = false
+            task = nil
         }
     }
 }
