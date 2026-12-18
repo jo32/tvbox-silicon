@@ -1003,12 +1003,16 @@ struct BilibiliShelves: View {
     let ready: Bool
     /// The Bilibili login the page loaded with: signing in or out reloads the rows with the account's or without (#3858).
     var login = ""
+    /// Asked when the recommendations are refreshed, so the page can go back to the top (#7491).
+    var onRefresh: (() -> Void)? = nil
     let open: (String) -> Void
     private struct Shelf: Identifiable { let id: String; let title: String; var videos: [Video] }
     @State private var shelves: [Shelf] = []
     /// The login `shelves` were loaded with.
     @State private var loadedLogin: String?
     @State private var live: [BilibiliAPI.LiveNow] = []
+    /// While a refresh is running, so the button says so and cannot be asked twice.
+    @State private var refreshing = false
 
     var body: some View {
         #if os(tvOS)
@@ -1039,8 +1043,8 @@ struct BilibiliShelves: View {
                     .accessibilityIdentifier("bilibili.shelf." + item.id)
                 }
             }
-            if !shelves.filter({ !$0.videos.isEmpty }).isEmpty || !live.isEmpty {
-                WatchNowPhoneHeading(title: L10n.text("Recommendations"))
+            if !shelves.filter({ !$0.videos.isEmpty }).isEmpty || !live.isEmpty || refreshing {
+                recommendationsHeading
             }
         }
         .padding(.horizontal, -DiscoverLayout.gutter)
@@ -1086,8 +1090,50 @@ struct BilibiliShelves: View {
     }
     #endif
 
+    #if !os(tvOS)
+    /// The recommendations' heading with a refresh beside it (#7491): the rows are asked again, and the page goes
+    /// back to the top, where the new ones are seen.
+    private var recommendationsHeading: some View {
+        HStack(spacing: 8) {
+            Text(L10n.text("Recommendations")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button { refresh() } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 14, weight: .semibold))
+                    .rotationEffect(.degrees(refreshing ? 360 : 0))
+                    .animation(.easeInOut(duration: 0.6), value: refreshing)
+                    .frame(width: 28, height: 28)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(refreshing)
+            .accessibilityLabel(L10n.text("Refresh"))
+        }
+        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
+        .padding(.horizontal, DiscoverLayout.gutter)
+    }
+    #endif
+
     private func load() async {
         guard shelves.isEmpty || loadedLogin != login else { return }
+        await load(force: false)
+    }
+
+    /// Asks the rows again (#7491): the page goes back to the top, and the rows are asked afresh.
+    private func refresh() {
+        guard !refreshing else { return }
+        refreshing = true
+        shelves = []; live = []
+        onRefresh?()
+        Task {
+            await load(force: true)
+            refreshing = false
+        }
+    }
+
+    /// Fills the rows. `force` asks them again even when they are already there, which is what a refresh does.
+    private func load(force: Bool) async {
         loadedLogin = login; live = []
         let signedIn = BilibiliAPI.signedIn
         var wanted: [(String, String)] = []

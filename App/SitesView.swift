@@ -2332,7 +2332,12 @@ struct SiteView: View {
                         // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
                         // the recommendations.
                         if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin) { id in
+                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin,
+                                            onRefresh: {
+                                                // The refreshed rows sit further down the page: go back to the top, where
+                                                // they are seen (#7491).
+                                                withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                                            }) { id in
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
