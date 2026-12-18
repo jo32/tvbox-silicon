@@ -359,20 +359,26 @@ public enum CatalogDanmakuMatcher {
         return (title.trimmingCharacters(in: .whitespacesAndNewlines), year, source, type)
     }
 
+    // Built once: an NSRegularExpression is parsed and compiled each time one is made, and a danmaku search numbers
+    // every episode of a season, as TMDBMatch.episodeNumber's regexes are built once for the title page (hang bc2947d7b767).
+    nonisolated(unsafe) private static let episodeNumberPatterns: [NSRegularExpression] = [
+        #"^(?:第\s*)?([0-9]{1,4})\s*(?:[集话話回]|$)"#,
+        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#,
+        // Drive sources name an episode by its file, e.g. "[5.1GB]E14.mkv【谷YU2026】".
+        // A bare E/EP marker gives the episode without guessing a season; S##E## stays
+        // unsupported (a season number would risk matching the wrong episode). The bounds
+        // keep sizes, years and source tags ("5.1GB", "2026", "谷YU2026") from matching.
+        #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#,
+    ].map { try! NSRegularExpression(pattern: $0) }
+    nonisolated(unsafe) private static let chineseEpisodeNumber = try! NSRegularExpression(pattern: #"^第([零〇一二两三四五六七八九十百]+)[集话話回]"#)
+
     public static func episodeNumber(_ name: String) -> Int? {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        for pattern in [#"^(?:第\s*)?([0-9]{1,4})\s*(?:[集话話回]|$)"#,
-                        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#,
-                        // Drive sources name an episode by its file, e.g. "[5.1GB]E14.mkv【谷YU2026】".
-                        // A bare E/EP marker gives the episode without guessing a season; S##E## stays
-                        // unsupported (a season number would risk matching the wrong episode). The bounds
-                        // keep sizes, years and source tags ("5.1GB", "2026", "谷YU2026") from matching.
-                        #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#] {
-            if let expression = try? NSRegularExpression(pattern: pattern),
-               let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+        for expression in episodeNumberPatterns {
+            if let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
                let range = Range(match.range(at: 1), in: value), let number = Int(value[range]), number > 0 { return number }
         }
-        let expression = try! NSRegularExpression(pattern: #"^第([零〇一二两三四五六七八九十百]+)[集话話回]"#)
+        let expression = chineseEpisodeNumber
         guard let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
               let range = Range(match.range(at: 1), in: value) else { return nil }
         let digits: [Character: Int] = ["零":0,"〇":0,"一":1,"二":2,"两":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9]
