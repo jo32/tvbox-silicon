@@ -886,7 +886,7 @@ extension View {
 #if !os(tvOS)
 /// Now Playing's title and artist as ways to the song's album and artist (#7269), which were only in the song's menu:
 /// the title opens the album, the artist their page (a menu of each singer when several sing it, however the catalog
-/// joined their names). No chevron or underline, as in Music's own Now Playing: a press dims either, the pointer lifts
+/// joined their names). No chevron or underline, as in Music's own Now Playing: a press dims either (#7559), the pointer lifts
 /// it on iPad and turns to a hand on the Mac. Plain text where there is nowhere to go: a chapter of a source, a song
 /// naming no album. Callers style it from outside.
 struct MusicNowPlayingLink<Face: View>: View {
@@ -904,13 +904,13 @@ struct MusicNowPlayingLink<Face: View>: View {
         let artists = track?.source == nil ? track?.separateArtists ?? [] : []
         if let track, target == .album, MusicAlbumLookup.canLook(track) {
             Button { open { AnyView(MusicTrackAlbumView(track: track)) } } label: { face() }
-                .buttonStyle(.plain)
+                .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
         } else if let track, target == .artist, let first = artists.first {
             if artists.count == 1 {
                 Button { open { MusicArtistMenu.page(track, first) } } label: { face() }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .linkLift()
                     .accessibilityHint(L10n.text("Go to Artist"))
             } else {
@@ -922,7 +922,7 @@ struct MusicNowPlayingLink<Face: View>: View {
                     // In the order the song credits them, also when the menu opens above the line.
                     .menuOrder(.fixed)
                     .menuStyle(.button)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .menuIndicator(.hidden)
                     .fixedSize(horizontal: false, vertical: true)
                     .linkLift()
