@@ -3847,16 +3847,20 @@ private final class AVKitParts: @unchecked Sendable {
         for command in [commands.skipForwardCommand, commands.skipBackwardCommand, commands.changePlaybackPositionCommand] {
             command.isEnabled = seekable
         }
+        // Whichever engine plays: while mpv/AetherEngine has the file, AVPlayer's item is cleared, so its clock
+        // read 0:00 with no length on the Lock Screen and its default rate never followed the chosen speed.
+        let rate = session.mpv == nil ? player.defaultRate : session.chosenSpeed
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: self.title,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
             MPNowPlayingInfoPropertyIsLiveStream: session.isLive,
-            MPNowPlayingInfoPropertyPlaybackRate: session.paused ? 0.0 : Double(session.boost ?? player.defaultRate),
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(player.defaultRate),
+            MPNowPlayingInfoPropertyPlaybackRate: session.paused ? 0.0 : Double(session.boost ?? rate),
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
         ]
-        let elapsed = player.currentTime().seconds
+        let elapsed = session.currentSeconds
         if elapsed.isFinite { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed }
-        if seekable, let duration = player.currentItem?.duration.seconds, duration.isFinite {
+        let duration = session.duration > 0 ? session.duration : player.currentItem?.duration.seconds
+        if seekable, let duration, duration.isFinite {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
