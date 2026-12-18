@@ -532,6 +532,7 @@
 		8DBE7FB0434B13CC4C2E12EE /* AudienceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDD543123EC4CA60846E61E /* AudienceViews.swift */; };
 		8DC762240D57D529EF917F2E /* MusicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235375CC2420B76124FCEBC2 /* MusicView.swift */; };
 		8E2B0DD305CB6CFD452EEE38 /* AetherLibavfilter.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 40CC4C55735E8D4B77F4C902 /* AetherLibavfilter.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		8EA7257FEED9603C1D83DD9B /* DiscoverTitleNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */; };
 		8EB254B55B70CF8A923D1CD0 /* CloudFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */; };
 		8EB7EB5EBBC543C38958F165 /* ScriptHost in Resources */ = {isa = PBXBuildFile; fileRef = BB24E05B7991A6EC8248BB34 /* ScriptHost */; };
 		8ECE5CEDC3B3B048B9F05572 /* YingxiaWidgets-macOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C8664043685926E7CAEDD2E1 /* YingxiaWidgets-macOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -721,6 +722,7 @@
 		C4230931999A94E1CD38F103 /* MusicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB59D963ECABD8537B7F95D /* MusicSoundView.swift */; };
 		C4A3779AB55BFE31030743DF /* XunleiSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C471D2D671003876D2A4F9 /* XunleiSignInView.swift */; };
 		C505C16C48F9D001FF7BF6AE /* MusicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F678BCB59DDEA3AD1329B11 /* MusicDownloadsView.swift */; };
+		C58384DAE0211F0FFDD8154F /* DiscoverTitleNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */; };
 		C5E9C8C7F693011882FC1F22 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB1FA4BB4990588B428781E /* PlayerView.swift */; };
 		C627C9461759A04D2BDC82FE /* XunleiSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C471D2D671003876D2A4F9 /* XunleiSignInView.swift */; };
 		C6356D3F2510CD921FA3E890 /* Capstone.txt in Resources */ = {isa = PBXBuildFile; fileRef = E84A48E8E87E4B3CC3DCDA8C /* Capstone.txt */; };
@@ -758,6 +760,7 @@
 		D0DBC45A6CF92DB54117E0AC /* WebSniffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5F41819EAA3AFE7BD6E5AD /* WebSniffer.swift */; };
 		D10B5A0245BDE1A5E05A6BD7 /* CloudDriveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE19E104EAA6C4F620B8E53 /* CloudDriveView.swift */; };
 		D11988ABF65DBE78A598B68F /* MusicOwnQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29DC4755A320F784A3DBA7E /* MusicOwnQA.swift */; };
+		D12592CD6F7F8CECB8483B43 /* DiscoverTitleNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */; };
 		D1D9F47FB99274063EAFAEBB /* MusicLyricsLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7908D11708695F4F559A8F /* MusicLyricsLook.swift */; };
 		D1EB626B830B002859DEE796 /* AetherLibzvbi.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = EB394FB4E0E9A481F11EF655 /* AetherLibzvbi.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D1F876B93DE927A38563F7E6 /* MusicWordLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A6D84CAB907E18DD6DE5E0 /* MusicWordLyrics.swift */; };
@@ -1072,6 +1075,7 @@
 		181C983C0018A97F2A086298 /* DiscoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryView.swift; sourceTree = "<group>"; };
 		190385A01FCD240DDB5AD4EA /* NovelSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelSourcesView.swift; sourceTree = "<group>"; };
 		19A032EFD817F299B29874C2 /* SearchSourcesEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSourcesEditor.swift; sourceTree = "<group>"; };
+		1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverTitleNotes.swift; sourceTree = "<group>"; };
 		1E0393EFC545019767EE1DDA /* WidgetStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetStyle.swift; sourceTree = "<group>"; };
 		1E644254088B8C9E61B8363D /* DiscoverArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverArtwork.swift; sourceTree = "<group>"; };
 		1FA522F6B4A42DB4D1BBBF67 /* LANAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANAddView.swift; sourceTree = "<group>"; };
@@ -1520,6 +1524,7 @@
 				51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */,
 				356AA3CFC2271101141EF964 /* DiscoverSearchFilters.swift */,
 				76143E60685F2F76994F90D7 /* DiscoverSearchView.swift */,
+				1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */,
 				74376E0596FEAF3CE3FBE7C8 /* DiscoverTrailer.swift */,
 				EDA3D261D268813DF5C90B82 /* DiscoverTVLayout.swift */,
 				52B784080CDE6CF171AEA5E7 /* DiscoverView.swift */,
@@ -2557,6 +2562,7 @@
 				C0CF8F2481F4B90775C681F8 /* DiscoverSearchFilters.swift in Sources */,
 				E0E5700C59932DA281F7A5CE /* DiscoverSearchView.swift in Sources */,
 				57564C01CEC3BA2D6EC610C8 /* DiscoverTVLayout.swift in Sources */,
+				8EA7257FEED9603C1D83DD9B /* DiscoverTitleNotes.swift in Sources */,
 				442EB13BEB07C66AAAA4826C /* DiscoverTools.swift in Sources */,
 				B03711CE7478DB53B6591F83 /* DiscoverTrailer.swift in Sources */,
 				CA220FE90112CA22B964F339 /* DiscoverView.swift in Sources */,
@@ -2852,6 +2858,7 @@
 				963C1AD1D27CD834FFDF0273 /* DiscoverSearchFilters.swift in Sources */,
 				2813CE0358963C61D7865EF7 /* DiscoverSearchView.swift in Sources */,
 				D7E748CE00CE922BAA68C022 /* DiscoverTVLayout.swift in Sources */,
+				C58384DAE0211F0FFDD8154F /* DiscoverTitleNotes.swift in Sources */,
 				F565B9FF2D2FA63543A37073 /* DiscoverTools.swift in Sources */,
 				2F58769982B29FDB6BE2304C /* DiscoverTrailer.swift in Sources */,
 				38089AAF28B91679EFEA5F70 /* DiscoverView.swift in Sources */,
@@ -3110,6 +3117,7 @@
 				97EB7EDFE8BA6C35B6197AFF /* DiscoverSearchFilters.swift in Sources */,
 				FDB9BF271E35ADEFD6FD6568 /* DiscoverSearchView.swift in Sources */,
 				9D695241F4A54C5335B16668 /* DiscoverTVLayout.swift in Sources */,
+				D12592CD6F7F8CECB8483B43 /* DiscoverTitleNotes.swift in Sources */,
 				89EA89CACC1EBC474149A674 /* DiscoverTools.swift in Sources */,
 				C8024841462ADC780DB0058C /* DiscoverTrailer.swift in Sources */,
 				862B4D7324AB9499E249FB15 /* DiscoverView.swift in Sources */,
