@@ -122,12 +122,29 @@ struct DiscImageTests {
         let empty = UDFImageBuilder(metadata: true, files: [.init(path: "DATA/readme.txt", data: Data("hello".utf8))]).build()
         await #expect(throws: DiscImage.Failure.noVideo) { try await DiscImage.title(MemorySource(empty)) }
         var clip = try DiscFixtures.clip()
-        clip[0] |= 0xC0
+        for packet in stride(from: 0, to: clip.count, by: 192) { clip[packet] |= 0xC0 }
         let encrypted = UDFImageBuilder(metadata: true, files: [
             .init(path: "BDMV/PLAYLIST/00000.mpls", data: DiscFixtures.playlist([.init(clip: "00000", start: 0, end: 90_000)])),
             .init(path: "BDMV/STREAM/00000.m2ts", data: clip),
         ]).build()
         await #expect(throws: DiscImage.Failure.encrypted) { try await DiscImage.title(MemorySource(encrypted)) }
+        // One packet's leftover mark on a decrypted image doesn't condemn the disc (#6162).
+        var leftover = try DiscFixtures.clip()
+        leftover[0] |= 0xC0
+        let decrypted = UDFImageBuilder(metadata: true, files: [
+            .init(path: "BDMV/PLAYLIST/00000.mpls", data: DiscFixtures.playlist([.init(clip: "00000", start: 0, end: 90_000)])),
+            .init(path: "BDMV/STREAM/00000.m2ts", data: leftover),
+        ]).build()
+        #expect(try await DiscImage.title(MemorySource(decrypted)) != nil)
+        // The longest playlist still encrypted, a shorter decrypted one plays instead of failing the disc.
+        let fallback = UDFImageBuilder(metadata: true, files: [
+            .init(path: "BDMV/PLAYLIST/00000.mpls", data: DiscFixtures.playlist([.init(clip: "00000", start: 0, end: 180_000)])),
+            .init(path: "BDMV/PLAYLIST/00001.mpls", data: DiscFixtures.playlist([.init(clip: "00001", start: 0, end: 90_000)])),
+            .init(path: "BDMV/STREAM/00000.m2ts", data: clip),
+            .init(path: "BDMV/STREAM/00001.m2ts", data: try DiscFixtures.clip()),
+        ]).build()
+        let title = try #require(try await DiscImage.title(MemorySource(fallback)) as? DiscTitle)
+        #expect(title.summary.contains("00001.mpls"))
     }
 }
 

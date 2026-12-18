@@ -132,7 +132,7 @@ public enum DiscImage {
               let streams = try await volume.child(of: bdmv.icb, named: "STREAM", directory: true) else { return nil }
         var clips: [String: UDFVolume.Entry] = [:]
         for entry in try await volume.list(streams.icb) where !entry.directory { clips[entry.name.uppercased()] = entry }
-        var best: (name: String, items: [PlayItem], duration: Int64, repeats: Bool, languages: [Int: String])?
+        var candidates: [(name: String, items: [PlayItem], duration: Int64, repeats: Bool, languages: [Int: String])] = []
         for entry in try await volume.list(playlists.icb).sorted(by: { $0.name < $1.name })
         where !entry.directory && entry.name.uppercased().hasSuffix(".MPLS") {
             try Task.checkCancellation()
@@ -142,30 +142,57 @@ public enum DiscImage {
                   items.allSatisfy({ clips["\($0.clip).M2TS"] != nil && $0.end > $0.start }) else { continue }
             let duration = items.reduce(0) { $0 + $1.end - $1.start }
             let repeats = Set(items.map(\.clip)).count < items.count
-            if let best {
-                if repeats != best.repeats { if repeats { continue } }
-                else if duration < best.duration || (duration == best.duration && items.count >= best.items.count) { continue }
+            candidates.append((entry.name, items, duration, repeats, streamLanguages(data)))
+        }
+        // The longest playlist that doesn't repeat a clip first, as before; the rest stay as fallbacks
+        // when the pick turns out still encrypted (a menu or extra the heuristic chose over the film).
+        candidates.sort {
+            if $0.repeats != $1.repeats { return !$0.repeats }
+            if $0.duration != $1.duration { return $0.duration > $1.duration }
+            if $0.items.count != $1.items.count { return $0.items.count < $1.items.count }
+            return $0.name < $1.name
+        }
+        var encrypted: String?
+        for candidate in candidates.prefix(8) {
+            try Task.checkCancellation()
+            var parts: [DiscTitle.Part] = []
+            var position: Int64 = 0, clock = candidate.items[0].start
+            for item in candidate.items {
+                guard let entry = clips["\(item.clip).M2TS"] else { break }
+                let node = try await volume.node(entry.icb)
+                // 90 kHz, as in the stream: what moves this clip's clock to where the previous clip ended.
+                parts.append(DiscTitle.Part(start: position, length: node.length, extents: node.extents, shift: 2 * (clock - item.start)))
+                position += node.length
+                clock += item.end - item.start
             }
-            best = (entry.name, items, duration, repeats, streamLanguages(data))
+            guard parts.count == candidate.items.count else { continue }
+            let title = DiscTitle(base: volume.source, parts: parts, packets: true,
+                                  summary: "blu-ray playlist=\(candidate.name) clips=\(candidate.items.count) s=\(candidate.duration / 45_000)",
+                                  languages: candidate.languages)
+            if try await isEncrypted(title) {
+                encrypted = candidate.name
+                continue
+            }
+            return title
         }
-        guard let best else { return nil }
-        var parts: [DiscTitle.Part] = []
-        var position: Int64 = 0, clock = best.items[0].start
-        for item in best.items {
-            guard let entry = clips["\(item.clip).M2TS"] else { return nil }
-            let node = try await volume.node(entry.icb)
-            // 90 kHz, as in the stream: what moves this clip's clock to where the previous clip ended.
-            parts.append(DiscTitle.Part(start: position, length: node.length, extents: node.extents, shift: 2 * (clock - item.start)))
-            position += node.length
-            clock += item.end - item.start
+        if let encrypted {
+            Diagnostics.shared.record(.warning, "remux", "disc image encrypted playlist=\(encrypted) candidates=\(candidates.count)")
+            throw Failure.encrypted
         }
-        let title = DiscTitle(base: volume.source, parts: parts, packets: true,
-                              summary: "blu-ray playlist=\(best.name) clips=\(best.items.count) s=\(best.duration / 45_000)",
-                              languages: best.languages)
-        // AACS marks every protected packet in its arrival header; a decrypted image clears the marks.
-        let first = try await DiscRead.fully(title, at: 0, count: 192)
-        if first.count == 192, first[first.startIndex] & 0xC0 != 0 { throw Failure.encrypted }
-        return title
+        return nil
+    }
+
+    /// Whether a title's packets still carry AACS's marks. AACS marks every protected packet in its
+    /// arrival header and a decrypted image clears the marks, but one packet's mark alone proves
+    /// little — a decrypting tool can leave the first packet's behind — so the first packets are
+    /// sampled and only a majority marked counts as encrypted.
+    static func isEncrypted(_ title: DiscTitle) async throws -> Bool {
+        let sample = try await DiscRead.fully(title, at: 0, count: 192 * 32)
+        let packets = sample.count / 192
+        guard packets > 0 else { return false }
+        var marked = 0
+        for packet in 0..<packets where sample[sample.startIndex + packet * 192] & 0xC0 != 0 { marked += 1 }
+        return marked * 2 > packets
     }
 
     // MARK: - DVD
