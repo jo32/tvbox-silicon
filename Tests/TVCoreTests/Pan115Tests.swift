@@ -41,6 +41,14 @@ import Testing
     @Test func aFileThat115WontHandOverHasNoLink() {
         #expect(Pan115Files.download(Data(#"{"1":{"file_name":"a.mkv","file_size":"10","url":false}}"#.utf8)) == nil)
         #expect(Pan115Files.download(Data(#"{"1":{"file_size":10,"url":{"url":"https://cdn.115.test/a.mkv"}}}"#.utf8))?.size == 10)
+        // Refused and empty are told apart from a malformed answer, so only the last says retry.
+        #expect(Pan115Files.downloadOutcome(Data(#"{"1":{"file_size":"10","url":false}}"#.utf8)) == .refused)
+        #expect(Pan115Files.downloadOutcome(Data(#"{"1":{"file_size":"0","url":{"url":"https://cdn.115.test/a.mkv"}}}"#.utf8)) == .empty)
+        #expect(Pan115Files.downloadOutcome(Data("{}".utf8)) == .malformed)
+        // A mixed address keeps its encoded signature while its bare name is encoded.
+        let mixed = Pan115Files.download(Data(#"{"1":{"file_size":10,"url":{"url":"https://cdn.115.test/电影 name.mkv?sign=a%2Fb%3D"}}}"#.utf8))
+        #expect(mixed?.url.absoluteString.contains("sign=a%2Fb%3D") == true)
+        #expect(mixed?.url.absoluteString.contains("%25") == false)
     }
 
     @Test func listingRowsBecomeFoldersAndFiles() throws {

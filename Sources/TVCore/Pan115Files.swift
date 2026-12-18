@@ -74,21 +74,52 @@ actor Pan115Files {
         let request = try JSONSerialization.data(withJSONObject: ["pickcode": pickCode])
         let answer = try await call(URL(string: "https://proapi.115.com/app/chrome/downurl?t=\(Int(Date().timeIntervalSince1970))")!,
                                     form: ["data": try M115.encode(request, key: key)])
-        guard let encoded = answer["data"] as? String, let decoded = try? M115.decode(encoded, key: key), let found = Self.download(decoded) else {
+        guard let encoded = answer["data"] as? String, let decoded = try? M115.decode(encoded, key: key) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name)
+        switch Self.downloadOutcome(decoded) {
+        case .link(let found):
+            return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name)
+        case .refused:
+            // Retrying can't change this: 115 has said it won't hand the file over.
+            throw TVError.unsupported(L10n.text("%@ won't hand over this file. It may have been blocked or deleted.", self.name))
+        case .empty:
+            throw TVError.unsupported(L10n.text("This file is empty."))
+        case .malformed:
+            throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
+        }
+    }
+
+    /// What a decoded download answer says: the link, a refusal, an empty file, or neither
+    /// (an answer whose shape isn't understood, where trying again may help).
+    enum DownloadOutcome: Equatable {
+        case link(url: URL, size: Int)
+        case refused
+        case empty
+        case malformed
     }
 
     /// The link in a decoded answer, `{"<file id>": {"file_size": "…", "url": {"url": "…"}}}`. A file 115 won't
     /// hand over has `"url": false`.
-    static func download(_ data: Data) -> (url: URL, size: Int)? {
+    static func downloadOutcome(_ data: Data) -> DownloadOutcome {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let info = object.values.first as? [String: Any],
-              let address = (info["url"] as? [String: Any])?["url"] as? String,
-              let url = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)),
-              let size = number(info["file_size"]), size > 0 else { return nil }
-        return (url, Int(size))
+              let info = object.values.first as? [String: Any] else { return .malformed }
+        if info["url"] as? Bool == false { return .refused }
+        guard let address = (info["url"] as? [String: Any])?["url"] as? String else { return .malformed }
+        // Keep `%` so an already-encoded signature isn't encoded a second time when the rest of
+        // the address (a Chinese name, a space) still needs encoding.
+        let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "%"))
+        guard let url = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: allowed).flatMap(URL.init(string:)) else {
+            return .malformed
+        }
+        guard let size = number(info["file_size"]) else { return .malformed }
+        guard size > 0 else { return .empty }
+        return .link(url: url, size: Int(size))
+    }
+
+    static func download(_ data: Data) -> (url: URL, size: Int)? {
+        if case .link(let url, let size) = downloadOutcome(data) { return (url, size) }
+        return nil
     }
 
     /// The CDN wants the account's cookies, with those the link's answer set, and the User-Agent that asked.
