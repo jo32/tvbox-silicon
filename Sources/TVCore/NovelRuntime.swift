@@ -393,7 +393,8 @@ final class NovelHost: ScriptHostExtension, @unchecked Sendable {
 }
 
 /// Book sources' requests: one URLSession per source with its own cookies (in memory, as Legado's OkHttp
-/// cookie jar), trusting servers' certificates as Legado does (many novel sites have broken TLS setups).
+/// cookie jar). Certificates are checked the system's way: trusting any certificate let a man in the
+/// middle read sign-in credentials and cookies for every source, however sound its own TLS was.
 final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     static let shared = NovelHTTP()
     private let lock = NSLock()
@@ -407,9 +408,7 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = challenge.protectionSpace.serverTrust {
-            completionHandler(.useCredential, URLCredential(trust: trust))
-        } else { completionHandler(.performDefaultHandling, nil) }
+        completionHandler(.performDefaultHandling, nil)
     }
 
     private func session(_ jar: String) -> URLSession {
@@ -417,7 +416,7 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             if let session = sessions[jar] { order.removeAll { $0 == jar }; order.append(jar); return session }
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieAcceptPolicy = .always
-            configuration.tlsMinimumSupportedProtocolVersion = .TLSv10
+            configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
             configuration.httpMaximumConnectionsPerHost = 4
             let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
             sessions[jar] = session; order.append(jar)
@@ -631,7 +630,7 @@ final class NovelStore: @unchecked Sendable {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish() }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish() }
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        if let trust = challenge.protectionSpace.serverTrust { completionHandler(.useCredential, URLCredential(trust: trust)) } else { completionHandler(.performDefaultHandling, nil) }
+        completionHandler(.performDefaultHandling, nil)
     }
 }
 #endif
