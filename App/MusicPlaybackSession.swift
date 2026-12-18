@@ -330,7 +330,9 @@ typealias MusicTrack = TVCore.MusicTrack
     var busy: Bool { phase == .resolving || phase == .loading }
     /// A stream is set: a music channel's, or a TVBox episode's.
     var hasStream: Bool { selection != nil || sourceStream != nil }
-    var isPlaying: Bool { phase == .playing || phase == .loading && player.rate > 0 }
+    /// Sound is coming out: also while a manually chosen channel resolves, or after it failed, when the
+    /// previous stream keeps playing under a phase that is not `.playing`.
+    var isPlaying: Bool { phase == .playing || player.rate > 0 && (phase == .loading || phase == .resolving || failure != nil) }
     var failure: String? { if case .failed(let message) = phase { message } else { nil } }
     /// Seconds the lyrics run ahead of the audio for this song, set by the viewer: positive shows
     /// lines earlier. Covers lyrics timed a little off and slow outputs such as Bluetooth.
@@ -744,14 +746,18 @@ typealias MusicTrack = TVCore.MusicTrack
         case .paused:
             if cued { cued = false; loadCurrent(at: nil, consumingPreparation: true); return }
             activateAudioSession(); player.play(); phase = .loading
-        case .failed: retry()
-        case .idle, .resolving: break
+        case .failed: if player.rate > 0 { pause() } else { retry() }
+        case .resolving: if player.rate > 0 { pause() }
+        case .idle: break
         }
     }
 
     func pause() {
         cancelSleepFade()
-        guard phase == .playing || phase == .loading else { return }
+        guard phase == .playing || phase == .loading || player.rate > 0 && (phase == .resolving || failure != nil) else { return }
+        // Pausing while a chosen channel resolves cancels that choice: its late answer must not restart
+        // the song the listener just paused.
+        if phase == .resolving { generation = UUID(); task?.cancel() }
         interruption.viewerPaused()
         endTail(quick: true)
         player.pause(); phase = .paused
