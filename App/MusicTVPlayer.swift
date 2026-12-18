@@ -22,6 +22,12 @@ struct MusicNowPlayingButton: View {
             .glassPill()
             .accessibilityLabel(Text(L10n.text("Now Playing") + ", " + track.title))
             .padding(.bottom, 16)
+            // The whole row is the focus section, so Up from any button in the row below (Music
+            // Settings, Player Style, Import Playlist) finds this pill: a section only as wide
+            // as the pill itself was not in Up's path from Player Style, and focus landed on
+            // Import Playlist instead (#6808).
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
         }
     }
 }
