@@ -374,7 +374,7 @@ struct MobilePlayerView: View {
                 // The drive gave its transcoded copy, not the file: said once, as it starts. Not over the info panel,
                 // which has the same line.
                 DriveCopyNotice(session: session, top: inline ? 8 : topRowHeight + 12)
-                    .animation(.smooth(duration: 0.25), value: session.driveCopyNotice)
+                    .animation(.smooth(duration: 0.25), value: session.playerNotice)
             }
             // The network speed line (#2261): the top corner across from the info panel, under the top row while the
             // controls show, and up in the corner while they don't, so it stays while the picture plays.

@@ -726,20 +726,22 @@ import CoreAudio
     var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
     /// That copy, with why the drive didn't hand over the file.
     var driveCopy: CloudStreams.DriveCopy? { automatic.flatMap(CloudStreams.driveCopy) }
-    /// What the drive gave instead of the file, said once as the copy's picture first shows (`DriveCopyNotice`): a
-    /// transcode loses what the file had (Dolby Vision, HDR, its other tracks), and the player can't tell that otherwise.
-    private(set) var driveCopyNotice: String?
+    /// A line said once at the top of the picture for a few seconds (`DriveCopyNotice`): what
+    /// the drive gave instead of the file, or why a picked engine can't take this video.
+    private(set) var playerNotice: String?
     @ObservationIgnored private var driveCopyNoticed: URL?
+    private func showNotice(_ notice: String) {
+        playerNotice = notice
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if self?.playerNotice == notice { self?.playerNotice = nil }
+        }
+    }
     private func noticeDriveCopy() {
         guard let url = automatic, url != driveCopyNoticed, let copy = CloudStreams.driveCopy(url) else { return }
         driveCopyNoticed = url
-        let notice = copy.notice
-        driveCopyNotice = notice
         Diagnostics.shared.record(.info, "player", "drive copy refused=\(copy.refused) reason=\(copy.reason != nil)")
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(8))
-            if self?.driveCopyNotice == notice { self?.driveCopyNotice = nil }
-        }
+        showNotice(copy.notice)
     }
     /// The live room playing (at the quality chosen), when it opens again with a fresh address (`LiveReopen`), and
     /// when its stream last became ready.
@@ -5379,7 +5381,15 @@ extension PlaybackSession {
     func switchEngine(to engine: PlayerEngine) {
         guard engine != PlayerEngine.current else { return }
         PlayerEngine.current = engine
-        guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
+        guard let channel = playing, !isLive else { return }
+        guard changesEngine(to: engine) else {
+            // The choice is kept for the next video, but this one can't move: say so instead
+            // of leaving the viewer with a ticked menu and no change (#7119). HLS and files
+            // AVPlayer opens itself (a drive's transcoded copy, an MP4) have no second engine.
+            Diagnostics.shared.record(.info, "player", "engine pick kept for next video to=\(engine.rawValue)")
+            showNotice(L10n.text("This video stays with its current player engine. The choice applies to the next video it can play."))
+            return
+        }
         let resume = currentSeconds
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
