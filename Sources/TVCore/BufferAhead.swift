@@ -42,6 +42,11 @@ public enum BufferAhead {
                   ByteCountFormatter.string(fromByteCount: diskCap, countStyle: .binary), language: language)
     }
 
+    /// Deletes a dead process's buffer files now, for Settings › Clear Local Cache: leftovers of a quit or crash
+    /// otherwise waited for the next video to open, counted as Other on the storage card meanwhile. A buffer this
+    /// process (or another running copy) is using is kept, as the launch sweep keeps it.
+    public static func removeLeftovers() { BufferAheadDisk.shared.removeLeftovers() }
+
     /// "Automatic", "3 min".
     public static func label(_ minutes: Int, language: String? = nil) -> String {
         minutes == 0 ? L10n.text("Automatic", language: language) : L10n.text("%lld min", minutes, language: language)
