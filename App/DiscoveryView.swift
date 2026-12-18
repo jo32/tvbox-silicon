@@ -1259,23 +1259,50 @@ struct GlobalSearchView: View {
         return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(date: .omitted, time: .shortened))
     }
 
+    private func failureRow(_ name: String, health: SourceHealth.Status,
+                            detail: String, paused: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) { Text(name).font(.headline); SourceHealthDot(status: health) }
+            Text(detail).font(.caption).foregroundStyle(paused ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.secondary))
+            if !paused, health == .failing { Text(health.summary).font(.caption).foregroundStyle(Brand.rose) }
+        }
+    }
+
     private var failureDetails: some View {
         NavigationStack {
+            #if os(tvOS)
+            // The rows are plain text, so in a `List` nothing can take focus and the remote
+            // cannot scroll it (#7752). Focusable rows in a scroll view scroll as focus moves.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.failures) { result in
+                        failureRow(result.site.name, health: store.health(of: result.site), detail: result.error ?? "")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                            .focusable()
+                    }
+                    ForEach(model.paused) { site in
+                        failureRow(site.name, health: .failing, detail: pauseNote(site), paused: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                            .focusable()
+                    }
+                    Button { leaveOutUnavailableSources() } label: {
+                        Label(L10n.text("Don't Search These Sources"), systemImage: "minus.circle")
+                    }
+                    .accessibilityIdentifier("search.failures.leaveOut")
+                    .padding(.vertical, 12)
+                }
+                .padding(32)
+            }
+            #else
             List {
                 ForEach(model.failures) { result in
-                    VStack(alignment: .leading, spacing: 6) {
-                        let health = store.health(of: result.site)
-                        HStack(spacing: 6) { Text(result.site.name).font(.headline); SourceHealthDot(status: health) }
-                        Text(result.error ?? "").font(.caption).foregroundStyle(.secondary)
-                        if health == .failing { Text(health.summary).font(.caption).foregroundStyle(Brand.rose) }
-                    }
+                    failureRow(result.site.name, health: store.health(of: result.site), detail: result.error ?? "")
                 }
                 // Sources this search left out for failing; the retry below asks them too.
                 ForEach(model.paused) { site in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) { Text(site.name).font(.headline); SourceHealthDot(status: .failing) }
-                        Text(pauseNote(site)).font(.caption).foregroundStyle(Brand.rose)
-                    }
+                    failureRow(site.name, health: .failing, detail: pauseNote(site), paused: true)
                 }
                 // One tap takes the sources listed here out of Global Search, and asks the words on screen again
                 // without them, rather than leaving the viewer to untick them one by one (#6284).
@@ -1286,6 +1313,7 @@ struct GlobalSearchView: View {
                     .accessibilityIdentifier("search.failures.leaveOut")
                 }
             }
+            #endif
             .screenTitle(L10n.text("Unavailable Sources"))
             .screenBackdrop()
             #if os(tvOS)
