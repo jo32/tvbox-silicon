@@ -322,7 +322,9 @@ import TVCore
     func remove(_ entry: NovelLibrary.ShelfBook) {
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
-        Task { await NovelBooks.shared.clear(entry.book) }
+        // An imported book's folder is its only copy of the text: taking it off the shelf must not delete it,
+        // as un-shelving from the detail page already keeps it.
+        if !NovelLibrary.isLocal(entry.book) { Task { await NovelBooks.shared.clear(entry.book) } }
     }
     /// Takes several books off at once, the way the single removal does (#1845).
     func removeAll(_ entries: [NovelLibrary.ShelfBook]) {
@@ -330,7 +332,7 @@ import TVCore
         let ids = Set(entries.map(\.id))
         shelf.removeAll { ids.contains($0.id) }
         saveShelf()
-        for entry in entries { Task { await NovelBooks.shared.clear(entry.book) } }
+        for entry in entries where !NovelLibrary.isLocal(entry.book) { Task { await NovelBooks.shared.clear(entry.book) } }
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
@@ -423,7 +425,8 @@ import TVCore
         guard next != shelf else { return }
         shelf = next
         writeShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        // A removal on another device must not delete this device's imported book: its text never syncs.
+        for entry in removed where !NovelLibrary.isLocal(entry.book) { Task { await NovelBooks.shared.clear(entry.book) } }
     }
 
     /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
@@ -432,7 +435,7 @@ import TVCore
         guard next != shelf else { return }
         shelf = next
         saveShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        for entry in removed where !NovelLibrary.isLocal(entry.book) { Task { await NovelBooks.shared.clear(entry.book) } }
     }
 }
 
