@@ -1924,6 +1924,20 @@ private struct SubscriptionCard: View {
     /// Room at the card's end for the switch laid over it (#5483), in the chevron's place.
     var reservesSwitch = false
     var body: some View {
+        // The counts and the time beside each other where both fit whole; on a narrow card (a phone held upright, the
+        // switch at its end) the time goes under the counts instead, where the two were cut to "…" side by side (#7655).
+        ViewThatFits(in: .horizontal) {
+            row(statusBeside: true)
+            row(statusBeside: false)
+        }
+        .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { LibrarySurface(tint: .clear, focused: focused) }
+        .opacity(entry.enabled ? 1 : 0.7)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func row(statusBeside: Bool) -> some View {
         let ink = FocusInk(focused: focused)
         let copy = store.documents[entry.address]
         let live = copy.map { $0.sites.isEmpty && !$0.lives.isEmpty } == true
@@ -1940,6 +1954,8 @@ private struct SubscriptionCard: View {
                     Text(detail(live: live, loaded: copy != nil)).font(LibraryFont.caption).foregroundStyle(ink.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
+                // The name and file are cut to fit, so they don't decide which of the two rows fits.
+                .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
                 if let copy, !copy.sites.isEmpty || !copy.lives.isEmpty {
                     HStack(spacing: 12) {
                         if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
@@ -1947,6 +1963,10 @@ private struct SubscriptionCard: View {
                     }
                     .font(LibraryFont.caption)
                     .lineLimit(1)
+                    .fixedSize()
+                }
+                if !statusBeside {
+                    status(copy: copy, ink: ink, alignment: .leading).font(LibraryFont.caption).fixedSize()
                 }
             }
             // The same priority as the status: the two share a narrow card (a phone with large text), so neither the name
@@ -1955,9 +1975,12 @@ private struct SubscriptionCard: View {
             Spacer(minLength: 8)
             // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
             // problem never hides the time. It shares the row with the name (both priority 1) rather than taking it all.
-            status(copy: copy, ink: ink)
-                .font(LibraryFont.caption)
-                .layoutPriority(1)
+            if statusBeside {
+                status(copy: copy, ink: ink)
+                    .font(LibraryFont.caption)
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
             #if !os(tvOS)
             if reservesSwitch {
                 // The switch's own size, so the one laid over the card lines up with this room exactly.
@@ -1967,11 +1990,6 @@ private struct SubscriptionCard: View {
             }
             #endif
         }
-        .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { LibrarySurface(tint: .clear, focused: focused) }
-        .opacity(entry.enabled ? 1 : 0.7)
-        .accessibilityElement(children: .combine)
     }
 
     #if os(tvOS)
@@ -2012,7 +2030,7 @@ private struct SubscriptionCard: View {
     /// A coloured dot and a few words: what's wrong, if anything, then when the list was last fetched. The time is the
     /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
     /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
-    @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
+    @ViewBuilder private func status(copy: Subscription?, ink: FocusInk, alignment: HorizontalAlignment = .trailing) -> some View {
         let failing = sites.filter(store.isFailing).count
         let date = copy?.importedAt
         let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
@@ -2027,7 +2045,7 @@ private struct SubscriptionCard: View {
         let (color, text): (Color, String) = if let issue { issue }
             else if let date { (.green, L10n.text("Updated %@", relative(date))) }
             else { (.gray, L10n.text("Not loaded yet")) }
-        VStack(alignment: .trailing, spacing: 3) {
+        VStack(alignment: alignment, spacing: 3) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 6, height: 6)
                 Text(text).foregroundStyle(ink.secondary)
@@ -2038,7 +2056,7 @@ private struct SubscriptionCard: View {
             }
         }
         .lineLimit(1)
-        .multilineTextAlignment(.trailing)
+        .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
     }
 
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
