@@ -1,0 +1,28 @@
+stream_cb: unlink the cancel callback before close_fn
+
+s_close() calls close_fn, which frees the cookie, but the mp_cancel that calls cancel_fn with that cookie stays
+linked to the stream's parent until the stream itself is freed. A cancel triggered on another thread in between
+(the player stopping or moving on while the opener or demuxer thread closes the stream) calls cancel_fn with the
+freed cookie. Freeing p->cancel first unlinks it under the parent's lock, so a cancel already running finishes
+before close_fn and none starts after it. priv is now zeroed, so p->cancel is NULL when there is no cancel_fn.
+Upstream mpv (master, 2026-12) has the same s_close().
+
+--- a/stream/stream_cb.c
++++ b/stream/stream_cb.c
+@@ -48,12 +48,15 @@
+ static void s_close(stream_t *s)
+ {
+     struct priv *p = s->priv;
++    // Unlink the cancel callback before close_fn frees the cookie. A cancel triggered on another thread (the
++    // player stopping while the opener thread closes this stream) would otherwise call cancel_fn with it.
++    TA_FREEP(&p->cancel);
+     p->info.close_fn(p->info.cookie);
+ }
+ 
+ static int open_cb(stream_t *stream)
+ {
+-    struct priv *p = talloc_ptrtype(stream, p);
++    struct priv *p = talloc_zero_ptrtype(stream, p);
+     stream->priv = p;
+ 
+     bstr bproto = mp_split_proto(bstr0(stream->url), NULL);
