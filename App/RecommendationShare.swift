@@ -577,20 +577,20 @@ struct RecommendSheet: View {
         ZStack(alignment: .bottomLeading) {
             Color.clear.frame(height: 230)
                 .overlay {
-                    if let image = art.backdrop {
-                        Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
-                    } else if let image = art.poster {
-                        Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: 40, opaque: true).transition(.opacity)
+                    // Pulled down past the top, the art stretches to fill the gap rather than showing the page's
+                    // own colour above it.
+                    GeometryReader { proxy in
+                        let pull = max(0, proxy.frame(in: .scrollView).minY)
+                        bannerArt
+                            .frame(width: proxy.size.width, height: proxy.size.height + pull)
+                            .clipped()
+                            // The sharp art melts into the blurred art under the page rather than stopping at a band.
+                            .mask {
+                                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+                                                       .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                            }
+                            .offset(y: -pull)
                     }
-                }
-                .overlay {
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .center)
-                }
-                .clipped()
-                // The sharp art melts into the blurred art under the page rather than stopping at a black band.
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
-                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
                 }
                 .animation(.easeOut(duration: 0.4), value: art.backdrop != nil)
             HStack(alignment: .bottom, spacing: 18) {
@@ -609,6 +609,17 @@ struct RecommendSheet: View {
             .offset(y: 46)
         }
         .padding(.bottom, 46)
+    }
+
+    private var bannerArt: some View {
+        ZStack {
+            if let image = art.backdrop {
+                Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
+            } else if let image = art.poster {
+                Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: 40, opaque: true).transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .center)
+        }
     }
 
     /// Who writes, then the note in a serif hand straight on the page, over a hairline that lights up while writing.
