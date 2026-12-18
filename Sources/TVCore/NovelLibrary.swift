@@ -538,8 +538,10 @@ public actor NovelBooks {
                 if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
                 return content
             } catch {
-                // Offline: a saved copy is better than nothing, when there is one.
-                if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+                // Offline: a saved copy is better than nothing, when there is one — unless the viewer
+                // explicitly asked to refresh, when quietly handing back the old text reads as the
+                // refresh having worked and the chapter simply not having changed.
+                if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
                 throw error
             }
         }

@@ -1238,6 +1238,9 @@ struct NovelReaderView: View {
         Task {
             defer { refreshingChapter = false }
             await model.open(chapter, position: position, location: location, refresh: true)
+            if let failure = model.failure {
+                switchFailure = L10n.text("Refresh failed; showing the saved chapter. %@", failure)
+            }
         }
     }
 
