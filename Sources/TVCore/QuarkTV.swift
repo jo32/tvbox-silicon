@@ -313,6 +313,22 @@ public actor QuarkTV {
         return "code=\(answer["code"] ?? "-") errno=\(fields["errno"] ?? "-") \(fields["error_info"] ?? answer["message"] ?? "")"
     }
 
+    /// Whether a token answer that gave no tokens is the partner refusing the grant, rather
+    /// than the partner failing: an errno in the envelope, or a 400/401/403 answer that
+    /// parses and names a code or a reason. A 5xx, a body that isn't the envelope, and a
+    /// 200 envelope carrying a server-error code are failures, not refusals.
+    static func tokenRefused(_ data: Data, status: Int) -> Bool {
+        guard let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], !answer.isEmpty else { return false }
+        let fields = answer["data"] as? [String: Any] ?? [:]
+        if let errno = (fields["errno"] as? NSNumber)?.intValue, errno != 0 { return true }
+        let code = (answer["code"] as? NSNumber)?.intValue ?? 0
+        if code >= 500 || status >= 500 { return false }
+        if [400, 401, 403].contains(status) || [400, 401, 403].contains(code) {
+            return code != 0 || fields["errno"] != nil || answer["message"] != nil || fields["error_info"] != nil
+        }
+        return false
+    }
+
     /// Swaps a code or refresh token for tokens. Throws `QuarkTVRefusal` when the partner answered but gave none (the
     /// grant is no good), and other errors when it couldn't be asked.
     private func exchange(grant: (String, String), deviceID: String, keeping: String?) async throws -> QuarkTVAccount {
@@ -322,7 +338,10 @@ public actor QuarkTV {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let account = Self.account(fromTokens: data, deviceID: deviceID, keeping: keeping, now: now()) { return account }
         Diagnostics.shared.record(.warning, "files", "\(service) tv token refused status=\(status) \(Self.refusal(data))")
-        guard (200..<300).contains(status) else { throw TVError.http(status) }
+        // Only an explicit refusal ends the sign-in. The partner says so with an errno or a
+        // 4xx answer naming the grant; a 5xx, an unparseable body, or a 200 envelope whose
+        // code is a server error is the partner failing, and the sign-in is kept for a retry.
+        guard Self.tokenRefused(data, status: status) else { throw TVError.http(status) }
         throw QuarkTVRefusal()
     }
 
@@ -367,7 +386,14 @@ public actor QuarkTV {
         }
         guard let failure = Self.failure(answer, status: status) else { return answer }
         Diagnostics.shared.record(.warning, "files", "\(service) tv \(path) status=\(status) errno=\(failure.errno) \(failure.message)")
-        if Self.tokenRejected(answer) { throw CloudFilesError.signInRequired(name) }
+        if Self.tokenRejected(answer) {
+            // A freshly refreshed token turned down at once means the sign-in itself is dead
+            // (device kicked, account flagged). End it, so the viewer is asked to sign in
+            // again instead of every play silently rotating tokens and falling back.
+            store(account.refreshToken, nil)
+            Diagnostics.shared.record(.warning, "files", "\(service) tv sign-in ended: a fresh token was refused")
+            throw CloudFilesError.signInRequired(name)
+        }
         if !failure.message.isEmpty { throw TVError.unsupported(L10n.text("%@ says: %@", name, failure.message)) }
         throw TVError.http(status)
     }

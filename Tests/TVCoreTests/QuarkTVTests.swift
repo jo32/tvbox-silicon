@@ -60,6 +60,12 @@ import Testing
         let refused = Data(#"{"code":200,"message":"OK","data":{"status":-1,"errno":11004,"error_info":"授权码Code无效","access_token":"","refresh_token":"","expires_in":0}}"#.utf8)
         #expect(QuarkTV.account(fromTokens: refused, deviceID: "d", keeping: "r", now: Self.time) == nil)
         #expect(QuarkTV.refusal(refused).contains("errno=11004"))
+        // Only an explicit refusal ends the sign-in: an errno, or a 4xx naming the grant.
+        #expect(QuarkTV.tokenRefused(refused, status: 200))
+        #expect(QuarkTV.tokenRefused(Data(#"{"code":401,"message":"invalid refresh token"}"#.utf8), status: 401))
+        #expect(!QuarkTV.tokenRefused(Data(#"{"code":500,"message":"busy"}"#.utf8), status: 200))
+        #expect(!QuarkTV.tokenRefused(Data("<html>maintenance</html>".utf8), status: 200))
+        #expect(!QuarkTV.tokenRefused(Data("{}".utf8), status: 503))
 
         let link = try #require(QuarkTV.downloadLink(["status": 0, "data": ["fid": "f", "size": 42, "download_url": "https://cdn.quarktv.test/f"]]))
         #expect(link.url.host() == "cdn.quarktv.test" && link.size == 42)
