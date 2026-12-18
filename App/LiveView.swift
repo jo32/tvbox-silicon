@@ -121,7 +121,9 @@ extension LiveView {
             lineup = LiveLineup(title: source.name, channels: playlist.channels)
             guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
         }
-        guard !Task.isCancelled, store.playing == nil else { return }
+        // The playlist load can take a while: a viewer who left Live TV meanwhile (or turned the
+        // switch off) must not have the channel open over whatever page they went to.
+        guard !Task.isCancelled, playsLastChannel, store.section == .live, store.playing == nil else { return }
         store.watch(channel, in: lineup, guide: guide, source: source)
     }
 }
