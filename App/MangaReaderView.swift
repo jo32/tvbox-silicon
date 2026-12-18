@@ -11,7 +11,12 @@ import TVCore
         var released = false
         var id: Int { index }
     }
-    struct Position: Hashable { var chapter: Int; var page: Int }
+    struct Position: Hashable {
+        var chapter: Int
+        var page: Int
+        /// Which half of a split spread is showing, so reopening lands on the same half.
+        var part: MangaPiece.Part = .whole
+    }
 
     let comic: MangaComic
     let chapters: [MangaChapter]
@@ -58,7 +63,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
-        position = Position(chapter: reading.chapter, page: reading.page)
+        position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
     }
 
@@ -160,7 +165,7 @@ import TVCore
         let pages = currentPages, chapter = position.chapter
         // Nearest first, so the pages a turn either way lands on are fetched before the ones further off.
         let chosen = MangaStore.shared.prefetchAhead, ahead = chosen == 0 ? (mode.paged ? 4 : 6) : chosen
-        let offsets = mode.paged ? [1, -1, 2, -2].filter { $0 <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
+        let offsets = mode.paged ? [1, -1, 2, -2].filter { abs($0) <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
         let around: [(offset: Int, url: String)] = offsets.compactMap { offset in
             let index = position.page + offset
             return pages.indices.contains(index) ? (offset, pages[index]) : nil
@@ -241,7 +246,8 @@ import TVCore
         saved = Date()
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
-                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count))
+                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
+                                                       part: position.part == .whole ? nil : position.part.rawValue))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -895,7 +901,7 @@ struct MangaPagedReader: View {
 
     init(model: MangaReaderModel) {
         self.model = model
-        _piece = State(initialValue: MangaPiece(model.position.page))
+        _piece = State(initialValue: MangaPiece(model.position.page, model.position.part))
     }
 
     private var rtl: Bool { model.mode == .rightToLeft }
@@ -1036,8 +1042,9 @@ struct MangaPagedReader: View {
         }
         .ignoresSafeArea()
         .onChange(of: piece) { _, value in
-            // Both halves of a split page are that page: progress keeps the page, so any layout finds it again.
-            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page)) }
+            // Both halves of a split page are that page, and the half is kept with it: reopening a
+            // split spread used to land back on its first half.
+            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page, part: value.part)) }
             else { model.markChapterRead(model.position.chapter); if model.hasNext { Task { await model.open(model.position.chapter + 1) } } }
         }
     }

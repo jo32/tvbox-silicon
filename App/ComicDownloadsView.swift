@@ -434,7 +434,8 @@ struct ComicDownloadedComicView: View {
         let index = entry.chapters.firstIndex { $0.id == item.chapter } ?? item.index
         let progress = MangaStore.shared.progress(entry.comic)
         let page = progress?.chapterID == item.chapterID ? progress?.page ?? 0 : 0
-        reading = MangaReading(comic: entry.comic, chapters: entry.chapters, chapter: entry.chapters.isEmpty ? 0 : index, page: page)
+        let part = progress?.chapterID == item.chapterID ? progress?.part : nil
+        reading = MangaReading(comic: entry.comic, chapters: entry.chapters, chapter: entry.chapters.isEmpty ? 0 : index, page: page, part: part)
     }
 }
 
