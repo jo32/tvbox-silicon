@@ -525,18 +525,39 @@ private struct MusicHome: View {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20)
         }
         let liked = store.favorites.musicTracks.count
-        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
         let likedCollections = store.favorites.musicCollections.count
-        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
         let likedArtists = store.favorites.musicArtists.count
+        let playlists = store.playlists.playlists.count
+        #if os(tvOS)
+        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
+        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
         if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
         // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
         // left only a song's menu to find that out from (#7711). The page it opens offers New Playlist and
         // Import over its empty state.
-        MusicPlaylistsLink(count: store.playlists.playlists.count).padding(.bottom, 20)
+        MusicPlaylistsLink(count: playlists).padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
+        #else
+        // The library rows fold into one header, so the shelves below are not pushed off the first screen.
+        MusicLibraryGroup(counts: [
+            ("heart.fill", liked),
+            ("square.stack.fill", likedCollections),
+            ("music.mic", likedArtists),
+            ("music.note.list", playlists),
+            ("arrow.down.circle.fill", MusicDownloadLibrary.shared.items.count),
+        ]) {
+            if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 12) }
+            if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 12) }
+            if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 12) }
+            // Always, even with none yet (#7711): the way to make the first playlist.
+            MusicPlaylistsLink(count: playlists).padding(.bottom, 12)
+            if downloads { MusicDownloadsLink().padding(.bottom, 12) }
+            // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
+            MusicOwnLinks()
+        }
+        #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)
@@ -611,6 +632,52 @@ private struct MusicHome: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// The Music page's library rows (liked songs, albums, artists, playlists, cached songs, own servers) behind one
+/// header: a one-line summary of the counts while folded, the rows when opened. Folded by default; remembered.
+private struct MusicLibraryGroup<Content: View>: View {
+    let counts: [(symbol: String, count: Int)]
+    @ViewBuilder let content: Content
+    @AppStorage("music.library.expanded") private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 12) {
+                    Text(L10n.text("My Library")).font(.headline).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    if !expanded {
+                        HStack(spacing: 10) {
+                            ForEach(counts.filter { $0.count > 0 }, id: \.symbol) { item in
+                                Label("\(item.count)", systemImage: item.symbol)
+                                    .labelStyle(.titleAndIcon).monospacedDigit()
+                            }
+                        }
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .transition(.opacity)
+                    }
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? L10n.text("Expanded") : L10n.text("Collapsed"))
+            .accessibilityIdentifier("music.library.toggle")
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.bottom, 12)
+    }
+}
+#endif
 
 private struct MusicContinueCard: View {
     @Environment(Store.self) private var store

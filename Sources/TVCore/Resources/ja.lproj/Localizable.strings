@@ -4420,3 +4420,7 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "画像のプレビュー";
+
+"My Library" = "ライブラリ";
+"Expanded" = "展開済み";
+"Collapsed" = "折りたたみ済み";

@@ -4420,3 +4420,7 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "图片预览";
+
+"My Library" = "我的资料库";
+"Expanded" = "已展开";
+"Collapsed" = "已收起";
