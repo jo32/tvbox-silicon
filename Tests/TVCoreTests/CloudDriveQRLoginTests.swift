@@ -86,3 +86,26 @@ private final class EncodedTicketProtocol: URLProtocol, @unchecked Sendable {
     let restored = try JSONDecoder().decode(CloudDriveAccounts.self, from: JSONEncoder().encode(accounts))
     #expect(restored.quarkServiceTicket == "mobile-ticket")
 }
+
+@Test func quarkMobileTicketFallsBackToPCWhenH5Fails() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [H5DownProtocol.self]
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let ticket = try await CloudDriveQRLogin.quarkMobileTicket("approved", session: session)
+    #expect(ticket == "pc-ticket")
+}
+
+private final class H5DownProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let pc = request.url?.absoluteString.contains("fr=pc") == true
+        let body = pc ? #"{"success":true,"data":{"serviceTicket":"pc-ticket"}}"# : "gateway error"
+        let response = HTTPURLResponse(url: request.url!, statusCode: pc ? 200 : 502, httpVersion: "HTTP/1.1", headerFields: [:])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}

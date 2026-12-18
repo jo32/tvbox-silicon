@@ -82,6 +82,8 @@ import Testing
         #expect(await tv.signedIn)
         // A code the drive no longer knows ends.
         #expect(try await tv.signInState(token: "gone", deviceID: code.deviceID) == .expired)
+        // A gateway 502 with no errno is not the code ending.
+        #expect(try await tv.signInState(token: "flaky", deviceID: code.deviceID) == .waiting)
         #expect(QuarkTVStub.calls.contains("token code c1") && QuarkTVStub.badSignatures == 0)
     }
 
@@ -192,6 +194,7 @@ final class QuarkTVStub: URLProtocol, @unchecked Sendable {
             let check = Self.lock.withLock { Self.checks += 1; return Self.checks }
             if query["query_token"] == "qt1", check >= 2 { answer = ["status": 0, "code": "c1"] }
             else if query["query_token"] == "qt1" { status = 400; answer = ["status": -1, "errno": 11003, "error_info": "用户未确认授权"] }
+            else if query["query_token"] == "flaky" { status = 502; answer = [:] }
             else { status = 400; answer = ["status": -1, "errno": 11002, "error_info": "query_token无效"] }
         case ("open-api-drive.quark.cn", "/file"):
             Self.note("tv file \(query["access_token"] ?? "")")

@@ -118,19 +118,27 @@ public struct CloudDriveQRLogin: Sendable {
         let encoded = ticket.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(.init(charactersIn: "-._~"))) ?? ticket
         var missingCode = -1
         var missingKeys = "-"
+        var firstFailure: Error?
         for client in ["h5", "pc"] {
             guard let url = URL(string: "https://pan.quark.cn/account/mobileinfo?pr=ucpro&fr=\(client)&st=\(encoded)") else { continue }
             var info = request(url, .quark)
             if let cookie { info.setValue(cookie, forHTTPHeaderField: "Cookie") }
-            let (data, response) = try await session.data(for: info)
-            try check(response)
-            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            if object?["success"] as? Bool == true, let serviceTicket = (object?["data"] as? [String: Any])?["serviceTicket"] as? String, !serviceTicket.isEmpty {
-                return serviceTicket
+            // The pc client is the fallback for h5 failing, not only for h5 answering
+            // without a ticket: a 5xx or a network error must not skip it.
+            do {
+                let (data, response) = try await session.data(for: info)
+                try check(response)
+                let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if object?["success"] as? Bool == true, let serviceTicket = (object?["data"] as? [String: Any])?["serviceTicket"] as? String, !serviceTicket.isEmpty {
+                    return serviceTicket
+                }
+                missingCode = (object?["code"] as? NSNumber)?.intValue ?? (object?["status"] as? NSNumber)?.intValue ?? -1
+                missingKeys = object?.keys.sorted().joined(separator: ",") ?? "-"
+            } catch {
+                if firstFailure == nil { firstFailure = error }
             }
-            missingCode = (object?["code"] as? NSNumber)?.intValue ?? (object?["status"] as? NSNumber)?.intValue ?? -1
-            missingKeys = object?.keys.sorted().joined(separator: ",") ?? "-"
         }
+        if let firstFailure, missingCode == -1 { throw firstFailure }
         Diagnostics.shared.record(.warning, "cloud.signin", "quark mobile ticket missing length=\(ticket.count) code=\(missingCode) keys=\(missingKeys)")
         throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
     }

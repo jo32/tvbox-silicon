@@ -203,6 +203,9 @@ public actor QuarkTV {
         let (answer, status) = try await send(request)
         if let failure = Self.failure(answer, status: status) {
             if failure.errno == Self.notApproved { return .waiting }
+            // A 5xx with no errno of its own is the gateway failing, not the code ending:
+            // keep polling a code that may still be approved (the web poll already does).
+            if status >= 500, answer["errno"] == nil { return .waiting }
             Diagnostics.shared.record(.warning, "cloud.signin", "\(service) tv code ended errno=\(failure.errno) \(failure.message)")
             return .expired
         }
