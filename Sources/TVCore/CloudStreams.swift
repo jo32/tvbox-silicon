@@ -793,6 +793,10 @@ actor CloudByteStream {
         }
         let first = index * Self.chunkSize, last = min(source.length, first + Self.chunkSize) - 1
         var attempt = 0, cut = 0, refusals = 0
+        // Every request this chunk makes, never reset by progress: a server that drips a few
+        // bytes per connection would otherwise be asked again without limit, each drip
+        // clearing the retry budgets below.
+        var requests = 0
         // Dropped connections and a server's passing errors (502, 504...) are tried again, a little later each time.
         var transient = Backoff(base: Self.retryBase, ceiling: 4, attempts: 4)
         try await holdOff()
@@ -803,6 +807,14 @@ actor CloudByteStream {
         while true {
             try Task.checkCancellation()
             attempt += 1
+            requests += 1
+            // 64 requests for one 2 MiB chunk is an average of 32 KB each, far below any
+            // drive that sends part of the range at a time; past it the chunk is given up
+            // rather than dripped at forever.
+            guard requests <= 64 else {
+                Diagnostics.shared.record(.warning, "cloud.stream", "chunk=\(index) given up after \(requests - 1) requests, \(received()) bytes kept")
+                throw TVError.http(0)
+            }
             let current = source, from = first + received()
             let stop = pieces.first.map { $0.range.lowerBound - 1 } ?? last
             var request = URLRequest(url: current.url)
