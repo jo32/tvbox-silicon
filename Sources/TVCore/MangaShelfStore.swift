@@ -107,6 +107,12 @@ public struct MangaShelfState: Equatable, Sendable {
         queue([updateRows.changes(updates)], database)
     }
 
+    /// Saves every part of the shelf; only the rows that changed are written.
+    public func save(_ shelf: MangaShelfState) {
+        save(favorites: shelf.favorites); save(history: shelf.history); save(bookmarks: shelf.bookmarks)
+        save(read: shelf.read); save(updates: shelf.updates)
+    }
+
     /// Waits for the queued writes (tests and measurements).
     public func flush() { _ = try? database?.read { _ in } }
 

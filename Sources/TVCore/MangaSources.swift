@@ -58,6 +58,9 @@ public struct MangaRepository: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// Installed Venera comic sources and the repositories they come from, kept in Application Support.
+///
+/// Each profile has its own (#7700, #7714): `shared` is the open profile's, and `open(root:)` moves it to another
+/// profile's folder when the profile changes (`MangaProfileStorage`). The main profile's stay where they always were.
 public final class MangaSources: @unchecked Sendable {
     public static let shared = MangaSources()
     /// Venera's own repository, which the Add Repository page offers (never added on its own).
@@ -69,16 +72,61 @@ public final class MangaSources: @unchecked Sendable {
     let lock = NSLock()
     var list: [MangaInstalledSource]
     var repositoryList: [MangaRepository]
-    let root: URL
+    /// Apart from `lock`: `save()` reads it while holding that one.
+    private let rootLock = NSLock()
+    private var openRoot: URL
+    /// The open profile's comic folder (`MangaProfileStorage.root`).
+    public var root: URL { rootLock.withLock { openRoot } }
     var folder: URL { root.appendingPathComponent("Sources", isDirectory: true) }
     private var listFile: URL { root.appendingPathComponent("sources.json") }
     private var repositoriesFile: URL { root.appendingPathComponent("repositories.json") }
 
-    /// `root` is the comic section's folder; tests pass their own.
-    init(root: URL = MangaLibrary.root) {
-        self.root = root
-        list = (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: root.appendingPathComponent("sources.json")))) ?? []
-        repositoryList = (try? JSONDecoder().decode([MangaRepository].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
+    /// `root` is a profile's comic folder (`MangaProfileStorage.root`); tests pass their own.
+    public init(root: URL = MangaLibrary.root) {
+        openRoot = root
+        list = Self.savedSources(in: root)
+        repositoryList = Self.savedRepositories(in: root)
+    }
+
+    /// The sources a comic folder lists, as `save()` wrote them.
+    static func savedSources(in root: URL) -> [MangaInstalledSource] {
+        (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: root.appendingPathComponent("sources.json")))) ?? []
+    }
+
+    static func savedRepositories(in root: URL) -> [MangaRepository] {
+        (try? JSONDecoder().decode([MangaRepository].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
+    }
+
+    /// Shows another profile's sources and source lists from now on (#7700): what this one installed stays in its own
+    /// folder, so a source added in one profile is never listed in another.
+    public func open(root: URL) {
+        guard root.standardizedFileURL != self.root.standardizedFileURL else { return }
+        let sources = Self.savedSources(in: root), repositories = Self.savedRepositories(in: root)
+        lock.withLock {
+            rootLock.withLock { openRoot = root }
+            list = sources
+            repositoryList = repositories
+        }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
+    }
+
+    /// Every profile's comic folder (`MangaProfileStorage.root`). A source's own data (its settings and sign-in,
+    /// `MangaSourceData`) is kept by its key for the whole device, so removing the source from one profile leaves that
+    /// data while another profile still has the source (#7700). Set by the app; tests and the probe have one profile.
+    @MainActor public static var profileRoots: @MainActor () -> [URL] = { [] }
+
+    /// Whether a profile other than this list's has the source installed.
+    @MainActor func installedElsewhere(_ key: String) -> Bool {
+        let mine = root.standardizedFileURL
+        return Self.profileRoots().contains { other in
+            other.standardizedFileURL != mine && Self.savedSources(in: other).contains { $0.key == key }
+        }
+    }
+
+    /// Drops a removed source's own data unless another profile still has the source.
+    @MainActor func forgetData(_ key: String) {
+        guard !installedElsewhere(key) else { return }
+        MangaSourceData.shared.remove(key)
     }
 
     public var installed: [MangaInstalledSource] { lock.withLock { list } }
@@ -204,7 +252,7 @@ public final class MangaSources: @unchecked Sendable {
             save()
         }
         try? FileManager.default.removeItem(at: file(key))
-        MangaSourceData.shared.remove(key)
+        await forgetData(key)
         await MangaRuntime.shared.reset(key)
     }
 
