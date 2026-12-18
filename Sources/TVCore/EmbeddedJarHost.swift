@@ -5,6 +5,8 @@ import CryptoKit
 #if !os(macOS)
 @_silgen_name("TVAppleRuntimeRequest")
 private func nativePluginRequest(_ resources: UnsafePointer<CChar>, _ request: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
+@_silgen_name("TVAppleRuntimeTrimIfStarted")
+private func nativePluginTrimIfStarted(_ resources: UnsafePointer<CChar>)
 #endif
 
 /// One JVM per app, shared by every plugin source: sources from one archive share a runtime
@@ -48,6 +50,17 @@ public actor EmbeddedJarHost {
         }
     }
     #endif
+    /// Closes the idle plugin runtimes and sources and gives their memory back, as a memory warning does, when the
+    /// runtime is running; it doesn't start one. Anything serving a request or a playback proxy stays. For an app
+    /// leaving the screen: a suspended app hears no memory warnings, and iOS reclaims the largest suspended apps first.
+    /// Blocks until done. The Mac's runtime is a process of its own.
+    public nonisolated static func releaseIdle() {
+        #if !os(macOS)
+        guard available, let resources = Bundle.main.resourcePath else { return }
+        resources.withCString { nativePluginTrimIfStarted($0) }
+        #endif
+    }
+
     /// Abandons a running request: if it is still waiting to open its plugin, it stops waiting.
     static func cancelCommand(_ id: String) -> String { "{\"command\":\"cancel\",\"request\":\"\(id)\"}" }
 
