@@ -1055,6 +1055,12 @@ extension Store {
     func health(of site: Site) -> SourceHealth.Status {
         subscription.map { SourceHealth.shared.status(site, origin: $0.origin) } ?? .unknown
     }
+
+    /// Whether `health(of:)` is `.failing`, for counts drawn on the Sources page: it reads only the cooldowns, so the
+    /// page isn't drawn again for every answer a source gives during a search or a check (#7428).
+    func isFailing(_ site: Site) -> Bool {
+        subscription.map { SourceHealth.shared.failing(site, origin: $0.origin) } ?? false
+    }
 }
 
 extension SourceHealth.Status {
