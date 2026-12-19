@@ -1445,6 +1445,12 @@ private struct MangaReaderChrome: View {
             .layoutPriority(-1)
             Spacer(minLength: 0)
             #if !os(tvOS)
+            if Incognito.shared.isOn {
+                IncognitoMenu(iconOnly: true)
+                    .frame(width: 36, height: 36)
+                    .glassSurface(MangaReaderChrome.glass, in: Circle())
+                    .foregroundStyle(.white)
+            }
             MangaReaderSpeedControl()
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             Menu {
