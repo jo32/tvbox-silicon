@@ -4420,3 +4420,7 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "Card Preview";
+
+"My Library" = "My Library";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";

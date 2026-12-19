@@ -4420,3 +4420,7 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "이미지 미리보기";
+
+"My Library" = "내 라이브러리";
+"Expanded" = "펼침";
+"Collapsed" = "접힘";

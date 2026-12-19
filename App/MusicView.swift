@@ -525,18 +525,42 @@ private struct MusicHome: View {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20)
         }
         let liked = store.favorites.musicTracks.count
-        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
         let likedCollections = store.favorites.musicCollections.count
-        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
         let likedArtists = store.favorites.musicArtists.count
+        let playlists = store.playlists.playlists.count
+        #if os(tvOS)
+        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
+        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
         if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
         // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
         // left only a song's menu to find that out from (#7711). The page it opens offers New Playlist and
         // Import over its empty state.
-        MusicPlaylistsLink(count: store.playlists.playlists.count).padding(.bottom, 20)
+        MusicPlaylistsLink(count: playlists).padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
+        #else
+        // The library rows fold into one header, so the shelves below are not pushed off the first screen.
+        MusicLibraryGroup(summary: [
+            .init(symbol: "heart.fill", count: liked, isVisible: liked > 0),
+            .init(symbol: "square.stack.fill", count: likedCollections, isVisible: likedCollections > 0),
+            .init(symbol: "music.mic", count: likedArtists, isVisible: likedArtists > 0),
+            .init(symbol: "music.note.list", count: playlists, isVisible: playlists > 0),
+            .init(symbol: "arrow.down.circle.fill", count: MusicDownloadLibrary.shared.items.count, isVisible: downloads),
+            .init(symbol: "server.rack", count: own.servers.count, isVisible: !own.servers.isEmpty),
+            // Visible whenever the local row is, even before indexing finds a song.
+            .init(symbol: "folder.fill", count: own.localSongs, isVisible: own.showsLocal),
+        ], startsOpen: playlists == 0) {
+            if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 12) }
+            if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 12) }
+            if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 12) }
+            // Always, even with none yet (#7711): the way to make the first playlist.
+            MusicPlaylistsLink(count: playlists).padding(.bottom, 12)
+            if downloads { MusicDownloadsLink().padding(.bottom, 12) }
+            // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
+            MusicOwnLinks()
+        }
+        #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)
@@ -611,6 +635,88 @@ private struct MusicHome: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// The listener's choice for the My Library group; `.unset` until they fold or open it themselves, so the
+/// first-run default (`startsOpen`) still applies. Stored as a string.
+private enum MusicLibraryFold: String {
+    case unset, expanded, collapsed
+}
+
+/// The Music page's library rows (liked songs, albums, artists, playlists, cached songs, own servers) behind one
+/// header: a one-line summary of the counts while folded, the rows when opened. Folded by default once the
+/// listener has a playlist; their own fold or open is remembered.
+private struct MusicLibraryGroup<Content: View>: View {
+    /// One folded-summary entry: whether its row exists, and how much it holds. Kept apart so a row
+    /// that exists with nothing in it yet (a local folder before indexing) still shows.
+    struct SummaryItem: Identifiable {
+        let symbol: String
+        let count: Int
+        let isVisible: Bool
+        var id: String { symbol }
+    }
+    let summary: [SummaryItem]
+    /// Open until the listener has a playlist, so the way to make the first one is not folded away (#7711);
+    /// once they fold or open it themselves, that choice is remembered instead.
+    let startsOpen: Bool
+    @ViewBuilder let content: Content
+    // One preference for the device, not per profile. `@StoredSetting` rather than `@AppStorage`: on iOS 17
+    // `@AppStorage` does not redraw a dotted key's content closure (see StoredSetting).
+    @StoredSetting("music.library.expanded") private var storedFold = MusicLibraryFold.unset
+    private var expanded: Bool {
+        switch storedFold {
+        case .expanded: true
+        case .collapsed: false
+        case .unset: startsOpen
+        }
+    }
+
+    private var summaryRow: some View {
+        HStack(spacing: 10) {
+            ForEach(summary.filter(\.isVisible)) { item in
+                Label("\(item.count)", systemImage: item.symbol)
+                    .labelStyle(.titleAndIcon).monospacedDigit().lineLimit(1)
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { storedFold = expanded ? .collapsed : .expanded }
+            } label: {
+                HStack(spacing: 12) {
+                    Text(L10n.text("My Library")).font(.headline).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    if !expanded {
+                        // All seven kinds at once can outgrow a narrow phone: shrink the summary
+                        // before it truncates, and let it wrap to a second line if still too wide.
+                        ViewThatFits(in: .horizontal) {
+                            summaryRow
+                            summaryRow.minimumScaleFactor(0.75)
+                        }
+                        .transition(.opacity)
+                    }
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? L10n.text("Expanded") : L10n.text("Collapsed"))
+            .accessibilityIdentifier("music.library.toggle")
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.top, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.bottom, 12)
+    }
+}
+#endif
 
 private struct MusicContinueCard: View {
     @Environment(Store.self) private var store
