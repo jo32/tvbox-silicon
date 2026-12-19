@@ -266,10 +266,12 @@ struct NovelExploreBrowse: View {
             .padding(.horizontal, 12)
             #if os(tvOS)
             .frame(width: searchFocused || !query.isEmpty ? 420 : 160, height: 64)
+            // GlassKit's glassOrFill isn't built for tvOS; the field keeps the flat fill there.
+            .background(Color.primary.opacity(0.06), in: Capsule())
             #else
             .frame(width: searchFocused || !query.isEmpty ? 240 : 76, height: SourceStrip.controlSize)
-            #endif
             .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+            #endif
             .animation(.easeInOut(duration: 0.2), value: searchFocused)
             .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
         }
