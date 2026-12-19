@@ -436,7 +436,7 @@ public actor NovelBooks {
         -> AsyncStream<(source: NovelSource, result: Result<[NovelBook], Error>)> {
         let width = max(1, concurrency)
         let began = Date()
-        AsyncStream { continuation in
+        return AsyncStream { continuation in
             let task = Task {
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
                     var queue = sources[...]
