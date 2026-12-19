@@ -381,6 +381,9 @@ struct MusicLyricsView: View {
                     lines(lyrics, current: music.currentLyric)
                 } else if music.lyricsLoading || music.busy {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if music.lyricsInstrumental {
+                    // A song with no words says so, rather than that its lyrics weren't found (#7417).
+                    EmptyResults(symbol: "music.note", title: L10n.text("Instrumental Music"), message: L10n.text("This song has no vocals, so there are no lyrics."), fills: true)
                 } else {
                     EmptyResults(symbol: "quote.bubble", title: L10n.text("No Lyrics"), message: L10n.text("Neither catalog has lyrics for this song."), fills: true)
                 }
@@ -944,7 +947,7 @@ struct MusicLevelGlyph: View {
     private static func catalogPlatform(_ platform: MusicPlatform) -> Bool {
         switch platform {
         case .qq, .netease, .migu, .kuwo: true
-        case .ext, .spider, .server, .local: false
+        case .ext, .spider, .server, .local, .cloud: false
         }
     }
 

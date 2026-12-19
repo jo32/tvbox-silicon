@@ -58,9 +58,13 @@ typealias MusicTrack = TVCore.MusicTrack
     /// showing that made the slider jump back and forth.
     private(set) var seekingTo: Double?
     private(set) var lyrics: MusicLyrics? {
-        didSet { lyricsHaveChinese = lyrics?.hasChinese ?? false; refreshLyricBoundaries() }
+        // A new song's lyrics, or none yet, aren't the last song's Instrumental: `showLoadedLyrics` says so again.
+        didSet { lyricsHaveChinese = lyrics?.hasChinese ?? false; lyricsInstrumental = false; refreshLyricBoundaries() }
     }
     private(set) var lyricsLoading = false
+    /// No lyrics were found and the song has no words (#7417): a catalog marks it instrumental, or the track says so
+    /// (`MusicTrack.isInstrumental`). The lyrics area says Instrumental rather than No Lyrics.
+    private(set) var lyricsInstrumental = false
     /// The lyrics on show have Chinese in them, so the Chinese Script choice applies (#3987).
     private(set) var lyricsHaveChinese = false
     /// The script Chinese lyrics show in, chosen by the viewer (#3987); Automatic (`.original`) follows the app's
@@ -98,15 +102,19 @@ typealias MusicTrack = TVCore.MusicTrack
     }
     /// What the Mac's Now Playing shows beside the cover.
     var nowPlayingPanel: MusicNowPlayingPanel = .lyrics
-    /// Off, the whole queue again, or the one song again; remembered across launches.
-    private(set) var repeatMode = MusicRepeatMode(rawValue: UserDefaults.standard.string(forKey: "musicRepeat") ?? "") ?? .off
+    /// Whether the song playing repeats and whether the list starts over after its last song (#7890): the play order
+    /// button's Repeat One and the repeat button. Remembered across launches.
+    private(set) var playModes = MusicPlayModes.load()
+    /// Off, the whole queue again, or the one song again, as the two buttons set it.
+    var repeatMode: MusicRepeatMode { playModes.repeatMode }
     /// The songs after this one play in random order; turning it off puts the queue back as it came.
     private(set) var shuffled = false
     private var unshuffled: [MusicTrack]?
     /// Shuffle as a mode, like Repeat (#5180): remembered across launches, and a new list of songs starts shuffled.
     /// Set by turning shuffle on or off while songs play. What a source sends (an audiobook's chapters, a podcast's
     /// episodes) always starts in its own order, and turning shuffle on there doesn't shuffle the next album.
-    private var shuffleMode = UserDefaults.standard.bool(forKey: "musicShuffle") {
+    /// Repeat One is the play order instead of Shuffle (#7890): a list saved with both starts in order.
+    private var shuffleMode = UserDefaults.standard.bool(forKey: "musicShuffle") && !MusicPlayModes.load().repeatsOne {
         didSet { UserDefaults.standard.set(shuffleMode, forKey: "musicShuffle") }
     }
     /// The player's own volume, under the system's; remembered across launches.
@@ -131,8 +139,20 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
     /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
     var offersRepeat: Bool { !isAudiobook }
-    /// The repeat that applies to what plays now.
+    /// The repeat that applies to what plays now: what happens when a song ends.
     var activeRepeat: MusicRepeatMode { offersRepeat ? repeatMode : .off }
+    /// Where Next and Previous go past the ends of the list: round to the other end when the list repeats, with Repeat
+    /// One on too (#7890).
+    var queueRepeat: MusicRepeatMode { offersRepeat ? playModes.queueRepeat : .off }
+    /// The repeat button: the list starts over after its last song (#7890).
+    var activeListRepeat: Bool { offersRepeat && playModes.listRepeats }
+    /// The play order button (#7890): in order, shuffled, or the same song again.
+    var playOrder: MusicPlayOrder {
+        if offersRepeat && playModes.repeatsOne { return .repeatOne }
+        return shuffled ? .shuffle : .inOrder
+    }
+    /// Whether a tap on the play order button changes anything: something to shuffle, or a song that can repeat.
+    var changesPlayOrder: Bool { (queue?.tracks.count ?? 0) > 1 || offersRepeat }
     /// The speed the track playing goes at: the chosen speed for a listening chapter, 1x for a song.
     var playbackRate: Double { offersSpeed ? audiobookSpeed : 1 }
 
@@ -584,24 +604,50 @@ typealias MusicTrack = TVCore.MusicTrack
     func next() { advance(resettingFailures: true) }
 
     private func advance(resettingFailures: Bool) {
-        guard var queue, let next = queue.nextIndex(repeat: activeRepeat), queue.jump(to: next) != nil else { return }
+        guard var queue, let next = queue.nextIndex(repeat: queueRepeat), queue.jump(to: next) != nil else { return }
         self.queue = queue
         if resettingFailures { consecutiveFailures = 0 }
         loadCurrent(at: nil, consumingPreparation: true)
     }
 
-    var canAdvance: Bool { queue?.nextIndex(repeat: activeRepeat) != nil }
+    var canAdvance: Bool { queue?.nextIndex(repeat: queueRepeat) != nil }
 
-    func cycleRepeat() { setRepeat(repeatMode.next) }
+    /// The play order button (#7890): In Order, Shuffle, Repeat One, and back to In Order.
+    func cyclePlayOrder() {
+        setPlayOrder(playOrder.next(canShuffle: (queue?.tracks.count ?? 0) > 1, canRepeatOne: offersRepeat))
+    }
 
+    /// Repeat One plays the list in its order: Shuffle and Repeat One are one button's two settings, not both at once.
+    func setPlayOrder(_ order: MusicPlayOrder) {
+        var modes = playModes
+        modes.repeatsOne = order == .repeatOne
+        if modes != playModes { applyPlayModes(modes) }
+        if shuffled != (order == .shuffle) { toggleShuffle() }
+    }
+
+    /// The repeat button (#7890): whether the list starts over after its last song.
+    func toggleListRepeat() {
+        var modes = playModes
+        modes.listRepeats.toggle()
+        applyPlayModes(modes)
+    }
+
+    /// For the Lock Screen and the car, which ask for Off, All or One.
     func setRepeat(_ mode: MusicRepeatMode) {
-        repeatMode = mode
-        UserDefaults.standard.set(mode.rawValue, forKey: "musicRepeat")
+        var modes = playModes
+        modes.set(mode)
+        applyPlayModes(modes)
+        if mode == .one, shuffled { toggleShuffle() }
+    }
+
+    private func applyPlayModes(_ modes: MusicPlayModes) {
+        playModes = modes
+        modes.save()
         dropPrepared(); dropIncoming()
     }
 
     /// For the Lock Screen and the car, which say which they want rather than toggling.
-    func setShuffle(_ on: Bool) { if on != shuffled { toggleShuffle() } }
+    func setShuffle(_ on: Bool) { setPlayOrder(on ? .shuffle : playOrder == .repeatOne ? .repeatOne : .inOrder) }
 
     /// Shuffles the songs after this one, or puts them back in their order.
     func toggleShuffle() {
@@ -674,8 +720,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
     /// the chapter before (`MusicQueue.restartsOnPrevious`).
     func previous() {
-        if queue?.restartsOnPrevious(at: currentSeconds, repeat: activeRepeat) != false { seek(to: 0); return }
-        guard var queue, let back = queue.previousIndex(repeat: activeRepeat), queue.jump(to: back) != nil else { return }
+        if queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat) != false { seek(to: 0); return }
+        guard var queue, let back = queue.previousIndex(repeat: queueRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
         loadCurrent(at: nil)
@@ -802,6 +848,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.
     func stop() {
+        playingCloudStream(nil, fading: false)
         saveResumePoint(force: true)
         generation = UUID()
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
@@ -862,7 +909,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// The song `next()` plays after this one.
     private var upcoming: MusicTrack? {
-        guard let queue, let next = queue.nextIndex(repeat: activeRepeat) else { return nil }
+        guard let queue, let next = queue.nextIndex(repeat: queueRepeat) else { return nil }
         return queue.tracks[next]
     }
 
@@ -1090,6 +1137,7 @@ typealias MusicTrack = TVCore.MusicTrack
             clockMayPassEnd = made.mayPassEnd
         }
         landingStream = clockMayPassEnd ? (local ?? url, local == nil ? headers : [:]) : nil
+        playingCloudStream(url, fading: handoff != nil)
         // Sound (equalizer, effects, levelling, crossfade) puts a tap on the item when it changes anything, before the
         // song plays, so its first sample is processed; with all of it off the song plays untouched, with no tap. A
         // crossfade's song has its tap already. A FLAC stream without exact timing gets one with Sound off too, neutral,
@@ -1185,6 +1233,18 @@ typealias MusicTrack = TVCore.MusicTrack
         }
     }
 
+    /// The Cloud Files stream playing (#7896), whose chunks the app holds: let go once another song plays or the music
+    /// stops, a few seconds later when the old song fades out under the new one.
+    @ObservationIgnored private var cloudStream: URL?
+    private func playingCloudStream(_ url: URL?, fading: Bool) {
+        let next = url?.scheme == CloudStreams.scheme ? url : nil
+        guard next != cloudStream else { return }
+        if let old = cloudStream {
+            if fading { Task { try? await Task.sleep(for: .seconds(15)); CloudStreams.stop(old) } } else { CloudStreams.stop(old) }
+        }
+        cloudStream = next
+    }
+
     /// The item for a stream, and whether its clock can run past the song's end (`clockMayPassEnd`).
     private static func makeItem(url: URL, headers: [String: String], precise: Bool) -> (item: AVPlayerItem, mayPassEnd: Bool) {
         var options: [String: Any] = [:]
@@ -1194,6 +1254,8 @@ typealias MusicTrack = TVCore.MusicTrack
         // before it, in each of those logs, while MP3 streams and downloaded FLACs went on as before. Without it a
         // stream's clock can run past the song's length after a seek, and `tick` ends the song then (#2346).
         let exact = precise && url.isFileURL
+        // A song of Cloud Files streams from its drive through the app's own loader, as its videos do (#7896).
+        if let cloud = CloudStreams.asset(for: url) { return (AVPlayerItem(asset: cloud), precise) }
         if exact { options[AVURLAssetPreferPreciseDurationAndTimingKey] = true }
         let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
         return (AVPlayerItem(asset: asset), precise && !exact)
@@ -1318,20 +1380,22 @@ typealias MusicTrack = TVCore.MusicTrack
             // Show saved/catalog lyrics as soon as they arrive. A slow TTML server never holds them up.
             // Untimed lyrics from the listener's own server are only a fallback: held back while the
             // saved/own/catalog load runs, shown only if it finds nothing, and never cancelling it.
-            await withTaskGroup(of: (online: Bool, lyrics: MusicLyrics?).self) { group in
-                group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform)) }
+            await withTaskGroup(of: (online: Bool, lyrics: MusicLyrics?, instrumental: Bool).self) { group in
+                group.addTask { (true, await loader.onlineLyrics(for: track, playing: platform), false) }
                 group.addTask {
-                    if let saved { return (false, saved) }
+                    if let saved { return (false, saved, false) }
                     // A server's lyrics, or those beside or inside a local file; else the catalogs', found by name.
-                    if track.isOwn, let own = await MusicOwnPlayback.lyrics(for: track) { return (false, own) }
-                    return (false, await loader.catalogLyrics(for: track, playing: platform))
+                    if track.isOwn, let own = await MusicOwnPlayback.lyrics(for: track) { return (false, own, false) }
+                    let answer = await loader.catalogAnswer(for: track, playing: platform)
+                    return (false, answer.lyrics, answer.isInstrumental)
                 }
-                var showedLyrics = false, untimed: MusicLyrics?
+                var showedLyrics = false, untimed: MusicLyrics?, instrumental = track.isInstrumental
                 for await result in group {
                     guard !Task.isCancelled, self.lyricsChoiceRevision == revision, self.lyricsFor == songID else {
                         group.cancelAll()
                         return
                     }
+                    instrumental = instrumental || result.instrumental
                     guard let found = result.lyrics else { continue }
                     if result.online, !found.synced { untimed = untimed ?? found; continue }
                     guard await self.showLoadedLyrics(found, songID: songID, revision: revision) else {
@@ -1345,7 +1409,7 @@ typealias MusicTrack = TVCore.MusicTrack
                     guard await self.showLoadedLyrics(untimed, songID: songID, revision: revision) else { return }
                     showedLyrics = true
                 }
-                if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision),
+                if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision, instrumental: instrumental),
                    track.ids[.spider] != nil, track.duration == nil {
                     self.lyricsAwaitingDuration = revision
                     self.retryLyricsWithDuration()
@@ -1363,7 +1427,7 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Both the lookup and script conversion can finish after a song, choice or source changes.
-    private func showLoadedLyrics(_ found: MusicLyrics?, songID: String, revision: Int) async -> Bool {
+    private func showLoadedLyrics(_ found: MusicLyrics?, songID: String, revision: Int, instrumental: Bool = false) async -> Bool {
         guard !Task.isCancelled, lyricsChoiceRevision == revision, lyricsFor == songID else { return false }
         lyricsScriptTask?.cancel()
         let shown = await inAppScript(found, songID: songID)
@@ -1371,6 +1435,7 @@ typealias MusicTrack = TVCore.MusicTrack
               track?.id == songID || selection?.track.id == songID else { return false }
         lyricsScriptTask?.cancel()
         applyLyrics(shown, songID: songID)
+        lyricsInstrumental = shown == nil && instrumental
         return true
     }
 
@@ -1491,7 +1556,7 @@ typealias MusicTrack = TVCore.MusicTrack
             phase = .paused; seek(to: 0); saveResumePoint(force: true)
             return
         }
-        if let next = queue.nextIndex(repeat: activeRepeat) { _ = queue.jump(to: next) }
+        if let next = queue.nextIndex(repeat: queueRepeat) { _ = queue.jump(to: next) }
         dropIncoming()
         generation = UUID()
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
@@ -1543,7 +1608,7 @@ typealias MusicTrack = TVCore.MusicTrack
         consecutiveFailures += 1
         // With no channel at all, the next song fails the same way: stop and say so. LX Music sources that had nothing
         // for this song may have the next one (#1206).
-        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: activeRepeat == .all), let title = track?.title {
+        if let queue, queue.skipsAfterFailure(error, consecutive: consecutiveFailures, channelsAsked: channelsAsked, wraps: queueRepeat == .all), let title = track?.title {
             let reason = error == .noChannels ? L10n.text("No LX Music source could play it.") : message ?? error.localizedDescription
             notice = L10n.text("Skipped “%@”: %@", title, reason)
             Diagnostics.shared.record(.warning, "music", "skipped after: \(error.detail)")

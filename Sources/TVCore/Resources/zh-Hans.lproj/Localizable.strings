@@ -4447,6 +4447,10 @@
 "Its favorites stay in Favorites." = "其中的条目仍留在收藏里。";
 "Add %@ to “%@”?" = "将 %1$@ 加入“%2$@”？";
 "Remove %@ from “%@”?" = "将 %1$@ 移出“%2$@”？";
+"In Order" = "顺序播放";
+"Instrumental Music" = "纯音乐";
+"This song has no vocals, so there are no lyrics." = "这首歌是纯音乐，没有歌词。";
+"No songs to add here." = "这里没有可添加的歌曲。";
 
 /* Music on Yingxia: charts and shared playlists (#7893, #7590). */
 "Popular Songs on Yingxia" = "映匣热播单曲";
