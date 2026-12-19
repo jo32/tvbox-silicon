@@ -392,6 +392,11 @@ public actor NovelBooks {
         }.map(\.hit)
     }
 
+    /// One source searched alone, a page at a time: the explore page's own search field.
+    public func search(_ sourceKey: String, keyword: String, page: Int) async throws -> [NovelBook] {
+        try await NovelRuntime.shared.search(Self.source(sourceKey), keyword: keyword, page: page)
+    }
+
     // MARK: Explore
 
     public func exploreKinds(_ sourceKey: String) async throws -> [NovelExploreKind] {
