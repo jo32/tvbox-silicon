@@ -60,7 +60,10 @@ private let pack = """
     }
     try Data(pack.utf8).write(to: file)
     let packs = BadgePacks()
+    // Nothing is saved yet, and reading the saved copy does not fetch the pack (#8073).
+    #expect(await packs.saved(file) == nil)
     #expect(await packs.pack(file)?.count == 5)
+    #expect(await packs.saved(file)?.count == 5)
     #expect(await packs.badges(file, for: "Show.4K.mkv")?.map(\.id) == ["r4"])
     // The file changes ("UHD" turned off, "4K" now needs "2160p"): until a refresh, matches use the saved copy.
     let changed = pack.replacingOccurrences(of: "\"UHD\", \"groupId\": \"gr\", \"isEnabled\": \"True\"",

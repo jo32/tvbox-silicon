@@ -4,6 +4,8 @@
 "Add Sources to %@" = "%@にソースを追加";
 "No sources available" = "追加できるソースはありません";
 "Sources in another group will be moved. Hidden sources stay hidden." = "別のグループのソースは移動されます。非表示のソースは非表示のままです。";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "これらのソースはこのグループに入っていますが、今は表示できません。購読がオフになっているか、ソースが非表示になっている可能性があります。グループには残り、購読をオンに戻すとここに表示されます。";
+"Sources already in this group aren't listed here." = "すでにこのグループに入っているソースはここに表示されません。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ は検索が有効になっていません。管理者は AList の設定で検索インデックスを作成できます。";
 "My %@" = "マイ%@";
 "This folder has no videos Apple devices can play." = "このフォルダには Apple デバイスで再生できるビデオがありません。";
@@ -1187,6 +1189,9 @@
 "Learn More" = "詳しく見る";
 "Messages" = "メッセージ";
 "No Messages" = "メッセージはありません";
+"Clear Read Messages" = "既読メッセージを消去";
+"Clear read messages?" = "既読メッセージを消去しますか？";
+"Read messages are removed from this page. Unread messages stay." = "既読メッセージはこのページから削除され、未読メッセージは残ります。";
 "News and notices from Yingxia appear here." = "映匣からのお知らせがここに表示されます。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ から応答がありません。映匣が開いていて、両方のデバイスが同じネットワークにあることを確認してください。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "「設定」App で映匣の「ローカルネットワーク」をオンにしてから、もう一度お試しください。";
@@ -3697,7 +3702,7 @@
 "Each pattern keeps its own values." = "値はパターンごとに保存されます。";
 "Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
-"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、Python（.py）や JavaScript（.js）のスパイダー、またはローカル小説（TXT、EPUB、PDF）。複数まとめて選べます。";
 "Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
 
@@ -4390,6 +4395,9 @@
 "Sort by Quality" = "画質順に並べる";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";
+"Translate Page" = "このページを翻訳";
+"No text found on this page." = "このページに文字が見つかりませんでした。";
+"Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
@@ -4511,3 +4519,42 @@
 "Collapsed" = "折りたたみ済み";
 "Liked" = "お気に入り";
 "Albums & Playlists" = "アルバムとプレイリスト";
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "ストレージの整理";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "削除する項目を選択してください。チェックした項目だけが削除され、それ以外はこのデバイスに残ります。";
+"Temporary Files" = "一時ファイル";
+"Offline Content" = "オフラインコンテンツ";
+"Artwork" = "画像";
+"Episode Danmaku" = "各話のコメント";
+"Episode Lists" = "エピソード一覧";
+"Recent Work Mappings" = "最近の作品アドレス";
+"Comic Page Cache" = "マンガのページキャッシュ";
+"URL Cache" = "URL キャッシュ";
+"Playback Rescue Copies" = "再生救援コピー";
+"Posters and covers downloaded for lists and details. They load again when needed." = "一覧と詳細のためにダウンロードした画像。必要なときに再度読み込まれます。";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "各話のために保存したコメント。その話を開くと再度取得されます。";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "数時間だけ保持するエピソード一覧。作品を開くと再度リクエストされます。";
+"The last 20 successful work address mappings. A work is resolved again when played." = "直近 20 件の作品アドレスの対応。再生時に再度解決されます。";
+"Songs kept so they start at once and play offline. They download again when played." = "すぐに再生したりオフラインで聴いたりするために保持する曲。再生時に再度ダウンロードされます。";
+"Pages the comic reader cached. They are fetched again as you read." = "マンガリーダーがキャッシュしたページ。読むときに再取得されます。";
+"Responses the system URL cache stored. They are requested again as needed." = "システムの URL キャッシュに保存された応答。必要に応じて再リクエストされます。";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "プラグインのパッケージと待機中のスクリプトのコピー。ソースが必要としたときに再ダウンロードされます。実行中のプラグインとログイン情報は残ります。";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "停止したプレイヤーが残した先読みファイル。再生中の動画のファイルは残ります。";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "停止した再生の一時コピーのうち、誰も読んでいないもの。使用中のコピーは残ります。";
+"Chapters saved to read offline. They need to be cached again after removal." = "オフラインで読むために保存した章。削除後は再度キャッシュが必要です。";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "読んでいる間に保存した章の本文。その章を開くと再取得されます。";
+"Estimated to Free" = "解放できる容量";
+"Clean Selected" = "選択項目を削除";
+"Clean %lld Items?" = "選択した %lld 項目を削除しますか？";
+"%@ can be freed. Unchecked items are kept." = "%@ を解放できます。チェックしていない項目は残ります。";
+"Cleanup Complete" = "削除が完了しました";
+"Freed %@ from %lld items. %@ is kept." = "%@ を解放しました（%lld 項目）。%@ は残っています。";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "何も削除できませんでした。選択項目は既に空か、ファイルが使用中です。";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "ミュージックビデオ";
+"Latest Music Videos" = "最新のミュージックビデオ";
+"Watch the MV of a liked or recently played song" = "お気に入りや最近再生した曲の MV を見る";
+"Tap a song to play its music video." = "曲をタップしてミュージックビデオを再生します。";
+"No Music Videos Yet" = "ミュージックビデオはまだありません";
+"Like a song or play one, and it will show here, ready to watch its MV." = "曲をお気に入りにするか再生すると、ここに表示され、MV を見られます。";

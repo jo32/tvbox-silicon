@@ -441,7 +441,7 @@ struct SourcesLibraryView: View {
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
                 case .collection(let group):
-                    RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
+                    RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group, filedCount: group.folderID.flatMap { store.sourceFolders.folder(id: $0) }?.keys.count) }
                         .tileButton()
                         .contextMenu {
                             if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
@@ -1423,7 +1423,9 @@ enum LibraryMetrics {
     // A window narrower than the iPad's column would squeeze three cards to truncated counts; two fit instead.
     static let cardMin: CGFloat = 380, tileMin: CGFloat = 190, rowMin: CGFloat = 300
     #else
-    static let cardMin: CGFloat = 300, tileMin: CGFloat = 160, rowMin: CGFloat = 300
+    // A subscription card's counts and switch don't shrink below about 360 pt: at 300 a foldable's unfolded width
+    // (~700 pt) fit two columns narrower than the cards, so they overlapped and the switch was cut off (#8005).
+    static let cardMin: CGFloat = 360, tileMin: CGFloat = 160, rowMin: CGFloat = 300
     #endif
     static let heroNumber: CGFloat = 54, heroIcon: CGFloat = 46
     #endif
@@ -2462,6 +2464,9 @@ enum SubscriptionText {
 private struct CollectionCard: View {
     @Environment(\.isFocused) private var isFocused
     let group: SourceGroup
+    /// A group of the viewer's own counts every source filed in it, even one whose subscription is turned off
+    /// and so shows nowhere yet (#8077): the card said 0 for a group the viewer had just filled.
+    var filedCount: Int? = nil
     var body: some View {
         let ink = FocusInk(focused: focused)
         VStack(alignment: .leading, spacing: LibraryMetrics.padding * 0.85) {
@@ -2474,7 +2479,7 @@ private struct CollectionCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                Text(L10n.text("%lld sources", group.sites.count)).font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(ink.primary)
+                Text(L10n.text("%lld sources", filedCount ?? group.sites.count)).font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(ink.primary)
                 Spacer(minLength: 0)
                 #if !os(tvOS)
                 Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -3192,7 +3197,7 @@ struct AddSourceSheet: View {
                     AddSheetRow(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"), opensPage: false)
                 }
                 .disabled(adding || store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
+                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once."))
                 .accessibilityIdentifier("sources.add.file")
                 AddSheetDivider()
                 // A phone on the same network pastes the address into a page this device serves (#3719).

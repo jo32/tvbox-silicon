@@ -9,10 +9,10 @@ enum MusicLibraryFold: String {
 }
 
 /// One place on the Music page that holds the listener's own music: liked songs, albums and artists, playlists,
-/// podcasts, cached songs, their servers and local folder.
+/// podcasts, music videos, cached songs, their servers and local folder.
 struct MusicLibraryItem: Identifiable {
     enum Kind: Hashable {
-        case liked, collections, artists, playlists, podcasts, cached, server(String), local
+        case liked, collections, artists, playlists, podcasts, videos, cached, server(String), local
 
         /// The Kubai still each one leads with, by its SF Symbol (`KubaiSymbols`), on the chips and tiles alike.
         var symbol: String {
@@ -22,6 +22,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: "music.mic"
             case .playlists: "music.note.list"
             case .podcasts: "dot.radiowaves.left.and.right"
+            case .videos: "play.rectangle.fill"
             case .cached: "arrow.down.circle.fill"
             case .server: "server.rack"
             case .local: "folder.fill"
@@ -36,6 +37,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: .teal
             case .playlists: .cyan
             case .podcasts: .red
+            case .videos: .pink
             case .cached: .green
             case .server, .local: .blue
             }
@@ -49,6 +51,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: "music.likedArtists"
             case .playlists: "music.playlists"
             case .podcasts: "music.podcasts"
+            case .videos: "music.videos"
             case .cached: "music.cached"
             case .server(let id): "music.server.\(id)"
             case .local: "music.local"
@@ -62,6 +65,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: MusicLikedArtistsView()
             case .playlists: MusicPlaylistsView()
             case .podcasts: PodcastsView()
+            case .videos: MusicVideosView()
             case .cached: MusicDownloadsView()
             case .server(let id): MusicServerView(serverID: id)
             case .local: MusicLocalView()
@@ -108,6 +112,8 @@ struct MusicLibraryItem: Identifiable {
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
                            detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
+        // Always as well (#7952): the MVs of the songs the listener knows. Nothing to count, so a tile only, no chip.
+        items.append(.init(kind: .videos, title: MusicVideosView.title, short: MusicVideosView.title, count: nil))
         if !downloads.items.isEmpty {
             let running = downloads.pending.filter { $0.status != .failed }.count
             items.append(.init(kind: .cached, title: MusicDownloadsView.title, short: L10n.text("Cached"), count: downloads.completed.count,

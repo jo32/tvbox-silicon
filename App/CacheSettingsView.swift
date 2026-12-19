@@ -16,6 +16,12 @@ struct CacheSettingsView: View {
     #endif
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
+            SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
+                SettingsLinkRow(symbol: "internaldrive", tint: Brand.cyan, title: L10n.text("Storage Cleanup")) {
+                    StorageCleanupView()
+                }
+                .accessibilityIdentifier("cache.storageCleanup")
+            }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
                 SettingsRow(symbol: "photo", tint: .orange, title: L10n.text("Artwork: %lld", summary.artwork))
@@ -190,5 +196,335 @@ private extension View {
                 .accessibilityIdentifier("cache.confirmClearPlugins")
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
+    }
+}
+
+// MARK: Storage Cleanup
+
+/// One thing Storage Cleanup can free. Every case owns its own measure and its own clear action, so running a
+/// clean never has to touch a category the viewer left unchecked.
+private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
+    case artwork, danmaku, catalogs, lookups, songs, comicPages, urlCache, plugins, bufferAhead, rescueCopies, comics, books
+
+    var id: String { rawValue }
+
+    /// The rows this page can offer on this platform. Cached comics and book chapters are stored elsewhere on
+    /// Apple TV, as the Local Cache page's own comic and book sections are.
+    static var available: [StorageCleanupItem] {
+        #if os(tvOS)
+        allCases.filter { $0 != .comics && $0 != .books }
+        #else
+        allCases
+        #endif
+    }
+
+    var category: StorageCleanupCategory {
+        switch self {
+        case .artwork, .danmaku, .catalogs, .lookups, .songs, .comicPages, .urlCache, .plugins: .cache
+        case .bufferAhead, .rescueCopies: .temporary
+        case .comics, .books: .offline
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .artwork: L10n.text("Artwork")
+        case .danmaku: L10n.text("Episode Danmaku")
+        case .catalogs: L10n.text("Episode Lists")
+        case .lookups: L10n.text("Recent Work Mappings")
+        case .songs: L10n.text("Song Cache")
+        case .comicPages: L10n.text("Comic Page Cache")
+        case .urlCache: L10n.text("URL Cache")
+        case .plugins: L10n.text("Plugin Cache")
+        case .bufferAhead: L10n.text("Buffer Ahead")
+        case .rescueCopies: L10n.text("Playback Rescue Copies")
+        case .comics: L10n.text("Cached Comics")
+        case .books: L10n.text("Cached Books")
+        }
+    }
+
+    /// What clearing this one item does, shown under its name before anything is removed.
+    var note: String {
+        switch self {
+        case .artwork: L10n.text("Posters and covers downloaded for lists and details. They load again when needed.")
+        case .danmaku: L10n.text("Comments saved for episodes. They are fetched again when the episode is opened.")
+        case .catalogs: L10n.text("Episode lists kept for a few hours. They are requested again when a work is opened.")
+        case .lookups: L10n.text("The last 20 successful work address mappings. A work is resolved again when played.")
+        case .songs: L10n.text("Songs kept so they start at once and play offline. They download again when played.")
+        case .comicPages: L10n.text("Pages the comic reader cached. They are fetched again as you read.")
+        case .urlCache: L10n.text("Responses the system URL cache stored. They are requested again as needed.")
+        case .plugins: L10n.text("Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.")
+        case .bufferAhead: L10n.text("Video read-ahead files left by a player that stopped. A playing video's own files are kept.")
+        case .rescueCopies: L10n.text("Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.")
+        case .comics: L10n.text("Chapters saved to read offline. They need to be cached again after removal.")
+        case .books: L10n.text("Chapter text saved as you read. It is fetched again when the chapter is opened.")
+        }
+    }
+
+    /// The four media cache kinds are files named by a hash in one folder, so their sizes come from the index
+    /// rather than from the folder walk.
+    var mediaKind: MediaCache.Kind? {
+        switch self {
+        case .artwork: .artwork
+        case .danmaku: .danmaku
+        case .catalogs: .catalog
+        case .lookups: .lookup
+        default: nil
+        }
+    }
+
+    init?(mediaKind: MediaCache.Kind) {
+        switch mediaKind {
+        case .artwork: self = .artwork
+        case .danmaku: self = .danmaku
+        case .catalog: self = .catalogs
+        case .lookup: self = .lookups
+        }
+    }
+}
+
+/// The three groups the rows are shown in, from disposable to content the viewer saved on purpose.
+private enum StorageCleanupCategory: String, CaseIterable, Identifiable, Sendable {
+    case cache, temporary, offline
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .cache: L10n.text("Cached Content")
+        case .temporary: L10n.text("Temporary Files")
+        case .offline: L10n.text("Offline Content")
+        }
+    }
+    var items: [StorageCleanupItem] { StorageCleanupItem.available.filter { $0.category == self } }
+}
+
+private struct StorageCleanupResult: Identifiable {
+    let id = UUID()
+    let freed: Int64
+    let cleared: Int
+    let kept: Int64
+    var message: String {
+        freed > 0
+            ? L10n.text("Freed %@ from %lld items. %@ is kept.", StorageCleanupView.format(freed), Int64(cleared), StorageCleanupView.format(kept))
+            : L10n.text("Nothing could be cleaned. The selected items were already empty, or their files are in use.")
+    }
+}
+
+/// Storage Cleanup: the app's disposable storage by category and by item, each with its size, what clearing it
+/// does, and what choosing it would free. Only the checked items are cleared; everything else is left on disk,
+/// and the follow-up alert reports the space actually freed.
+struct StorageCleanupView: View {
+    @State private var sizes: [StorageCleanupItem: Int64] = [:]
+    @State private var selection: Set<StorageCleanupItem> = []
+    @State private var confirming = false
+    @State private var cleaning = false
+    @State private var result: StorageCleanupResult?
+
+    /// The estimate for the checked rows alone.
+    private var selectedBytes: Int64 { selection.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) } }
+    /// What the unchecked rows still hold, so the result can say what was kept.
+    private var keptBytes: Int64 { sizes.filter { !selection.contains($0.key) }.values.reduce(Int64(0), +) }
+
+    private var showingResult: Binding<Bool> {
+        Binding(get: { result != nil }, set: { if !$0 { result = nil } })
+    }
+
+    var body: some View {
+        SettingsPage(title: L10n.text("Storage Cleanup"), symbol: "internaldrive", glassCards: true) {
+            Section {
+                HStack {
+                    Label(L10n.text("Estimated to Free"), systemImage: "internaldrive")
+                    Spacer(minLength: 8)
+                    Text(Self.format(selectedBytes)).font(.body.weight(.semibold)).monospacedDigit()
+                }
+                HStack {
+                    Label(L10n.text("%lld items", selection.count), systemImage: "checkmark.circle")
+                    Spacer(minLength: 8)
+                    Text(Self.format(keptBytes)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+            } footer: {
+                Text(L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device."))
+            }
+            ForEach(StorageCleanupCategory.allCases) { category in
+                if !category.items.isEmpty {
+                    Section {
+                        ForEach(category.items) { item in
+                            StorageCleanupItemRow(item: item, bytes: sizes[item] ?? 0, selected: selection.contains(item)) {
+                                toggle(item)
+                            }
+                        }
+                    } header: {
+                        Text(category.title)
+                    }
+                }
+            }
+            Section {
+                SettingsActionRow(symbol: selection.count == StorageCleanupItem.available.count ? "circle" : "checkmark.circle",
+                                  title: L10n.text(selection.count == StorageCleanupItem.available.count ? "Deselect All" : "Select All")) {
+                    if selection.count == StorageCleanupItem.available.count {
+                        selection = []
+                    } else {
+                        selection = Set(StorageCleanupItem.available)
+                    }
+                }
+                .accessibilityIdentifier("cleanup.selectAll")
+                SettingsActionRow(symbol: "trash", title: L10n.text(cleaning ? "Clearing…" : "Clean Selected"), destructive: true) {
+                    confirming = true
+                }
+                .disabled(cleaning || selection.isEmpty)
+                .accessibilityIdentifier("cleanup.clean")
+            }
+        }
+        .task { await reload() }
+        .alert(L10n.text("Clean %lld Items?", selection.count), isPresented: $confirming) {
+            Button(L10n.text("Clean Selected"), role: .destructive) { Task { await clean() } }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("%@ can be freed. Unchecked items are kept.", Self.format(selectedBytes)))
+        }
+        .alert(L10n.text("Cleanup Complete"), isPresented: showingResult) {
+            Button(L10n.text("OK"), role: .cancel) { result = nil }
+        } message: {
+            Text(result?.message ?? L10n.text("Nothing could be cleaned. The selected items were already empty, or their files are in use."))
+        }
+    }
+
+    private func toggle(_ item: StorageCleanupItem) {
+        if selection.contains(item) { selection.remove(item) } else { selection.insert(item) }
+    }
+
+    @MainActor private func reload() async {
+        sizes = await Self.measure()
+    }
+
+    /// Runs only the checked items' own clear actions, then measures again: the freed number is the difference,
+    /// not an estimate, and the unchecked rows' sizes are read back to show what was kept.
+    @MainActor private func clean() async {
+        guard !selection.isEmpty else { return }
+        cleaning = true
+        defer { cleaning = false }
+        let chosen = selection
+        let before = chosen.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }
+        for item in StorageCleanupItem.available where chosen.contains(item) {
+            await Self.clear(item)
+        }
+        let after = await Self.measure()
+        let left = chosen.reduce(Int64(0)) { $0 + (after[$1] ?? 0) }
+        let kept = after.filter { !chosen.contains($0.key) }.values.reduce(Int64(0), +)
+        sizes = after
+        selection.subtract(chosen)
+        result = StorageCleanupResult(freed: max(0, before - left), cleared: chosen.count, kept: kept)
+    }
+
+    /// One walk of the container for the folders that can be told apart by path, then the APIs that report
+    /// their own sizes. Everything is read, nothing is removed.
+    @MainActor private static func measure() async -> [StorageCleanupItem: Int64] {
+        var result: [StorageCleanupItem: Int64] = [:]
+        let onDisk = await Task.detached(priority: .utility) { Self.diskBytes() }.value
+        for (item, bytes) in onDisk { result[item, default: 0] += bytes }
+        for (kind, bytes) in MediaCache.shared.bytesByKind() {
+            if let item = StorageCleanupItem(mediaKind: kind) { result[item, default: 0] += bytes }
+        }
+        result[.songs, default: 0] += MusicSongCache.shared.size
+        result[.plugins, default: 0] += await PluginCache.bytes()
+        #if !os(tvOS)
+        result[.comics, default: 0] += ComicDownloadLibrary.shared.size
+        result[.books, default: 0] += NovelBooks.savedText().bytes
+        #endif
+        return result
+    }
+
+    /// Sizes of the items whose files sit in their own folder, using the same path rules as the storage card
+    /// (`LocalCacheFiles`) so the numbers on this page and on that card agree.
+    nonisolated private static func diskBytes() -> [StorageCleanupItem: Int64] {
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
+        let bundleID = Bundle.main.bundleIdentifier ?? ""
+        var result: [StorageCleanupItem: Int64] = [:]
+        guard let walker = FileManager.default.enumerator(at: home, includingPropertiesForKeys: keys, options: [],
+                                                          errorHandler: { _, _ in true }) else { return result }
+        while let url = walker.nextObject() as? URL {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            guard let item = item(of: url.path, bundleID: bundleID) else { continue }
+            result[item, default: 0] += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+        }
+        return result
+    }
+
+    nonisolated private static func item(of path: String, bundleID: String) -> StorageCleanupItem? {
+        if path.contains("/Library/Caches/BufferAhead/") { return .bufferAhead }
+        if path.contains("/tmp/"), LocalCacheFiles.clears(path) { return .rescueCopies }
+        if path.contains("/com.tvbox.yingxia/MangaImages/") { return .comicPages }
+        if !bundleID.isEmpty, let range = path.range(of: "/Library/Caches/" + bundleID + "/") {
+            let inside = path[range.upperBound...]
+            if inside.hasPrefix("Cache.db") || inside.hasPrefix("fsCachedData/") { return .urlCache }
+        }
+        return nil
+    }
+
+    /// The one action belonging to one item. Nothing here clears a second category: the media cache is removed
+    /// by kind, and every other call is the same one the Local Cache page uses for that section.
+    @MainActor private static func clear(_ item: StorageCleanupItem) async {
+        switch item {
+        case .artwork, .danmaku, .catalogs, .lookups:
+            guard let kind = item.mediaKind else { return }
+            await Task.detached { MediaCache.shared.remove(kind: kind) }.value
+        case .songs:
+            MusicSongCache.shared.clear()
+        case .comicPages:
+            await Task.detached { MangaImages.clearCache() }.value
+        case .urlCache:
+            await Task.detached { URLCache.shared.removeAllCachedResponses() }.value
+        case .plugins:
+            _ = await PluginCache.clear()
+        case .bufferAhead:
+            await Task.detached { BufferAhead.removeLeftovers() }.value
+        case .rescueCopies:
+            await Task.detached { PlaybackRescue.removeLeftoverCopies() }.value
+        case .comics:
+            #if !os(tvOS)
+            ComicDownloadLibrary.shared.removeAll()
+            #endif
+        case .books:
+            #if !os(tvOS)
+            await Task.detached { NovelBooks.clearSavedText() }.value
+            #endif
+        }
+    }
+
+    fileprivate static func format(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+private struct StorageCleanupItemRow: View {
+    let item: StorageCleanupItem
+    let bytes: Int64
+    let selected: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: toggle) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.title)
+            .accessibilityValue(selected ? L10n.text("Selected") : "")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                Text(item.note).font(.footnote).foregroundStyle(.secondary)
+                Text(L10n.text("Estimated to Free") + " " + StorageCleanupView.format(bytes))
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 4)
+            Text(StorageCleanupView.format(bytes))
+                .font(.subheadline.weight(.medium)).monospacedDigit()
+                .foregroundStyle(bytes > 0 ? Color.primary : Color.secondary)
+        }
+        .padding(.vertical, 4)
     }
 }

@@ -4,6 +4,8 @@
 "Add Sources to %@" = "添加来源到%@";
 "No sources available" = "没有可添加的来源";
 "Sources in another group will be moved. Hidden sources stay hidden." = "其他分组中的来源会被移动；隐藏的来源仍会保持隐藏。";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "这些来源已经在这个分组里，只是现在都不能显示——订阅可能已关闭，或来源已被隐藏。它们会保留在分组里，订阅重新开启后就会在这里显示。";
+"Sources already in this group aren't listed here." = "已经在这个分组里的来源不会列在这里。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ 未开启搜索。管理员可在 AList 设置中建立搜索索引。";
 "My %@" = "我的%@";
 "This folder has no videos Apple devices can play." = "此文件夹中没有 Apple 设备可以播放的视频。";
@@ -1190,6 +1192,9 @@
 "Learn More" = "了解更多";
 "Messages" = "消息";
 "No Messages" = "没有消息";
+"Clear Read Messages" = "清除已读消息";
+"Clear read messages?" = "清除已读消息？";
+"Read messages are removed from this page. Unread messages stay." = "已读消息会从此页移除，未读消息保留。";
 "News and notices from Yingxia appear here." = "映匣的公告和通知会显示在这里。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ 没有回应。请确认它已打开映匣，并且两台设备在同一网络中。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "请在“设置”App 中为映匣打开“本地网络”，然后再试一次。";
@@ -3504,6 +3509,12 @@
 "Press and hold a shelf to move it." = "按住栏目可以移动它。";
 "Drag a shelf to move it." = "拖动栏目可调整顺序。";
 "Play Music Video" = "播放 MV";
+"Music Videos" = "MV";
+"Latest Music Videos" = "最新 MV";
+"Watch the MV of a liked or recently played song" = "看喜欢或最近播放歌曲的 MV";
+"Tap a song to play its music video." = "点一首歌播放它的 MV。";
+"No Music Videos Yet" = "还没有 MV";
+"Like a song or play one, and it will show here, ready to watch its MV." = "喜欢一首歌或播放一首歌后，它会出现在这里，可以看 MV。";
 "No music video was found for this song." = "没有找到这首歌的 MV。";
 "Play Similar Songs" = "播放相似歌曲";
 "Similar Songs" = "相似歌曲";
@@ -3697,7 +3708,7 @@
 "Each pattern keeps its own values." = "每种图案各自保存这些数值。";
 "Load Pictures and Info Through Yingxia" = "通过映匣服务器加载图片和资料";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "通过映匣在 Cloudflare 上的服务器获取 TMDB 和豆瓣的图片，以及豆瓣和 IMDb 的资料，在屏蔽这些网站的网络下也能加载。服务器连不上时会直接加载。视频始终直接播放。";
-"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表，或 Python（.py）、JavaScript（.js）爬虫，可以一次选多个。";
+"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "TVBox JSON 订阅、M3U / TXT 直播列表、Python（.py）、JavaScript（.js）爬虫，或本地小说（TXT、EPUB、PDF），可以一次选多个。";
 "Scrub Preview Thumbnails" = "进度预览缩略图";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "在视频上滑动或拖动进度条时，在进度条上方显示对应画面。";
 
@@ -4390,6 +4401,9 @@
 "Sort by Quality" = "按画质排序";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "选择侧边栏显示哪些栏目。按住栏目可以移动它。设置始终保留。";
 "Translate" = "翻译";
+"Translate Page" = "翻译本页";
+"No text found on this page." = "本页没有识别到文字。";
+"Not enough text on this page to translate." = "本页文字太少，无法翻译。";
 "Show Original" = "显示原文";
 "Add Details" = "补充说明";
 "What would you like to add?" = "还想补充什么？";
@@ -4511,3 +4525,34 @@
 "Collapsed" = "已收起";
 "Liked" = "喜欢";
 "Albums & Playlists" = "专辑和歌单";
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "储存空间清理";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "选择要清理的项目。仅清理已勾选的内容，未勾选的内容会保留在设备上。";
+"Temporary Files" = "临时文件";
+"Offline Content" = "离线内容";
+"Artwork" = "封面与海报";
+"Episode Danmaku" = "单集弹幕";
+"Episode Lists" = "剧集目录";
+"Recent Work Mappings" = "最近地址映射";
+"Comic Page Cache" = "漫画页面缓存";
+"URL Cache" = "网络请求缓存";
+"Playback Rescue Copies" = "播放救援副本";
+"Posters and covers downloaded for lists and details. They load again when needed." = "为列表和详情页下载的封面图，需要时会重新加载。";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "为剧集保存的弹幕，打开该集时会重新获取。";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "短期保留的剧集列表，打开作品时会重新请求。";
+"The last 20 successful work address mappings. A work is resolved again when played." = "最近 20 条成功的作品地址映射，播放时会重新解析。";
+"Songs kept so they start at once and play offline. They download again when played." = "为快速播放和离线播放保留的歌曲，播放时会重新下载。";
+"Pages the comic reader cached. They are fetched again as you read." = "漫画阅读器缓存的页面，翻页时会重新获取。";
+"Responses the system URL cache stored. They are requested again as needed." = "系统网络缓存保存的响应，需要时会重新请求。";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "插件包与空闲的脚本副本，来源再次需要时会重新下载；正在运行的插件和登录信息会保留。";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "已停止播放器留下的预缓冲文件，正在播放的文件会保留。";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "播放卡顿时生成、且已无人读取的临时副本；仍在使用的副本会保留。";
+"Chapters saved to read offline. They need to be cached again after removal." = "为离线阅读保存的章节，清理后需要重新缓存。";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "阅读时保存的章节文字，打开该章节时会重新获取。";
+"Estimated to Free" = "预计可释放";
+"Clean Selected" = "清理所选项";
+"Clean %lld Items?" = "清理选中的 %lld 项？";
+"%@ can be freed. Unchecked items are kept." = "预计可释放 %@。未勾选的内容会保留。";
+"Cleanup Complete" = "清理完成";
+"Freed %@ from %lld items. %@ is kept." = "已释放 %@（共 %lld 项），保留 %@。";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "未能清理任何内容：所选项已为空，或其文件正在使用中。";

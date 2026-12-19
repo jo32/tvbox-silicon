@@ -848,6 +848,9 @@ import CoreAudio
             if mpv.paused { reactivateAudioSession() }
             mpv.toggle()
             paused = mpv.paused
+            #if os(macOS)
+            displayAwake.hold(!paused)
+            #endif
             return
         }
         if player.timeControlStatus == .paused {
@@ -2380,6 +2383,8 @@ import CoreAudio
     private var observation: NSKeyValueObservation?
     private var tracksObservation: NSKeyValueObservation?
     @ObservationIgnored private var observedAudioTracks: [CMPersistentTrackID] = []
+    /// The legible options the late subtitle restore last ran for, per generation (#7713).
+    @ObservationIgnored private var lateSubtitleRestore: (generation: UUID, options: [String])?
     private var failureObserver: NSObjectProtocol?
     private var preparation: Task<Void, Never>?
     /// The local HLS proxy the stream plays through, including ad filtering and recovery.
@@ -3282,6 +3287,23 @@ import CoreAudio
         if force || !audioChoices.isEmpty, UngroupedAudio.playOne(item, keeping: audioChoice, avoiding: ungroupedUnplayable) {
             Diagnostics.shared.record(.info, "player", "ungrouped audio tracks; playing one")
         }
+        // Subtitle tracks can arrive after the audio ones (#7713): restore the remembered pick whenever the
+        // legible options change, not only when the audio ids do — the gate below returns first otherwise.
+        if !force, item.status == .readyToPlay {
+            Task { [weak self] in
+                guard let self, self.item === item else { return }
+                await self.mediaTracks.load(item)
+                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
+                let options = self.mediaTracks.legible?.options.map(\.displayName) ?? []
+                guard self.lateSubtitleRestore?.generation != activeGeneration
+                        || self.lateSubtitleRestore?.options != options else { return }
+                self.lateSubtitleRestore = (activeGeneration, options)
+                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
+                    self.externalSubtitles.nativeChosen()
+                }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
+            }
+        }
         let ids = UngroupedAudio.trackIDs(item)
         guard force || ids != observedAudioTracks else { return }
         observedAudioTracks = ids
@@ -3299,17 +3321,6 @@ import CoreAudio
                 Diagnostics.shared.record(.info, "player", "audio track that decodes chosen")
             }
             self.audioChoice = choices.isEmpty ? nil : UngroupedAudio.playing(item)
-        }
-        if !force, item.status == .readyToPlay {
-            Task { [weak self] in
-                guard let self, self.item === item else { return }
-                await self.mediaTracks.load(item)
-                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
-                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
-                    self.externalSubtitles.nativeChosen()
-                }
-                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
-            }
         }
     }
 
@@ -5314,6 +5325,11 @@ extension PlaybackSession {
         // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
         // engine it just started; a fresh start consumes nothing and plays.
         if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
+        #if os(macOS)
+        // The engine plays with `player` empty, so its timeControlStatus observer — the only other
+        // hold on the display — never fires for it, and the Mac could sleep mid-film (#8038).
+        displayAwake.hold(!paused)
+        #endif
         buffering = true
         playback.onTracks = { [weak self, weak playback] in
             guard let self, let playback, self.mpv === playback, self.generation == active else { return }
@@ -5406,6 +5422,9 @@ extension PlaybackSession {
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
                     self.paused = mpv.paused
+                    #if os(macOS)
+                    self.displayAwake.hold(!mpv.paused)
+                    #endif
                 }
                 if tick % 20 == 0 { self.saveHistory() }
                 tick += 1
@@ -5438,7 +5457,12 @@ extension PlaybackSession {
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
 
     func pausePlayback() {
-        if let mpv { mpv.pause(); paused = true } else { player.pause() }
+        if let mpv {
+            mpv.pause(); paused = true
+            #if os(macOS)
+            displayAwake.hold(false)
+            #endif
+        } else { player.pause() }
     }
 
     /// A seek in whichever engine plays, landing up to `tolerance` seconds either side (exact at 0).

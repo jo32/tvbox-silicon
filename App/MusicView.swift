@@ -538,16 +538,25 @@ private struct MusicHome: View {
         MusicPlaylistsLink(count: playlists).padding(.bottom, 20)
         // Always too: the way to find and subscribe to the first show (#7406).
         MusicPodcastsLink().padding(.bottom, 20)
+        // Always, as My Playlists is: MVs otherwise hide in a song's menu, and a catalog's shelves give no sign
+        // they exist. The page it opens lists liked and recently played songs, one tap from each MV; the shelf
+        // under it shows the newest MVs a music source lists, and nothing when none does.
+        MusicVideosLink().padding(.bottom, 20)
+        MusicVideoShelf().padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
         #else
         // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than a
-        // stack of rows. Podcasts sit inside, beside the playlists.
+        // stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
         MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: playlists == 0)
         #endif
         // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
         MusicHotShelves()
+        #if !os(tvOS)
+        // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
+        MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+        #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)

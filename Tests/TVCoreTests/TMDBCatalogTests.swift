@@ -63,3 +63,14 @@ struct TMDBCatalogTests {
         #expect(value.companies.isEmpty)
     }
 }
+
+/// #8057: a brand added on the Worker after this build is skipped, and the rest of the collections still show.
+@Test func collectionsSkipBrandsThisBuildDoesNotKnow() throws {
+    let json = """
+    {"people": [], "networks": [{"feed": "netflix", "name": "Netflix", "logo": null}, {"feed": "someFutureNetwork", "name": "New", "logo": null}],
+     "companies": [{"feed": "waltDisney", "name": "Disney", "logo": null}]}
+    """
+    let value = try JSONDecoder().decode(TMDBCatalog.Collections.self, from: Data(json.utf8))
+    #expect(value.networks.map(\.feed) == [.netflix])
+    #expect(value.companies.map(\.feed) == [.waltDisney])
+}

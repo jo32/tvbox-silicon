@@ -36,6 +36,20 @@ public enum NovelTapTurnHitTest {
     }
 }
 
+/// A page-curl page set fixes what UIKit accepts in `setViewControllers`: a single-sided page takes one
+/// controller, a double-sided leaf takes two (its front and the back of the page turning away). The reader
+/// keeps the double-sided leaf with blank paper on the back (#7268), in every orientation.
+public enum NovelCurlPageSet: Equatable, Sendable {
+    case single
+    case leafWithBack
+
+    /// The reader's fixed choice: blank paper on the back, never the front mirrored through white.
+    public static let reader = NovelCurlPageSet.leafWithBack
+
+    public var viewControllerCount: Int { self == .single ? 1 : 2 }
+    public var isDoubleSided: Bool { self == .leafWithBack }
+}
+
 /// Simplified and Traditional Chinese in the novel reader (#1007): a chapter is shown in the script the reader picks,
 /// converted once when it arrives, never while pages turn. ICU's transforms convert phrases (头发 → 頭髮, 乾杯 → 干杯),
 /// about 2 ms for a 10,000-character chapter. The subtitle style keeps its choice with its other settings (#2725),

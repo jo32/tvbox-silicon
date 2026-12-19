@@ -148,6 +148,26 @@ public struct MangaSourceInfo: Sendable {
         public var label: String
         public var choices: [(value: String, text: String)]
         public var defaultValue: String?
+        /// A multi-select's default picks, when the script gives them as a list or a JSON string.
+        public var defaultValues: [String] = []
+        public var isMultiSelect: Bool { type == "multi-select" }
+        /// The value `load` receives before the viewer changes anything: a select's default (or first
+        /// choice), or a multi-select's default picks as the JSON array string Venera passes.
+        public var defaultOptionValue: String {
+            if isMultiSelect { return Self.encodeMulti(defaultValues.filter { value in choices.contains { $0.value == value } }) }
+            return defaultValue ?? choices.first?.value ?? ""
+        }
+        /// A multi-select's picks as Venera hands them to `load`: a JSON string of the selected values.
+        public static func encodeMulti(_ values: [String]) -> String {
+            guard let data = try? JSONSerialization.data(withJSONObject: values),
+                  let text = String(data: data, encoding: .utf8) else { return "[]" }
+            return text
+        }
+        public static func decodeMulti(_ value: String) -> [String] {
+            guard let data = value.data(using: .utf8),
+                  let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+            return list.compactMap { $0 as? String }
+        }
         public static func == (a: Option, b: Option) -> Bool { a.label == b.label && a.choices.map(\.value) == b.choices.map(\.value) }
         public func hash(into hasher: inout Hasher) { hasher.combine(label); hasher.combine(choices.map(\.value)) }
     }
@@ -238,8 +258,14 @@ public struct MangaSourceInfo: Sendable {
     private static func options(_ value: Any?) -> [Option] {
         (value as? [[String: Any]] ?? []).map { item in
             Option(type: MangaValue.string(item["type"]) ?? "select", label: MangaValue.string(item["label"]) ?? "",
-                   choices: MangaValue.strings(item["options"]).map(choice), defaultValue: MangaValue.string(item["default"]))
+                   choices: MangaValue.strings(item["options"]).map(choice), defaultValue: MangaValue.string(item["default"]),
+                   defaultValues: Self.defaultValues(item["default"]))
         }.filter { !$0.choices.isEmpty }
+    }
+    /// A multi-select default as scripts write it: a list of values, one value, or a JSON array string.
+    private static func defaultValues(_ value: Any?) -> [String] {
+        if let text = value as? String { return text.hasPrefix("[") ? Option.decodeMulti(text) : [text] }
+        return MangaValue.strings(value)
     }
 }
 
