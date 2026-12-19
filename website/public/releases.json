@@ -1,6 +1,194 @@
 {
   "releases": [
     {
+      "version": "1.8.58",
+      "build": 97,
+      "date": "2026-12-20",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "dot.radiowaves.left.and.right",
+          "title": {
+            "en": "Podcasts in Music",
+            "zh-Hans": "“音乐”里可以听播客了",
+            "zh-Hant": "「音樂」裡可以聽播客了",
+            "ja": "ミュージックでポッドキャスト",
+            "ko": "음악에서 팟캐스트 듣기"
+          },
+          "detail": {
+            "en": "Music has a new Podcasts page on iPhone, iPad, Mac and Apple TV. Search Apple's podcast directory, or paste a show's RSS feed or Apple Podcasts link, and subscribe. On iPhone, iPad and Mac, Your Shows is a row of large covers, Up Next has a card in each show's colours for its newest unplayed episode, and the other new episodes follow below. A show page puts its cover over a wash of its colour with one Play or Continue button, lists its episodes newest first with what you've played and how much is left, and opens an episode's notes in their own sheet. Episodes play in the music player with playback speed, intro and outro skipping and the sleep timer, and pick up where you stopped. Apple Podcasts links also work in Add a Source, and when a show's own feed can't be read, its episodes come from Apple's directory instead.",
+            "zh-Hans": "“音乐”新增“播客”页面，iPhone、iPad、Mac 和 Apple TV 都能用。可以搜索 Apple 的播客目录，也可以粘贴节目的 RSS 订阅地址或 Apple 播客链接，然后订阅。在 iPhone、iPad 和 Mac 上，“我的节目”是一排大封面；“待播清单”用每个节目封面的颜色做成卡片，放着它最新的未播单集，其他新单集排在下面。节目页把封面放在同色背景上，只有一个“播放”或“继续”按钮，单集从新到旧排列，标出已经听过的和剩余时长；单集简介在单独的面板里打开。单集在音乐播放器里播放，支持播放速度、跳过片头片尾和睡眠定时，并从上次停下的地方继续。“添加来源”也能识别 Apple 播客链接；节目自己的订阅地址读取不了时，会改从 Apple 目录读取单集。",
+            "zh-Hant": "「音樂」新增「播客」頁面，iPhone、iPad、Mac 和 Apple TV 都能用。可以搜尋 Apple 的播客目錄，也可以貼上節目的 RSS 訂閱位址或 Apple 播客連結，然後訂閱。在 iPhone、iPad 和 Mac 上，「我的節目」是一排大封面；「待播清單」用每個節目封面的顏色做成卡片，放著它最新的未播單集，其他新單集排在下面。節目頁把封面放在同色背景上，只有一個「播放」或「繼續」按鈕，單集從新到舊排列，標出已經聽過的和剩餘時間；單集簡介在單獨的面板裡打開。單集在音樂播放器裡播放，支援播放速度、跳過片頭片尾和睡眠計時，並從上次停下的地方繼續。「加入來源」也能辨識 Apple 播客連結；節目自己的訂閱位址讀取不了時，會改從 Apple 目錄讀取單集。",
+            "ja": "「ミュージック」に「ポッドキャスト」のページが加わりました（iPhone、iPad、Mac、Apple TV）。Apple のポッドキャストディレクトリを検索するか、番組の RSS フィードや Apple Podcasts のリンクを貼り付けて登録できます。iPhone、iPad、Mac では「登録中の番組」が大きなカバーの列になり、「次に再生」には番組ごとのカバーの色のカードで未再生の最新エピソードが並び、ほかの新しいエピソードはその下に続きます。番組のページはカバーを同じ色の背景に置き、「再生」か「続ける」のボタンが一つだけで、エピソードは新しい順に並んで再生済みのものと残り時間が分かり、エピソードのメモは別のシートで開きます。エピソードはミュージックプレーヤーで再生され、再生速度、オープニングとエンディングのスキップ、スリープタイマーが使え、止めたところから再開します。「ソースを追加」でも Apple Podcasts のリンクが使え、番組のフィードが読めないときは Apple のディレクトリからエピソードを取得します。",
+            "ko": "'음악'에 '팟캐스트' 페이지가 생겼습니다(iPhone, iPad, Mac, Apple TV). Apple 팟캐스트 디렉터리를 검색하거나 프로그램의 RSS 피드나 Apple Podcasts 링크를 붙여 넣어 구독할 수 있습니다. iPhone, iPad, Mac에서는 '구독 중인 프로그램'이 큰 커버 줄로 보이고, '다음 재생'에는 프로그램마다 커버 색으로 된 카드에 아직 듣지 않은 최신 에피소드가 놓이며, 다른 새 에피소드는 그 아래에 이어집니다. 프로그램 페이지는 커버를 같은 색 배경 위에 두고 '재생' 또는 '계속' 버튼 하나만 보여 주며, 에피소드는 최신순으로 들은 것과 남은 시간을 표시하고, 에피소드 노트는 별도 시트에서 열립니다. 에피소드는 음악 플레이어에서 재생되어 재생 속도, 오프닝·엔딩 건너뛰기, 잠자기 타이머를 쓸 수 있고, 멈춘 곳부터 이어 듣습니다. '소스 추가'에서도 Apple Podcasts 링크를 쓸 수 있고, 프로그램 피드를 읽을 수 없으면 Apple 디렉터리에서 에피소드를 가져옵니다."
+          }
+        },
+        {
+          "symbol": "music.note.list",
+          "title": {
+            "en": "Playlists: Arrange, Share and See What's Popular",
+            "zh-Hans": "歌单：调整顺序、分享，还有映匣热播",
+            "zh-Hant": "歌單：調整順序、分享，還有映匣熱播",
+            "ja": "プレイリスト：並べ替え、共有、映匣で人気",
+            "ko": "플레이리스트: 순서 변경, 공유, Yingxia 인기"
+          },
+          "detail": {
+            "en": "Songs you add to a playlist now go on top, and Arrange Songs in a playlist's More menu puts them in any order you like (on Apple TV, use Move to Top and Move to Bottom in Select mode). Selecting songs in a playlist now offers Cache directly. Share Playlist… makes a link with a QR code that opens as a web page and imports into Yingxia; sharing again updates the songs and keeps the link. The Music page has new Popular Songs on Yingxia and Popular Albums on Yingxia rows with this week's most played songs and albums. A new Music Videos row lists your liked and recent songs, one tap from their music videos. On iPhone, iPad and Mac, the library rows fold into one My Library group, so the recommended shelves come up sooner.",
+            "zh-Hans": "加入歌单的新歌现在排在最前；歌单“更多”菜单里的“调整歌曲顺序”可以随意排列（Apple TV 上在“选择”模式里用“移到最前”和“移到最后”）。在歌单里多选歌曲后可以直接“缓存”。“分享歌单…”会生成带二维码的链接，打开是一个网页，也能导入映匣；再次分享会更新歌曲，链接不变。音乐页新增“映匣热播单曲”和“映匣热播专辑”，展示本周大家播放最多的歌曲和专辑。新增的“MV”一行列出你喜欢和最近播放的歌曲，一点就能看 MV。在 iPhone、iPad 和 Mac 上，资料库的几行收进一个“我的资料库”分组，推荐内容更靠前。",
+            "zh-Hant": "加入歌單的新歌現在排在最前；歌單「更多」選單裡的「調整歌曲順序」可以隨意排列（Apple TV 上在「選取」模式裡用「移到最前」和「移到最後」）。在歌單裡多選歌曲後可以直接「快取」。「分享歌單…」會產生帶 QR 碼的連結，打開是一個網頁，也能匯入映匣；再次分享會更新歌曲，連結不變。音樂頁新增「映匣熱播單曲」和「映匣熱播專輯」，展示本週大家播放最多的歌曲和專輯。新增的「MV」一列列出你喜歡和最近播放的歌曲，一點就能看 MV。在 iPhone、iPad 和 Mac 上，資料庫的幾列收進一個「我的資料庫」分組，推薦內容更靠前。",
+            "ja": "プレイリストに追加した曲は一番上に入るようになり、プレイリストの「その他」メニューの「曲を並べ替え」で好きな順番にできます（Apple TV では「選択」モードで「一番上へ移動」と「一番下へ移動」）。プレイリストで曲を選択すると、そのまま「キャッシュ」できます。「プレイリストを共有…」で QR コード付きのリンクを作れます。リンクは Web ページとして開き、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。ミュージックのページに「映匣で人気の曲」と「映匣で人気のアルバム」が加わり、今週よく再生された曲とアルバムが並びます。新しい「ミュージックビデオ」の行には、お気に入りの曲や最近再生した曲が並び、ワンタップでミュージックビデオを見られます。iPhone、iPad、Mac ではライブラリの行が「ライブラリ」グループにまとまり、おすすめの棚が早く表示されます。",
+            "ko": "플레이리스트에 추가한 곡은 이제 맨 위에 들어가고, 플레이리스트 '더 보기' 메뉴의 '곡 순서 변경'으로 원하는 순서로 바꿀 수 있습니다(Apple TV에서는 '선택' 모드에서 '맨 위로 이동'과 '맨 아래로 이동'). 플레이리스트에서 곡을 선택하면 바로 '캐시'할 수 있습니다. '플레이리스트 공유…'는 QR 코드가 있는 링크를 만들며, 링크는 웹 페이지로 열리고 Yingxia로 가져올 수 있습니다. 다시 공유하면 곡이 갱신되고 링크는 그대로입니다. 음악 페이지에 'Yingxia 인기 곡'과 'Yingxia 인기 앨범'이 추가되어 이번 주 가장 많이 재생된 곡과 앨범을 보여 줍니다. 새 '뮤직비디오' 줄에는 좋아하거나 최근 재생한 곡이 있어 한 번 탭으로 뮤직비디오를 볼 수 있습니다. iPhone, iPad, Mac에서는 보관함 줄들이 '내 라이브러리' 그룹 하나로 접혀 추천 목록이 더 빨리 보입니다."
+          }
+        },
+        {
+          "symbol": "shuffle",
+          "title": {
+            "en": "Similar Songs, Instrumentals and Play Order",
+            "zh-Hans": "相似歌曲、伴奏版和播放顺序",
+            "zh-Hant": "相似歌曲、伴奏版和播放順序",
+            "ja": "似た曲、インスト版、再生順",
+            "ko": "비슷한 곡, 반주 버전, 재생 순서"
+          },
+          "detail": {
+            "en": "Every song's menu has Play Similar Songs, which keeps playing songs like it, and Find Instrumental Version, which finds the song's accompaniment in the catalogs so you can sing along. In Now Playing, the left button now steps through In Order, Shuffle and Repeat One, and the right button turns Repeat All on or off. An instrumental song now says it's instrumental instead of No Lyrics. Audio files in Cloud Files play in the music player with the rest of the folder as the queue, and can be added to playlists. On the Mac, ⌘W closes Now Playing, like Esc, instead of the whole window.",
+            "zh-Hans": "每首歌的菜单里新增“播放相似歌曲”，会接着播放风格相近的歌；还有“查找伴奏版”，从各曲库里找到这首歌的伴奏，方便跟着唱。“正在播放”左边的按钮现在依次切换“顺序播放”“随机播放”“单曲重复”，右边的按钮单独开关“全部重复”。纯音乐不再显示“没有歌词”，而是标明是纯音乐。“网盘文件”里的音频文件现在用音乐播放器播放，同一文件夹里的其他音频排在队列里，也能加入歌单。在 Mac 上，⌘W 会像 Esc 一样关闭“正在播放”，不再关掉整个窗口。",
+            "zh-Hant": "每首歌的選單裡新增「播放相似歌曲」，會接著播放風格相近的歌；還有「尋找伴奏版」，從各曲庫裡找到這首歌的伴奏，方便跟著唱。「正在播放」左邊的按鈕現在依序切換「順序播放」「隨機播放」「單曲重複」，右邊的按鈕單獨開關「全部重複」。純音樂不再顯示「沒有歌詞」，而是標明是純音樂。「網盤檔案」裡的音訊檔現在用音樂播放器播放，同一資料夾裡的其他音訊排在佇列裡，也能加入歌單。在 Mac 上，⌘W 會像 Esc 一樣關閉「正在播放」，不再關掉整個視窗。",
+            "ja": "どの曲のメニューにも「似た曲を再生」が加わり、その曲に似た曲を続けて再生します。「インスト版を探す」はカタログからその曲の伴奏を見つけるので、一緒に歌えます。「再生中」では左のボタンで「順番に再生」「シャッフル」「1曲をリピート」を切り替え、右のボタンで「すべてをリピート」をオン・オフします。インストゥルメンタルの曲は「歌詞なし」ではなくインストと表示されます。「クラウドファイル」の音声ファイルはミュージックプレーヤーで再生され、同じフォルダのほかの音声が再生キューに入り、プレイリストにも追加できます。Mac では ⌘W で、ウインドウ全体ではなく「再生中」が閉じます（Esc と同じ）。",
+            "ko": "모든 곡의 메뉴에 '비슷한 곡 재생'이 생겨 그 곡과 비슷한 곡을 이어서 재생하고, '반주 버전 찾기'는 카탈로그에서 그 곡의 반주를 찾아 따라 부를 수 있게 합니다. '지금 재생 중'의 왼쪽 버튼은 '순서대로 재생', '셔플', '한 곡 반복'을 차례로 바꾸고, 오른쪽 버튼은 '전체 반복'을 켜고 끕니다. 연주곡은 '가사 없음' 대신 연주곡이라고 표시됩니다. '클라우드 파일'의 오디오 파일은 음악 플레이어에서 재생되며 같은 폴더의 다른 오디오가 대기열에 들어가고, 플레이리스트에도 추가할 수 있습니다. Mac에서 ⌘W는 창 전체가 아니라 Esc처럼 '지금 재생 중'을 닫습니다."
+          }
+        },
+        {
+          "symbol": "quote.bubble",
+          "title": {
+            "en": "Lyrics That Move Like Apple Music",
+            "zh-Hans": "歌词有了 Apple Music 式动效",
+            "zh-Hant": "歌詞有了 Apple Music 式動效",
+            "ja": "Apple Music のように動く歌詞",
+            "ko": "Apple Music처럼 움직이는 가사"
+          },
+          "detail": {
+            "en": "With timed lyrics, Now Playing on iPhone, iPad and Mac now springs each new line up with a little bounce, and the lines around the one being sung soften into the background. With word-by-word lyrics, each word floats up as it's sung and long notes glow. It needs iOS 18 or macOS 15 or later, and it all runs on your device.",
+            "zh-Hans": "歌词带时间轴时，iPhone、iPad 和 Mac 的“正在播放”里，新的一行会带着轻微回弹依次弹起，正在唱的这一行周围的歌词会柔和地退到后面。逐字歌词里，唱到的字会轻轻浮起，拖长的音会微微发光。需要 iOS 18 或 macOS 15 及以上，全部在设备上完成。",
+            "zh-Hant": "歌詞帶時間軸時，iPhone、iPad 和 Mac 的「正在播放」裡，新的一行會帶著輕微回彈依序彈起，正在唱的這一行周圍的歌詞會柔和地退到後面。逐字歌詞裡，唱到的字會輕輕浮起，拖長的音會微微發光。需要 iOS 18 或 macOS 15 以上，全部在裝置上完成。",
+            "ja": "タイミング付きの歌詞では、iPhone、iPad、Mac の「再生中」で新しい行が少し弾むように順に浮かび上がり、歌っている行の周りはやわらかく後ろに下がります。単語ごとの歌詞では、歌われる語がふわりと浮かび、伸ばす音はほのかに光ります。iOS 18 または macOS 15 以降が必要で、すべてデバイス上で動きます。",
+            "ko": "시간 정보가 있는 가사는 iPhone, iPad, Mac의 '지금 재생 중'에서 새 줄이 살짝 튀듯이 차례로 올라오고, 부르는 줄 주변의 가사는 부드럽게 뒤로 물러납니다. 단어별 가사에서는 부르는 단어가 살짝 떠오르고 길게 끄는 음은 은은하게 빛납니다. iOS 18 또는 macOS 15 이상이 필요하며 모두 기기에서 처리됩니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "en": "A Simpler Player on iPhone and iPad",
+            "zh-Hans": "iPhone 和 iPad 播放器更简洁",
+            "zh-Hant": "iPhone 和 iPad 播放器更簡潔",
+            "ja": "iPhone と iPad のプレーヤーがすっきり",
+            "ko": "더 간결해진 iPhone·iPad 플레이어"
+          },
+          "detail": {
+            "en": "The full-screen player shows far fewer buttons: AirPlay, Picture in Picture and a gear at the top; Next, Episodes, Danmaku, Subtitles, Speed and Rotate at the bottom. What used to be in the … menu, such as lines, audio and subtitle tracks, the player engine, skip times, the sleep timer and picture size, is now in one player panel behind the gear. The seek bar now shows each part of the video that has already loaded, not just one stretch.",
+            "zh-Hans": "全屏播放器的按钮少了很多：顶部是隔空播放、画中画和一个齿轮；底部是下一集、选集、弹幕、字幕、倍速和旋转。原来“…”菜单里的内容，比如线路、音轨和字幕、播放器内核、跳过片头片尾、睡眠定时和画面尺寸，都收进了齿轮后面的同一个播放器面板。进度条现在会分别显示已经加载好的每一段，而不只是一段。",
+            "zh-Hant": "全螢幕播放器的按鈕少了很多：頂部是 AirPlay、子母畫面和一個齒輪；底部是下一集、選集、彈幕、字幕、倍速和旋轉。原本「…」選單裡的內容，例如線路、音軌和字幕、播放器核心、跳過片頭片尾、睡眠計時和畫面尺寸，都收進了齒輪後面的同一個播放器面板。進度條現在會分別顯示已經載入的每一段，而不只是一段。",
+            "ja": "全画面プレーヤーのボタンが大きく減りました。上は AirPlay、ピクチャ・イン・ピクチャ、歯車、下は次へ、エピソード、弾幕コメント、字幕、速度、回転です。これまで「…」メニューにあったライン、音声と字幕のトラック、プレーヤーエンジン、スキップ時間、スリープタイマー、画面サイズなどは、歯車から開く一つのプレーヤーパネルにまとまりました。シークバーには、読み込み済みの部分が一か所だけでなく、それぞれ表示されます。",
+            "ko": "전체 화면 플레이어의 버튼이 크게 줄었습니다. 위에는 AirPlay, PIP, 톱니바퀴, 아래에는 다음, 회차, 탄막, 자막, 배속, 회전이 있습니다. 예전에 '…' 메뉴에 있던 회선, 오디오·자막 트랙, 플레이어 엔진, 건너뛰기 시간, 잠자기 타이머, 화면 크기 등은 톱니바퀴 뒤의 플레이어 패널 하나에 모였습니다. 탐색 막대는 이제 이미 불러온 부분을 한 구간만이 아니라 구간마다 보여 줍니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "Comics and Novels",
+            "zh-Hans": "漫画和小说",
+            "zh-Hant": "漫畫和小說",
+            "ja": "マンガと小説",
+            "ko": "만화와 소설"
+          },
+          "detail": {
+            "en": "Comic search shows the hits from all your comic sources together in one grid, each card naming its source, and the browse page shows which source you're on. On iPhone, iPad and Mac, Translate Page in the reader reads the text on the page and lays a translation over it, using the same translator as subtitles. Comic sources can now offer filters with several tags at once. For novels: local books import from Add a Source and from the Novels file picker, searching a long list of book sources runs many more at once, opening Novels checks your bookshelf for new chapters, a book source's explore page has its own search box, and another crash with the Curl page turn on iPhone and iPad is fixed.",
+            "zh-Hans": "漫画搜索把所有漫画源的结果放进同一个网格，每张卡片都标明来源；浏览页会显示当前所在的源。在 iPhone、iPad 和 Mac 的阅读器里，“翻译本页”会识别页面上的文字，把译文覆盖在上面，用的是和字幕相同的翻译引擎。漫画源现在可以提供多标签筛选。小说方面：本地书籍可以从“添加来源”和“小说”页的文件选择器导入；书源很多时，一次能同时搜索更多书源；打开“小说”会检查书架上的书有没有新章节；书源的发现页有了自己的搜索框；还修复了 iPhone 和 iPad 上“仿真”翻页的另一处闪退。",
+            "zh-Hant": "漫畫搜尋把所有漫畫來源的結果放進同一個網格，每張卡片都標明來源；瀏覽頁會顯示目前所在的來源。在 iPhone、iPad 和 Mac 的閱讀器裡，「翻譯本頁」會辨識頁面上的文字，把譯文覆蓋在上面，用的是和字幕相同的翻譯引擎。漫畫來源現在可以提供多標籤篩選。小說方面：本機書籍可以從「加入來源」和「小說」頁的檔案選擇器匯入；書源很多時，一次能同時搜尋更多書源；打開「小說」會檢查書架上的書有沒有新章節；書源的探索頁有了自己的搜尋框；還修正了 iPhone 和 iPad 上「仿真」翻頁的另一處閃退。",
+            "ja": "マンガの検索では、すべてのマンガソースの結果が一つのグリッドにまとめて表示され、各カードにソース名が付きます。閲覧ページには今どのソースを見ているかが表示されます。iPhone、iPad、Mac のリーダーでは「このページを翻訳」でページ上の文字を読み取り、字幕と同じ翻訳エンジンで訳文を重ねて表示します。マンガソースは複数のタグを同時に選べる絞り込みを提供できるようになりました。小説では、手元の本を「ソースを追加」と「小説」のファイル選択から読み込めるようになり、多数の書籍ソースを検索するときに一度に検索するソースが増え、「小説」を開くと本棚の本に新しい章がないか確認し、書籍ソースの発見ページに専用の検索欄が付き、iPhone と iPad の「めくり」でのもう一つのクラッシュも直りました。",
+            "ko": "만화 검색은 모든 만화 소스의 결과를 하나의 그리드에 함께 보여 주고, 카드마다 소스 이름이 붙습니다. 둘러보기 페이지에는 지금 어떤 소스를 보고 있는지 표시됩니다. iPhone, iPad, Mac의 리더에서 '이 페이지 번역'은 페이지의 글자를 읽어 자막과 같은 번역 엔진으로 번역문을 겹쳐 보여 줍니다. 만화 소스는 이제 여러 태그를 한꺼번에 고르는 필터를 제공할 수 있습니다. 소설은 기기의 책을 '소스 추가'와 '소설' 파일 선택에서 가져올 수 있고, 책 소스가 많을 때 한 번에 더 많은 소스를 검색하며, '소설'을 열면 책장의 책에 새 장이 있는지 확인하고, 책 소스의 탐색 페이지에 자체 검색창이 생겼으며, iPhone과 iPad의 '말아 넘기기'에서 생기던 또 다른 충돌도 고쳤습니다."
+          }
+        },
+        {
+          "symbol": "rectangle.stack",
+          "title": {
+            "en": "Sources: Smooth Scrolling and Synced Sign-ins",
+            "zh-Hans": "点播源滑动流畅，登录信息随 iCloud 同步",
+            "zh-Hant": "隨選來源滑動流暢，登入資訊隨 iCloud 同步",
+            "ja": "配信ソースが滑らかに、サインインも iCloud で同期",
+            "ko": "소스 페이지가 매끄럽게, 로그인도 iCloud로 동기화"
+          },
+          "detail": {
+            "en": "The Sources page now scrolls smoothly through hundreds of subscriptions. A group now counts the sources you filed from turned-off subscriptions and explains why they don't show yet. On wide screens such as an unfolded phone, subscription cards no longer overlap. A multi-warehouse address now also imports the book, comic, RSS and music sources it lists. With iCloud Sync on, sign-ins such as your cloud drives now reach your other devices through iCloud Keychain (iCloud Keychain needs to be on). Signing in to only Baidu or 115 now reaches JAR sources too.",
+            "zh-Hans": "订阅有几百个时，点播源页面现在也能流畅滑动。分组现在会把从已关闭订阅里加入的源计入数量，并说明它们为什么暂时不显示。在展开的折叠屏等宽屏上，订阅卡片不再互相重叠。多仓地址现在也会导入其中列出的书源、漫画源、RSS 和音乐源。打开“iCloud 同步”后，网盘等登录信息会通过 iCloud 钥匙串同步到你的其他设备（需要打开 iCloud 钥匙串）。只登录百度或 115 网盘时，JAR 源现在也能用上这些账号。",
+            "zh-Hant": "訂閱有幾百個時，隨選來源頁面現在也能流暢滑動。分組現在會把從已關閉訂閱裡加入的來源計入數量，並說明它們為什麼暫時不顯示。在展開的摺疊機等寬螢幕上，訂閱卡片不再互相重疊。多倉位址現在也會匯入其中列出的書源、漫畫來源、RSS 和音樂來源。打開「iCloud 同步」後，網盤等登入資訊會透過 iCloud 鑰匙圈同步到你的其他裝置（需要打開 iCloud 鑰匙圈）。只登入百度或 115 網盤時，JAR 來源現在也能用上這些帳號。",
+            "ja": "配信設定が数百あっても、配信ソースのページが滑らかにスクロールします。グループは、オフにした配信設定から入れたソースも数に含め、まだ表示されない理由を説明します。開いた折りたたみスマホのような横に広い画面でも、配信設定のカードが重なりません。マルチ倉庫のアドレスは、そこに載っている書籍、マンガ、RSS、ミュージックのソースも読み込むようになりました。「iCloud 同期」がオンなら、クラウドドライブなどのサインイン情報が iCloud キーチェーンでほかのデバイスにも届きます（iCloud キーチェーンをオンにする必要があります）。Baidu や 115 だけにサインインしている場合も、JAR ソースでそのアカウントが使えるようになりました。",
+            "ko": "구독이 수백 개여도 소스 페이지가 매끄럽게 스크롤됩니다. 그룹은 꺼 둔 구독에서 넣은 소스도 개수에 포함하고, 아직 보이지 않는 이유를 알려 줍니다. 펼친 폴더블처럼 넓은 화면에서도 구독 카드가 겹치지 않습니다. 멀티 창고 주소는 이제 그 안에 있는 책, 만화, RSS, 음악 소스도 가져옵니다. 'iCloud 동기화'가 켜져 있으면 클라우드 드라이브 등의 로그인 정보가 iCloud 키체인을 통해 다른 기기에도 전달됩니다(iCloud 키체인이 켜져 있어야 합니다). Baidu나 115에만 로그인한 경우에도 이제 JAR 소스에서 그 계정을 쓸 수 있습니다."
+          }
+        },
+        {
+          "symbol": "tv",
+          "title": {
+            "en": "Discover: Prime Video, Disney and Fewer Try Agains",
+            "zh-Hans": "发现：新增 Prime Video 和迪士尼，加载失败会自动重试",
+            "zh-Hant": "探索：新增 Prime Video 和迪士尼，載入失敗會自動重試",
+            "ja": "見つける：Prime Video とディズニー、自動で再試行",
+            "ko": "둘러보기: Prime Video와 디즈니, 자동 재시도"
+          },
+          "detail": {
+            "en": "Discover's Networks now include Prime Video, and Film Studios include Disney. A title page that fails to load now retries by itself before showing Try Again, and loads again when you come back to the app. The Warner Bros. logo keeps its own colours.",
+            "zh-Hans": "“发现”的播出平台新增 Prime Video，电影公司新增迪士尼。作品详情页加载失败时，会先自动重试，之后才显示“再试一次”；回到 App 时也会重新加载。华纳兄弟的标志保留原本的颜色。",
+            "zh-Hant": "「探索」的播出平台新增 Prime Video，電影公司新增迪士尼。作品詳情頁載入失敗時，會先自動重試，之後才顯示「再試一次」；回到 App 時也會重新載入。華納兄弟的標誌保留原本的顏色。",
+            "ja": "「見つける」の放送・配信サービスに Prime Video、映画スタジオにディズニーが加わりました。作品ページの読み込みに失敗すると、「もう一度試す」を出す前に自動で再試行し、アプリに戻ったときにも読み込み直します。ワーナー・ブラザースのロゴは本来の色で表示されます。",
+            "ko": "'둘러보기'의 방송·스트리밍 서비스에 Prime Video가, 영화사에 디즈니가 추가되었습니다. 작품 페이지를 불러오지 못하면 '다시 시도'를 보여 주기 전에 스스로 다시 시도하고, 앱으로 돌아왔을 때도 다시 불러옵니다. 워너 브라더스 로고는 원래 색으로 표시됩니다."
+          }
+        },
+        {
+          "symbol": "play.circle",
+          "title": {
+            "en": "Player Fixes",
+            "zh-Hans": "播放修复",
+            "zh-Hant": "播放修正",
+            "ja": "プレーヤーの修正",
+            "ko": "플레이어 수정"
+          },
+          "detail": {
+            "en": "Fixed a crash in remuxed videos after a seek or after closing the player. With mpv or AetherEngine, the next episode of a downloaded series no longer plays as a black screen with sound, and on the Mac the screen no longer dims or locks during playback. Your subtitle choice comes back even when a video's subtitles load late. On Apple TV, playing 4K from cloud drives through CatPaw sources no longer uses more and more memory until the app quits. On the Mac, the network speed no longer covers the time and battery, and the Change Source sheet keeps a dark bottom bar in Dark Mode.",
+            "zh-Hans": "修复了重新封装的视频在拖动进度或关闭播放器后可能闪退的问题。使用 mpv 或 AetherEngine 时，已下载剧集自动播放下一集不再只有声音、画面全黑；在 Mac 上播放时屏幕也不再变暗或锁屏。字幕加载得晚时，你选过的字幕也会恢复。在 Apple TV 上通过 CatPaw 源播放网盘 4K 视频时，内存不再一直上涨直到 App 退出。在 Mac 上，网速不再挡住时间和电量，深色模式下“换源”面板的底栏也保持深色。",
+            "zh-Hant": "修正了重新封裝的影片在拖動進度或關閉播放器後可能閃退的問題。使用 mpv 或 AetherEngine 時，已下載劇集自動播放下一集不再只有聲音、畫面全黑；在 Mac 上播放時螢幕也不再變暗或鎖定。字幕載入得晚時，你選過的字幕也會恢復。在 Apple TV 上透過 CatPaw 來源播放網盤 4K 影片時，記憶體不再一直上漲直到 App 結束。在 Mac 上，網速不再擋住時間和電量，深色模式下「換源」面板的底欄也保持深色。",
+            "ja": "リマックスした動画で、シーク後やプレーヤーを閉じた後にクラッシュすることがある問題を直しました。mpv や AetherEngine では、ダウンロードしたシリーズの次のエピソードが音だけで画面が真っ黒になることがなくなり、Mac では再生中に画面が暗くなったりロックされたりしなくなりました。字幕の読み込みが遅れても、選んだ字幕が戻ります。Apple TV で CatPaw ソースからクラウドドライブの 4K を再生しても、メモリが増え続けてアプリが終了することがなくなりました。Mac では通信速度の表示が時刻とバッテリーに重ならなくなり、ダークモードの「ソースを切り替え」シートの下部バーも暗いままです。",
+            "ko": "리먹스한 동영상에서 탐색하거나 플레이어를 닫은 뒤 앱이 종료될 수 있던 문제를 고쳤습니다. mpv나 AetherEngine에서 다운로드한 시리즈의 다음 회차가 소리만 나고 화면이 검게 나오지 않으며, Mac에서는 재생 중에 화면이 어두워지거나 잠기지 않습니다. 자막이 늦게 불러와져도 고른 자막이 다시 적용됩니다. Apple TV에서 CatPaw 소스로 클라우드 드라이브의 4K를 재생해도 메모리가 계속 늘어 앱이 종료되지 않습니다. Mac에서는 네트워크 속도가 시간과 배터리를 가리지 않고, 다크 모드의 '소스 변경' 시트 아래쪽 막대도 어둡게 유지됩니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Storage, Messages and the Assistant",
+            "zh-Hans": "储存空间、消息和助手",
+            "zh-Hant": "儲存空間、訊息和助理",
+            "ja": "ストレージ、メッセージ、アシスタント",
+            "ko": "저장 공간, 메시지, 어시스턴트"
+          },
+          "detail": {
+            "en": "The Local Cache page in Settings has a new Storage Cleanup page: tick exactly what to remove, see how much space it frees, and confirm before anything is deleted. The Messages page can now clear read messages. The Assistant now draws tables, nested and task lists and quotes, has new tools for source groups, source switches, favorites folders, the calendar and more, and answers much sooner when it works with many sources. The Video Tag Style preview shows your saved badges right away.",
+            "zh-Hans": "设置里的“本地缓存”页新增“储存空间清理”：勾选要删除的项目，看到能释放多少空间，确认后才会删除。“消息”页现在可以清除已读消息。助手现在能显示表格、嵌套列表、任务列表和引用，新增了点播源分组、来源开关、收藏文件夹、日历等工具，处理大量点播源时也快得多。“视频标签样式”的预览会立刻显示已保存的徽章。",
+            "zh-Hant": "設定裡的「本機快取」頁新增「儲存空間清理」：勾選要刪除的項目，看到能釋放多少空間，確認後才會刪除。「訊息」頁現在可以清除已讀訊息。助理現在能顯示表格、巢狀清單、待辦清單和引用，新增了隨選來源分組、來源開關、收藏資料夾、行事曆等工具，處理大量隨選來源時也快得多。「影片標籤樣式」的預覽會立刻顯示已儲存的徽章。",
+            "ja": "設定の「ローカルキャッシュ」に「ストレージの整理」ページが加わりました。消す項目だけにチェックを入れ、空く容量を確認し、確認してから削除されます。「メッセージ」ページでは既読メッセージを消去できるようになりました。アシスタントは表、入れ子のリスト、タスクリスト、引用を表示できるようになり、配信ソースのグループ、ソースのオン・オフ、お気に入りフォルダ、カレンダーなどの新しいツールが加わり、多数の配信ソースを扱うときもずっと早く答えます。「ビデオタグのスタイル」のプレビューは保存済みのバッジをすぐに表示します。",
+            "ko": "설정의 '로컬 캐시' 페이지에 '저장 공간 정리'가 생겼습니다. 지울 항목만 골라 확보되는 공간을 확인하고, 확인한 뒤에만 삭제됩니다. '메시지' 페이지에서 이제 읽은 메시지를 지울 수 있습니다. 어시스턴트는 이제 표, 중첩 목록, 할 일 목록, 인용을 보여 주고, 소스 그룹, 소스 켜기·끄기, 즐겨찾기 폴더, 캘린더 등 새 도구가 생겼으며, 소스가 많을 때도 훨씬 빨리 답합니다. '동영상 태그 스타일' 미리 보기는 저장된 배지를 바로 보여 줍니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.57",
       "build": 96,
       "date": "2026-12-19",
