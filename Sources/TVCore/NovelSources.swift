@@ -158,10 +158,14 @@ public final class NovelSources: @unchecked Sendable {
         changed()
     }
 
-    /// Downloads a list again.
+    /// Downloads a list again. With `onlyIfListed`, a list removed while it downloaded stays removed
+    /// instead of being added back by the refresh that was already running; adding a list the viewer
+    /// just picked (an offer) leaves it off.
     @discardableResult
-    public func refresh(_ address: URL, name: String? = nil) async throws -> NovelSourceList {
-        try add(address, data: try await Self.download(address), name: name)
+    public func refresh(_ address: URL, name: String? = nil, onlyIfListed: Bool = false) async throws -> NovelSourceList {
+        let data = try await Self.download(address)
+        if onlyIfListed, !lists.contains(where: { $0.address == address }) { throw CancellationError() }
+        return try add(address, data: data, name: name)
     }
     private static func download(_ address: URL) async throws -> Data {
         try await HTTPClient().get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], limit: HTTPClient.subscriptionLimit).0

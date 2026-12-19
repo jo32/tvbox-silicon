@@ -275,11 +275,11 @@ import TVCore
     }
     /// Downloads every list again; one that fails keeps its last copy.
     func refreshLists() async {
-        for list in lists { _ = try? await NovelSources.shared.refresh(list.address) }
+        for list in lists { _ = try? await NovelSources.shared.refresh(list.address, onlyIfListed: true) }
         reloadSources()
     }
     func refresh(_ url: URL) async throws {
-        try await NovelSources.shared.refresh(url)
+        try await NovelSources.shared.refresh(url, onlyIfListed: true)
         reloadSources()
     }
     func setEnabled(_ enabled: Bool, _ keys: [String]) {
