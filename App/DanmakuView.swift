@@ -438,7 +438,7 @@ struct DanmakuDisplaySettings: View {
     var body: some View {
         Picker(selection: $area) {
             ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
+        } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.area")
         DanmakuTextStylePickers(fontSize: $fontSize, opacity: $opacity)
@@ -456,18 +456,6 @@ struct DanmakuStylePickers: View {
         DanmakuMotionPickers()
     }
 }
-
-/// The same pickers, fed by values frozen when the player menu opened instead of the live model: a comment
-/// arriving while the menu is open churns the model and rebuilds the menu list (#2571).
-struct DanmakuStyleSnapshotPickers: View {
-    var fontSize: Binding<Double>
-    var opacity: Binding<Double>
-
-    var body: some View {
-        DanmakuTextStylePickers(fontSize: fontSize, opacity: opacity)
-        DanmakuMotionPickers()
-    }
-}
 #endif
 
 private struct DanmakuTextStylePickers: View {
@@ -477,12 +465,12 @@ private struct DanmakuTextStylePickers: View {
     var body: some View {
         Picker(selection: $fontSize) {
             ForEach(DanmakuStyle.fontSizes(including: fontSize), id: \.self) { Text(verbatim: "\(Int($0.rounded()))").tag($0) }
-        } label: { Label(L10n.text("Text Size"), systemImage: "textformat.size") }
+        } label: { Label(L10n.text("Text Size"), menuIcon: "textformat.size") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.fontSize")
         Picker(selection: $opacity) {
             ForEach(DanmakuStyle.opacities(including: opacity), id: \.self) { Text(verbatim: "\(Int(($0 * 100).rounded()))%").tag($0) }
-        } label: { Label(L10n.text("Opacity"), systemImage: "circle.lefthalf.filled") }
+        } label: { Label(L10n.text("Opacity"), menuIcon: "circle.lefthalf.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.opacity")
     }
@@ -500,17 +488,17 @@ private struct DanmakuMotionPickers: View {
     var body: some View {
         Picker(selection: Binding(get: { DanmakuStyle.clampedSpeed(speed) }, set: { speed = $0 })) {
             ForEach(DanmakuStyle.speeds(including: speed), id: \.self) { Text(verbatim: "\($0.formatted(.number.precision(.fractionLength(0...2))))×").tag($0) }
-        } label: { Label(L10n.text("Scroll Speed"), systemImage: "speedometer") }
+        } label: { Label(L10n.text("Scroll Speed"), menuIcon: "speedometer") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.speed")
         Picker(selection: Binding(get: { DanmakuStyle.lineSpacing(spacing) }, set: { spacing = $0 })) {
             ForEach(DanmakuStyle.spacings, id: \.self) { Text(DanmakuStyle.spacingTitle($0)).tag($0) }
-        } label: { Label(L10n.text("Line Spacing"), systemImage: "arrow.up.and.down") }
+        } label: { Label(L10n.text("Line Spacing"), menuIcon: "arrow.up.and.down") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.spacing")
         Picker(selection: $density) {
             ForEach(DanmakuDensity.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: { Label(L10n.text("Density"), systemImage: "line.3.horizontal.decrease") }
+        } label: { Label(L10n.text("Density"), menuIcon: "line.3.horizontal.decrease") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.density")
         Toggle(L10n.text("Scrolling Comments"), isOn: $scroll).settingsSwitch().accessibilityIdentifier("danmaku.scroll")

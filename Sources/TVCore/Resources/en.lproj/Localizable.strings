@@ -4420,3 +4420,10 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "Card Preview";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "Source & Quality";
+"On-Screen Info" = "On-Screen Info";
+"Aspect Ratio" = "Aspect Ratio";
+"Smooth Motion" = "Smooth Motion";
+"Video Info" = "Video Info";

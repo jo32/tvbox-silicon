@@ -15,6 +15,7 @@ import UIKit
 enum MenuIcon {
     static let kubai: [String: String] = [
         "airplay.video": "airplay",
+        "film.stack": "film",
         "antenna.radiowaves.left.and.right": "radio-tower",
         "arrow.clockwise": "rotate-cw",
         "arrow.counterclockwise": "rotate-ccw",

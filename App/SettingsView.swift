@@ -552,6 +552,10 @@ enum KubaiSymbols {
         // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
         // Rows that came in after that (Points Leaderboard, Picture Aspect Ratio, Check Sources' Stop, a novel source's Save).
         "trophy.fill": "k-trophy-amber",
+        // The player panel's rows and tiles (Sleep Timer, Audio, Previous Episode).
+        "moon.zzz": "k-moon-cyan",
+        "speaker.wave.2": "k-volume-pink",
+        "backward.end.fill": "k-arrow-left-blue",
         "aspectratio": "k-crop-indigo",
         "stop.circle": "k-stop-red",
         "checkmark": "k-circle-check-green",
@@ -838,13 +842,16 @@ enum KubaiSymbols {
 struct SettingsIcon: View {
     let symbol: String
     var tint: Color = .gray
+    /// The tile's side; the rows' own size unless given (the player panel's compact tiles).
+    var size: CGFloat? = nil
     @AppStorage(IconStyle.key) private var style = IconStyle.kubai
+    private var side: CGFloat { size ?? FormMetrics.icon }
     var body: some View {
         if style == .kubai, let artwork = KubaiSymbols.artwork(symbol, tint: tint) {
             Image(artwork).resizable().interpolation(.high).scaledToFit()
-                .frame(width: FormMetrics.icon * 1.12, height: FormMetrics.icon * 1.12)
+                .frame(width: side * 1.12, height: side * 1.12)
                 .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
-                .frame(width: FormMetrics.icon, height: FormMetrics.icon)
+                .frame(width: side, height: side)
                 .accessibilityHidden(true)
         } else {
             symbolTile
@@ -854,15 +861,15 @@ struct SettingsIcon: View {
         #if os(iOS)
         // Black (Douyin) would vanish in dark mode, so it follows the text colour.
         Image(systemName: symbol)
-            .font(.system(size: FormMetrics.symbol, weight: .semibold)).foregroundStyle(tint == .black ? Color.primary : tint)
-            .frame(width: FormMetrics.icon, height: FormMetrics.icon)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: FormMetrics.icon * 0.26, style: .continuous))
+            .font(.system(size: FormMetrics.symbol * side / FormMetrics.icon, weight: .semibold)).foregroundStyle(tint == .black ? Color.primary : tint)
+            .frame(width: side, height: side)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
         #else
         Image(systemName: symbol)
-            .font(.system(size: FormMetrics.symbol, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: FormMetrics.icon, height: FormMetrics.icon)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: FormMetrics.icon * 0.26, style: .continuous))
+            .font(.system(size: FormMetrics.symbol * side / FormMetrics.icon, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
         #endif
     }
@@ -2774,13 +2781,13 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
-    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
-    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
+    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
-    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -3110,7 +3117,7 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.button.danmaku")
                     .settingsAnchor(.playbackRow("buttonDanmaku"))
                 }
-                // Off, the subtitles are in the player's Settings menu again (#3650).
+                // The Subtitles button by the seek bar (#3650); the player panel has them either way.
                 Toggle(isOn: $showsSubtitlesButton) {
                     FormLabel(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitles"))
                 }
@@ -3131,7 +3138,7 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
-                // The heart on a live channel's picture (#6587), on unless turned off (#6916).
+                // The heart on a live channel's picture (#6587); off unless turned on since the player panel has it (12-18).
                 Toggle(isOn: $showsFavoriteButton) {
                     FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
                 }

@@ -4420,3 +4420,10 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "이미지 미리보기";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "소스 및 화질";
+"On-Screen Info" = "화면 정보";
+"Aspect Ratio" = "화면 비율";
+"Smooth Motion" = "부드러운 움직임";
+"Video Info" = "비디오 정보";

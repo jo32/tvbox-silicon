@@ -142,22 +142,25 @@ enum PlayerUpscaling {
 struct PlayerUpscalerMenu: View {
     @AppStorage(VideoEnhancement.upscaleKey) private var upscales = false
     @AppStorage(VideoUpscaler.key) private var stored = ""
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`).
+    var inline = false
 
     var body: some View {
         if PlayerUpscaling.offersChoice {
             let chosen: VideoUpscaler? = upscales ? VideoUpscaler.stored(stored) : nil
-            Menu {
-                Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
-                    Text(L10n.text("Off")).tag(VideoUpscaler?.none)
-                    ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
-                }
-                .pickerStyle(.inline)
+            let picker = Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
+                Text(L10n.text("Off")).tag(VideoUpscaler?.none)
+                ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
+            }
+            .pickerStyle(.inline)
+            if inline { picker } else { Menu {
+                picker
             } label: {
                 Label {
                     Text(L10n.text("Sharper Picture"))
                     Text(chosen?.title ?? L10n.text("Off"))
                 } icon: { MenuIcon.image("wand.and.sparkles") }
-            }
+            } }
         } else {
             Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), menuIcon: "wand.and.sparkles") }
         }

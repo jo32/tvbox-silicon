@@ -876,14 +876,22 @@ struct MPVAudioPicker: View {
 /// transport bar's More menu. Where AetherEngine can't run, a saved AetherEngine choice shows (and plays) as mpv.
 struct PlayerEngineMenu: View {
     let session: PlaybackSession
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`).
+    var inline = false
     @State private var engine = PlayerEngine.chosen
 
     var body: some View {
-        Menu {
-            Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
-                ForEach(PlayerEngine.offered, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-        } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
+        if inline {
+            picker
+        } else {
+            Menu { picker } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
+        }
+    }
+
+    private var picker: some View {
+        Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
+            ForEach(PlayerEngine.offered, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
     }
 }

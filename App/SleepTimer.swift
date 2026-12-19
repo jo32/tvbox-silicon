@@ -129,16 +129,26 @@ struct SleepTimerMenu: View {
     var item: SleepTimerItem
     /// Live channels never end, so they have no "End of Episode".
     var offersEnd = true
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`), without the submenu around them.
+    var inline = false
     private var timer: SleepTimer { .shared }
 
     var body: some View {
+        if inline { picker } else { menu }
+    }
+
+    private var picker: some View {
+        Picker(L10n.text("Sleep Timer"), selection: selection) {
+            Text(L10n.text("Off")).tag(Choice.off)
+            ForEach(SleepTimer.durations, id: \.self) { Text(SleepTimer.label(minutes: $0)).tag(Choice.minutes($0)) }
+            if offersEnd { Text(item.title).tag(Choice.endOfItem) }
+        }
+        .pickerStyle(.inline)
+    }
+
+    private var menu: some View {
         Menu {
-            Picker(L10n.text("Sleep Timer"), selection: selection) {
-                Text(L10n.text("Off")).tag(Choice.off)
-                ForEach(SleepTimer.durations, id: \.self) { Text(SleepTimer.label(minutes: $0)).tag(Choice.minutes($0)) }
-                if offersEnd { Text(item.title).tag(Choice.endOfItem) }
-            }
-            .pickerStyle(.inline)
+            picker
         } label: {
             Label {
                 Text(L10n.text("Sleep Timer"))

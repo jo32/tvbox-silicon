@@ -1963,15 +1963,22 @@ struct TVHDRStrengthRow: View {
 struct PlayerHDRMenu: View {
     @AppStorage(VideoEnhancement.hdrKey) private var converts = false
     @AppStorage(HDRStrength.key) private var stored = HDRStrength.standard.rawValue
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`).
+    var inline = false
 
     var body: some View {
         let chosen: HDRStrength? = converts ? HDRStrength.stored(stored) : nil
+        let picker = Picker(L10n.text("SDR to HDR"), selection: Binding(get: { chosen }, set: { PlayerHDR.choose($0) })) {
+            Text(L10n.text("Off")).tag(HDRStrength?.none)
+            ForEach(HDRStrength.allCases) { Text($0.title).tag(Optional($0)) }
+        }
+        .pickerStyle(.inline)
+        if inline { picker.accessibilityIdentifier("player.sdrToHDR") } else { menu(picker, chosen: chosen) }
+    }
+
+    private func menu(_ picker: some View, chosen: HDRStrength?) -> some View {
         Menu {
-            Picker(L10n.text("SDR to HDR"), selection: Binding(get: { chosen }, set: { PlayerHDR.choose($0) })) {
-                Text(L10n.text("Off")).tag(HDRStrength?.none)
-                ForEach(HDRStrength.allCases) { Text($0.title).tag(Optional($0)) }
-            }
-            .pickerStyle(.inline)
+            picker
         } label: {
             Label {
                 Text(L10n.text("SDR to HDR"))

@@ -13,7 +13,8 @@ private let root = URL(filePath: #filePath).deletingLastPathComponent().deleting
 
 /// The helpers that lead a row with `SettingsIcon(symbol:tint:)`.
 private let rowHelpers = ["FormLabel", "FormLink", "FormActionLabel", "SettingsRow", "SettingsLinkRow", "SettingsActionRow",
-                          "SettingsWebRow", "SettingsIcon", "SourceVariableRowLabel", "BackupActionLabel", "AddSheetRow"]
+                          "SettingsWebRow", "SettingsIcon", "SourceVariableRowLabel", "BackupActionLabel", "AddSheetRow",
+                          "PlayerPanelRow", "PlayerPanelTile", "panelRow"]
 /// Row symbols that stay SF on purpose: the Show All / Show Less disclosure on Account's contributed code is a control.
 private let rowKeepsSF: Set<String> = ["chevron.down", "chevron.up"]
 /// Symbols that rows get from a switch rather than a literal at the call: (file, the declaration that starts the switch).
