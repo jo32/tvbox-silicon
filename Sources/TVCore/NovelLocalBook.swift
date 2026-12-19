@@ -398,22 +398,31 @@ public enum NovelLocalBook {
 
     /// Finds image tags in XHTML text. EPUBs use `src` on `<img>` and `xlink:href` on SVG `<image>`; both are
     /// accepted, with either quote style and either attribute order. Simple markup never needs a full HTML parser.
+    /// The `src`/`href` of one image tag, or nil when it has none (only `alt`, only `srcset`, an empty
+    /// `src`). Collecting references and replacing tags must agree on this, or a source-less tag consumes
+    /// the next real picture's keep flag and every marker after it lands on the wrong tag.
+    static func imageSource(inTag text: String) -> String? {
+        guard let source = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*"([^"]*)""#, options: .caseInsensitive),
+              let single = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*'([^']*)'"#, options: .caseInsensitive) else { return nil }
+        let tagNS = NSRange(text.startIndex..., in: text)
+        let src = source.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+            ?? single.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
+        guard let src, !src.isEmpty else { return nil }
+        return String(text[src])
+    }
+
     static func imageReferences(in html: String) -> [ImageReference] {
         guard let tag = try? NSRegularExpression(pattern: #"<(?:img|image)\b[^>]*>"#, options: .caseInsensitive),
-              let source = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*"([^"]*)""#, options: .caseInsensitive),
-              let single = try? NSRegularExpression(pattern: #"(?:src|xlink:href|href)\s*=\s*'([^']*)'"#, options: .caseInsensitive),
               let alt = try? NSRegularExpression(pattern: #"alt\s*=\s*"([^"]*)""#, options: .caseInsensitive) else { return [] }
         var result: [ImageReference] = []
         let whole = NSRange(html.startIndex..., in: html)
         for match in tag.matches(in: html, options: [], range: whole) {
             guard let tagRange = Range(match.range, in: html) else { continue }
             let text = String(html[tagRange])
+            guard let src = imageSource(inTag: text) else { continue }
             let tagNS = NSRange(text.startIndex..., in: text)
-            let src = source.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
-                ?? single.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
-            guard let src, !src.isEmpty else { continue }
             let description = alt.firstMatch(in: text, options: [], range: tagNS).flatMap { Range($0.range(at: 1), in: text) }
-            result.append(ImageReference(src: String(text[src]), alt: description.map { String(text[$0]) } ?? ""))
+            result.append(ImageReference(src: src, alt: description.map { String(text[$0]) } ?? ""))
         }
         return result
     }
@@ -436,6 +445,12 @@ public enum NovelLocalBook {
         let pattern = #"<(?:img|image)\b[^>]*>"#
         var index = 0
         while let range = result.range(of: pattern, options: .regularExpression) {
+            // `keep` has one entry per collected reference, so a tag with no source (which collecting
+            // skipped) must not consume one.
+            guard imageSource(inTag: String(result[range])) != nil else {
+                result.replaceSubrange(range, with: "")
+                continue
+            }
             let replacement = index < keep.count && keep[index] ? "\n\(NovelContent.imageMarker)\n" : ""
             result.replaceSubrange(range, with: replacement)
             index += 1
