@@ -119,7 +119,22 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
   history or favorites), `player_control` (pause/resume/seek/speed/next/previous/subtitles/audio track).
 - Library: history list/remove (destructive), favorites list/add/remove, downloads list/start/pause/remove.
 - Subscriptions and sources: list, add (change), refresh, enable/disable, rename, reorder, remove (destructive),
-  source health.
+  source health. `sources_list` also says whether Global Search asks each source, its group and note, and finds
+  hidden ones with `include_hidden`. Source groups (the viewer's own categories on the Sources page,
+  `SourceFolders`): `source_groups` lists them, `source_group_edit` (change) creates (optionally with sources),
+  renames or deletes one, `sources_move` (change) files sources into a group or back under their subscriptions.
+  `sources_set` (change) turns Search On/Off, hides or shows, pins, and sets one source's own name and note.
+- History and favorites, added 12-19: `history_clear` (destructive) clears the last hour, 3 hours, 12 hours or day,
+  as History's Clear Recent History; `favorites_list` gives pins and folders (and lists one folder);
+  `favorites_organize` (change) pins and unpins, and creates, renames, deletes and fills folders.
+- Discover and community (read only): `discover_calendar` (this week's anime or series, a day or the week, as the
+  Airing Today shelves), `yingxia_trending` (Popular on Yingxia or Most Commented on Yingxia), `title_notes` (the
+  notes people wrote on a title), `account_status` (signed in, Pro/Core, points, leaderboard places, sharing), and
+  `leaderboard` (only where Settings shows the Points Leaderboard). Nothing posts notes or recommendations.
+- RSS: `rss_articles` (feeds with unread counts and saved articles) and `rss_read` (one article's text, marked read;
+  `open` shows it in the reader).
+- Player sync: `player_set` takes `subtitle_delay` and `sound_delay` (the Sync panel's offsets, kept for the show;
+  sound only on mpv and AetherEngine), and `player_control` status reports them.
 - Scripts: `scripts_list` (the viewer's imported `.py`/`.js` files), `script_read` (by line range), `script_write`
   (destructive: shows a diff, keeps the previous copy as `<name>.bak`), `script_test` (loads it as a source and runs
   its home and a search, returning errors and counts).

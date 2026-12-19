@@ -4427,3 +4427,21 @@
 "Aspect Ratio" = "화면 비율";
 "Smooth Motion" = "부드러운 움직임";
 "Video Info" = "비디오 정보";
+/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
+"Create the group “%@”?" = "‘%@’ 그룹을 만들까요?";
+"Rename the group “%@” to “%@”?" = "‘%1$@’ 그룹 이름을 ‘%2$@’(으)로 바까요?";
+"Delete the group “%@”?" = "‘%@’ 그룹을 삭제할까요?";
+"Its sources go back under their subscriptions." = "그룹의 소스는 각자의 구독으로 돌아갑니다.";
+"Take %@ out of their group?" = "%@을(를) 그룹에서 빼까요?";
+"Move %@ to “%@”?" = "%1$@을(를) ‘%2$@’(으)로 옮길까요?";
+"Name: %@" = "이름: %@";
+"Note: %@" = "메모: %@";
+"Change %@?" = "%@을(를) 변경할까요?";
+"Pin %@?" = "%@을(를) 고정할까요?";
+"Unpin %@?" = "%@의 고정을 해제할까요?";
+"Create the folder “%@”?" = "‘%@’ 폴더를 만들까요?";
+"Rename the folder “%@” to “%@”?" = "‘%1$@’ 폴더 이름을 ‘%2$@’(으)로 바까요?";
+"Delete the folder “%@”?" = "‘%@’ 폴더를 삭제할까요?";
+"Its favorites stay in Favorites." = "폴더 안의 항목은 즐겨찾기에 남습니다.";
+"Add %@ to “%@”?" = "%1$@을(를) ‘%2$@’에 추가할까요?";
+"Remove %@ from “%@”?" = "%1$@을(를) ‘%2$@’에서 빼까요?";
