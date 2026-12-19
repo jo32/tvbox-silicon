@@ -32,6 +32,8 @@ final class MPVPlayback {
     private(set) var paused = false
     /// Waiting for data (`paused-for-cache`), or for the first frame.
     private(set) var buffering = true
+    /// Media-time ranges mpv reports as seekable from its demuxer cache. AetherEngine exposes no equivalent.
+    private(set) var bufferedRanges: [Range<Double>] = []
     /// The first frame is on its way to the screen.
     private(set) var started = false
     /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
@@ -138,6 +140,7 @@ final class MPVPlayback {
 
     /// Starts playing `input` from `start` seconds.
     func start(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+        bufferedRanges = []
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         if case .file(let source, _) = input { self.source = source }
@@ -178,9 +181,15 @@ final class MPVPlayback {
                 let fast = self.subtitleClock != nil
                 ticks += 1
                 // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
-                if self.started, let time = self.player?.double("time-pos"), time.isFinite {
-                    if !fast || ticks % 5 == 0 { self.position = max(0, time) }
-                    self.subtitleClock?(max(0, time))
+                if self.started, let player = self.player {
+                    if let time = player.double("time-pos"), time.isFinite {
+                        if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                        self.subtitleClock?(max(0, time))
+                    }
+                    // Keep this on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
+                    if !fast || ticks % 5 == 0 {
+                        self.bufferedRanges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                    }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
@@ -190,6 +199,7 @@ final class MPVPlayback {
 
     func stop() {
         clock?.cancel(); clock = nil
+        bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         gravityObservation = nil
         if let aether {

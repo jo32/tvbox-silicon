@@ -2079,8 +2079,6 @@ struct SeekBar<Accessory: View>: View {
         let duration = clock.duration
         let value = min(max(0, position), duration)
         let x = duration > 0 ? width * value / duration : 0
-        // How far the video has loaded past the position (#900): a lighter part of the bar ahead of the played one.
-        let loaded = duration > 0 ? width * min(max(clock.buffered, value), duration) / duration : 0
         let held = drag != nil || sliding
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -2101,7 +2099,10 @@ struct SeekBar<Accessory: View>: View {
                 // measured width, and as a child it held the bar (and the watch page around it) at the landscape
                 // width after leaving Full Screen (#1008).
                 Capsule().fill(.white.opacity(0.25)).frame(height: held ? 6 : 4)
-                    .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.5)).frame(width: max(0, loaded)) }
+                    .overlay {
+                        BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.65))
+                            .clipShape(Capsule()).allowsHitTesting(false).accessibilityHidden(true)
+                    }
                     .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, x)) }
                 ProgressBarMark.marks(skipMarks, duration: duration, width: width)
                 Circle().fill(.white)
@@ -3326,6 +3327,25 @@ private final class AVKitParts: @unchecked Sendable {
 // Shared with the Mac player, which draws the same controls (DesktopPlaybackView).
 #if !os(tvOS)
 
+/// White segments on the seek bar, sized by its current layout so rotation never stretches a remembered width.
+private struct BufferedTrack: Shape {
+    var ranges: [Range<Double>]
+    var duration: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard duration.isFinite, duration > 0 else { return path }
+        for range in ranges {
+            let start = CGFloat(min(1, max(0, range.lowerBound / duration)))
+            let end = CGFloat(min(1, max(0, range.upperBound / duration)))
+            guard end > start else { continue }
+            path.addRect(CGRect(x: rect.minX + rect.width * start, y: rect.minY,
+                                width: rect.width * (end - start), height: rect.height))
+        }
+        return path
+    }
+}
+
 /// The playing item's position and duration, four times a second while it plays.
 @MainActor @Observable final class PlayerClock {
     private(set) var position: Double = 0
@@ -3334,8 +3354,8 @@ private final class AVKitParts: @unchecked Sendable {
     private(set) var item: AVPlayerItem?
     /// Where the seek bar is held, until the precise seek it ends with lands.
     private(set) var scrubbing: Double?
-    /// Where the loaded part around the position ends: the seek bar shows it ahead of the played part (#900).
-    private(set) var buffered: Double = 0
+    /// Every loaded time range, including separate segments retained after a seek (#8088).
+    private(set) var bufferedRanges: [Range<Double>] = []
     @ObservationIgnored private weak var player: AVPlayer?
     @ObservationIgnored private var token: Any?
     /// The item's loaded ranges, which grow while it is paused too.
@@ -3361,6 +3381,7 @@ private final class AVKitParts: @unchecked Sendable {
                 guard let self, let mpv = self.mpv else { return }
                 if self.scrubbing == nil { self.position = mpv.position }
                 self.duration = mpv.duration
+                self.updateBuffered(mpv.bufferedRanges)
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
@@ -3375,6 +3396,8 @@ private final class AVKitParts: @unchecked Sendable {
         loading = nil
         durationObservation = nil
         item = nil
+        player = nil
+        bufferedRanges = []
         dropReader()
         dropPreviewAsset()
     }
@@ -3579,7 +3602,7 @@ private final class AVKitParts: @unchecked Sendable {
         guard let player else { return }
         if item !== player.currentItem {
             item = player.currentItem
-            buffered = 0
+            bufferedRanges = []
             dropReader()
             dropPreviewAsset()
             loading = item?.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
@@ -3602,14 +3625,21 @@ private final class AVKitParts: @unchecked Sendable {
         if finite != duration { duration = finite }
     }
 
-    /// Changed by a second or more, so the bar isn't redrawn for every few packets.
+    /// Keep the starts as well as the ends: a seek must not turn an unloaded gap into a cached prefix.
     private func measureLoaded() {
-        guard let player, let item = player.currentItem else { return }
-        let now = player.currentTime()
-        let range = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first { CMTimeRangeContainsTime($0, time: now) }
-        let end = range.map { CMTimeRangeGetEnd($0).seconds } ?? 0
-        let value = end.isFinite ? max(0, end) : 0
-        if abs(value - buffered) >= 1 || (value == 0) != (buffered == 0) { buffered = value }
+        let ranges = player?.currentItem?.loadedTimeRanges.map { value in
+            let range = value.timeRangeValue
+            return (start: range.start.seconds, end: CMTimeRangeGetEnd(range).seconds)
+        } ?? []
+        updateBuffered(PlaybackBuffer.ranges(ranges, duration: duration))
+    }
+
+    /// Growing buffers redraw at most once per second of media; removed segments and changed starts update at once.
+    private func updateBuffered(_ ranges: [Range<Double>]) {
+        if ranges.count != bufferedRanges.count || zip(bufferedRanges, ranges).contains(where: { pair in
+            let old = pair.0, new = pair.1
+            return old.lowerBound != new.lowerBound || new.upperBound < old.upperBound || new.upperBound - old.upperBound >= 1
+        }) { bufferedRanges = ranges }
     }
 }
 
