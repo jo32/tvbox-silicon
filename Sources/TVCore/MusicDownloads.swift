@@ -118,8 +118,14 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     /// album's or playlist's page remember it, so Downloaded Songs lists it with them.
     public func download(_ tracks: [MusicTrack], from collection: MusicCollection? = nil) {
         if let collection {
+            // Union with what the collection already kept: downloading a subset again (or after
+            // the album's track list changed) must not drop songs downloaded earlier from it —
+            // they would vanish from Downloaded Songs and escape `remove(collection:)`.
+            let kept = collections.first { $0.id == collection.id }?.trackIDs ?? []
+            var seen: Set<String> = []
+            let trackIDs = (tracks.map(\.id) + kept).filter { seen.insert($0).inserted }
             collections.removeAll { $0.id == collection.id }
-            collections.insert(MusicDownloadedCollection(collection: collection, trackIDs: tracks.map(\.id), added: Date()), at: 0)
+            collections.insert(MusicDownloadedCollection(collection: collection, trackIDs: trackIDs, added: Date()), at: 0)
             saveCollections()
         }
         for track in tracks {
