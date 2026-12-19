@@ -10,16 +10,17 @@ public enum TSLive {
     /// `trusting` accepts the server's certificate whatever it is, for a link AVPlayer refused over it. With
     /// `renew`, a stream whose connection ends after it played goes on from the address it gives in the same
     /// playlist, as `FLVLive.open` does; without it the playlist stops growing and the player waits for good.
+    /// `renewsAtEnd` false renews only after the network dropped, not when the server ended the response.
     public static func open(_ url: URL, headers: [String: String], trusting: Bool = false,
-                            renew: FLVLive.Renew? = nil) async throws -> URL {
-        try await open(url, headers: headers, trusting: trusting, renew: renew, store: .shared)
+                            renew: FLVLive.Renew? = nil, renewsAtEnd: Bool = true) async throws -> URL {
+        try await open(url, headers: headers, trusting: trusting, renew: renew, renewsAtEnd: renewsAtEnd, store: .shared)
     }
 
     static func open(_ url: URL, headers: [String: String], trusting: Bool = false, renew: FLVLive.Renew? = nil,
-                     store: RemuxStore) async throws -> URL {
+                     renewsAtEnd: Bool = true, store: RemuxStore) async throws -> URL {
         try Task.checkCancellation()
         let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), cutter: TSCutter(),
-                                     trusting: trusting, renew: renew)
+                                     trusting: trusting, renew: renew, renewsAtEnd: renewsAtEnd)
         store.add(session)
         return try await withTaskCancellationHandler {
             do {

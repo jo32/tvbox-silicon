@@ -145,9 +145,11 @@ public enum PlaybackRescue {
             case .transportStream:
                 session.close()
                 // A live relay that drops the connection (a timeout half a minute in, #7730) is read again from the
-                // same address in the same playlist, as a renewed FLV stream is; three tries in a row at most.
+                // same address in the same playlist, as a renewed FLV stream is; three tries in a row at most. Only after
+                // the network dropped: a .ts file without a length also ends cleanly when done, and must not replay.
                 return remember(Rescued(url: try await TSLive.open(url, headers: headers, trusting: trusting,
-                                                                    renew: { (url, headers) }), rung: "rescue-ts"), Entry())
+                                                                    renew: { (url, headers) }, renewsAtEnd: false),
+                                        rung: "rescue-ts"), Entry())
             case .flv:
                 session.close()
                 return remember(Rescued(url: try await FLVLive.open(url, headers: headers, trusting: trusting), rung: "rescue-flv"), Entry())
