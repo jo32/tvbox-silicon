@@ -229,6 +229,7 @@ public actor DriveAccess {
     private let saveAccounts: @Sendable (CloudDriveAccounts) throws -> Void
     private let ask: @Sendable (DriveAccessRequest) async -> Bool?
     private let loadVariables: @Sendable () -> [SourceVariable]
+    private let saveVariables: @Sendable ([SourceVariable]) throws -> Void
     private let loadCookies: @Sendable () -> [SourceCookie]
     private let loadMember: @Sendable () -> YingxiaMember?
     private var cache: [String: DriveGrant]?
@@ -239,6 +240,7 @@ public actor DriveAccess {
          saveAccounts: @escaping @Sendable (CloudDriveAccounts) throws -> Void = { try $0.save() },
          ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
          loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] },
+         saveVariables: @escaping @Sendable ([SourceVariable]) throws -> Void = { try SourceVariables.save($0) },
          loadCookies: @escaping @Sendable () -> [SourceCookie] = { (try? SourceCookies.load()) ?? [] },
          loadMember: @escaping @Sendable () -> YingxiaMember? = { YingxiaMember.current }) {
         self.defaults = defaults
@@ -247,6 +249,7 @@ public actor DriveAccess {
         self.saveAccounts = saveAccounts
         self.ask = ask
         self.loadVariables = loadVariables
+        self.saveVariables = saveVariables
         self.loadCookies = loadCookies
         self.loadMember = loadMember
     }
@@ -332,7 +335,7 @@ public actor DriveAccess {
         if requested.isEmpty && updates.isEmpty { return false }
         let grant = stored()[call.config]
         let accounts = loadAccounts()
-        if !updates.isEmpty { keep(updates, allowed: grant?.allowed ?? [], accounts: accounts) }
+        if !updates.isEmpty { keep(updates, config: call.config, allowed: grant?.allowed ?? [], accounts: accounts) }
         guard asking else { return false }
         // Only drives the app holds a sign-in for: there is nothing to allow for the others.
         let member = loadMember()
@@ -381,25 +384,49 @@ public actor DriveAccess {
         store(all)
     }
 
-    /// Keeps renewed sign-ins: only for drives the subscription may read, only for keys a source can update, and only
-    /// when the value still names the account the app holds.
-    private func keep(_ updates: [String: String], allowed: Set<DriveKind>, accounts: CloudDriveAccounts) {
+    /// Keeps renewed sign-ins: only for keys a source can update, and only when the value still names the account
+    /// it was renewed from. That is the viewer's own variable when one replaced the sign-in in `begin` (it is sent
+    /// whether the drive was allowed or not, so its renewal is kept there), and the app's sign-in for drives the
+    /// subscription may read. Each is checked against its own account, so a renewal of one never lands in the other.
+    private func keep(_ updates: [String: String], config: String, allowed: Set<DriveKind>, accounts: CloudDriveAccounts) {
         var changed = accounts, renewed = false
+        var variables = loadVariables(), variablesRenewed = false
         for (name, value) in updates.sorted(by: { $0.key < $1.key }) {
             let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let key = Self.key(name), allowed.contains(key.drive), let write = key.write, let account = key.account,
-                  !value.isEmpty, value != key.read(changed) else { continue }
-            let held = Self.cookie(account, in: key.read(changed))
-            guard let held, held == Self.cookie(account, in: value) else {
-                Diagnostics.shared.record(.warning, "drive.env", "\(name) update refused: not the signed-in account")
-                continue
+            guard let key = Self.key(name), let write = key.write, let account = key.account, !value.isEmpty else { continue }
+            // The variable `begin` sent for this key: the subscription's own, else the shared one.
+            let own = variables.firstIndex { $0.key == name && $0.config == config && !$0.value.isEmpty }
+                ?? variables.firstIndex { $0.key == name && $0.config == nil && !$0.value.isEmpty }
+            var kept = false
+            if let own {
+                if value == variables[own].value { kept = true }
+                else if let held = Self.cookie(account, in: variables[own].value), held == Self.cookie(account, in: value) {
+                    variables[own].value = value
+                    variablesRenewed = true
+                    kept = true
+                }
             }
-            write(&changed, value)
-            renewed = true
+            if allowed.contains(key.drive) {
+                if value == key.read(changed) { kept = true }
+                else if let held = Self.cookie(account, in: key.read(changed)), held == Self.cookie(account, in: value) {
+                    write(&changed, value)
+                    renewed = true
+                    kept = true
+                }
+            }
+            if !kept {
+                Diagnostics.shared.record(.warning, "drive.env", "\(name) update refused: not the signed-in account")
+            }
         }
-        guard renewed else { return }
-        do { try saveAccounts(changed) } catch {
-            Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
+        if renewed {
+            do { try saveAccounts(changed) } catch {
+                Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
+            }
+        }
+        if variablesRenewed {
+            do { try saveVariables(variables) } catch {
+                Diagnostics.shared.record(.error, "drive.env", "saving a renewed sign-in failed: \(error.localizedDescription)")
+            }
         }
     }
 

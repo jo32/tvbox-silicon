@@ -25,7 +25,8 @@ struct DriveAccessTests {
         return DriveAccess(defaults: defaults, storageKey: "grants",
                            loadAccounts: { accounts.value }, saveAccounts: { accounts.value = $0 },
                            ask: { request in asked.value.append(request); return answer },
-                           loadVariables: { variables.value }, loadCookies: { cookies.value }, loadMember: { member.value })
+                           loadVariables: { variables.value }, saveVariables: { variables.value = $0 },
+                           loadCookies: { cookies.value }, loadMember: { member.value })
     }
 
     private func signedIn() -> CloudDriveAccounts {
@@ -179,6 +180,35 @@ struct DriveAccessTests {
         #expect(payload(await access.begin(config: config))["uc_cookie"] == nil)
         await access.set(config: config.absoluteString, drive: .uc, to: .denied)
         #expect(await access.grants().first?.denied == [.uc])
+    }
+
+    /// A renewal of the viewer's own value lands in that variable: it is what the next call sends, ahead of the
+    /// app's sign-in, and it is sent whether the drive was allowed or not.
+    @Test func aRenewedOwnValueIsKeptInItsVariable() async {
+        let accounts = Box(signedIn()), asked = Box<[DriveAccessRequest]>([])
+        let variables = Box([SourceVariable(key: "quark_cookie", value: "__pus=mine; __puus=old", config: nil)])
+        let access = access(accounts, asked: asked, answer: true, variables: variables)
+        await access.record(config: config.absoluteString, drives: [.quark], allowed: true)
+
+        let renewed = await access.begin(config: config)
+        #expect(payload(renewed)["quark_cookie"] == "__pus=mine; __puus=old")
+        renewed.absorb(["driveUpdates": .object(["quark_cookie": .string("__pus=mine; __puus=new")])])
+        _ = await access.finish(renewed, source: "Spider", asking: false)
+        #expect(variables.value.first?.value == "__pus=mine; __puus=new")
+        // Another account's renewal never lands in the app's sign-in.
+        #expect(accounts.value.quarkCookie == "__pus=account; __puus=old")
+        #expect(payload(await access.begin(config: config))["quark_cookie"] == "__pus=mine; __puus=new")
+
+        // Not allowed, and a renewal naming yet another account: refused everywhere.
+        let other = await access.begin(config: other)
+        other.absorb(["driveUpdates": .object(["quark_cookie": .string("__pus=someone-else; __puus=x")])])
+        _ = await access.finish(other, source: "Spider", asking: false)
+        #expect(variables.value.first?.value == "__pus=mine; __puus=new")
+        // But the own account renews without an allowance, since its value is sent regardless.
+        let again = await access.begin(config: other)
+        again.absorb(["driveUpdates": .object(["quark_cookie": .string("__pus=mine; __puus=newer")])])
+        _ = await access.finish(again, source: "Spider", asking: false)
+        #expect(variables.value.first?.value == "__pus=mine; __puus=newer")
     }
 
     @Test func variableNamesAndMaskedValues() {
