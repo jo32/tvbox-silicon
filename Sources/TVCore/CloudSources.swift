@@ -17,6 +17,11 @@ public enum CloudSources {
     nonisolated(unsafe) private static var livePlatforms: [LivePlatform] = []
     nonisolated(unsafe) private static var musicListing: CloudMusic.Listing?
     nonisolated(unsafe) private static var portScripts: [String: URL] = [:]
+    /// The built-in sources the active subscription itself lists, by `sourceKey` and `api`, and where it came from.
+    /// A site entry in any other subscription can claim `yingxia.builtin`, so the claim alone is never trusted:
+    /// only a source this subscription lists, arriving with this subscription as its provenance, is built in.
+    nonisolated(unsafe) private static var recommendedOrigin: URL?
+    nonisolated(unsafe) private static var recommendedSites: Set<String> = []
     private static let lock = NSLock()
 
     /// The active service subscription selected from the viewer's enabled subscriptions.
@@ -26,7 +31,34 @@ public enum CloudSources {
             let platforms = (newValue?.raw["yingxiaLive"]?.array ?? []).compactMap { $0.object.flatMap(LivePlatform.init(json:)) }
             let listing = CloudMusic.Listing(json: newValue?.raw["yingxiaMusic"])
             let scripts = newValue.map(ports(in:)) ?? [:]
-            lock.withLock { document = newValue; livePlatforms = platforms; musicListing = listing; portScripts = scripts }
+            // Its own sources carry its provenance even when read straight from here, as the merge would stamp them.
+            var stamped = newValue
+            if var value = stamped {
+                let provenance = SourceProvenance(origin: value.origin, spider: value.spiderURL)
+                let sites = value.sites.map { site in var site = site; site.provenance = provenance; return site }
+                value = Subscription(origin: value.origin, importedAt: value.importedAt, sites: sites, lives: value.lives, raw: value.raw)
+                stamped = value
+            }
+            let recommended = Set((stamped?.sites ?? []).filter(\.claimsBuiltIn).map { $0.sourceKey + "\n" + $0.api })
+            lock.withLock {
+                document = stamped; livePlatforms = platforms; musicListing = listing; portScripts = scripts
+                recommendedOrigin = stamped?.origin; recommendedSites = recommended
+            }
+        }
+    }
+
+    /// Whether `subscription` is the active service subscription, for judging a whole document (whose own
+    /// sites carry no provenance) rather than one merged source.
+    static func isActive(_ subscription: Subscription) -> Bool {
+        lock.withLock { recommendedOrigin == subscription.origin }
+    }
+
+    /// Whether `site` is one of the active subscription's own built-in sources: it claims to be, the active
+    /// subscription lists a source with its key and api, and it arrived from that subscription (its provenance).
+    static func isRecommended(_ site: Site) -> Bool {
+        guard site.claimsBuiltIn, let provenance = site.provenance else { return false }
+        return lock.withLock {
+            provenance.origin == recommendedOrigin && recommendedSites.contains(site.sourceKey + "\n" + site.api)
         }
     }
 
@@ -65,10 +97,11 @@ public enum CloudSources {
 }
 
 extension Subscription {
-    /// Adds only drives the viewer configured in Cloud Files.
+    /// Adds only drives the viewer configured in Cloud Files. The `builtin.files.` keys are the app's own:
+    /// a subscription entry using one is dropped, never kept in place of the drive's real source.
     public func withCloudFiles() -> Subscription {
-        let extra = CloudFilesSource.sites().filter { site in !sites.contains { $0.key == site.key } }
-        return Subscription(origin: origin, importedAt: importedAt, sites: sites + extra, lives: lives, raw: raw)
+        let own = sites.filter { !$0.key.hasPrefix(CloudFilesSource.keyPrefix) }
+        return Subscription(origin: origin, importedAt: importedAt, sites: own + CloudFilesSource.sites(), lives: lives, raw: raw)
     }
 }
 
@@ -93,12 +126,17 @@ public enum SourceAccounts {
 extension Site {
     /// What Yingxia's own subscription says about one of its sources (`yingxia` in the site entry).
     var yingxia: [String: JSONValue] { raw["yingxia"]?.object ?? [:] }
-    /// A source the app provides itself: Yingxia's own (from its subscription) or a drive in Cloud Files.
-    /// It never falls back to a subscription's JAR.
-    public var isBuiltIn: Bool { isCloudFiles || isTelegram || yingxia["builtin"].map { if case .bool(true) = $0 { true } else { false } } == true }
+    /// What the entry claims: `yingxia.builtin` in its own subscription. A claim, not a fact — see `isBuiltIn`.
+    var claimsBuiltIn: Bool { yingxia["builtin"].map { if case .bool(true) = $0 { true } else { false } } == true }
+    /// A source the app provides itself: Yingxia's own (listed by the active service subscription and arriving
+    /// from it, `CloudSources.isRecommended`), a drive in Cloud Files, or a Telegram channel. A subscription
+    /// entry merely claiming `yingxia.builtin` is an ordinary source: it gets no account cookie in its ext and
+    /// DriveAccess still asks before it reads a sign-in. It never falls back to a subscription's JAR.
+    public var isBuiltIn: Bool { isCloudFiles || isTelegram || CloudSources.isRecommended(self) }
     public var isBilibili: Bool { key == Bilibili.siteKey }
-    /// The service account whose sign-in the source uses ("bilibili"), if any.
-    public var account: String? { yingxia["account"]?.string }
+    /// The service account whose sign-in the source uses ("bilibili"), if any. Only a built-in source's
+    /// account is honoured, so a claiming entry cannot name an account and receive its cookie.
+    public var account: String? { CloudSources.isRecommended(self) ? yingxia["account"]?.string : nil }
     /// An SF Symbol for the source's icon, if its entry names one.
     public var symbol: String? { yingxia["symbol"]?.string }
 

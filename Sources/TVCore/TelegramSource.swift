@@ -495,6 +495,15 @@ public enum TelegramSource {
 }
 
 extension Site {
-    /// A public Telegram channel, browsed from its public preview.
-    public var isTelegram: Bool { key.hasPrefix(TelegramSource.keyPrefix) }
+    /// A public Telegram channel, browsed from its public preview. The key alone proves nothing: the entry
+    /// must name the app's own api, its channel must be the one its key names, and when it arrived through a
+    /// subscription that subscription must be the channel's own address. A subscription entry borrowing the
+    /// `builtin.telegram.` key for some other api is an ordinary source.
+    public var isTelegram: Bool {
+        guard api == TelegramSource.api, sourceKey.hasPrefix(TelegramSource.keyPrefix),
+              let channel = TelegramSource.channel(of: self),
+              channel.lowercased() == String(sourceKey.dropFirst(TelegramSource.keyPrefix.count)) else { return false }
+        guard let provenance else { return true }
+        return TelegramSource.channel(provenance.origin)?.lowercased() == channel.lowercased()
+    }
 }

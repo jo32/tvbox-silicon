@@ -65,8 +65,12 @@ export default {
 @Test func objectExtensionTextIsTheSameOnEveryRequest() throws {
     let fields = (1...12).map { "\"k\($0)\":\"v\($0)\"" }.joined(separator: ",")
     let origin = URL(string: "https://s.example/sub.json")!
-    let subscription = try Subscription.parse(Data(#"{"sites":[{"key":"builtin.test","name":"Test","type":3,"api":"https://s.example/v1/js/test.js","ext":{\#(fields)},"yingxia":{"builtin":true}}]}"#.utf8), origin: origin)
-    let site = try #require(subscription.sites.first)
+    let subscription = try Subscription.parse(Data(#"{"yingxia":{"version":1},"sites":[{"key":"builtin.test","name":"Test","type":3,"api":"https://s.example/v1/js/test.js","ext":{\#(fields)},"yingxia":{"builtin":true}}]}"#.utf8), origin: origin)
+    // Built in only as the active service subscription's own source.
+    let saved = CloudSources.current
+    defer { CloudSources.current = saved }
+    CloudSources.current = subscription
+    let site = try #require(CloudSources.current?.sites.first)
     #expect(site.isBuiltIn)
     let first = try ScriptRuntime.extensionText(site: site, origin: origin)
     #expect(first.contains(#""k12":"v12""#) && first.contains(#""lang":"#))

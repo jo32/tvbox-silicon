@@ -140,7 +140,11 @@ private let builtIns = [Site(key: "builtin.bilibili", name: "Bilibili", type: 3,
     hidden.insert(site, origin: origin)
     hidden.restoreBuiltIns([], origin: origin)
     #expect(hidden.contains(drama, origin: origin))
-    let sites = [site] + builtIns
+    // Built in as the active service subscription's own sources, as in the app.
+    let saved = CloudSources.current
+    defer { CloudSources.current = saved }
+    CloudSources.current = Subscription(origin: origin, importedAt: Date(), sites: builtIns, lives: [], raw: [:])
+    let sites = [site] + (CloudSources.current?.sites ?? [])
     hidden.restoreBuiltIns(sites, origin: origin)
     #expect(!hidden.contains(drama, origin: origin))
     #expect(hidden.contains(site, origin: origin))

@@ -137,7 +137,10 @@ public enum SubscriptionFiling {
     /// are built in too, but they go to the Telegram and Drives & Servers groups, so neither counts: a channel added as a
     /// subscription would otherwise take Recommended's card away and open it under its own name.
     public static func bringsBuiltIns(_ entry: SubscriptionEntry, document: Subscription?) -> Bool {
-        entry.enabled && document?.sites.contains { $0.isBuiltIn && !$0.isTelegram && !$0.isCloudFiles } == true
+        // The document's own sites carry no provenance, so judge the document: only the active service
+        // subscription brings Recommended's sources, however loudly another entry claims `yingxia.builtin`.
+        guard entry.enabled, let document, CloudSources.isActive(document) else { return false }
+        return document.sites.contains { $0.claimsBuiltIn && !$0.isTelegram && !$0.isCloudFiles }
     }
 
     /// A public Telegram channel added as a subscription (`https://t.me/<channel>`): its only source is the channel's.
@@ -171,12 +174,19 @@ public enum SubscriptionFiling {
         return (builtIn, builtIn.sites)
     }
 
+    /// Whether a document's sources are the app's own (Recommended's or a Telegram channel's), judged on the
+    /// document as in `bringsBuiltIns`: its sites carry no provenance of their own.
+    private static func hasBuiltIns(_ document: Subscription) -> Bool {
+        document.sites.contains(where: \.isTelegram)
+            || (CloudSources.isActive(document) && document.sites.contains(where: \.claimsBuiltIn))
+    }
+
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which is
     /// the point of the groups (#3670). Its sources' menus still open it. Hiding every source in a group empties the
     /// group, so a filed source waiting in Hidden stands its card down too, or the card came back (#6502).
     public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, folders: [SourceFolder], folderKey: (Site) -> String) -> Bool {
         guard entry.enabled, !folders.isEmpty, !groups.contains(where: { $0.id == entry.address }), let document,
-              !document.sites.contains(where: \.isBuiltIn) else { return false }
+              !hasBuiltIns(document) else { return false }
         let filed = Set(folders.flatMap(\.keys))
         return groups.contains { group in
             (group.folderID != nil || group.kind == .hidden) &&
@@ -200,7 +210,7 @@ public enum SubscriptionFiling {
         }
         return Set(entries.compactMap { entry in
             guard entry.enabled, !ids.contains(entry.address), let document = documents[entry.address],
-                  !document.sites.contains(where: \.isBuiltIn), origins.contains(document.origin) else { return nil }
+                  !hasBuiltIns(document), origins.contains(document.origin) else { return nil }
             return entry.address
         })
     }

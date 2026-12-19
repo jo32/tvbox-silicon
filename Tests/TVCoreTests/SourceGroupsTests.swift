@@ -117,6 +117,10 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     let drive = Site(key: "drive", name: "drive", type: 1, api: "https://api.example/drive", raw: driveRaw)
     let mainOrigin = URL(string: "https://one.example/a.json")!
     let main = Subscription(origin: mainOrigin, importedAt: Date(), sites: [drive], lives: [], raw: [:])
+    // The subscription bringing Recommended's sources is the active service subscription.
+    let saved = CloudSources.current
+    defer { CloudSources.current = saved }
+    CloudSources.current = main
     let mainEntry = entry(mainOrigin.absoluteString, name: "One", enabled: true)
     let channelEntry = entry(origin.absoluteString, name: "", enabled: true)
     let documents = [mainOrigin.absoluteString: main, origin.absoluteString: telegram]

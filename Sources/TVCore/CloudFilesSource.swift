@@ -225,8 +225,16 @@ public enum CloudFilesSource {
 }
 
 extension Site {
-    /// A drive in Cloud Files, searched and browsed as a source.
-    public var isCloudFiles: Bool { key.hasPrefix(CloudFilesSource.keyPrefix) }
+    /// A drive in Cloud Files, searched and browsed as a source. The app adds these itself, after the merge,
+    /// so they carry no subscription provenance and name the app's own api; a subscription entry borrowing the
+    /// `builtin.files.` key arrives with its subscription's provenance and is an ordinary source (and
+    /// `withCloudFiles` drops it rather than let it stand in for the drive).
+    public var isCloudFiles: Bool {
+        guard provenance == nil, api == CloudFilesSource.api, key.hasPrefix(CloudFilesSource.keyPrefix) else { return false }
+        let drive = String(key.dropFirst(CloudFilesSource.keyPrefix.count))
+        let named = ["quark", "uc", "pan115", "baidu", "tianyi", "pan123", "guangya", "yun139", "aliyun", "xunlei"]
+        return named.contains(drive) || (drive.hasPrefix("alist.") && drive.count > 6) || (drive.hasPrefix("local.") && drive.count > 6)
+    }
 }
 
 extension CloudFilesDrive {

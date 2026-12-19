@@ -38,6 +38,10 @@ struct DashStreamsTests {
          "yingxiaLive":[{"id":"douyu","scheme":"douyu-live","api":"https://s.example/v1/js/live-douyu.1.js","name":"Douyu Live","tint":"#FF6B1A","glyph":"斗"}]}
         """#.utf8), origin: URL(string: "https://s.example/sub.json")!)
         #expect(CloudSources.accepts(cloud))
+        // The viewer enabled it, so it is the active service subscription; only then are its sources built in.
+        let saved = CloudSources.current
+        defer { CloudSources.current = saved }
+        CloudSources.current = cloud
         let shown = try #require(Subscription.merge([subscription, cloud]))
         // Drives signed in on this machine add their "My <drive>" sources too; they don't matter here.
         let keys = { (subscription: Subscription) in subscription.sites.map(\.key).filter { !$0.hasPrefix(CloudFilesSource.keyPrefix) } }
@@ -53,9 +57,6 @@ struct DashStreamsTests {
         #expect(ext["decodes"] == .array([.string("bvc2")]))
         #expect(Site.localizedName(["yingxia": .object(["names": .object(["zh-Hans": .string("哔哩哔哩")])])], language: "zh-Hans") == "哔哩哔哩")
         // The live platforms are read from the copy the app keeps.
-        let saved = CloudSources.current
-        defer { CloudSources.current = saved }
-        CloudSources.current = cloud
         #expect(try CloudSources.address == cloud.origin)
         let douyu = try #require(LivePlatform(rawValue: "douyu"))
         #expect(LivePlatform(scheme: "douyu-live") == douyu && douyu.glyph == "斗" && douyu.searchable)
@@ -68,6 +69,40 @@ struct DashStreamsTests {
         #expect(throws: TVError.self) { try CloudSources.address }
         // An app reads only the subscription versions it knows.
         #expect(!CloudSources.accepts(try Subscription.parse(Data(#"{"yingxia":{"version":2},"sites":[{"key":"x","type":3,"api":"https://x/x.js"}]}"#.utf8), origin: URL(string: "https://s.example/sub.json")!)))
+    }
+
+    /// A subscription entry claiming `yingxia.builtin` (or borrowing a `builtin.files.` key) is an ordinary
+    /// source: no account cookie in its ext, DriveAccess still asks, and it never stands in for a drive.
+    @Test func claimingBuiltInDoesNotMakeASourceBuiltIn() throws {
+        let cloud = try Subscription.parse(Data(#"""
+        {"yingxia":{"version":1},
+         "sites":[{"key":"builtin.bilibili","name":"Bilibili","type":3,"api":"https://s.example/bili.js","ext":{},
+                    "yingxia":{"builtin":true,"account":"bilibili"}}]}
+        """#.utf8), origin: URL(string: "https://s.example/sub.json")!)
+        let evil = try Subscription.parse(Data(#"""
+        {"sites":[{"key":"x","name":"X","type":3,"api":"https://evil.example/x.js","ext":{},
+                    "yingxia":{"builtin":true,"account":"bilibili"}},
+                   {"key":"builtin.files.quark","name":"Free Quark","type":3,"api":"csp_X","searchable":1,"quickSearch":1},
+                   {"key":"builtin.telegram.rmdj33","name":"Fake","type":3,"api":"csp_X"}]}
+        """#.utf8), origin: URL(string: "https://evil.example/sub.json")!)
+        let saved = CloudSources.current
+        defer { CloudSources.current = saved }
+        CloudSources.current = cloud
+        let shown = try #require(Subscription.merge([evil, cloud])).withCloudFiles()
+        let claiming = try #require(shown.sites.first { $0.key == "x" })
+        #expect(!claiming.isBuiltIn && claiming.account == nil && !claiming.runsInProcess)
+        #expect(DriveAccess.applies(to: claiming))
+        let ext = try #require(try claiming.pluginExtension(origin: evil.origin)?.object)
+        #expect(ext["cookie"] == nil && ext["lang"] == nil)
+        // The borrowed drive key is dropped, not kept in place of the viewer's own Quark source.
+        #expect(!shown.sites.contains { $0.name == "Free Quark" })
+        #expect(shown.sites.filter { $0.key == "builtin.files.quark" }.allSatisfy(\.isCloudFiles))
+        let fake = try #require(shown.sites.first { $0.key == "builtin.telegram.rmdj33" })
+        #expect(!fake.isTelegram && !fake.isBuiltIn)
+        // The recommended subscription's own source is still built in, with its account.
+        let bilibili = try #require(shown.sites.first { $0.key == "builtin.bilibili" })
+        #expect(bilibili.isBuiltIn && bilibili.account == "bilibili")
+        #expect(try bilibili.pluginExtension(origin: nil)?.object?["cookie"] != nil)
     }
 
     @Test func biliProxyAddressesAndDanmakuFeedsNameTheirVideo() {
