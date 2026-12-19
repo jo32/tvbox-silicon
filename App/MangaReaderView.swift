@@ -888,13 +888,17 @@ struct MangaVerticalReader: View {
 private struct MangaChapterEnd: View {
     let model: MangaReaderModel
     let chapter: Int
+    /// Only the last chapter loaded reads on: an older chapter's end scrolling back into view used to ask for
+    /// the chapter after the last one again, so sliding up and down pulled in the rest of the comic, and a
+    /// failure at the real end showed at every chapter's end.
+    private var isLast: Bool { model.loaded.last?.index == chapter }
     var body: some View {
         VStack(spacing: 10) {
             if chapter + 1 < model.chapters.count {
                 Text(L10n.text("End of %@", model.title(chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(chapter + 1))).font(.headline).foregroundStyle(.white.opacity(0.85))
-                if model.loadingNext { ProgressView().tint(.white) }
-                else if let nextFailure = model.nextFailure {
+                if isLast, model.loadingNext { ProgressView().tint(.white) }
+                else if isLast, let nextFailure = model.nextFailure {
                     Text(nextFailure).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal)
                     Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
                 }
@@ -904,7 +908,7 @@ private struct MangaChapterEnd: View {
             }
         }
         .padding(.vertical, 48).frame(maxWidth: .infinity)
-        .onAppear { model.markChapterRead(chapter); Task { await model.loadNext() } }
+        .onAppear { model.markChapterRead(chapter); if isLast { Task { await model.loadNext() } } }
     }
 }
 
