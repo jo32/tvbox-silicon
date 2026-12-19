@@ -1309,8 +1309,10 @@ struct MobilePlayerView: View {
     /// Favorite go to the options menu, or the first button was cut off at the screen's edge (#7266).
     private var uprightButtons: OptionalButtons {
         let rowWidth = pictureArea.width > 0 ? pictureArea.width - 32 : 358
-        // Back button (44pt) + bar spacing (12pt) + capsule padding (~8pt).
-        let besideBack = max(1, Int((rowWidth - 64) / 44)), ownRow = max(1, Int(rowWidth / 44))
+        // Back button (44pt) + bar spacing (12pt) + capsule padding (~8pt). A row of their own still
+        // carries the capsule padding: without it, nine buttons on a 428pt phone counted as fitting
+        // exactly and the first was cut off at the edge (#7634).
+        let besideBack = max(1, Int((rowWidth - 64) / 44)), ownRow = max(1, Int((rowWidth - 8) / 44))
         var count = 1 // optionsMenu
         if showsAirPlayButton || !tvBrowser.receivers.isEmpty || !CastController.shared.devices.isEmpty { count += 1 }
         if session.isLive { count += 1 }
