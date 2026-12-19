@@ -30,7 +30,7 @@ import TVCore
     private(set) var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
     /// The followed series' schedules (the Following Calendar shelf), by TMDB id: the kept copies at once, then fresh ones.
     private(set) var following: [Int: AirSchedule] = [:]
-    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .warner, .universal, .paramount, .sony]
+    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .primeVideo, .warner, .universal, .paramount, .sony, .waltDisney]
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { pages[feed]?.items ?? [] }
 
     /// A kept list younger than this isn't asked for again when the page opens (the Worker builds its answers every
@@ -2193,10 +2193,12 @@ private extension TMDBCatalog.Feed {
         case .disney: "Disney+"
         case .appleTV: "Apple TV+"
         case .hbo: "HBO"
+        case .primeVideo: "Prime Video"
         case .warner: "Warner Bros."
         case .universal: "Universal"
         case .paramount: "Paramount"
         case .sony: "Sony Pictures"
+        case .waltDisney: "Disney"
         }
     }
     var collectionTitle: String {
@@ -2278,7 +2280,7 @@ extension TMDBMatch.Candidate {
 
 private extension TMDBCatalog.Feed {
     var brandFilter: TMDBCatalog.Filter {
-        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie)]
+        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .primeVideo: (1024, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie), .waltDisney: (2, .movie)]
         let value = mapping[self]!
         return .studio(value.0, type: value.1)
     }

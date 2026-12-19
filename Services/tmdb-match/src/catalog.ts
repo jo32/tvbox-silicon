@@ -26,10 +26,12 @@ export const catalogFeeds = {
   disney: { path: "/discover/tv", type: "tv", params: { with_networks: 2739, sort_by: "popularity.desc" } },
   appleTV: { path: "/discover/tv", type: "tv", params: { with_networks: 2552, sort_by: "popularity.desc" } },
   hbo: { path: "/discover/tv", type: "tv", params: { with_networks: 49, sort_by: "popularity.desc" } },
+  primeVideo: { path: "/discover/tv", type: "tv", params: { with_networks: 1024, sort_by: "popularity.desc" } },
   warner: { path: "/discover/movie", type: "movie", params: { with_companies: 174, sort_by: "popularity.desc" } },
   universal: { path: "/discover/movie", type: "movie", params: { with_companies: 33, sort_by: "popularity.desc" } },
   paramount: { path: "/discover/movie", type: "movie", params: { with_companies: 4, sort_by: "popularity.desc" } },
   sony: { path: "/discover/movie", type: "movie", params: { with_companies: 34, sort_by: "popularity.desc" } },
+  waltDisney: { path: "/discover/movie", type: "movie", params: { with_companies: 2, sort_by: "popularity.desc" } },
 } satisfies Record<string, { path: string; type?: MediaType; params?: Record<string, string | number> }>;
 
 export type CatalogFeed = keyof typeof catalogFeeds;
@@ -78,7 +80,13 @@ export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, p
   };
 }
 
-export async function catalogCollections(tmdb: TMDB, language: string) {
+// Brands added after 1.8.57 (#8057). Apps up to then decode a brand's feed strictly, so one they don't know failed
+// their whole collections answer (people, networks and studios all went blank): only apps that ask with
+// `brands=2` get these.
+const laterNetworks: [number, CatalogFeed][] = [[1024, "primeVideo"]];
+const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
+
+export async function catalogCollections(tmdb: TMDB, language: string, later = false) {
   const brands = async (kind: "network" | "company", entries: [number, CatalogFeed][]) => Promise.all(entries.map(async ([id, feed]) => {
     try {
       const value = await tmdb.get(`/${kind}/${id}`);
@@ -87,8 +95,8 @@ export async function catalogCollections(tmdb: TMDB, language: string) {
   }));
   const [people, networks, companies] = await Promise.all([
     tmdb.get("/person/popular", { language, page: 1 }),
-    brands("network", [[213, "netflix"], [2739, "disney"], [2552, "appleTV"], [49, "hbo"]]),
-    brands("company", [[174, "warner"], [33, "universal"], [4, "paramount"], [34, "sony"]]),
+    brands("network", [[213, "netflix"], [2739, "disney"], [2552, "appleTV"], [49, "hbo"], ...(later ? laterNetworks : [])]),
+    brands("company", [[174, "warner"], [33, "universal"], [4, "paramount"], [34, "sony"], ...(later ? laterCompanies : [])]),
   ]);
   return {
     people: (Array.isArray(people?.results) ? people.results : []).filter((person: any) => !person.adult && person.profile_path && Number.isSafeInteger(person.id))

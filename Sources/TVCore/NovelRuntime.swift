@@ -16,8 +16,10 @@ public actor NovelRuntime {
     public static let shared = NovelRuntime()
     /// What the engine's requests say they are (engine.js `UA`): a phone's browser.
     public static let userAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-    /// Shared runtimes for searching: as many as searches run at once (NovelBooks fans out 16 at a time).
-    static let poolSize = 16
+    /// Shared runtimes for searching: as many as the JavaScript search lane allows (the width set for Global
+    /// Search, default 20 and up to 30). Runtimes are booted lazily, so a narrow search still opens only the
+    /// lanes it needs. A source spends its search waiting on its site, so the extra lanes overlap network time.
+    static let poolSize = SearchWidths.maximum
     /// Runtimes kept for reading, one per source.
     static let keptSessions = 6
     /// How long one source may take to search; many sources in public lists are dead.
@@ -59,8 +61,8 @@ public actor NovelRuntime {
     }
 
     /// The table of contents (reads the book's page first when its `tocURL` isn't known yet).
-    public func chapters(_ source: NovelSource, book: NovelBook) async throws -> [NovelChapter] {
-        let value = try await readingCall(source, "toc", [Self.object(book)], budget: 90) as? [String: Any]
+    public func chapters(_ source: NovelSource, book: NovelBook, fresh: Bool = false) async throws -> [NovelChapter] {
+        let value = try await readingCall(source, "toc", [Self.object(book), fresh], budget: 90) as? [String: Any]
         return try decode([NovelChapter].self, value?["chapters"])
     }
 

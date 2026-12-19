@@ -137,6 +137,7 @@
 		23657DC0BA725D9A98471E15 /* ProgrammeCatchupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDDAC928E6A409C758FC823 /* ProgrammeCatchupView.swift */; };
 		23668BD944F6243244112615 /* MusicPlayerSkins.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC605C3E99B9827F48540C3 /* MusicPlayerSkins.swift */; };
 		236C49A25CE2174BAB1282D3 /* AetherBridging.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0439B24DBA4075C24290986 /* AetherBridging.swift */; };
+		23968052C4738B0105C42255 /* MangaPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */; };
 		23F04F0AF6E01052AA02C8EE /* RatingBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B66D8197BC4B3837E60DB35 /* RatingBadges.swift */; };
 		244599B72C5E851687E34C86 /* WidgetGalleryQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = E98CB2995EAD5C41DF54D91B /* WidgetGalleryQA.swift */; };
 		2492B8A78FE5DE90D1389ACE /* AppIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5194EB255D269658DD7A81E3 /* AppIcons.xcassets */; };
@@ -617,6 +618,7 @@
 		9EA22FB689805BA07AB44C4C /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C41063DF832120F89C7509A /* MangaReaderView.swift */; };
 		9EA39EB39882D7544AEE7426 /* CloudComicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A7F29B95E4E662ABCDC94B /* CloudComicViews.swift */; };
 		9F5B26754927594BD8621BB7 /* AssistantActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E33D8D04D2A133EF74B3C4 /* AssistantActivity.swift */; };
+		9F6C6C586E4D1374B985F674 /* MangaPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */; };
 		9F810C84F767B02A164D7402 /* PlaybackHistoryLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */; };
 		9FD7B6E48A98DE1D6DDBC3E3 /* SubtitleStyleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D091093D028D2FD9AB72B79C /* SubtitleStyleView.swift */; };
 		A02125568B4CAB3B33994198 /* DiscoverBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846F0B59129DEB3329D2C5DD /* DiscoverBrowseView.swift */; };
@@ -826,6 +828,7 @@
 		DCA11A29757C300445BFA5C4 /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
 		DCDBDF4DC20083178A7B5778 /* WatchNowPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70E10B1B4ED09D544D6F679 /* WatchNowPhone.swift */; };
 		DD322D9037FDE96D0FD5FC56 /* WidgetListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8AA0C1F98271E6C894B95F6 /* WidgetListViews.swift */; };
+		DD401E0624D0C6D35A33281E /* MangaPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */; };
 		DD862ACBF508C6671C0088CE /* SettingsDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7638BD2C52DFF6521545A485 /* SettingsDashboard.swift */; };
 		DE1271B46C765F148A18E322 /* BilibiliViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57363D217E83F0E69B2DF678 /* BilibiliViews.swift */; };
 		DE3BA5B16382CB8535D7767D /* MusicWordLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A6D84CAB907E18DD6DE5E0 /* MusicWordLyrics.swift */; };
@@ -1259,6 +1262,7 @@
 		95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimer.swift; sourceTree = "<group>"; };
 		95DB1AA366B7EA9EAC5D9590 /* FollowNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowNotifications.swift; sourceTree = "<group>"; };
 		9644627CBD3EF1CE6A06E228 /* DateComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateComparison.swift; sourceTree = "<group>"; };
+		96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaPageTranslation.swift; sourceTree = "<group>"; };
 		97516C250FF8950483AC0830 /* WatchAudience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAudience.swift; sourceTree = "<group>"; };
 		97614F6DEE735F804381BB39 /* AetherEngineLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AetherEngineLoader.swift; sourceTree = "<group>"; };
 		986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesLibraryView.swift; sourceTree = "<group>"; };
@@ -1595,6 +1599,7 @@
 				7459A3EBEF2E7C346B508738 /* LiveView.swift */,
 				2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */,
 				B33761B860B18DD0F3CE7FAC /* MangaDetailView.swift */,
+				96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */,
 				0894F8B5758D4C02A76BCD8E /* MangaQA.swift */,
 				8C41063DF832120F89C7509A /* MangaReaderView.swift */,
 				A0E5BAF6D854E7CE5DA362D0 /* MangaSourcesView.swift */,
@@ -2646,6 +2651,7 @@
 				C0CD0C81ADAF028D18BE3B29 /* MPVSpikeView.swift in Sources */,
 				CDC78CAFF04C2753B881F19A /* MacUpdater.swift in Sources */,
 				BA2A29F18602E8BF1C65CCDB /* MangaDetailView.swift in Sources */,
+				DD401E0624D0C6D35A33281E /* MangaPageTranslation.swift in Sources */,
 				A6A01A74BB02107B9B37DF21 /* MangaQA.swift in Sources */,
 				9EA22FB689805BA07AB44C4C /* MangaReaderView.swift in Sources */,
 				A125C19021DB4DC7DFADCBDA /* MangaSourcesView.swift in Sources */,
@@ -2950,6 +2956,7 @@
 				62A376EB4BFA67B5CCE80862 /* MPVSpikeView.swift in Sources */,
 				AC043E4B83A36550FA487318 /* MacUpdater.swift in Sources */,
 				83F1E26D09D8B358690DCADC /* MangaDetailView.swift in Sources */,
+				23968052C4738B0105C42255 /* MangaPageTranslation.swift in Sources */,
 				F03EE89FE47FF495DF535124 /* MangaQA.swift in Sources */,
 				33FE607D53E0BFFF76041CA0 /* MangaReaderView.swift in Sources */,
 				FF931676C5626AB647CDCF03 /* MangaSourcesView.swift in Sources */,
@@ -3217,6 +3224,7 @@
 				0B99A5E847CDFF4DCF338E4C /* MPVSpikeView.swift in Sources */,
 				46F7F61F8B890B4EABC32C70 /* MacUpdater.swift in Sources */,
 				F938FF6194BF4053F4F63501 /* MangaDetailView.swift in Sources */,
+				9F6C6C586E4D1374B985F674 /* MangaPageTranslation.swift in Sources */,
 				B6C486D931AC62E81A8D4E76 /* MangaQA.swift in Sources */,
 				FEB5D1022E7D86A0839C0E79 /* MangaReaderView.swift in Sources */,
 				7BD36EB4555214FD392DAFEE /* MangaSourcesView.swift in Sources */,
