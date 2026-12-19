@@ -787,11 +787,12 @@ private struct GroupSwipe: UIViewRepresentable {
     }
 }
 
-/// Scrolls Arrange Sources while a source being dragged is held at the top or bottom edge (#3033). The list's own
+/// Scrolls Arrange Sources (and Arrange Songs, #7862: a list built the same way, its rows in the last section) while a
+/// source being dragged is held at the top or bottom edge (#3033). The list's own
 /// edge scrolling often never started after a quick drag: from a row partway down the list, or with the finger
 /// stopped below the last row, over the Reset bar, the list stayed where it was however long the source was held.
 /// UIKit's own scrolling, when it does start, is left alone.
-private struct ReorderAutoscroll: UIViewRepresentable {
+struct ReorderAutoscroll: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor { Anchor() }
     func updateUIView(_ anchor: Anchor, context: Context) {}
 

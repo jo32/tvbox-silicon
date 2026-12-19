@@ -35,8 +35,9 @@ public enum MusicPlaylistArtwork {
     public static func remove(id: String) { try? FileManager.default.removeItem(at: file(id: id)) }
 }
 
-/// How a playlist's page lists its songs (#6236): in the playlist's own order (the order they were added, the default),
-/// or the songs added last first. Kept per playlist (`MusicPlaylists.order(for:)`); the stored order never changes.
+/// How a playlist's page lists its songs (#6236): in the playlist's own order (the default: songs added since #7862 go on
+/// top, and the listener arranges them by hand), or the songs added last first. Kept per playlist
+/// (`MusicPlaylists.order(for:)`); picking one never changes the stored order.
 public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
     case custom, added
 
@@ -55,7 +56,8 @@ public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// A playlist the listener made (#1568): a name and songs, in the order they were added.
+/// A playlist the listener made (#1568): a name and songs in its own order: the newest added on top (#7862), unless the
+/// listener arranged them. Playlists from before #7862 keep the order they had, oldest added first.
 public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     public var id: String
     public var name: String
@@ -99,7 +101,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
 
     /// The songs as the page lists and plays them in `order`. Date Added puts the songs added last first; songs added
     /// together keep their order among themselves. Songs from before dates were kept come after the dated ones, the
-    /// later-added first: the stored order is the order they were added in.
+    /// later-added first: back then the stored order was the order they were added in, oldest first.
     public func tracks(in order: MusicPlaylistOrder) -> [MusicTrack] {
         guard order == .added else { return tracks }
         let dated = tracks.enumerated()
@@ -170,16 +172,49 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         return playlist
     }
 
-    /// Adds the songs not already in the playlist, at its end, noting when (#6236). Returns how many were added.
+    /// Adds the songs not already in the playlist, on top (#7862: the newest first, as the listener expects; it was the
+    /// end before), noting when (#6236). Songs added together keep their order among themselves. Returns how many were
+    /// added.
     @discardableResult public func add(_ tracks: [MusicTrack], to id: String, at date: Date = Date()) -> Int {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
         let stamp = Self.stamp(date)
-        var added = 0
-        for track in tracks where !playlists[index].tracks.contains(where: { $0.id == track.id }) {
-            playlists[index].tracks.append(track); playlists[index].added[track.id] = stamp; added += 1
-        }
-        if added > 0 { changed() }
-        return added
+        // A set, not a scan: a playlist may hold thousands.
+        var seen = Set(playlists[index].tracks.map(\.id))
+        let new = tracks.filter { seen.insert($0.id).inserted }
+        guard !new.isEmpty else { return 0 }
+        playlists[index].tracks.insert(contentsOf: new, at: 0)
+        for track in new { playlists[index].added[track.id] = stamp }
+        changed()
+        return new.count
+    }
+
+    /// Moves these songs (by ID) of the playlist to `offset`, a place in its order as it was (0 is the top, the song
+    /// count the end), keeping their order among themselves (#7862): Move to Top and Move to Bottom. Returns whether the
+    /// order changed.
+    @discardableResult public func move(_ songs: Set<String>, in id: String, toOffset offset: Int) -> Bool {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else { return false }
+        let tracks = playlists[index].tracks
+        let offset = min(max(offset, 0), tracks.count)
+        let moving = tracks.filter { songs.contains($0.id) }
+        let before = tracks[..<offset].filter { !songs.contains($0.id) }
+        let after = tracks[offset...].filter { !songs.contains($0.id) }
+        return arrange(id, as: (before + moving + after).map(\.id))
+    }
+
+    /// Puts the playlist's songs in this order (#7862), as the listener arranged them by hand. Songs it doesn't name (one
+    /// added on another device meanwhile) stay on top, as new songs go; IDs the playlist doesn't hold are passed over.
+    /// Returns whether the order changed.
+    @discardableResult public func arrange(_ id: String, as songs: [String]) -> Bool {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else { return false }
+        let tracks = playlists[index].tracks
+        let byID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        let named = songs.compactMap { song in seen.insert(song).inserted ? byID[song] : nil }
+        let arranged = tracks.filter { !seen.contains($0.id) } + named
+        guard arranged.map(\.id) != tracks.map(\.id) else { return false }
+        playlists[index].tracks = arranged
+        changed()
+        return true
     }
 
     public func remove(_ track: MusicTrack, from id: String) { remove([track.id], from: id) }
@@ -196,7 +231,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         return removed
     }
 
-    /// Moves songs from one playlist to another (#2022): added at the other's end (once), and gone from this one.
+    /// Moves songs from one playlist to another (#2022): added on top of the other (once, #7862), and gone from this one.
     /// Returns how many were added there; songs it already held leave this playlist all the same.
     @discardableResult public func move(_ tracks: [MusicTrack], from source: String, to target: String) -> Int {
         guard source != target, playlist(source) != nil, playlist(target) != nil else { return 0 }

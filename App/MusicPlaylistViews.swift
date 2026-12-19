@@ -264,6 +264,8 @@ struct MusicPlaylistView: View {
     /// The playlist's own photo (#3552): asked for here, redrawn by bumping `artworkRevision`.
     @State private var choosingPhoto = false
     @State private var artworkRevision = 0
+    /// Arrange Songs (#7862): the playlist's own order, set by dragging.
+    @State private var arranging = false
     #if os(iOS)
     @State private var pickedPhoto: PhotosPickerItem?
     #endif
@@ -343,6 +345,9 @@ struct MusicPlaylistView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
         #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $arranging) { MusicPlaylistArrangeSheet(id: id, songs: playlist?.tracks ?? []) }
+        #endif
         #if os(iOS)
         .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
@@ -397,8 +402,8 @@ struct MusicPlaylistView: View {
                     // Caches the whole playlist, as an album's page does (#5800).
                     MusicDownloadButton(tracks: tracks).controlButton()
                     Menu {
-                        // The page's order (#6236): the playlist's own, or the songs added last first. Adding still puts
-                        // songs at the end; this only changes how the page lists and plays them.
+                        // The page's order (#6236): the playlist's own (new songs on top, arranged by hand, #7862), or
+                        // the songs added last first. This only changes how the page lists and plays them.
                         Picker(selection: Binding(get: { store.playlists.order(for: id) }, set: { store.playlists.setOrder($0, for: id) })) {
                             ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
                         } label: {
@@ -406,6 +411,17 @@ struct MusicPlaylistView: View {
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("music.playlist.order")
+                        #if !os(tvOS)
+                        Button { arranging = true } label: { Label(L10n.text("Arrange Songs"), menuIcon: "arrow.up.and.down") }
+                            .disabled(tracks.count < 2)
+                            .accessibilityIdentifier("music.playlist.arrange")
+                        #endif
+                        // The edit mode the header's check starts, named here too (#7287): select songs to remove, move,
+                        // add to another playlist or cache together.
+                        Button { withAnimation(.smooth(duration: 0.2)) { picker.begin() } } label: {
+                            Label(L10n.text("Select"), menuIcon: "checkmark.circle")
+                        }
+                        .disabled(tracks.isEmpty)
                         Divider()
                         Button { store.music.addToUpNext(tracks) } label: {
                             Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")

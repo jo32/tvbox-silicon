@@ -3736,6 +3736,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Arrange Songs" = "曲を並べ替え";
+"Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
 "Unknown Album" = "不明なアルバム";
 "All Artists" = "すべてのアーティスト";

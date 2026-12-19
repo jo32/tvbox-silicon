@@ -3736,6 +3736,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device.";
 "Date Added" = "Date Added";
 "Custom Order" = "Custom Order";
+"Arrange Songs" = "Arrange Songs";
+"Drag songs to reorder them. Songs you add go on top." = "Drag songs to reorder them. Songs you add go on top.";
 "Unknown Artist" = "Unknown Artist";
 "Unknown Album" = "Unknown Album";
 "All Artists" = "All Artists";
