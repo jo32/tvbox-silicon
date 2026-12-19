@@ -561,8 +561,9 @@ struct NovelSearchView: View {
 
     private func submit(_ text: String) {
         let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty, keyword != submitted || stopping else { return }
-        // The same words again after Stop search again.
+        guard !keyword.isEmpty, keyword != submitted || stopping || searchedKey != searchKey else { return }
+        // The same words again after Stop, or after a search left unfinished, search again.
+        if keyword == submitted { round += 1 }
         searchedKey = nil
         stopping = false
         submitted = keyword
@@ -657,7 +658,6 @@ struct NovelSearchView: View {
         for await answer in NovelBooks.search(keyword, in: sources) {
             if Task.isCancelled || key != searchKey { break }
             searched += 1
-            searchedKey = key
             switch answer.result {
             case .success(let books):
                 NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension, mode: store.searchMode)
