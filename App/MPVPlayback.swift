@@ -189,7 +189,9 @@ final class MPVPlayback {
                     }
                     // Keep this on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
                     if !fast || ticks % 5 == 0 {
-                        self.bufferedRanges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                        // Set only when it changed: an @Observable property notifies on every set, equal or not.
+                        let ranges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                        if ranges != self.bufferedRanges { self.bufferedRanges = ranges }
                     }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
