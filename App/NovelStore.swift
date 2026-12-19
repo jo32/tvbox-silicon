@@ -390,15 +390,18 @@ import TVCore
 
     /// The search's other copies of `book` start its Change Source list, unless that list already has its own.
     func keepAlternatives(_ books: [NovelBook], for book: NovelBook) {
-        guard books.count > 1, sourceAlternatives[book.name] == nil else { return }
-        sourceAlternatives[book.name] = books
+        guard books.count > 1, sourceAlternatives[book.match] == nil else { return }
+        sourceAlternatives[book.match] = books
     }
 
     /// Only the shelf's books, at most 60 sources each and without their intros (a source's page fills it again), so
     /// the file stays small.
     private func saveAlternatives() {
-        let names = Set(shelf.map(\.book.name))
-        let kept = sourceAlternatives.filter { names.contains($0.key) }
+        // Keyed by the book's match (title + author, audio apart), not the title alone: two books that
+        // share a title used to share one Change Source list, and picking from it moved the shelf entry
+        // to the other book's copy.
+        let matches = Set(shelf.map(\.book.match))
+        let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
         Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
     }
