@@ -180,12 +180,62 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         chat.send("Loop")
         await until { !chat.isRunning }
         #expect(tool.counter.count == AgentConversation.maxRounds)
-        #expect(client.requestCount == AgentConversation.maxRounds + 1)
+        // One more request after the budget, to answer in words; it called a tool again, so the loop stopped.
+        #expect(client.requestCount == AgentConversation.maxRounds + 2)
         #expect(chat.messages.last?.role == .assistant)
         #expect(chat.messages.last?.text.contains("\(AgentConversation.maxRounds)") == true)
         // Every call has its result, so the next message can go on.
         let wire = AgentConversation.wireMessages(chat.messages)
         #expect(wire.count == chat.messages.count)
+    }
+
+    @Test func runsAtMostMaxCallsPerRound() async {
+        let tool = FakeTool("app_state", .read)
+        let many = (0..<(AgentConversation.maxCallsPerRound + 2)).map { _ in call("app_state") }
+        let client = ScriptedClient([.events(many + [done]), .events([.text("Done."), done])])
+        let chat = conversation(client, [tool])
+        chat.send("Many")
+        await until { !chat.isRunning }
+        #expect(tool.counter.count == AgentConversation.maxCallsPerRound)
+        let results = chat.messages.filter { $0.role == .tool }
+        #expect(results.count == many.count)
+        #expect(results.filter { $0.text.contains("Not run") }.count == 2)
+        #expect(chat.messages.last?.text == "Done.")
+    }
+
+    @Test func spentBudgetLetsTheModelAnswer() async {
+        let tool = FakeTool("app_state", .read)
+        let round = { (0..<AgentConversation.maxCallsPerRound).map { _ in call("app_state") } + [done] }
+        let rounds = (AgentConversation.maxCalls + AgentConversation.maxCallsPerRound - 1) / AgentConversation.maxCallsPerRound
+        let turns = (0...rounds).map { _ in ScriptedClient.Turn.events(round()) } + [.events([.text("Summary"), done])]
+        let client = ScriptedClient(turns)
+        let chat = conversation(client, [tool])
+        chat.send("Everything")
+        await until { !chat.isRunning }
+        #expect(tool.counter.count == AgentConversation.maxCalls)
+        #expect(chat.messages.last?.text == "Summary")
+        #expect(client.requestCount == rounds + 2)
+        // The calls of the round after the budget all say why they didn't run.
+        let last = chat.messages.filter { $0.role == .tool }.suffix(AgentConversation.maxCallsPerRound)
+        #expect(last.allSatisfy { $0.text.contains("tool budget") })
+    }
+
+    @Test func wireShortensEarlierResults() {
+        let long = String(repeating: "源", count: 2000)
+        let messages = [
+            AgentMessage(role: .user, text: "List"),
+            AgentMessage(role: .assistant, text: "", toolCalls: [AgentToolCall(id: "a", name: "x", arguments: "{}")]),
+            AgentMessage(role: .tool, text: long, toolCallID: "a"),
+            AgentMessage(role: .assistant, text: "Here."),
+            AgentMessage(role: .user, text: "Again"),
+            AgentMessage(role: .assistant, text: "", toolCalls: [AgentToolCall(id: "b", name: "x", arguments: "{}")]),
+            AgentMessage(role: .tool, text: long, toolCallID: "b"),
+        ]
+        let wire = AgentConversation.wireMessages(messages)
+        #expect(wire[2].text.utf8.count <= AgentConversation.pastResultLimit)
+        #expect(wire[2].text.contains("earlier message"))
+        // This message's own results go whole.
+        #expect(wire[6].text == long)
     }
 
     @Test func stopCancelsStreamAndQuestion() async {

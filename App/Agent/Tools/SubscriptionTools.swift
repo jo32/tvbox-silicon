@@ -57,8 +57,10 @@ import TVCore
                 The video sources of the subscriptions that are on, in the viewer's order: source_id, name, kind of \
                 source, whether Global Search asks it (search), pinned, the viewer's group (source_groups) and note \
                 for it, and its health (healthy, unstable, failing or unknown). Hidden sources are left out unless \
-                include_hidden. Find a source by name, pinyin or initials.
+                include_hidden. Find a source by name, pinyin or initials. To look over many sources (to sort them \
+                into groups), use brief: only source_id, name and group, 120 to a page.
                 """, Schema.object([
+                    "brief": Schema.boolean("Only source_id, name and group, more to a page."),
                     "query": Schema.string("Only sources whose name matches this text (also by pinyin or initials)."),
                     "health": Schema.string("Only sources with this health.", enum: ["healthy", "unstable", "failing", "unknown"]),
                     "group_id": Schema.string("Only sources in this group (from source_groups), or \"none\" for sources in no group."),
@@ -187,6 +189,7 @@ import TVCore
         let query = try args.string("query")
         let wanted = try args.choice("health", ["healthy", "unstable", "failing", "unknown"])
         let offset = try args.int("offset") ?? 0
+        let brief = try args.bool("brief") ?? false
         // By name, pinyin or initials, as the Sources page finds them (#4801).
         let typed = query.map(SourceNameMatch.Query.init)
         let includeHidden = try args.bool("include_hidden") ?? false
@@ -207,6 +210,10 @@ import TVCore
             if wantedGroup != nil, filed?.id != group?.id { return nil }
             let health = health(site, origin: config.origin)
             if let wanted, wanted != health { return nil }
+            if brief {
+                return .obj(["source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
+                             "group": .text(filed?.name), "hidden": hidden ? .bool(true) : nil])
+            }
             return .obj([
                 "source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
                 "kind": .str(kind(site)), "health": .str(health),
@@ -216,6 +223,6 @@ import TVCore
                 "group": .text(filed?.name), "note": .text(site.note),
             ])
         }
-        return .capped("sources", Array(items.dropFirst(offset)), limit: 30, extra: ["total": .num(items.count)])
+        return .capped("sources", Array(items.dropFirst(offset)), limit: brief ? 120 : 30, extra: ["total": .num(items.count)])
     }
 }

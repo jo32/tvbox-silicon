@@ -26,16 +26,19 @@ import TVCore
                     "group_id": Schema.string("The group, for rename and delete."),
                     "name": Schema.string("The group's name, for create and rename (at most 40 characters)."),
                     "source_ids": Schema.strings("For create: sources (from sources_list) to move into the new group."),
+                    "match": Schema.strings("For create, instead of or with source_ids: every shown source whose name has one of these words (also by pinyin), e.g. [\"听书\", \"音乐\"]. The result lists what matched."),
                 ], required: ["action"]), summary: { args in editSummary(args, store) }) { args in try edit(args, store) },
 
             AppTool("sources_move", .change, """
                 Moves sources into one of the viewer's groups (group_id from source_groups), or out of every group \
                 (group_id "none") back under their subscriptions. A source is in one group at a time. To file sources \
-                under a name that has no group yet, source_group_edit create with source_ids does it in one step.
+                under a name that has no group yet, source_group_edit create with source_ids does it in one step. Name a \
+                kind of source by words in `match` rather than listing many ids.
                 """, Schema.object([
                     "source_ids": Schema.strings("Sources from sources_list (at most 200)."),
+                    "match": Schema.strings("Instead of or with source_ids: every shown source whose name has one of these words (also by pinyin), e.g. [\"听书\", \"音乐\"]. The result lists what matched."),
                     "group_id": Schema.string("The group to move them into, or \"none\"."),
-                ], required: ["source_ids", "group_id"]), summary: { args in moveSummary(args, store) }) { args in try move(args, store) },
+                ], required: ["group_id"]), summary: { args in moveSummary(args, store) }) { args in try move(args, store) },
 
             AppTool("sources_set", .change, """
                 Changes sources' own switches: search (whether Global Search asks them), hidden (a hidden source \
@@ -44,12 +47,13 @@ import TVCore
                 back the subscription's name, or removes the note).
                 """, Schema.object([
                     "source_ids": Schema.strings("Sources from sources_list (at most 200)."),
+                    "match": Schema.strings("Instead of or with source_ids: every shown source whose name has one of these words (also by pinyin), e.g. [\"听书\", \"音乐\"]. The result lists what matched."),
                     "search": Schema.boolean("true: Global Search asks them; false: it leaves them out."),
                     "hidden": Schema.boolean("true hides them; false shows hidden ones again."),
                     "pinned": Schema.boolean("true pins them; false unpins."),
                     "name": Schema.string("One source only: the name to show it under."),
                     "note": Schema.string("One source only: a short note shown with its name."),
-                ], required: ["source_ids"]), summary: { args in setSummary(args, store) }) { args in try set(args, store) },
+                ], required: []), summary: { args in setSummary(args, store) }) { args in try set(args, store) },
         ]
     }
 
@@ -69,24 +73,36 @@ import TVCore
         store.sourceFolders.folder(containing: site, origin: origin)
     }
 
-    /// The sources behind source ids, hidden ones too (sources_set shows them again).
-    static func sites(_ ids: [String], _ store: Store) throws -> (sites: [Site], config: Subscription) {
-        guard !ids.isEmpty else { throw AgentToolError("Give at least one id in `source_ids`.") }
-        guard ids.count <= 200 else { throw AgentToolError("At most 200 sources at a time.") }
+    /// The sources a call names: by `source_ids` (hidden ones too, since sources_set shows them again), and by `match`,
+    /// every shown source whose name has one of the words (also by pinyin or initials). Matching saves the model from
+    /// writing out dozens of ids to file a kind of source; the confirmation card lists what matched.
+    static func selected(_ args: AgentArguments, _ store: Store) throws -> (sites: [Site], config: Subscription) {
+        let ids = try args.strings("source_ids") ?? []
+        let words = (try args.strings("match") ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !ids.isEmpty || !words.isEmpty else { throw AgentToolError("Give `source_ids`, or words in `match`.") }
         let config = try AgentLookup.subscription(store)
+        let index = AgentLookup.sourceIndex(config)
+        var sites: [Site] = []
         var seen = Set<String>()
-        let sites = try ids.filter { seen.insert($0).inserted }.map { id in
-            let parts = try AgentToolKit.decodeID(id, prefix: "s", count: 2)
-            guard let site = config.sites.first(where: { AgentLookup.digest($0.origin(or: config.origin)) == parts[0] && $0.sourceKey == parts[1] }) else {
+        for id in ids {
+            guard let site = try AgentLookup.source(id, in: config, index: index) else {
                 throw AgentToolError("No source has the id `\(id)` in the subscriptions that are on. Call sources_list.")
             }
-            return site
+            if seen.insert(site.id).inserted { sites.append(site) }
         }
+        if !words.isEmpty {
+            let queries = words.map(SourceNameMatch.Query.init)
+            let shown = store.orderedSites(config).filter { !store.hiddenSources.contains($0, origin: config.origin) }
+            let matched = shown.filter { site in queries.contains { site.matches($0) } }
+            guard !matched.isEmpty else { throw AgentToolError("No shown source's name matches \(words.joined(separator: ", ")).") }
+            for site in matched where seen.insert(site.id).inserted { sites.append(site) }
+        }
+        guard sites.count <= 200 else { throw AgentToolError("That is \(sites.count) sources; at most 200 at a time.") }
         return (sites, config)
     }
 
-    private static func siteNames(_ ids: [String]?, _ store: Store) -> String {
-        let found = (try? sites(ids ?? [], store))?.sites ?? []
+    private static func siteNames(_ args: AgentArguments, _ store: Store) -> String {
+        let found = (try? selected(args, store))?.sites ?? []
         return LibraryTools.names(found.map(\.name))
     }
 
@@ -122,8 +138,8 @@ import TVCore
         let folder = (try? args.string("group_id")).flatMap { try? group($0, store) }
         switch (try? args.choice("action", ["create", "rename", "delete"])) ?? nil {
         case "create"?:
-            let ids = (try? args.strings("source_ids")) ?? nil
-            return (L10n.text("Create the group “%@”?", name), ids?.isEmpty == false ? siteNames(ids, store) : nil)
+            let picks = args.has("source_ids") || args.has("match")
+            return (L10n.text("Create the group “%@”?", name), picks ? siteNames(args, store) : nil)
         case "rename"?: return (L10n.text("Rename the group “%@” to “%@”?", folder?.name ?? "?", name), nil)
         case "delete"?: return (L10n.text("Delete the group “%@”?", folder?.name ?? "?"), L10n.text("Its sources go back under their subscriptions."))
         default: return (L10n.text("Allow the assistant to use %@?", "source_group_edit"), nil)
@@ -141,11 +157,10 @@ import TVCore
             if let same = folders.folders.first(where: { $0.name == name }) {
                 throw AgentToolError("A group is already called “\(name)” (group_id `\(groupID(same))`): move sources into it with sources_move.")
             }
-            let ids = try args.strings("source_ids") ?? []
             var moved: [Site] = []
             var origin = store.subscription?.origin
-            if !ids.isEmpty {
-                let found = try Self.sites(ids, store)
+            if args.has("source_ids") || args.has("match") {
+                let found = try Self.selected(args, store)
                 moved = found.sites
                 origin = found.config.origin
             }
@@ -169,7 +184,7 @@ import TVCore
     // MARK: Moving
 
     private static func moveSummary(_ args: AgentArguments, _ store: Store) -> (summary: String, detail: String?) {
-        let names = siteNames((try? args.strings("source_ids")) ?? nil, store)
+        let names = siteNames(args, store)
         let target = (try? args.string("group_id")) ?? nil
         if target?.lowercased() == "none" { return (L10n.text("Take %@ out of their group?", names), nil) }
         let folder = target.flatMap { try? group($0, store) }
@@ -179,7 +194,7 @@ import TVCore
     private static func move(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
         let target = try args.requiredString("group_id")
         let folder: SourceFolder? = target.lowercased() == "none" ? nil : try group(target, store)
-        let (sites, config) = try Self.sites(try args.strings("source_ids") ?? [], store)
+        let (sites, config) = try Self.selected(args, store)
         store.sourceFolders.move(sites, origin: config.origin, to: folder?.id)
         return .obj(["moved": .list(sites.map { .str($0.name) }), "group": .str(folder?.name ?? "none")])
     }
@@ -187,7 +202,7 @@ import TVCore
     // MARK: Switches, names and notes
 
     private static func setSummary(_ args: AgentArguments, _ store: Store) -> (summary: String, detail: String?) {
-        let names = siteNames((try? args.strings("source_ids")) ?? nil, store)
+        let names = siteNames(args, store)
         var changes: [String] = []
         if let search = try? args.bool("search") { changes.append(L10n.text(search ? "Search On" : "Search Off")) }
         if let hidden = try? args.bool("hidden") { changes.append(L10n.text(hidden ? "Hide" : "Show")) }
@@ -201,7 +216,7 @@ import TVCore
         guard ["search", "hidden", "pinned", "name", "note"].contains(where: args.has) else {
             throw AgentToolError("Give at least one of search, hidden, pinned, name or note.")
         }
-        let (sites, config) = try Self.sites(try args.strings("source_ids") ?? [], store)
+        let (sites, config) = try Self.selected(args, store)
         let origin = config.origin
         if args.has("name") || args.has("note") {
             guard sites.count == 1, let site = sites.first else { throw AgentToolError("A name or a note is for one source at a time.") }
