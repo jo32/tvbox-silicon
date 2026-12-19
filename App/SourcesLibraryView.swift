@@ -1423,7 +1423,9 @@ enum LibraryMetrics {
     // A window narrower than the iPad's column would squeeze three cards to truncated counts; two fit instead.
     static let cardMin: CGFloat = 380, tileMin: CGFloat = 190, rowMin: CGFloat = 300
     #else
-    static let cardMin: CGFloat = 300, tileMin: CGFloat = 160, rowMin: CGFloat = 300
+    // A subscription card's counts and switch don't shrink below about 360 pt: at 300 a foldable's unfolded width
+    // (~700 pt) fit two columns narrower than the cards, so they overlapped and the switch was cut off (#8005).
+    static let cardMin: CGFloat = 360, tileMin: CGFloat = 160, rowMin: CGFloat = 300
     #endif
     static let heroNumber: CGFloat = 54, heroIcon: CGFloat = 46
     #endif
