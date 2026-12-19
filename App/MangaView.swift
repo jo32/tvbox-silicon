@@ -406,7 +406,9 @@ struct MangaCategoriesView: View {
     }
 }
 
-/// Option chips of a source (sort order, time range), one row per option.
+/// Option chips of a source (sort order, time range, tags), one row per option. A select holds one
+/// value; a multi-select holds several, kept in `values` as the JSON array string Venera passes to
+/// `load`, so the runtime arguments stay plain strings either way.
 struct MangaOptionRows: View {
     let options: [MangaSourceInfo.Option]
     let info: MangaSourceInfo
@@ -417,8 +419,8 @@ struct MangaOptionRows: View {
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(option.choices, id: \.value) { choice in
-                        Chip(title: info.text(choice.text), selected: values.indices.contains(index) && values[index] == choice.value) {
-                            if values.indices.contains(index) { values[index] = choice.value }
+                        Chip(title: info.text(choice.text), selected: isSelected(index, option, choice.value)) {
+                            pick(index, option, choice.value)
                         }
                     }
                 }
@@ -427,27 +429,62 @@ struct MangaOptionRows: View {
             .tvFocusSection()
         }
         #else
-        // As a source's category filters on Watch Now: one glass "Sort: Popular" chip per option, each a menu.
-        if !options.isEmpty {
+        // Selects as a source's category filters on Watch Now: one glass "Sort: Popular" chip per
+        // option, each a menu. A multi-select needs toggles, not a menu, so it gets a chip flow.
+        if options.contains(where: { !$0.isMultiSelect }) {
             CategoryFilterBar(filters: filters, choices: Dictionary(uniqueKeysWithValues: values.enumerated().map { ("\($0.offset)", $0.element) })) { next in
-                for index in options.indices where values.indices.contains(index) {
+                for index in options.indices where values.indices.contains(index) && !options[index].isMultiSelect {
                     if let value = next["\(index)"] { values[index] = value }
                 }
             }
             .padding(.horizontal, Layout.gutter)
         }
+        ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+            if option.isMultiSelect {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !option.label.isEmpty {
+                        Text(info.text(option.label)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    MangaFlow(spacing: 10) {
+                        ForEach(option.choices, id: \.value) { choice in
+                            Chip(title: info.text(choice.text), selected: isSelected(index, option, choice.value)) {
+                                pick(index, option, choice.value)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+            }
+        }
         #endif
     }
 
+    private func isSelected(_ index: Int, _ option: MangaSourceInfo.Option, _ value: String) -> Bool {
+        guard values.indices.contains(index) else { return false }
+        return option.isMultiSelect ? MangaSourceInfo.Option.decodeMulti(values[index]).contains(value) : values[index] == value
+    }
+
+    private func pick(_ index: Int, _ option: MangaSourceInfo.Option, _ value: String) {
+        guard values.indices.contains(index) else { return }
+        if option.isMultiSelect {
+            var picked = MangaSourceInfo.Option.decodeMulti(values[index])
+            if let at = picked.firstIndex(of: value) { picked.remove(at: at) } else { picked.append(value) }
+            // Keep the script's own order, so the same picks always send the same string.
+            values[index] = MangaSourceInfo.Option.encodeMulti(option.choices.map(\.value).filter { picked.contains($0) })
+        } else {
+            values[index] = value
+        }
+    }
+
     private var filters: [CategoryFilter] {
-        options.enumerated().map { index, option in
+        options.enumerated().filter { !$0.element.isMultiSelect }.map { index, option in
             CategoryFilter(key: "\(index)", name: info.text(option.label),
                            options: option.choices.map { CategoryFilter.Option(name: info.text($0.text), value: $0.value) },
                            initial: option.defaultValue ?? option.choices.first?.value)
         }
     }
 
-    static func defaults(_ options: [MangaSourceInfo.Option]) -> [String] { options.map { $0.defaultValue ?? $0.choices.first?.value ?? "" } }
+    static func defaults(_ options: [MangaSourceInfo.Option]) -> [String] { options.map(\.defaultOptionValue) }
 }
 
 struct MangaCategoryComicsView: View {
@@ -654,7 +691,7 @@ struct MangaSourceResults: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 if let info {
-                    MangaOptionRows(options: info.searchOptions.filter { $0.type != "multi-select" }, info: info, values: $values)
+                    MangaOptionRows(options: info.searchOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.search(source, keyword: keyword, options: values.map(Optional.some), cursor: cursor)
                     }, id: keyword + values.joined(separator: "|"))
@@ -668,7 +705,7 @@ struct MangaSourceResults: View {
         .task {
             if info == nil { info = try? await MangaRuntime.shared.info(source) }
             if values.isEmpty, let info {
-                values = MangaOptionRows.defaults(info.searchOptions.filter { $0.type != "multi-select" })
+                values = MangaOptionRows.defaults(info.searchOptions)
             }
         }
     }
