@@ -26,15 +26,23 @@ extension Yun139Files {
         let left = current.expires.timeIntervalSinceNow
         if left <= 0 { throw CloudFilesError.signInRequired(name) }
         guard left < 15 * 86400 else { return current }
+        // This refresh is early — the token still has days left — so a failure must not be retried on every
+        // call: listing a folder is a call per page, and each page otherwise waited on the same failing
+        // refresh first (up to the session's 20 seconds when the endpoint times out). Once an hour is
+        // plenty for a token with days to run; an actually expired token still throws above.
+        if let refreshFailed, refreshFailed.account == current.account,
+           Date().timeIntervalSince(refreshFailed.at) < 3600 { return current }
         var request = URLRequest(url: URL(string: Self.refreshURL)!)
         request.httpMethod = "POST"
         request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("<root><token>\(current.token)</token><account>\(current.account)</account><clienttype>656</clienttype></root>".utf8)
         if let (data, _) = try? await session.data(for: request), let token = Self.refreshed(data), let renewed = current.renewed(token) {
+            refreshFailed = nil
             save(renewed.text)
             Diagnostics.shared.record(.info, "files", "yun139 sign-in refreshed")
             return renewed
         }
+        refreshFailed = (current.account, Date())
         Diagnostics.shared.record(.warning, "files", "yun139 sign-in refresh failed")
         return current
     }

@@ -17,6 +17,8 @@ actor Yun139Files {
     let save: @Sendable (String) -> Void
     /// The personal-cloud host the route service named for the account.
     var host: (account: String, url: String)?
+    /// When an early refresh last failed, and for which account: not retried for an hour (see authorization()).
+    var refreshFailed: (account: String, at: Date)?
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil, save: (@Sendable (String) -> Void)? = nil) {
         self.session = session ?? {
