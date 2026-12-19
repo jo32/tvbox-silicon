@@ -174,7 +174,10 @@ actor AliyunFiles {
         // just handed out (HTTP 403, #7566). Thrown here, `stream` plays the drive's transcoded copy instead of
         // a stream that never starts.
         let probed = try await length(url)
-        return CloudStreams.Source(url: url, headers: Self.mediaHeaders, length: size > 0 ? size : probed, name: name)
+        guard let length = size > 0 ? size : probed else {
+            throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
+        }
+        return CloudStreams.Source(url: url, headers: Self.mediaHeaders, length: length, name: name)
     }
 
     /// The best finished transcoded copy (an HLS playlist): 4K, 1080p, 720p, 540p, then 360p.
@@ -201,8 +204,10 @@ actor AliyunFiles {
         return (best?["url"] as? String).flatMap(URL.init(string:))
     }
 
-    /// The file's length, from the link's answer to its first byte.
-    private func length(_ url: URL) async throws -> Int {
+    /// The file's length, from the link's answer to its first byte; nil when a 206 answer doesn't name the
+    /// total (`Content-Range: bytes 0-0/*`): the link works, it just doesn't say how long the file is, and
+    /// the size the API gave stands instead of the link being refused (and the copy played) over it.
+    private func length(_ url: URL) async throws -> Int? {
         var request = URLRequest(url: url, timeoutInterval: 20)
         Self.mediaHeaders.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
@@ -211,6 +216,7 @@ actor AliyunFiles {
             throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
         if let total = GuangyaFiles.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
+        if http.statusCode == 206 { return nil }
         guard http.statusCode == 200, http.expectedContentLength > 0 else { throw TVError.http(http.statusCode) }
         return Int(http.expectedContentLength)
     }

@@ -88,7 +88,8 @@ actor Pan123Files {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
         let headers = ["Referer": referer, "User-Agent": Self.userAgent]
-        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, session: session)
+        let (url, length) = try await CloudDriveLink.resolve(address, headers: headers, session: session,
+                                                             knownLength: Int(key.size))
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
     }
 

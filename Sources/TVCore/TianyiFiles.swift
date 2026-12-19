@@ -232,7 +232,8 @@ actor TianyiFiles {
 /// A drive's download link followed to where the bytes are: the address after its redirects and the file's length,
 /// from a one-byte range request. A link may instead answer with JSON naming the address (`redirect_url`).
 enum CloudDriveLink {
-    static func resolve(_ url: URL, headers: [String: String], session: URLSession, hops: Int = 0) async throws -> (URL, Int) {
+    static func resolve(_ url: URL, headers: [String: String], session: URLSession, hops: Int = 0,
+                        knownLength: Int = 0) async throws -> (URL, Int) {
         var request = URLRequest(url: url, timeoutInterval: 20)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
@@ -241,7 +242,7 @@ enum CloudDriveLink {
         if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json"), hops < 2,
            let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            let next = ((answer["data"] as? [String: Any])?["redirect_url"] as? String).flatMap(URL.init(string:)) {
-            return try await resolve(next, headers: headers, session: session, hops: hops + 1)
+            return try await resolve(next, headers: headers, session: session, hops: hops + 1, knownLength: knownLength)
         }
         guard (200..<300).contains(http.statusCode) else { throw TVError.http(http.statusCode) }
         let final = http.url ?? url
@@ -249,7 +250,11 @@ enum CloudDriveLink {
             return (final, total)
         }
         let length = Int(http.expectedContentLength)
-        guard length > 1 else { throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", final.host ?? "")) }
-        return (final, length)
+        if length > 1 { return (final, length) }
+        // A 206 whose Content-Range names no total (`bytes 0-0/*`) answers with the one byte asked for:
+        // the link works, so a length the caller already knows (123pan's listing size) stands instead of
+        // the link being refused over a total the CDN didn't state.
+        if http.statusCode == 206, knownLength > 1 { return (final, knownLength) }
+        throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", final.host ?? ""))
     }
 }
