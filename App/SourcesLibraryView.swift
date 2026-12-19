@@ -33,6 +33,10 @@ struct SourcesLibraryView: View {
     /// The chip picked this visit. Not saved: the tab always opens on everything.
     @State private var filterKey = LibraryFilter.all.rawValue
     @State private var subscriptionDropTarget: String?
+    #if !os(tvOS)
+    /// A switch's size, measured once on the page: the room each subscription card keeps for its own.
+    @State private var switchSize = SubscriptionSwitchSizeKey.defaultValue
+    #endif
     @State private var accounts = CloudDriveAccounts()
     @State private var platformAccounts: [LibraryAccount] = []
     @State private var signingIn: CloudProvider?
@@ -460,6 +464,16 @@ struct SourcesLibraryView: View {
                     subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                 }
             }
+            #if !os(tvOS)
+            // One hidden switch, measured for every card's room, where each card had a hidden switch of its own.
+            .background {
+                Toggle("", isOn: .constant(false)).labelsHidden().toggleStyle(.switch).fixedSize().hidden().accessibilityHidden(true)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        if size.width > 0, size != switchSize { switchSize = size }
+                    }
+            }
+            .environment(\.subscriptionSwitchSize, switchSize)
+            #endif
         }
     }
 
@@ -1495,8 +1509,10 @@ struct LibraryLazyGrid<Item: Identifiable, Card: View>: View where Item.ID: Hash
     @ViewBuilder let card: (Item) -> Card
 
     var body: some View {
-        // Worked out here, once for the items, not each time scrolling builds other cards.
-        LibraryLazyGridCards(items: items, ids: items.map { AnyHashable($0.id) }, kinds: items.map(kind), minimum: minimum, card: card)
+        // Worked out here, once for the items, not each time scrolling builds other cards. A new revision each time the
+        // page hands the grid its cards: only then can a card already built have changed.
+        LibraryLazyGridCards(items: items, ids: items.map { AnyHashable($0.id) }, kinds: items.map(kind), minimum: minimum,
+                             revision: LibraryGridRevision(), card: card)
     }
 }
 
@@ -1505,6 +1521,7 @@ private struct LibraryLazyGridCards<Item: Identifiable, Card: View>: View where 
     let ids: [AnyHashable]
     let kinds: [Int]
     let minimum: CGFloat
+    let revision: LibraryGridRevision
     let card: (Item) -> Card
     @State private var heights = LibraryGridHeights()
     /// The items built: the ones on screen and a screenful either side.
@@ -1515,7 +1532,9 @@ private struct LibraryLazyGridCards<Item: Identifiable, Card: View>: View where 
         let range = built.clamped(to: 0..<items.count)
         LibraryLazyGridLayout(minimum: minimum, ids: ids, kinds: kinds, heights: heights, typeSize: typeSize) {
             ForEach(Array(items[range].enumerated()), id: \.element.id) { offset, item in
-                card(item).layoutValue(key: LibraryGridSlot.self, value: range.lowerBound + offset)
+                LibraryLazyGridCard(revision: revision) { card(item) }
+                    .equatable()
+                    .layoutValue(key: LibraryGridSlot.self, value: range.lowerBound + offset)
             }
         }
         // What the scroll view shows of the grid, in the grid's own space; its height too, which changes as cards are
@@ -1527,6 +1546,21 @@ private struct LibraryLazyGridCards<Item: Identifiable, Card: View>: View where 
             if next != built { built = next }
         }
     }
+}
+
+/// One handing of the cards to `LibraryLazyGrid` by the page.
+final class LibraryGridRevision: Sendable {}
+
+/// A card of `LibraryLazyGrid`, made again only when the page hands the grid its cards again. Each row that scrolls
+/// into range draws the grid again, and without this every card already built (a few screenfuls) was made and compared
+/// again with it.
+private struct LibraryLazyGridCard<Card: View>: View, Equatable {
+    let revision: LibraryGridRevision
+    @ViewBuilder let card: () -> Card
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.revision === b.revision }
+
+    var body: some View { card() }
 }
 
 private struct LibraryGridViewport: Equatable {
@@ -2190,13 +2224,11 @@ private struct SubscriptionCard: View {
     var selection: Bool? = nil
     /// Room at the card's end for the switch laid over it (#5483), in the chevron's place.
     var reservesSwitch = false
+    #if !os(tvOS)
+    @Environment(\.subscriptionSwitchSize) private var switchSize
+    #endif
     var body: some View {
-        // The counts and the time beside each other where both fit whole; on a narrow card (a phone held upright, the
-        // switch at its end) the time goes under the counts instead, where the two were cut to "…" side by side (#7655).
-        ViewThatFits(in: .horizontal) {
-            row(statusBeside: true)
-            row(statusBeside: false)
-        }
+        row
         .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
@@ -2204,7 +2236,11 @@ private struct SubscriptionCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func row(statusBeside: Bool) -> some View {
+    /// The counts and the time beside each other where both fit whole; on a narrow card (a phone held upright, the switch
+    /// at its end) the time goes under the counts instead, where the two were cut to "…" side by side (#7655).
+    /// `StatusPlacement` picks which. It was a `ViewThatFits` of the row both ways, so every card was built and measured
+    /// twice, each with a hidden switch: a card scrolling in on a long list cost about a frame.
+    @ViewBuilder private var row: some View {
         let ink = FocusInk(focused: focused)
         let copy = store.documents[entry.address]
         let live = copy.map { $0.sites.isEmpty && !$0.lives.isEmpty } == true
@@ -2214,44 +2250,37 @@ private struct SubscriptionCard: View {
             #endif
             GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
                       tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name.title).font(LibraryFont.headline).foregroundStyle(ink.primary)
-                        .lineLimit(1).truncationMode(.middle)
-                    Text(detail(live: live, loaded: copy != nil)).font(LibraryFont.caption).foregroundStyle(ink.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                // The name and file are cut to fit, so they don't decide which of the two rows fits.
-                .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
-                if let copy, !copy.sites.isEmpty || !copy.lives.isEmpty {
-                    HStack(spacing: 12) {
-                        if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
-                        if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
+            StatusPlacement {
+                VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name.title).font(LibraryFont.headline).foregroundStyle(ink.primary)
+                            .lineLimit(1).truncationMode(.middle)
+                        Text(detail(live: live, loaded: copy != nil)).font(LibraryFont.caption).foregroundStyle(ink.secondary)
+                            .lineLimit(1).truncationMode(.middle)
                     }
-                    .font(LibraryFont.caption)
-                    .lineLimit(1)
-                    .fixedSize()
+                    // The name and file are cut to fit, so they don't decide where the status goes.
+                    .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
+                    if let copy, !copy.sites.isEmpty || !copy.lives.isEmpty {
+                        HStack(spacing: 12) {
+                            if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
+                            if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
+                        }
+                        .font(LibraryFont.caption)
+                        .lineLimit(1)
+                        .fixedSize()
+                    }
                 }
-                if !statusBeside {
-                    status(copy: copy, ink: ink, alignment: .leading).font(LibraryFont.caption).fixedSize()
-                }
-            }
-            // The same priority as the status: the two share a narrow card (a phone with large text), so neither the name
-            // nor the time is cut to its first and last glyph (#4606). Where the status fits in half the row it stays whole.
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            // At the end of the card, before its chevron: what's wrong first, then when the list was last fetched, so a
-            // problem never hides the time. It shares the row with the name (both priority 1) rather than taking it all.
-            if statusBeside {
+                // Beside the text at the end of the card, before its chevron, or under the counts: what's wrong first,
+                // then when the list was last fetched, so a problem never hides the time. Each line is whole.
                 status(copy: copy, ink: ink)
-                    .font(LibraryFont.caption)
-                    .fixedSize()
-                    .layoutPriority(1)
             }
+            // Over the symbol and the switch, so neither the name nor the time is cut to its first and last glyph on a
+            // narrow card (a phone with large text, #4606).
+            .layoutPriority(1)
             #if !os(tvOS)
             if reservesSwitch {
                 // The switch's own size, so the one laid over the card lines up with this room exactly.
-                Toggle("", isOn: .constant(entry.enabled)).labelsHidden().toggleStyle(.switch).hidden().accessibilityHidden(true)
+                Color.clear.frame(width: switchSize.width, height: switchSize.height)
             } else if selection == nil {
                 Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
@@ -2297,7 +2326,8 @@ private struct SubscriptionCard: View {
     /// A coloured dot and a few words: what's wrong, if anything, then when the list was last fetched. The time is the
     /// copy in use, from its last successful refresh: a failed one keeps the old copy, and a later success replaces it
     /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
-    @ViewBuilder private func status(copy: Subscription?, ink: FocusInk, alignment: HorizontalAlignment = .trailing) -> some View {
+    /// One view a line, for `StatusPlacement` to line up at the card's end or under the counts.
+    @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
         let failing = sites.filter(store.isFailing).count
         let date = copy?.importedAt
         let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
@@ -2312,18 +2342,16 @@ private struct SubscriptionCard: View {
         let (color, text): (Color, String) = if let issue { issue }
             else if let date { (.green, L10n.text("Updated %@", relative(date))) }
             else { (.gray, L10n.text("Not loaded yet")) }
-        VStack(alignment: alignment, spacing: 3) {
-            HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 6, height: 6)
-                Text(text).foregroundStyle(ink.secondary)
-            }
-            // Under a problem, the time on a line of its own.
-            if issue != nil, let date {
-                Text(L10n.text("Updated %@", relative(date))).foregroundStyle(ink.secondary.opacity(0.8))
-            }
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(text).foregroundStyle(ink.secondary)
         }
-        .lineLimit(1)
-        .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
+        .font(LibraryFont.caption).lineLimit(1).fixedSize()
+        // Under a problem, the time on a line of its own.
+        if issue != nil, let date {
+            Text(L10n.text("Updated %@", relative(date))).foregroundStyle(ink.secondary.opacity(0.8))
+                .font(LibraryFont.caption).lineLimit(1).fixedSize()
+        }
     }
 
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
@@ -2331,6 +2359,93 @@ private struct SubscriptionCard: View {
         date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 }
+
+/// A subscription card's text and status. The first subview is the text (name, file, counts); each one after it is a
+/// line of the status. The status goes at the end of the row where it fits beside the counts whole, its lines
+/// right-aligned, and else under the counts, left-aligned: what a `ViewThatFits` of both rows picked, without building
+/// the card twice.
+private struct StatusPlacement: SwiftUI.Layout {
+    /// Between the text and a status beside it: the row's 14 pt either side of a `Spacer(minLength: 8)`.
+    private static let besideGap: CGFloat = 36
+    /// Kept free after text with the status under it: the spacing and the spacer's 8 pt before the row's end.
+    private static let underEnd: CGFloat = 22
+    /// Between the counts and a status under them, and between the status's lines.
+    private static let underGap: CGFloat = 6, lineGap: CGFloat = 3
+
+    struct Plan {
+        var beside = true
+        var textWidth: CGFloat = 0
+        var text: CGSize = .zero
+        var lines: [CGSize] = []
+        var status: CGSize = .zero
+    }
+
+    private func plan(_ width: CGFloat?, _ subviews: LayoutSubviews) -> Plan {
+        guard let text = subviews.first else { return Plan() }
+        var plan = Plan()
+        plan.lines = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
+        plan.status = CGSize(width: plan.lines.map(\.width).max() ?? 0,
+                             height: plan.lines.map(\.height).reduce(0, +) + Self.lineGap * CGFloat(max(0, plan.lines.count - 1)))
+        let ideal = text.sizeThatFits(.unspecified).width
+        let gap = plan.lines.isEmpty ? 0 : Self.besideGap + plan.status.width
+        if let width, width.isFinite {
+            plan.beside = ideal + gap <= width
+            plan.textWidth = max(0, plan.beside ? width - gap : width - Self.underEnd)
+        } else {
+            plan.textWidth = ideal
+        }
+        plan.text = text.sizeThatFits(ProposedViewSize(width: plan.textWidth, height: nil))
+        return plan
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void) -> CGSize {
+        let plan = plan(proposal.width, subviews)
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        if plan.beside {
+            let gap = plan.lines.isEmpty ? 0 : Self.besideGap + plan.status.width
+            return CGSize(width: width ?? plan.textWidth + gap, height: max(plan.text.height, plan.status.height))
+        }
+        return CGSize(width: width ?? max(plan.text.width, plan.status.width) + Self.underEnd,
+                      height: plan.text.height + (plan.lines.isEmpty ? 0 : Self.underGap + plan.status.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void) {
+        guard let text = subviews.first else { return }
+        let plan = plan(bounds.width, subviews)
+        let textProposal = ProposedViewSize(width: plan.textWidth, height: nil)
+        let lines = subviews.dropFirst()
+        if plan.beside {
+            text.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: textProposal)
+            var y = bounds.midY - plan.status.height / 2
+            for (line, size) in zip(lines, plan.lines) {
+                line.place(at: CGPoint(x: bounds.maxX, y: y), anchor: .topTrailing, proposal: .unspecified)
+                y += size.height + Self.lineGap
+            }
+        } else {
+            text.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: textProposal)
+            var y = bounds.minY + plan.text.height + Self.underGap
+            for (line, size) in zip(lines, plan.lines) {
+                line.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: .unspecified)
+                y += size.height + Self.lineGap
+            }
+        }
+    }
+}
+
+#if !os(tvOS)
+/// A switch's size until the page has measured one.
+private struct SubscriptionSwitchSizeKey: EnvironmentKey {
+    static let defaultValue = CGSize(width: 63, height: 28)
+}
+
+extension EnvironmentValues {
+    /// The size of the switch laid over each subscription card, which the card keeps room for.
+    fileprivate var subscriptionSwitchSize: CGSize {
+        get { self[SubscriptionSwitchSizeKey.self] }
+        set { self[SubscriptionSwitchSizeKey.self] = newValue }
+    }
+}
+#endif
 
 enum SubscriptionText {
     /// "4 sources · 4 live", or why there's nothing.
