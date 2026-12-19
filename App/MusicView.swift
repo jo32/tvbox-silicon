@@ -541,14 +541,15 @@ private struct MusicHome: View {
         MusicOwnLinks()
         #else
         // The library rows fold into one header, so the shelves below are not pushed off the first screen.
-        MusicLibraryGroup(counts: [
-            ("heart.fill", liked),
-            ("square.stack.fill", likedCollections),
-            ("music.mic", likedArtists),
-            ("music.note.list", playlists),
-            ("arrow.down.circle.fill", downloads ? MusicDownloadLibrary.shared.items.count : 0),
-            ("server.rack", own.servers.count),
-            ("folder.fill", own.showsLocal ? own.localSongs : 0),
+        MusicLibraryGroup(summary: [
+            .init(symbol: "heart.fill", count: liked, isVisible: liked > 0),
+            .init(symbol: "square.stack.fill", count: likedCollections, isVisible: likedCollections > 0),
+            .init(symbol: "music.mic", count: likedArtists, isVisible: likedArtists > 0),
+            .init(symbol: "music.note.list", count: playlists, isVisible: playlists > 0),
+            .init(symbol: "arrow.down.circle.fill", count: MusicDownloadLibrary.shared.items.count, isVisible: downloads),
+            .init(symbol: "server.rack", count: own.servers.count, isVisible: !own.servers.isEmpty),
+            // Visible whenever the local row is, even before indexing finds a song.
+            .init(symbol: "folder.fill", count: own.localSongs, isVisible: own.showsLocal),
         ], startsOpen: playlists == 0) {
             if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 12) }
             if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 12) }
@@ -640,11 +641,20 @@ private struct MusicHome: View {
 /// header: a one-line summary of the counts while folded, the rows when opened. Folded by default once the
 /// listener has a playlist; their own fold or open is remembered.
 private struct MusicLibraryGroup<Content: View>: View {
-    let counts: [(symbol: String, count: Int)]
+    /// One folded-summary entry: whether its row exists, and how much it holds. Kept apart so a row
+    /// that exists with nothing in it yet (a local folder before indexing) still shows.
+    struct SummaryItem: Identifiable {
+        let symbol: String
+        let count: Int
+        let isVisible: Bool
+        var id: String { symbol }
+    }
+    let summary: [SummaryItem]
     /// Open until the listener has a playlist, so the way to make the first one is not folded away (#7711);
     /// once they fold or open it themselves, that choice is remembered instead.
     let startsOpen: Bool
     @ViewBuilder let content: Content
+    // One preference for the device, not per profile, as the app's other @AppStorage settings are.
     @AppStorage("music.library.expanded") private var storedExpanded: Bool?
     private var expanded: Bool { storedExpanded ?? startsOpen }
 
@@ -658,7 +668,7 @@ private struct MusicLibraryGroup<Content: View>: View {
                     Spacer(minLength: 8)
                     if !expanded {
                         HStack(spacing: 10) {
-                            ForEach(counts.filter { $0.count > 0 }, id: \.symbol) { item in
+                            ForEach(summary.filter(\.isVisible)) { item in
                                 Label("\(item.count)", systemImage: item.symbol)
                                     .labelStyle(.titleAndIcon).monospacedDigit()
                             }
