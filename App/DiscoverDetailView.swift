@@ -21,6 +21,10 @@ struct DiscoverDetailView: View {
     @State private var season: TMDBMatch.Season?
     @State private var loadingSeason = false
     @State private var seasonFailed = false
+    /// Bumped to load the details or the season again (Try Again, or back in the app while one failed): each restarts
+    /// its `.task`, so a load still waiting to retry stops when the page goes away.
+    @State private var detailsAttempt = 0
+    @State private var seasonAttempt = 0
     @State private var onScreen = false
     @State private var overviewShown = false
     @State private var seasonsShown = false
@@ -150,7 +154,14 @@ struct DiscoverDetailView: View {
             copyReset?.cancel(); copyShown = false; titleCopied = false
             #endif
         }
-        .task(id: item.key) { await model.load(item) }
+        .task(id: DiscoverLoadAttempt(key: item.key, attempt: detailsAttempt)) { await model.load(item) }
+        // A page left on Try Again (a failed request outlasted its retries) tries once more when the viewer comes back
+        // to the app, which is also when a lost network has usually come back.
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in retryFailedLoads() }
+        #else
+        .onChange(of: scenePhase) { _, phase in if phase == .active { retryFailedLoads() } }
+        #endif
         .task(id: item.key) {
             guard doubanItem == nil else { return }
             doubanScore = nil
@@ -182,7 +193,7 @@ struct DiscoverDetailView: View {
         // A video playing over the page (the player covers it without the page going away) pauses the search for the
         // title's other sources until it closes: their plugins ran flat out under the video and warmed the phone (#1428).
         .onChange(of: store.playing == nil) { _, idle in if idle { startSources() } else { stopSources() } }
-        .task(id: catalogSeason) { await loadSeason() }
+        .task(id: DiscoverLoadAttempt(key: catalogSeason, attempt: seasonAttempt)) { await loadSeason() }
         // The season the page shows is the one this show opens on next time: the viewer's pick, or the one remembered
         // as the page appeared (#4726).
         .onChange(of: seasonNumber) { _, season in
@@ -292,7 +303,7 @@ struct DiscoverDetailView: View {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         identity(width: width)
                         if model.failed {
-                            Button(L10n.text("Try Again")) { Task { await model.load(item) } }.padding(.horizontal, 20)
+                            Button(L10n.text("Try Again")) { detailsAttempt += 1 }.padding(.horizontal, 20)
                         }
                         discoverEpisodes
                         if let details {
@@ -689,7 +700,7 @@ struct DiscoverDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             if showsSeasonControl { catalogSeasonMenu(catalogSeason).padding(.horizontal, 20) }
             if loadingSeason { ProgressView().frame(maxWidth: .infinity).frame(height: 120) }
-            else if seasonFailed { Button(L10n.text("Try Again")) { Task { await loadSeason() } }.padding(.horizontal, 20) }
+            else if seasonFailed { Button(L10n.text("Try Again")) { seasonAttempt += 1 }.padding(.horizontal, 20) }
             else if let season {
                 DiscoverRail(arrowCenter: 73) {
                     LazyHStack(alignment: .top, spacing: 13) {
@@ -875,15 +886,27 @@ struct DiscoverDetailView: View {
         #endif
     }
 
+    private func retryFailedLoads() {
+        if model.failed { detailsAttempt += 1 }
+        if seasonFailed { seasonAttempt += 1 }
+    }
+
     private func loadSeason() async {
         guard let number = catalogSeason else { return }
         loadingSeason = true; seasonFailed = false; season = nil
         defer { if !Task.isCancelled { loadingSeason = false } }
         do {
-            let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: number)
+            // A dropped connection or a busy server is tried again by itself before the row offers Try Again.
+            let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: number) }
             if !Task.isCancelled { season = value.season }
         } catch { if !Task.isCancelled { seasonFailed = true } }
     }
+}
+
+/// What restarts one of the page's loads: what it loads, and how many times the viewer (or coming back) asked again.
+private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
+    let key: Key
+    let attempt: Int
 }
 
 @MainActor @Observable private final class DiscoverDetailModel {
@@ -902,7 +925,9 @@ struct DiscoverDetailView: View {
         loading = true; failed = false
         defer { loading = false }
         do {
-            let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
+            // A dropped connection or a busy server is tried again by itself (twice, within a few seconds) before the
+            // page offers Try Again: one hiccup left a whole page without its backdrop, logo and stills.
+            let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: nil) }
             guard !Task.isCancelled else { return }
             details = value
             // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
@@ -1577,7 +1602,7 @@ extension DiscoverDetailView {
             LazyVStack(alignment: .leading, spacing: 60) {
                 tvHero
                 if model.failed {
-                    Button(L10n.text("Try Again")) { Task { await model.load(item) } }.padding(.horizontal, Self.tvGutter)
+                    Button(L10n.text("Try Again")) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
                 }
                 discoverEpisodes
                 if let details {
@@ -1752,7 +1777,7 @@ extension DiscoverDetailView {
         VStack(alignment: .leading, spacing: 10) {
             if showsSeasonControl { catalogSeasonMenu(catalogSeason).padding(.horizontal, DiscoverLayout.gutter) }
             if loadingSeason { ProgressView().frame(maxWidth: .infinity).frame(height: 300) }
-            else if seasonFailed { Button(L10n.text("Try Again")) { Task { await loadSeason() } }.padding(.horizontal, DiscoverLayout.gutter) }
+            else if seasonFailed { Button(L10n.text("Try Again")) { seasonAttempt += 1 }.padding(.horizontal, DiscoverLayout.gutter) }
             else if let season {
                 tvRow(nil) {
                     ForEach(season.episodes, id: \.number) { value in

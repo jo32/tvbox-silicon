@@ -285,6 +285,8 @@ public enum TMDBMatch {
         public let code: String
         public let message: String
         public var errorDescription: String? { message }
+        /// The status of an `http` failure ("HTTP 503"), so a busy server can be told from a missing title.
+        public var status: Int? { code == "http" ? Int(message.dropFirst("HTTP ".count)) : nil }
     }
 
     /// Asks the Worker, reporting each step; returns the final answer.
