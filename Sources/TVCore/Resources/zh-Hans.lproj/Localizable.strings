@@ -4,6 +4,8 @@
 "Add Sources to %@" = "添加来源到%@";
 "No sources available" = "没有可添加的来源";
 "Sources in another group will be moved. Hidden sources stay hidden." = "其他分组中的来源会被移动；隐藏的来源仍会保持隐藏。";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "这些来源已经在这个分组里，只是现在都不能显示——订阅可能已关闭，或来源已被隐藏。它们会保留在分组里，订阅重新开启后就会在这里显示。";
+"Sources already in this group aren't listed here." = "已经在这个分组里的来源不会列在这里。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ 未开启搜索。管理员可在 AList 设置中建立搜索索引。";
 "My %@" = "我的%@";
 "This folder has no videos Apple devices can play." = "此文件夹中没有 Apple 设备可以播放的视频。";

@@ -390,12 +390,19 @@ struct SitesView: View {
     /// A group of the viewer's own with no sources yet: how to fill it, and (not on Apple TV, where a sheet over a pushed
     /// page never settles, #272) the picker that adds several at once.
     @ViewBuilder private func emptyFolder(_ folder: SourceFolder) -> some View {
+        // Sources filed from a turned-off subscription are in the group but show nowhere until it is back on
+        // (#7886); saying the group is empty left the viewer unable to tell the filing had worked (#8077).
+        let filed = folder.keys.count
         #if os(tvOS)
-        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
-                     message: L10n.text("Choose this group when you add a source, or move a source in from its menu."))
+        EmptyResults(symbol: "folder",
+                     title: filed == 0 ? L10n.text("No Sources in This Group") : L10n.text("%lld sources", filed),
+                     message: filed == 0 ? L10n.text("Choose this group when you add a source, or move a source in from its menu.")
+                         : L10n.text("These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on."))
         #else
-        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
-                     message: L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu."),
+        EmptyResults(symbol: "folder",
+                     title: filed == 0 ? L10n.text("No Sources in This Group") : L10n.text("%lld sources", filed),
+                     message: filed == 0 ? L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu.")
+                         : L10n.text("These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on."),
                      action: L10n.text("Add Sources…"), actionSymbol: "folder.badge.plus") { addingToFolder = folder }
             .accessibilityIdentifier("sources.group.empty")
         #endif

@@ -174,6 +174,8 @@ struct SourceFolderPicker: View {
                 Section {
                     Text(L10n.text("Sources in another group will be moved. Hidden sources stay hidden."))
                         .foregroundStyle(.secondary)
+                    Text(L10n.text("Sources already in this group aren't listed here."))
+                        .foregroundStyle(.secondary)
                     TextField(L10n.text("Find a source"), text: $query)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("sources.group.picker.search")
