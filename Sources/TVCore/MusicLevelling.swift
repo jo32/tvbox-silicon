@@ -29,7 +29,7 @@ public enum MusicLevelling {
     /// The gain bringing `measure` to the target, kept in range and so its peak stays under the ceiling.
     public static func gain(for measure: MusicLoudnessMeasure) -> Double {
         var gain = min(range.upperBound, max(range.lowerBound, target - measure.lufs))
-        if gain > 0, measure.peak > 0 {
+        if gain > 0, measure.peak > 0, measure.peak.isFinite {
             let room = -20 * log10(measure.peak) + 20 * log10(MusicEqualizerDesign.ceiling)
             gain = min(gain, max(0, room))
         }
@@ -57,7 +57,12 @@ public enum MusicLevelling {
         for item in items {
             let key = item.key.uppercased()
             if key.hasSuffix("REPLAYGAIN_TRACK_GAIN") { gain = decibels(item.value) }
-            else if key.hasSuffix("REPLAYGAIN_TRACK_PEAK") { peak = Double(item.value.trimmingCharacters(in: .whitespaces)) }
+            else if key.hasSuffix("REPLAYGAIN_TRACK_PEAK") {
+                // Linear, 1 = full scale and occasionally a little over. A bad tag ("inf", an
+                // absurd magnitude) is no peak at all: unchecked it clamped positive gain to 0
+                // and silently disabled levelling for the song.
+                peak = Double(item.value.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite && $0 > 0 && $0 <= 10 ? $0 : nil }
+            }
         }
         return gain.map { ($0, peak) }
     }
