@@ -4349,6 +4349,9 @@
 "Sort by Quality" = "画質順に並べる";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";
+"Translate Page" = "このページを翻訳";
+"No text found on this page." = "このページに文字が見つかりませんでした。";
+"Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";

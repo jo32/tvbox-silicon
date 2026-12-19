@@ -4349,6 +4349,9 @@
 "Sort by Quality" = "Sort by Quality";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
+"Translate Page" = "Translate Page";
+"No text found on this page." = "No text found on this page.";
+"Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";
