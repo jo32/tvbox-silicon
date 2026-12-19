@@ -848,6 +848,9 @@ import CoreAudio
             if mpv.paused { reactivateAudioSession() }
             mpv.toggle()
             paused = mpv.paused
+            #if os(macOS)
+            displayAwake.hold(!paused)
+            #endif
             return
         }
         if player.timeControlStatus == .paused {
@@ -5314,6 +5317,11 @@ extension PlaybackSession {
         // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
         // engine it just started; a fresh start consumes nothing and plays.
         if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
+        #if os(macOS)
+        // The engine plays with `player` empty, so its timeControlStatus observer — the only other
+        // hold on the display — never fires for it, and the Mac could sleep mid-film (#8038).
+        displayAwake.hold(!paused)
+        #endif
         buffering = true
         playback.onTracks = { [weak self, weak playback] in
             guard let self, let playback, self.mpv === playback, self.generation == active else { return }
@@ -5406,6 +5414,9 @@ extension PlaybackSession {
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
                     self.paused = mpv.paused
+                    #if os(macOS)
+                    self.displayAwake.hold(!mpv.paused)
+                    #endif
                 }
                 if tick % 20 == 0 { self.saveHistory() }
                 tick += 1
@@ -5438,7 +5449,12 @@ extension PlaybackSession {
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
 
     func pausePlayback() {
-        if let mpv { mpv.pause(); paused = true } else { player.pause() }
+        if let mpv {
+            mpv.pause(); paused = true
+            #if os(macOS)
+            displayAwake.hold(false)
+            #endif
+        } else { player.pause() }
     }
 
     /// A seek in whichever engine plays, landing up to `tolerance` seconds either side (exact at 0).
