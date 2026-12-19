@@ -230,7 +230,7 @@ struct SourcesLibraryView: View {
         if shows(.accounts), !platformAccounts.isEmpty { accountSection }
         if shows(.live), hasLive { liveSection }
         if shows(.music), showsMusic { musicSection }
-        if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
+        if shows(.manga), !MangaStore.shared.repositories.isEmpty || !MangaStore.shared.sources.isEmpty { mangaSection }
         if shows(.novels), hasNovels { novelSection }
         if shows(.rss), hasFeeds { rssSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
@@ -362,7 +362,7 @@ struct SourcesLibraryView: View {
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
         if showsMusic { kinds.append(.music) }
-        if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
+        if !MangaStore.shared.repositories.isEmpty || !MangaStore.shared.sources.isEmpty { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
         if hasFeeds { kinds.append(.rss) }
         return kinds
