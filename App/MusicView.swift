@@ -546,8 +546,10 @@ private struct MusicHome: View {
             ("square.stack.fill", likedCollections),
             ("music.mic", likedArtists),
             ("music.note.list", playlists),
-            ("arrow.down.circle.fill", MusicDownloadLibrary.shared.items.count),
-        ]) {
+            ("arrow.down.circle.fill", downloads ? MusicDownloadLibrary.shared.items.count : 0),
+            ("server.rack", own.servers.count),
+            ("folder.fill", own.showsLocal ? own.localSongs : 0),
+        ], startsOpen: playlists == 0) {
             if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 12) }
             if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 12) }
             if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 12) }
@@ -635,16 +637,21 @@ private struct MusicHome: View {
 
 #if !os(tvOS)
 /// The Music page's library rows (liked songs, albums, artists, playlists, cached songs, own servers) behind one
-/// header: a one-line summary of the counts while folded, the rows when opened. Folded by default; remembered.
+/// header: a one-line summary of the counts while folded, the rows when opened. Folded by default once the
+/// listener has a playlist; their own fold or open is remembered.
 private struct MusicLibraryGroup<Content: View>: View {
     let counts: [(symbol: String, count: Int)]
+    /// Open until the listener has a playlist, so the way to make the first one is not folded away (#7711);
+    /// once they fold or open it themselves, that choice is remembered instead.
+    let startsOpen: Bool
     @ViewBuilder let content: Content
-    @AppStorage("music.library.expanded") private var expanded = false
+    @AppStorage("music.library.expanded") private var storedExpanded: Bool?
+    private var expanded: Bool { storedExpanded ?? startsOpen }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { storedExpanded = !expanded }
             } label: {
                 HStack(spacing: 12) {
                     Text(L10n.text("My Library")).font(.headline).foregroundStyle(.primary)
