@@ -441,7 +441,7 @@ struct SourcesLibraryView: View {
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
                 case .collection(let group):
-                    RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group) }
+                    RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group, filedCount: group.folderID.flatMap { store.sourceFolders.folder(id: $0) }?.keys.count) }
                         .tileButton()
                         .contextMenu {
                             if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
@@ -2464,6 +2464,9 @@ enum SubscriptionText {
 private struct CollectionCard: View {
     @Environment(\.isFocused) private var isFocused
     let group: SourceGroup
+    /// A group of the viewer's own counts every source filed in it, even one whose subscription is turned off
+    /// and so shows nowhere yet (#8077): the card said 0 for a group the viewer had just filled.
+    var filedCount: Int? = nil
     var body: some View {
         let ink = FocusInk(focused: focused)
         VStack(alignment: .leading, spacing: LibraryMetrics.padding * 0.85) {
@@ -2476,7 +2479,7 @@ private struct CollectionCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                Text(L10n.text("%lld sources", group.sites.count)).font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(ink.primary)
+                Text(L10n.text("%lld sources", filedCount ?? group.sites.count)).font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(ink.primary)
                 Spacer(minLength: 0)
                 #if !os(tvOS)
                 Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
