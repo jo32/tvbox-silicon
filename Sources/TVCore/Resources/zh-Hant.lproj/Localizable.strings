@@ -4417,3 +4417,35 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "圖片預覽";
+
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "儲存空間清理";
+"Storage Cleanup Note" = "選擇要清理的項目。只會清除已勾選的內容，未勾選的內容會保留在裝置上。";
+"Temporary Files" = "暫存檔案";
+"Offline Content" = "離線內容";
+"Artwork" = "封面與海報";
+"Episode Danmaku" = "單集彈幕";
+"Episode Lists" = "劇集目錄";
+"Recent Work Mappings" = "最近位址對應";
+"Comic Page Cache" = "漫畫頁面快取";
+"URL Cache" = "網路請求快取";
+"Playback Rescue Copies" = "播放救援副本";
+"Artwork Cleanup Note" = "為列表與詳細頁下載的封面圖，需要時會重新載入。";
+"Episode Danmaku Cleanup Note" = "為劇集儲存的彈幕，開啟該集時會重新取得。";
+"Episode Lists Cleanup Note" = "短時間保留的劇集清單，開啟作品時會重新請求。";
+"Recent Work Mappings Cleanup Note" = "最近 20 筆成功的作品位址對應，播放時會重新解析。";
+"Song Cache Cleanup Note" = "為立即播放與離線播放保留的歌曲，播放時會重新下載。";
+"Comic Page Cache Cleanup Note" = "漫畫閱讀器快取的頁面，翻頁時會重新取得。";
+"URL Cache Cleanup Note" = "系統網路快取儲存的回應，需要時會重新請求。";
+"Plugin Cache Cleanup Note" = "外掛套件與閒置的腳本副本，來源再次需要時會重新下載；執行中的外掛與登入資訊會保留。";
+"Buffer Ahead Cleanup Note" = "已停止播放器留下的預緩衝檔案，正在播放的檔案會保留。";
+"Playback Rescue Copies Cleanup Note" = "播放卡頓時產生、且已無人讀取的暫存副本；仍在使用的副本會保留。";
+"Cached Comics Cleanup Note" = "為離線閱讀儲存的章節，清除後需要重新快取。";
+"Cached Books Cleanup Note" = "閱讀時儲存的章節文字，開啟該章節時會重新取得。";
+"Estimated to Free" = "預計可釋出";
+"Clean Selected" = "清理所選項目";
+"Clean %lld Items?" = "清理選取的 %lld 項？";
+"%@ can be freed. Unchecked items are kept." = "預計可釋出 %@。未勾選的內容會保留。";
+"Cleanup Complete" = "清理完成";
+"Freed %@ from %lld items. %@ is kept." = "已釋出 %@（共 %lld 項），保留 %@。";
+"Nothing could be cleaned." = "未能清理任何內容：所選項目已為空，或其檔案正在使用中。";
