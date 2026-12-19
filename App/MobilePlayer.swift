@@ -208,6 +208,7 @@ struct MobilePlayerView: View {
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
     /// back plays on, as the viewer left it.
@@ -338,6 +339,7 @@ struct MobilePlayerView: View {
             }
             boostLabel
             statusCorner
+            tagsCorner
             skippedLabel
             swipeLabel
             levelLabel
@@ -1234,6 +1236,18 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
+    /// the controls show, their own row over the seek bar has them, so there are never two.
+    @ViewBuilder private var tagsCorner: some View {
+        if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
+            PlaybackBadges(session: session, active: true)
+                .padding(.horizontal, 20).padding(.bottom, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
     /// Play, skip and the seek bar wait for the stream: while it connects or after it fails, only the top row shows —
     /// except while loading with no timeline yet, when the bottom row's step buttons (full screen included) show.
     private var showsTransport: Bool { !session.loading && session.error == nil }
@@ -1671,6 +1685,10 @@ struct MobilePlayerView: View {
                 Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
+                    // Always listed, dimmed while the tags are off: a row added to the open menu runs past its
+                    // background (#7591).
+                    Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
+                        .disabled(!showsTags)
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
                     // Always listed, dimmed while they don't apply: the menu stays open on a tap, and rows added to an
                     // open menu ran past the bottom of its background, over the Channel List button below (#7591).
