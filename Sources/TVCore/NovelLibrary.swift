@@ -321,8 +321,13 @@ public actor NovelBooks {
     // MARK: Search
 
     /// Searches `sources` a few at a time; each source's answer arrives as it comes. Stops when the stream is dropped.
-    public nonisolated static func search(_ keyword: String, in sources: [NovelSource], concurrency: Int = 16)
+    /// The width follows the JavaScript lane Global Search uses (default 20, up to 30 in Settings), so a big book
+    /// source list no longer crawls at a fixed 16 sources at a time. A source spends its search waiting on its site,
+    /// so the extra lanes overlap network time rather than competing for CPU.
+    public nonisolated static func search(_ keyword: String, in sources: [NovelSource], concurrency: Int = SearchWidths.width(.javascript))
         -> AsyncStream<(source: NovelSource, result: Result<[NovelBook], Error>)> {
+        let width = max(1, concurrency)
+        let began = Date()
         AsyncStream { continuation in
             let task = Task {
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
@@ -335,7 +340,7 @@ public actor NovelBooks {
                         }
                         return true
                     }
-                    for _ in 0..<max(1, concurrency) where next() {}
+                    for _ in 0..<width where next() {}
                     while let (source, result) = await group.next() {
                         if Task.isCancelled { group.cancelAll(); break }
                         continuation.yield((source: source, result: result))
@@ -343,6 +348,8 @@ public actor NovelBooks {
                     }
                 }
                 continuation.finish()
+                let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
+                Diagnostics.shared.record(.info, "novel.search", "sources=\(sources.count) width=\(width) elapsed=\(seconds)s")
             }
             continuation.onTermination = { _ in task.cancel() }
         }
