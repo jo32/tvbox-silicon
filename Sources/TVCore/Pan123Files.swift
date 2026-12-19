@@ -44,8 +44,14 @@ actor Pan123Files {
             let data = answer["data"] as? [String: Any] ?? [:]
             let items = data["InfoList"] as? [[String: Any]] ?? []
             files += items.compactMap(Self.file)
-            total = Int(Self.number(data["Total"]) ?? Int64(files.count))
-            if items.isEmpty || (data["Next"] as? String) == "-1" || files.count >= total { break }
+            // A missing Total says nothing about whether more pages follow: defaulting it to what has been
+            // fetched made `files.count >= total` true on the first page, however full it was and whatever
+            // Next said. Only a reported Total may stop the paging; without one, Next and an empty page do,
+            // and the reported total is a lower bound (one more when Next says there is a next page).
+            let reported = Self.number(data["Total"])
+            let more = !items.isEmpty && (data["Next"] as? String) != "-1"
+            total = reported.map(Int.init) ?? (files.count + (more ? 1 : 0))
+            if items.isEmpty || (data["Next"] as? String) == "-1" || (reported != nil && files.count >= total) { break }
         }
         return (files, total)
     }
