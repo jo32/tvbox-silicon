@@ -251,7 +251,7 @@ struct MoreView: View {
                     // A menu item, not the miniature bar that sat over the real one (#326).
                     Section {
                         Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
-                            Label(L10n.text("Edit Tab Bar"), systemImage: "arrow.up.arrow.down")
+                            Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
                         }
                         .accessibilityIdentifier("more.editTabBar")
                     }
