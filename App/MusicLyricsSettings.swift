@@ -14,7 +14,7 @@ struct MusicLyricsSettingsView: View {
         TVSettingsSubpage(title: L10n.text("Lyrics"), hero: { MusicLyricsPreview().frame(width: 620, height: 300) }) {
             TVSettingsSection(title: L10n.text("Appearance"), footer: Self.colorNote) {
                 TVSettingsAction(title: L10n.text("Font"), value: fontValue) {
-                    look.appearance.font = Self.cycle(MusicLyricsFace.offered.map(\.rawValue), after: look.appearance.font)
+                    look.appearance.font = Self.cycle(MusicLyricsFace.offered.map(\.rawValue), after: look.face.rawValue)
                 }
                 TVSettingsAction(title: L10n.text("Text Size"), value: MusicLyricsStyle.title(look.appearance.scale)) {
                     look.appearance.scale = Self.cycle(MusicLyricsAppearance.scales, after: look.appearance.scale)
@@ -47,7 +47,7 @@ struct MusicLyricsSettingsView: View {
                     Text(L10n.text("The preview uses the Standard player style. Colors you leave at Default keep each style's own."))
                 }
                 Section {
-                    Picker(selection: $look.appearance.font) {
+                    Picker(selection: fontSelection) {
                         ForEach(MusicLyricsFace.offered) { Text($0.title).tag($0.rawValue) }
                     } label: {
                         HStack(spacing: 8) {
@@ -98,6 +98,13 @@ struct MusicLyricsSettingsView: View {
             #endif
         }
         #endif
+    }
+
+    /// The face in effect: a stored My Font whose file was removed shows as Default, the face actually
+    /// used, instead of a picker with no matching option.
+    private var fontSelection: Binding<String> {
+        Binding(get: { MusicLyricsLook.shared.face.rawValue },
+                set: { MusicLyricsLook.shared.appearance.font = $0 })
     }
 
     private var fontValue: String {
