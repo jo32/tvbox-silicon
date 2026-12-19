@@ -314,9 +314,9 @@ import TVCore
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
-    func toggleShelf(_ book: NovelBook) {
+    func toggleShelf(_ book: NovelBook, count: Int) {
         if let entry = shelfBook(book) { shelf.removeAll { $0.id == entry.id } }
-        else { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
+        else { shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0) }
         saveShelf()
     }
     func remove(_ entry: NovelLibrary.ShelfBook) {
@@ -334,7 +334,7 @@ import TVCore
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
-    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil,
+    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil, chapters: [NovelChapter]? = nil,
                 deferDiskWrite: Bool = false) {
         // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
         guard Incognito.remembers else { return }
@@ -342,23 +342,38 @@ import TVCore
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
         let oldID = entry.id
-        entry.book = book
-        entry.chapterIndex = chapter.index; entry.chapterTitle = chapter.title; entry.chapterCount = count
-        // Reading on marks new chapters as seen: the badge never counts more than the chapters after this one,
-        // so reading up to the newest clears it.
-        entry.newChapters = NovelLibrary.ShelfBook.unreadNew(entry.newChapters, count: count, chapterIndex: chapter.index)
+        entry.read(chapter, of: book, count: count, chapters: chapters)
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
     }
 
-    /// A fresh table of contents says how many chapters there are: keep the shelf's "x of y" current (#2742),
-    /// without moving the book or touching where reading stopped.
-    func syncChapterCount(_ count: Int, for book: NovelBook) {
-        guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
-        shelf[index].found(chapters: count)
-        saveShelf()
+    // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
+    @ObservationIgnored private lazy var checks = NovelShelfChecks { [weak self] book, chapters in
+        self?.syncChapters(chapters, for: book)
+    }
+
+    func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
+
+    func chaptersForReading(_ entry: NovelLibrary.ShelfBook) async -> [NovelChapter] {
+        let book = entry.book
+        // When the reader is behind, a slow source need not delay opening the saved chapter.
+        // At the old end wait for this book's check so the first addition can open instead.
+        if let saved = await NovelBooks.shared.savedChapters(book), saved.count == entry.chapterCount,
+           !entry.started || saved.dropFirst(entry.chapterIndex + 1).contains(where: { !$0.isVolume }) {
+            return saved
+        }
+        if let fresh = await checks.result(for: book) { return fresh }
+        return (try? await NovelBooks.shared.chapters(book)) ?? []
+    }
+
+    /// Apply the result to the current place, never to a removed book or another source's copy.
+    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) {
+        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
+              shelf[index].chapterCount != chapters.count else { return }
+        shelf[index].found(chapters: chapters)
+        saveShelf(deferDiskWrite: true)
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
@@ -630,9 +645,21 @@ struct NovelPlainCover: View {
 /// A cover with its title and a detail line under it, for shelves and grids.
 struct NovelCard: View {
     let book: NovelBook
-    var caption: String? = nil
-    /// Chapters added since the reader last opened the book; shown as a badge on the cover.
-    var newChapters: Int = 0
+    let caption: String?
+    private let newChapters: Int
+
+    init(book: NovelBook, caption: String? = nil) {
+        self.book = book
+        self.caption = caption
+        newChapters = 0
+    }
+
+    init(entry: NovelLibrary.ShelfBook) {
+        book = entry.book
+        caption = NovelProgressText.short(entry)
+        newChapters = entry.newChapters
+    }
+
     var body: some View {
         let detail = caption ?? book.author
         #if os(tvOS)
@@ -670,10 +697,9 @@ struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
     var caption: String? = nil
-    var newChapters: Int = 0
     var body: some View {
         RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
-            NovelCard(book: book, caption: caption, newChapters: newChapters)
+            NovelCard(book: book, caption: caption)
         }
         .cardButton()
     }
@@ -693,7 +719,7 @@ struct NovelShelfBookLink: View {
 
     var body: some View {
         Button { Task { await open() } } label: {
-            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
+            NovelCard(entry: entry)
                 .overlay {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
@@ -732,22 +758,13 @@ struct NovelShelfBookLink: View {
         opening = true
         defer { opening = false }
         let book = entry.book
-        let chapters: [NovelChapter]
-        do {
-            if entry.newChapters > 0, let fresh = try? await NovelBooks.shared.chapters(book, refresh: true), !fresh.isEmpty {
-                chapters = fresh
-                store.syncChapterCount(fresh.count, for: book)
-            } else {
-                chapters = try await NovelBooks.shared.chapters(book)
-            }
-        } catch {
-            chapters = []
-        }
+        let chapters = await store.chaptersForReading(entry)
+        guard let current = store.shelfBook(book), current.book.id == book.id else { return }
         guard !chapters.isEmpty else { showDetails(); return }
-        let start = NovelReading.start(entry, in: chapters)
+        let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.
         if book.isAudio {
-            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && entry.chapterIndex == start.chapter ? entry.seconds : nil)
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
             return
         }
         let next = NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)

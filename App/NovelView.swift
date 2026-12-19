@@ -55,6 +55,7 @@ struct NovelView: View {
         }
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
+        .onAppear { store.checkShelf() }
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
@@ -686,8 +687,8 @@ struct NovelShelfView: View {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                         } label: {
-                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
-                                .overlay(alignment: .topTrailing) {
+                            NovelCard(entry: entry)
+                                .overlay(alignment: .topLeading) {
                                     Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
                                         .font(.title3)
                                         .foregroundStyle(selected.contains(entry.id) ? Brand.accent : .secondary)
