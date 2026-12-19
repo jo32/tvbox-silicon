@@ -1101,8 +1101,11 @@ const rhinoRunner = new Function('__scope', '__head', '__tail', 'with (__scope) 
 function runRhino(scope, code) {
     const at = trailingCompound(code);
     if (at <= 0 || !code.slice(0, at).trim()) return runner(scope, code);
-    // The two parts share what the first declares: its top-level let/const become var.
-    const head = code.slice(0, at).replace(/(^|[;\n]\s*)(let|const)(\s+[A-Za-z_$])/g, '$1var$3');
+    // The two parts share what the first declares: its top-level let/const become var (destructuring too),
+    // and a top-level class becomes a var holding it, or the tail cannot see any of them.
+    const head = code.slice(0, at)
+        .replace(/(^|[;\n]\s*)(let|const)(\s+[A-Za-z_$]|\s*[{[])/g, '$1var$3')
+        .replace(/(^|[;\n]\s*)class(\s+[A-Za-z_$][\w$]*)/g, '$1var$2 = class$2');
     return rhinoRunner(scope, head, code.slice(at));
 }
 // Scripts parse what a JSON rule already gave them (`data.books[*]\n@js:JSON.parse(result)`), or a response:
