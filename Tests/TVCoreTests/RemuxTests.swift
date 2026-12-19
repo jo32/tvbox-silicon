@@ -697,7 +697,9 @@ import VideoToolbox
         private let listener: NWListener
         private init(_ listener: NWListener, port: UInt16) { self.listener = listener; self.port = port }
 
-        static func start(size: Int64) async throws -> FastFileServer {
+        /// `stallAfter`: each response sends that many bytes and then nothing more, the connection left open, as a drive
+        /// that stopped sending does.
+        static func start(size: Int64, stallAfter: Int64? = nil) async throws -> FastFileServer {
             let listener = try NWListener(using: .tcp)
             let queue = DispatchQueue(label: "fast.file.server")
             let piece = Data(repeating: 0x5A, count: 1 << 20)
@@ -710,10 +712,12 @@ import VideoToolbox
                     let through = range.flatMap { Int64($0.2) }.map { min($0, size - 1) } ?? size - 1
                     let head = Data(("HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp4\r\nContent-Length: \(through - from + 1)\r\n"
                         + "Content-Range: bytes \(from)-\(through)/\(size)\r\nConnection: close\r\n\r\n").utf8)
+                    let stop = stallAfter.map { through - from + 1 - $0 } ?? 0
                     func send(_ data: Data, left: Int64) {
                         connection.send(content: data, completion: .contentProcessed { error in
                             guard error == nil, connection.state == .ready, left > 0 else { connection.cancel(); return }
-                            let count = min(Int64(piece.count), left)
+                            guard left > stop else { return }
+                            let count = min(Int64(piece.count), left - stop)
                             send(piece.prefix(Int(count)), left: left - count)
                         })
                     }
@@ -762,6 +766,28 @@ import VideoToolbox
         let received = source.transfer?.received ?? 0
         await source.close()
         #expect(received < offset + 3 * Int64(RangeConnection.cutAhead), "received \(received >> 20) MB for \(offset >> 20) MB read")
+    }
+
+    /// A read that skipped ahead of what arrived, and was let go before the bytes came (a seek, a closed player), left
+    /// the reader's place past the end of the bytes kept. The next read further back dropped more than was kept, and
+    /// the app stopped on the out-of-range removal (RangeConnection.read, b94 iPhone and Mac, crash a124dfb8c617).
+    @Test(.timeLimit(.minutes(1))) func aReadAheadThatWasLetGoLeavesTheKeptBytesReadable() async throws {
+        let size: Int64 = 64 << 20
+        let server = try await FastFileServer.start(size: size, stallAfter: 1 << 20)
+        defer { server.stop() }
+        let source = try await Remux.httpSource(server.url, headers: [:], configuration: RangeConnection.configuration)
+        defer { Task { await source.close() } }
+        #expect(source is StreamingRemuxSource)
+        var first = Data()
+        while first.count < 65536 { first.append(try await source.read(at: Int64(first.count), count: 65536 - first.count)) }
+        // Within the eight megabytes a response is waited for past what arrived, and more than `behind` past it.
+        let ahead = Task { try await source.read(at: 17 << 19, count: 65536) }
+        try await Task.sleep(for: .milliseconds(200))
+        ahead.cancel()
+        _ = try? await ahead.value
+        let data = try await source.read(at: 65536, count: 65536)
+        #expect(data.count == 65536 && data.allSatisfy { $0 == 0x5A })
+        #expect(try await source.read(at: 0, count: 16).count == 16)
     }
 
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
