@@ -20,6 +20,17 @@ import UniformTypeIdentifiers
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: .zero, mode: .standard) == nil)
 }
 
+/// The curl reader keeps a double-sided leaf: UIKit requires two view controllers (front and the blank
+/// back of the page turning away). Passing one after #7892 raises NSInvalidArgumentException; passing two
+/// while UIKit has reset `isDoubleSided` to false during the min spine raised it before that fix.
+@Test func novelCurlPageSetMatchesTheReaderLeaf() {
+    #expect(NovelCurlPageSet.reader == .leafWithBack)
+    #expect(NovelCurlPageSet.reader.isDoubleSided)
+    #expect(NovelCurlPageSet.reader.viewControllerCount == 2)
+    #expect(NovelCurlPageSet.single.isDoubleSided == false)
+    #expect(NovelCurlPageSet.single.viewControllerCount == 1)
+}
+
 /// #1007: chapters shown in the script the reader picks, phrases converted as phrases.
 @Test func novelScriptConvertsBetweenSimplifiedAndTraditional() {
     #expect(NovelScript.traditional.convert("头发很长，后来我们干杯了") == "頭髮很長，後來我們乾杯了")
