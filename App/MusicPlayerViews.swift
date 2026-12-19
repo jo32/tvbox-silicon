@@ -300,6 +300,7 @@ struct MusicNowPlaying: View {
             #endif
             if let track = music.track {
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
                 MusicDownloadMenuItems(tracks: [track])
             }
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }

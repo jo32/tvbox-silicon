@@ -28,6 +28,7 @@ struct MusicPlayerScreen: View {
                         MusicSoundController.shared.summary, MusicAudioSources(music).revision, music.failure ?? "", String(music.busy)]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
+            .musicInstrumentalChoices()
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
             .musicVideoLookup(music.track, into: $video)
@@ -134,6 +135,17 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             if MusicAlbumLookup.canLook(track) {
                 items.append(UIAction(title: L10n.text("Go to Album"), subtitle: track.displayAlbum, image: MenuIcon.uiImage("square.stack")) { _ in
                     open(Route { AnyView(MusicTrackAlbumView(track: track)) })
+                })
+            }
+            // Similar Songs (#7286) and the song's instrumental version (#7432), as in the song's menu elsewhere.
+            if track.source == nil {
+                items.append(UIAction(title: L10n.text("Play Similar Songs"), image: MenuIcon.uiImage("dot.radiowaves.left.and.right")) { _ in
+                    music.startRadio(from: track)
+                })
+            }
+            if MusicInstrumental.canLook(track) {
+                items.append(UIAction(title: L10n.text("Find Instrumental Version"), image: MenuIcon.uiImage("mic.slash")) { _ in
+                    MusicInstrumentalSearch.start(track, music: music)
                 })
             }
         }

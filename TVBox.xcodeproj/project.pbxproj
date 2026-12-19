@@ -86,6 +86,7 @@
 		168AFF1BC3A4388140D7E9A8 /* WidgetProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C01002953B5F8869DF7A250 /* WidgetProviders.swift */; };
 		169F78DD7FDAF5ACA6586AC1 /* MPVPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A9BDBB5F2ADC03DBEE5891 /* MPVPlayback.swift */; };
 		16E171D470C0026F29F5AC17 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2BA43C3F49D3466F213BF9 /* FeedView.swift */; };
+		170D550EA6C0E2DFFFCDDCCC /* MusicRadioViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0845DD3D38F2BCAC141055D2 /* MusicRadioViews.swift */; };
 		173879DE576A89D15B592E60 /* SourceVariablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181339ADD649EDEED644E9F7 /* SourceVariablesView.swift */; };
 		17CDC06DD8AD8CE47973B982 /* TVBoxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */; };
 		185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
@@ -174,6 +175,7 @@
 		2D5C517BA45AA3ACE1C53D73 /* DiscoverArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E644254088B8C9E61B8363D /* DiscoverArtwork.swift */; };
 		2E2372AA323482FCF4B01156 /* LiveGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72830F1F2EF52362002EBA43 /* LiveGuide.swift */; };
 		2E5D3DB982E5A37020B450E8 /* MusicOwnViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8729CD6973688D1A2EFBB7E5 /* MusicOwnViews.swift */; };
+		2EC1914761AFB0719671C200 /* MusicRadioViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0845DD3D38F2BCAC141055D2 /* MusicRadioViews.swift */; };
 		2EF2744DCA81AD6098398028 /* Keystone-LLVM.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3A398E8AF0C7E4C94787F4B3 /* Keystone-LLVM.txt */; };
 		2EF5CCF1BA71B68F4DCF2F71 /* DanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5737402EC96F0FBF79243E /* DanmakuView.swift */; };
 		2F15EB7A825E0A9D0F9E03A6 /* MusicAppleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C6028F85975A31B1BC1DDD /* MusicAppleViews.swift */; };
@@ -368,6 +370,7 @@
 		5DA6527CFCF434CCE355F666 /* FeedReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA4A9392B3E83E082E55FEDD /* FeedReaderView.swift */; };
 		5E064141ADA8E6A4E7A97D0B /* EpisodeSkipSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B451E5612B33CF005EEAAE08 /* EpisodeSkipSettingsView.swift */; };
 		5E0A739AAF2AA786DBC9E023 /* MemberCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6858B2841CFD277A56DB119C /* MemberCard.swift */; };
+		5EC76E62A15CBA089014DB54 /* MusicRadioViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0845DD3D38F2BCAC141055D2 /* MusicRadioViews.swift */; };
 		5EE11D6B1314BF48AE7480E9 /* CommunityTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7403DCE55FDC25B09A188FA2 /* CommunityTools.swift */; };
 		5EE23CE582FE981C073EE334 /* AetherLibswresample.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 2F84F8E2244AD4DBC8CE2C52 /* AetherLibswresample.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5F05B8FEB75498291DBE83CB /* TVCore in Frameworks */ = {isa = PBXBuildFile; productRef = 150E7485ED76FF29A84D7C1D /* TVCore */; };
@@ -1070,6 +1073,7 @@
 		05C2D01E8E74277AFB47F802 /* SourceFolderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceFolderViews.swift; sourceTree = "<group>"; };
 		065240AFF8C67E1C752C2490 /* MusicVideoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicVideoViews.swift; sourceTree = "<group>"; };
 		06D9469858E5C5A118DED875 /* libffi.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = libffi.txt; sourceTree = "<group>"; };
+		0845DD3D38F2BCAC141055D2 /* MusicRadioViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicRadioViews.swift; sourceTree = "<group>"; };
 		084C8344E2997DB3ED8FE974 /* Keystone-GPL2.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Keystone-GPL2.txt"; sourceTree = "<group>"; };
 		0894F8B5758D4C02A76BCD8E /* MangaQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaQA.swift; sourceTree = "<group>"; };
 		08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Capstone-LLVM.txt"; sourceTree = "<group>"; };
@@ -1632,6 +1636,7 @@
 				AE533045644D7FCBAF701D1D /* MusicPlaylistImportView.swift */,
 				A4E18FFBEC57A458AA99025D /* MusicPlaylistViews.swift */,
 				9599999A55C21E5AF4D27DD1 /* MusicQADemo.swift */,
+				0845DD3D38F2BCAC141055D2 /* MusicRadioViews.swift */,
 				58E59EDBC7BE62078557E781 /* MusicRemoteControl.swift */,
 				80F5BB3135AAA1E1733B673D /* MusicSearchOrderView.swift */,
 				FE8CE1D260A8DD7C140C919E /* MusicServerViews.swift */,
@@ -2680,6 +2685,7 @@
 				914375C5689293312DD677BD /* MusicPlaylistImportView.swift in Sources */,
 				3A22BAB93FEFE89FD385DB58 /* MusicPlaylistViews.swift in Sources */,
 				26406D41484B5962094B53F8 /* MusicQADemo.swift in Sources */,
+				5EC76E62A15CBA089014DB54 /* MusicRadioViews.swift in Sources */,
 				6FB75A9CED5DEEB931AD0C9A /* MusicRemoteControl.swift in Sources */,
 				1BF1212916374C19BE6EDFAC /* MusicSearchOrderView.swift in Sources */,
 				396F3DACB403FB6E56F66449 /* MusicServerViews.swift in Sources */,
@@ -2982,6 +2988,7 @@
 				BA5024CA050F7BBE29D9D731 /* MusicPlaylistImportView.swift in Sources */,
 				8229B24F58423BB1D4B33A62 /* MusicPlaylistViews.swift in Sources */,
 				E8C0B55190CD1C6CA9EB8206 /* MusicQADemo.swift in Sources */,
+				2EC1914761AFB0719671C200 /* MusicRadioViews.swift in Sources */,
 				B02B784DE4DDF64B05C8FA0F /* MusicRemoteControl.swift in Sources */,
 				B0E0617941E4C9480619C72D /* MusicSearchOrderView.swift in Sources */,
 				8F4B0507F9177E6C444CA351 /* MusicServerViews.swift in Sources */,
@@ -3247,6 +3254,7 @@
 				99E4AA932B42130A61B2E28A /* MusicPlaylistImportView.swift in Sources */,
 				4CB7F9A005FA6FAC3BD2C962 /* MusicPlaylistViews.swift in Sources */,
 				79FFE516AC2797492E6005DF /* MusicQADemo.swift in Sources */,
+				170D550EA6C0E2DFFFCDDCCC /* MusicRadioViews.swift in Sources */,
 				7E01798F392A21C413011284 /* MusicRemoteControl.swift in Sources */,
 				597DA61EA406FF2384FD31A1 /* MusicSearchOrderView.swift in Sources */,
 				BD5344B7FCCDD44AD3F6408C /* MusicServerViews.swift in Sources */,

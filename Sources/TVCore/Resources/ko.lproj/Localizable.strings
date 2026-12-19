@@ -3474,6 +3474,14 @@
 "Drag a shelf to move it." = "섹션을 드래그해 순서를 바꿉니다.";
 "Play Music Video" = "뮤직비디오 재생";
 "No music video was found for this song." = "이 노래의 뮤직비디오를 찾지 못했습니다.";
+"Play Similar Songs" = "비슷한 곡 재생";
+"Similar Songs" = "비슷한 곡";
+"Finding similar songs…" = "비슷한 곡을 찾는 중…";
+"No more similar songs were found." = "더 이상 비슷한 곡을 찾지 못했습니다.";
+"Find Instrumental Version" = "반주 버전 찾기";
+"Looking for an instrumental version…" = "반주 버전을 찾는 중…";
+"No instrumental version of this song was found." = "이 노래의 반주 버전을 찾지 못했습니다.";
+"Instrumental Versions" = "반주 버전";
 
 /* Subtitle translation on the device (#3616) */
 "On-Device" = "기기에서";

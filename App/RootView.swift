@@ -255,8 +255,14 @@ struct RootView: View {
         #if os(iOS)
         // Now Playing covers this on iPhone and iPad, so it asks while it is open.
         .musicPlaylistPrompts(active: !store.music.presentsPlayer).modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer, bottomPadding: 96))
+        .musicInstrumentalChoices(active: !store.music.presentsPlayer)
+        #elseif os(tvOS)
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer))
+        // Now Playing covers this on Apple TV too, and asks itself while it is open.
+        .musicInstrumentalChoices(active: !store.music.presentsPlayer)
         #else
         .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(active: !store.music.presentsPlayer))
+        .musicInstrumentalChoices()
         #endif
     }
 
