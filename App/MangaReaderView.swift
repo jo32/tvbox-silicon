@@ -523,7 +523,12 @@ struct MangaReaderView: View {
         .onExitCommand { if chrome { close() } else { withAnimation { chrome = true } } }
         #endif
         .sheet(isPresented: $showsChapters) {
-            MangaChapterPicker(model: model) { index in showsChapters = false; Task { await model.open(index) } }
+            // Picking the chapter already being read just closes the list: reopening it at page 0
+            // threw away the place (and saved page 0 over it).
+            MangaChapterPicker(model: model) { index in
+                showsChapters = false
+                if index != model.position.chapter { Task { await model.open(index) } }
+            }
         }
         .task {
             await model.open(start.chapter, page: start.page)
