@@ -1066,6 +1066,11 @@ struct MobilePlayerView: View {
     @ViewBuilder private var saveFrameButton: some View {
         let visible = !locked && chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .left
+        // On a phone in landscape the Skip Intro / Outro capsule (bottom-trailing, raised 176 pt
+        // while the controls show) lands on this button's mid-edge spot on the right (#7920):
+        // step up out of its way while the offer is up. Taller screens keep the centred spot,
+        // where the capsule sits well below it.
+        let dodgesSkip = right && verticalSizeClass == .compact && session.skipOffer != nil
         Button {
             frames.save(session.player, title: channel.name)
             keepChrome()
@@ -1082,7 +1087,9 @@ struct MobilePlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
+        .offset(y: dodgesSkip ? -72 : 0)
         .animation(.easeOut(duration: 0.2), value: visible)
+        .animation(.easeOut(duration: 0.2), value: dodgesSkip)
     }
 
     private func setLocked(_ lock: Bool) {
