@@ -1470,12 +1470,15 @@ typealias MusicTrack = TVCore.MusicTrack
         switch queue?.afterSongEnds(repeat: activeRepeat) ?? .stop {
         case .replay:
             skipPass = EpisodeSkipPass()
+            // A fresh pass counts as a play again, as skipping away and back does.
+            recordedPlay = false; scrobbled = false; lastSavedPosition = -10
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
         case .play: next(); return
         case .stop: break
         }
         phase = .paused
+        recordedPlay = false; scrobbled = false; lastSavedPosition = -10
         seek(to: 0)
         saveResumePoint(force: true)
     }
