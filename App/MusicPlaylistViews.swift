@@ -428,6 +428,8 @@ struct MusicPlaylistView: View {
                         }
                         .disabled(tracks.isEmpty)
                         Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
+                        // A link to the playlist's web page, which imports it into Yingxia (#7590).
+                        MusicPlaylistShareItem(id: id).disabled(tracks.isEmpty)
                         #if !os(tvOS)
                         // The playlist's own photo (#3552): asked for as the reader asks for its background.
                         Divider()

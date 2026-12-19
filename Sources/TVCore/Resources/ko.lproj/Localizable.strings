@@ -4447,3 +4447,16 @@
 "Its favorites stay in Favorites." = "폴더 안의 항목은 즐겨찾기에 남습니다.";
 "Add %@ to “%@”?" = "%1$@을(를) ‘%2$@’에 추가할까요?";
 "Remove %@ from “%@”?" = "%1$@을(를) ‘%2$@’에서 빼까요?";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "Yingxia 인기 곡";
+"Popular Albums on Yingxia" = "Yingxia 인기 앨범";
+"Share Playlist…" = "플레이리스트 공유…";
+"Share Playlist" = "플레이리스트 공유";
+"Making the link…" = "링크를 만드는 중…";
+"Copy Link" = "링크 복사";
+"Stop Sharing" = "공유 중지";
+"The link no longer works." = "이 링크는 더 이상 작동하지 않습니다.";
+"Sign in under Settings › Account to share a playlist as a link." = "설정 › 계정에서 로그인하면 플레이리스트를 링크로 공유할 수 있습니다.";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "링크가 있는 사람은 누구나 이 플레이리스트의 곡을 보고 Yingxia로 가져올 수 있습니다. 다시 공유하면 곡이 업데이트되고 링크는 그대로 유지됩니다.";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "음악 카탈로그에서 재생한 곡은 음악 페이지의 'Yingxia 인기 곡'에 집계되며, 커버에 이름과 사진이 표시됩니다.";

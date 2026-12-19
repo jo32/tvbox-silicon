@@ -3,6 +3,8 @@ import Foundation
 /// Where a playlist to import comes from (#3121, #4792): a music app's playlist link, or a list of songs typed or pasted.
 public enum MusicPlaylistService: String, Codable, Sendable, CaseIterable, Hashable {
     case netease, qq, kugou, kuwo, migu, qishui, appleMusic, spotify, youtube
+    /// A playlist someone shared from Yingxia (MusicCommunity.swift): its web page's link.
+    case yingxia
     /// A plain list of songs, one per line.
     case text
 
@@ -17,6 +19,7 @@ public enum MusicPlaylistService: String, Codable, Sendable, CaseIterable, Hasha
         case .appleMusic: "Apple Music"
         case .spotify: "Spotify"
         case .youtube: "YouTube Music"
+        case .yingxia: L10n.text("Yingxia")
         case .text: L10n.text("Song List")
         }
     }
@@ -95,6 +98,7 @@ public enum MusicPlaylistLinks {
     /// The playlist `url` names, or nil when it is no playlist link this app reads.
     public static func parse(_ url: URL) -> MusicPlaylistLink? {
         guard let host = url.host?.lowercased() else { return nil }
+        if let id = MusicCommunity.playlistID(in: url) { return MusicPlaylistLink(service: .yingxia, id: id, url: url) }
         let path = url.path
         // NetEase and Migu keep the route after "#" ("music.163.com/#/playlist?id=1").
         let fragment = url.fragment ?? ""

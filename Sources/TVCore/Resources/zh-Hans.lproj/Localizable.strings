@@ -4447,3 +4447,16 @@
 "Its favorites stay in Favorites." = "其中的条目仍留在收藏里。";
 "Add %@ to “%@”?" = "将 %1$@ 加入“%2$@”？";
 "Remove %@ from “%@”?" = "将 %1$@ 移出“%2$@”？";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "映匣热播单曲";
+"Popular Albums on Yingxia" = "映匣热播专辑";
+"Share Playlist…" = "分享歌单…";
+"Share Playlist" = "分享歌单";
+"Making the link…" = "正在生成链接…";
+"Copy Link" = "拷贝链接";
+"Stop Sharing" = "停止分享";
+"The link no longer works." = "这个链接已失效。";
+"Sign in under Settings › Account to share a playlist as a link." = "在“设置 › 账号”中登录后，即可把歌单分享为链接。";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到链接的人都能看到这个歌单里的歌曲，并导入到映匣。再次分享会更新歌曲，链接不变。";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你从音乐曲库播放的歌曲会计入“音乐”页的“映匣热播单曲”，封面上会显示你的名字和头像。";
