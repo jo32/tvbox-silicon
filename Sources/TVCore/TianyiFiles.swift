@@ -126,7 +126,7 @@ actor TianyiFiles {
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let body = String(decoding: data.prefix(400), as: UTF8.self)
         // An expired session: make a new one from the saved token, once.
-        if body.contains("InvalidSessionKey") || body.contains("userSessionBO is null") {
+        if Self.sessionExpired(answer, body: body) {
             current = nil
             if !retried { return try await call(path, query, retried: true) }
             throw CloudFilesError.signInRequired(name)
@@ -199,6 +199,20 @@ actor TianyiFiles {
         // `+` would read as a space.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url!
+    }
+
+    /// Whether an answer says the session expired. Only the answer's own error fields count: a file named
+    /// `InvalidSessionKey.mkv` in a listing is not an expired session, and matching the raw body made such a
+    /// folder unopenable — every retry listed the same name and "expired" again. A body that isn't JSON at
+    /// all keeps the old substring reading, there being no fields to read.
+    static func sessionExpired(_ answer: [String: Any], body: String) -> Bool {
+        guard !answer.isEmpty else { return body.contains("InvalidSessionKey") || body.contains("userSessionBO is null") }
+        guard failure(answer) != nil else { return false }
+        let fields = ["res_code", "res_message", "errorCode", "errorMsg", "code", "msg", "message"]
+        return fields.contains { field in
+            guard let value = answer[field] as? String else { return false }
+            return value.contains("InvalidSessionKey") || value.contains("userSessionBO is null")
+        }
     }
 
     /// What a failed answer says; nil for a success. Answers carry `res_code` (0 or a name), `errorCode` or `code`.

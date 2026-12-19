@@ -30,6 +30,11 @@ import Testing
         #expect(TianyiFiles.downloadAddress(["fileDownloadUrl": "http://download.cloud.189.cn/file?a=1&amp;b=2"])?.absoluteString
                 == "https://download.cloud.189.cn/file?a=1&b=2")
         #expect(TianyiFiles.downloadAddress(["res_code": 0]) == nil)
+        // A file named after the error is not an expired session; the error fields saying so are.
+        let named: [String: Any] = ["res_code": 0, "fileListAO": ["fileList": [["id": 3, "name": "InvalidSessionKey.mkv", "size": 1]]]]
+        #expect(!TianyiFiles.sessionExpired(named, body: "{\"res_code\":0,\"name\":\"InvalidSessionKey.mkv\"}"))
+        #expect(TianyiFiles.sessionExpired(["res_code": "InvalidSessionKey", "res_message": "expired"], body: ""))
+        #expect(TianyiFiles.sessionExpired([:], body: "userSessionBO is null"))
     }
 
     @Test func tianyiSignInCodeIsReadAsItAnswers() {
