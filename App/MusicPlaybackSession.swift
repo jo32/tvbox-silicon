@@ -211,6 +211,8 @@ typealias MusicTrack = TVCore.MusicTrack
     private var recordedPlay = false
     /// A song of the listener's own server counted as played there, once it is half over (#4817).
     private var scrobbled = false
+    /// The song counted for the music charts (MusicListenReporter), once per play.
+    private var listenCounted = false
     /// The song playing was handed to the song cache once (#7151).
     private var cacheAsked = false
     private var lyricsFor: String?
@@ -945,7 +947,7 @@ typealias MusicTrack = TVCore.MusicTrack
         position = resumeAt ?? 0; duration = track.duration; seekingTo = nil
         // A newly loaded song must save its own place from the first tick, not the previous one's.
         lastSavedPosition = -10
-        lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false; scrobbled = false; cacheAsked = false
+        lyrics = nil; lyricsLoading = false; lyricsFor = nil; recordedPlay = false; scrobbled = false; listenCounted = false; cacheAsked = false
         lyricsOffset = lyricsPreferences.offset(for: track.id)
         lyricsChoice = lyricsPreferences.choice(for: track.id)
         cache = MusicStreamCache(); recovery = MusicRecovery()
@@ -1536,14 +1538,14 @@ typealias MusicTrack = TVCore.MusicTrack
         case .replay:
             skipPass = EpisodeSkipPass()
             // A fresh pass counts as a play again, as skipping away and back does.
-            recordedPlay = false; scrobbled = false; lastSavedPosition = -10
+            recordedPlay = false; scrobbled = false; listenCounted = false; lastSavedPosition = -10
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
         case .play: next(); return
         case .stop: break
         }
         phase = .paused
-        recordedPlay = false; scrobbled = false; lastSavedPosition = -10
+        recordedPlay = false; scrobbled = false; listenCounted = false; lastSavedPosition = -10
         seek(to: 0)
         saveResumePoint(force: true)
     }
@@ -1721,6 +1723,11 @@ typealias MusicTrack = TVCore.MusicTrack
         if !scrobbled, let track, track.ids[.server] != nil, MusicServerScrobble.isDue(position: position, duration: duration) {
             scrobbled = true
             MusicServerLibrary.shared.scrobble(track, submission: true)
+        }
+        // Counted for Popular Songs on Yingxia once 2% of it played, as a title for its audience (MusicCommunityViews.swift).
+        if !listenCounted, let track, let duration, duration > 0, position >= duration * MusicListenReporter.minimumProgress / 100 {
+            listenCounted = true
+            MusicListenReporter.shared.played(track)
         }
         #if DEBUG
         qaSeekNearEnd()

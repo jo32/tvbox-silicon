@@ -290,7 +290,7 @@ import TVCore
                 },
 
             AppTool("music_playlist_add", .change, """
-                Adds songs to the end of one of the viewer's playlists: track_ids from music_search (or favorites), and/or \
+                Adds songs to the top of one of the viewer's playlists: track_ids from music_search (or favorites), and/or \
                 a collection_id to add an album's or a catalog playlist's songs. Songs already in it are skipped.
                 """, Schema.object([
                     "playlist_id": Schema.string("A playlist from music_playlists or music_playlist_create."),

@@ -3736,6 +3736,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device.";
 "Date Added" = "Date Added";
 "Custom Order" = "Custom Order";
+"Arrange Songs" = "Arrange Songs";
+"Drag songs to reorder them. Songs you add go on top." = "Drag songs to reorder them. Songs you add go on top.";
 "Unknown Artist" = "Unknown Artist";
 "Unknown Album" = "Unknown Album";
 "All Artists" = "All Artists";
@@ -4449,3 +4451,16 @@
 "Instrumental Music" = "Instrumental Music";
 "This song has no vocals, so there are no lyrics." = "This song has no vocals, so there are no lyrics.";
 "No songs to add here." = "No songs to add here.";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "Popular Songs on Yingxia";
+"Popular Albums on Yingxia" = "Popular Albums on Yingxia";
+"Share Playlist…" = "Share Playlist…";
+"Share Playlist" = "Share Playlist";
+"Making the link…" = "Making the link…";
+"Copy Link" = "Copy Link";
+"Stop Sharing" = "Stop Sharing";
+"The link no longer works." = "The link no longer works.";
+"Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";

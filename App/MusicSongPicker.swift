@@ -1,9 +1,10 @@
 import SwiftUI
 import TVCore
 
-// Several songs at once (#2022, #4486): a list's Select puts its rows in an edit mode, where a tap picks a song, and a bar
-// acts on all of them: add them to a playlist or move them to another, Up Next, Like, Remove. On Apple TV the same
-// actions are in the bar at the top of the list and in a picked row's long-press menu, where the remote is.
+// Several songs at once (#2022, #4486, #7287): a list's Select puts its rows in an edit mode, where a tap picks a song, and
+// a bar acts on all of them: add them to a playlist or move them to another, Up Next, Like, Cache, Remove, and in a
+// playlist Move to Top or Bottom (#7862). On Apple TV the same actions are in the bar at the top of the list and in a
+// picked row's long-press menu, where the remote is.
 
 /// The songs picked on one list, and what the list is, which decides what Remove means.
 @MainActor @Observable final class MusicSongPicker {
@@ -82,24 +83,47 @@ struct MusicPickerActions: View {
                 MusicPlaylistMenu(tracks: picked, moving: playlist, done: picker.end)
                     .disabled(none)
             }
-            Button { store.music.addToUpNext(picked); picker.end() } label: {
-                Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+            // In a playlist the bar has Move and Remove too, and caches the picked songs in sight (#7287), so Up Next and
+            // Like wait in More: five fit across a phone.
+            if let playlist {
+                MusicDownloadMenuItems(tracks: picked)
+                    .disabled(none)
+                    .accessibilityIdentifier("music.select.cache." + playlist)
+            } else {
+                upNext(picked)
             }
-            .disabled(none)
-            // In a playlist the bar has Move and Remove too, so Like waits in More: five fit across a phone.
             if picker.context != .liked, playlist == nil { like(picked) }
             remove(picked)
             Menu {
-                if playlist != nil { like(picked) }
+                if let playlist {
+                    upNext(picked)
+                    like(picked)
+                    // In the playlist's own order (#7862): the picked songs together, keeping their order.
+                    if store.playlists.order(for: playlist) == .custom {
+                        Button { store.playlists.move(Set(picked.map(\.id)), in: playlist, toOffset: 0); picker.end() } label: {
+                            Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line")
+                        }
+                        Button { store.playlists.move(Set(picked.map(\.id)), in: playlist, toOffset: .max); picker.end() } label: {
+                            Label(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line")
+                        }
+                    }
+                }
                 Button { store.music.playNext(picked); picker.end() } label: {
                     Label(L10n.text("Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward")
                 }
-                if picker.context != .downloads { MusicDownloadMenuItems(tracks: picked) }
+                if picker.context != .downloads, playlist == nil { MusicDownloadMenuItems(tracks: picked) }
             } label: {
                 Label(L10n.text("More"), systemImage: "ellipsis.circle")
             }
             .disabled(none)
         }
+    }
+
+    private func upNext(_ picked: [MusicTrack]) -> some View {
+        Button { store.music.addToUpNext(picked); picker.end() } label: {
+            Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
+        }
+        .disabled(picked.isEmpty)
     }
 
     /// Like for the picked songs, or Unlike when every one of them is liked already.

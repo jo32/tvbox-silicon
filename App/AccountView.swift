@@ -508,6 +508,7 @@ struct AccountView: View {
         let sharing = Binding(get: { social.sharing }, set: { on in setSharing(on) })
         let history = Binding(get: { social.showsHistory }, set: { on in setHistoryShown(on) })
         let footer = L10n.text("Titles you play that match TMDB show your name and picture in their audience on Discover. Turning this off also removes what you shared.")
+            + " " + L10n.text("Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.")
             + (social.sharing ? "\n\n" + L10n.text("People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.") : "")
         SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
             showFacesRow

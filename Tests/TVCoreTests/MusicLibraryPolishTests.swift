@@ -58,10 +58,10 @@ private func catalogSong(_ index: Int) -> MusicTrack {
     let to = playlists.create(name: "To", fallback: "", tracks: [b])
     #expect(changes == 2)
 
-    // B is already there: only A is added, and both leave the first playlist.
+    // B is already there: only A is added (on top, #7862), and both leave the first playlist.
     #expect(playlists.move([a, b], from: from.id, to: to.id) == 1)
     #expect(playlists.playlist(from.id)?.tracks == [c])
-    #expect(playlists.playlist(to.id)?.tracks == [b, a])
+    #expect(playlists.playlist(to.id)?.tracks == [a, b])
     #expect(playlists.move([c], from: from.id, to: from.id) == 0)
     #expect(playlists.move([c], from: from.id, to: "missing") == 0)
     #expect(playlists.playlist(from.id)?.tracks == [c])

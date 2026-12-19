@@ -537,6 +537,8 @@ private struct MusicHome: View {
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
+        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
+        MusicHotShelves()
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)

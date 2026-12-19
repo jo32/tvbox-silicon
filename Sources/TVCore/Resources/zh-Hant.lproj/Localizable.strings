@@ -3736,6 +3736,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "這個歌單建在另一台裝置上，歌曲多到 iCloud 放不下，所以只同步了名稱。在這裡加入的歌曲只保存在這台裝置上。";
 "Date Added" = "加入日期";
 "Custom Order" = "自訂順序";
+"Arrange Songs" = "調整歌曲順序";
+"Drag songs to reorder them. Songs you add go on top." = "拖曳歌曲即可調整順序。新加入的歌曲會排在最前面。";
 "Unknown Artist" = "未知藝人";
 "Unknown Album" = "未知專輯";
 "All Artists" = "所有藝人";
@@ -4449,3 +4451,16 @@
 "Instrumental Music" = "純音樂";
 "This song has no vocals, so there are no lyrics." = "這首歌是純音樂，沒有歌詞。";
 "No songs to add here." = "這裡沒有可加入的歌曲。";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "映匣熱播單曲";
+"Popular Albums on Yingxia" = "映匣熱播專輯";
+"Share Playlist…" = "分享歌單…";
+"Share Playlist" = "分享歌單";
+"Making the link…" = "正在產生連結…";
+"Copy Link" = "拷貝連結";
+"Stop Sharing" = "停止分享";
+"The link no longer works." = "這個連結已失效。";
+"Sign in under Settings › Account to share a playlist as a link." = "在「設定 › 帳號」中登入後，即可將歌單分享為連結。";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到連結的人都能看到這個歌單裡的歌曲，並匯入到映匣。再次分享會更新歌曲，連結不變。";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你從音樂曲庫播放的歌曲會計入「音樂」頁的「映匣熱播單曲」，封面上會顯示你的名字和頭像。";

@@ -3736,6 +3736,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Arrange Songs" = "曲を並べ替え";
+"Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
 "Unknown Album" = "不明なアルバム";
 "All Artists" = "すべてのアーティスト";
@@ -4449,3 +4451,16 @@
 "Instrumental Music" = "インストゥルメンタル";
 "This song has no vocals, so there are no lyrics." = "この曲はボーカルのないインストゥルメンタルなので、歌詞はありません。";
 "No songs to add here." = "ここには追加できる曲がありません。";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "映匣で人気の曲";
+"Popular Albums on Yingxia" = "映匣で人気のアルバム";
+"Share Playlist…" = "プレイリストを共有…";
+"Share Playlist" = "プレイリストを共有";
+"Making the link…" = "リンクを作成中…";
+"Copy Link" = "リンクをコピー";
+"Stop Sharing" = "共有を停止";
+"The link no longer works." = "このリンクは無効になりました。";
+"Sign in under Settings › Account to share a playlist as a link." = "「設定 › アカウント」でサインインすると、プレイリストをリンクで共有できます。";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "リンクを知っている人は誰でもこのプレイリストの曲を見て、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "音楽カタログから再生した曲は「ミュージック」ページの「映匣で人気の曲」に数えられ、カバーにあなたの名前と写真が表示されます。";
