@@ -61,7 +61,8 @@ final class MPVPlayback {
     var subtitleTracks: [MPVTrack] { tracks.filter { $0.kind == .sub } }
     var selectedAudio: Int? { audioTracks.first(where: \.selected)?.id }
     var selectedSubtitle: Int? { subtitleTracks.first(where: \.selected)?.id }
-    /// Called once, when the file's tracks are first known: the session puts back the remembered picks.
+    /// Called when the file's tracks are first known, and again if subtitle tracks arrive later (#7713):
+    /// the session puts back the remembered picks.
     @ObservationIgnored var onTracks: (() -> Void)?
     /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
     /// second with the position while set, as AVPlayer's periodic observer does.
@@ -350,13 +351,14 @@ final class MPVPlayback {
             let list = MPVTrack.list(json)
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(player) }
             if first {
                 let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case .text("sub-text", let text):
             // The line's start as mpv shows it, less the delay: its own time. Read only once the first frame is out.
             guard started else { return }
@@ -525,13 +527,14 @@ final class MPVPlayback {
             let list = bridge.tracks.compactMap(MPVTrack.init(aether:))
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(bridge) }
             if first {
                 let described = list.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "aether", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case "ended":
             guard started, !ended else { return }
             ended = true
