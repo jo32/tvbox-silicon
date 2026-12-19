@@ -697,15 +697,24 @@ struct NovelSourcePicker: View {
         }
         searching = true; searched = 0
         defer { searching = false }
+        // A fresh search replaces what the last one found, instead of piling onto it: copies a source no
+        // longer lists stayed in the picker, and every refresh duplicated the rest into the cache.
+        var fresh: [NovelBook] = [], answered = 0
         for await answer in NovelBooks.search(book.name, in: store.searchable) {
             searched += 1
             if case .success(let books) = answer.result {
-                found += books.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
+                answered += 1
+                fresh += books.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
             }
         }
         // An empty answer (offline, every source down) is not kept: caching it left the picker with
-        // only the current source on every later visit, long after the network came back.
-        if !found.isEmpty { store.sourceAlternatives[book.match] = found }
+        // only the current source on every later visit, long after the network came back. Sources that did
+        // answer and no longer list the book are believed, though.
+        if answered > 0 {
+            found = fresh
+            if fresh.isEmpty { store.sourceAlternatives[book.match] = nil }
+            else { store.sourceAlternatives[book.match] = fresh }
+        }
     }
 }
 
