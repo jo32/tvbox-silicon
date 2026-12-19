@@ -451,7 +451,7 @@ struct MobilePlayerView: View {
             clock.detach()
             // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
             // stops it when the window closes); closing the screen alone must not take the Lock Screen away.
-            if !FloatingPlayback.shared.holds(session) { nowPlaying.stop(owning: session) }
+            nowPlaying.release(session, keepsPlaying: FloatingPlayback.shared.holds(session))
             tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
             UIApplication.shared.isIdleTimerDisabled = false
@@ -3397,7 +3397,8 @@ private final class AVKitParts: @unchecked Sendable {
 /// Picture in Picture takes the player screen away, so the app is there to use under the window, and the window's
 /// button that returns to the app opens the player again where the video is. A watch page stays instead: its detail
 /// page is where the video comes back to (#2970). Closing the window ends the video, and so does another video starting.
-@MainActor final class FloatingPlayback {
+/// Observable for `MusicRemoteControl`, which leaves Now Playing to the floating video.
+@MainActor @Observable final class FloatingPlayback {
     static let shared = FloatingPlayback()
     struct Parked {
         let channel: Channel
@@ -3408,9 +3409,9 @@ private final class AVKitParts: @unchecked Sendable {
         let landscape: Bool
     }
     private(set) var parked: Parked?
-    private weak var store: Store?
+    @ObservationIgnored private weak var store: Store?
     /// The window's return to the app, waiting for the player screen to open.
-    private var restoring: ((Bool) -> Void)?
+    @ObservationIgnored private var restoring: ((Bool) -> Void)?
 
     /// The player screen is closing while its window floats: the session plays on in it.
     func park(_ channel: Channel, session: PlaybackSession, pip: PictureInPicture, store: Store) {
@@ -3834,11 +3835,14 @@ private final class AVKitParts: @unchecked Sendable {
     static let shared = VideoNowPlaying()
     private var targets: [(MPRemoteCommand, Any)] = []
     private weak var owner: PlaybackSession?
+    /// Player screens showing the owner. Across an iPhone Duo layout switch (`PlaybackHandoff`) the new screen can
+    /// appear before the old one disappears, with the same session: the old one's leaving must not stop it.
+    private var screens = 0
 
     func start(_ session: PlaybackSession) {
-        if owner === session, !targets.isEmpty { return }
+        if owner === session, !targets.isEmpty { screens += 1; return }
         if !targets.isEmpty { stop() }
-        owner = session
+        owner = session; screens = 1
         let commands = MPRemoteCommandCenter.shared()
         // Music's own buttons don't belong to a video: left enabled with their targets gone, the Lock Screen
         // showed next, previous, repeat and shuffle that did nothing after a song.
@@ -3930,6 +3934,14 @@ private final class AVKitParts: @unchecked Sendable {
         MPNowPlayingInfoCenter.default().playbackState = session.paused ? .paused : .playing
     }
 
+    /// A player screen showing `session` went. Now Playing stops with the last one, unless the video plays on
+    /// (`keepsPlaying`: floating in Picture in Picture, which stops it when the window closes).
+    func release(_ session: PlaybackSession, keepsPlaying: Bool) {
+        guard owner === session else { return }
+        screens = max(0, screens - 1)
+        if screens == 0, !keepsPlaying { stop() }
+    }
+
     /// Stops only while `session` is still the owner: a new video may already have taken Now Playing over.
     func stop(owning session: PlaybackSession) {
         guard owner === session else { return }
@@ -3937,7 +3949,7 @@ private final class AVKitParts: @unchecked Sendable {
     }
 
     func stop() {
-        owner = nil
+        owner = nil; screens = 0
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
         artworkTask?.cancel(); artworkTask = nil; artworkSource = nil; artwork = nil
