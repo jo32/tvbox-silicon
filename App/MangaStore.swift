@@ -375,7 +375,7 @@ import TVCore
         Task(priority: .utility) {
             var answered = 0
             for comic in comics {
-                guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
+                guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true, offlineFallback: false) else { continue }
                 // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
                 guard generation == started else { return }
                 answered += 1

@@ -208,12 +208,14 @@ extension MangaRuntime {
         try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
     }
 
-    public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
+    /// `offlineFallback` is for opening a comic: a caller asking whether the source answered (the favorites'
+    /// update check) must not be handed the kept copy as if it had.
+    public func details(_ key: String, id: String, fresh: Bool = false, offlineFallback: Bool = true) async throws -> MangaDetails {
         do {
             return try await onlineDetails(key, id: id, fresh: fresh)
         } catch {
             // A comic with cached chapters (#3700) opens offline from what was kept with them.
-            if !(error is CancellationError), let kept = ComicDownloadIndex.shared.details(comic: MangaComic.identity(source: key, id: id)) { return kept }
+            if offlineFallback, !(error is CancellationError), let kept = ComicDownloadIndex.shared.details(comic: MangaComic.identity(source: key, id: id)) { return kept }
             throw error
         }
     }

@@ -245,6 +245,7 @@ public struct MangaShelfState: Equatable, Sendable {
                 if !row.isNull(2) { updates.seen[comic] = row.int(2) }
             }
             updates.checked = try db.query("SELECT value FROM comic_values WHERE key = 'updatesChecked'") { Date(timeIntervalSince1970: $0.double(0)) }.first
+            updates.nextCheck = try db.query("SELECT value FROM comic_values WHERE key = 'updatesNextCheck'") { Int($0.double(0)) }.first
             written = updates
             return updates
         }
@@ -256,7 +257,7 @@ public struct MangaShelfState: Equatable, Sendable {
             let old = written
             let changed = Self.comics(updates).filter { whole || updates.latest[$0] != old.latest[$0] || updates.seen[$0] != old.seen[$0] }
             let gone = whole ? [] : Self.comics(old).filter { updates.latest[$0] == nil && updates.seen[$0] == nil }
-            let checked = whole || updates.checked != old.checked
+            let checked = whole || updates.checked != old.checked || updates.nextCheck != old.nextCheck
             written = updates
             return Step(isEmpty: changed.isEmpty && gone.isEmpty && !checked, apply: { db in
                 if whole { try db.execute("DELETE FROM comic_updates") }
@@ -277,6 +278,13 @@ public struct MangaShelfState: Equatable, Sendable {
                 try db.execute("INSERT OR REPLACE INTO comic_values(key, value) VALUES ('updatesChecked', ?)", [.real(date.timeIntervalSince1970)])
             } else {
                 try db.execute("DELETE FROM comic_values WHERE key = 'updatesChecked'")
+            }
+            // The rotating check's place, kept with the checked time: in memory alone it restarted at the first
+            // favorites on every launch, so the rest were never reached.
+            if let next = updates.nextCheck {
+                try db.execute("INSERT OR REPLACE INTO comic_values(key, value) VALUES ('updatesNextCheck', ?)", [.real(Double(next))])
+            } else {
+                try db.execute("DELETE FROM comic_values WHERE key = 'updatesNextCheck'")
             }
         }
 
