@@ -107,6 +107,6 @@ test("collections keep usable brands when one logo request fails, and omit adult
   const value = await catalogCollections(tmdb, "zh-CN");
   assert.equal(value.people.length, 1);
   assert.equal(value.people[0].works[0].mediaType, "movie");
-  assert.equal(value.networks.length, 3);
-  assert.equal(value.companies.length, 4);
+  assert.equal(value.networks.length, 4);
+  assert.equal(value.companies.length, 5);
 });
