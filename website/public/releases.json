@@ -1,6 +1,222 @@
 {
   "releases": [
     {
+      "version": "1.8.57",
+      "build": 96,
+      "date": "2026-12-19",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "rectangle.stack",
+          "title": {
+            "en": "Sources Page Handles Hundreds of Subscriptions",
+            "zh-Hans": "订阅再多，点播源页面也不卡死",
+            "zh-Hant": "訂閱再多，隨選來源頁面也不卡住",
+            "ja": "配信設定が多くても配信ソースのページが固まりません",
+            "ko": "구독이 많아도 소스 페이지가 멈추지 않음"
+          },
+          "detail": {
+            "en": "With hundreds of subscriptions, the Sources page no longer freezes and then quits. It now builds only the subscription cards near the screen, so it uses far less memory, and it looks the same as before. The sources of a subscription you turned off can now be added to your own groups. When a subscription has thousands of sources, Watch Now, Discover and the widgets also do much less work to show your history and favorites.",
+            "zh-Hans": "订阅有几百个时，点播源页面不再卡住后闪退。现在只构建屏幕附近的订阅卡片，内存占用大幅减少，页面看起来和以前一样。已关闭的订阅里的源现在也能加入你自建的分组。订阅里有几千个源时，“现在观看”“发现”和小组件显示观看记录和收藏的计算量也大大减少。",
+            "zh-Hant": "訂閱有幾百個時，隨選來源頁面不再卡住後閃退。現在只建立螢幕附近的訂閱卡片，記憶體用量大幅減少，頁面看起來和以前一樣。已關閉的訂閱裡的來源現在也能加入你自建的分組。訂閱裡有幾千個來源時，「立即觀看」「探索」和小工具顯示觀看記錄和收藏的計算量也大大減少。",
+            "ja": "配信設定が数百あっても、配信ソースのページが固まって終了することがなくなりました。画面の近くにある配信設定のカードだけを作るようになったため、メモリの使用量が大きく減り、見た目は以前と同じです。オフにした配信設定のソースも、自分で作ったグループに追加できるようになりました。配信設定に数千のソースがあっても、「今すぐ観る」「見つける」とウィジェットで履歴とお気に入りを表示する処理がずっと軽くなりました。",
+            "ko": "구독이 수백 개여도 소스 페이지가 멈춘 뒤 종료되지 않습니다. 이제 화면 근처의 구독 카드만 만들어 메모리를 훨씬 적게 쓰고, 페이지 모양은 그대로입니다. 꺼 둔 구독의 소스도 직접 만든 그룹에 넣을 수 있습니다. 구독에 소스가 수천 개 있어도 '지금 보기', 둘러보기, 위젯에서 기록과 즐겨찾기를 보여 주는 작업이 훨씬 가벼워졌습니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels Open Again with the Curl Page Turn",
+            "zh-Hans": "选“仿真”翻页也能打开小说了",
+            "zh-Hant": "選「仿真」翻頁也能打開小說了",
+            "ja": "「めくり」でも小説が開けるようになりました",
+            "ko": "'말아 넘기기'로도 소설이 열림"
+          },
+          "detail": {
+            "en": "On iPhone and iPad, opening any book with the Curl page turn chosen crashed in the last two versions; books open again. The Novels section now has a settings button with Page Turn and a Reset that puts the reader's settings back to their defaults without opening a book. In Automatic appearance, a text or page colour you set yourself no longer clashes with the dark theme, and the download and Change Source panels stay readable. The readers now show the incognito reminder, so you can see why progress isn't kept. Changing source in the reader stops Read Aloud, and a cancelled search no longer holds up the next one.",
+            "zh-Hans": "在 iPhone 和 iPad 上，前两个版本选了“仿真”翻页后，打开任何小说都会闪退；现在可以正常打开了。“小说”栏目新增设置按钮，不用打开书就能改“翻页方式”，也能“重置”，把阅读器设置恢复为默认。外观为“自动”时，你单独设置的文字或页面颜色不再和深色主题撞色，下载和换源面板也保持清晰可读。阅读器里现在会显示无痕模式提示，进度为什么没保存一看就知道。在阅读器里换源会停止朗读，取消的搜索也不再堵住下一次搜索。",
+            "zh-Hant": "在 iPhone 和 iPad 上，前兩個版本選了「仿真」翻頁後，打開任何小說都會閃退；現在可以正常打開了。「小說」欄目新增設定按鈕，不用打開書就能改「翻頁方式」，也能「重設」，把閱讀器設定恢復為預設。外觀為「自動」時，你單獨設定的文字或頁面顏色不再和深色主題撞色，下載和換源面板也保持清晰可讀。閱讀器裡現在會顯示無痕模式提示，進度為什麼沒儲存一看就知道。在閱讀器裡換源會停止朗讀，取消的搜尋也不再卡住下一次搜尋。",
+            "ja": "iPhone と iPad では、直近の 2 つのバージョンで「めくり」を選んでいると、どの本を開いてもクラッシュしていました。今は開けるようになりました。「小説」セクションに設定ボタンが付き、本を開かずに「ページめくり」を変えたり、「リセット」でリーダーの設定を既定に戻したりできます。外観が「自動」のとき、自分で設定した文字やページの色がダークテーマと重なって読めなくなることがなくなり、ダウンロードとソース切り替えのパネルも読みやすいままです。リーダーにシークレットモードの表示が出るので、進み具合が保存されない理由がその場で分かります。リーダーでソースを切り替えると読み上げが止まり、キャンセルした検索が次の検索を妨げることもなくなりました。",
+            "ko": "iPhone와 iPad에서 지난 두 버전은 '말아 넘기기'를 고른 상태로 아무 책이나 열면 앱이 종료되었습니다. 이제 다시 열립니다. '소설' 섹션에 설정 버튼이 생겨 책을 열지 않고도 '페이지 넘기기'를 바꾸거나 '재설정'으로 리더 설정을 기본값으로 되돌릴 수 있습니다. 외관이 '자동'일 때 직접 정한 글자나 페이지 색이 어두운 테마와 겹쳐 안 보이는 일이 없고, 다운로드와 소스 변경 패널도 잘 읽힙니다. 리더에 시크릿 모드 안내가 표시되어 진행 상황이 저장되지 않는 이유를 바로 알 수 있습니다. 리더에서 소스를 바꾸면 소리 내어 읽기가 멈추고, 취소한 검색이 다음 검색을 막지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "antenna.radiowaves.left.and.right",
+          "title": {
+            "en": "Live Channels Reconnect Instead of Freezing",
+            "zh-Hans": "直播断线会自动重连，不再卡死",
+            "zh-Hant": "直播斷線會自動重連，不再卡住",
+            "ja": "ライブチャンネルが固まらずに再接続",
+            "ko": "라이브 채널이 멈추지 않고 다시 연결"
+          },
+          "detail": {
+            "en": "A live channel that streams plain TS, as many IPTV relays do, no longer freezes for good when its connection drops after a minute or so. It reconnects and keeps playing, so you no longer have to change channel and back.",
+            "zh-Hans": "直接输出 TS 流的直播频道（很多 IPTV 转发都是这样）在播放一两分钟后断线时，不再永久卡住，而是会自动重连并继续播放，不用再换台再换回来。",
+            "zh-Hant": "直接輸出 TS 串流的直播頻道（很多 IPTV 轉發都是這樣）在播放一兩分鐘後斷線時，不再永久卡住，而是會自動重連並繼續播放，不用再轉台再轉回來。",
+            "ja": "多くの IPTV 中継のように TS をそのまま流すライブチャンネルで、1 分ほどで接続が切れても固まったままにならず、再接続して再生を続けます。チャンネルを替えて戻す必要はもうありません。",
+            "ko": "많은 IPTV 중계처럼 TS를 그대로 내보내는 라이브 채널이 1분쯤 뒤 연결이 끊겨도 계속 멈춰 있지 않고, 다시 연결해 재생을 이어 갑니다. 채널을 바꿨다가 돌아올 필요가 없습니다."
+          }
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Apple TV: Change Songs with Left and Right",
+            "zh-Hans": "Apple TV：左右键切换歌曲",
+            "zh-Hant": "Apple TV：左右鍵切換歌曲",
+            "ja": "Apple TV：左右で曲を切り替え",
+            "ko": "Apple TV: 좌우로 곡 전환"
+          },
+          "detail": {
+            "en": "Turn on Left and Right Change Songs in Music Settings, and clicking left or right on the remote in Now Playing plays the previous or next song instead of skipping 10 seconds. As in Apple Music, left starts the song over once it has played for a few seconds. It's off by default.",
+            "zh-Hans": "在“音乐设置”里打开“左右键切换歌曲”后，在“正在播放”按遥控器左右键会切换上一首、下一首，而不是后退或前进 10 秒。和 Apple Music 一样，歌曲播了几秒后按左键会从头播放这首歌。此设置默认关闭。",
+            "zh-Hant": "在「音樂設定」裡打開「左右鍵切換歌曲」後，在「正在播放」按遙控器左右鍵會切換上一首、下一首，而不是倒退或前進 10 秒。和 Apple Music 一樣，歌曲播了幾秒後按左鍵會從頭播放這首歌。此設定預設關閉。",
+            "ja": "「ミュージック設定」で「左右で曲を切り替え」をオンにすると、「再生中」でリモコンの左右を押したときに 10 秒戻る・進むのではなく前後の曲を再生します。Apple Music と同じく、曲が数秒進んでいれば左でその曲の最初に戻ります。初期設定はオフです。",
+            "ko": "'음악 설정'에서 '좌우로 곡 전환'을 켜면, '지금 재생 중'에서 리모컨 왼쪽이나 오른쪽을 눌렀을 때 10초 이동 대신 이전 곡이나 다음 곡을 재생합니다. Apple Music처럼 곡이 몇 초 재생된 뒤에는 왼쪽을 누르면 그 곡을 처음부터 다시 재생합니다. 기본값은 꺼짐입니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Player: Bars, Tags and Hold to Speed Up",
+            "zh-Hans": "播放器：提示条、视频标签和长按加速",
+            "zh-Hant": "播放器：提示條、影片標籤和長按加速",
+            "ja": "プレーヤー：バー、ビデオタグ、長押しで倍速",
+            "ko": "플레이어: 막대, 비디오 태그, 길게 눌러 빨리 재생"
+          },
+          "detail": {
+            "en": "The volume and brightness bars now show on the side across from your finger, so your finger no longer covers them. Turn on Always Show Video Tags, under Show Video Tags in the player's menu, and the format tags stay in the corner while the controls are hidden. Holding the picture to play faster now works with mpv and AetherEngine too. The time and battery options stay listed in the menu, dimmed while off, instead of spilling over the button below, and Save Frame moves up when Skip Intro appears on a phone in landscape.",
+            "zh-Hans": "音量条和亮度条现在显示在手指对面的一侧，不再被手指挡住。在播放器菜单的“显示视频标签”下打开“始终显示视频标签”，控制栏隐藏时格式标签也会留在角落。用 mpv 和 AetherEngine 时，按住画面也能加速播放了。菜单里的时间和电量选项会一直列出，关闭时变灰，不再溢出盖住下面的按钮；手机横屏出现“跳过片头”时，“截图”按钮会上移避开。",
+            "zh-Hant": "音量條和亮度條現在顯示在手指對面的一側，不再被手指擋住。在播放器選單的「顯示影片標籤」下打開「始終顯示影片標籤」，控制列隱藏時格式標籤也會留在角落。用 mpv 和 AetherEngine 時，按住畫面也能加速播放了。選單裡的時間和電量選項會一直列出，關閉時變灰，不再溢出蓋住下面的按鈕；手機橫向出現「跳過片頭」時，「截圖」按鈕會上移避開。",
+            "ja": "音量と明るさのバーは指と反対側に表示されるようになり、指で隠れなくなりました。プレーヤーのメニューの「ビデオタグを表示」の下にある「ビデオタグを常に表示」をオンにすると、コントロールを隠しても形式のタグが隅に残ります。mpv と AetherEngine でも、映像を長押しして速く再生できるようになりました。時刻とバッテリーの項目は、オフのときも淡色でメニューに残り、下のボタンに重なってはみ出さなくなりました。横向きのスマートフォンで「オープニングをスキップ」が出ると、「フレームを保存」は上に移動します。",
+            "ko": "음량 막대와 밝기 막대가 손가락 반대쪽에 표시되어 손가락에 가리지 않습니다. 플레이어 메뉴의 '비디오 태그 표시' 아래에서 '비디오 태그 항상 표시'를 켜면 컨트롤을 숨겨도 형식 태그가 구석에 남습니다. mpv와 AetherEngine에서도 화면을 길게 눌러 빨리 재생할 수 있습니다. 시간과 배터리 항목은 꺼져 있을 때도 흐리게 메뉴에 남아 아래 버튼 위로 넘치지 않고, 가로 모드 휴대폰에서 '오프닝 건너뛰기'가 나타나면 '프레임 저장'이 위로 비켜납니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "en": "Edit Watch Now and the Tab Bar from the Top",
+            "zh-Hans": "在右上角编辑“现在观看”和标签栏",
+            "zh-Hant": "在右上角編輯「立即觀看」和標籤列",
+            "ja": "右上から「今すぐ観る」とタブバーを編集",
+            "ko": "오른쪽 위에서 '지금 보기'와 탭 막대 편집"
+          },
+          "detail": {
+            "en": "Edit Watch Now now has a button at the top right of Watch Now, not only at the bottom of the page, so sections you hid are easy to bring back. The menu at the top right of More has Edit Tab Bar too.",
+            "zh-Hans": "“现在观看”右上角新增编辑按钮，不再只能拉到页面底部找“编辑‘现在观看’”，隐藏的内容也容易找回。“更多”右上角的菜单里也能打开“编辑标签栏”。",
+            "zh-Hant": "「立即觀看」右上角新增編輯按鈕，不再只能捲到頁面底部找「編輯『立即觀看』」，隱藏的內容也容易找回。「更多」右上角的選單裡也能打開「編輯標籤列」。",
+            "ja": "「今すぐ観る」の右上に編集ボタンが付き、ページの一番下まで行かなくても「『今すぐ観る』を編集」を開けるので、隠したセクションを簡単に戻せます。「その他」の右上のメニューにも「タブバーを編集」が加わりました。",
+            "ko": "'지금 보기' 오른쪽 위에 편집 버튼이 생겨, 페이지 맨 아래까지 내려가지 않아도 '‘지금 보기’ 편집'을 열 수 있으니 숨긴 섹션을 쉽게 되살릴 수 있습니다. '더 보기' 오른쪽 위 메뉴에도 '탭 막대 편집'이 추가되었습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "Comics Get Past Cloudflare Checks",
+            "zh-Hans": "漫画源能通过 Cloudflare 验证",
+            "zh-Hant": "漫畫源能通過 Cloudflare 驗證",
+            "ja": "マンガのソースが Cloudflare のチェックを通過",
+            "ko": "만화 소스가 Cloudflare 확인을 통과"
+          },
+          "detail": {
+            "en": "Comic sources whose pages sit behind a Cloudflare check now open: Yingxia passes the check as it already does for other sources and asks you to tap only when the check needs it, instead of making you copy a cookie from Safari. A page that fails retries with a fresh page list, a next chapter that fails to load says so with Retry, update checks take turns through all your favorites, Preload Pages 1 preloads one page each way, and chapters already cached no longer count as selected.",
+            "zh-Hans": "页面有 Cloudflare 验证的漫画源现在能打开了：映匣会像对其他源一样自动通过验证，只有需要手动点一下时才请你操作，不用再从 Safari 复制 Cookie。页面加载失败重试时会重新获取页面列表；下一章加载失败会提示并可重试；检查更新会轮流覆盖全部收藏；“预加载页数”设为 1 时前后各预加载一页；已缓存的章节不再算进待缓存的选择数。",
+            "zh-Hant": "頁面有 Cloudflare 驗證的漫畫源現在能打開了：映匣會像對其他來源一樣自動通過驗證，只有需要手動點一下時才請你操作，不用再從 Safari 複製 Cookie。頁面載入失敗重試時會重新取得頁面列表；下一章載入失敗會提示並可重試；檢查更新會輪流涵蓋全部收藏；「預載入頁數」設為 1 時前後各預載一頁；已快取的章節不再算進待快取的選擇數。",
+            "ja": "ページが Cloudflare のチェックの向こうにあるマンガのソースも開けるようになりました。ほかのソースと同じように映匣がチェックを通過し、手動のタップが必要なときだけお願いするので、Safari から Cookie を写す必要はありません。読み込めなかったページはページ一覧を取り直して再試行し、次の話が読み込めないときはそう知らせて再試行できます。更新の確認はお気に入りすべてを順番に回り、「先読みページ数」が 1 のときは前後 1 ページずつ先読みし、キャッシュ済みの話は選択数に数えなくなりました。",
+            "ko": "페이지가 Cloudflare 확인 뒤에 있는 만화 소스도 열립니다. 영샤가 다른 소스처럼 확인을 통과하고 직접 눌러야 할 때만 요청하므로, Safari에서 쿠키를 옮겨 적을 필요가 없습니다. 실패한 페이지는 페이지 목록을 새로 받아 다시 시도하고, 다음 화를 불러오지 못하면 알려 주며 다시 시도할 수 있습니다. 업데이트 확인은 모든 즐겨찾기를 돌아가며 확인하고, '미리 로드 페이지'를 1로 하면 앞뒤로 한 페이지씩 미리 불러오며, 이미 캐시한 화는 선택 수에 넣지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Search and Change Source",
+            "zh-Hans": "搜索和换源",
+            "zh-Hant": "搜尋和換源",
+            "ja": "検索とソースの切り替え",
+            "ko": "검색과 소스 변경"
+          },
+          "detail": {
+            "en": "Exact search for a code such as ABC-123 now finds titles that start with it, even with more words after it. Change Source keeps the season: playing S02E03 switches to S02E03 on the other source, not another season's episode 3. Discover finds seasons named with a bare number, such as \"Title 3\". A long note on a source no longer pushes its row off the screen in Change Source, Discover's search results no longer show through the title and filters, and a genre page's menu no longer jumps back while results load.",
+            "zh-Hans": "精确搜索 ABC-123 这样的番号时，标题以它开头、后面还有其他文字的影片现在也能找到。换源会保持季数：正在播 S02E03 时，换到另一个源也是 S02E03，不再落到别季的第 3 集。“发现”能找到用数字编号季的剧集（如“片名 3”）。换源列表里备注很长的源不再把这一行挤出屏幕；“发现”的搜索结果不再透过标题和筛选条显示出来；分类页的菜单也不再因为结果载入而跳回顶部。",
+            "zh-Hant": "精確搜尋 ABC-123 這樣的番號時，標題以它開頭、後面還有其他文字的影片現在也能找到。換源會保持季數：正在播 S02E03 時，換到另一個來源也是 S02E03，不再落到別季的第 3 集。「探索」能找到用數字編號季的劇集（如「片名 3」）。換源列表裡備註很長的來源不再把這一列擠出螢幕；「探索」的搜尋結果不再透過標題和篩選列顯示出來；分類頁的選單也不再因為結果載入而跳回頂部。",
+            "ja": "ABC-123 のような品番を厳密に検索すると、それで始まり後ろに別の言葉が続くタイトルも見つかるようになりました。「ソースを切り替え」はシーズンを保ち、S02E03 の再生中ならほかのソースでも S02E03 に切り替わり、別シーズンの第 3 話にはなりません。「見つける」は「タイトル 3」のように数字だけで番号を付けたシーズンも見つけます。「ソースを切り替え」で長いメモのあるソースが行を画面の外へ押し出さなくなり、「見つける」の検索結果がタイトルとフィルタの下から透けて見えなくなり、ジャンルのページのメニューは結果の読み込み中に先頭へ戻らなくなりました。",
+            "ko": "ABC-123 같은 품번을 정확히 검색하면, 그 품번으로 시작하고 뒤에 다른 말이 붙은 제목도 찾습니다. 소스 변경은 시즌을 유지합니다. S02E03을 재생 중이면 다른 소스에서도 S02E03으로 바뀌고, 다른 시즌의 3화로 가지 않습니다. 둘러보기는 '제목 3'처럼 숫자만으로 번호를 붙인 시즌도 찾습니다. 소스 변경에서 메모가 긴 소스가 행을 화면 밖으로 밀어내지 않고, 둘러보기의 검색 결과가 제목과 필터 아래로 비쳐 보이지 않으며, 장르 페이지의 메뉴가 결과를 불러오는 동안 맨 위로 돌아가지 않습니다."
+          }
+        },
+        {
+          "symbol": "trash",
+          "title": {
+            "en": "Clear Cache Frees More Space",
+            "zh-Hans": "清理缓存能腾出更多空间",
+            "zh-Hant": "清理快取能騰出更多空間",
+            "ja": "キャッシュ削除でより多くの空き容量",
+            "ko": "캐시 지우기로 더 많은 공간 확보"
+          },
+          "detail": {
+            "en": "Clear local cache now also removes read-aloud voices and downloaded subtitles, and the storage chart counts them as Cache instead of Other. Subtitles you generated are kept, as they take a while to make again.",
+            "zh-Hans": "“清理本地缓存”现在也会删除朗读语音和下载的字幕，储存空间图表也把它们算作缓存，而不是“其他”。你生成的字幕会保留，因为重新生成要花不少时间。",
+            "zh-Hant": "「清理本機快取」現在也會刪除朗讀語音和下載的字幕，儲存空間圖表也把它們算作快取，而不是「其他」。你產生的字幕會保留，因為重新產生要花不少時間。",
+            "ja": "「ローカルキャッシュを削除」で、読み上げの音声とダウンロードした字幕も削除されるようになり、ストレージのグラフでも「その他」ではなくキャッシュとして数えます。作り直すのに時間がかかるため、生成した字幕は残ります。",
+            "ko": "'로컬 캐시 지우기'가 이제 소리 내어 읽기 음성과 내려받은 자막도 지우고, 저장 공간 그래프에서도 '기타'가 아닌 캐시로 계산합니다. 직접 생성한 자막은 다시 만드는 데 시간이 걸리므로 남겨 둡니다."
+          }
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Music Fixes",
+            "zh-Hans": "音乐修复",
+            "zh-Hant": "音樂修正",
+            "ja": "ミュージックの修正",
+            "ko": "음악 수정"
+          },
+          "detail": {
+            "en": "In Now Playing, Up Next no longer looks empty after you pick a song further down, and pause works while a channel you picked is still loading or after it fails. Play Next under shuffle keeps its place when shuffle goes off, a song on repeat counts as played again, and queue changes and seeks made while paused are kept for next time. A video in Picture in Picture keeps its Lock Screen controls, and a video played after a song no longer leaves music's dead buttons there. Floating lyrics start more reliably and show ♪ on empty lines, the lyrics settings fit a short Mac window, and the arrows of the Music page's shelves sit at the right edge.",
+            "zh-Hans": "在“正在播放”的待播清单里选了下方的歌后，列表不再显示为空白；手动选的渠道还在加载或加载失败时，暂停也有效。随机播放下的“下一首播放”在关掉随机后保持原位，单曲循环的歌会再次计入播放记录，暂停时调整队列或拖动进度也会保存下来。画中画里的视频会保留锁屏上的播放控制，听歌后再看视频，锁屏上也不再留下音乐那些按了没反应的按钮。悬浮歌词启动更可靠，空行显示 ♪；歌词设置能放进较矮的 Mac 窗口；音乐页各栏的箭头移到最右侧。",
+            "zh-Hant": "在「正在播放」的待播清單裡選了下方的歌後，列表不再顯示為空白；手動選的渠道還在載入或載入失敗時，暫停也有效。隨機播放下的「下一首播放」在關掉隨機後保持原位，單曲循環的歌會再次計入播放記錄，暫停時調整佇列或拖動進度也會儲存下來。子母畫面裡的影片會保留鎖定畫面上的播放控制，聽歌後再看影片，鎖定畫面上也不再留下音樂那些按了沒反應的按鈕。懸浮歌詞啟動更可靠，空行顯示 ♪；歌詞設定能放進較矮的 Mac 視窗；音樂頁各欄的箭頭移到最右側。",
+            "ja": "「再生中」の「次に再生」で下のほうの曲を選んでも一覧が空に見えなくなり、手動で選んだチャンネルの読み込み中や失敗後でも一時停止できます。シャッフル中の「次に再生」はシャッフルをオフにしても位置を保ち、リピート中の曲は再び再生回数に数えられ、一時停止中のキューの変更やシークも次回のために保存されます。ピクチャ・イン・ピクチャの動画はロック画面の再生コントロールを保ち、曲のあとに動画を再生しても、押しても反応しないミュージックのボタンがロック画面に残らなくなりました。フローティング歌詞はより確実に始まり、空の行に ♪ を表示します。歌詞の設定は低い Mac のウインドウにも収まり、ミュージックのページの棚の矢印は右端に移りました。",
+            "ko": "'지금 재생 중'의 다음 재생 목록에서 아래쪽 곡을 골라도 목록이 비어 보이지 않고, 직접 고른 채널을 불러오는 중이거나 실패한 뒤에도 일시 정지가 됩니다. 셔플 중 '다음에 재생'한 곡은 셔플을 꺼도 자리를 지키고, 반복 재생한 곡은 다시 재생 기록에 들어가며, 일시 정지 중 바꾼 대기열과 이동한 위치도 다음을 위해 저장됩니다. PIP 속 동영상은 잠금 화면의 재생 컨트롤을 유지하고, 노래 다음에 동영상을 틀어도 눌러도 반응 없는 음악 버튼이 잠금 화면에 남지 않습니다. 떠 있는 가사는 더 안정적으로 시작하고 빈 줄에 ♪를 표시하며, 가사 설정이 낮은 Mac 창에도 들어가고, 음악 페이지 선반의 화살표는 오른쪽 끝으로 옮겨졌습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Other Fixes",
+            "zh-Hans": "其他修复",
+            "zh-Hant": "其他修正",
+            "ja": "そのほかの修正",
+            "ko": "기타 수정"
+          },
+          "detail": {
+            "en": "On the Mac, the player's AirPlay button stays in the top row when Play On finds a TV, and on macOS 15 the back arrow on a title page stays white over a bright cover. Changing a category filter in Comics or Novels while a list loads no longer leaves the new list stuck, and downloaded books you read are kept longer when space is trimmed.",
+            "zh-Hans": "Mac 上，“在其他设备上播放”发现电视后，播放器顶栏的 AirPlay 按钮不再消失；macOS 15 上影片页的返回箭头在明亮的封面上也保持白色。在漫画或小说的分类列表加载时切换筛选，新列表不再卡住；腾出空间时，你最近读过的已下载小说会保留得更久。",
+            "zh-Hant": "Mac 上，「在其他裝置上播放」發現電視後，播放器頂列的 AirPlay 按鈕不再消失；macOS 15 上影片頁的返回箭頭在明亮的封面上也保持白色。在漫畫或小說的分類列表載入時切換篩選，新列表不再卡住；騰出空間時，你最近讀過的已下載小說會保留得更久。",
+            "ja": "Mac では、「ほかのデバイスで再生」がテレビを見つけてもプレーヤー上部の AirPlay ボタンが消えなくなり、macOS 15 では作品ページの戻る矢印が明るいカバーの上でも白いままです。マンガや小説で一覧の読み込み中に分類のフィルタを変えても新しい一覧が止まらなくなり、容量を空けるときは最近読んだダウンロード済みの本が長く残ります。",
+            "ko": "Mac에서는 '다른 기기에서 재생'이 TV를 찾아도 플레이어 위쪽 줄의 AirPlay 버튼이 사라지지 않고, macOS 15에서 작품 페이지의 뒤로 화살표가 밝은 표지 위에서도 흰색으로 유지됩니다. 만화나 소설에서 목록을 불러오는 중에 분류 필터를 바꿔도 새 목록이 멈추지 않고, 공간을 정리할 때 최근에 읽은 내려받은 책은 더 오래 남습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.56",
       "build": 95,
       "date": "2026-12-19",
