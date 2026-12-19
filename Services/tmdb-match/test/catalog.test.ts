@@ -107,6 +107,12 @@ test("collections keep usable brands when one logo request fails, and omit adult
   const value = await catalogCollections(tmdb, "zh-CN");
   assert.equal(value.people.length, 1);
   assert.equal(value.people[0].works[0].mediaType, "movie");
-  assert.equal(value.networks.length, 4);
-  assert.equal(value.companies.length, 5);
+  // Older apps fail on a brand they don't know: only `brands=2` brings the later ones (#8057).
+  assert.equal(value.networks.length, 3);
+  assert.equal(value.companies.length, 4);
+  const later = await catalogCollections(tmdb, "zh-CN", true);
+  assert.equal(later.networks.length, 4);
+  assert.equal(later.companies.length, 5);
+  assert.ok(later.networks.some((brand: any) => brand.feed === "primeVideo"));
+  assert.ok(later.companies.some((brand: any) => brand.feed === "waltDisney"));
 });

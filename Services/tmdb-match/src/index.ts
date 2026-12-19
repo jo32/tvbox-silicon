@@ -666,11 +666,14 @@ async function browseFeatured(env: Env, ctx: ExecutionContext, language: string)
 }
 
 async function browseCollections(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const language = new URL(request.url).searchParams.get("language") ?? "zh-CN";
+  const url = new URL(request.url);
+  const language = url.searchParams.get("language") ?? "zh-CN";
+  // `brands=2`: an app that skips brands it doesn't know, so it can be sent the ones added later (catalog.ts).
+  const later = url.searchParams.get("brands") === "2";
   if (!LANGUAGES.has(language)) return new Response(null, { status: 400 });
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   try {
-    return await answer(`collections/${language}`, () => catalogCollections(new TMDB(env.TMDB_TOKEN), language), { wait: (job) => ctx.waitUntil(job) });
+    return await answer(`collections/${language}${later ? "/2" : ""}`, () => catalogCollections(new TMDB(env.TMDB_TOKEN), language, later), { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }

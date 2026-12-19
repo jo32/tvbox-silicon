@@ -80,7 +80,13 @@ export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, p
   };
 }
 
-export async function catalogCollections(tmdb: TMDB, language: string) {
+// Brands added after 1.8.57 (#8057). Apps up to then decode a brand's feed strictly, so one they don't know failed
+// their whole collections answer (people, networks and studios all went blank): only apps that ask with
+// `brands=2` get these.
+const laterNetworks: [number, CatalogFeed][] = [[1024, "primeVideo"]];
+const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
+
+export async function catalogCollections(tmdb: TMDB, language: string, later = false) {
   const brands = async (kind: "network" | "company", entries: [number, CatalogFeed][]) => Promise.all(entries.map(async ([id, feed]) => {
     try {
       const value = await tmdb.get(`/${kind}/${id}`);
@@ -89,8 +95,8 @@ export async function catalogCollections(tmdb: TMDB, language: string) {
   }));
   const [people, networks, companies] = await Promise.all([
     tmdb.get("/person/popular", { language, page: 1 }),
-    brands("network", [[213, "netflix"], [2739, "disney"], [2552, "appleTV"], [49, "hbo"], [1024, "primeVideo"]]),
-    brands("company", [[174, "warner"], [33, "universal"], [4, "paramount"], [34, "sony"], [2, "waltDisney"]]),
+    brands("network", [[213, "netflix"], [2739, "disney"], [2552, "appleTV"], [49, "hbo"], ...(later ? laterNetworks : [])]),
+    brands("company", [[174, "warner"], [33, "universal"], [4, "paramount"], [34, "sony"], ...(later ? laterCompanies : [])]),
   ]);
   return {
     people: (Array.isArray(people?.results) ? people.results : []).filter((person: any) => !person.adult && person.profile_path && Number.isSafeInteger(person.id))
