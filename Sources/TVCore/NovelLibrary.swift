@@ -62,6 +62,9 @@ public enum NovelLibrary {
         public var bookmarks: [NovelBookmark]
         /// Chapters added since the reader last saw this book; clears once they read up to the latest chapter.
         public var newChapters: Int
+        /// The end of the contents when this place was saved. The badge shrinks as the reader
+        /// advances, so it cannot tell whether the reader had caught up before the next update.
+        private var chapterCountAtRead: Int?
         /// When `newChapters` last grew: until another book is read after that, the book leads the shelf.
         public var newSince: Date?
         /// One shelf entry per title and author, whichever source it is read from.
@@ -85,6 +88,7 @@ public enum NovelLibrary {
             updated = ((try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? nil) ?? added
             bookmarks = ((try? c.decodeIfPresent([NovelBookmark].self, forKey: .bookmarks)) ?? nil) ?? []
             newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
+            chapterCountAtRead = try? c.decodeIfPresent(Int.self, forKey: .chapterCountAtRead)
             newSince = (try? c.decodeIfPresent(Date.self, forKey: .newSince)) ?? nil
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
@@ -92,14 +96,69 @@ public enum NovelLibrary {
         public static func unreadNew(_ new: Int, count: Int, chapterIndex: Int) -> Int {
             max(0, min(new, count - chapterIndex - 1))
         }
+        /// A reader already open during a refresh may still have the old contents. Keep
+        /// additions outside that list, and only count readable chapters within it.
+        public mutating func read(_ chapter: NovelChapter, of book: NovelBook, count: Int, chapters: [NovelChapter]? = nil) {
+            if self.book.id != book.id {
+                chapterCount = count
+                newChapters = 0
+                newSince = nil
+            }
+            self.book = book
+            chapterIndex = chapter.index
+            chapterTitle = chapter.title
+            chapterCount = max(chapterCount, count)
+            chapterCountAtRead = count
+            newChapters = Self.unreadNew(newChapters, count: chapterCount, chapterIndex: chapterIndex)
+            if newChapters > 0, let chapters, chapters.count == chapterCount {
+                newChapters = chapters.dropFirst(chapterIndex + 1).lazy.filter { !$0.isVolume }.prefix(newChapters).count
+            }
+        }
+
         /// A fresh table of contents has `count` chapters. One that grew since the last open means new chapters, but
         /// only when a count was known before, so the first open of a book doesn't badge every chapter as new.
         public mutating func found(chapters count: Int, at date: Date = Date()) {
+            if started, chapterCountAtRead == nil, chapterCount > 0 {
+                chapterCountAtRead = countWhenRead
+            }
             let grew = chapterCount > 0 && count > chapterCount
             // A shorter table of contents (another source, chapters merged) can leave fewer chapters ahead.
             newChapters = Self.unreadNew(newChapters + (grew ? count - chapterCount : 0), count: count, chapterIndex: chapterIndex)
             if grew { newSince = date }
             chapterCount = count
+        }
+
+        /// Older shelves only knew the badge and when it arrived.
+        private var countWhenRead: Int {
+            chapterCountAtRead ?? ((newSince ?? .distantFuture) > updated ? chapterCount - newChapters : chapterCount)
+        }
+
+        public mutating func found(chapters: [NovelChapter], at date: Date = Date()) {
+            guard !chapters.isEmpty, chapters.count != chapterCount else { return }
+            let previous = chapterCount, since = newSince
+            found(chapters: chapters.count, at: date)
+            if previous > 0, chapters.count > previous {
+                let headings = chapters[previous...].count(where: \.isVolume)
+                newChapters = max(0, newChapters - headings)
+                if headings == chapters.count - previous { newSince = since }
+            }
+        }
+
+        /// A shelf tap can move past the former last chapter. Continue on the details page
+        /// and audiobook playback still resume the exact saved place.
+        public func readingStart(in chapters: [NovelChapter], fromShelf: Bool) -> (chapter: Int, position: Double) {
+            guard started else { return (chapters.first { !$0.isVolume }?.index ?? 0, 0) }
+            let unchanged = chapters.indices.contains(chapterIndex) && !chapters[chapterIndex].isVolume
+                && (chapterTitle.isEmpty || NovelChapterMatch.key(chapters[chapterIndex].title) == NovelChapterMatch.key(chapterTitle))
+            let index = unchanged ? chapterIndex : NovelChapterMatch.index(title: chapterTitle, index: chapterIndex, in: chapters)
+            guard let index else { return (0, 0) }
+            let end = countWhenRead
+            if fromShelf, !book.isAudio, newChapters > 0, unchanged, index < end, end < chapters.count,
+               chapters[(index + 1)..<end].allSatisfy(\.isVolume),
+               let first = chapters[end...].first(where: { !$0.isVolume }) {
+                return (first.index, 0)
+            }
+            return (index, position)
         }
 
         /// Adds a bookmark, keeping them in reading order.
@@ -122,6 +181,9 @@ public enum NovelLibrary {
             }
             bookmarks.sort { ($0.chapterIndex, $0.position) < ($1.chapterIndex, $1.position) }
             chapterCount = chapters.count
+            chapterCountAtRead = chapters.count
+            newChapters = 0
+            newSince = nil
         }
     }
 
@@ -296,6 +358,52 @@ public struct NovelSearchMatcher: Sendable {
     }
 }
 
+/// Refresh a few shelf books at a time, sharing the same request with a tap on a book.
+@MainActor public final class NovelShelfChecks {
+    private var pending: [NovelBook] = []
+    private var running: [String: Task<[NovelChapter]?, Never>] = [:]
+    private var started: Set<String> = []
+    private let fetch: @MainActor (NovelBook) async throws -> [NovelChapter]
+    private let receive: @MainActor (NovelBook, [NovelChapter]) -> Void
+
+    public init(fetch: @escaping @MainActor (NovelBook) async throws -> [NovelChapter] = { try await NovelBooks.shared.checkChapters($0) },
+                receive: @escaping @MainActor (NovelBook, [NovelChapter]) -> Void) {
+        self.fetch = fetch
+        self.receive = receive
+    }
+
+    public func start(_ shelf: [NovelLibrary.ShelfBook]) {
+        // Re-entering while a slow source is running may bring new books or sources.
+        if running.isEmpty { started.removeAll() }
+        pending = shelf.reversed().map(\.book).filter { !NovelLibrary.isLocal($0) && !started.contains($0.id) }
+        fill()
+    }
+
+    private func fill() {
+        while running.count < 3, let book = pending.popLast() {
+            check(book)
+        }
+    }
+
+    private func check(_ book: NovelBook) {
+        guard started.insert(book.id).inserted else { return }
+        running[book.id] = Task {
+            defer { running[book.id] = nil; fill() }
+            guard let chapters = try? await fetch(book), !chapters.isEmpty else { return nil }
+            receive(book, chapters)
+            return chapters
+        }
+    }
+
+    public func result(for book: NovelBook) async -> [NovelChapter]? {
+        // A tap need not wait for the entire queue ahead of it.
+        if let index = pending.firstIndex(where: { $0.id == book.id }) {
+            check(pending.remove(at: index))
+        }
+        return await running[book.id]?.value
+    }
+}
+
 /// Books from their sources, through NovelRuntime, with tables of contents and chapters kept on disk.
 public actor NovelBooks {
     public static let shared = NovelBooks()
@@ -321,9 +429,14 @@ public actor NovelBooks {
     // MARK: Search
 
     /// Searches `sources` a few at a time; each source's answer arrives as it comes. Stops when the stream is dropped.
-    public nonisolated static func search(_ keyword: String, in sources: [NovelSource], concurrency: Int = 16)
+    /// The width follows the JavaScript lane Global Search uses (default 20, up to 30 in Settings), so a big book
+    /// source list no longer crawls at a fixed 16 sources at a time. A source spends its search waiting on its site,
+    /// so the extra lanes overlap network time rather than competing for CPU.
+    public nonisolated static func search(_ keyword: String, in sources: [NovelSource], concurrency: Int = SearchWidths.width(.javascript))
         -> AsyncStream<(source: NovelSource, result: Result<[NovelBook], Error>)> {
-        AsyncStream { continuation in
+        let width = max(1, concurrency)
+        let began = Date()
+        return AsyncStream { continuation in
             let task = Task {
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
                     var queue = sources[...]
@@ -335,7 +448,7 @@ public actor NovelBooks {
                         }
                         return true
                     }
-                    for _ in 0..<max(1, concurrency) where next() {}
+                    for _ in 0..<width where next() {}
                     while let (source, result) = await group.next() {
                         if Task.isCancelled { group.cancelAll(); break }
                         continuation.yield((source: source, result: result))
@@ -343,6 +456,8 @@ public actor NovelBooks {
                     }
                 }
                 continuation.finish()
+                let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
+                Diagnostics.shared.record(.info, "novel.search", "sources=\(sources.count) width=\(width) elapsed=\(seconds)s")
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -390,6 +505,11 @@ public actor NovelBooks {
             if a.hit.books.count != b.hit.books.count { return a.hit.books.count > b.hit.books.count }
             return a.offset < b.offset
         }.map(\.hit)
+    }
+
+    /// One source searched alone, a page at a time: the explore page's own search field.
+    public func search(_ sourceKey: String, keyword: String, page: Int) async throws -> [NovelBook] {
+        try await NovelRuntime.shared.search(Self.source(sourceKey), keyword: keyword, page: page)
     }
 
     // MARK: Explore
@@ -493,41 +613,57 @@ public actor NovelBooks {
         NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
 
+    public func savedChapters(_ book: NovelBook) -> [NovelChapter]? {
+        let file = Self.folder(book).appendingPathComponent("toc.json")
+        guard let data = try? Data(contentsOf: file),
+              let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty else { return nil }
+        return saved
+    }
+
     /// The table of contents: the saved copy unless `refresh`, else from the source (and saved).
     public func chapters(_ book: NovelBook, refresh: Bool = false) async throws -> [NovelChapter] {
+        // A refresh of a source's book shares one fetch per book (the main-branch dedupe); the shelf check below
+        // asks the source live instead (#7894).
         if refresh, !NovelLibrary.isLocal(book) {
             if let running = fetchingChapters[book.id] { return try await running.value }
-            let task = Task { try await self.fetchChapters(book, refresh: true) }
+            let task = Task { try await self.loadChapters(book, refresh: true) }
             fetchingChapters[book.id] = task
             defer { fetchingChapters[book.id] = nil }
             return try await task.value
         }
-        return try await fetchChapters(book, refresh: refresh)
+        return try await loadChapters(book, refresh: refresh)
     }
 
-    private func fetchChapters(_ book: NovelBook, refresh: Bool) async throws -> [NovelChapter] {
-        let file = Self.folder(book).appendingPathComponent("toc.json")
-        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty {
-            return saved
-        }
+    private func loadChapters(_ book: NovelBook, refresh: Bool) async throws -> [NovelChapter] {
         // Imported books have no source: refresh still just reads the saved table of contents.
+        if !refresh || NovelLibrary.isLocal(book), let saved = savedChapters(book) { return saved }
         if NovelLibrary.isLocal(book) {
-            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty { return saved }
             throw TVError.unsupported(L10n.text("This book's text is no longer on this device."))
         }
-        let source = try await Self.source(book.sourceKey)
         do {
-            var chapters = try await NovelRuntime.shared.chapters(source, book: book)
-            for index in chapters.indices { chapters[index].index = index }
-            guard !chapters.isEmpty else { throw TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
-            try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(chapters) { try? data.write(to: file, options: .atomic) }
-            return chapters
+            return try await fetchChapters(book, fresh: false)
         } catch {
             // Offline: the saved copy is better than nothing.
-            if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty { return saved }
+            if let saved = savedChapters(book) { return saved }
             throw error
         }
+    }
+
+    /// A shelf check needs a live answer. An offline copy can be older than the shelf
+    /// synced from another device and must never be reported as a source update.
+    public func checkChapters(_ book: NovelBook) async throws -> [NovelChapter] {
+        try await fetchChapters(book, fresh: true)
+    }
+
+    private func fetchChapters(_ book: NovelBook, fresh: Bool) async throws -> [NovelChapter] {
+        let file = Self.folder(book).appendingPathComponent("toc.json")
+        let source = try await Self.source(book.sourceKey)
+        var chapters = try await NovelRuntime.shared.chapters(source, book: book, fresh: fresh)
+        for index in chapters.indices { chapters[index].index = index }
+        guard !chapters.isEmpty else { throw TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
+        try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(chapters) { try? data.write(to: file, options: .atomic) }
+        return chapters
     }
 
     private static func contentFile(_ book: NovelBook, _ chapter: NovelChapter) -> URL {

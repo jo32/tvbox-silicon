@@ -206,8 +206,14 @@ public actor BadgePacks {
     /// pack. Not kept: it is for one use.
     public func pack(_ address: URL) async -> BadgePack? {
         if !tried.contains(address) { await refresh(address) }
-        let saved = Self.file(for: address)
-        return await Task.detached(priority: .utility) { (try? Data(contentsOf: saved)).flatMap { try? BadgePack(data: $0) } }.value
+        return await saved(address)
+    }
+
+    /// The pack saved at `address`, without fetching: nil when none is saved or it isn't a pack. For showing what
+    /// is already here while a refresh runs (#8073).
+    public func saved(_ address: URL) async -> BadgePack? {
+        let file = Self.file(for: address)
+        return await Task.detached(priority: .utility) { (try? Data(contentsOf: file)).flatMap { try? BadgePack(data: $0) } }.value
     }
 
     /// The badges of the pack at `address` for `text` (`BadgePack.text`); nil when there is no pack.

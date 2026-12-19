@@ -4,6 +4,8 @@
 "Add Sources to %@" = "%@에 소스 추가";
 "No sources available" = "추가할 수 있는 소스가 없습니다";
 "Sources in another group will be moved. Hidden sources stay hidden." = "다른 그룹의 소스는 이동됩니다. 숨긴 소스는 계속 숨겨집니다.";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "이 소스들은 이 그룹에 들어 있지만 지금은 표시할 수 없습니다. 구독이 꺼져 있거나 소스가 숨겨져 있을 수 있습니다. 그룹에 그대로 남아 있으며, 구독을 다시 켜면 여기에 표시됩니다.";
+"Sources already in this group aren't listed here." = "이미 이 그룹에 들어 있는 소스는 여기에 표시되지 않습니다.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@에서 검색이 켜져 있지 않습니다. 관리자가 AList 설정에서 검색 색인을 만들 수 있습니다.";
 "My %@" = "내 %@";
 "This folder has no videos Apple devices can play." = "이 폴더에 Apple 기기에서 재생할 수 있는 비디오가 없습니다.";
@@ -1188,6 +1190,9 @@
 "Learn More" = "더 알아보기";
 "Messages" = "메시지";
 "No Messages" = "메시지 없음";
+"Clear Read Messages" = "읽은 메시지 지우기";
+"Clear read messages?" = "읽은 메시지를 지울까요?";
+"Read messages are removed from this page. Unread messages stay." = "읽은 메시지는 이 페이지에서 제거되고, 읽지 않은 메시지는 남습니다.";
 "News and notices from Yingxia appear here." = "Yingxia의 소식과 공지가 여기에 표시됩니다.";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@에서 응답하지 않습니다. 해당 기기에서 Yingxia가 열려 있고 두 기기가 같은 네트워크에 연결되어 있는지 확인하세요.";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "‘설정’ 앱에서 Yingxia의 ‘로컬 네트워크’를 켠 다음 다시 시도하세요.";
@@ -3697,7 +3702,7 @@
 "Each pattern keeps its own values." = "값은 패턴마다 따로 저장됩니다.";
 "Load Pictures and Info Through Yingxia" = "Yingxia를 통해 사진과 정보 불러오기";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB와 Douban의 사진, Douban과 IMDb의 정보를 Cloudflare에 있는 Yingxia 서버를 통해 받으므로 해당 사이트가 차단된 네트워크에서도 불러올 수 있습니다. 서버에 연결할 수 없으면 직접 불러옵니다. 비디오는 항상 직접 재생됩니다.";
-"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더(여러 개를 한 번에 선택 가능).";
+"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "TVBox JSON 구독, M3U / TXT 라이브 재생목록, Python(.py)이나 JavaScript(.js) 스파이더, 또는 로컬 소설(TXT, EPUB, PDF). 여러 개를 한 번에 선택할 수 있습니다.";
 "Scrub Preview Thumbnails" = "탐색 미리보기 썸네일";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "비디오를 밀거나 막대를 드래그하는 동안 진행 막대 위에 해당 위치의 화면을 표시합니다.";
 
@@ -4390,6 +4395,9 @@
 "Sort by Quality" = "화질순 정렬";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "사이드바에 표시할 섹션을 선택합니다. 섹션을 길게 눌러 이동할 수 있습니다. 설정은 항상 표시됩니다.";
 "Translate" = "번역";
+"Translate Page" = "이 페이지 번역";
+"No text found on this page." = "이 페이지에서 글자를 찾지 못했습니다.";
+"Not enough text on this page to translate." = "이 페이지의 글자가 너무 적어 번역할 수 없습니다.";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
 "What would you like to add?" = "추가할 내용을 입력하세요";
@@ -4506,6 +4514,45 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 팟캐스트";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "이 프로그램은 Apple Podcasts에 공개 피드가 없어 추가할 수 없습니다. Apple Podcasts에서만 들을 수 있는 프로그램(구독자 전용 프로그램 등)은 다른 앱에서 구독할 수 없습니다.";
 "This podcast's host didn't send its episode list." = "팟캐스트 호스트가 에피소드 목록을 보내지 않았습니다.";
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "저장 공간 정리";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "정리할 항목을 선택하세요. 선택한 항목만 삭제되며 나머지는 이 기기에 그대로 유지됩니다.";
+"Temporary Files" = "임시 파일";
+"Offline Content" = "오프라인 콘텐츠";
+"Artwork" = "이미지";
+"Episode Danmaku" = "회차 탄막";
+"Episode Lists" = "회차 목록";
+"Recent Work Mappings" = "최근 작품 주소";
+"Comic Page Cache" = "만화 페이지 캐시";
+"URL Cache" = "URL 캐시";
+"Playback Rescue Copies" = "재생 복구 사본";
+"Posters and covers downloaded for lists and details. They load again when needed." = "목록과 상세 화면을 위해 받은 이미지로, 필요할 때 다시 불러옵니다.";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "회차별로 저장한 탄막으로, 해당 회차를 열면 다시 가져옵니다.";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "몇 시간 동안 보관하는 회차 목록으로, 작품을 열면 다시 요청합니다.";
+"The last 20 successful work address mappings. A work is resolved again when played." = "최근 성공한 작품 주소 매핑 20개로, 재생할 때 다시 확인합니다.";
+"Songs kept so they start at once and play offline. They download again when played." = "바로 재생하거나 오프라인으로 듣기 위해 보관하는 곡으로, 재생하면 다시 다운로드합니다.";
+"Pages the comic reader cached. They are fetched again as you read." = "만화 뷰어가 캐시한 페이지로, 읽을 때 다시 가져옵니다.";
+"Responses the system URL cache stored. They are requested again as needed." = "시스템 URL 캐시에 저장된 응답으로, 필요할 때 다시 요청합니다.";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "플러그인 패키지와 유휴 스크립트 사본으로, 소스가 필요로 할 때 다시 다운로드합니다. 실행 중인 플러그인과 로그인 정보는 유지됩니다.";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "종료된 플레이어가 남긴 미리 읽기 파일이며, 재생 중인 영상의 파일은 유지됩니다.";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "재생이 멈췄을 때 생긴 임시 사본 중 아무도 읽지 않는 것이며, 사용 중인 사본은 유지됩니다.";
+"Chapters saved to read offline. They need to be cached again after removal." = "오프라인으로 읽기 위해 저장한 회차로, 삭제하면 다시 캐시해야 합니다.";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "읽는 동안 저장한 장의 본문으로, 해당 장을 열면 다시 가져옵니다.";
+"Estimated to Free" = "확보 예상 공간";
+"Clean Selected" = "선택 항목 정리";
+"Clean %lld Items?" = "선택한 %lld개 항목을 정리할까요?";
+"%@ can be freed. Unchecked items are kept." = "%@ 확보 가능. 선택하지 않은 항목은 유지됩니다.";
+"Cleanup Complete" = "정리 완료";
+"Freed %@ from %lld items. %@ is kept." = "%@ 확보(%lld개 항목). %@ 유지.";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "정리할 수 없습니다. 선택한 항목이 이미 비어 있거나 파일이 사용 중입니다.";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "뮤직비디오";
+"Latest Music Videos" = "최신 뮤직비디오";
+"Watch the MV of a liked or recently played song" = "좋아요한 곡이나 최근 재생한 곡의 MV 보기";
+"Tap a song to play its music video." = "곡을 탭하면 뮤직비디오를 재생합니다.";
+"No Music Videos Yet" = "아직 뮤직비디오가 없습니다";
+"Like a song or play one, and it will show here, ready to watch its MV." = "곡에 좋아요를 누르거나 재생하면 여기에 표시되어 MV를 볼 수 있습니다.";
 "Episode Notes" = "에피소드 노트";
 "Technology" = "기술";
 "Business" = "비즈니스";

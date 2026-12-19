@@ -32,6 +32,8 @@ final class MPVPlayback {
     private(set) var paused = false
     /// Waiting for data (`paused-for-cache`), or for the first frame.
     private(set) var buffering = true
+    /// Media-time ranges mpv reports as seekable from its demuxer cache. AetherEngine exposes no equivalent.
+    private(set) var bufferedRanges: [Range<Double>] = []
     /// The first frame is on its way to the screen.
     private(set) var started = false
     /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
@@ -61,7 +63,8 @@ final class MPVPlayback {
     var subtitleTracks: [MPVTrack] { tracks.filter { $0.kind == .sub } }
     var selectedAudio: Int? { audioTracks.first(where: \.selected)?.id }
     var selectedSubtitle: Int? { subtitleTracks.first(where: \.selected)?.id }
-    /// Called once, when the file's tracks are first known: the session puts back the remembered picks.
+    /// Called when the file's tracks are first known, and again if subtitle tracks arrive later (#7713):
+    /// the session puts back the remembered picks.
     @ObservationIgnored var onTracks: (() -> Void)?
     /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
     /// second with the position while set, as AVPlayer's periodic observer does.
@@ -138,6 +141,7 @@ final class MPVPlayback {
 
     /// Starts playing `input` from `start` seconds.
     func start(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+        bufferedRanges = []
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         if case .file(let source, _) = input { self.source = source }
@@ -178,9 +182,17 @@ final class MPVPlayback {
                 let fast = self.subtitleClock != nil
                 ticks += 1
                 // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
-                if self.started, let time = self.player?.double("time-pos"), time.isFinite {
-                    if !fast || ticks % 5 == 0 { self.position = max(0, time) }
-                    self.subtitleClock?(max(0, time))
+                if self.started, let player = self.player {
+                    if let time = player.double("time-pos"), time.isFinite {
+                        if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                        self.subtitleClock?(max(0, time))
+                    }
+                    // Keep this on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
+                    if !fast || ticks % 5 == 0 {
+                        // Set only when it changed: an @Observable property notifies on every set, equal or not.
+                        let ranges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                        if ranges != self.bufferedRanges { self.bufferedRanges = ranges }
+                    }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
@@ -190,6 +202,7 @@ final class MPVPlayback {
 
     func stop() {
         clock?.cancel(); clock = nil
+        bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         gravityObservation = nil
         if let aether {
@@ -350,13 +363,14 @@ final class MPVPlayback {
             let list = MPVTrack.list(json)
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(player) }
             if first {
                 let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case .text("sub-text", let text):
             // The line's start as mpv shows it, less the delay: its own time. Read only once the first frame is out.
             guard started else { return }
@@ -525,13 +539,14 @@ final class MPVPlayback {
             let list = bridge.tracks.compactMap(MPVTrack.init(aether:))
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(bridge) }
             if first {
                 let described = list.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "aether", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case "ended":
             guard started, !ended else { return }
             ended = true
@@ -622,9 +637,9 @@ extension MPVLayerView {
 
 #if canImport(UIKit)
 final class MPVLayerView: UIView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -634,6 +649,21 @@ final class MPVLayerView: UIView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        setNeedsLayout()
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -653,16 +683,19 @@ struct MPVLayerHost: UIViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateUIView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateUIView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }
 }
 #else
 final class MPVLayerView: NSView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -673,6 +706,21 @@ final class MPVLayerView: NSView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer?.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        needsLayout = true
+    }
     override func layout() {
         super.layout()
         CATransaction.begin()
@@ -692,7 +740,10 @@ struct MPVLayerHost: NSViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateNSView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateNSView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }

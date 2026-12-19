@@ -4,6 +4,8 @@
 "Add Sources to %@" = "Add Sources to %@";
 "No sources available" = "No sources available";
 "Sources in another group will be moved. Hidden sources stay hidden." = "Sources in another group will be moved. Hidden sources stay hidden.";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on.";
+"Sources already in this group aren't listed here." = "Sources already in this group aren't listed here.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ hasn't turned on search. Its administrator can build the search index in AList's settings.";
 "My %@" = "My %@";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";
@@ -1191,6 +1193,9 @@
 "Learn More" = "Learn More";
 "Messages" = "Messages";
 "No Messages" = "No Messages";
+"Clear Read Messages" = "Clear Read Messages";
+"Clear read messages?" = "Clear read messages?";
+"Read messages are removed from this page. Unread messages stay." = "Read messages are removed from this page. Unread messages stay.";
 "News and notices from Yingxia appear here." = "News and notices from Yingxia appear here.";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network.";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "Turn on Local Network for Yingxia in the Settings app, then try again.";
@@ -3697,7 +3702,7 @@
 "Each pattern keeps its own values." = "Each pattern keeps its own values.";
 "Load Pictures and Info Through Yingxia" = "Load Pictures and Info Through Yingxia";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.";
-"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
+"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once.";
 "Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";
 
@@ -4390,6 +4395,9 @@
 "Sort by Quality" = "Sort by Quality";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
+"Translate Page" = "Translate Page";
+"No text found on this page." = "No text found on this page.";
+"Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";
@@ -4506,6 +4514,45 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
 "This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "Storage Cleanup";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "Choose what to remove. Only the items you check are cleared; everything else stays on this device.";
+"Temporary Files" = "Temporary Files";
+"Offline Content" = "Offline Content";
+"Artwork" = "Artwork";
+"Episode Danmaku" = "Episode Danmaku";
+"Episode Lists" = "Episode Lists";
+"Recent Work Mappings" = "Recent Work Mappings";
+"Comic Page Cache" = "Comic Page Cache";
+"URL Cache" = "URL Cache";
+"Playback Rescue Copies" = "Playback Rescue Copies";
+"Posters and covers downloaded for lists and details. They load again when needed." = "Posters and covers downloaded for lists and details. They load again when needed.";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "Comments saved for episodes. They are fetched again when the episode is opened.";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "Episode lists kept for a few hours. They are requested again when a work is opened.";
+"The last 20 successful work address mappings. A work is resolved again when played." = "The last 20 successful work address mappings. A work is resolved again when played.";
+"Songs kept so they start at once and play offline. They download again when played." = "Songs kept so they start at once and play offline. They download again when played.";
+"Pages the comic reader cached. They are fetched again as you read." = "Pages the comic reader cached. They are fetched again as you read.";
+"Responses the system URL cache stored. They are requested again as needed." = "Responses the system URL cache stored. They are requested again as needed.";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "Video read-ahead files left by a player that stopped. A playing video's own files are kept.";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.";
+"Chapters saved to read offline. They need to be cached again after removal." = "Chapters saved to read offline. They need to be cached again after removal.";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "Chapter text saved as you read. It is fetched again when the chapter is opened.";
+"Estimated to Free" = "Estimated to Free";
+"Clean Selected" = "Clean Selected";
+"Clean %lld Items?" = "Clean %lld Items?";
+"%@ can be freed. Unchecked items are kept." = "%@ can be freed. Unchecked items are kept.";
+"Cleanup Complete" = "Cleanup Complete";
+"Freed %@ from %lld items. %@ is kept." = "Freed %@ from %lld items. %@ is kept.";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "Nothing could be cleaned. The selected items were already empty, or their files are in use.";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "Music Videos";
+"Latest Music Videos" = "Latest Music Videos";
+"Watch the MV of a liked or recently played song" = "Watch the MV of a liked or recently played song";
+"Tap a song to play its music video." = "Tap a song to play its music video.";
+"No Music Videos Yet" = "No Music Videos Yet";
+"Like a song or play one, and it will show here, ready to watch its MV." = "Like a song or play one, and it will show here, ready to watch its MV.";
 "Episode Notes" = "Episode Notes";
 "Technology" = "Technology";
 "Business" = "Business";

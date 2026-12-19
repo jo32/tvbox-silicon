@@ -4,7 +4,7 @@ import Foundation
 public enum TMDBCatalog {
     public enum Feed: String, Codable, CaseIterable, Sendable {
         case trending, movies, television, onTheAir, nowPlaying, upcoming, topMovies, topTelevision, animation, chinese, korean, variety
-        case family, kids, netflix, disney, appleTV, hbo, warner, universal, paramount, sony
+        case family, kids, netflix, disney, appleTV, hbo, primeVideo, warner, universal, paramount, sony, waltDisney
         /// Discover's featured carousel: IMDb's popular charts mixed with Douban's hot lists, as TMDB titles (#631).
         case featured
     }
@@ -65,12 +65,31 @@ public enum TMDBCatalog {
         public let people: [Person]
         public let networks: [Brand]
         public let companies: [Brand]
+
+        public init(people: [Person], networks: [Brand], companies: [Brand]) {
+            self.people = people; self.networks = networks; self.companies = companies
+        }
+
+        /// A brand whose feed this build doesn't know is skipped, not a failure of the whole answer: up to 1.8.57
+        /// one new brand from the Worker blanked people, networks and studios alike (#8057).
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            people = try values.decode([Person].self, forKey: .people)
+            networks = try values.decode([Lenient<Brand>].self, forKey: .networks).compactMap(\.value)
+            companies = try values.decode([Lenient<Brand>].self, forKey: .companies).compactMap(\.value)
+        }
+
+        private struct Lenient<Value: Decodable>: Decodable {
+            let value: Value?
+            init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+        }
     }
 
     /// `reload`: past the device's HTTP cache (pull to refresh).
     public static func collections(language: String = TMDBMatch.language, reload: Bool = false, session: URLSession = .shared) async throws -> Collections {
         var parts = URLComponents(url: TMDBMatch.base.appending(path: "catalog/collections"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [URLQueryItem(name: "language", value: language)]
+        // `brands=2`: this build skips brands it doesn't know, so the Worker may send the later ones (Prime Video, Disney).
+        parts.queryItems = [URLQueryItem(name: "language", value: language), URLQueryItem(name: "brands", value: "2")]
         let (data, response) = try await session.data(for: URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 30))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(Collections.self, from: data)

@@ -2343,8 +2343,10 @@ globalThis.__legado = {
         return analyzeBookList(performChecked(request, { ruleData }), ruleData, request, false).map(b => b.toNovel());
     }, budget),
     info: (value, budget) => run(() => { const book = bookInfo(bookFrom(value)); keepBook(book); return book.toNovel(); }, budget),
-    toc: (value, budget) => run(() => {
+    toc: (value, fresh, budget) => run(() => {
         let book = bookFrom(value);
+        // When the book page is the contents, a shelf check must not reuse its last visit.
+        if (fresh) { infoHtml.delete(book.bookUrl); tocHtml.delete(book.bookUrl); }
         if (!book.tocUrl) book = bookInfo(book);
         const chapters = chapterList(book).map(c => c.toNovel());
         keepBook(book);

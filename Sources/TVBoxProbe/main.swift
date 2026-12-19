@@ -144,7 +144,7 @@ import TVCore
         }
         if let keyword, info.canSearch {
             do {
-                let page = try await runtime.search(source.key, keyword: keyword, options: info.searchOptions.map { $0.defaultValue ?? $0.choices.first?.value }, cursor: nil)
+                let page = try await runtime.search(source.key, keyword: keyword, options: info.searchOptions.map { $0.defaultOptionValue }, cursor: nil)
                 step("search \(keyword): \(page.comics.count) next=\(String(describing: page.next)) first=\(page.comics.prefix(3).map(\.title))")
                 first = page.comics.first ?? first
             } catch { step("search FAILED: \(error.localizedDescription)") }

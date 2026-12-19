@@ -102,3 +102,97 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     let twice = [shelf[0], NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "a", url: "https://a/1", name: "书", author: "张三著"))]
     #expect(NovelLibrary.distinct(twice).count == (twice[0].id == twice[1].id ? 1 : 2))
 }
+
+@Test func novelShelfOpensAtFirstAdditionOnlyWhenPreviouslyCaughtUp() throws {
+    let book = NovelBook(sourceKey: "s", url: "https://s/book", name: "书")
+    let list = toc(["一", "二", "三", "卷二", "四", "五", "六"], volumes: [3])
+    var entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 2, chapterTitle: "三", chapterCount: 3, position: 0.72)
+    func check(_ chapter: Int, _ position: Double, shelf: Bool = true) {
+        let place = entry.readingStart(in: list, fromShelf: shelf)
+        #expect(place.chapter == chapter)
+        #expect(place.position == position)
+    }
+    check(2, 0.72)
+    var trailingVolume = entry
+    trailingVolume.chapterCount = 4
+    trailingVolume.found(chapters: list)
+    #expect(trailingVolume.readingStart(in: list, fromShelf: true).chapter == 4)
+    entry.found(chapters: Array(list.prefix(6)))
+    #expect(entry.newChapters == 2)
+    entry.found(chapters: list)
+    entry.found(chapters: list)
+    entry = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONEncoder().encode(entry))
+    #expect(entry.newChapters == 3)
+    check(4, 0)
+    check(2, 0.72, shelf: false)
+    // Halfway through the first addition. The remaining badge must not keep skipping a chapter.
+    entry.read(list[4], of: book, count: list.count, chapters: list)
+    #expect(entry.newChapters == 2)
+    entry.position = 0.33
+    check(4, 0.33)
+    let more = toc(["一", "二", "三", "卷二", "四", "五", "六", "卷三", "七"], volumes: [3, 7])
+    entry.found(chapters: more)
+    #expect(entry.newChapters == 3)
+    entry.read(more[6], of: book, count: more.count, chapters: more)
+    #expect(entry.newChapters == 1)
+    entry.read(more[8], of: book, count: more.count, chapters: more)
+    #expect(entry.newChapters == 0)
+}
+
+@Test func novelShelfPreservesEarlierPlacesAndHandlesUnknownCounts() {
+    let book = NovelBook(sourceKey: "s", url: "https://s/book", name: "书")
+    let list = toc(["卷一", "一", "二", "三", "四"], volumes: [0])
+    var entry = NovelLibrary.ShelfBook(book: book)
+    entry.found(chapters: Array(list.prefix(3)))
+    #expect(entry.newChapters == 0)
+    entry.found(chapters: list)
+    #expect(entry.newChapters == 2)
+    #expect(entry.readingStart(in: list, fromShelf: true).chapter == 1)
+    entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 1, chapterTitle: "一", chapterCount: 3, position: 0.42)
+    entry.found(chapters: list)
+    entry.found(chapters: [])
+    #expect(entry.newChapters == 2 && entry.chapterCount == 5)
+    let start = entry.readingStart(in: list, fromShelf: true)
+    #expect(start.chapter == 1 && start.position == 0.42)
+    let moved = entry.readingStart(in: toc(["序", "卷一", "一", "二", "三", "四"], volumes: [1]), fromShelf: true)
+    #expect(moved.chapter == 2 && moved.position == 0.42)
+}
+
+@MainActor @Test func novelShelfChecksShareATapAndIsolateFailures() async {
+    let books = (0..<6).map { NovelBook(sourceKey: $0 == 5 ? NovelLibrary.localSourceKey : "s", url: "u\($0)", name: "书\($0)") }
+    let shelf = books.map { NovelLibrary.ShelfBook(book: $0, chapterCount: 2) }
+    var asked: [String] = [], received: [String] = []
+    let list = toc(["一", "二", "三"])
+    let checks = NovelShelfChecks(fetch: { book in
+        asked.append(book.url)
+        if book == books[1] { throw URLError(.timedOut) }
+        return list
+    }) { book, _ in received.append(book.url) }
+    checks.start(Array(shelf.prefix(4)))
+    checks.start(shelf)
+    // A tap on a queued book moves its check ahead without starting a second request.
+    let tapped = await checks.result(for: books[4])
+    #expect(tapped == list)
+    for book in books { _ = await checks.result(for: book) }
+    #expect(asked.sorted() == ["u0", "u1", "u2", "u3", "u4"])
+    #expect(received.sorted() == ["u0", "u2", "u3", "u4"])
+}
+
+@Test func novelShelfKeepsUpdatesWhenSavingAnOlderReader() throws {
+    let book = NovelBook(sourceKey: "s", url: "https://s/book", name: "书")
+    let old = toc(["一", "二", "三"])
+    let latest = toc(["一", "二", "三", "四", "五"])
+    var entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 1, chapterTitle: "二", chapterCount: 3, position: 0.6)
+    entry.found(chapters: latest)
+    entry.read(old[1], of: book, count: old.count, chapters: old)
+    #expect(entry.chapterCount == 5 && entry.newChapters == 2)
+    #expect(entry.readingStart(in: latest, fromShelf: true).chapter == 1)
+    // An older shelf file with a pending update can still open the first new chapter.
+    let legacy = NovelLibrary.ShelfBook(book: book, chapterIndex: 2, chapterTitle: "三", chapterCount: 5,
+                                       position: 0.6, newChapters: 2)
+    let restored = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONEncoder().encode(legacy))
+    let start = restored.readingStart(in: latest, fromShelf: true)
+    #expect(start.chapter == 3 && start.position == 0)
+    let offline = restored.readingStart(in: old, fromShelf: true)
+    #expect(offline.chapter == 2 && offline.position == 0.6)
+}

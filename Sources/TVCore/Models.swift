@@ -393,7 +393,7 @@ public struct Subscription: Codable, Sendable {
     /// channel, with at least one channel. A malformed JSON configuration never qualifies. Decoded and
     /// scanned as the loader reads it (#5505): a GBK list, or one opening with comment or update lines the
     /// parser skips, imports bare just as it plays inside a configuration's `lives[]`.
-    static func isLivePlaylist(_ data: Data, origin: URL) -> Bool {
+    public static func isLivePlaylist(_ data: Data, origin: URL) -> Bool {
         let text = Playlist.text(data)
         let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
             .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(50)
