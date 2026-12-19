@@ -57,6 +57,7 @@ export default async function check(argv) {
             if (!available.has(key)) throw new Error(`unknown --site key: ${JSON.stringify(key)}`);
         }
     }
+    if (options.output) refuseSubscriptionOverwrite(options.output, sub);
     const sites = selectSites(sub.config, { only: options.only ?? [], keys });
     await sniffSites(sites, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
@@ -123,6 +124,18 @@ function report(r, verbose) {
     if (r.lines?.length > 1 || (verbose && r.lines?.length)) {
         const mark = l => l.ok ? (l.partial ? yellow('?') : green('✓')) : red('✗');
         out(dim(`       lines: ${r.lines.map(l => `${mark(l)} ${l.flag || 'default'} ${String(l.media ?? l.sniff ?? l.error ?? '').slice(0, 48)}`).join(' · ')}`));
+    }
+}
+
+// The evidence folder gets a subscription.json copy. Pointing --output at a folder that already holds a
+// different subscription.json of the user's own would silently replace it, the way bundle/ext/init refuse
+// to overwrite their outputs. A folder with results.json is an earlier evidence folder: rerunning into it
+// stays allowed even when the subscription has changed since.
+function refuseSubscriptionOverwrite(dir, sub) {
+    const file = path.join(dir, 'subscription.json');
+    if (!fs.existsSync(file) || fs.existsSync(path.join(dir, 'results.json'))) return;
+    if (!fs.readFileSync(file).equals(Buffer.from(sub.raw))) {
+        throw new Error(`${file} already exists and is not this subscription; choose another --output folder`);
     }
 }
 
