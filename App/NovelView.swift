@@ -161,6 +161,11 @@ struct NovelExploreBrowse: View {
     @State private var selected = ""
     @State private var choosingSource = false
     @State private var loadedRevision: Int?
+    /// Searching this source alone, from the explore page itself: the words typed, and the words
+    /// submitted. Empty `submitted` shows the explore lists again.
+    @State private var query = ""
+    @State private var submitted = ""
+    @FocusState private var searchFocused: Bool
 
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
     private var revision: Int { store.exploreRevisions[source.key, default: 0] }
@@ -194,7 +199,12 @@ struct NovelExploreBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             header
-            if loadedRevision != revision {
+            if !submitted.isEmpty {
+                NovelBookGrid(id: source.key + "search:" + submitted) { page in
+                    try await NovelBooks.shared.search(source.key, keyword: submitted, page: page)
+                }
+                .id(revision)
+            } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
                 NovelBookGrid(id: source.key + current.key) { page in
@@ -210,6 +220,58 @@ struct NovelExploreBrowse: View {
             }
         }
         .task(id: revision) { if loadedRevision != revision { await load() } }
+        // Picking a category leaves the search and shows that list again.
+        .onChange(of: selected) { _, _ in query = ""; submitted = "" }
+        #if os(tvOS)
+        // The tvOS keyboard has no return key that submits: search as the text settles.
+        .task(id: query) {
+            try? await Task.sleep(for: .milliseconds(1100))
+            if !Task.isCancelled { submitSearch() }
+        }
+        #endif
+    }
+
+    private func submitSearch() {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        submitted = keyword
+    }
+
+    /// A compact field at the explore header: about two characters wide until it is focused or
+    /// holds words, then it grows to type in. Submitting searches this source alone and shows
+    /// the results where the explore lists were; clearing it brings the lists back.
+    @ViewBuilder private var searchField: some View {
+        if source.searchable {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(L10n.text("Search"), text: $query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($searchFocused)
+                    .onSubmit { submitSearch() }
+                    .onChange(of: query) { _, text in
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submitted = "" }
+                    }
+                    .accessibilityIdentifier("novel.explore.search")
+                if !query.isEmpty {
+                    Button { query = ""; submitted = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Clear"))
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            #if os(tvOS)
+            .frame(width: searchFocused || !query.isEmpty ? 420 : 160, height: 64)
+            #else
+            .frame(width: searchFocused || !query.isEmpty ? 240 : 76, height: SourceStrip.controlSize)
+            #endif
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+            .animation(.easeInOut(duration: 0.2), value: searchFocused)
+            .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
+        }
     }
 
     private func load() async {
@@ -231,6 +293,7 @@ struct NovelExploreBrowse: View {
     @ViewBuilder private var header: some View {
         #if os(tvOS)
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            searchField
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(store.explorable) { item in
@@ -291,6 +354,7 @@ struct NovelExploreBrowse: View {
                     NovelExploreSourcePicker(current: source.key) { store.exploreSource = $0 }
                 }
                 Spacer(minLength: 0)
+                searchField
             }
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
