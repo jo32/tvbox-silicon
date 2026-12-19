@@ -687,8 +687,9 @@ struct MangaComicGrid: View {
             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"))
         } else if loading, !comics.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(24)
-        } else if !finished {
-            // Apple TV has no scrolling past the end to trigger the next page: a button does it.
+        } else if !finished, !comics.isEmpty {
+            // Apple TV has no scrolling past the end to trigger the next page: a button does it. Not under an empty
+            // grid: the first page is loading (each list's own load runs now, whatever the last one was doing).
             Button(L10n.text("Load More")) { Task { await more() } }.controlButton().frame(maxWidth: .infinity).padding(24)
         }
     }
@@ -717,8 +718,9 @@ struct MangaComicGrid: View {
             guard gen == generation else { return }
             comics += fresh
             next = page.next
-            // A page of repeats is not the end while the source still offers a next cursor.
-            finished = page.next == nil
+            // A page of nothing new ends paging too: some sources answer every page past the last with the same
+            // comics and a cursor, and following it would load forever.
+            finished = page.next == nil || fresh.isEmpty
         } catch is CancellationError {
         } catch {
             guard gen == generation, !Task.isCancelled else { return }
