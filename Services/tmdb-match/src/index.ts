@@ -6,6 +6,7 @@
 // /v1/search lists the source videos viewers found it on (/v1/sources).
 import { identify, ModelError, prefix, type Source, type Verdict } from "./agent.ts";
 import { skipReason } from "./skip.ts";
+import { variantFor } from "./prefetch.ts";
 import { cacheKey, readSource, readSourceVideo, type SourceVideo, text } from "./source.ts";
 import { brief, details } from "./details.ts";
 import { type Fetcher, image, type MediaType, TMDB, UpstreamError } from "./tmdb.ts";
@@ -39,6 +40,8 @@ interface Env {
   TRAKT_CLIENT_ID?: string;
   // Agent runs a day, all viewers together: a cap on what a flood of new titles (or abuse) can cost.
   DAILY_RUNS: string;
+  // Percent of titles whose first searches the Worker runs before the model's first turn (src/prefetch.ts); 0 = none.
+  PREFETCH_PERCENT?: string;
 }
 
 const MAX_BODY = 64 * 1024;
@@ -334,15 +337,16 @@ async function agent(source: Source, key: string, tmdb: TMDB, env: Env, progress
     const cache = await cachedPrefix(env);
     Object.assign(model, { cache, cacheLost: () => void forgetPrefix(env, cache!).catch(() => {}) });
   }
-  const outcome = await identify(source, tmdb, model, progress);
+  const variant = variantFor(key, Number(env.PREFETCH_PERCENT || 0));
+  const outcome = await identify(source, tmdb, model, progress, undefined, undefined, variant === "prefetch");
   const { verdict, seen } = outcome;
   // The candidates as cards (name, year, poster), so a cached answer needs no search to show them.
   const candidates = verdict.candidates.map((item) => seen.get(`${item.mediaType}:${item.id}`)).filter(Boolean);
   const now = Math.floor(Date.now() / 1000);
   await env.DB.prepare(
     `INSERT OR REPLACE INTO matches (key, title, year, type, status, media_type, tmdb_id, season, numbering, episode_offset, confidence, unmatched,
-       reason, candidates, model, turns, requests, tokens, cached_tokens, millis, created, expires, hits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+       reason, candidates, model, turns, requests, tokens, cached_tokens, millis, created, expires, hits, variant)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
   )
     .bind(
       key,
@@ -367,6 +371,7 @@ async function agent(source: Source, key: string, tmdb: TMDB, env: Env, progress
       Date.now() - started,
       now,
       now + keep(verdict),
+      variant,
     )
     .run();
   return { verdict, candidates };

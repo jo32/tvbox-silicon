@@ -83,6 +83,21 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
   `private, no-store`. Bump `VERSION` in `src/answers.ts` when an answer's shape changes.
 - TMDB answers are cached per data center for a day (Cache API); catalog lists for 30 minutes. 429s wait for Retry-After and try again. Model 429s
   wait when the wait is short (per-minute limits); exhausted quota and long waits fail at once.
+- Prefetch canary (`src/prefetch.ts`): for `PREFETCH_PERCENT` of titles (by a stable hash of the cache key) the Worker
+  runs the first searches itself before the model's first turn — the cleaned title and the title as given, as the
+  source's type or as both series and movie — and puts their results (5 each, the first 3 with details, repeats left
+  out) in the first message; they count toward the search limit. The prompt and tools don't change, so the cached
+  prefix serves both. `matches.variant` says which variant answered (migration `0008-variant.sql`). Compare:
+
+  ```sql
+  SELECT variant, COUNT(*) AS runs,
+    ROUND(100.0 * SUM(status = 'matched') / COUNT(*), 1) AS matched_pct,
+    ROUND(100.0 * SUM(status = 'ambiguous') / COUNT(*), 1) AS ambiguous_pct,
+    ROUND(100.0 * SUM(status = 'notFound') / COUNT(*), 1) AS not_found_pct,
+    ROUND(AVG(turns), 2) AS avg_turns, ROUND(AVG(tokens)) AS avg_tokens,
+    ROUND(AVG(tokens - cached_tokens)) AS avg_uncached_tokens, ROUND(AVG(millis)) AS avg_millis
+  FROM matches WHERE variant IN ('prefetch', 'control') GROUP BY variant;
+  ```
 - Limits: 200 runs a minute per IP (only cache misses). `DAILY_RUNS` (0 = none, the default) caps agent runs a day in all; the `usage` table counts them either way.
 
 ## Deploy

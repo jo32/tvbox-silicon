@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS matches (
   millis INTEGER NOT NULL,
   created INTEGER NOT NULL,
   expires INTEGER NOT NULL,
-  hits INTEGER NOT NULL DEFAULT 0
+  hits INTEGER NOT NULL DEFAULT 0,
+  variant TEXT NOT NULL DEFAULT '' -- prefetch | control: the PREFETCH_PERCENT canary (src/prefetch.ts); '' before it
 );
 CREATE INDEX IF NOT EXISTS matches_expires ON matches (expires);
 

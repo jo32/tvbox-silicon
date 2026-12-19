@@ -4,6 +4,7 @@ import { brief, facts } from "./details.ts";
 import { type Fetcher, type MediaType, type TMDB, UpstreamError } from "./tmdb.ts";
 import { ModelError, type ToolCall, type ToolResult } from "./model.ts";
 import { type OpenAI, OpenAISession } from "./openai.ts";
+import { plannedSearches } from "./prefetch.ts";
 export { ModelError } from "./model.ts";
 
 export interface Source {
@@ -204,11 +205,24 @@ export function describe(source: Source) {
 const key = (type: string, id: number) => `${type}:${id}`;
 // Search results that come with their details.
 const DETAILED = 3;
+// Results kept from each prefetched search.
+const PREFETCHED = 5;
 
-export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenAI, progress: Progress, limits = LIMITS, signal?: AbortSignal) {
+/** The first message: the source, and with prefetch the searches already done for it (src/prefetch.ts). The prompt and
+ * tools stay the same either way, so the cached prefix serves both. */
+export function firstMessage(source: Source, prefetched?: unknown[]) {
   const message = `Which TMDB work is this source video?\n${describe(source)}`;
-  const openai = model.provider === "openai" ? new OpenAISession(model, PROMPT, declarations, message, signal) : undefined;
-  const gemini = model.provider === "openai" ? undefined : model;
+  if (!prefetched) return message;
+  return `${message}
+
+These searches are already done for you and count toward your searches; don't repeat them. Each lists its first results, the first 3 with their details; alsoAbove counts results already listed under an earlier search.
+${JSON.stringify(prefetched)}
+
+If one result clearly fits, submit it now, in this turn. If none fits, you may search other names (an original, English or other name from the synopsis) before answering notFound.`;
+}
+
+/** `prefetch`: run the first searches before the model's first turn and hand it their results (src/prefetch.ts). */
+export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenAI, progress: Progress, limits = LIMITS, signal?: AbortSignal, prefetch = false) {
   // Every work the tools showed, by "type:id": answers may only name these.
   const seen = new Map<string, ReturnType<typeof brief>>();
   const used = { searches: 0, details: 0, seasons: 0 };
@@ -225,6 +239,33 @@ export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenA
   let cachedTokens = 0;
   const contents: any[] = [];
 
+  // One TMDB search. Every result becomes a work answers may name.
+  async function search(query: string, type: MediaType | "multi", page = 1, year?: number) {
+    const value = await tmdb.get(`/search/${type}`, {
+      query,
+      language: "zh-CN",
+      page,
+      include_adult: "false",
+      ...(year ? (type === "movie" ? { year } : type === "tv" ? { first_air_date_year: year } : {}) : {}),
+    });
+    const results = ((value?.results ?? []) as any[])
+      .filter((item) => type !== "multi" || item.media_type === "tv" || item.media_type === "movie")
+      .map((item) => brief(item, type === "multi" ? undefined : type));
+    for (const item of results) seen.set(key(item.mediaType, item.id), item);
+    return { pages: (value?.total_pages ?? 0) as number, total: (value?.total_results ?? 0) as number, results };
+  }
+
+  // Results as the model reads them: the first ones with their details, so it rarely needs a turn to ask for them.
+  function show(results: ReturnType<typeof brief>[]) {
+    return Promise.all(
+      results.map(async ({ poster, ...rest }, index) => {
+        if (index >= DETAILED) return rest;
+        const value = await check(rest.mediaType, rest.id);
+        return value.error ? rest : { ...value, votes: rest.votes };
+      }),
+    );
+  }
+
   async function run(name: string, args: any): Promise<unknown> {
     switch (name) {
       case "search": {
@@ -234,27 +275,8 @@ export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenA
         const query = String(args.query ?? "").slice(0, 100);
         progress({ step: "search", query });
         const page = Math.min(Math.max(Number(args.page) || 1, 1), 5);
-        const year = Number(args.year) || undefined;
-        const value = await tmdb.get(`/search/${type}`, {
-          query,
-          language: "zh-CN",
-          page,
-          include_adult: "false",
-          ...(year ? (type === "movie" ? { year } : type === "tv" ? { first_air_date_year: year } : {}) : {}),
-        });
-        const results = ((value?.results ?? []) as any[])
-          .filter((item) => type !== "multi" || item.media_type === "tv" || item.media_type === "movie")
-          .map((item) => brief(item, type === "multi" ? undefined : type));
-        for (const item of results) seen.set(key(item.mediaType, item.id), item);
-        // The first results with their details, so the model rarely needs a turn to ask for them.
-        const shown = await Promise.all(
-          results.slice(0, 12).map(async ({ poster, ...rest }, index) => {
-            if (index >= DETAILED) return rest;
-            const value = await check(rest.mediaType, rest.id);
-            return value.error ? rest : { ...value, votes: rest.votes };
-          }),
-        );
-        return { page, pages: value?.total_pages ?? 0, total: value?.total_results ?? 0, results: shown };
+        const found = await search(query, type, page, Number(args.year) || undefined);
+        return { page, pages: found.pages, total: found.total, results: await show(found.results.slice(0, 12)) };
       }
       case "details": {
         if (used.details >= limits.details) return { error: "No details left. Submit your answer now." };
@@ -304,7 +326,33 @@ export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenA
     return generate(gemini, { ...whole, contents, generationConfig }, signal);
   }
 
-  // No search before the model's first turn: an AI-generated video or a short drama shouldn't reach TMDB at all.
+  // Prefetch: the searches the model would start with, done before its first turn, each search's results without the
+  // ones an earlier search listed. Without it there is no search before the first turn (an AI-generated video or a
+  // short drama then never reaches TMDB).
+  let prefetched: unknown[] | undefined;
+  if (prefetch) {
+    const planned = plannedSearches(source).slice(0, limits.searches);
+    used.searches += planned.length;
+    for (const query of new Set(planned.map((entry) => entry.query))) progress({ step: "search", query });
+    const found = await Promise.all(planned.map(({ query, type }) => search(query, type)));
+    const listed = new Set<string>();
+    const lists = found.map(({ results }) => {
+      const above = results.filter((item) => listed.has(key(item.mediaType, item.id))).length;
+      const fresh = results.filter((item) => !listed.has(key(item.mediaType, item.id))).slice(0, PREFETCHED);
+      for (const item of fresh) listed.add(key(item.mediaType, item.id));
+      return { fresh, above };
+    });
+    prefetched = await Promise.all(
+      planned.map(async ({ query, type }, index) => {
+        const { fresh, above } = lists[index];
+        const total = found[index].total;
+        return { query, type, total, ...(above > 0 ? { alsoAbove: above } : {}), results: found[index].results.length === 0 ? "No results." : await show(fresh) };
+      }),
+    );
+  }
+  const message = firstMessage(source, prefetched);
+  const openai = model.provider === "openai" ? new OpenAISession(model, PROMPT, declarations, message, signal) : undefined;
+  const gemini = model.provider === "openai" ? undefined : model;
   contents.push({ role: "user", parts: [{ text: message }] });
 
   for (let turn = 0; turn < limits.turns; turn++) {
