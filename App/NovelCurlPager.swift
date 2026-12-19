@@ -39,8 +39,9 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
-        // Double-sided, UIKit wants the front and the back of the current page together.
-        controller.setViewControllers([context.coordinator.host(place), context.coordinator.back(place)],
+        // The spine is at the edge (.min), so UIKit takes the front alone; the back is the next side
+        // in the data source's sequence. Handing it both raises NSInvalidArgumentException.
+        controller.setViewControllers([context.coordinator.host(place)],
                                       direction: .forward, animated: false)
         return controller
     }
@@ -53,7 +54,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.
             coordinator.key = key
-            controller.setViewControllers([coordinator.host(place), coordinator.back(place)],
+            controller.setViewControllers([coordinator.host(place)],
                                           direction: .forward, animated: false)
         } else {
             // The page on screen keeps up with the reader (its controls hide the running head and the page count),
@@ -67,9 +68,9 @@ struct NovelCurlPager: UIViewControllerRepresentable {
             coordinator.handled = request.id
             guard let target = step(place, request.forward) else { return }
             coordinator.animating = true
-            // The page turned to, with the back of the leaf being turned: this page's going on, the target's coming back.
-            let leaf = [coordinator.host(target), coordinator.back(request.forward ? place : target)]
-            controller.setViewControllers(leaf, direction: request.forward ? .forward : .reverse, animated: true) { [weak coordinator] _ in
+            // The page turned to alone; the back of the leaf being turned is the data source's
+            // next side after that leaf's front, in either direction.
+            controller.setViewControllers([coordinator.host(target)], direction: request.forward ? .forward : .reverse, animated: true) { [weak coordinator] _ in
                 coordinator?.animating = false
                 coordinator?.parent?.moved(target)
             }
