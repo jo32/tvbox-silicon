@@ -125,6 +125,8 @@ struct NovelPageKey: Equatable {
     @ObservationIgnored private var displayTitles: (script: NovelScript, titles: [String])?
     private(set) var failure: String?
     private(set) var nextFailure: String?
+    /// Bumped by every `open`: a slow chapter asked for first must not land over the one picked after it.
+    @ObservationIgnored private var openGeneration = 0
     /// A neighbouring chapter being fetched for a page turn.
     private(set) var fetching: Int?
     /// Why a chapter the reader stands on couldn't be fetched again.
@@ -271,8 +273,11 @@ struct NovelPageKey: Equatable {
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
         failure = nil; nextFailure = nil
+        openGeneration += 1
+        let generation = openGeneration
         do {
             let content = try await load(index, refresh: refresh)
+            guard generation == openGeneration else { return }
             guard !refresh || currentChapter == index else { return }
             let length = NovelTypeStyle.length(content)
             let location = min(length, exact ?? (position > 0 ? Int(Double(length) * min(1, position)) : 0))
@@ -292,10 +297,14 @@ struct NovelPageKey: Equatable {
             fetchNeighbours(of: index)
         } catch is CancellationError {
         } catch {
+            guard generation == openGeneration else { return }
             guard !refresh || currentChapter == index else { return }
             failure = error.novelMessage
         }
     }
+
+    /// The reader taps away a failed jump's message; the chapter on screen stays.
+    func dismissFailure() { failure = nil }
 
     private func fetchNeighbours(of index: Int) {
         for neighbour in [next(index), previous(index)].compactMap({ $0 }) where contents[neighbour] == nil {
@@ -806,6 +815,18 @@ struct NovelReaderView: View {
                 ProgressView().appControlSize(.large)
             }
             if chrome { controls.transition(.opacity) }
+            // A jump to a chapter that would not load, while one is already on screen: say so over it, instead of
+            // leaving the reader on the old chapter with no sign the tap did anything.
+            if let failure = model.failure, model.place != nil || !model.lines.isEmpty {
+                VStack {
+                    Spacer()
+                    Text(failure).font(.footnote).multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .glassSurface(.regular, in: Capsule())
+                        .padding(.horizontal, 16).padding(.bottom, chrome ? 120 : 24)
+                        .onTapGesture { model.dismissFailure() }
+                }
+            }
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
