@@ -3286,7 +3286,7 @@ private struct DesktopPlaybackView: View {
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 if showsNetworkSpeed && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
-                        .padding(.trailing, 16).padding(.top, showsChrome ? 60 : 16)
+                        .padding(.trailing, 16).padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
