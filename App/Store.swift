@@ -49,8 +49,10 @@ import TVCore
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
     var subscription: Subscription? {
-        didSet { refreshMusicSpiders() }
+        didSet { subscriptionRevision &+= 1; refreshMusicSpiders() }
     }
+    /// Bumps whenever `subscription` changes, so lists worked out from its sources can be kept until then.
+    private(set) var subscriptionRevision = 0
     /// Bumps when a source is marked music or video (`SourceMediaKinds`), for menus and the Sources page.
     private(set) var sourceKindsRevision = 0
     /// The address being typed in to add a subscription.
@@ -303,6 +305,19 @@ import TVCore
     /// them many times while drawing one frame. The stamp is the inputs, so a later frame reuses the row.
     /// Not observed: views fill these while drawing, and a write would draw every reader again.
     @ObservationIgnored private var siteListStamp = ""
+    /// `visibleHistory` and `visibleFavorites` as the last read left them, with what they were worked out from: the pages
+    /// read them many times while drawing one frame, and each read walked every history entry against every source.
+    /// Not observed, like the rows above: a write here would draw every reader again.
+    @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
+    /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
+    /// favorites that name a source are looked up in it, instead of walking every source for each of them.
+    @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>)?
+    /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
+    /// to either's inputs rebuilds both: cheap next to what they cost to work out.
+    private struct VisibleStamp: Equatable {
+        let history: Int, favorites: Int, hidden: Int, subscription: Int
+    }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
     @ObservationIgnored private var alistServersObserver: NSObjectProtocol?
@@ -320,14 +335,28 @@ import TVCore
     var allLiveSources: [LiveSource] { subscription?.lives ?? livePluginPlatforms.map(\.source) }
     /// Live TV's sources: the ones the viewer hasn't hidden.
     var liveSources: [LiveSource] { allLiveSources.filter { !hiddenLiveSources.contains($0) } }
+    /// The merged subscription's sources as `origin|sourceKey`, for the history entries and favorites that name one;
+    /// empty without a subscription.
+    private var presentSourceKeys: Set<String> {
+        if let cached = presentSources, cached.revision == subscriptionRevision { return cached.keys }
+        guard let config = subscription else { return [] }
+        let keys = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
+        presentSources = (subscriptionRevision, keys)
+        return keys
+    }
     /// Playback history whose source is not hidden.
     var visibleHistory: [PlaybackHistoryEntry] {
-        playbackHistory.visibleEntries(hiding: hiddenSources) { [subscription] context in
+        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                 hidden: hiddenSources.revision, subscription: subscriptionRevision)
+        if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
+        let present = presentSourceKeys
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources) { context in
             // A title shows under the address this device's subscription has, when it is watched under two (#2064).
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
-            guard let config = subscription else { return false }
-            return config.sites.contains { $0.sourceKey == context.sourceKey && $0.origin(or: config.origin) == context.origin }
+            return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
         }
+        visibleHistoryCache = (stamp, entries)
+        return entries
     }
     /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
     var continueWatching: [PlaybackHistoryEntry] { visibleHistory.filter { !$0.isWatched } }
@@ -336,17 +365,21 @@ import TVCore
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
+        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                 hidden: hiddenSources.revision, subscription: subscriptionRevision)
+        if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
-        guard let config = subscription else { return favorites.items }
-        // One lookup set per call, not a CatalogClient per favorite: the pages read this several times per update.
-        let present = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
-        return favorites.items.filter { item in
+        guard subscription != nil else { return favorites.items }
+        let present = presentSourceKeys
+        let items = favorites.items.filter { item in
             switch item {
             case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
             case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
             default: true
             }
         }
+        visibleFavoritesCache = (stamp, items)
+        return items
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
@@ -604,6 +637,8 @@ import TVCore
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
         rememberSiteLists("")
+        // The same goes for the history and favorites lists, worked out from these instances.
+        visibleHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
         loadSubscriptions(resetting: true)
         launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
         section = openingSection

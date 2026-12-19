@@ -247,7 +247,9 @@ extension PlaybackHistoryEntry {
 @MainActor @Observable public final class PlaybackHistory {
     public static let shared = PlaybackHistory()
     public nonisolated static let limit = 200
-    public private(set) var entries: [PlaybackHistoryEntry] = []
+    public private(set) var entries: [PlaybackHistoryEntry] = [] { didSet { revision &+= 1 } }
+    /// Bumps whenever `entries` changes, so a list worked out from them can be kept until then (`Store.visibleHistory`).
+    public private(set) var revision = 0
     public private(set) var persistenceError: String?
     private let file: URL
     @ObservationIgnored private let persistence: PlaybackHistoryPersistence
