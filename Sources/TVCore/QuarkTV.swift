@@ -75,9 +75,10 @@ public actor QuarkTV {
     /// Saves a sign-in (nil: signs out) in place of the one whose refresh token is given; nil replaces any.
     private let store: @Sendable (_ replacing: String?, _ account: QuarkTVAccount?) -> Void
     private let now: @Sendable () -> Date
-    /// The refresh under way, which every request that finds the token stale waits for: the partner rotates the refresh
-    /// token, so a second refresh with the old one would sign the device out.
-    private var refreshing: Task<QuarkTVAccount, Error>?
+    /// The refresh under way and the refresh token it spends, which every request that finds that token stale waits
+    /// for: the partner rotates the refresh token, so a second refresh with the old one would sign the device out.
+    /// A request holding another account's token (signed in again while this refresh ran) must not take its result.
+    private var refreshing: (refreshToken: String, task: Task<QuarkTVAccount, Error>)?
 
     init(_ service: Service, session: URLSession? = nil, load: (@Sendable () -> QuarkTVAccount?)? = nil,
          store: (@Sendable (_ replacing: String?, _ account: QuarkTVAccount?) -> Void)? = nil,
@@ -329,8 +330,13 @@ public actor QuarkTV {
     /// Fresh tokens for `account`, once however many requests ask at the same time. A refresh token the partner turns
     /// down ends the sign-in: it is removed, and the viewer is asked to sign in again.
     private func refreshed(_ account: QuarkTVAccount) async throws -> QuarkTVAccount {
-        if let refreshing {
-            do { return try await refreshing.value } catch is QuarkTVRefusal { throw CloudFilesError.signInRequired(name) }
+        while let inFlight = refreshing {
+            if inFlight.refreshToken == account.refreshToken {
+                do { return try await inFlight.task.value } catch is QuarkTVRefusal { throw CloudFilesError.signInRequired(name) }
+            }
+            // Another account's refresh (the viewer signed in again while it ran): its tokens are not this
+            // request's to use, and its refusal is not this sign-in's end. Wait it out, then look again.
+            _ = try? await inFlight.task.value
         }
         // Another request refreshed since this one read the sign-in: its tokens are the ones to use, and the refresh
         // token this one holds is spent.
@@ -338,8 +344,8 @@ public actor QuarkTV {
            current.refreshToken != account.refreshToken || current.accessToken != account.accessToken { return current }
         let task = Task { try await self.exchange(grant: ("refresh_token", account.refreshToken), deviceID: account.deviceID,
                                                   keeping: account.refreshToken) }
-        refreshing = task
-        defer { refreshing = nil }
+        refreshing = (account.refreshToken, task)
+        defer { if refreshing?.refreshToken == account.refreshToken { refreshing = nil } }
         do {
             let fresh = try await task.value
             store(account.refreshToken, fresh)
