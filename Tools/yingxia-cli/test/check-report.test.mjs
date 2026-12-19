@@ -103,3 +103,19 @@ test('check --output results.json matches --json rows', async t => {
     const saved = JSON.parse(fs.readFileSync(path.join(output, 'results.json'), 'utf8'));
     assert.deepEqual(saved, rows, 'the saved report carries the same verdict/stage fields');
 });
+
+test('check --output refuses to replace a different subscription.json', async t => {
+    const sub = await fixture(t);
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-check-report-'));
+    t.after(() => fs.rmSync(output, { recursive: true, force: true }));
+    const precious = '{"sites":[],"note":"precious original"}';
+    fs.writeFileSync(path.join(output, 'subscription.json'), precious);
+    const refused = await check(sub, '--output', output);
+    assert.notEqual(refused.code, 0);
+    assert.match(refused.stderr + refused.stdout, /already exists and is not this subscription/);
+    assert.equal(fs.readFileSync(path.join(output, 'subscription.json'), 'utf8'), precious, 'the original file is untouched');
+    // An earlier evidence folder (results.json present) can be rerun into.
+    fs.writeFileSync(path.join(output, 'results.json'), '[]');
+    const rerun = await check(sub, '--json', '--output', output);
+    assert.equal(JSON.parse(rerun.stdout).length, 2);
+});
