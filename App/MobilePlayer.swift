@@ -3627,7 +3627,7 @@ private struct BufferedTrack: Shape {
 
     /// Keep the starts as well as the ends: a seek must not turn an unloaded gap into a cached prefix.
     private func measureLoaded() {
-        let ranges = player?.currentItem?.loadedTimeRanges.map { value in
+        let ranges: [(start: Double, end: Double)] = player?.currentItem?.loadedTimeRanges.map { value in
             let range = value.timeRangeValue
             return (start: range.start.seconds, end: CMTimeRangeGetEnd(range).seconds)
         } ?? []
