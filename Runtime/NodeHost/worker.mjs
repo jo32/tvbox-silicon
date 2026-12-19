@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
+import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { setProxy } from './agents.mjs';
 
@@ -33,6 +34,16 @@ process.on('uncaughtException', error => log('CATPAW_UNCAUGHT', thrownText(error
 process.on('unhandledRejection', error => log('CATPAW_UNHANDLED', thrownText(error)));
 // Where bundles send their messages to the app: the host's `messages` server.
 globalThis.catDartServerPort = () => messagesPort;
+// Readable.from() defaults to objectMode: true, so bundles that pass a byte-sized highWaterMark
+// (e.g. 64 * 1024 for a 64 KB media stream) inadvertently buffer tens of thousands of chunks
+// (gigabytes of off-heap ArrayBuffers) whenever the player reads slower than upstream.
+const originalReadableFrom = Readable.from;
+Readable.from = function (iterable, options) {
+    if (options && options.objectMode !== false && typeof options.highWaterMark === 'number' && options.highWaterMark >= 1024) {
+        options = { ...options, highWaterMark: 16 };
+    }
+    return originalReadableFrom.call(this, iterable, options);
+};
 
 // drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
 // those the source's subscription may read, which each call brings in its `x-yingxia-drives` header. A key read without
