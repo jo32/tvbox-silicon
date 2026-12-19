@@ -68,6 +68,8 @@ import TVCore
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
+    /// Music › Podcasts (#7406): the shows subscribed to and where listening is in each episode. The app's, not a profile's.
+    let podcasts: PodcastLibrary
     /// A playlist's name being asked for, at the root of the window (`musicPlaylistPrompts`, #3551).
     var playlistPrompt: MusicPlaylistPrompt?
     /// The series followed from Discover (追剧, #1186).
@@ -484,6 +486,7 @@ import TVCore
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
+        podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
         let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         favorites = profileFavorites
         MusicOwnModel.install(profileFavorites)
@@ -767,6 +770,11 @@ import TVCore
             return try await self.resolveListening(source)
         }
         music.recordSource = { [weak self] source, position, duration in
+            // A podcast episode's place stays with Podcasts, out of Continue Watching (#7406).
+            if let key = source.podcastKey {
+                self?.podcasts.record(key, position: position, duration: duration)
+                return
+            }
             // An audiobook's place goes to the Novels shelf (#1130).
             if let item = NovelListening.item(source) {
                 NovelStore.shared.record(item.book, chapter: item.chapter, count: item.count,
@@ -837,6 +845,12 @@ import TVCore
     private func resolveListening(_ source: MusicSourceEpisode) async throws -> Channel {
         if let item = NovelListening.item(source) { return try await NovelListening.channel(for: item) }
         let context = source.context
+        // A podcast episode plays its file, from where listening stopped (#7406).
+        if let key = source.podcastKey {
+            guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
+            return Channel(name: context.displayName, group: context.videoName, url: url, skipScope: context.id, historyContext: context,
+                           resumePosition: podcasts.progress[key]?.resumePosition)
+        }
         // An episode saved in Offline Cache plays from its file, offline too (#6585).
         if let saved = savedDownload(for: context) {
             let address = try await DownloadLibrary.shared.playbackAddress(for: DownloadLibrary.shared.channel(for: saved).url)
@@ -990,6 +1004,15 @@ import TVCore
                 let saved = try AListServers.add(servers)
                 notice = saved.count == 1 ? L10n.text("Added the AList server %@. Browse it in Cloud Files.", saved[0].name)
                     : L10n.text("Added %lld AList servers. Browse them in Cloud Files.", saved.count)
+            case .feed(let address, let document) where PodcastFeed.isPodcast(document):
+                // A feed of sound files is a podcast: it goes to Music › Podcasts, not RSS (#7406).
+                let episodes = PodcastFeed.episodes(document, feed: address)
+                let show = PodcastFeed.show(document, feed: address, episodes: episodes)
+                let known = podcasts.isSubscribed(address)
+                podcasts.subscribe(show, episodes: episodes)
+                if known { Task { try? await podcasts.refresh(address) } }
+                notice = known ? L10n.text("You already subscribe to the podcast “%@”.", show.title)
+                    : L10n.text("Subscribed to the podcast “%@”. Listen in Music › Podcasts.", show.title)
             case .feed(let address, let document):
                 // An RSS/Atom feed feeds the RSS section (#6035); adding it again refreshes it.
                 let known = FeedLibrary.shared.subscription(address) != nil
@@ -1371,6 +1394,14 @@ import TVCore
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
     }
+    /// The podcasts' file, or nil (memory only, logged) when it can't be opened.
+    private static func openPodcastStore() -> PodcastStore? {
+        do { return try PodcastStore() } catch {
+            Diagnostics.shared.record(.error, "podcasts", "open failed: \(error)")
+            return nil
+        }
+    }
+
     /// Favorites, Continue Watching, subscriptions and the viewer's pins, hides and order follow them to their other
     /// devices. Continue Watching changes every few seconds while a video plays, so it waits longer between writes.
     private func setUpCloudSync() {
@@ -1427,6 +1458,13 @@ import TVCore
         // The Favorites page's pins and folders (#7190, #1540), apart from "favorites" for the same reason.
         sync.register("favoritePins", current: { favorites.pinSyncValues }, apply: { favorites.adoptPins(CloudSync.ordered($0)) })
         sync.register("favoriteFolders", current: { favorites.folderSyncValues }, apply: { favorites.adoptFolders($0.map(\.value)) })
+        // Podcast subscriptions, and the newest listening places (#7406), as Continue Watching's are: newest change wins.
+        let podcasts = podcasts
+        sync.register("podcasts", current: { podcasts.syncValues }, apply: { podcasts.adopt($0) })
+        sync.register("podcastProgress", delay: .seconds(30), modifiedAt: { $0.updated },
+                      current: { podcasts.progressSyncValues() }, apply: { podcasts.adoptProgress($0) })
+        podcasts.onShowsChange = { sync.changed("podcasts") }
+        podcasts.onProgressChange = { sync.changed("podcastProgress") }
         favorites.onPinsChange = { sync.changed("favoritePins") }
         favorites.onFoldersChange = { sync.changed("favoriteFolders") }
         playlists.onChange = { sync.changed("musicPlaylists") }

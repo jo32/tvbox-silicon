@@ -224,6 +224,9 @@ extension Store {
         commands.likeCommand.isEnabled = true
         commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
+        // A podcast's Lock Screen skips back 15 and ahead 30 seconds, as Podcasts' does (#7406); songs keep Previous and Next.
+        commands.skipBackwardCommand.isEnabled = music.isPodcast
+        commands.skipForwardCommand.isEnabled = music.isPodcast
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
         // place there and on the Lock Screen, with the song and artist under it (#5249).
@@ -348,6 +351,17 @@ extension Store {
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success
         }
+        commands.skipBackwardCommand.preferredIntervals = [15]
+        commands.skipForwardCommand.preferredIntervals = [30]
+        on(commands.skipBackwardCommand) { music, event in
+            music.skip(by: -((event as? MPSkipIntervalCommandEvent)?.interval ?? 15)); return .success
+        }
+        on(commands.skipForwardCommand) { music, event in
+            music.skip(by: (event as? MPSkipIntervalCommandEvent)?.interval ?? 30); return .success
+        }
+        // Only while a podcast plays (`update`).
+        commands.skipBackwardCommand.isEnabled = false
+        commands.skipForwardCommand.isEnabled = false
     }
 }
 #endif

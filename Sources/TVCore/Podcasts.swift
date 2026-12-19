@@ -1,0 +1,627 @@
+import Foundation
+import Observation
+
+/// A podcast the listener subscribed to (#7406): its RSS feed and what the feed calls itself. The feed address is its
+/// identity, here and in iCloud sync.
+public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
+    public var feed: URL
+    public var title: String
+    public var author: String?
+    /// The feed's own description, as plain text.
+    public var summary: String?
+    public var image: URL?
+    /// The show's website (the channel link).
+    public var link: URL?
+    public var added: Date
+    /// When its episodes were last fetched on this device; nil for a show subscribed on another device and not fetched here.
+    public var fetched: Date?
+    /// Its newest episode's date, which orders the subscriptions.
+    public var latest: Date?
+    public var id: String { feed.absoluteString }
+
+    public init(feed: URL, title: String, author: String? = nil, summary: String? = nil, image: URL? = nil, link: URL? = nil,
+                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil) {
+        self.feed = feed; self.title = title; self.author = author; self.summary = summary; self.image = image; self.link = link
+        self.added = added; self.fetched = fetched; self.latest = latest
+    }
+
+    /// What iCloud carries: no description and no fetch times, so a refresh is never a change to send.
+    public var syncCopy: PodcastShow {
+        var copy = self
+        copy.summary = nil; copy.fetched = nil; copy.latest = nil
+        return copy
+    }
+}
+
+/// One episode of a podcast: an RSS item with a sound (or video) file attached.
+public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
+    public var feed: URL
+    /// The item's own key (`<guid>`), else its link or file.
+    public var guid: String
+    public var title: String
+    public var published: Date?
+    /// Seconds, when the feed says (`<itunes:duration>`).
+    public var duration: Double?
+    /// The show notes, as plain text, cut to a length lists can hold.
+    public var summary: String?
+    /// The file to play (the enclosure).
+    public var audio: URL
+    /// The MIME type the feed claims for it, empty when it claims none.
+    public var type: String
+    /// The episode's own picture, when it has one; the show's cover otherwise.
+    public var image: URL?
+    public var link: URL?
+    public var id: String { Self.key(feed: feed, guid: guid) }
+
+    public init(feed: URL, guid: String, title: String, published: Date? = nil, duration: Double? = nil, summary: String? = nil,
+                audio: URL, type: String = "", image: URL? = nil, link: URL? = nil) {
+        self.feed = feed; self.guid = guid; self.title = title; self.published = published; self.duration = duration
+        self.summary = summary; self.audio = audio; self.type = type; self.image = image; self.link = link
+    }
+
+    /// An episode's key in the progress table and iCloud: the feed and the item's key, so the same item in two feeds
+    /// keeps two places.
+    public static func key(feed: URL, guid: String) -> String { feed.absoluteString + "\n" + guid }
+}
+
+/// Turns a parsed feed (`FeedParser`) into a show and its episodes.
+public enum PodcastFeed {
+    /// The most episodes kept of one show: long-running shows list a thousand and more.
+    public static let episodeLimit = 500
+    /// The largest feed fetched: a show running for years lists every episode with its notes, tens of megabytes.
+    public static let fetchLimit = 30_000_000
+    static let summaryLimit = 1_500
+    static let audioExtensions: Set<String> = ["mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "mpga"]
+    static let videoExtensions: Set<String> = ["mp4", "m4v", "mov"]
+
+    /// Whether an item's attachment is something to listen to (or watch): an audio or video type, or no type and a
+    /// sound file's extension. Pictures and documents attached to an item are not episodes.
+    public static func isEpisode(_ enclosure: FeedDocument.Enclosure) -> Bool {
+        let type = enclosure.type.lowercased()
+        if type.hasPrefix("audio/") || type.hasPrefix("video/") { return true }
+        guard type.isEmpty || type == "application/octet-stream" || type == "binary/octet-stream" else { return false }
+        let ext = enclosure.url.pathExtension.lowercased()
+        return audioExtensions.contains(ext) || videoExtensions.contains(ext)
+    }
+
+    static func isAudio(_ enclosure: FeedDocument.Enclosure) -> Bool {
+        let type = enclosure.type.lowercased()
+        if type.hasPrefix("audio/") { return true }
+        return isEpisode(enclosure) && !type.hasPrefix("video/") && audioExtensions.contains(enclosure.url.pathExtension.lowercased())
+    }
+
+    /// Whether a feed is a podcast rather than articles: at least half its items carry a sound file. Add Subscription
+    /// sends such a feed to Music › Podcasts instead of RSS.
+    public static func isPodcast(_ document: FeedDocument) -> Bool {
+        let audio = document.items.filter { $0.enclosure.map(isAudio) == true }.count
+        return audio > 0 && audio * 2 >= document.items.count
+    }
+
+    /// The feed's episodes, newest first (undated ones after, in the feed's order), each once, at most `episodeLimit`.
+    public static func episodes(_ document: FeedDocument, feed: URL) -> [PodcastEpisode] {
+        var seen = Set<String>()
+        let episodes = document.items.enumerated().compactMap { offset, item -> (Int, PodcastEpisode)? in
+            guard let enclosure = item.enclosure, isEpisode(enclosure) else { return nil }
+            let guid = item.id.isEmpty ? enclosure.url.absoluteString : item.id
+            guard seen.insert(guid).inserted else { return nil }
+            let title = item.title.isEmpty ? enclosure.url.deletingPathExtension().lastPathComponent : item.title
+            let summary = (item.summary ?? item.content.map(HTMLText.plain)).map { String($0.prefix(summaryLimit)) }
+            return (offset, PodcastEpisode(feed: feed, guid: guid, title: title, published: item.published ?? item.updated,
+                                           duration: item.duration, summary: summary?.isEmpty == true ? nil : summary,
+                                           audio: enclosure.url, type: enclosure.type,
+                                           image: item.image, link: item.link))
+        }
+        return episodes.sorted { lhs, rhs in
+            switch (lhs.1.published, rhs.1.published) {
+            case let (l?, r?) where l != r: return l > r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return lhs.0 < rhs.0
+            }
+        }.prefix(episodeLimit).map(\.1)
+    }
+
+    /// The show the feed describes, its newest episode's date as `latest`.
+    public static func show(_ document: FeedDocument, feed: URL, episodes: [PodcastEpisode], added: Date = Date()) -> PodcastShow {
+        let title = document.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return PodcastShow(feed: feed, title: title.isEmpty ? (feed.host() ?? feed.absoluteString) : title, author: document.author,
+                           summary: document.summary.map { String($0.prefix(summaryLimit * 2)) }, image: document.image,
+                           link: document.link, added: added, fetched: Date(), latest: episodes.compactMap(\.published).max())
+    }
+}
+
+/// Where listening to one episode is: the second reached, its length, and whether it was heard to the end (or marked so).
+public struct PodcastProgress: Codable, Equatable, Sendable {
+    public var position: Double
+    public var duration: Double
+    public var played: Bool
+    public var updated: Date
+
+    /// Places before this second aren't kept to resume from: the episode starts over.
+    public static let resumeFloor: Double = 10
+
+    public init(position: Double, duration: Double, played: Bool, updated: Date = Date()) {
+        self.position = position; self.duration = duration; self.played = played; self.updated = updated
+    }
+
+    /// Listening reached `position` of `duration` seconds. Within the last 30 seconds (or the last 5% of a short
+    /// episode), where the outro and the ads are, it counts as played, and starts over next time.
+    public static func listened(position: Double, duration: Double, at date: Date = Date()) -> PodcastProgress {
+        let position = position.isFinite ? max(0, position) : 0
+        let duration = duration.isFinite ? max(0, duration) : 0
+        let played = duration > 0 && position >= duration - min(30, duration * 0.05)
+        return PodcastProgress(position: played ? 0 : position, duration: duration, played: played, updated: date)
+    }
+
+    /// Marked played or unplayed by hand: the place is forgotten either way.
+    public static func marked(played: Bool, duration: Double = 0, at date: Date = Date()) -> PodcastProgress {
+        PodcastProgress(position: 0, duration: duration, played: played, updated: date)
+    }
+
+    /// The second to continue from, or nil to start at the beginning (played, or barely started).
+    public var resumePosition: Double? { played || position < Self.resumeFloor ? nil : position }
+}
+
+/// How an episode shows in lists.
+public enum PodcastEpisodeState: Equatable, Sendable {
+    case unplayed
+    /// Started: the seconds left (when the length is known) and the share heard.
+    case inProgress(remaining: Double?, fraction: Double)
+    case played
+
+    public init(_ progress: PodcastProgress?, duration: Double? = nil) {
+        guard let progress else { self = .unplayed; return }
+        if progress.played { self = .played; return }
+        guard progress.resumePosition != nil else { self = .unplayed; return }
+        let length = progress.duration > 0 ? progress.duration : (duration ?? 0)
+        self = length > 0
+            ? .inProgress(remaining: max(0, length - progress.position), fraction: min(1, progress.position / length))
+            : .inProgress(remaining: nil, fraction: 0)
+    }
+}
+
+extension PodcastEpisode {
+    /// The episode as the music player plays it: the episode's title, the show as its artist, the episode's picture or
+    /// the show's cover. It plays as a source's episode does (`MusicSourceEpisode`): straight from its file, at the
+    /// listening speed, its place saved through `PodcastLibrary.record`.
+    public func track(show: String, cover: URL?) -> MusicTrack {
+        let context = PlaybackHistoryContext(origin: feed, sourceKey: PodcastLibrary.sourceKey, sourceName: PodcastLibrary.sourceName,
+                                             videoID: feed.absoluteString, videoName: show, poster: image ?? cover,
+                                             episodeID: guid, episodeName: title, episodeFlag: "")
+        var track = MusicTrack(source: context, address: audio.absoluteString)
+        track.duration = duration
+        return track
+    }
+}
+
+extension MusicSourceEpisode {
+    /// The podcast episode this is (`PodcastEpisode.key`), or nil for a TVBox source's episode.
+    public var podcastKey: String? {
+        context.sourceKey == PodcastLibrary.sourceKey ? PodcastEpisode.key(feed: context.origin, guid: context.episodeID) : nil
+    }
+}
+
+/// The podcasts, episodes and listening places, in their own SQLite file (`Database`): subscriptions and places are the
+/// listener's (Application Support; Caches on Apple TV, where iCloud brings them back), episodes a copy of the feeds.
+public final class PodcastStore: @unchecked Sendable {
+    let database: Database
+
+    public static var defaultURL: URL {
+        #if os(tvOS)
+        Database.url(name: "Podcasts", location: .caches)
+        #else
+        Database.url(name: "Podcasts", location: .support)
+        #endif
+    }
+
+    static let migrations = [Database.Migration(1, sql: """
+        CREATE TABLE shows(feed TEXT PRIMARY KEY, ord INTEGER NOT NULL, show BLOB NOT NULL);
+        CREATE TABLE episodes(feed TEXT NOT NULL, guid TEXT NOT NULL, published REAL, episode BLOB NOT NULL, PRIMARY KEY(feed, guid));
+        CREATE INDEX episodes_published ON episodes(published);
+        CREATE TABLE progress(key TEXT PRIMARY KEY, position REAL NOT NULL, duration REAL NOT NULL, played INTEGER NOT NULL,
+                              updated REAL NOT NULL) WITHOUT ROWID;
+        """)]
+
+    public init(url: URL = PodcastStore.defaultURL) throws {
+        #if os(tvOS)
+        database = try Database(url: url, disposable: true, migrations: Self.migrations)
+        #else
+        database = try Database(url: url, disposable: false, migrations: Self.migrations)
+        #endif
+    }
+
+    public func loadShows() throws -> [PodcastShow] {
+        try database.read { db in
+            try db.query("SELECT show FROM shows ORDER BY ord") { row in row.data(0).flatMap { try? JSONDecoder().decode(PodcastShow.self, from: $0) } }
+        }.compactMap { $0 }
+    }
+
+    public func loadProgress() throws -> [String: PodcastProgress] {
+        let rows = try database.read { db in
+            try db.query("SELECT key, position, duration, played, updated FROM progress") { row in
+                (row.string(0) ?? "", PodcastProgress(position: row.double(1), duration: row.double(2), played: row.int(3) != 0,
+                                                      updated: Date(timeIntervalSince1970: row.double(4))))
+            }
+        }
+        return Dictionary(rows, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The whole list, in its order: a few dozen rows at most.
+    public func save(shows: [PodcastShow]) {
+        let rows = shows.enumerated().compactMap { index, show in (try? JSONEncoder().encode(show)).map { (show.id, index, $0) } }
+        database.writeLater { db in
+            try db.execute("DELETE FROM shows")
+            for (feed, ord, data) in rows {
+                try db.execute("INSERT INTO shows(feed, ord, show) VALUES (?, ?, ?)", [.text(feed), .init(ord), .init(data)])
+            }
+        }
+    }
+
+    public func save(episodes: [PodcastEpisode], feed: URL) {
+        let rows = episodes.compactMap { episode in (try? JSONEncoder().encode(episode)).map { (episode, $0) } }
+        let key = feed.absoluteString
+        database.writeLater { db in
+            try db.execute("DELETE FROM episodes WHERE feed = ?", [.text(key)])
+            for (episode, data) in rows {
+                try db.execute("INSERT OR REPLACE INTO episodes(feed, guid, published, episode) VALUES (?, ?, ?, ?)",
+                               [.text(key), .text(episode.guid), episode.published.map { .real($0.timeIntervalSince1970) } ?? .null, .init(data)])
+            }
+        }
+    }
+
+    public func removeEpisodes(feed: URL) {
+        let key = feed.absoluteString
+        database.writeLater { db in try db.execute("DELETE FROM episodes WHERE feed = ?", [.text(key)]) }
+    }
+
+    public func save(progress: [String: PodcastProgress]) {
+        guard !progress.isEmpty else { return }
+        database.writeLater { db in
+            for (key, value) in progress {
+                try db.execute("INSERT OR REPLACE INTO progress(key, position, duration, played, updated) VALUES (?, ?, ?, ?, ?)",
+                               [.text(key), .real(value.position), .real(value.duration), .init(value.played),
+                                .real(value.updated.timeIntervalSince1970)])
+            }
+        }
+    }
+
+    /// One show's saved episodes, newest first. Off the main thread.
+    public func episodes(feed: URL) throws -> [PodcastEpisode] {
+        try database.read { db in
+            try db.query("SELECT episode FROM episodes WHERE feed = ?", [.text(feed.absoluteString)]) { row in
+                row.data(0).flatMap { try? JSONDecoder().decode(PodcastEpisode.self, from: $0) }
+            }
+        }.compactMap { $0 }.sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+    }
+
+    /// The newest episodes of every saved show, newest first. Off the main thread.
+    public func recentEpisodes(limit: Int) throws -> [PodcastEpisode] {
+        try database.read { db in
+            try db.query("SELECT episode FROM episodes WHERE published IS NOT NULL ORDER BY published DESC LIMIT ?", [.init(limit)]) { row in
+                row.data(0).flatMap { try? JSONDecoder().decode(PodcastEpisode.self, from: $0) }
+            }
+        }.compactMap { $0 }
+    }
+
+    /// Waits for the queued writes (tests).
+    public func flush() { _ = try? database.read { _ in } }
+}
+
+/// The podcasts the listener subscribed to, their episodes and where listening is in each (#7406). Subscriptions and
+/// places stay in memory (a few hundred small rows) and in `PodcastStore`; a show's episodes are read when its page
+/// opens. Both lists sync through iCloud as the music playlists do (`syncValues`, `progressSyncValues`).
+@MainActor @Observable public final class PodcastLibrary {
+    /// The source key of a podcast episode played as a source's episode (`PodcastEpisode.track`).
+    public nonisolated static let sourceKey = "yingxia.podcast"
+    /// Its source name: one of `MusicSourceSong.spokenWords`, so no lyrics are looked up for talk.
+    public nonisolated static let sourceName = "Podcast"
+    /// How many of the newest places iCloud carries: its room is shared by everything the app syncs.
+    public nonisolated static let syncedProgressLimit = 400
+    /// Feeds are fetched again when a page opens at most this often, unless pulled.
+    public static let refreshInterval: TimeInterval = 15 * 60
+
+    /// Newest episode first.
+    public private(set) var shows: [PodcastShow] = []
+    public private(set) var progress: [String: PodcastProgress] = [:]
+    /// The episodes of the shows opened since launch, by feed.
+    public private(set) var episodes: [String: [PodcastEpisode]] = [:]
+    /// The newest episodes across the subscriptions, played ones too, newest first (`reloadRecent`).
+    public private(set) var recent: [PodcastEpisode] = []
+    /// Feeds being fetched now.
+    public private(set) var refreshing: Set<String> = []
+    /// Why each feed's last fetch failed; gone after one that worked.
+    public private(set) var failures: [String: String] = [:]
+    /// The listener subscribed or unsubscribed (not after `adopt`), for iCloud sync.
+    @ObservationIgnored public var onShowsChange: (@MainActor () -> Void)?
+    /// A place was saved or an episode marked (not after `adoptProgress`), for iCloud sync.
+    @ObservationIgnored public var onProgressChange: (@MainActor () -> Void)?
+    @ObservationIgnored private let store: PodcastStore?
+    @ObservationIgnored private var fetchedAt: [String: Date] = [:]
+
+    /// `store`: where to keep it all; nil keeps it in memory only (isolated QA data).
+    public init(store: PodcastStore?) {
+        self.store = store
+        // Read at once: iCloud sync asks for the list at launch, and an empty list then would read as every show removed.
+        do {
+            shows = try store?.loadShows() ?? []
+            progress = try store?.loadProgress() ?? [:]
+        } catch {
+            Diagnostics.shared.record(.error, "podcasts", "read failed: \(error)")
+        }
+    }
+
+    public func show(_ feed: URL) -> PodcastShow? { shows.first { $0.feed == feed } }
+    public func isSubscribed(_ feed: URL) -> Bool { show(feed) != nil }
+
+    // MARK: Subscribing
+
+    public func subscribe(_ show: PodcastShow, episodes: [PodcastEpisode]) {
+        guard !isSubscribed(show.feed) else { return }
+        var show = show
+        show.added = Date()
+        shows.append(show)
+        sortShows()
+        store?.save(shows: shows)
+        if !episodes.isEmpty {
+            self.episodes[show.id] = episodes
+            fetchedAt[show.id] = Date()
+            store?.save(episodes: episodes, feed: show.feed)
+        }
+        mergeRecent(episodes)
+        onShowsChange?()
+    }
+
+    public func unsubscribe(_ feed: URL) {
+        guard isSubscribed(feed) else { return }
+        shows.removeAll { $0.feed == feed }
+        forget(feed)
+        store?.save(shows: shows)
+        onShowsChange?()
+    }
+
+    private func forget(_ feed: URL) {
+        episodes[feed.absoluteString] = nil
+        fetchedAt[feed.absoluteString] = nil
+        failures[feed.absoluteString] = nil
+        recent.removeAll { $0.feed == feed }
+        store?.removeEpisodes(feed: feed)
+    }
+
+    private func sortShows() {
+        shows.sort { ($0.latest ?? $0.added, $0.title) > ($1.latest ?? $1.added, $1.title) }
+    }
+
+    // MARK: Episodes
+
+    /// A subscribed show's saved episodes, read once (off the main thread) when its page first opens.
+    public func loadEpisodes(_ feed: URL) async {
+        guard episodes[feed.absoluteString] == nil, let store else { return }
+        let saved = await Task.detached(priority: .userInitiated) { (try? store.episodes(feed: feed)) ?? [] }.value
+        guard episodes[feed.absoluteString] == nil, isSubscribed(feed) else { return }
+        episodes[feed.absoluteString] = saved
+    }
+
+    /// The newest episodes across the subscriptions, read again from the saved episodes.
+    public func reloadRecent(limit: Int = 100) async {
+        guard let store else { return }
+        let feeds = Set(shows.map(\.id))
+        let saved = await Task.detached(priority: .userInitiated) { (try? store.recentEpisodes(limit: limit)) ?? [] }.value
+        recent = saved.filter { feeds.contains($0.feed.absoluteString) }
+    }
+
+    private func mergeRecent(_ incoming: [PodcastEpisode], limit: Int = 100) {
+        guard !incoming.isEmpty else { return }
+        let feeds = Set(incoming.map(\.feed))
+        recent = Array((recent.filter { !feeds.contains($0.feed) } + incoming.filter { $0.published != nil })
+            .sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }.prefix(limit))
+    }
+
+    /// Fetches a feed: a subscribed show's episodes and names are updated and saved; any other is only returned (a show
+    /// looked at before subscribing). Throws when it can't be fetched or isn't a feed.
+    @discardableResult
+    public func refresh(_ feed: URL, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+        let key = feed.absoluteString
+        refreshing.insert(key)
+        defer { refreshing.remove(key) }
+        do {
+            let (data, finalURL) = try await http.get(feed, fresh: true, limit: PodcastFeed.fetchLimit)
+            let parsed = try await Task.detached(priority: .userInitiated) { () throws -> (PodcastShow, [PodcastEpisode]) in
+                let document = try FeedParser.parse(data, baseURL: finalURL)
+                let episodes = PodcastFeed.episodes(document, feed: feed)
+                return (PodcastFeed.show(document, feed: feed, episodes: episodes), episodes)
+            }.value
+            failures[key] = nil
+            fetchedAt[key] = Date()
+            guard let index = shows.firstIndex(where: { $0.feed == feed }) else { return parsed }
+            var show = parsed.0
+            show.added = shows[index].added
+            shows[index] = show
+            sortShows()
+            episodes[key] = parsed.1
+            store?.save(shows: shows)
+            store?.save(episodes: parsed.1, feed: feed)
+            mergeRecent(parsed.1)
+            return (show, parsed.1)
+        } catch {
+            failures[key] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Diagnostics.shared.record(.info, "podcasts", "refresh failed host=\(feed.host() ?? "-"): \(error)")
+            throw error
+        }
+    }
+
+    /// Fetches the subscriptions not fetched in the last `refreshInterval` (all of them when `force`), four at a time.
+    public func refreshAll(force: Bool = false, http: HTTPClient = HTTPClient()) async {
+        let now = Date()
+        let due = shows.map(\.feed).filter { feed in
+            force || fetchedAt[feed.absoluteString].map { now.timeIntervalSince($0) > Self.refreshInterval } ?? true
+        }
+        guard !due.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            var pending = due[...]
+            for _ in 0..<min(4, pending.count) {
+                let feed = pending.removeFirst()
+                group.addTask { _ = try? await self.refresh(feed, http: http) }
+            }
+            while await group.next() != nil, let feed = pending.popFirst() {
+                group.addTask { _ = try? await self.refresh(feed, http: http) }
+            }
+        }
+    }
+
+    /// Whether a show's page should fetch it on opening: never fetched since launch, or not lately.
+    public func isStale(_ feed: URL) -> Bool {
+        fetchedAt[feed.absoluteString].map { Date().timeIntervalSince($0) > Self.refreshInterval } ?? true
+    }
+
+    // MARK: Listening
+
+    public func state(of episode: PodcastEpisode) -> PodcastEpisodeState {
+        PodcastEpisodeState(progress[episode.id], duration: episode.duration)
+    }
+
+    public func resumePosition(of episode: PodcastEpisode) -> Double? { progress[episode.id]?.resumePosition }
+
+    /// Where listening to an episode is, as the player reports it every few seconds.
+    public func record(_ key: String, position: Double, duration: Double) {
+        let value = PodcastProgress.listened(position: position, duration: duration)
+        if let old = progress[key], old.played == value.played, abs(old.position - value.position) < 1, old.duration == value.duration { return }
+        progress[key] = value
+        store?.save(progress: [key: value])
+        onProgressChange?()
+    }
+
+    public func setPlayed(_ played: Bool, _ episodes: [PodcastEpisode]) {
+        var changed: [String: PodcastProgress] = [:]
+        for episode in episodes where (progress[episode.id]?.played ?? false) != played || progress[episode.id]?.resumePosition != nil {
+            changed[episode.id] = .marked(played: played, duration: progress[episode.id]?.duration ?? episode.duration ?? 0)
+        }
+        guard !changed.isEmpty else { return }
+        progress.merge(changed) { _, new in new }
+        store?.save(progress: changed)
+        onProgressChange?()
+    }
+
+    // MARK: iCloud sync
+
+    /// Every subscription by feed address, without what a fetch changes.
+    public var syncValues: [String: PodcastShow] {
+        Dictionary(shows.map { ($0.id, $0.syncCopy) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The subscriptions merged with other devices': a show subscribed elsewhere arrives (fetched when Podcasts opens),
+    /// one unsubscribed elsewhere leaves with its episodes. What this device fetched of a show it keeps.
+    public func adopt(_ synced: [CloudSyncItem<PodcastShow>]) {
+        let local = Dictionary(shows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        let merged = synced.compactMap { item -> PodcastShow? in
+            guard seen.insert(item.value.id).inserted else { return nil }
+            return local[item.value.id] ?? item.value
+        }
+        for show in shows where !seen.contains(show.id) { forget(show.feed) }
+        guard merged != shows else { return }
+        shows = merged
+        sortShows()
+        store?.save(shows: shows)
+    }
+
+    /// The newest places, `syncedProgressLimit` at most, by episode key.
+    public func progressSyncValues(limit: Int = PodcastLibrary.syncedProgressLimit) -> [String: PodcastProgress] {
+        Dictionary(progress.sorted { ($0.value.updated, $0.key) > ($1.value.updated, $1.key) }.prefix(limit).map { ($0.key, $0.value) },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Places from other devices: each one newer than this device's wins. None is dropped here: iCloud carries only the
+    /// newest, and an older place missing from it is not a removal.
+    public func adoptProgress(_ synced: [CloudSyncItem<PodcastProgress>]) {
+        var changed: [String: PodcastProgress] = [:]
+        for item in synced where (progress[item.id]?.updated ?? .distantPast) < item.value.updated {
+            changed[item.id] = item.value
+        }
+        guard !changed.isEmpty else { return }
+        progress.merge(changed) { _, new in new }
+        store?.save(progress: changed)
+    }
+}
+
+/// Apple's public podcast directory (the iTunes Search API, no key): finding a show by name, and an Apple Podcasts link's
+/// feed. Only the feed address is taken from it; the show itself comes from its feed.
+public enum PodcastDirectory {
+    public struct Result: Hashable, Sendable, Identifiable {
+        public var id: Int
+        public var title: String
+        public var author: String?
+        public var feed: URL
+        public var artwork: URL?
+        public var genre: String?
+        public var episodeCount: Int?
+    }
+
+    private struct Response: Decodable {
+        struct Entry: Decodable {
+            var collectionId: Int?
+            var collectionName: String?
+            var artistName: String?
+            var feedUrl: String?
+            var artworkUrl600: String?
+            var artworkUrl100: String?
+            var primaryGenreName: String?
+            var trackCount: Int?
+        }
+        var results: [Entry]
+    }
+
+    /// The store to search: the device's region, which decides which shows the directory lists.
+    public static var country: String {
+        let region = Locale.current.region?.identifier ?? ""
+        return region.count == 2 ? region.lowercased() : "us"
+    }
+
+    public static func searchURL(_ term: String, country: String = PodcastDirectory.country) -> URL? {
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [.init(name: "media", value: "podcast"), .init(name: "entity", value: "podcast"),
+                                  .init(name: "limit", value: "40"), .init(name: "country", value: country),
+                                  .init(name: "term", value: term)]
+        return components?.url
+    }
+
+    /// The directory's answer as shows, those without a feed address left out (Apple lists some it only streams).
+    public static func results(_ data: Data) throws -> [Result] {
+        var seen = Set<String>()
+        return try JSONDecoder().decode(Response.self, from: data).results.compactMap { entry in
+            guard let id = entry.collectionId, let title = entry.collectionName,
+                  let feed = entry.feedUrl.flatMap({ FeedParser.address($0, base: nil) }),
+                  seen.insert(feed.absoluteString).inserted else { return nil }
+            let artwork = (entry.artworkUrl600 ?? entry.artworkUrl100).flatMap { FeedParser.address($0, base: nil) }
+            return Result(id: id, title: title, author: entry.artistName, feed: feed, artwork: artwork,
+                          genre: entry.primaryGenreName, episodeCount: entry.trackCount)
+        }
+    }
+
+    public static func search(_ term: String, http: HTTPClient = HTTPClient()) async throws -> [Result] {
+        guard let url = searchURL(term) else { return [] }
+        return try results(try await http.get(url, fresh: true).0)
+    }
+
+    /// A web address typed or pasted on its own (one http(s) link, nothing else): a feed or an Apple Podcasts page.
+    public static func link(_ text: String) -> URL? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.contains(where: \.isWhitespace) else { return nil }
+        return FeedParser.address(text, base: nil)
+    }
+
+    /// The show ID in an Apple Podcasts link (`https://podcasts.apple.com/cn/podcast/name/id1234567890`).
+    public static func appleID(in text: String) -> Int? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let host = url.host()?.lowercased(), host == "podcasts.apple.com" || host == "itunes.apple.com" else { return nil }
+        if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value.flatMap(Int.init) {
+            return id
+        }
+        return url.pathComponents.last { $0.hasPrefix("id") }.flatMap { Int($0.dropFirst(2)) }
+    }
+
+    /// The feed of the show an Apple Podcasts link points at.
+    public static func feed(appleID id: Int, http: HTTPClient = HTTPClient()) async throws -> Result? {
+        guard let url = URL(string: "https://itunes.apple.com/lookup?entity=podcast&id=\(id)") else { return nil }
+        return try results(try await http.get(url, fresh: true).0).first
+    }
+}

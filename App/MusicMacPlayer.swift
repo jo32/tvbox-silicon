@@ -23,9 +23,18 @@ struct MusicMacBar: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
-                MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
+                // A podcast skips within the episode (#7406).
+                if music.isPodcast {
+                    MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 14, prominent: true) { music.skip(by: -15) }
+                } else {
+                    MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
+                }
                 MusicMacPlayButton(size: 19, frame: 34)
-                MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
+                if music.isPodcast {
+                    MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 14, prominent: true) { music.skip(by: 30) }
+                } else {
+                    MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
+                }
                 MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 11, on: music.activeListRepeat) { music.toggleListRepeat() }
                     .disabled(!music.offersRepeat)
             }
@@ -581,11 +590,19 @@ struct MusicMacNowPlaying: View {
         return HStack {
             MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 14, on: music.playOrder != .inOrder, frame: 36) { music.cyclePlayOrder() }
             Spacer(minLength: 0)
-            MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
+            if music.isPodcast {
+                MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: -15) }
+            } else {
+                MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
+            }
             Spacer(minLength: 0)
             MusicMacPlayButton(size: 28, frame: 52)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
+            if music.isPodcast {
+                MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: 30) }
+            } else {
+                MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
+            }
             Spacer(minLength: 0)
             MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 14, on: music.activeListRepeat, frame: 36) { music.toggleListRepeat() }
                 .disabled(!music.offersRepeat)
