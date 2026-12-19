@@ -3474,6 +3474,14 @@
 "Drag a shelf to move it." = "Drag a shelf to move it.";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
+"Play Similar Songs" = "Play Similar Songs";
+"Similar Songs" = "Similar Songs";
+"Finding similar songs…" = "Finding similar songs…";
+"No more similar songs were found." = "No more similar songs were found.";
+"Find Instrumental Version" = "Find Instrumental Version";
+"Looking for an instrumental version…" = "Looking for an instrumental version…";
+"No instrumental version of this song was found." = "No instrumental version of this song was found.";
+"Instrumental Versions" = "Instrumental Versions";
 
 /* Subtitle translation on the device (#3616) */
 "On-Device" = "On-Device";

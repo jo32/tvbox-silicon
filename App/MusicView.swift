@@ -783,6 +783,7 @@ struct MusicTrackRow: View {
         MusicArtistMenu(track: track)
         MusicAlbumMenu(track: track)
         MusicVideoMenuItem(track: track)
+        MusicSongFindMenuItems(track: track)
         Divider()
         MusicDownloadMenuItems(tracks: [track])
         if let export {

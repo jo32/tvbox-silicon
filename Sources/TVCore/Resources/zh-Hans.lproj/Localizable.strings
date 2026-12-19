@@ -3474,6 +3474,14 @@
 "Drag a shelf to move it." = "拖动栏目可调整顺序。";
 "Play Music Video" = "播放 MV";
 "No music video was found for this song." = "没有找到这首歌的 MV。";
+"Play Similar Songs" = "播放相似歌曲";
+"Similar Songs" = "相似歌曲";
+"Finding similar songs…" = "正在查找相似歌曲…";
+"No more similar songs were found." = "没有找到更多相似歌曲。";
+"Find Instrumental Version" = "查找伴奏版";
+"Looking for an instrumental version…" = "正在查找伴奏版…";
+"No instrumental version of this song was found." = "没有找到这首歌的伴奏版。";
+"Instrumental Versions" = "伴奏版";
 
 /* Subtitle translation on the device (#3616) */
 "On-Device" = "本机";

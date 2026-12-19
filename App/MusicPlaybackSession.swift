@@ -109,6 +109,11 @@ typealias MusicTrack = TVCore.MusicTrack
     var repeatMode: MusicRepeatMode { playModes.repeatMode }
     /// The songs after this one play in random order; turning it off puts the queue back as it came.
     private(set) var shuffled = false
+    /// The Similar Songs radio filling the queue (#7286); nil once something else is played.
+    private(set) var radio: MusicRadioRun?
+    @ObservationIgnored private var radioTask: Task<Void, Never>?
+    /// Instrumental versions found for a song, for the listener to pick one (#7432).
+    var instrumentalChoice: MusicInstrumentalChoice?
     private var unshuffled: [MusicTrack]?
     /// Shuffle as a mode, like Repeat (#5180): remembered across launches, and a new list of songs starts shuffled.
     /// Set by turning shuffle on or off while songs play. What a source sends (an audiobook's chapters, a podcast's
@@ -537,6 +542,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// unless `keepingOrder` (a saved queue played again as it was).
     func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil, keepingOrder: Bool = false) {
         guard let current = queue.current else { return }
+        // Something else chosen: Similar Songs stops filling (#7286).
+        endRadio()
         givenStream = stream.map { (current.id, $0) }
         if shuffleMode, !keepingOrder, current.source == nil, queue.tracks.count > 1 {
             // The chosen song first, then every other song of the list in random order, those before it too: a song
@@ -702,6 +709,72 @@ typealias MusicTrack = TVCore.MusicTrack
         flash(tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count))
     }
 
+    // MARK: - Similar Songs (#7286)
+
+    /// Starts a queue from `seed` that keeps filling with songs like it (`MusicRadio`). The seed playing now plays on,
+    /// with the radio's songs after it instead of what was queued; any other song starts from the top.
+    func startRadio(from seed: MusicTrack) {
+        let source = L10n.text("Similar Songs")
+        if let current = track, current.id == seed.id, phase != .idle {
+            dropPrepared(); dropIncoming()
+            queue = MusicQueue(tracks: [current], source: source)
+            shuffled = false; unshuffled = nil
+            endRadio()
+            saveResumePoint(force: true)
+        } else {
+            play(MusicQueue(tracks: [seed], source: source))
+        }
+        radio = MusicRadioRun(seed: seed)
+        flash(L10n.text("Finding similar songs…"))
+        refillRadioIfDue()
+    }
+
+    private func endRadio() {
+        radioTask?.cancel(); radioTask = nil
+        radio = nil
+    }
+
+    /// Finds the radio's next songs once few are left after the one playing.
+    private func refillRadioIfDue() {
+        guard let run = radio, radioTask == nil, let queue, queue.tracks.count - queue.index - 1 < MusicRadio.lowWater else { return }
+        let seeds = [queue.current, run.seed].compactMap { $0 }
+        let since = Date().addingTimeInterval(-MusicRadio.recentWindow)
+        let avoiding = queue.tracks + library.history.filter { $0.playedAt > since }.compactMap(\.track)
+        let radio = MusicRadio(similar: CloudMusicSimilar(), catalogs: MusicRadio.defaultCatalogs())
+        radioTask = Task { [weak self] in
+            let found = await radio.more(seeds: seeds, avoiding: avoiding)
+            guard !Task.isCancelled, let self, self.radio?.id == run.id else { return }
+            self.radioTask = nil
+            self.radioFound(found)
+        }
+    }
+
+    private func radioFound(_ found: [MusicTrack]) {
+        guard var run = radio, var queue else { return }
+        Diagnostics.shared.record(.info, "music", "similar songs: \(found.count) more")
+        guard !found.isEmpty else {
+            // Nothing new like these songs: the queue plays out and ends as any other.
+            endRadio()
+            flash(L10n.text("No more similar songs were found."))
+            return
+        }
+        let resumes = run.waiting
+        run.waiting = false
+        radio = run
+        queue.append(found)
+        self.queue = queue
+        unshuffled?.append(contentsOf: found)
+        saveResumePoint(force: true)
+        if resumes, phase == .paused, queue.hasNext { next() }
+    }
+
+    /// Plays `track` now, the rest of the queue still after it: an instrumental version found for a song (#7432).
+    func playNow(_ track: MusicTrack) {
+        guard queue?.current != nil else { play(MusicQueue(tracks: [track])); return }
+        playNext([track])
+        next()
+    }
+
     /// A notice that only confirms a tap: shown for a few seconds, not until the next song (#2136).
     private func flash(_ text: String) {
         notice = text
@@ -856,6 +929,7 @@ typealias MusicTrack = TVCore.MusicTrack
         dropIncoming()
         qualityTask?.cancel(); changingQuality = false
         queue = nil; selection = nil; attempts = []; phase = .idle; failureDetail = nil; notice = nil; presentsPlayer = false; cued = false
+        endRadio(); instrumentalChoice = nil
         sourceStream = nil; givenStream = nil
         position = 0; duration = nil; seekingTo = nil; lyrics = nil; lyricsFor = nil
         dropPrepared()
@@ -929,6 +1003,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func loadCurrent(at resumeAt: Double?, consumingPreparation: Bool = false) {
         cancelSleepFade()
         guard let track else { return }
+        refillRadioIfDue()
         lyricsChoiceRevision += 1
         // Listening chapters play at the chosen speed, songs at 1× (#2540): play() takes
         // defaultRate, so set it before the new item is set.
@@ -1542,7 +1617,9 @@ typealias MusicTrack = TVCore.MusicTrack
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
         case .play: next(); return
-        case .stop: break
+        case .stop:
+            // Similar Songs ran out before its next songs came: they play as soon as they do.
+            if radio != nil { radio?.waiting = true; refillRadioIfDue() }
         }
         phase = .paused
         recordedPlay = false; scrobbled = false; listenCounted = false; lastSavedPosition = -10

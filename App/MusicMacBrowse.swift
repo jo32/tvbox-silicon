@@ -284,6 +284,7 @@ private struct MusicSongCell: View {
             MusicArtistMenu(track: track)
             MusicAlbumMenu(track: track)
             MusicVideoMenuItem(track: track)
+            MusicSongFindMenuItems(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
         }
@@ -350,6 +351,7 @@ struct MusicTrackMenu: View {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
             }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)
