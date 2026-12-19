@@ -4393,6 +4393,9 @@
 "Sort by Quality" = "依畫質排序";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "選擇側邊欄顯示哪些欄目。按住欄目可以移動它。設定始終保留。";
 "Translate" = "翻譯";
+"Translate Page" = "翻譯本頁";
+"No text found on this page." = "本頁沒有辨識到文字。";
+"Not enough text on this page to translate." = "本頁文字太少，無法翻譯。";
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";
 "What would you like to add?" = "還想補充什麼？";

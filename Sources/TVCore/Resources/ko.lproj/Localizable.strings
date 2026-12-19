@@ -4393,6 +4393,9 @@
 "Sort by Quality" = "화질순 정렬";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "사이드바에 표시할 섹션을 선택합니다. 섹션을 길게 눌러 이동할 수 있습니다. 설정은 항상 표시됩니다.";
 "Translate" = "번역";
+"Translate Page" = "이 페이지 번역";
+"No text found on this page." = "이 페이지에서 글자를 찾지 못했습니다.";
+"Not enough text on this page to translate." = "이 페이지의 글자가 너무 적어 번역할 수 없습니다.";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
 "What would you like to add?" = "추가할 내용을 입력하세요";

@@ -38,6 +38,8 @@ import TVCore
     private var failedOpen: (chapter: Int, page: Int)?
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
     var autoAdvance = false
+    /// Translating the page on screen, on request (`MangaPageTranslation`).
+    let translation = MangaPageTranslation()
     /// Page shapes (width / height) as shown once known, margins trimmed, so the column doesn't jump as pages load.
     var aspects: [String: CGFloat] = [:]
     /// The pages' own shapes, before trimming: what pairing and splitting spreads go by.
@@ -498,8 +500,17 @@ struct MangaReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
             #endif
+            if let message = model.translation.message {
+                Text(message).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, chrome ? 76 : 28)
+                    .allowsHitTesting(false)
+            }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
+        .subtitleTranslation(active: model.translation.needsSession)
         .environment(\.colorScheme, .dark)
         #if DEBUG && os(iOS)
         .modifier(MangaQASideways())
@@ -603,6 +614,14 @@ struct MangaPageImage: View {
                 Image(decorative: image, scale: 1).resizable().interpolation(.high)
                     .aspectRatio(CGFloat(image.width) / CGFloat(max(image.height, 1)), contentMode: .fit)
                     .modifier(MangaPageTint())
+                    .overlay {
+                        MangaPageTranslationOverlay(
+                            blocks: model.translation.blocks(url: url, part: part, trim: trim),
+                            aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)), alignment: alignment)
+                    }
+                    .task(id: "\(model.translation.requestedURL ?? "")#\(model.translation.showing)") {
+                        model.translation.pageShown(url: url, part: part, trim: trim, title: model.comic.title, image: image)
+                    }
             } else {
                 Color.white.opacity(0.04)
                     .aspectRatio(placeholderAspect, contentMode: .fit)
@@ -1490,6 +1509,15 @@ private struct MangaReaderChrome: View {
                 adjustingPage = true
             }
             #endif
+            if MangaPageTranslation.isAvailable, model.currentPages.indices.contains(model.position.page) {
+                Button { model.translation.toggle(url: model.currentPages[model.position.page]) } label: {
+                    Image(systemName: "translate").font(.headline).frame(width: 36, height: 36)
+                        .opacity(model.translation.showing ? 1 : 0.75)
+                }
+                .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
+                .accessibilityLabel(L10n.text(model.translation.showing ? "Show Original" : "Translate Page"))
+                .accessibilityIdentifier("manga.translatePage")
+            }
             if !model.single {
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet").font(.headline).frame(width: 36, height: 36) }
                     .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
