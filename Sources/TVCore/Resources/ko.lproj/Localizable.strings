@@ -4516,7 +4516,7 @@
 "This podcast's host didn't send its episode list." = "팟캐스트 호스트가 에피소드 목록을 보내지 않았습니다.";
 /* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
 "Storage Cleanup" = "저장 공간 정리";
-"Storage Cleanup Note" = "정리할 항목을 선택하세요. 선택한 항목만 삭제되며 나머지는 이 기기에 그대로 유지됩니다.";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "정리할 항목을 선택하세요. 선택한 항목만 삭제되며 나머지는 이 기기에 그대로 유지됩니다.";
 "Temporary Files" = "임시 파일";
 "Offline Content" = "오프라인 콘텐츠";
 "Artwork" = "이미지";
@@ -4526,22 +4526,30 @@
 "Comic Page Cache" = "만화 페이지 캐시";
 "URL Cache" = "URL 캐시";
 "Playback Rescue Copies" = "재생 복구 사본";
-"Artwork Cleanup Note" = "목록과 상세 화면을 위해 받은 이미지로, 필요할 때 다시 불러옵니다.";
-"Episode Danmaku Cleanup Note" = "회차별로 저장한 탄막으로, 해당 회차를 열면 다시 가져옵니다.";
-"Episode Lists Cleanup Note" = "몇 시간 동안 보관하는 회차 목록으로, 작품을 열면 다시 요청합니다.";
-"Recent Work Mappings Cleanup Note" = "최근 성공한 작품 주소 매핑 20개로, 재생할 때 다시 확인합니다.";
-"Song Cache Cleanup Note" = "바로 재생하거나 오프라인으로 듣기 위해 보관하는 곡으로, 재생하면 다시 다운로드합니다.";
-"Comic Page Cache Cleanup Note" = "만화 뷰어가 캐시한 페이지로, 읽을 때 다시 가져옵니다.";
-"URL Cache Cleanup Note" = "시스템 URL 캐시에 저장된 응답으로, 필요할 때 다시 요청합니다.";
-"Plugin Cache Cleanup Note" = "플러그인 패키지와 유휴 스크립트 사본으로, 소스가 필요로 할 때 다시 다운로드합니다. 실행 중인 플러그인과 로그인 정보는 유지됩니다.";
-"Buffer Ahead Cleanup Note" = "종료된 플레이어가 남긴 미리 읽기 파일이며, 재생 중인 영상의 파일은 유지됩니다.";
-"Playback Rescue Copies Cleanup Note" = "재생이 멈췄을 때 생긴 임시 사본 중 아무도 읽지 않는 것이며, 사용 중인 사본은 유지됩니다.";
-"Cached Comics Cleanup Note" = "오프라인으로 읽기 위해 저장한 회차로, 삭제하면 다시 캐시해야 합니다.";
-"Cached Books Cleanup Note" = "읽는 동안 저장한 장의 본문으로, 해당 장을 열면 다시 가져옵니다.";
+"Posters and covers downloaded for lists and details. They load again when needed." = "목록과 상세 화면을 위해 받은 이미지로, 필요할 때 다시 불러옵니다.";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "회차별로 저장한 탄막으로, 해당 회차를 열면 다시 가져옵니다.";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "몇 시간 동안 보관하는 회차 목록으로, 작품을 열면 다시 요청합니다.";
+"The last 20 successful work address mappings. A work is resolved again when played." = "최근 성공한 작품 주소 매핑 20개로, 재생할 때 다시 확인합니다.";
+"Songs kept so they start at once and play offline. They download again when played." = "바로 재생하거나 오프라인으로 듣기 위해 보관하는 곡으로, 재생하면 다시 다운로드합니다.";
+"Pages the comic reader cached. They are fetched again as you read." = "만화 뷰어가 캐시한 페이지로, 읽을 때 다시 가져옵니다.";
+"Responses the system URL cache stored. They are requested again as needed." = "시스템 URL 캐시에 저장된 응답으로, 필요할 때 다시 요청합니다.";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "플러그인 패키지와 유휴 스크립트 사본으로, 소스가 필요로 할 때 다시 다운로드합니다. 실행 중인 플러그인과 로그인 정보는 유지됩니다.";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "종료된 플레이어가 남긴 미리 읽기 파일이며, 재생 중인 영상의 파일은 유지됩니다.";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "재생이 멈췄을 때 생긴 임시 사본 중 아무도 읽지 않는 것이며, 사용 중인 사본은 유지됩니다.";
+"Chapters saved to read offline. They need to be cached again after removal." = "오프라인으로 읽기 위해 저장한 회차로, 삭제하면 다시 캐시해야 합니다.";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "읽는 동안 저장한 장의 본문으로, 해당 장을 열면 다시 가져옵니다.";
 "Estimated to Free" = "확보 예상 공간";
 "Clean Selected" = "선택 항목 정리";
 "Clean %lld Items?" = "선택한 %lld개 항목을 정리할까요?";
 "%@ can be freed. Unchecked items are kept." = "%@ 확보 가능. 선택하지 않은 항목은 유지됩니다.";
 "Cleanup Complete" = "정리 완료";
 "Freed %@ from %lld items. %@ is kept." = "%@ 확보(%lld개 항목). %@ 유지.";
-"Nothing could be cleaned." = "정리할 수 없습니다. 선택한 항목이 이미 비어 있거나 파일이 사용 중입니다.";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "정리할 수 없습니다. 선택한 항목이 이미 비어 있거나 파일이 사용 중입니다.";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "뮤직비디오";
+"Latest Music Videos" = "최신 뮤직비디오";
+"Watch the MV of a liked or recently played song" = "좋아요한 곡이나 최근 재생한 곡의 MV 보기";
+"Tap a song to play its music video." = "곡을 탭하면 뮤직비디오를 재생합니다.";
+"No Music Videos Yet" = "아직 뮤직비디오가 없습니다";
+"Like a song or play one, and it will show here, ready to watch its MV." = "곡에 좋아요를 누르거나 재생하면 여기에 표시되어 MV를 볼 수 있습니다.";

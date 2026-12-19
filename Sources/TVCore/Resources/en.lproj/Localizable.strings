@@ -4516,7 +4516,7 @@
 "This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";
 /* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
 "Storage Cleanup" = "Storage Cleanup";
-"Storage Cleanup Note" = "Choose what to remove. Only the items you check are cleared; everything else stays on this device.";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "Choose what to remove. Only the items you check are cleared; everything else stays on this device.";
 "Temporary Files" = "Temporary Files";
 "Offline Content" = "Offline Content";
 "Artwork" = "Artwork";
@@ -4526,22 +4526,30 @@
 "Comic Page Cache" = "Comic Page Cache";
 "URL Cache" = "URL Cache";
 "Playback Rescue Copies" = "Playback Rescue Copies";
-"Artwork Cleanup Note" = "Posters and covers downloaded for lists and details. They load again when needed.";
-"Episode Danmaku Cleanup Note" = "Comments saved for episodes. They are fetched again when the episode is opened.";
-"Episode Lists Cleanup Note" = "Episode lists kept for a few hours. They are requested again when a work is opened.";
-"Recent Work Mappings Cleanup Note" = "The last 20 successful work address mappings. A work is resolved again when played.";
-"Song Cache Cleanup Note" = "Songs kept so they start at once and play offline. They download again when played.";
-"Comic Page Cache Cleanup Note" = "Pages the comic reader cached. They are fetched again as you read.";
-"URL Cache Cleanup Note" = "Responses the system URL cache stored. They are requested again as needed.";
-"Plugin Cache Cleanup Note" = "Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.";
-"Buffer Ahead Cleanup Note" = "Video read-ahead files left by a player that stopped. A playing video's own files are kept.";
-"Playback Rescue Copies Cleanup Note" = "Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.";
-"Cached Comics Cleanup Note" = "Chapters saved to read offline. They need to be cached again after removal.";
-"Cached Books Cleanup Note" = "Chapter text saved as you read. It is fetched again when the chapter is opened.";
+"Posters and covers downloaded for lists and details. They load again when needed." = "Posters and covers downloaded for lists and details. They load again when needed.";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "Comments saved for episodes. They are fetched again when the episode is opened.";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "Episode lists kept for a few hours. They are requested again when a work is opened.";
+"The last 20 successful work address mappings. A work is resolved again when played." = "The last 20 successful work address mappings. A work is resolved again when played.";
+"Songs kept so they start at once and play offline. They download again when played." = "Songs kept so they start at once and play offline. They download again when played.";
+"Pages the comic reader cached. They are fetched again as you read." = "Pages the comic reader cached. They are fetched again as you read.";
+"Responses the system URL cache stored. They are requested again as needed." = "Responses the system URL cache stored. They are requested again as needed.";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "Video read-ahead files left by a player that stopped. A playing video's own files are kept.";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.";
+"Chapters saved to read offline. They need to be cached again after removal." = "Chapters saved to read offline. They need to be cached again after removal.";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "Chapter text saved as you read. It is fetched again when the chapter is opened.";
 "Estimated to Free" = "Estimated to Free";
 "Clean Selected" = "Clean Selected";
 "Clean %lld Items?" = "Clean %lld Items?";
 "%@ can be freed. Unchecked items are kept." = "%@ can be freed. Unchecked items are kept.";
 "Cleanup Complete" = "Cleanup Complete";
 "Freed %@ from %lld items. %@ is kept." = "Freed %@ from %lld items. %@ is kept.";
-"Nothing could be cleaned." = "Nothing could be cleaned. The selected items were already empty, or their files are in use.";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "Nothing could be cleaned. The selected items were already empty, or their files are in use.";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "Music Videos";
+"Latest Music Videos" = "Latest Music Videos";
+"Watch the MV of a liked or recently played song" = "Watch the MV of a liked or recently played song";
+"Tap a song to play its music video." = "Tap a song to play its music video.";
+"No Music Videos Yet" = "No Music Videos Yet";
+"Like a song or play one, and it will show here, ready to watch its MV." = "Like a song or play one, and it will show here, ready to watch its MV.";
