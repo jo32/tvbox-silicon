@@ -4337,7 +4337,7 @@
 "Play a voice's sample to hear it before you choose it." = "목소리를 고르기 전에 샘플을 재생해 들어 보세요.";
 "Play Sample" = "샘플 재생";
 "Stop Sample" = "샘플 정지";
-"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "아트워크, 회차 목록, 탄막, 주소 매핑, 노래 캐시를 지웁니다. 재생 기록, 구독, 고정된 소스, 건너뛰기 설정은 유지됩니다.";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded and generated subtitles and read-aloud voices. Playback history, subscriptions, pinned sources and skip settings are kept." = "아트워크, 회차 목록, 탄막, 주소 매핑, 노래 캐시, 다운로드 및 생성 자막, 낭독 음성을 지웁니다. 재생 기록, 구독, 고정된 소스, 건너뛰기 설정은 유지됩니다.";
 "Song Cache" = "노래 캐시";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "잠시 이상 재생한 노래는 이 기기에 보관되어 다음에 바로 재생되고 연결 없이도 재생됩니다. Wi-Fi에서만 가져오며, 가장 오래전에 재생한 노래부터 지워 공간을 만듭니다. 오프라인용으로 다운로드한 노래는 포함되지 않습니다.";
 "Song Cache Size" = "노래 캐시 크기";
