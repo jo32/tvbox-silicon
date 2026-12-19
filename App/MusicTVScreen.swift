@@ -34,6 +34,13 @@ struct MusicPlayerScreen: View {
     }
 }
 
+/// Clicking left or right on the remote in Now Playing: back and ahead 10 seconds, as everywhere on Apple TV, or, with
+/// this on, the previous and next song, as in Apple Music (#4397). Off until turned on in Music Settings.
+enum MusicRemoteSkipsSongs {
+    static let key = "music.remoteSkipsSongs"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
 /// AVKit lays its bottom controls into the TV's overscan margin when told there is no safe area;
 /// this keeps them title-safe while the overlay still fills the screen, as for videos.
 private final class MusicPlayerController: AVPlayerViewController {
@@ -52,12 +59,20 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
     @Binding var showsLyrics: Bool
     let video: MusicVideo?
     let revision: String
-    final class Coordinator { var host: UIHostingController<AnyView>? }
+    @MainActor final class Coordinator: NSObject, @preconcurrency AVPlayerViewControllerDelegate {
+        var host: UIHostingController<AnyView>?
+        weak var store: Store?
+        // AVKit asks these when its skipping behavior is `.skipItem` (Left and Right Change Songs).
+        func skipToNextItem(for playerViewController: AVPlayerViewController) { store?.music.next() }
+        func skipToPreviousItem(for playerViewController: AVPlayerViewController) { store?.music.previous() }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = MusicPlayerController()
         controller.player = store.music.player
+        context.coordinator.store = store
+        controller.delegate = context.coordinator
         let host = UIHostingController(rootView: overlay)
         host.view.backgroundColor = .clear
         host.view.isUserInteractionEnabled = false
@@ -79,6 +94,12 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         let music = store.music
         if controller.player !== music.player { controller.player = music.player }
         context.coordinator.host?.rootView = overlay
+        let skipsSongs = MusicRemoteSkipsSongs.isOn
+        if controller.skippingBehavior != (skipsSongs ? .skipItem : .default) { controller.skippingBehavior = skipsSongs ? .skipItem : .default }
+        if skipsSongs, let queue = music.queue {
+            controller.isSkipForwardEnabled = queue.nextIndex(repeat: music.activeRepeat) != nil
+            controller.isSkipBackwardEnabled = !queue.tracks.isEmpty
+        }
         var items: [UIMenuElement] = []
         if let queue = music.queue, queue.tracks.count > 1 {
             // With the whole queue repeating, the last song is followed by the first, and the first goes back to the last.
