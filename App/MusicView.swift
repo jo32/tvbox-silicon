@@ -637,12 +637,6 @@ private struct MusicHome: View {
 }
 
 #if !os(tvOS)
-/// The listener's choice for the My Library group; `.unset` until they fold or open it themselves, so the
-/// first-run default (`startsOpen`) still applies. Stored as a string.
-private enum MusicLibraryFold: String {
-    case unset, expanded, collapsed
-}
-
 /// The Music page's library rows (liked songs, albums, artists, playlists, cached songs, own servers) behind one
 /// header: a one-line summary of the counts while folded, the rows when opened. Folded by default once the
 /// listener has a playlist; their own fold or open is remembered.
@@ -660,33 +654,35 @@ private struct MusicLibraryGroup<Content: View>: View {
     /// once they fold or open it themselves, that choice is remembered instead.
     let startsOpen: Bool
     @ViewBuilder let content: Content
-    // One preference for the device, not per profile. `@StoredSetting` rather than `@AppStorage`: on iOS 17
-    // `@AppStorage` does not redraw a dotted key's content closure (see StoredSetting).
-    @StoredSetting("music.library.expanded") private var storedFold = MusicLibraryFold.unset
-    private var expanded: Bool {
-        switch storedFold {
-        case .expanded: true
-        case .collapsed: false
-        case .unset: startsOpen
+    // One preference for the device, not per profile, as the app's other @AppStorage settings are.
+    @AppStorage("music.library.expanded") private var storedExpanded: Bool?
+    private var expanded: Bool { storedExpanded ?? startsOpen }
+
+    private var summaryRow: some View {
+        HStack(spacing: 10) {
+            ForEach(summary.filter(\.isVisible)) { item in
+                Label("\(item.count)", systemImage: item.symbol)
+                    .labelStyle(.titleAndIcon).monospacedDigit().lineLimit(1)
+            }
         }
+        .font(.caption).foregroundStyle(.secondary)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { storedFold = expanded ? .collapsed : .expanded }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { storedExpanded = !expanded }
             } label: {
                 HStack(spacing: 12) {
                     Text(L10n.text("My Library")).font(.headline).foregroundStyle(.primary)
                     Spacer(minLength: 8)
                     if !expanded {
-                        HStack(spacing: 10) {
-                            ForEach(summary.filter(\.isVisible)) { item in
-                                Label("\(item.count)", systemImage: item.symbol)
-                                    .labelStyle(.titleAndIcon).monospacedDigit()
-                            }
+                        // All seven kinds at once can outgrow a narrow phone: shrink the summary
+                        // before it truncates, and let it wrap to a second line if still too wide.
+                        ViewThatFits(in: .horizontal) {
+                            summaryRow
+                            summaryRow.minimumScaleFactor(0.75)
                         }
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         .transition(.opacity)
                     }
                     Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
