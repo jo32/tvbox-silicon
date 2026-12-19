@@ -973,7 +973,8 @@ function jsonList(ctx, rule) {
     if (!rule) return [];
     const { parts, type } = splitRule(rule, ['&&', '||', '%%']);
     if (parts.length === 1) {
-        try { const v = jsonRead(ctx, parts[0]); return Array.isArray(v) ? v.filter(x => x != null) : []; } catch { return []; }
+        // A definite path to one book/chapter object is a list of one, not an empty list.
+        try { const v = jsonRead(ctx, parts[0]); return Array.isArray(v) ? v.filter(x => x != null) : v != null && typeof v === 'object' ? [v] : []; } catch { return []; }
     }
     const lists = [];
     for (const r of parts) { const l = jsonList(ctx, r); if (l.length) { lists.push(l); if (type === '||') break; } }
