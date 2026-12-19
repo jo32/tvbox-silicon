@@ -7,15 +7,27 @@ enum AssistantMetrics {
     static let gutter: CGFloat = 0, spacing: CGFloat = 26, bubbleRadius: CGFloat = 30, bubbleInset: CGFloat = 24
     static let cardWidth: CGFloat = 200, cardSpacing: CGFloat = 40
     static let body = Font.system(size: 29), detail = Font.system(size: 23), code = Font.system(size: 22, design: .monospaced)
+    static let table = Font.system(size: 25), tableEm: CGFloat = 25
     #elseif os(macOS)
     static let gutter: CGFloat = 16, spacing: CGFloat = 14, bubbleRadius: CGFloat = 16, bubbleInset: CGFloat = 12
     static let cardWidth: CGFloat = 96, cardSpacing: CGFloat = 12
     static let body = Font.body, detail = Font.callout, code = Font.system(.caption, design: .monospaced)
+    static let table = Font.callout, tableEm: CGFloat = 12
     #else
     static let gutter: CGFloat = 16, spacing: CGFloat = 16, bubbleRadius: CGFloat = 20, bubbleInset: CGFloat = 14
     static let cardWidth: CGFloat = 100, cardSpacing: CGFloat = 12
     static let body = Font.body, detail = Font.footnote, code = Font.system(.caption, design: .monospaced)
+    static let table = Font.subheadline, tableEm: CGFloat = 15
     #endif
+
+    /// A heading's font: larger for `#`, then `##`, then body-sized and bold.
+    static func heading(_ level: Int) -> Font {
+        #if os(tvOS)
+        .system(size: level == 1 ? 36 : level == 2 ? 32 : 29, weight: .semibold)
+        #else
+        (level == 1 ? Font.title3 : level == 2 ? Font.headline : Font.body).weight(.semibold)
+        #endif
+    }
 }
 
 /// The chat: the conversation, what the assistant is doing, its questions, and the box to write in. The iPhone's
@@ -304,7 +316,7 @@ private struct AssistantUserBubble: View {
     }
 }
 
-/// The assistant's words, Markdown drawn: paragraphs, lists, headings and code.
+/// The assistant's words, Markdown drawn (`AssistantMarkdown`): paragraphs, headings, lists, quotes, code and tables.
 struct AssistantAnswer: View {
     let text: String
     var streaming = false
@@ -330,20 +342,48 @@ private struct AssistantBlockView: View {
     var body: some View {
         switch block {
         case .paragraph(let text): line(text)
-        case .heading(let text): line(text).font(AssistantMetrics.body.weight(.semibold))
-        case .bullet(let marker, let text):
+        case .heading(let level, let text): line(text).font(AssistantMetrics.heading(level))
+        case .bullet(let marker, let text, let depth):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(marker).foregroundStyle(.secondary).monospacedDigit()
                 line(text)
             }
-        case .code(let code):
-            Text(code + (cursor ? " ▍" : ""))
-                .font(AssistantMetrics.code)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.leading, indent(depth))
+        case .task(let done, let text, let depth):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: done ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(done ? Brand.cyan : Color.secondary)
+                line(text).opacity(done ? 0.6 : 1)
+            }
+            .padding(.leading, indent(depth))
+        case .quote(let blocks):
+            // A bar down the side; its blocks drawn like the answer's own, a little quieter.
+            HStack(alignment: .top, spacing: 10) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Brand.cyan.opacity(0.55)).frame(width: 3)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { index, inner in
+                        AnyView(AssistantBlockView(block: inner, cursor: cursor && index == blocks.count - 1))
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        case .rule:
+            Rectangle().fill(Color.primary.opacity(0.15)).frame(height: 1).padding(.vertical, 4)
+        case .code(let language, let code):
+            VStack(alignment: .leading, spacing: 6) {
+                if let language { Text(language).font(AssistantMetrics.detail).foregroundStyle(.secondary) }
+                Text(code + (cursor ? " ▍" : "")).font(AssistantMetrics.code)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        case .table(let table):
+            AssistantTable(table: table)
         }
     }
+
+    private func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * AssistantMetrics.tableEm * 1.4 }
 
     @ViewBuilder private func line(_ text: String) -> some View {
         let words = Text(AssistantMarkdown.inline(text))
@@ -355,6 +395,82 @@ private struct AssistantBlockView: View {
             }
         } else {
             words
+        }
+    }
+}
+
+/// A Markdown table in an answer: the header in bold, rows parted by hairlines, on a soft plate the size of the table.
+/// Up to three columns wrap their words to fit the panel; a wider table keeps its natural width when that fits, and
+/// otherwise gives each column a width for its words and scrolls sideways. Apple TV, where nothing scrolls sideways
+/// without focus, always wraps.
+private struct AssistantTable: View {
+    let table: AssistantMarkdown.Table
+
+    var body: some View {
+        Group {
+            #if os(tvOS)
+            grid(widths: nil, natural: false)
+            #else
+            if table.columns <= 3 {
+                grid(widths: nil, natural: false)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    grid(widths: nil, natural: true)
+                    ScrollView(.horizontal, showsIndicators: false) { grid(widths: widths, natural: false) }
+                }
+            }
+            #endif
+        }
+        .font(AssistantMetrics.table)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.08)) }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func grid(widths: [CGFloat]?, natural: Bool) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                ForEach(0..<table.columns, id: \.self) { column in
+                    cell(table.header[column], column, widths, natural).fontWeight(.semibold).foregroundStyle(.secondary)
+                }
+            }
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+                Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    ForEach(0..<table.columns, id: \.self) { column in cell(row[column], column, widths, natural) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func cell(_ text: String, _ column: Int, _ widths: [CGFloat]?, _ natural: Bool) -> some View {
+        let alignment = table.alignments[column]
+        let words = Text(AssistantMarkdown.inline(text))
+            .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
+            .padding(.horizontal, AssistantMetrics.tableEm * 0.65)
+            .padding(.vertical, AssistantMetrics.tableEm * 0.45)
+        let frameAlignment: Alignment = alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
+        if natural {
+            words.fixedSize()
+        } else if let widths {
+            words.frame(width: widths[column], alignment: frameAlignment)
+        } else {
+            words.gridColumnAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
+        }
+    }
+
+    /// Each column's width for the sideways-scrolling table: its longest cell, estimated from its characters (wide
+    /// scripts and emoji a whole em, others about half), held between a narrow column and a third of a phone.
+    private var widths: [CGFloat] {
+        let em = AssistantMetrics.tableEm
+        return (0..<table.columns).map { column in
+            let cells = [table.header[column]] + table.rows.map { $0[column] }
+            let longest = cells.map { text in
+                text.unicodeScalars.reduce(CGFloat(0)) { width, scalar in
+                    width + (scalar.properties.isEmojiPresentation || scalar.value >= 0x1100 ? em : em * 0.56)
+                }
+            }.max() ?? 0
+            return min(max(longest + em * 1.3, em * 4), em * 15)
         }
     }
 }
@@ -996,56 +1112,6 @@ extension View {
         #else
         self
         #endif
-    }
-}
-
-/// Just enough Markdown for chat answers: paragraphs, headings, bullet and numbered lists and fenced code, with
-/// inline emphasis, code and links from `AttributedString(markdown:)`.
-enum AssistantMarkdown {
-    enum Block: Equatable {
-        case paragraph(String)
-        case heading(String)
-        case bullet(marker: String, String)
-        case code(String)
-    }
-
-    static func blocks(_ text: String) -> [Block] {
-        var blocks: [Block] = []
-        var paragraph: [String] = []
-        var code: [String]?
-        func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
-        }
-        for raw in text.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") {
-                if let lines = code { blocks.append(.code(lines.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
-                continue
-            }
-            if code != nil { code?.append(raw); continue }
-            if line.isEmpty { flush(); continue }
-            if line.hasPrefix("#") {
-                flush()
-                blocks.append(.heading(String(line.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)))
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ") {
-                flush()
-                blocks.append(.bullet(marker: "•", String(line.dropFirst(2))))
-            } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty,
-                      line[line.index(after: dot)...].hasPrefix(" ") {
-                flush()
-                blocks.append(.bullet(marker: String(line[...dot]), String(line[line.index(dot, offsetBy: 2)...])))
-            } else {
-                paragraph.append(line)
-            }
-        }
-        // An unclosed fence while the answer streams is still code.
-        if let lines = code { blocks.append(.code(lines.joined(separator: "\n"))) }
-        flush()
-        return blocks
-    }
-
-    static func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
 }
 
