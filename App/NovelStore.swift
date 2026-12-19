@@ -140,6 +140,34 @@ import TVCore
         backgroundImage = nil
     }
 
+    /// Puts the reader's settings back to their defaults without opening a book (#7901). The reader is where
+    /// these settings are normally changed, so a saved value that stops books from opening also removes the
+    /// way back. Assigning each one writes its default through `didSet`, which clears a bad value such as
+    /// `novel.curl` and keeps the views in step. Books, sources and the bookshelf are left alone.
+    func resetReaderSettings() {
+        fontSize = Self.defaultFont
+        lineHeight = 1.75
+        autoAdvancePagesPerMinute = 8
+        margin = Self.defaultMargin
+        font = .songti
+        theme = .sepia
+        alwaysShowStatusBar = false
+        darkTheme = nil
+        appearance = .automatic
+        pageTurn = .pages
+        paragraphSpacing = NovelTypeStyle.standardParagraphSpacing
+        verticalMargin = 0
+        curl = false
+        tapToTurn = true
+        tapTurnMode = .standard
+        script = !ContentText.isOn ? .original
+            : L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original
+        backgroundOpacity = 0.35
+        textColor = .theme
+        pageColor = .theme
+        removeBackground()
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         exploreSource = defaults.string(forKey: "novel.exploreSource")

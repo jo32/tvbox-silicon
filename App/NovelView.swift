@@ -10,6 +10,7 @@ struct NovelView: View {
     #if !os(tvOS)
     @State private var importing = false
     @State private var importMessage: String?
+    @State private var showingSettings = false
     #endif
 
     var body: some View {
@@ -58,6 +59,9 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
+                Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel(L10n.text("Settings"))
+                    .accessibilityIdentifier("novel.settings")
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
@@ -68,6 +72,7 @@ struct NovelView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
         .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
@@ -746,3 +751,43 @@ struct NovelShelfView: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+/// The reader's settings reached from the Novels section instead of from inside a book (#7901). The panel that
+/// normally holds them lives in the reader, so a saved value that crashes books on open also takes away the
+/// only way to change it. The page turn and a reset stay within reach here while a book cannot be opened.
+private struct NovelReaderSettingsSheet: View {
+    @State private var store = NovelStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingReset = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if store.pageTurn == .pages {
+                    Section(L10n.text("Page Turn")) {
+                        Picker(L10n.text("Page Turn"), selection: $store.curl) {
+                            Text(L10n.text("Slide")).tag(false)
+                            Text(L10n.text("Curl")).tag(true)
+                        }
+                    }
+                }
+                Section {
+                    Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
+                        .accessibilityIdentifier("novel.settings.reset")
+                }
+            }
+            .navigationTitle(L10n.text("Settings"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+            .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+                Button(L10n.text("Reset"), role: .destructive) { store.resetReaderSettings() }
+                Button(L10n.text("Cancel"), role: .cancel) { }
+            }
+        }
+    }
+}
+#endif
