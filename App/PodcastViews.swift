@@ -78,6 +78,9 @@ struct PodcastsView: View {
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var opened: URL?
+    /// The directory's entry for the show `opened` from an Apple Podcasts link: its ID lets the page fall back to the
+    /// directory's episodes when the feed can't be read.
+    @State private var openedHint: PodcastDirectory.Result?
     @State private var opening = false
 
     static var title: String { L10n.text("Podcasts") }
@@ -122,7 +125,7 @@ struct PodcastsView: View {
         // On Apple TV the results wait for the search button: rows replaced under the keyboard take its focus.
         .onChange(of: query) { _, _ in runSearch(immediately: false) }
         #endif
-        .navigationDestination(item: $opened) { PodcastShowView(feed: $0) }
+        .navigationDestination(item: $opened) { PodcastShowView(feed: $0, hint: openedHint?.feed == $0 ? openedHint : nil) }
         .refreshable { await library.refreshAll(force: true) }
         .task {
             await library.reloadRecent()
@@ -273,7 +276,7 @@ struct PodcastsView: View {
         Task {
             defer { opening = false }
             do {
-                if let found = try await PodcastDirectory.feed(appleID: id) { opened = found.feed }
+                if let found = try await PodcastDirectory.feed(appleID: id) { openedHint = found; opened = found.feed }
                 else { searchError = L10n.text("Apple Podcasts lists no feed for this show.") }
             } catch {
                 searchError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -378,7 +381,7 @@ struct PodcastShowView: View {
         loading = true
         defer { loading = false }
         do {
-            let fetched = try await library.refresh(feed)
+            let fetched = try await library.refresh(feed, appleID: hint?.id)
             error = nil
             if !library.isSubscribed(feed) { preview = fetched.show; previewEpisodes = fetched.episodes }
         } catch {

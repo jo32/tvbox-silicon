@@ -960,6 +960,22 @@ import TVCore
         // Legado's one-tap import links (legado://import/bookSource?src=…) carry the list's address.
         if let link = URL(string: typed), let inner = NovelSources.importAddress(link) { typed = inner.absoluteString }
         do {
+            // An Apple Podcasts link (pasted alone or in the words its Share button copies) subscribes to the show's own
+            // feed, which Apple's directory names, as a pasted feed does. Through `PodcastLibrary.refresh`, so a show
+            // whose feed refuses this network still comes in, its episodes from the directory.
+            if let appleID = PodcastDirectory.appleID(in: typed) {
+                guard let listed = try await PodcastDirectory.feed(appleID: appleID, http: http) else {
+                    importError = L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
+                    return
+                }
+                let known = podcasts.isSubscribed(listed.feed)
+                let fetched = try await podcasts.refresh(listed.feed, appleID: appleID, http: http)
+                podcasts.subscribe(fetched.show, episodes: fetched.episodes)
+                notice = known ? L10n.text("You already subscribe to the podcast “%@”.", fetched.show.title)
+                    : L10n.text("Subscribed to the podcast “%@”. Listen in Music › Podcasts.", fetched.show.title)
+                if address == nil { subscriptionAddress = ""; subscriptionName = "" }
+                return
+            }
             let url = try WebAddress.resolve(typed: typed)
             switch try await http.subscriptionImport(url, fresh: true) {
             case .subscription(let value):

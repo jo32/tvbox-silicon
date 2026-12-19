@@ -3141,7 +3141,7 @@ struct AddSourceSheet: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.text("Paste any of these links; Yingxia works out what it is."))
-            Text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS")
+            Text(L10n.text("TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts"))
         }
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }
@@ -3436,7 +3436,7 @@ struct TVAddSourcePage: View {
         @Bindable var store = store
         let empty = store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         TVSettingsSubpage(symbol: "plus.square.on.square", title: L10n.text("Add a Source"),
-                          subtitle: L10n.text("TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.")) {
+                          subtitle: L10n.text("TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts.")) {
             // Paste the address on a phone instead of typing it with the remote (#3719).
             TVSettingsSection(footer: L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network.")) {
                 TVSettingsLink(title: L10n.text("Add from Another Device")) { LANAddView() }

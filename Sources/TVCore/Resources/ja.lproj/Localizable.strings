@@ -3269,7 +3269,7 @@
 "Subscription or playlist address" = "配信設定またはプレイリストのアドレス";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "配信設定、クラウドドライブ、プラットフォームのサインイン、ライブプラグインは「ソース」タブで追加・管理します。";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON、M3U・TXT プレイリスト、AList、Venera コミック、Legado ブックソース、LX Music、AngelLive プラグイン。";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON、M3U・TXT プレイリスト、AList、Venera コミック、Legado ブックソース、LX Music、AngelLive プラグイン、RSS、ポッドキャスト。";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "リモコンで入力するか、iPhone に表示される通知からキーボードで入力します。";
 "Venera comics" = "Venera コミック";
 "What You Can Add" = "追加できるもの";
@@ -4503,3 +4503,6 @@
 "Sign in under Settings › Account to share a playlist as a link." = "「設定 › アカウント」でサインインすると、プレイリストをリンクで共有できます。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "リンクを知っている人は誰でもこのプレイリストの曲を見て、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "音楽カタログから再生した曲は「ミュージック」ページの「映匣で人気の曲」に数えられ、カバーにあなたの名前と写真が表示されます。";
+"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · ポッドキャスト";
+"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "この番組は Apple Podcasts で公開フィードがないため、追加できません。Apple Podcasts でしか聴けない番組（サブスクライバー限定の番組など）は、ほかのアプリで登録できません。";
+"This podcast's host didn't send its episode list." = "ポッドキャストの配信元からエピソード一覧が届きませんでした。";
