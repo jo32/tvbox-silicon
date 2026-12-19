@@ -69,15 +69,21 @@ function orderOf(node) {
     return map.get(node) ?? 0;
 }
 function sortUnique(nodes) {
-    const seen = new Set(), out = [];
+    const seen = new Set(), seenAttrs = new Map(), out = [];
     for (const n of nodes) {
-        const id = n.type === 'attribute' ? n.parent : n;
-        const key = n.type === 'attribute' ? n.parent : n;
-        if (n.type === 'attribute') { out.push(n); continue; }
+        // Attribute nodes are made fresh on every axis walk, so identity is parent plus name; a step
+        // function's text result carries the node it came from in `source`.
+        if (n.type === 'attribute') {
+            const key = n.name;
+            let byParent = seenAttrs.get(n.parent);
+            if (!byParent) { byParent = new Set(); seenAttrs.set(n.parent, byParent); }
+            if (!byParent.has(key)) { byParent.add(key); out.push(n); }
+            continue;
+        }
+        const key = n.source ?? n;
         if (!seen.has(key)) { seen.add(key); out.push(n); }
-        void id;
     }
-    if (out.length > 1) out.sort((a, b) => orderOf(a) - orderOf(b));
+    if (out.length > 1) out.sort((a, b) => orderOf(a.source ?? a) - orderOf(b.source ?? b));
     return out;
 }
 
@@ -350,7 +356,8 @@ function evaluate(e, c) {
         case 'union': {
             const l = evaluate(e.l, c), r = evaluate(e.r, c);
             const nodes = [...(Array.isArray(l) ? l : []), ...(Array.isArray(r) ? r : [])];
-            return nodes.some(n => typeof n === 'string') ? nodes : sortUnique(nodes);
+            // A union is a node-set: document order, each node once, text and attributes included.
+            return nodes.some(n => typeof n === 'string') ? [...new Set(nodes)] : sortUnique(nodes);
         }
         case 'call': {
             const fn = FUNCTIONS[e.name];
@@ -378,17 +385,20 @@ function applyPredicate(nodes, pred) {
 
 function stepFunction(name, nodes) {
     const out = [];
+    // Results stay text nodes carrying their source, not bare strings: a union can then put them in
+    // document order and drop repeats, which strings alone cannot tell apart from same words elsewhere.
+    const text = (value, source) => ({ type: 'text', data: value, parent: source.parent ?? source, source });
     for (const node of nodes) {
         if (typeof node === 'string') { out.push(node); continue; }
         switch (name) {
             case 'text':
-                if (isElement(node) && (node.name === 'script' || node.name === 'style')) { const t = stringValue(node); if (t) out.push(t); break; }
-                for (const t of textNodes(node)) { const s = normalize(t.data ?? '').trim(); if (s) out.push(s); }
+                if (isElement(node) && (node.name === 'script' || node.name === 'style')) { const t = stringValue(node); if (t) out.push(text(t, node)); break; }
+                for (const t of textNodes(node)) { const s = normalize(t.data ?? '').trim(); if (s) out.push(text(s, t)); }
                 break;
-            case 'allText': case 'alltext': out.push(jsoupText(node)); break;
-            case 'html': out.push(innerHTML(node)); break;
-            case 'outerHtml': case 'outerhtml': out.push(outerHTML(node)); break;
-            case 'num': { const m = /-?\d+(\.\d+)?/.exec(ownText(node)); if (m) out.push(m[0]); break; }
+            case 'allText': case 'alltext': out.push(text(jsoupText(node), node)); break;
+            case 'html': out.push(text(innerHTML(node), node)); break;
+            case 'outerHtml': case 'outerhtml': out.push(text(outerHTML(node), node)); break;
+            case 'num': { const m = /-?\d+(\.\d+)?/.exec(ownText(node)); if (m) out.push(text(m[0], node)); break; }
         }
     }
     return out;

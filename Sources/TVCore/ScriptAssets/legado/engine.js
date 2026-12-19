@@ -1370,7 +1370,7 @@ class Analyzer {
                     case 'Js': result = this.evalJS(r, result); break;
                     case 'WebJs': this.webJs(); break;
                     case 'Json': result = jsonList(this.json(result), r); break;
-                    case 'XPath': result = xpathItems(this.xnode(result), r).filter(x => typeof x !== 'string' || x); break;
+                    case 'XPath': result = xpathItems(this.xnode(result), r).filter(x => typeof x === 'string' ? x : !(x?.type === 'text' && !x.data)); break;
                     default: result = jsoupElements(this.doc(result), r);
                 }
             }
