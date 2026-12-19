@@ -605,7 +605,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func toggleShuffle() {
         guard let queue, let current = queue.current else { return }
         if shuffled, let original = unshuffled {
-            self.queue = MusicQueue(tracks: original, start: original.firstIndex(of: current) ?? 0, source: queue.source, collection: queue.collection)
+            self.queue = MusicQueue(tracks: original, start: Self.occurrence(of: current, through: queue.index, in: queue.tracks, matchingIn: original) ?? 0, source: queue.source, collection: queue.collection)
             unshuffled = nil
         } else {
             unshuffled = queue.tracks
@@ -629,7 +629,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // The order shuffle returns to gets them after this song too, not at its end: turning shuffle
         // off must not send Play Next to the back of the queue.
         if var original = unshuffled {
-            let at = queue.current.flatMap { original.firstIndex(of: $0) }.map { $0 + 1 } ?? original.count
+            let at = queue.current.flatMap { Self.occurrence(of: $0, through: queue.index, in: queue.tracks, matchingIn: original) }.map { $0 + 1 } ?? original.count
             original.insert(contentsOf: tracks, at: at)
             unshuffled = original
         }
@@ -692,13 +692,32 @@ typealias MusicTrack = TVCore.MusicTrack
     func removeFromUpNext(at position: Int) -> Bool {
         guard var next = queue, next.tracks.indices.contains(position) else { return false }
         let track = next.tracks[position]
+        let playing = next.tracks
         guard next.removeUpcoming(at: position) else { return false }
-        // One copy: a song queued twice keeps its other place.
-        if let copy = unshuffled?.firstIndex(where: { $0.id == track.id }) { unshuffled?.remove(at: copy) }
+        // One copy: a song queued twice keeps its other place — the same copy, by occurrence,
+        // not always the first one in the unshuffled order.
+        if let original = unshuffled, let copy = Self.occurrence(of: track, through: position, in: playing, matchingIn: original) {
+            unshuffled?.remove(at: copy)
+        }
         dropPrepared(); dropIncoming()
         queue = next
         saveResumePoint(force: true)
         return true
+    }
+
+    /// Where the copy of `track` at `position` in the playing queue sits in `original`: the same
+    /// occurrence (first, second…) among the copies, so a song queued twice keeps Play Next,
+    /// removal and unshuffling attached to the copy actually playing or removed. Copies are
+    /// value-identical, so occurrence in play order is the only identity there is; falls back to
+    /// the first match when the counts disagree.
+    private static func occurrence(of track: MusicTrack, through position: Int, in playing: [MusicTrack], matchingIn original: [MusicTrack]) -> Int? {
+        let nth = playing.prefix(position + 1).filter { $0.id == track.id }.count
+        var seen = 0
+        for (index, candidate) in original.enumerated() where candidate.id == track.id {
+            seen += 1
+            if seen == nth { return index }
+        }
+        return original.firstIndex(where: { $0.id == track.id })
     }
 
     /// Plays a channel the viewer picked, at the same second when it is the same recording.
