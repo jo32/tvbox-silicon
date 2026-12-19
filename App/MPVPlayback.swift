@@ -622,9 +622,9 @@ extension MPVLayerView {
 
 #if canImport(UIKit)
 final class MPVLayerView: UIView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -634,6 +634,21 @@ final class MPVLayerView: UIView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        setNeedsLayout()
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -653,16 +668,19 @@ struct MPVLayerHost: UIViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateUIView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateUIView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }
 }
 #else
 final class MPVLayerView: NSView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -673,6 +691,21 @@ final class MPVLayerView: NSView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer?.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        needsLayout = true
+    }
     override func layout() {
         super.layout()
         CATransaction.begin()
@@ -692,7 +725,10 @@ struct MPVLayerHost: NSViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateNSView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateNSView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }
