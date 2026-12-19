@@ -462,7 +462,7 @@ struct NovelPageKey: Equatable {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
             saved = Date()
             let length = max(1, NovelTypeStyle.length(content))
-            NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length))
+            NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length), chapters: chapters)
         } else {
             guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return }
             let line = lines[at]
@@ -470,7 +470,7 @@ struct NovelPageKey: Equatable {
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
             NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
-                                     position: Double(line.offset) / Double(count), deferDiskWrite: !force)
+                                     position: Double(line.offset) / Double(count), chapters: chapters, deferDiskWrite: !force)
         }
     }
 
