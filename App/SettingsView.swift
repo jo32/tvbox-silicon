@@ -552,6 +552,9 @@ enum KubaiSymbols {
         // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
         // Rows that came in after that (Points Leaderboard, Picture Aspect Ratio, Check Sources' Stop, a novel source's Save).
         "trophy.fill": "k-trophy-amber",
+        // The Music page's My Library chips and tiles (#7951): Liked Albums & Playlists, Liked Artists.
+        "square.stack.fill": "k-library-orange",
+        "music.mic": "k-users-teal",
         // The player panel's rows and tiles (Sleep Timer, Audio, Previous Episode).
         "moon.zzz": "k-moon-cyan",
         "speaker.wave.2": "k-volume-pink",
@@ -822,6 +825,10 @@ enum KubaiSymbols {
     /// A symbol's artwork in a colour of its own for the rows that ask for that tint; any other tint gets the one above.
     /// Appearance & Tab Bar's rows (#5307): their artwork was grey, or indigo like Icon Style's on the same page.
     static let tinted: [String: [Color: String]] = [
+        // The Music page's My Library (#7951): each place in a colour of its own.
+        "heart.fill": [.red: "k-heart-rose"],
+        "music.note.list": [.cyan: "k-playlist-indigo"],
+        "arrow.down.circle.fill": [.green: "k-download-green"],
         "arrow.down.right.and.arrow.up.left": [.yellow: "k-minimize-yellow"],
         "arrow.up.arrow.down": [.teal: "k-arrow-up-down-teal"],
         "camera.fill": [.green: "k-camera-green"],
