@@ -31,7 +31,11 @@ public enum SourceTitleMatch {
     public struct Wanted: Sendable {
         var names: Set<String>
         let year: Int?
-        public init(names: [String], year: Int?) {
+        /// A series, whose sources may number its later seasons with a bare number after the name (种地吧 3, #7865).
+        /// Not for a film, where 复仇者联盟5 is another film.
+        let numberedSeasons: Bool
+        public init(names: [String], year: Int?, numberedSeasons: Bool = false) {
+            self.numberedSeasons = numberedSeasons
             var normalized = Set<String>()
             for name in names {
                 for form in [name, SeasonTitles.parse(name).core] {
@@ -66,12 +70,28 @@ public enum SourceTitleMatch {
                 laterSeason = nil
             } else {
                 let parsed = SeasonTitles.parse(video.name)
-                guard wanted.names.contains(TitleMatch.normalize(parsed.core)) else { continue }
-                laterSeason = (parsed.season ?? 1) > 1 ? parsed.season : nil
+                if wanted.names.contains(TitleMatch.normalize(parsed.core)) {
+                    laterSeason = (parsed.season ?? 1) > 1 ? parsed.season : nil
+                } else if wanted.numberedSeasons, parsed.season == nil, let numbered = numberedSeason(parsed.core),
+                          wanted.names.contains(TitleMatch.normalize(numbered.core)) {
+                    laterSeason = numbered.season
+                } else {
+                    continue
+                }
             }
             found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: fit(video.year, wanted.year), position: position))
         }
         return found
+    }
+
+    /// A series' later season written as a bare number after its name: "种地吧 3", "种地吧2" → (种地吧, 3). Only 2 to 30,
+    /// so a year or a long number in a name isn't taken for one.
+    static func numberedSeason(_ title: String) -> (core: String, season: Int)? {
+        let digits = title.reversed().prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty, digits.count <= 2, let season = Int(String(digits.reversed())), (2...30).contains(season) else { return nil }
+        let core = String(title.dropLast(digits.count)).trimmingCharacters(in: .whitespaces)
+        guard let last = core.last, !(last.isASCII && last.isNumber) else { return nil }
+        return (core, season)
     }
 
     /// Best first: the work itself before its later seasons (those in season order), then a matching year before none
