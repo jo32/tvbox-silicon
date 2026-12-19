@@ -9997,11 +9997,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 95,
+      "build": 96,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 95,
+      "build": 96,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
