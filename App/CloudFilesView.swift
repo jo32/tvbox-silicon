@@ -532,6 +532,11 @@ struct CloudFolderView: View {
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
+            #if !os(tvOS)
+            // The kind the tabs were showing may be gone after a refresh; its tab goes with it, so a
+            // filter left pointing at it would empty the list with no tab left to clear it from.
+            if let kindFilter, let files, !Self.kinds(in: files).contains(kindFilter) { self.kindFilter = nil }
+            #endif
             #if DEBUG
             // `-qaReadComic <name>` opens that archive or subfolder of the folder in the comic reader; "." the folder itself.
             // `-qaMangaMode vertical|leftToRight|rightToLeft` picks the reader's mode first.
