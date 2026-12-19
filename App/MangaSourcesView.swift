@@ -567,28 +567,53 @@ private struct MangaSettingField: View {
     let value: String
     let save: (String) -> Void
     @State private var draft: String?
+    /// The draft last saved, waiting for `value` to catch up: until it does the field keeps showing
+    /// what was typed, and once it does the draft is dropped so a later external change isn't masked
+    /// by (or overwritten with) the stale draft.
+    @State private var savedDraft: String?
+    @FocusState private var focused: Bool
+    private var text: Binding<String> {
+        Binding(get: { draft ?? value }, set: { draft = $0; savedDraft = nil })
+    }
+    /// Saves as the comment above promises — when editing ends, not only on Return. Tapping away or
+    /// going back used to drop the edit in silence.
+    private func commit() {
+        guard let draft, draft != savedDraft else { return }
+        if draft == value { self.draft = nil; return }
+        save(draft)
+        savedDraft = draft
+    }
     var body: some View {
-        #if os(tvOS)
-        // The title over a plain field: a focused tvOS field draws its own white platter.
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 25, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 28)
-            TextField(title, text: Binding(get: { draft ?? value }, set: { draft = $0 }))
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onSubmit { if let draft, draft != value { save(draft) } }
-                .padding(.horizontal, 12)
+        Group {
+            #if os(tvOS)
+            // The title over a plain field: a focused tvOS field draws its own white platter.
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.system(size: 25, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 28)
+                TextField(title, text: text)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .padding(.horizontal, 12)
+            }
+            #else
+            LabeledContent {
+                TextField(title, text: text)
+                    .multilineTextAlignment(.trailing)
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    #endif
+                    .focused($focused)
+                    .onSubmit(commit)
+            } label: {
+                FormLabel(symbol: "text.cursor", tint: .gray, title: title)
+            }
+            #endif
         }
-        #else
-        LabeledContent {
-            TextField(title, text: Binding(get: { draft ?? value }, set: { draft = $0 }))
-                .multilineTextAlignment(.trailing)
-                #if os(iOS)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                #endif
-                .onSubmit { if let draft, draft != value { save(draft) } }
-        } label: {
-            FormLabel(symbol: "text.cursor", tint: .gray, title: title)
+        .onChange(of: focused) { _, focused in if !focused { commit() } }
+        .onDisappear(perform: commit)
+        .onChange(of: value) { _, _ in
+            if savedDraft != nil { draft = nil; savedDraft = nil }
         }
-        #endif
     }
 }
 
