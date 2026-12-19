@@ -408,6 +408,33 @@ struct RootView: View {
     }
     #endif
 
+    #if os(iOS)
+    @available(iOS 18, *)
+    @TabContentBuilder<AppSection> private func sectionTabs(topBar: [AppSection]) -> some TabContent<AppSection> {
+        ForEach(tabs) { item in
+            // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
+            // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
+            // nothing (#1012, #1115). iOS 26 and 27 didn't.
+            Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
+                .badge(tabBadge(item))
+                // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
+                // which lists every section, and the viewer can drag them into the bar (#4116). The sidebar's Edit
+                // reorders them too, without hiding any (`topBarCustomization` keeps that order, tg 37020). Reorderable
+                // for the sidebar alone left the top bar empty and the handles off on iPadOS 26.
+                .customizationID(item.rawValue)
+                .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
+                .customizationBehavior(.reorderable, for: .sidebar, .tabBar)
+        }
+    }
+    #else
+    @available(tvOS 26, *)
+    @TabContentBuilder<AppSection> private func sectionTabs() -> some TabContent<AppSection> {
+        ForEach(tabs) { item in
+            Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
+        }
+    }
+    #endif
+
     /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
     /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
     /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
@@ -424,20 +451,20 @@ struct RootView: View {
             let topBar = phoneTabs ? tabs : self.topBar
             #endif
             TabView(selection: tabSelection) {
-                ForEach(tabs) { item in
-                    // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
-                    // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
-                    // nothing (#1012, #1115). iOS 26 and 27 didn't.
-                    Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
-                        #if os(iOS)
-                        .badge(tabBadge(item))
-                        // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
-                        // which lists every section, and the viewer can drag them into the bar (#4116).
-                        .customizationID(item.rawValue)
-                        .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
-                        .customizationBehavior(.disabled, for: .sidebar)
-                        #endif
+                #if os(iOS)
+                if phoneTabs {
+                    sectionTabs(topBar: topBar)
+                } else {
+                    // iPadOS reorders a sidebar's tabs only inside a section: at the top level its Edit ("Drag to customize
+                    // items in the sidebar or tab bar") showed no handles and drags did nothing (tg 37020). The section is
+                    // the sidebar's alone: as a tab of its own in the top bar it would open nothing.
+                    TabSection(L10n.text("Yingxia")) { sectionTabs(topBar: topBar) }
+                        .customizationID(IPadTopBar.sectionID)
+                        .defaultVisibility(.hidden, for: .tabBar)
                 }
+                #else
+                sectionTabs()
+                #endif
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
@@ -567,12 +594,25 @@ struct RootView: View {
 
     /// iPadOS's own changes to the top bar, kept across launches for the order they were made to: once Edit Tab Bar changes
     /// the order, they go and the bar starts again from its first sections. A section shown or hidden keeps them.
+    /// A drag in the sidebar's Edit becomes Edit Tab Bar's order (tg 37020), so the two never disagree; the top bar's
+    /// own changes are kept with it.
     @available(iOS 18, *)
     private var topBarCustomization: Binding<TabViewCustomization>? {
         guard !phoneTabs else { return nil }
-        let order = PhoneTabs.sidebar(stored: storedTabs).map(\.rawValue)
+        let all = PhoneTabs.sidebar(stored: storedTabs)
+        let order = all.map(\.rawValue)
         return Binding(get: { IPadTopBar.customization(storedTopBar, order: order) },
-                       set: { storedTopBar = IPadTopBar.stored($0, order: order) })
+                       set: { customization in
+                           guard let moved = IPadTopBar.sidebarOrder(customization), moved != sections else {
+                               storedTopBar = IPadTopBar.stored(customization, order: order)
+                               return
+                           }
+                           let reordered = PhoneTabs.reordered(all, shown: moved)
+                           var kept = customization
+                           IPadTopBar.resetSidebarOrder(&kept)
+                           storedTopBar = IPadTopBar.stored(kept, order: reordered.map(\.rawValue))
+                           storedTabs = PhoneTabs(order: reordered).stored
+                       })
     }
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
@@ -1289,6 +1329,27 @@ enum IPadTopBar {
             if used > room { return max(index, 1) }
         }
         return sections.count
+    }
+
+    /// The sidebar's one section (`RootView.tabView`), the only place iPadOS lets the viewer reorder tabs.
+    static let sectionID = "sections"
+
+    /// The order the viewer dragged the sidebar's sections into, or nil while they haven't. Section IDs that aren't
+    /// sections, or are repeated, are dropped.
+    @available(iOS 18, *)
+    static func sidebarOrder(_ customization: TabViewCustomization) -> [AppSection]? {
+        let ids: [String]?
+        if #available(iOS 18.4, *) { ids = customization[section: sectionID].tabOrder } else { ids = customization[sectionID: sectionID] }
+        guard let ids else { return nil }
+        var order: [AppSection] = []
+        for id in ids { if let section = AppSection(rawValue: id), !order.contains(section) { order.append(section) } }
+        return order
+    }
+
+    /// Once the order is Edit Tab Bar's, the tab view takes it from there: iPadOS's copy would only go stale.
+    @available(iOS 18, *)
+    static func resetSidebarOrder(_ customization: inout TabViewCustomization) {
+        if #available(iOS 18.4, *) { customization[section: sectionID].resetTabOrder() } else { customization.resetSectionOrder(for: sectionID) }
     }
 
     @available(iOS 18, *)
