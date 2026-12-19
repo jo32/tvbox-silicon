@@ -23,7 +23,7 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "list.bullet", tint: .purple, title: L10n.text("Episode lists: %lld", summary.catalogs))
                 SettingsRow(symbol: "link", tint: .gray, title: L10n.text("Recent work mappings: %lld / 20", summary.lookups))
             }
-            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded and generated subtitles and read-aloud voices. Playback history, subscriptions, pinned sources and skip settings are kept.")) {
+            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.")) {
                 SettingsActionRow(symbol: "trash", title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
@@ -154,7 +154,8 @@ struct CacheSettingsView: View {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
                 BufferAhead.removeLeftovers()
                 MangaImages.clearCache()
-                NovelSpeechCache.removeAll(); SpeechSubtitleCache.removeAll()
+                // Not generated subtitle tracks (SpeechSubtitleCache): they take a long time to make again.
+                NovelSpeechCache.removeAll()
             }.value
             await SubtitleResourceCache.shared.clear()
             MusicSongCache.shared.clear()

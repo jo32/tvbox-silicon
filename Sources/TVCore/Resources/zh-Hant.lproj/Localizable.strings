@@ -4340,7 +4340,7 @@
 "Play a voice's sample to hear it before you choose it." = "先播放試聽，聽過再選擇聲音。";
 "Play Sample" = "試聽";
 "Stop Sample" = "停止試聽";
-"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded and generated subtitles and read-aloud voices. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、劇集目錄、彈幕、位址對應、歌曲快取、下載與生成的字幕及朗讀語音，保留播放歷史、訂閱、置頂來源及跳過設定。";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "清理封面、劇集目錄、彈幕、位址對應、歌曲快取、下載的字幕及朗讀語音，保留播放歷史、訂閱、置頂來源、跳過設定及生成的字幕。";
 "Song Cache" = "歌曲快取";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "播放過一會兒的歌曲會保存在本機，下次播放立即開始，沒有網路也能播放。僅在 Wi-Fi 下取得，空間不夠時先移除最久沒播放的歌曲。下載到離線的歌曲不計在內。";
 "Song Cache Size" = "歌曲快取大小";
