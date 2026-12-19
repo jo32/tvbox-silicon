@@ -25,6 +25,9 @@ import Testing
         #expect(files.map(\.id) == ["71234", "81234"] && files.map(\.isFolder) == [true, false])
         #expect(files[1].size == 1_234_567 && files[1].modified == Date(timeIntervalSince1970: 1_714_565_700))
         #expect(TianyiFiles.failure(answer) == nil)
+        // Raw rows, not parsed ones: a row dropped for having no name still counts toward a full page.
+        #expect(TianyiFiles.rowCount(["fileListAO": ["folderList": [["id": 1, "name": "a"]],
+                                                    "fileList": [["id": 2, "name": "b.mkv"], ["id": 3]]]]) == 3)
         #expect(TianyiFiles.failure(["res_code": "InvalidSessionKey", "res_message": "session expired"]) == "session expired")
         #expect(TianyiFiles.failure(["errorCode": "InvalidArgument", "errorMsg": "bad"]) == "bad")
         #expect(TianyiFiles.downloadAddress(["fileDownloadUrl": "http://download.cloud.189.cn/file?a=1&amp;b=2"])?.absoluteString

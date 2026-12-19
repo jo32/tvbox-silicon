@@ -49,7 +49,9 @@ actor TianyiFiles {
             ])
             let listed = Self.files(answer)
             files += listed
-            if listed.count < Self.pageSize { break }
+            // The raw rows decide whether another page follows, not the rows that survived parsing: one
+            // row without an id or name in a full page otherwise reads as the last page and cuts off the rest.
+            if Self.rowCount(answer) < Self.pageSize { break }
         }
         return files
     }
@@ -79,6 +81,12 @@ actor TianyiFiles {
         let list = answer["fileListAO"] as? [String: Any] ?? answer
         let folders = (list["folderList"] as? [[String: Any]] ?? []).compactMap { file($0, isFolder: true) }
         return folders + (list["fileList"] as? [[String: Any]] ?? []).compactMap { file($0, isFolder: false) }
+    }
+
+    /// How many rows a listing answer carried, before any are dropped for missing an id or a name.
+    static func rowCount(_ answer: [String: Any]) -> Int {
+        let list = answer["fileListAO"] as? [String: Any] ?? answer
+        return (list["folderList"] as? [[String: Any]] ?? []).count + (list["fileList"] as? [[String: Any]] ?? []).count
     }
 
     static func file(_ item: [String: Any], isFolder: Bool) -> CloudFile? {
