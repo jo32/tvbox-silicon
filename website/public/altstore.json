@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.57",
+          "buildVersion": "96",
+          "date": "2026-12-19",
+          "localizedDescription": "• 订阅再多，点播源页面也不卡死\n• 选“仿真”翻页也能打开小说了\n• 直播断线会自动重连，不再卡死\n• 播放器：提示条、视频标签和长按加速\n• 在右上角编辑“现在观看”和标签栏\n• 漫画源能通过 Cloudflare 验证\n• 搜索和换源\n• 清理缓存能腾出更多空间\n• 音乐修复\n• 其他修复\n\n• Sources Page Handles Hundreds of Subscriptions\n• Novels Open Again with the Curl Page Turn\n• Live Channels Reconnect Instead of Freezing\n• Player: Bars, Tags and Hold to Speed Up\n• Edit Watch Now and the Tab Bar from the Top\n• Comics Get Past Cloudflare Checks\n• Search and Change Source\n• Clear Cache Frees More Space\n• Music Fixes\n• Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.57/Yingxia-1.8.57-ios.ipa",
+          "size": 250325534,
+          "sha256": "e3134106716826e7f0254096349f358f11996f204b049dcf05883a4c0f49574b",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.56",
           "buildVersion": "95",
           "date": "2026-12-19",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.53/Yingxia-1.8.53-ios.ipa",
           "size": 247477722,
           "sha256": "fb5748097bbda1ee6dfa51d232e2500d953f15266b2247796f31b2cdea74a170",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.52",
-          "buildVersion": "91",
-          "date": "2026-12-15",
-          "localizedDescription": "• 选择全局搜索要问哪些源\n• RSS 移入点播源\n• 菜单使用 Kubai 图标\n• 播放更顺畅\n• 直播与字幕\n• 点播源、选集与发现\n• 小说与音乐\n• 脚本与人机验证\n• 其他修复\n\n• Choose What Global Search Asks\n• RSS Moves into Sources\n• Kubai Icons in Menus\n• Smoother Playback\n• Live TV and Subtitles\n• Sources, Episodes and Discover\n• Novels and Music\n• Scripts and Human Checks\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.52/Yingxia-1.8.52-ios.ipa",
-          "size": 237041429,
-          "sha256": "111bb591985ac0ea4e4ff4e1f8d6cca5e921f361bf47a3898b2dce51f03f6f9e",
           "minOSVersion": "17.0"
         }
       ],
