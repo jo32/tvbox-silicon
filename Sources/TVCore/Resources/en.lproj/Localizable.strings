@@ -927,6 +927,8 @@
 "Lyrics from %@" = "Lyrics from %@";
 "Song, artist, album or playlist" = "Song, artist, album or playlist";
 "Recently Played" = "Recently Played";
+"Quick Access" = "Quick Access";
+"Recommended for You" = "Recommended for You";
 "Continue Playing" = "Continue Playing";
 "Stopped at %@" = "Stopped at %@";
 "%lld songs" = "%lld songs";

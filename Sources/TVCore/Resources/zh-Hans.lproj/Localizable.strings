@@ -926,6 +926,8 @@
 "Lyrics from %@" = "歌词来自 %@";
 "Song, artist, album or playlist" = "歌曲、歌手、专辑或歌单";
 "Recently Played" = "最近播放";
+"Quick Access" = "快捷入口";
+"Recommended for You" = "为你推荐";
 "Continue Playing" = "继续播放";
 "Stopped at %@" = "停在 %@";
 "%lld songs" = "%lld 首";

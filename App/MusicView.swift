@@ -488,7 +488,22 @@ enum MusicLayout {
     #endif
 }
 
-/// The Music page with nothing searched: continue listening, shelves to browse, and what played recently.
+/// A consistent shell for the Music home's sections: one title, one rhythm, one bottom gap.
+/// Reordering the page changes only how the existing rows are grouped, never the rows themselves.
+private struct MusicHomeGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+            SectionHeader(title: title).padding(.bottom, 6)
+            content
+        }
+        .padding(.bottom, 20)
+    }
+}
+
+/// The Music page with nothing searched: a source, shelves to browse, shortcuts, and what played recently.
 private struct MusicHome: View {
     @Environment(Store.self) private var store
     let source: MusicHomeSource
@@ -500,6 +515,9 @@ private struct MusicHome: View {
         let resumable = store.music.track == nil ? library.resumePoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
+        let liked = store.favorites.musicTracks.count
+        let likedCollections = store.favorites.musicCollections.count
+        let likedArtists = store.favorites.musicArtists.count
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
             && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
@@ -521,48 +539,58 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
         #endif
-        if let point = resumable, let track = point.queue.current {
-            MusicContinueCard(point: point, track: track).padding(.bottom, 20)
-        }
-        let liked = store.favorites.musicTracks.count
-        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
-        let likedCollections = store.favorites.musicCollections.count
-        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
-        let likedArtists = store.favorites.musicArtists.count
-        if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
-        // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
-        // left only a song's menu to find that out from (#7711). The page it opens offers New Playlist and
-        // Import over its empty state.
-        MusicPlaylistsLink(count: store.playlists.playlists.count).padding(.bottom, 20)
-        if downloads { MusicDownloadsLink().padding(.bottom, 20) }
-        // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
-        MusicOwnLinks()
-        // The source the shelves come from, switched as Watch Now's is.
+
+        // L0: where the page's lists come from, and how they are refreshed.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)
             .padding(.bottom, 24)
             #else
             .padding(.top, 4).padding(.bottom, 14)
             #endif
-        if !browse.sections.isEmpty {
-            MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
-        } else if browse.loading {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
-        }
-        if browse.incomplete && !browse.loading {
-            Button { Task { await browse.load() } } label: {
-                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                    #if !os(tvOS)
-                    .font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8)
+
+        // L1: the source's charts, playlists and new albums, ahead of the listener's own shortcuts.
+        if !browse.sections.isEmpty || browse.loading || (browse.incomplete && !browse.loading) {
+            MusicHomeGroup(title: L10n.text("Recommended for You")) {
+                if !browse.sections.isEmpty {
+                    MusicBrowseShelves(sections: browse.sections)
+                } else if browse.loading {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                }
+                if browse.incomplete && !browse.loading {
+                    Button { Task { await browse.load() } } label: {
+                        Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                            #if !os(tvOS)
+                            .font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8)
+                            #endif
+                    }
+                    #if os(tvOS)
+                    .controlButton().frame(maxWidth: .infinity)
+                    #else
+                    .buttonStyle(.plain)
                     #endif
+                }
             }
-            #if os(tvOS)
-            .controlButton().frame(maxWidth: .infinity)
-            #else
-            .buttonStyle(.plain)
-            #endif
-            .padding(.bottom, 20)
         }
+
+        // L2: the listener's own starting points, kept as the same rows and actions as before.
+        MusicHomeGroup(title: L10n.text("Quick Access")) {
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                if let point = resumable, let track = point.queue.current {
+                    MusicContinueCard(point: point, track: track)
+                }
+                if liked > 0 { MusicLikedLink(count: liked) }
+                if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections) }
+                if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists) }
+                // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
+                // left only a song's menu to find that out from (#7711).
+                MusicPlaylistsLink(count: store.playlists.playlists.count)
+                if downloads { MusicDownloadsLink() }
+                // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
+                MusicOwnLinks()
+            }
+        }
+
+        // L3: recent listening stays last, so discovery and shortcuts lead the page.
         if !library.history.isEmpty {
             // One stack, so clearing removes a single lazy item instead of the header, twenty rows and See All at
             // once, which could leave overlapping rows behind. Identity transition: no fade left over the shelves
@@ -603,6 +631,7 @@ private struct MusicHome: View {
                 }
             }
             .transition(.identity)
+            .padding(.bottom, 20)
         } else if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
                       message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
