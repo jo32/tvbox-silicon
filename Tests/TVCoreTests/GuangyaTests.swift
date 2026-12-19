@@ -19,6 +19,7 @@ import Testing
         #expect(GuangyaFiles.succeeded(["code": 0, "msg": "success", "data": [:]]))
         #expect(GuangyaFiles.succeeded(["code": 0, "data": [:]]))
         #expect(!GuangyaFiles.succeeded(["code": 42, "msg": "mock failure"]))
+        #expect(!GuangyaFiles.succeeded(["error": "gateway"]) && !GuangyaFiles.succeeded([:]))
         #expect(GuangyaFiles.rejected(["code": 117, "msg": "无效token"], status: 401))
         #expect(GuangyaFiles.rejected(["code": 117, "msg": "无效token"], status: 200))
         #expect(!GuangyaFiles.rejected(["code": 42], status: 200))

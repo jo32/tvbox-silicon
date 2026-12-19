@@ -130,7 +130,9 @@ actor GuangyaFiles {
 
     /// The drive answers `{"code": 0, "msg": "success", "data": …}`; a failure has another code and its reason.
     static func succeeded(_ answer: [String: Any]) -> Bool {
-        let code = Pan115Files.number(answer["code"]) ?? 0
+        // No code is not code 0: a gateway's `{"error": …}` or an empty body at HTTP 200 otherwise reads as
+        // success and surfaces as an empty folder, with the real failure nowhere to be seen.
+        guard let code = Pan115Files.number(answer["code"]) else { return false }
         let message = (answer["msg"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         return code == 0 && (message.isEmpty || message.lowercased() == "success")
     }
