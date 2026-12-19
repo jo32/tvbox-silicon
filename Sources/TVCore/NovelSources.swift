@@ -45,7 +45,11 @@ public final class NovelSources: @unchecked Sendable {
         loading = Task.detached(priority: .userInitiated) { [weak self] in
             var read: [URL: [NovelSource]] = [:]
             for address in saved {
-                if let file = files[address], let data = try? Data(contentsOf: file) { read[address] = NovelSource.list(from: data) ?? [] }
+                // A cached file that no longer parses is left absent, not recorded as an empty list:
+                // `add` refuses empty lists, so empty can only mean damaged, and an absent entry is
+                // what `downloadMissing` re-downloads. Recording [] made the list empty for good.
+                if let file = files[address], let data = try? Data(contentsOf: file),
+                   let sources = NovelSource.list(from: data), !sources.isEmpty { read[address] = sources }
             }
             guard let self else { return }
             self.lock.withLock {
@@ -101,7 +105,7 @@ public final class NovelSources: @unchecked Sendable {
     }
     /// Callers hold `lock`.
     private func nextMissing(tried: Set<URL>) -> URL? {
-        listed.first { sourcesByList[$0.address] == nil && SourceSync.fetchable($0.address) != nil && !tried.contains($0.address) }?.address
+        listed.first { (sourcesByList[$0.address]?.isEmpty ?? true) && SourceSync.fetchable($0.address) != nil && !tried.contains($0.address) }?.address
     }
 
     public var lists: [NovelSourceList] { lock.withLock { listed } }
