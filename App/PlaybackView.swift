@@ -4306,7 +4306,7 @@ extension PlaybackSession {
                     // Some replay providers name a continuous transport stream .m3u8. AVPlayer may sit on its
                     // sound for 30 seconds without reporting the range error, so adapt the detected bytes now.
                     do {
-                        let stream = try await TSLive.open(address, headers: channel.headers)
+                        let stream = try await TSLive.open(address, headers: channel.headers, renew: liveRenewal(for: channel))
                         if Task.isCancelled { Remux.stop(stream); throw CancellationError() }
                         // Some devices reject the explicit HLG variant before requesting any media. Replay
                         // streams are opened afresh on every seek, so start with the compatible master while
