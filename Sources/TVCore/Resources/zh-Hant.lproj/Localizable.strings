@@ -4423,28 +4423,3 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "圖片預覽";
-
-/* Player panel (12-18): its rows and quick tiles. */
-"Source & Quality" = "片源與畫質";
-"On-Screen Info" = "畫面資訊";
-"Aspect Ratio" = "畫面比例";
-"Smooth Motion" = "智慧補幀";
-"Video Info" = "影片資訊";
-/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
-"Create the group “%@”?" = "建立分組「%@」？";
-"Rename the group “%@” to “%@”?" = "將分組「%1$@」重新命名為「%2$@」？";
-"Delete the group “%@”?" = "刪除分組「%@」？";
-"Its sources go back under their subscriptions." = "其中的來源會回到各自的訂閱下。";
-"Take %@ out of their group?" = "將 %@ 移出分組？";
-"Move %@ to “%@”?" = "將 %1$@ 移到「%2$@」？";
-"Name: %@" = "名稱：%@";
-"Note: %@" = "備註：%@";
-"Change %@?" = "更改 %@？";
-"Pin %@?" = "置頂 %@？";
-"Unpin %@?" = "取消置頂 %@？";
-"Create the folder “%@”?" = "建立資料夾「%@」？";
-"Rename the folder “%@” to “%@”?" = "將資料夾「%1$@」重新命名為「%2$@」？";
-"Delete the folder “%@”?" = "刪除資料夾「%@」？";
-"Its favorites stay in Favorites." = "其中的項目仍留在收藏裡。";
-"Add %@ to “%@”?" = "將 %1$@ 加入「%2$@」？";
-"Remove %@ from “%@”?" = "將 %1$@ 移出「%2$@」？";
