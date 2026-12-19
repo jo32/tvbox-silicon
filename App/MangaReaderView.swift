@@ -169,7 +169,14 @@ import TVCore
             return MangaQA.localPages()
         }
         #endif
-        return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
+        let pages = try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
+        // A source answering an empty page list (a paid or removed chapter) hasn't opened anything:
+        // taking it as success saved Continue progress onto the empty chapter and marked it read.
+        // Failing here covers open, load-next and refresh alike; refresh keeps the pages it had.
+        guard !pages.isEmpty else {
+            throw NSError(domain: "MangaReader", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.text("This chapter has no pages. It may be paid, removed, or need sign-in.")])
+        }
+        return pages
     }
 
     func seen(_ position: Position) {
