@@ -271,33 +271,48 @@ actor QuarkFiles {
     }
 }
 
-/// Cookies as one `Cookie` header, kept up to date with what responses set.
+/// Cookies as one `Cookie` header, kept up to date with what responses set. A cookie the drive expires
+/// (`Expires` in the past, `Max-Age=0`) is its way of deleting it, value and all: it leaves the jar, and a
+/// cookie that runs out while held is no longer sent.
 struct CookieJar: Sendable {
     private var names: [String] = []
     private var values: [String: String] = [:]
+    private var expiries: [String: Date] = [:]
     init(_ header: String = "") {
         for part in header.split(separator: ";") {
             let pair = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             if pair.count == 2, !pair[0].isEmpty { set(pair[0], pair[1]) }
         }
     }
-    var header: String { names.map { "\($0)=\(values[$0]!)" }.joined(separator: "; ") }
-    subscript(name: String) -> String? { values[name] }
+    private func live(_ name: String) -> Bool { expiries[name].map { $0 > Date() } ?? true }
+    var header: String { names.filter(live).map { "\($0)=\(values[$0]!)" }.joined(separator: "; ") }
+    subscript(name: String) -> String? { live(name) ? values[name] : nil }
     mutating func set(_ name: String, _ value: String) {
         if values[name] == nil { names.append(name) }
         values[name] = value
+        expiries[name] = nil
     }
-    /// The names of the cookies the response set, for diagnostics; one set to nothing ends in `-`.
+    mutating func remove(_ name: String) {
+        names.removeAll { $0 == name }
+        values[name] = nil
+        expiries[name] = nil
+    }
+    /// The names of the cookies the response set, for diagnostics; one set to nothing, or expired away, ends in `-`.
     @discardableResult mutating func update(_ response: HTTPURLResponse) -> [String] {
         guard let url = response.url else { return [] }
         var fields: [String: String] = [:]
         for (key, value) in response.allHeaderFields { if let key = key as? String, let value = value as? String { fields[key] = value } }
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
-        for cookie in cookies { set(cookie.name, cookie.value) }
-        return cookies.map { $0.value.isEmpty || $0.value == "deleted" ? $0.name + "-" : $0.name }
+        for cookie in cookies {
+            if let expires = cookie.expiresDate, expires <= Date() { remove(cookie.name) }
+            else { set(cookie.name, cookie.value); expiries[cookie.name] = cookie.expiresDate }
+        }
+        return cookies.map {
+            $0.value.isEmpty || $0.value == "deleted" || ($0.expiresDate.map { $0 <= Date() } ?? false) ? $0.name + "-" : $0.name
+        }
     }
     /// The names of the cookies held, without their values.
-    var cookieNames: [String] { names }
+    var cookieNames: [String] { names.filter(live) }
 }
 
 /// A Quark share link (`pan.quark.cn/s/<id>`, with a `?pwd=` passcode when it has one) as a Telegram channel posts it.

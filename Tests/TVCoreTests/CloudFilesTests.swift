@@ -95,6 +95,17 @@ import Testing
         #expect(jar.header == "__pus=abc; __kp=1; __puus=fresh")
         jar.update(try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Set-Cookie": "__puus=newer; Path=/"])))
         #expect(jar["__puus"] == "newer")
+        // Expired away with its old value still in it: the drive's way of deleting a cookie, and it leaves.
+        let gone = jar.update(try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Set-Cookie": "__puus=newer; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"])))
+        #expect(gone == ["__puus-"] && jar["__puus"] == nil && jar.header == "__pus=abc; __kp=1")
+        // Max-Age=0 likewise, and a cookie still in date is held as before.
+        jar.update(try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Set-Cookie": "__kp=1; Max-Age=0; Path=/"])))
+        #expect(jar["__kp"] == nil && jar.header == "__pus=abc")
+        jar.update(try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Set-Cookie": "__puus=alive; Max-Age=3600; Path=/"])))
+        #expect(jar["__puus"] == "alive" && jar.cookieNames == ["__pus", "__puus"])
     }
 
     @Test func quarkListingsBecomeFiles() throws {
