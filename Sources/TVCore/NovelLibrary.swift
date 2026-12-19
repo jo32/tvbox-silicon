@@ -300,6 +300,10 @@ public struct NovelSearchMatcher: Sendable {
 public actor NovelBooks {
     public static let shared = NovelBooks()
     private var reading: [String: Task<NovelContent, Error>] = [:]
+    /// Details and refreshed tables of contents already being fetched, by book: switching source on a
+    /// shelf book asks for both twice at once (the page reloads, and the shelf migration fetches too).
+    private var fetchingDetails: [String: Task<NovelBook, Error>] = [:]
+    private var fetchingChapters: [String: Task<[NovelChapter], Error>] = [:]
 
     static func source(_ key: String) async throws -> NovelSource {
         await NovelSources.shared.loaded()
@@ -455,6 +459,14 @@ public actor NovelBooks {
     public func details(_ book: NovelBook) async throws -> NovelBook {
         // An imported book carries its own metadata: there is no source to ask.
         guard !NovelLibrary.isLocal(book) else { return book }
+        if let running = fetchingDetails[book.id] { return try await running.value }
+        let task = Task { try await self.fetchDetails(book) }
+        fetchingDetails[book.id] = task
+        defer { fetchingDetails[book.id] = nil }
+        return try await task.value
+    }
+
+    private func fetchDetails(_ book: NovelBook) async throws -> NovelBook {
         let source = try await Self.source(book.sourceKey)
         var filled = try await NovelRuntime.shared.details(source, book: book)
         // Keep what the search found when the page leaves a field out.
@@ -481,6 +493,17 @@ public actor NovelBooks {
 
     /// The table of contents: the saved copy unless `refresh`, else from the source (and saved).
     public func chapters(_ book: NovelBook, refresh: Bool = false) async throws -> [NovelChapter] {
+        if refresh, !NovelLibrary.isLocal(book) {
+            if let running = fetchingChapters[book.id] { return try await running.value }
+            let task = Task { try await self.fetchChapters(book, refresh: true) }
+            fetchingChapters[book.id] = task
+            defer { fetchingChapters[book.id] = nil }
+            return try await task.value
+        }
+        return try await fetchChapters(book, refresh: refresh)
+    }
+
+    private func fetchChapters(_ book: NovelBook, refresh: Bool) async throws -> [NovelChapter] {
         let file = Self.folder(book).appendingPathComponent("toc.json")
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([NovelChapter].self, from: data), !saved.isEmpty {
             return saved
