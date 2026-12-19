@@ -80,8 +80,12 @@ public enum MusicLikedArrangement {
     public static func artists(in tracks: [MusicTrack]) -> [MusicLikedArtistCount] {
         var counts: [String: (name: String, count: Int)] = [:]
         for track in tracks {
-            for name in Set(track.artists.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !name.isEmpty {
+            // One count per artist per song, by key: the same artist listed twice in different
+            // case or width ("Jay", "jay") is still one liked song of theirs.
+            var seen: Set<String> = []
+            for name in track.artists.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !name.isEmpty {
                 let key = MusicLikedArtist.key(name)
+                guard seen.insert(key).inserted else { continue }
                 counts[key] = (counts[key]?.name ?? name, (counts[key]?.count ?? 0) + 1)
             }
         }
