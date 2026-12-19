@@ -128,7 +128,11 @@ struct MangaChapterSelectionBar: View {
         // Chapters already cached are not new work: counting them said "750 selected" when 50 would
         // actually be fetched, so Select All and the count leave them out (as the novel side does).
         let uncached = shown.filter { ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status != .completed }
-        let fresh = chosen.intersection(Set(uncached.map(\.id)))
+        // The count and Cache cover every group, not only the one shown: picking chapters in one group, then
+        // more in another, used to cache only the second group's and drop the first in silence.
+        let fresh = chosen.intersection(Set(chapters.filter {
+            ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status != .completed
+        }.map(\.id)))
         let all = !uncached.isEmpty && uncached.allSatisfy { chosen.contains($0.id) }
         HStack(spacing: 12) {
             Button(L10n.text(all ? "Deselect All" : "Select All")) {
