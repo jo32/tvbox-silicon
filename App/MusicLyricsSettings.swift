@@ -94,7 +94,9 @@ struct MusicLyricsSettingsView: View {
             #endif
             #if os(macOS)
             .formStyle(.grouped)
-            .frame(minWidth: 520, minHeight: 640)
+            // Ideal, not minimum, height (#7773): a 640pt floor plus MusicSheet's header outgrew a
+            // shorter window's sheet, which clipped the header — Done included — off the top.
+            .frame(minWidth: 520, minHeight: 420, idealHeight: 640)
             #endif
         }
         #endif
