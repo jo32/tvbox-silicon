@@ -4,6 +4,8 @@
 "Add Sources to %@" = "%@にソースを追加";
 "No sources available" = "追加できるソースはありません";
 "Sources in another group will be moved. Hidden sources stay hidden." = "別のグループのソースは移動されます。非表示のソースは非表示のままです。";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "これらのソースはこのグループに入っていますが、今は表示できません。購読がオフになっているか、ソースが非表示になっている可能性があります。グループには残り、購読をオンに戻すとここに表示されます。";
+"Sources already in this group aren't listed here." = "すでにこのグループに入っているソースはここに表示されません。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ は検索が有効になっていません。管理者は AList の設定で検索インデックスを作成できます。";
 "My %@" = "マイ%@";
 "This folder has no videos Apple devices can play." = "このフォルダには Apple デバイスで再生できるビデオがありません。";
