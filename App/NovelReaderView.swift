@@ -1558,6 +1558,10 @@ struct NovelReaderView: View {
                 // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
                 // so both panels open the same way and the page stays put.
                 ScrollView { themeSettings }
+                    #if os(iOS)
+                    // The indicator otherwise runs over the switch and the photo picker while scrolling.
+                    .scrollIndicators(.hidden)
+                    #endif
                     .frame(maxHeight: themePanelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
@@ -2232,9 +2236,13 @@ struct NovelReaderView: View {
             #if os(iOS)
             // Off by default: the status bar shows with the controls only, as before.
             HStack(spacing: 12) {
-                Text(L10n.text("Always Show Status Bar")).font(.caption).opacity(0.75).lineLimit(1)
-                Spacer(minLength: 0)
-                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar).labelsHidden()
+                Text(L10n.text("Always Show Status Bar")).font(.caption).opacity(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.trailing, 8)
             }
             #endif
             #if !os(tvOS)
