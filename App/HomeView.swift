@@ -102,6 +102,17 @@ struct HomeView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        #if !os(tvOS)
+        // The classic page's Edit Watch Now sits at its foot too; the same top-right entry as the phone page
+        // and Discover, so hiding sections never strands the way back (#7378, #7877).
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                RouteLink { WatchNowEditor() } label: { Image(systemName: "slider.horizontal.3") }
+                    .accessibilityLabel(L10n.text("Edit Watch Now"))
+                    .accessibilityIdentifier("home.editToolbar")
+            }
+        }
+        #endif
     }
 
     /// A section that will be on the page once it is built. Empty data is skipped so a placeholder does not appear and then vanish.
