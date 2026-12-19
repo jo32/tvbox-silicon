@@ -16,7 +16,7 @@ struct CacheSettingsView: View {
     #endif
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
-            SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Storage Cleanup Note")) {
+            SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
                 SettingsLinkRow(symbol: "internaldrive", tint: Brand.cyan, title: L10n.text("Storage Cleanup")) {
                     StorageCleanupView()
                 }
@@ -246,18 +246,18 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
     /// What clearing this one item does, shown under its name before anything is removed.
     var note: String {
         switch self {
-        case .artwork: L10n.text("Artwork Cleanup Note")
-        case .danmaku: L10n.text("Episode Danmaku Cleanup Note")
-        case .catalogs: L10n.text("Episode Lists Cleanup Note")
-        case .lookups: L10n.text("Recent Work Mappings Cleanup Note")
-        case .songs: L10n.text("Song Cache Cleanup Note")
-        case .comicPages: L10n.text("Comic Page Cache Cleanup Note")
-        case .urlCache: L10n.text("URL Cache Cleanup Note")
-        case .plugins: L10n.text("Plugin Cache Cleanup Note")
-        case .bufferAhead: L10n.text("Buffer Ahead Cleanup Note")
-        case .rescueCopies: L10n.text("Playback Rescue Copies Cleanup Note")
-        case .comics: L10n.text("Cached Comics Cleanup Note")
-        case .books: L10n.text("Cached Books Cleanup Note")
+        case .artwork: L10n.text("Posters and covers downloaded for lists and details. They load again when needed.")
+        case .danmaku: L10n.text("Comments saved for episodes. They are fetched again when the episode is opened.")
+        case .catalogs: L10n.text("Episode lists kept for a few hours. They are requested again when a work is opened.")
+        case .lookups: L10n.text("The last 20 successful work address mappings. A work is resolved again when played.")
+        case .songs: L10n.text("Songs kept so they start at once and play offline. They download again when played.")
+        case .comicPages: L10n.text("Pages the comic reader cached. They are fetched again as you read.")
+        case .urlCache: L10n.text("Responses the system URL cache stored. They are requested again as needed.")
+        case .plugins: L10n.text("Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.")
+        case .bufferAhead: L10n.text("Video read-ahead files left by a player that stopped. A playing video's own files are kept.")
+        case .rescueCopies: L10n.text("Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.")
+        case .comics: L10n.text("Chapters saved to read offline. They need to be cached again after removal.")
+        case .books: L10n.text("Chapter text saved as you read. It is fetched again when the chapter is opened.")
         }
     }
 
@@ -305,7 +305,7 @@ private struct StorageCleanupResult: Identifiable {
     var message: String {
         freed > 0
             ? L10n.text("Freed %@ from %lld items. %@ is kept.", StorageCleanupView.format(freed), Int64(cleared), StorageCleanupView.format(kept))
-            : L10n.text("Nothing could be cleaned.")
+            : L10n.text("Nothing could be cleaned. The selected items were already empty, or their files are in use.")
     }
 }
 
@@ -342,7 +342,7 @@ struct StorageCleanupView: View {
                     Text(Self.format(keptBytes)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                 }
             } footer: {
-                Text(L10n.text("Storage Cleanup Note"))
+                Text(L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device."))
             }
             ForEach(StorageCleanupCategory.allCases) { category in
                 if !category.items.isEmpty {
@@ -384,7 +384,7 @@ struct StorageCleanupView: View {
         .alert(L10n.text("Cleanup Complete"), isPresented: showingResult) {
             Button(L10n.text("OK"), role: .cancel) { result = nil }
         } message: {
-            Text(result?.message ?? L10n.text("Nothing could be cleaned."))
+            Text(result?.message ?? L10n.text("Nothing could be cleaned. The selected items were already empty, or their files are in use."))
         }
     }
 
@@ -435,7 +435,7 @@ struct StorageCleanupView: View {
 
     /// Sizes of the items whose files sit in their own folder, using the same path rules as the storage card
     /// (`LocalCacheFiles`) so the numbers on this page and on that card agree.
-    private static func diskBytes() -> [StorageCleanupItem: Int64] {
+    nonisolated private static func diskBytes() -> [StorageCleanupItem: Int64] {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         let bundleID = Bundle.main.bundleIdentifier ?? ""
@@ -450,7 +450,7 @@ struct StorageCleanupView: View {
         return result
     }
 
-    private static func item(of path: String, bundleID: String) -> StorageCleanupItem? {
+    nonisolated private static func item(of path: String, bundleID: String) -> StorageCleanupItem? {
         if path.contains("/Library/Caches/BufferAhead/") { return .bufferAhead }
         if path.contains("/tmp/"), LocalCacheFiles.clears(path) { return .rescueCopies }
         if path.contains("/com.tvbox.yingxia/MangaImages/") { return .comicPages }
