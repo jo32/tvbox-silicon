@@ -78,7 +78,8 @@ struct DiscoverDetailView: View {
     #if os(iOS)
     private var displayedSeason: Int? {
         if let explicit = seasonNumber ?? doubanItem?.season { return explicit }
-        if let chosen = sources?.chosen { return SeasonTitles.parse(chosen.video.name).season ?? 1 }
+        // The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
+        if let chosen = sources?.chosen { return chosen.laterSeason ?? SeasonTitles.parse(chosen.video.name).season ?? 1 }
         return catalogSeason
     }
     #endif
