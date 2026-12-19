@@ -100,7 +100,7 @@ export class OpenAISession {
       });
       // Replay every output item verbatim, including reasoning and its encrypted content.
       this.input.push(...value.output);
-      return { calls, tokens: value.usage?.total_tokens ?? 0, cached: value.usage?.input_tokens_details?.cached_tokens ?? 0 };
+      return { calls, tokens: value.usage?.total_tokens ?? 0, cached: value.usage?.input_tokens_details?.cached_tokens ?? 0, output: value.usage?.output_tokens ?? 0 };
     }
   }
 }

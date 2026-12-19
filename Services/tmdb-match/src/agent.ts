@@ -177,7 +177,9 @@ async function generate(gemini: Gemini, body: unknown, signal?: AbortSignal) {
     const content = value?.candidates?.[0]?.content;
     if (!content?.parts?.length) throw new ModelError(`Gemini gave no answer (${value?.candidates?.[0]?.finishReason ?? "?"})`);
     const calls: ToolCall[] = content.parts.filter((part: any) => part.functionCall).map((part: any) => part.functionCall);
-    return { content, calls, tokens: value?.usageMetadata?.totalTokenCount ?? 0, cached: value?.usageMetadata?.cachedContentTokenCount ?? 0 };
+    const usage = value?.usageMetadata;
+    // Output = the answer and the thinking (Gemini bills thoughts as output).
+    return { content, calls, tokens: usage?.totalTokenCount ?? 0, cached: usage?.cachedContentTokenCount ?? 0, output: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0) };
   }
 }
 
@@ -237,6 +239,7 @@ export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenA
   };
   let tokens = 0;
   let cachedTokens = 0;
+  let outputTokens = 0;
   const contents: any[] = [];
 
   // One TMDB search. Every result becomes a work answers may name.
@@ -361,11 +364,12 @@ export async function identify(source: Source, tmdb: TMDB, model: Gemini | OpenA
     const answer = await ask(last);
     tokens += answer.tokens;
     cachedTokens += answer.cached;
+    outputTokens += answer.output ?? 0;
     // The model's turn goes back as it came, thought signatures included: Gemini needs them to carry on.
     if ("content" in answer) contents.push(answer.content);
     const calls = answer.calls;
     const submit = calls.find((call) => call.name === "submit");
-    if (submit) return { verdict: verdict(submit.args ?? {}, seen), seen, used, tokens, cachedTokens, turns: turn + 1 };
+    if (submit) return { verdict: verdict(submit.args ?? {}, seen), seen, used, tokens, cachedTokens, outputTokens, turns: turn + 1 };
     if (calls.length === 0) {
       if (openai) openai.remind();
       else contents.push({ role: "user", parts: [{ text: "Use a tool, or submit." }] });
