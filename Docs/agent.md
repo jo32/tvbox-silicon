@@ -36,8 +36,16 @@ OpenAI-compatible endpoint ignores the strict tool schema setting, so its tool c
 - Chat Completions retries once with `reasoning_effort: none` when a server refuses tools because reasoning is on
   (newer OpenAI models and compatible relays), then keeps that choice for later turns of that model; other refusals
   are shown as-is, never retried.
-- `AgentConversation`: the loop. At most 12 tool rounds per message. A `change` tool asks when "Ask before
-  changes" is on; a `destructive` one always asks. Tool results go back to the model as JSON text, cut to ~8 KB.
+- `AgentConversation`: the loop. Each message has a tool budget: 10 rounds, 30 calls, 8 calls in one round
+  (`maxRounds`, `maxCalls`, `maxCallsPerRound`). Calls past it aren't run and their results say why; once it is
+  spent the model gets one more turn to answer in words, and if it calls tools again the loop stops. The system
+  prompt states the budget. A `change` tool asks when "Ask before
+  changes" is on; a `destructive` one always asks. Tool results go back to the model as JSON text, cut to ~8 KB;
+  results from before the viewer's last message are cut to 1.5 KB (`pastResultLimit`) when sent again.
+- Keep payloads small: source ids are `s_` + 8 hex digits (`AgentLookup.sourceID`; the older base64 ids still
+  resolve), `sources_list` has `brief` (id, name, group; 120 a page), and the source-group tools take `match` words
+  to pick sources by name instead of long id lists. A 12-19 log showed 13k output tokens (32 s of "Thinking…") spent
+  writing ids for five groups, and 48k-token requests from paging the whole list.
   The conversation is saved (Application Support/<bundle id>/Assistant, last 50 messages) and restored.
 - `AgentSettings` / Keychain: API keys per base URL; ChatGPT tokens. Never synced to iCloud, never logged.
 - `ChatGPTSignIn`: OpenAI's "Sign in with ChatGPT" for open-source apps (developers.openai.com/siwc):
