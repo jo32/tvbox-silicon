@@ -443,6 +443,9 @@ public actor DriveAccess {
     public private(set) var request: DriveAccessRequest?
     @ObservationIgnored private var current: CheckedContinuation<Bool?, Never>?
     @ObservationIgnored private var waiting: [(DriveAccessRequest, CheckedContinuation<Bool?, Never>)] = []
+    /// A dialog has just been answered and is still closing: nothing is presented until it is gone, however
+    /// a new question arrives in the meantime. The delayed `showNext` in `answer` lifts this.
+    @ObservationIgnored private var closing = false
 
     /// Nil when the viewer closed the question without answering, or it couldn't be shown in time.
     nonisolated static func ask(_ request: DriveAccessRequest) async -> Bool? {
@@ -462,17 +465,20 @@ public actor DriveAccess {
         guard let continuation = current else { return }
         current = nil
         request = nil
+        closing = true
         continuation.resume(returning: allowed)
         // The closing dialog first: a new one presented in the same update doesn't show. This also lets the
-        // dialog's own `isPresented = false` land on nothing.
+        // dialog's own `isPresented = false` land on nothing. Questions arriving meanwhile only queue: the
+        // `closing` gate keeps `enqueue` from presenting the next one inside this window.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
+            self.closing = false
             self.showNext()
         }
     }
 
     private func showNext() {
-        guard current == nil, !waiting.isEmpty else { return }
+        guard current == nil, !closing, !waiting.isEmpty else { return }
         let (next, continuation) = waiting.removeFirst()
         current = continuation
         request = next
