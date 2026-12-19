@@ -1477,7 +1477,7 @@
 "TV Movie" = "TV 영화";
 
 "iCloud Sync" = "iCloud 동기화";
-"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device." = "같은 iCloud 계정으로 로그인한 기기 간에 즐겨찾기, 이어서 보기, 구독, 고정하거나 숨기거나 순서를 바꾼 소스, 음악·만화·소설·라이브 소스, 책장과 읽던 위치를 동기화합니다. 계정, 암호 및 다운로드는 각 기기에만 저장됩니다.";
+"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device." = "같은 iCloud 계정으로 로그인한 기기 간에 즐겨찾기, 이어서 보기, 구독, 고정하거나 숨기거나 순서를 바꾼 소스, 음악·만화·소설·라이브 소스, 책장과 읽던 위치, 그리고 로그인 정보를 동기화합니다. 로그인 정보는 iCloud 키체인을 통해 종단 간 암호화되어 동기화됩니다. 다운로드는 각 기기에만 저장됩니다.";
 "Danmaku Area" = "탄막 표시 영역";
 "One Line" = "한 줄";
 "Top Quarter" = "상단 1/4";

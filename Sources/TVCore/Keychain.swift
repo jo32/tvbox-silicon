@@ -14,6 +14,15 @@ public enum Keychain {
 
     public static func copyMatching(_ query: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
         guard inMemory else { return SecItemCopyMatching(query, result) }
+        if (query as NSDictionary)[kSecMatchLimit as String] as? String == kSecMatchLimitAll as String {
+            let prefix = key(query, account: false)
+            let found = memory.withLock { items in
+                items.keys.filter { $0.hasPrefix(prefix) }.map { [kSecAttrAccount as String: String($0.dropFirst(prefix.count))] }
+            }
+            guard !found.isEmpty else { return errSecItemNotFound }
+            result?.pointee = found as CFArray
+            return errSecSuccess
+        }
         let name = key(query)
         guard let data = memory.withLock({ $0[name] }) else { return errSecItemNotFound }
         if (query as NSDictionary)[kSecReturnData as String] as? Bool == true { result?.pointee = data as CFData }
@@ -50,9 +59,12 @@ public enum Keychain {
 
     private static let memory = OSAllocatedUnfairLock<[String: Data]>(initialState: [:])
 
-    /// An item's identity: its class, service and account.
-    private static func key(_ query: CFDictionary) -> String {
+    /// An item's identity: its class, service, whether it syncs, and account (left off for a search of every account).
+    private static func key(_ query: CFDictionary, account: Bool = true) -> String {
         let query = query as NSDictionary
-        return [kSecClass, kSecAttrService, kSecAttrAccount].map { "\(query[$0 as String] ?? "")" }.joined(separator: "\u{1F}")
+        let synced = query[kSecAttrSynchronizable as String] as? Bool == true ? "synced" : ""
+        let name = ["\(query[kSecClass as String] ?? "")", "\(query[kSecAttrService as String] ?? "")", synced, ""]
+            .joined(separator: "\u{1F}")
+        return account ? name + "\(query[kSecAttrAccount as String] ?? "")" : name
     }
 }

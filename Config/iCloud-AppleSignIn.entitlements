@@ -10,5 +10,12 @@
 	</array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)com.jo32.yingxia.ios</string>
+	<!-- Sign-ins sync through iCloud Keychain in the shared group, which every Yingxia app has (SecretStores.syncGroup in
+	     Sources/TVCore/SecretStore.swift). The app's own group stays first, so items saved without one land where they did. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<string>$(TeamIdentifierPrefix)com.jo32.yingxia.shared</string>
+	</array>
 </dict>
 </plist>
