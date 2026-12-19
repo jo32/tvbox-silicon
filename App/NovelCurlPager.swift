@@ -34,10 +34,10 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> UIPageViewController {
-        let controller = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal)
-        // Pin the spine first: UIKit may reset `isDoubleSided` while applying it. Set the flag again
-        // afterwards so the leaf stays double-sided in every orientation, then hand over the matching set.
-        controller.spineLocation = .min
+        // The spine is pinned at the edge when the controller is made (`spineLocation` is read-only after), and the
+        // flag is set after it, so the leaf stays double-sided in every orientation.
+        let controller = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal,
+                                              options: [.spineLocation: NSNumber(value: UIPageViewController.SpineLocation.min.rawValue)])
         controller.isDoubleSided = NovelCurlPageSet.reader.isDoubleSided
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
@@ -46,7 +46,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
-        controller.setViewControllers(pageSet(place, coordinator: context.coordinator, back: place),
+        controller.setViewControllers(pageSet(place, in: controller, coordinator: context.coordinator, back: place),
                                       direction: .forward, animated: false)
         return controller
     }
@@ -59,7 +59,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.
             coordinator.key = key
-            controller.setViewControllers(pageSet(place, coordinator: coordinator, back: place),
+            controller.setViewControllers(pageSet(place, in: controller, coordinator: coordinator, back: place),
                                           direction: .forward, animated: false)
         } else {
             // The page on screen keeps up with the reader (its controls hide the running head and the page count),
@@ -75,7 +75,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
             coordinator.animating = true
             // Front of the page turned to, and the blank back of the leaf turning away: the two
             // controllers UIKit needs for a double-sided leaf with the edge spine.
-            let pages = pageSet(target, coordinator: coordinator,
+            let pages = pageSet(target, in: controller, coordinator: coordinator,
                                 back: request.forward ? place : target)
             controller.setViewControllers(pages, direction: request.forward ? .forward : .reverse, animated: true) { [weak coordinator] _ in
                 coordinator?.animating = false
@@ -85,11 +85,14 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     }
 
     /// One controller for a single-sided page, or the front together with the blank back of the leaf
-    /// turning away for the reader's double-sided leaf. The count comes from the tested page set.
-    private func pageSet(_ place: NovelPlace, coordinator: Coordinator, back: NovelPlace?) -> [Host] {
-        guard NovelCurlPageSet.reader.viewControllerCount == 2, let back else {
-            return [coordinator.host(place)]
-        }
+    /// turning away for the reader's double-sided leaf. The count follows the controller's own flag at the
+    /// moment of the call, not the one the reader asked for: UIKit raises NSInvalidArgumentException on any
+    /// mismatch ("provided 1, required 2" and "provided 2, required 1" both reached builds 95 and 96), and it can
+    /// reset `isDoubleSided` behind the reader's back.
+    private func pageSet(_ place: NovelPlace, in controller: UIPageViewController, coordinator: Coordinator,
+                         back: NovelPlace?) -> [Host] {
+        let count = controller.spineLocation == .mid || controller.isDoubleSided ? 2 : 1
+        guard count == 2, let back else { return [coordinator.host(place)] }
         return [coordinator.host(place), coordinator.back(back)]
     }
 
