@@ -279,14 +279,13 @@ struct NovelPageKey: Equatable {
             place = NovelPlace(chapter: index, location: location)
             let made = Self.lines(content, chapter: index)
             setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
-            if exact != nil {
-                // From the page layout: the line holding that very character, found with the positions both layouts
-                // share rather than a share of the line count, which drifted a few lines on every switch (#4737).
+            // `position` is a share of the chapter's characters in both layouts (as the page layout saves it):
+            // the line holding that character, found with the positions both layouts share rather than a share
+            // of the line count, which drifted whenever paragraphs ran long or short (#4737).
+            if exact != nil || position > 0 {
                 scroll(to: made[min(Self.line(at: location, in: Self.lineCharStarts(content)), made.count - 1)].id)
             } else {
-                // Places saved and bookmarked in the scroll layout are a share of its lines.
-                let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
-                scroll(to: position > 0 ? made[target].id : made.first?.id)
+                scroll(to: made.first?.id)
             }
             save(force: true)
             fetchNeighbours(of: index)
@@ -456,6 +455,14 @@ struct NovelPageKey: Equatable {
         save()
     }
 
+    /// How far into its chapter a scroll line starts, as a share of the chapter's characters: the same measure
+    /// the page layout saves, so a place kept in one layout opens at the same words in the other. Nil while the
+    /// chapter's text is not in memory, when only its line count is known.
+    private func characterPosition(chapter: Int, lineOffset: Int) -> Double? {
+        guard let content = contents[chapter], let starts = starts(chapter), starts.indices.contains(lineOffset) else { return nil }
+        return Double(starts[lineOffset]) / Double(max(1, NovelTypeStyle.length(content)))
+    }
+
     func save(force: Bool = false) {
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
         if pagesLayout {
@@ -470,7 +477,8 @@ struct NovelPageKey: Equatable {
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
             NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
-                                     position: Double(line.offset) / Double(count), deferDiskWrite: !force)
+                                     position: characterPosition(chapter: line.chapter, lineOffset: line.offset)
+                                         ?? Double(line.offset) / Double(count), deferDiskWrite: !force)
         }
     }
 
@@ -535,7 +543,9 @@ struct NovelPageKey: Equatable {
         let line = lines[at]
         // A heading says nothing of the place: the first words under it.
         let words = line.heading ? lines[(at + 1)...].first { !$0.heading && $0.chapter == line.chapter }?.text ?? line.text : line.text
-        return (line.chapter, Double(line.offset) / Double(max(1, counts[line.chapter] ?? 1)), Self.excerpt(words))
+        let position = characterPosition(chapter: line.chapter, lineOffset: line.offset)
+            ?? Double(line.offset) / Double(max(1, counts[line.chapter] ?? 1))
+        return (line.chapter, position, Self.excerpt(words))
     }
 
     static func excerpt(_ text: String) -> String {
@@ -552,6 +562,11 @@ struct NovelPageKey: Equatable {
             let spread = pages.spread(containing: place.location), length = Double(max(1, NovelTypeStyle.length(content)))
             let start = pages.location(ofSpread: spread), end = spread + 1 < pages.spreadCount ? pages.location(ofSpread: spread + 1) : Int.max
             return candidates.first { (start..<end).contains(Int(($0.position * length).rounded())) }
+        }
+        if let content = contents[here.chapter], let starts = starts(here.chapter) {
+            let length = Double(max(1, NovelTypeStyle.length(content)))
+            let top = Self.line(at: Int((here.position * length).rounded()), in: starts)
+            return candidates.first { abs(Self.line(at: Int(($0.position * length).rounded()), in: starts) - top) <= 1 }
         }
         let count = Double(max(1, counts[here.chapter] ?? 1))
         let top = Int((here.position * count).rounded())
