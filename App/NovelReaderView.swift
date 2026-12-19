@@ -1706,7 +1706,7 @@ struct NovelReaderView: View {
         let next = pages.location(ofSpread: spread + 1)
         guard NSMaxRange(current.range) > next else { return }
         let share = Double(next - current.range.location) / Double(max(1, current.range.length))
-        let wait = readAloud.currentDuration * share / max(0.5, readAloud.rate) - Date().timeIntervalSince(readAloud.currentStarted)
+        let wait = (readAloud.currentDuration * share - readAloud.currentElapsed) / max(0.5, readAloud.rate)
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         guard !Task.isCancelled, readAloud.current == current, readAloud.phase == .playing, model.place == place else { return }
         turn(forward: true)

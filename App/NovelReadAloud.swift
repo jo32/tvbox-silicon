@@ -336,10 +336,20 @@ private enum SystemSpeech {
     private(set) var phase: Phase = .idle
     /// The sentence being read (or about to be, while buffering): the one highlighted.
     private(set) var current: NovelUtterance?
-    /// How long `current` plays, in seconds at normal speed, and when it started; for turning a page in the middle
+    /// How long `current` plays, in seconds at normal speed, and how much of it has played (also at normal
+    /// speed, so a pause or a speed change mid-sentence doesn't move it); for turning a page in the middle
     /// of a sentence that runs over it.
     private(set) var currentDuration: Double = 0
-    private(set) var currentStarted = Date()
+    @ObservationIgnored private var currentPlayed: Double = 0
+    @ObservationIgnored private var currentResumedAt: Date?
+    /// Seconds of `current` already heard, at normal speed.
+    var currentElapsed: Double {
+        currentPlayed + (currentResumedAt.map { Date().timeIntervalSince($0) * rate } ?? 0)
+    }
+    private func settleCurrent() {
+        if let resumed = currentResumedAt { currentPlayed += Date().timeIntervalSince(resumed) * rate }
+        currentResumedAt = nil
+    }
     /// Why reading stopped by itself, until reading starts again.
     private(set) var failure: String?
     /// Kokoro couldn't load or speak during this reading (#7007: the phone was out of memory), so the system voice reads
@@ -365,6 +375,11 @@ private enum SystemSpeech {
     /// 0.5–2.5, applied while playing (the sounds are made at normal speed, so the cache holds for every speed).
     var rate: Double {
         didSet {
+            // What has played so far played at the old speed: settle it before the new one applies.
+            if let resumed = currentResumedAt {
+                currentPlayed += Date().timeIntervalSince(resumed) * oldValue
+                currentResumedAt = Date()
+            }
             madeOutput?.rate = Float(rate)
             previewOutput?.rate = Float(rate)
             guard !restoringBook else { return }
@@ -533,6 +548,7 @@ private enum SystemSpeech {
         resumesAfterInterruption = false
         guard isActive, phase != .paused else { return }
         output.pause()
+        settleCurrent()
         phase = .paused
         updateNowPlaying()
         // A pause can last all night: the voice's memory goes after a minute and comes back on resume (under a second).
@@ -546,7 +562,7 @@ private enum SystemSpeech {
         do { try output.resume() } catch { return fail(error) }
         phase = scheduled.isEmpty ? .buffering : .playing
         // Time spent paused doesn't count towards the page turned in the middle of a sentence.
-        currentStarted = Date()
+        currentResumedAt = Date()
         updateNowPlaying()
     }
 
@@ -566,6 +582,7 @@ private enum SystemSpeech {
         phase = .idle
         kokoroFailed = false
         current = nil
+        currentPlayed = 0; currentResumedAt = nil
         sleepTimer = nil
         sleepTask?.cancel(); sleepTask = nil
         pending = nil; waitsForModel = false
@@ -845,7 +862,8 @@ private enum SystemSpeech {
     private func began(_ item: (utterance: NovelUtterance, seconds: Double)) {
         current = item.utterance
         currentDuration = item.seconds
-        currentStarted = Date()
+        currentPlayed = 0
+        currentResumedAt = phase == .paused ? nil : Date()
         if phase != .paused { phase = .playing }
         updateNowPlaying()
     }
